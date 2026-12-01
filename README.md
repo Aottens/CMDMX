@@ -123,6 +123,8 @@ its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [
   button tapped and a box dragged over the buttons selects what it touches, both in window order, so Fan follows it.
   In Colour, Playbacks and Shapes a Fixtures | Groups switch in the title shows the Groups window there instead,
   remembered per workspace.
+- Every workspace keeps what you left in it (Find text, page, scroll positions, Shapes' Raw) while you are in another
+  workspace or on a screen such as Patch or Output.
 - Blind: the Blind button (or a surface key) keeps the stage as the programmer was while you go on programming,
   with a violet frame and a BLIND tag; playbacks stay live, Highlight waits, a stored change to a cue or palette on
   stage asks first, and leaving asks what to do with the programmer and can fade the changes in over a typed time.

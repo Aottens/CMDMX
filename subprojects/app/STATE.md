@@ -1,8 +1,10 @@
 # app — State
 
-_Last updated: 2026-12-01 (SMV-01)_
+_Last updated: 2026-12-01 (SMV-02)_
 
 ## Current step
+SMV-02 (2026-12-01, UI-94): `Frame` builds one row for the workspaces and the screens: a `ZStack` holds `Workspaces(hidden:)` (with `SideColumn` only when no screen shows) and the screen on top, so `Workspaces` keeps its identity and a screen visit keeps every window's `@State` (Find, page, scroll, Raw). `hidden` folds into each workspace's `visible`, so under a screen all five are hidden as a hidden workspace is (opacity 0, no hits, `.disabled`, out of the accessibility tree). FX-17's `.onChange` already keeps the wheels off. `app-cpu.sh`: idle 4.2 %, demo 12.1 %; with Views open idle 3.7 %, demo 12.5 % (8.7 % before: the hidden workspaces keep drawing live values). Run: `tests/manual/runs/2026-12-01-SMV-02.md`.
+
 SMV-01 (2026-12-01, UI-93): `WhyReply.Base.from` (optional); Fixture info says ", tracked from Q<n>", and the old "tracked from an earlier cue" when an older daemon leaves `from` out. The Intensity and Grid labels come from the daemon unchanged. `app-cpu.sh`: idle 1.8 %, demo 11.3 %. Run: `tests/manual/runs/2026-12-01-SMV-01.md`.
 
 BLD-05 (2026-11-18, UI-91): `EngineClient.editing` (number, legend) from the snapshot and the `editing` delta; `editPalette`, `saveEdit`, `cancelEdit` send `palette.edit`, `edit_save`, `edit_cancel`, and `editingTip` is the engine's refusal sentence. Edit is a `PaletteFunction` on palettes only (`PaletteTaps` sends the edit); the status bar has the cyan EDIT tag, `PaletteWindow` outlines the edited cell, `Softkeys.context` shows *Save palette n* and *Cancel* above the Selection softkeys (an edit always has a selection), and `FunctionButtons` greys Record, Update, Edit, Delete, Copy and Move with the tip; the Undo softkey waits. A Save in Blind takes UI-92's on-stage sheet unchanged. `key edit` maps to Edit in `SurfaceKeys`. `app-cpu.sh`: idle 2.5 %, demo 11.6 %. Run: `tests/manual/runs/2026-11-18-BLD-05.md`.
