@@ -494,7 +494,7 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
   (`{"number":3,"legend":"Rood"}` or null), each with a delta to every client when it changes. Tests `ipc_67_…`: the deltas, the
   `on_stage` reply, the refusals while locked and while editing.
 
-### Where a tracked value comes from (IDEA-45, P1-44; draft for owner approval)
+### Where a tracked value comes from (IDEA-45, P1-44; approved by owner 2026-12-01)
 - **IPC-68** **The label names the cue that stored it** (ENG-26; amends IPC-58, IPC-59, IPC-60; question 1). A tracked value's
   `source` label in `output` (IPC-58) and `output_grid` (IPC-59) names the cue that stored it, "Dienst · Q1" after GO to Q2, with
   `tracked` true as before; a hard value keeps the current cue, "Dienst · Q2". `why` (IPC-60) gains `"from"` in `base`: the

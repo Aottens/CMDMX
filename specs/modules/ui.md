@@ -739,7 +739,7 @@ PAL-37 (`palettes.md`); the wire in IPC-67, the surface key in CTL-75. The quest
   sentence and *Change it now* and *Cancel*; *Change it now* sends the same command again with `confirm: true`, Esc cancels.
   Only in Blind; in Live nothing asks. Checked by hand: Update into the live cue in Blind.
 
-### Small views (IDEA-45, IDEA-56, P1-44; draft for owner approval)
+### Small views (IDEA-45, IDEA-56, P1-44; approved by owner 2026-12-01)
 - **UI-93** **Tracked from which cue** (IPC-68; amends UI-57). The Intensity view and the Grid's *Sources* show the label
   IPC-68 gives, with the magenta `=` as now. Fixture info says "Dienst Q2 gives 60 %, tracked from Q1" in place of "tracked from
   an earlier cue". The manual (`running.md`, the Intensity view) says so. Checked by hand on Art-Net: GO Q1 → Q2 on a tracking list.
@@ -756,7 +756,7 @@ Palette, cue and playback behaviour (their own specs fill in the disabled contro
 (P1-10), freely configurable workspaces, legends and halos, picture legends, a remote/touch layout
 (IDEA-06), and the narrow single-column layout of the sketch (below 900 px). Not in batch C (P1-33): editing values in the Grid, Titan's *View If* and *Frozen* filters, the DMX View's input column, a fixture's position on a rig plan (IDEA-25). Not in batch D (P1-36): Unfold of a cue list or chase onto faders and a linked playback copy (owner decisions 3 and 4: IDEA-46, IDEA-47), copying or moving several cues, Titan's *Copy Legends* option and *Unassign*, the Release Priority setting and *Release all Masters*.
 
-## Questions for the owner (P1-44, IDEA-45 and IDEA-56)
+## Owner decisions (P1-44, IDEA-45 and IDEA-56, 2026-12-01: every recommendation accepted)
 1. **What a tracked value's label names** (IPC-68). Recommended: the cue that stored it only, "Dienst · Q1": the label stays
    short in a 6-wide tile, the playback shows its own current cue, and Fixture info and `why` give both. Not chosen: both,
    "Dienst · Q1 → Q2", which no longer fits a tile.

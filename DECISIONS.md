@@ -5,6 +5,12 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-01 — A tracked value names its cue; a screen visit keeps the windows (P1-44, every recommendation accepted)
+
+**Decision:** IDEA-45 and IDEA-56 are phase 1. A tracked value's label names only the cue that stored it ("Dienst · Q1");
+Fixture info and `why` give both cues (ENG-26, IPC-68, UI-93). Under a screen the workspaces stay built and hidden, as a hidden
+workspace is, so a visit keeps every window's view state; no view state moves into `UIState` (UI-94). Build tasks SMV-01, SMV-02.
+
 ## 2026-11-23 — The desk's top is the 1.5 mm black/white engraving plate (owner, HWB-11; amends HW-50, 2026-11-15)
 
 **Decision:** The top plate is one 1.5 mm black/white engraving plate from Laserlokaal, with white engraved legends and
