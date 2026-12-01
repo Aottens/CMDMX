@@ -375,6 +375,16 @@ only seed editable defaults.
   user profile named `new_model` under the same manufacturer (LIB-12: atomic). A name already in the library, one that would land in another profile's file, or an empty one, refuses
   instead of replacing (LIB-14's save does replace). The reply is `library.saved` (LIB-14). Tests `lib_42_…`.
 
+### Lamp macros and ranges (IDEA-52, IDEA-53, P1-45; draft for owner approval)
+- **LIB-43** **Macro slots** (IDEA-53). A slot (LIB-15) gains `macro`: `lamp_on`, `lamp_off` or `reset`, and `hold` in seconds.
+  QLC+: a capability with `Preset="LampOn"`, `"LampOff"` or `"ResetAll"` (172, 186 and 446 of the bundled files carry them).
+  GDTF: a channel set of a `LampControl` function whose name contains "on" or "off", and a function of `FixtureGlobalReset` or
+  `ResetDevice` (Annex A names; checked against the bundled GDTF test files when built). `hold` is the number of seconds in the
+  slot's name plus one ("Lamp On (3 sec)" → 4 s, "RESET (After 6 sec.)" → 7 s), else 5 s (P1-45 question 4). A profile without these
+  imports as before. The profile editor shows and edits a slot's macro and hold, and a mode's pan and tilt range in degrees
+  (LIB-16), so Flip and the macros work on a profile the source left without them. A patched fixture gets the data through Update
+  from library (PAT-42). Tests `lib_43_…` on checked-in QLC+ and GDTF files.
+
 ## Out of scope (this spec)
 Downloading from GDTF-share inside the app (it needs an account); GDTF's 3D models, gobo images,
 DMX profiles (dimmer curves), mode masters and relations; modes over more than one DMX break

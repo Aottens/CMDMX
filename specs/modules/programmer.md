@@ -691,6 +691,16 @@ PAL-36 and PAL-37 (`palettes.md`); IPC-67 (`ipc.md`), UI-90..92 (`ui.md`) and CT
   Blind, as they empty the programmer, and a merge from another show (SHW-27) leaves it as it is. While the console is locked
   (IPC-50) a Blind press is dropped like any other. Test `prg_109_…`.
 
+### Flip (IDEA-52, P1-45; draft for owner approval)
+- **PRG-110** **Flip** (IDEA-52; Titan: "Flip sets a moving head to its opposite yoke position", on the selection). `programmer.flip`
+  acts on the current targets. A fixture with Pan, Tilt and both ranges (LIB-16, LIB-43) takes its position now (its programmer
+  values, else what it gives at the last tick before behaviour), and gets tilt' = 1 − tilt and pan' = pan + 180° / pan range when
+  that stays within 1, else pan − 180° / pan range; with a pan range under 360° where neither fits, it is left. The new values go
+  into the programmer as Pan and Tilt (P1-45 question 6), replacing a palette reference there. Fixtures without Pan and Tilt, without a
+  range, or that do not fit are named in one warning ("No pan and tilt range: 3 fixtures"); the rest flip. One undo step. Swap Pan
+  and Tilt and invert (PAT-45, PAT-46) still apply at the output. Tests `prg_110_…`: 540° pan at 0.25 → 0.583, tilt 0.3 → 0.7;
+  pan 0.9 on 540° goes down; 270° at 0.5 is left and named; Flip twice is where it began.
+
 ## Out of scope (phase 1 unless noted)
 - Fan beyond PRG-56..62 (phase 2): Titan's Pull Middle, Pull Ends and Pull End curves, Fan parts
   (hold Fan + a number), the group options Fan Within Group and Fan Group as Fixture, press-and-hold

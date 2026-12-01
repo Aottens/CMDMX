@@ -988,6 +988,7 @@ are already normalised on import, so the automatic match of PAT-38 comes first.
 **Triage:** phase 1, later (owner decision 7, P1-39, 2026-11-08). It needs a per-attribute record of the last output, which is not there.
 **What it touches now:** nothing; PAT-44..45 hold the other options.
 **Open question:** what Titan does when Freeze is switched off during a fade.
+**Specified (2026-12-01):** P1-45 as PAT-48, a draft for the owner's approval.
 
 ### IDEA-51 — Output curves per attribute (2026-11-08)
 **Found in:** IDEA-35 batch E (E1), from Titan's *Fixture Personality Options* and *Curves*.
@@ -995,6 +996,7 @@ are already normalised on import, so the automatic match of PAT-38 comes first.
 **Triage:** phase 1, later (owner decision 7, P1-39, 2026-11-08). Titan's manual describes only Linear, so the shapes need defining first.
 **What it touches now:** nothing; PAT-45 is where the output write would apply it.
 **Open question:** which shapes, and from where.
+**Specified (2026-12-01):** P1-45 as PAT-49, a draft for the owner's approval.
 
 ### IDEA-52 — Flip a moving head (2026-11-08)
 **Found in:** IDEA-35 batch E (E1), from Titan's *Fixture Personality Options*.
@@ -1002,6 +1004,7 @@ are already normalised on import, so the automatic match of PAT-38 comes first.
 **Triage:** phase 1, later (owner decision 7, P1-39, 2026-11-08). Titan defines its settings in the personality; our profiles do not hold them.
 **What it touches now:** nothing; `fixture-library.md` when it is planned.
 **Open question:** where the flip data comes from for QLC+ and GDTF profiles.
+**Specified (2026-12-01):** P1-45 as PRG-110, a draft for the owner's approval.
 
 ### IDEA-53 — Lamp on/off and fixture macros (2026-11-08)
 **Found in:** IDEA-35 batch E (E4), from Titan's *Fixture Personalities*.
@@ -1010,6 +1013,7 @@ are already normalised on import, so the automatic match of PAT-38 comes first.
 already be set by hand (LIB-15).
 **What it touches now:** nothing; LIB-15 is the nearest thing.
 **Open question:** where macro data comes from for QLC+ and GDTF profiles.
+**Specified (2026-12-01):** P1-45 as LIB-43, PAT-50, a draft for the owner's approval.
 
 ### IDEA-54 — RDM patching (2026-11-08)
 **Found in:** IDEA-35 batch E (E4), from Titan's manual.
@@ -1018,6 +1022,7 @@ already be set by hand (LIB-15).
 RDM-capable node to test with. Titan needs an RDM-enabled Art-Net node as well; XLR does not carry it.
 **What it touches now:** nothing; `cmdmx-protocols` has output only.
 **Open question:** which RDM-capable node to test with.
+**Specified (2026-12-01):** P1-45 as OUT-44, OUT-45, PAT-51, a draft for the owner's approval.
 
 ### IDEA-55 — Group buy of the desk's top panel (2026-11-09)
 **Found in:** the enclosure research (owner, in chat).

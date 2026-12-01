@@ -234,6 +234,11 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   palettes, 1 group; 3 fixtures not in this show, 12 values left out". A `dry_run` returns the same plan and changes nothing.
   Test `shw_31_…`.
 
+### Fixture extras (IDEA-50, IDEA-51, P1-45; draft for owner approval)
+- **SHW-32** **Schema 16** (SHW-04 migration from 15). 0.10.0 shipped schema 15, so the patch entry's behaviour gains `curve` and
+  `frozen` (PAT-48, PAT-49) under a new step, left out at their defaults; a schema 15 show loads unchanged. An older engine refuses
+  schema 16 (SHW-04): shows saved after this build do not open in 0.10.0 (P1-45 question 8). Tests `shw_32_…`.
+
 ## Schema sketch (v1)
 
 ```json
