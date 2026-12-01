@@ -745,6 +745,8 @@ pub enum Modifier {
     Highlight,
     /// ENG-21: the colour mix wrote this emitter or RGB attribute.
     AutoMix,
+    /// PAT-48: the output holds this value instead of the merge's; behaviour still applies.
+    Frozen(Value),
 }
 
 /// PRG-108: the live cues and the palettes on stage, as they were.
@@ -1096,6 +1098,7 @@ impl Engine {
                 parked: false,
                 behaviour: Default::default(),
                 swap_pan_tilt: false,
+                frozen_cells: Default::default(),
                 id,
                 number,
                 name: String::new(),
@@ -1540,7 +1543,15 @@ impl Engine {
         let parked = fixture.parked;
         // PAT-47: behaviour stays for the level attributes the new mode has; swap needs both.
         let mut behaviour = fixture.behaviour.clone();
-        behaviour.retain(|n, _| new.logical(n).is_some_and(|l| !l.is_colour()));
+        behaviour.retain(|n, _| new.logical(n).is_some());
+        // PAT-48: a frozen cell value stays for the cells and attributes the new mode has.
+        let mut frozen_cells = fixture.frozen_cells.clone();
+        frozen_cells.retain(|c, m| {
+            new.cell(*c).is_some() && {
+                m.retain(|n, _| new.logical(n).is_some());
+                !m.is_empty()
+            }
+        });
         let swapped = fixture.swap_pan_tilt
             && new.logical(palette::PAN).is_some()
             && new.logical(palette::TILT).is_some();
@@ -1674,6 +1685,7 @@ impl Engine {
             f.mode = Some(mode.to_string());
             f.profile = key;
             f.behaviour = behaviour;
+            f.frozen_cells = frozen_cells;
             f.swap_pan_tilt = swapped;
         }
         if !leaving.is_empty() {
@@ -1780,6 +1792,7 @@ impl Engine {
             b.low = edit.low.unwrap_or(b.low);
             b.high = edit.high.unwrap_or(b.high);
             b.offset = edit.offset.unwrap_or(b.offset);
+            b.curve = edit.curve.unwrap_or(b.curve);
             if b.low > b.high {
                 return Err(CoreError::InvalidBehaviour(format!(
                     "Low {} is above High {} on fixture {}",
@@ -1805,6 +1818,68 @@ impl Engine {
         for id in self.range_ids(ids)? {
             if let Some(f) = self.fixtures.get_mut(&id) {
                 f.behaviour.clear();
+                f.frozen_cells.clear();
+            }
+        }
+        Ok(())
+    }
+
+    /// PAT-48: hold (or release) the values the output writes now, for `attributes` or every
+    /// attribute of the range; all or nothing. Colour freezes whole.
+    pub fn patch_freeze(
+        &mut self,
+        ids: &[FixtureId],
+        attributes: Option<&[String]>,
+        frozen: bool,
+    ) -> Result<(), CoreError> {
+        let sorted = self.range_ids(ids)?;
+        let wanted = |n: &str| attributes.is_none_or(|a| a.iter().any(|x| x == n));
+        let mut plan = Vec::new();
+        for &id in &sorted {
+            let f = (self.fixtures.get(&id)).ok_or(CoreError::UnknownFixture(id))?;
+            let mode = lookup_mode(&self.profiles, &f.profile, f.mode.as_deref())?;
+            for a in attributes.unwrap_or_default() {
+                if mode.logical(a).is_none() {
+                    return Err(CoreError::UnknownAttribute {
+                        fixture: f.number,
+                        attribute: a.clone(),
+                    });
+                }
+            }
+            let rows = if frozen {
+                (self.explain(id).unwrap_or_default().into_iter())
+                    .filter(|x| wanted(&x.name))
+                    .map(|x| (x.cell, x.name, x.value))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            plan.push((id, rows));
+        }
+        for (id, rows) in plan {
+            let Some(f) = self.fixtures.get_mut(&id) else {
+                continue;
+            };
+            if frozen {
+                for (cell, name, value) in rows {
+                    match cell {
+                        Some(c) => {
+                            f.frozen_cells.entry(c).or_default().insert(name, value);
+                        }
+                        None => f.behaviour.entry(name).or_default().frozen = Some(value),
+                    }
+                }
+            } else {
+                f.behaviour.retain(|n, b| {
+                    if wanted(n) {
+                        b.frozen = None;
+                    }
+                    *b != Behaviour::default()
+                });
+                f.frozen_cells.retain(|_, m| {
+                    m.retain(|n, _| !wanted(n));
+                    !m.is_empty()
+                });
             }
         }
         Ok(())
@@ -9744,12 +9819,14 @@ impl Engine {
                     masters.pickups(*fixture_id, level, &mut pickups);
                 }
                 // PAT-45: behaviour acts on the merged value; the mix gets it unshaped.
-                let value = shaped(&fixture.behaviour, l.name, out.value);
+                // PAT-48: a frozen value stands in for the merge's from here on.
+                let merged = fixture.frozen_value(l.name, None).unwrap_or(out.value);
+                let value = shaped(&fixture.behaviour, l.name, merged);
                 if virtual_dimmer && l.name == DIMMER {
                     scale = value.level();
                 }
                 if mode.automix {
-                    mix.record(&l, out.value);
+                    mix.record(&l, merged);
                 }
                 let target = LogicalAttribute {
                     name: outlet(fixture, l.name),
@@ -9801,12 +9878,13 @@ impl Engine {
                     if let Some(v) = out.held {
                         (self.held.entry(item).or_default()).insert(l.name.to_string(), v);
                     }
-                    let value = shaped(&fixture.behaviour, l.name, out.value);
+                    let merged = fixture.frozen_value(l.name, Some(c)).unwrap_or(out.value);
+                    let value = shaped(&fixture.behaviour, l.name, merged);
                     if virtual_dimmer {
                         cell_scale = value.level();
                     }
                     if mode.automix {
-                        cell_mix.record(&l, out.value);
+                        cell_mix.record(&l, merged);
                     }
                     let target = LogicalAttribute {
                         name: outlet(fixture, l.name),
@@ -9853,6 +9931,10 @@ impl Engine {
     /// progress. The tick merges those cells on their own.
     fn cells_in_play(&self, highlight: &Highlight) -> BTreeSet<Item> {
         let mut items: BTreeSet<Item> = self.stage().cell_items().collect();
+        // PAT-48: a cell that froze a value of its own speaks for itself.
+        for f in self.fixtures.values() {
+            items.extend(f.frozen_cells.keys().map(|&c| Item::cell(f.id, c)));
+        }
         if highlight.on {
             items.extend(
                 highlight
@@ -9979,7 +10061,8 @@ impl Engine {
         for l in mode.logical_attributes() {
             let mut trace = Trace::default();
             let value = pass.fixture_value(fixture, mode, &l, round, held, Some(&mut trace));
-            out.push(self.explanation(&l, Item::fixture(id), value.value, trace));
+            let x = self.explanation(&l, Item::fixture(id), value.value, trace);
+            out.push(frozen_explanation(fixture, x));
         }
         let cells = self.cells_in_play(&highlight);
         let own = cells.range(Item::cell(id, 0)..=Item::cell(id, u16::MAX));
@@ -9990,7 +10073,8 @@ impl Engine {
             for l in mode.cell_attributes(c) {
                 let mut trace = Trace::default();
                 let value = pass.cell_value(fixture, mode, &l, c, &self.held, Some(&mut trace));
-                out.push(self.explanation(&l, item, value.value, trace));
+                let x = self.explanation(&l, item, value.value, trace);
+                out.push(frozen_explanation(fixture, x));
             }
         }
         Some(out)
@@ -10433,6 +10517,15 @@ impl Highlight {
             own
         }
     }
+}
+
+/// PAT-48: a frozen attribute explains as the frozen value; no other modifier reaches it.
+fn frozen_explanation(fixture: &Fixture, mut x: Explanation) -> Explanation {
+    if let Some(v) = fixture.frozen_value(&x.name, x.cell) {
+        x.value = v;
+        x.modifiers = vec![Modifier::Frozen(v)];
+    }
+    x
 }
 
 /// PAT-45: a level with a behaviour entry goes through it; anything else is unchanged.
@@ -11506,6 +11599,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            frozen_cells: Default::default(),
             id: 1,
             number: 0,
             name: String::new(),
@@ -11526,6 +11620,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            frozen_cells: Default::default(),
             id: 1,
             number: 0,
             name: String::new(),
@@ -11546,6 +11641,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            frozen_cells: Default::default(),
             id: 1,
             number: 0,
             name: String::new(),
