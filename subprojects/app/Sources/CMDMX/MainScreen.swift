@@ -523,30 +523,37 @@ private struct Frame: View {
                     .allowsHitTesting(!engine.locked)   // UI-38: readable (`.disabled` would dim the dots), not clickable
                 HLine()
                 Group {
-                    if let screen = ui.screen {
-                        HStack(spacing: 0) {
-                            Rail().frame(width: 78)
-                            VLine()
-                            switch screen {
-                            case .patch: PatchView()
-                            case .views: ViewsScreen()
-                            case .output: OutputView()
-                            case .control: ControlView()
-                            case .show: ShowView()
-                            case .remote: RemoteView()
-                            case .options: PlaybackOptionsView()
+                    // UI-94: one row for both cases, so Workspaces keeps its identity under a full screen
+                    // and each window keeps its view state; it is hidden as a hidden workspace is (UI-81, UI-86).
+                    HStack(spacing: 0) {
+                        Rail().frame(width: 78)
+                        VLine()
+                        ZStack {
+                            HStack(spacing: 0) {
+                                Workspaces(hidden: ui.screen != nil)
+                                if ui.screen == nil {
+                                    VLine()
+                                    SideColumn(showKeypad: keypad, narrow: geo.size.width < 1440)
+                                }
+                            }
+                            if let screen = ui.screen {
+                                Group {
+                                    switch screen {
+                                    case .patch: PatchView()
+                                    case .views: ViewsScreen()
+                                    case .output: OutputView()
+                                    case .control: ControlView()
+                                    case .show: ShowView()
+                                    case .remote: RemoteView()
+                                    case .options: PlaybackOptionsView()
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                         }
-                        .frame(minHeight: 0, maxHeight: .infinity).clipped()   // UI-63: the row takes what is left; it never pushes the zones below off screen
-                    } else {
-                        HStack(spacing: 0) {
-                            Rail().frame(width: 78)
-                            VLine()
-                            Workspaces()
-                            VLine()
-                            SideColumn(showKeypad: keypad, narrow: geo.size.width < 1440)
-                        }
-                        .frame(minHeight: 0, maxHeight: .infinity).clipped()   // UI-63
+                    }
+                    .frame(minHeight: 0, maxHeight: .infinity).clipped()   // UI-63: the row takes what is left; it never pushes the zones below off screen
+                    if ui.screen == nil {
                         HLine()
                         AttributeBar().frame(height: 96)
                     }
@@ -653,13 +660,15 @@ private struct Frame: View {
 /// All five workspaces stay alive, only one is visible: switching never rebuilds a window, so each
 /// keeps its scroll position (UI-08). `.accessibilityHidden` alone leaves the children of a hidden
 /// workspace in the macOS accessibility tree, so `.accessibilityElement(children: .ignore)` removes them (UI-81, IDEA-38).
+/// Under a full screen (`hidden`) all five are hidden the same way but stay built, so a visit keeps their view state (UI-94).
 private struct Workspaces: View {
     @EnvironmentObject private var ui: UIState
+    let hidden: Bool
 
     var body: some View {
         ZStack {
             ForEach(Array(Workspace.all.enumerated()), id: \.offset) { index, workspace in
-                let visible = index == ui.workspace
+                let visible = index == ui.workspace && !hidden
                 WindowGrid(workspace: workspace)
                     .opacity(visible ? 1 : 0)
                     .allowsHitTesting(visible)

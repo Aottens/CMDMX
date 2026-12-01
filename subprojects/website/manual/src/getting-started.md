@@ -29,7 +29,9 @@ the rename; the app is now called CMDMX.
 
 The app opens full screen. You will see a status bar at the top, a rail of workspaces on the left,
 a grid of windows, and the playback faders at the bottom. On a small screen, such as a MacBook with the Dock, the faders
-stay whole: the rail scrolls and the keys on the right get a little smaller. The first time, CMDMX opens a show called
+stay whole: the rail scrolls and the keys on the right get a little smaller. A workspace keeps what you left in it (a
+Find text, a scroll position, an open Raw or More panel) while you are in another workspace or on a screen such as Patch
+or Output. The first time, CMDMX opens a show called
 *Demo*, a built-in rig for trying things out. Do not run the Demo show on a real rig: its fixtures
 sit at addresses where real lamps may be connected.
 
