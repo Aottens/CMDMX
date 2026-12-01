@@ -345,7 +345,7 @@ shares nothing with SMV-01).
 
 | Id | Task (one sentence, verifiable) | Spec | Size | Status |
 |---|---|---|---|---|
-| SMV-01 | Core, daemon and app: a tracked value's base, label and `why` name the cue that stored it, and Fixture info says "tracked from Q1"; `eng_26_…`, `ipc_68_…`; manual `running.md`; checked by hand on Art-Net. | ENG-26, IPC-68, UI-93 | S | done (2026-12-01, #PRNUM; run `tests/manual/runs/2026-12-01-SMV-01.md`) |
+| SMV-01 | Core, daemon and app: a tracked value's base, label and `why` name the cue that stored it, and Fixture info says "tracked from Q1"; `eng_26_…`, `ipc_68_…`; manual `running.md`; checked by hand on Art-Net. | ENG-26, IPC-68, UI-93 | S | done (2026-12-01, #353; run `tests/manual/runs/2026-12-01-SMV-01.md`) |
 | SMV-02 | App: the workspaces stay built, hidden and out of reach, while a screen is on show, so a visit keeps every window's view state; `scripts/app-cpu.sh` with a screen on show; checked by hand. | UI-94 | S | todo |
 
 ### Behaviour that differs from Titan (IDEA-35 batch I, spec P1-42)
