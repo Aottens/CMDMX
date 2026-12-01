@@ -205,6 +205,7 @@ pub enum Command {
         attribute: Option<String>,
     },
     RemDim,
+    Flip,
     SettingsProgrammer(ProgrammerSettingsChange),
     AttributeGroup {
         group: AttributeGroup,
@@ -1635,6 +1636,7 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             Ok(Command::Off { groups, attribute })
         }
         Some("programmer.rem_dim") => Ok(Command::RemDim),
+        Some("programmer.flip") => Ok(Command::Flip),
         Some("settings.programmer") => Ok(Command::SettingsProgrammer(ProgrammerSettingsChange {
             clear_precedence: opt_field(
                 &v,
@@ -4787,6 +4789,14 @@ fn serve_client(
 )]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ipc_69_programmer_flip_parses() {
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"programmer.flip"}"#).unwrap(),
+            Command::Flip
+        );
+    }
 
     #[test]
     fn ipc_67_programmer_blind_parses_with_defaults() {

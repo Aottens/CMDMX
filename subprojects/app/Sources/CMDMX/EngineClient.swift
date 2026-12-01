@@ -2067,6 +2067,13 @@ final class EngineClient: ObservableObject {
         sendJSON("programmer.off", attribute.map { ["attribute": $0] } ?? [:])
     }
     func remDim() { sendJSON("programmer.rem_dim") }
+    /// XTR-03, UI-96: the other yoke side; the engine does the maths.
+    func flip() { sendJSON("programmer.flip") }
+    /// UI-96: Flip is offered while a selected fixture has both Pan and Tilt.
+    var canFlip: Bool {
+        let ids = Set(programmer.selection.map(\.fixture))
+        return fixtures.contains { ids.contains($0.id) && $0.attributes["Pan"] != nil && $0.attributes["Tilt"] != nil }
+    }
     /// `settings.programmer`: only the given field changes.
     func setProgrammerSettings(_ fields: [String: Any]) { patch("settings.programmer", fields) }
     func setAttributeGroup(_ group: String) { sendJSON("programmer.attribute_group", ["group": group]) }

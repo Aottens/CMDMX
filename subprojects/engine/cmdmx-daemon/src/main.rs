@@ -1016,6 +1016,7 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
             engine.off(groups.as_deref().unwrap_or(&[active]))
         }
         RemDim => engine.rem_dim(),
+        Flip => engine.flip(),
         SettingsProgrammer(change) => engine.set_programmer_settings(change),
         AttributeGroup { group } => {
             engine.set_active_group(group);
@@ -1463,6 +1464,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | Locate { .. }
         | Off { .. }
         | RemDim
+        | Flip
         | SettingsProgrammer(_)
         | Wheel { .. }
         | EffectApply(_)
@@ -1603,6 +1605,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         } => (format!("Off {attribute}"), None),
         Off { .. } => ("Off".into(), None),
         RemDim => ("Rem Dim".into(), None),
+        Flip => ("Flip".into(), None),
         SettingsProgrammer(_) => ("Settings".into(), None),
         Select { .. }
         | SelectGroup { .. }
@@ -2781,6 +2784,34 @@ mod tests {
     }
 
     #[test]
+    fn ipc_69_flip_is_an_edit_with_its_undo_label() {
+        assert_eq!(
+            class(&ipc::Command::Flip),
+            Class::Edit,
+            "so IPC-50 refuses it"
+        );
+        assert_eq!(label(&ipc::Command::Flip).0, "Flip");
+    }
+
+    #[test]
+    fn ipc_69_flip_reaches_the_engine_and_is_one_undo_step() {
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        json_run(
+            &mut e,
+            &mut h,
+            r#"{"v":1,"cmd":"programmer.select","fixture":101}"#,
+        )
+        .unwrap();
+        e.drain_warnings();
+        // The demo wash has no pan and tilt range: it is named and left.
+        json_run(&mut e, &mut h, r#"{"v":1,"cmd":"programmer.flip"}"#).unwrap();
+        let w: Vec<String> = e.drain_warnings().into_iter().map(|w| w.message).collect();
+        assert_eq!(w, vec!["No pan and tilt range: 1 fixture".to_string()]);
+        assert_eq!(h.undo_label(), Some("Select"));
+    }
+
+    #[test]
     fn ipc_62_exchange_is_an_edit_with_its_undo_label() {
         let cmd = |ids: Vec<u32>| ipc::Command::PatchExchange {
             ids,
@@ -3857,6 +3888,7 @@ mod tests {
             Class::Edit,
         ),
         (r#"{"v":1,"cmd":"programmer.rem_dim"}"#, Class::Edit),
+        (r#"{"v":1,"cmd":"programmer.flip"}"#, Class::Edit),
         (
             r#"{"v":1,"cmd":"settings.programmer","clear_ltp":"Freeze"}"#,
             Class::Edit,

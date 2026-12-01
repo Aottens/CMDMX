@@ -1,8 +1,10 @@
 # app — State
 
-_Last updated: 2026-12-01 (SMV-02)_
+_Last updated: 2026-12-01 (XTR-03)_
 
 ## Current step
+XTR-03 (2026-12-01, UI-96 Flip part): `EngineClient.flip()` sends `programmer.flip`; `canFlip` is true while a selected fixture has Pan and Tilt in `FixtureInfo.attributes`. The Selection softkeys add **Flip** after Undo (letter I, so A–H keep their places) while `canFlip`; it is not learnable (the control layer has no `key flip`). **Console › Flip** sits under Blind, off without `canFlip` or with a screen open. Manual: *Flip* in `programming.md`. `app-cpu.sh`: idle 3.5 %, demo 9.4 %. Not seen by eye in the run (app control declined). Run: `tests/manual/runs/2026-12-01-XTR-03.md`.
+
 SMV-02 (2026-12-01, UI-94): `Frame` builds one row for the workspaces and the screens: a `ZStack` holds `Workspaces(hidden:)` (with `SideColumn` only when no screen shows) and the screen on top, so `Workspaces` keeps its identity and a screen visit keeps every window's `@State` (Find, page, scroll, Raw). `hidden` folds into each workspace's `visible`, so under a screen all five are hidden as a hidden workspace is (opacity 0, no hits, `.disabled`, out of the accessibility tree). FX-17's `.onChange` already keeps the wheels off. `app-cpu.sh`: idle 4.2 %, demo 12.1 %; with Views open idle 3.7 %, demo 12.5 % (8.7 % before: the hidden workspaces keep drawing live values). Run: `tests/manual/runs/2026-12-01-SMV-02.md`.
 
 SMV-01 (2026-12-01, UI-93): `WhyReply.Base.from` (optional); Fixture info says ", tracked from Q<n>", and the old "tracked from an earlier cue" when an older daemon leaves `from` out. The Intensity and Grid labels come from the daemon unchanged. `app-cpu.sh`: idle 1.8 %, demo 11.3 %. Run: `tests/manual/runs/2026-12-01-SMV-01.md`.

@@ -272,6 +272,15 @@ values: record them like any other.
 - **Rem Dim** (a softkey) sets the intensity of every fixture that is not selected to zero, in the
   programmer. With nothing selected it is refused, so it can never black out the whole rig.
 
+## Flip
+
+Select moving heads and press **Flip** (a *Selection* softkey, or **Console › Flip**). Tilt mirrors and
+pan turns half a turn towards the middle of its range, so the beam points the same way from the other
+yoke side. The values go into the programmer as Pan and Tilt, so you can record them. A second Flip goes
+back, except on a pan range over 360° from a pan near an end. A head without a pan and tilt range in its
+profile, or where the half turn does not fit, is left alone and counted in one warning ("No pan and tilt
+range: 2 fixtures"). One **Undo** takes the Flip back.
+
 ## Clear
 
 **Clear** glows red while there is something selected or in the programmer.

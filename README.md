@@ -40,8 +40,8 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Patch, profiles, controls, show files, merging and palette Blind/Edit work.
-Next: VS4-07 (with VS8-01) and VS4-03, the first service; beside it Freeze, Curves, Flip, Lamp macros and RDM
-(XTR-01..07). Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
+Next: VS4-07 (with VS8-01) and VS4-03, the first service; beside it Freeze, Curves, Lamp macros and RDM
+(XTR-01, XTR-04..07). Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
 runs beside it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
 plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
@@ -155,6 +155,8 @@ plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](h
   comes from its White LED).
 - Locate, Highlight with lowlight, Off (per attribute group or one attribute), Rem Dim, and
   Clear with a choice of what LTP attributes do; `3` then Clear fades the programmer out over 3 s.
+- **Flip** puts selected moving heads on the other side of their yoke, same beam: tilt mirrored, pan half a turn
+  towards the middle of its range, into the programmer so it can be recorded; a second Flip goes back.
 - `@ + 10` and `@ - 10` move the selection's level from where it is, in the programmer or on stage, clamped at 0 and
   100 %. A wheel goes from 0 to full in 255 points of drag. All with an empty programmer says so.
 - Type a value, then click a wheel's name: `50` on Pan is the middle of each fixture's range, `240` on Hue is blue,
