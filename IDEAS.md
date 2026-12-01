@@ -942,6 +942,7 @@ tracked value's label names the cue that stored it ("3.1 · Q1"), as Titan's tra
 source cue; `why` (IPC-60) already carries a `cue`.
 **What it touches now:** nothing forced; the label is made by the daemon outside the tick.
 **Open question:** the cue that stored it, or both ("3.1 · Q1 → Q2")?
+**Owner's answer (2026-12-01):** phase 1, spec P1-44 (build SMV-01); the open question is question 1 there.
 
 ### IDEA-46 — Unfold a cue list onto the faders (2026-11-07)
 **Found in:** IDEA-35 batch D (D4), from Titan's *Editing Cue Lists* and *Editing a Chase*.
@@ -1037,6 +1038,7 @@ start over.
 **Triage:** proposed phase 1, small; `ui.md` (UI-08). Owner to confirm the phase. Nothing touched now.
 **What it touches now:** `MainScreen.Frame`, which builds `Workspaces` only while no screen is on show.
 **Open question:** keep the workspaces built under a screen (as hidden workspaces are now), or move the view state into `UIState`?
+**Owner's answer (2026-12-01):** phase 1, spec P1-44 (build SMV-02); the open question is question 2 there.
 
 ### IDEA-57 — The harness reviews, fixes and merges its own PRs where that is safe (2026-11-13)
 **Found in:** the owner, in chat: a harness that reviews its own PRs on GitHub, builds a risk matrix of the bugs still
