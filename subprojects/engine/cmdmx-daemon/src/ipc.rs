@@ -3662,7 +3662,8 @@ fn why_source(engine: &Engine, s: &Source) -> WhySource {
 #[derive(Serialize)]
 struct WhyBase {
     #[serde(flatten)]
-    from: WhySource,
+    origin: WhySource,
+    from: Option<f64>,
     value: Value,
     tracked: bool,
     palette: Option<u32>,
@@ -3717,7 +3718,8 @@ pub fn why(engine: &Engine, fixture: FixtureId) -> Result<String, CoreError> {
             cell: x.cell,
             value: x.value,
             base: WhyBase {
-                from: why_source(engine, &x.base.source),
+                origin: why_source(engine, &x.base.source),
+                from: x.base.from.map(f64::from),
                 value: x.base.value,
                 tracked: x.base.tracked,
                 palette: (x.base.palette)
@@ -8955,8 +8957,8 @@ mod tests {
         assert_eq!(
             v,
             json!({"v":1,"type":"why","fixture":1,"attributes":[{"name":"Dimmer","value":0.0,
-                "base":{"source":"Dienst","playback":1,"cue":null,"value":1.0,"tracked":false,
-                    "palette":null},
+                "base":{"source":"Dienst","playback":1,"cue":null,"from":null,"value":1.0,
+                    "tracked":false,"palette":null},
                 "others":[{"source":"1.2","value":0.4}],
                 "modifiers":[{"kind":"master","playback":master,"legend":"Zaal","mode":"Scale",
                     "level":0.0,"enabled":true}]}]})
@@ -8965,6 +8967,43 @@ mod tests {
             why(&e, 999).unwrap_err(),
             cmdmx_core::CoreError::UnknownFixture(999)
         );
+    }
+
+    #[test]
+    fn ipc_68_why_names_the_cue_that_stored_a_tracked_value() {
+        let mut e = engine(); // fixture 1, playback 1 on 1.1 at Dimmer 1.0
+        e.set_fader(1, 0.0, 0.0).unwrap();
+        let q = |n| CueNumber::new(n).unwrap();
+        let level = |l: f32| {
+            BTreeMap::from([(
+                cmdmx_core::programmer::Item::fixture(1),
+                BTreeMap::from([("Dimmer".to_string(), l.into())]),
+            )])
+        };
+        e.add_playback(Playback {
+            cues: vec![
+                Cue {
+                    number: q(1.0),
+                    ..Cue::new(level(0.6))
+                },
+                Cue {
+                    number: q(2.0),
+                    ..Cue::new(BTreeMap::new())
+                },
+            ],
+            ..Playback::new(2, 1, 2, BTreeMap::new())
+        });
+        e.set_playback_legend(2, "Lied", None, None).unwrap();
+        e.set_fader(2, 1.0, 0.0).unwrap();
+        e.cuelist(Some(2), cmdmx_core::playback::ListAction::Goto(q(2.0)), 1.0)
+            .unwrap();
+        e.tick(1.0);
+        let v = parse(&why(&e, 1).unwrap());
+        let base = &v["attributes"][0]["base"];
+        assert_eq!(base["source"], "Lied", "{v}");
+        assert_eq!(base["cue"], 2.0);
+        assert_eq!(base["from"], 1.0);
+        assert_eq!(base["tracked"], true);
     }
 
     #[test]

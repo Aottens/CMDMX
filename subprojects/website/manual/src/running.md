@@ -54,8 +54,9 @@ DBO and effects in. The playbacks and the status bar stay, so you can run the sh
 
 - **Intensity**: a block per fixture with its number, name, intensity in % and a bar, and what gives it
   (`Dienst · Q4`, `Programmer`, `Master Zaal 0 %`). A `=` in magenta means the intensity tracks from an earlier
-  cue, a `~` in amber that an effect moves it. The block's top is blue when the fixture is selected, red when it is
-  in the programmer.
+  cue, and the label then names the cue that stored it: after GO to Q2, a value tracked from Q1 shows `Dienst · Q1`,
+  and Fixture info says "tracked from Q1". A `~` in amber means an effect moves it. The block's top is blue when the
+  fixture is selected, red when it is in the programmer.
 - **Grid**: a row per fixture (an unfolded cell under it), a column per attribute. **I P C G B E S FX** choose the
   attribute group. **Palettes** shows a value from a palette as the palette's legend, once for the whole group
   when all its values come from one palette (`■ Warm`). **Sources** shows in each cell what gives that value.

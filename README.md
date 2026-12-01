@@ -130,11 +130,11 @@ its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [
   values, with an EDIT tag and the cell outlined; *Save palette* merges the change in as one undo step and *Cancel*
   drops it, and either gives the programmer back. In Blind the edit stays off stage.
 - Fixture info: a right-click on a fixture button shows its type, address, groups, cues and palettes, and for each
-  attribute why it has its value ("Dienst Q2 gives 100 %, tracked from an earlier cue, Master Zaal (3.8) scales it to
-  0 %"), live while open; a tap on a row goes to that playback's page.
+  attribute why it has its value ("Dienst Q2 gives 100 %, tracked from Q1, Master Zaal (3.8) scales it to 0 %"), live while open; a tap on a row goes to that playback's page.
 - Live output on the fixture buttons: the stripe along the bottom shows each fixture's colour at its intensity as it
   leaves the console, masters, Grand Master, DBO and effects included, so a chase runs across the buttons.
-- The Views screen: Intensity (a block per fixture with its level and what gives it, `=` tracked, `~` effect), Grid
+- The Views screen: Intensity (a block per fixture with its level and what gives it, `=` tracked and named by the cue
+  that stored it, `~` effect), Grid
   (a row per fixture, a column per attribute, with palettes or sources) and DMX (a line's 512 channels as 0–255,
   each fixture tinted, a tap names the attribute), live while it is open.
 - A palette on one line: when a fixture's values in one attribute group all come from one palette, the Programmer,
