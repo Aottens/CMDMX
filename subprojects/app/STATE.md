@@ -1,8 +1,10 @@
 # app — State
 
-_Last updated: 2026-11-18 (BLD-05)_
+_Last updated: 2026-12-01 (SMV-01)_
 
 ## Current step
+SMV-01 (2026-12-01, UI-93): `WhyReply.Base.from` (optional); Fixture info says ", tracked from Q<n>", and the old "tracked from an earlier cue" when an older daemon leaves `from` out. The Intensity and Grid labels come from the daemon unchanged. `app-cpu.sh`: idle 1.8 %, demo 11.3 %. Run: `tests/manual/runs/2026-12-01-SMV-01.md`.
+
 BLD-05 (2026-11-18, UI-91): `EngineClient.editing` (number, legend) from the snapshot and the `editing` delta; `editPalette`, `saveEdit`, `cancelEdit` send `palette.edit`, `edit_save`, `edit_cancel`, and `editingTip` is the engine's refusal sentence. Edit is a `PaletteFunction` on palettes only (`PaletteTaps` sends the edit); the status bar has the cyan EDIT tag, `PaletteWindow` outlines the edited cell, `Softkeys.context` shows *Save palette n* and *Cancel* above the Selection softkeys (an edit always has a selection), and `FunctionButtons` greys Record, Update, Edit, Delete, Copy and Move with the tip; the Undo softkey waits. A Save in Blind takes UI-92's on-stage sheet unchanged. `key edit` maps to Edit in `SurfaceKeys`. `app-cpu.sh`: idle 2.5 %, demo 11.6 %. Run: `tests/manual/runs/2026-11-18-BLD-05.md`.
 
 BLD-03 (2026-11-18, UI-90, UI-92): `EngineClient.blind` from the snapshot and the `blind` delta; `blind(on:fade:clear:)` sends `programmer.blind`. `ConsoleKey.pressBlind` is the one Blind press (function button, Console menu, `SurfaceKeys.handle` for `key blind`): Live goes Blind; in Blind a lone number on the line is the fade, an empty programmer leaves at once, otherwise `UIState.blindLeave` opens `BlindLeaveSheet`. Blind shows as a 3 pt violet `Frame` overlay, the violet BLIND tag beside DBO, a violet Blind key (`FunctionKey.litColor`) and "Programmer · Blind". `sendJSON` remembers a guarded stored change sent in Blind; an `on_stage` reply within 2 s of it becomes `onStageAsk` (`OnStageSheet`), whose *Change it now* resends it with `confirm: true` (ponytail: matched by time, the reply carries no id). `app-cpu.sh`: idle 2.4 %, demo 10.3 %. Run: `tests/manual/runs/2026-11-18-BLD-03.md`.

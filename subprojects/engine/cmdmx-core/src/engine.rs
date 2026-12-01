@@ -698,6 +698,8 @@ pub struct Base {
     pub value: Value,
     /// The value is not hard in the list's current cue (CUE-50); false for anything but a list.
     pub tracked: bool,
+    /// ENG-26: the cue that holds the value hard (a tracked value's origin); `None` outside a list.
+    pub from: Option<CueNumber>,
     /// The palette the value refers to (PAL-07).
     pub palette: Option<PaletteId>,
 }
@@ -10012,12 +10014,16 @@ impl Engine {
             },
         };
         let base = match trace.winner {
-            Some(c) => Base {
-                source: source(c.via),
-                value: c.value,
-                tracked: self.tracked(c.via, item, l.name),
-                palette: c.via.palette,
-            },
+            Some(c) => {
+                let held = self.tracked(c.via, item, l.name);
+                Base {
+                    source: source(c.via),
+                    value: c.value,
+                    tracked: held.is_some_and(|h| h.1),
+                    from: held.map(|h| h.0),
+                    palette: c.via.palette,
+                }
+            }
             None => Base {
                 source: match l.kind {
                     AttributeKind::Htp => Source::Default,
@@ -10025,6 +10031,7 @@ impl Engine {
                 },
                 value: trace.unproposed.unwrap_or(l.default),
                 tracked: false,
+                from: None,
                 palette: None,
             },
         };
@@ -10044,22 +10051,18 @@ impl Engine {
     }
 
     /// ENG-25, CUE-50: a list's value that is not hard in its current cue.
-    fn tracked(&self, via: Via, item: Item, name: &str) -> bool {
+    fn tracked(&self, via: Via, item: Item, name: &str) -> Option<(CueNumber, bool)> {
         let Some((id, true)) = via.playback else {
-            return false;
+            return None;
         };
         let current = self.list_live(id).and_then(|live| live.current);
-        let Some((playback, current)) = self.playbacks.get(&id).zip(current) else {
-            return false;
-        };
-        let Some(at) = playback.cues.iter().position(|c| c.number == current) else {
-            return false;
-        };
+        let (playback, current) = self.playbacks.get(&id).zip(current)?;
+        let at = playback.cues.iter().position(|c| c.number == current)?;
         let state = playback.cue_state(at);
-        [item, Item::fixture(item.fixture)]
+        let &(_, hard) = [item, Item::fixture(item.fixture)]
             .iter()
-            .find_map(|i| state.get(i)?.get(name))
-            .is_some_and(|&(_, hard)| hard != at)
+            .find_map(|i| state.get(i)?.get(name))?;
+        playback.cues.get(hard).map(|c| (c.number, hard != at))
     }
 
     pub fn frame(&self, universe: UniverseId) -> Option<&Frame> {

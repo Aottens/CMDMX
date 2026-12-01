@@ -16,6 +16,7 @@ struct WhyReply: Decodable, Equatable {
         let cue: Double?
         let value: ProgrammerValue
         let tracked: Bool
+        let from: Double?
         let palette: Int?
     }
     struct Other: Decodable, Equatable { let source: String?; let value: ProgrammerValue }
@@ -189,7 +190,7 @@ struct FixtureInfoSheet: View {
         case "Programmer"?: parts = ["the Programmer gives \(gives)"]
         case "Held"?: parts = ["held from an earlier look at \(gives)"]
         case let s?:
-            parts = ["\(s)\(b.cue.map { " Q\(Self.number($0))" } ?? "") gives \(gives)\(b.tracked ? ", tracked from an earlier cue" : "")"]
+            parts = ["\(s)\(b.cue.map { " Q\(Self.number($0))" } ?? "") gives \(gives)\(b.tracked ? (b.from.map { ", tracked from Q\(Self.number($0))" } ?? ", tracked from an earlier cue") : "")"]
         }
         if !a.others.isEmpty {
             parts.append("lower: " + a.others.map { "\($0.source ?? "default") \(Self.plain($0.value))" }.joined(separator: ", "))

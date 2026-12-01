@@ -7,8 +7,10 @@
 //! - `Explanation { name: String, cell: Option<u16>, value: Value, base: Base,
 //!   others: Vec<Proposal>, modifiers: Vec<Modifier> }`; `value` is what the tick writes for the
 //!   attribute (before a virtual dimmer scales it).
-//! - `Base { source: Source, value: Value, tracked: bool, palette: Option<PaletteId> }`: the
-//!   merge winner and its value before any modifier.
+//! - `Base { source: Source, value: Value, tracked: bool, from: Option<CueNumber>, palette:
+//!   Option<PaletteId> }`: the merge winner and its value before any modifier. `from` (ENG-26) is
+//!   the cue that stored the value: for a tracked value the last cue at or before the current one
+//!   that holds it hard, else the source's `cue` (`None` for anything but a list).
 //! - `Source::{Programmer, Playback { id: PlaybackId, cue: Option<CueNumber> }, Held, Default}`:
 //!   `cue` is the list's current cue (`None` for a memory); `tracked` is true when the value is
 //!   not hard in that cue (CUE-50).
@@ -139,6 +141,7 @@ fn eng_25_a_memory() {
             source: Source::Playback { id: 1, cue: None },
             value: Value::Level(0.8),
             tracked: false,
+            from: None,
             palette: None,
         }
     );
@@ -192,6 +195,79 @@ fn eng_25_a_running_list_with_a_tracked_value() {
     assert!(!hard.base.tracked, "202 is hard in Q2: {hard:?}");
     assert_explains_frame(&mut e, 201, 1.025);
     assert_explains_frame(&mut e, 202, 1.05);
+}
+
+#[test]
+fn eng_26_a_tracked_value_names_the_cue_that_stored_it() {
+    let mut e = common::church();
+    e.add_playback(Playback {
+        cues: vec![
+            Cue {
+                number: q(0.5),
+                ..Cue::new(levels(&[(201, "Dimmer", 0.6)]))
+            },
+            Cue {
+                number: q(2.0),
+                ..Cue::new(levels(&[(202, "Dimmer", 1.0)]))
+            },
+            Cue {
+                number: q(3.0),
+                ..Cue::new(levels(&[(201, "Dimmer", 0.8)]))
+            },
+        ],
+        ..Playback::new(1, 1, 1, Values::new())
+    });
+    e.set_fader(1, 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    e.cuelist(Some(1), ListAction::Goto(q(2.0)), 1.0).unwrap();
+    e.tick(1.0);
+    let tracked = attribute(&e, 201, "Dimmer");
+    assert!(tracked.base.tracked, "{tracked:?}");
+    assert_eq!(
+        tracked.base.from,
+        Some(q(0.5)),
+        "stored in Q0.5: {tracked:?}"
+    );
+    assert_eq!(
+        tracked.base.source,
+        Source::Playback {
+            id: 1,
+            cue: Some(q(2.0))
+        }
+    );
+    let hard = attribute(&e, 202, "Dimmer");
+    assert!(!hard.base.tracked);
+    assert_eq!(
+        hard.base.from,
+        Some(q(2.0)),
+        "hard in the current cue: {hard:?}"
+    );
+
+    e.cuelist(Some(1), ListAction::Goto(q(3.0)), 2.0).unwrap();
+    e.tick(2.0);
+    let hard = attribute(&e, 201, "Dimmer");
+    assert!(!hard.base.tracked, "201 is hard in Q3 again: {hard:?}");
+    assert_eq!(hard.base.from, Some(q(3.0)));
+    let tracked = attribute(&e, 202, "Dimmer");
+    assert!(tracked.base.tracked);
+    assert_eq!(
+        tracked.base.from,
+        Some(q(2.0)),
+        "202 tracks from Q2: {tracked:?}"
+    );
+    assert_explains_frame(&mut e, 201, 2.025);
+}
+
+#[test]
+fn eng_26_a_memory_and_the_programmer_name_no_cue() {
+    let mut e = rig();
+    e.tick(0.0);
+    assert_eq!(attribute(&e, 201, "Dimmer").base.from, None);
+    assert_eq!(
+        attribute(&e, 202, "Dimmer").base.from,
+        None,
+        "dark by default"
+    );
 }
 
 #[test]

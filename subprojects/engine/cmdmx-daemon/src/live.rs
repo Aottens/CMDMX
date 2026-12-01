@@ -53,7 +53,7 @@ fn base_label(engine: &Engine, base: &Base) -> Option<String> {
         Source::Held => Some("Held".into()),
         Source::Default => None,
         Source::Playback { id, cue } => playback_label(engine, id).map(|l| match cue {
-            Some(c) => format!("{l} \u{b7} Q{}", f64::from(c)),
+            Some(c) => format!("{l} \u{b7} Q{}", f64::from(base.from.unwrap_or(c))),
             None => l,
         }),
     }
@@ -527,10 +527,45 @@ mod tests {
         let v = json_of(&entries(&e));
         assert_eq!(
             v[0],
-            json!({"id":1,"i":0.8,"rgb":null,"source":"Lied · Q2","tracked":true,"effect":false})
+            // IPC-68: a tracked value names the cue that stored it.
+            json!({"id":1,"i":0.8,"rgb":null,"source":"Lied · Q1","tracked":true,"effect":false})
         );
         assert_eq!(v[1]["source"], "Lied · Q2");
         assert_eq!(v[1]["tracked"], false);
+    }
+
+    #[test]
+    fn ipc_68_a_tracked_label_names_the_cue_that_stored_it() {
+        let mut e = engine();
+        let q = |n| CueNumber::new(n).unwrap();
+        let cue = |n, values| Cue {
+            number: q(n),
+            ..Cue::new(values)
+        };
+        e.add_playback(Playback {
+            cues: vec![
+                cue(1.0, dimmer(1, 0.6)),
+                cue(2.0, dimmer(2, 0.5)),
+                cue(3.0, dimmer(1, 0.8)),
+            ],
+            ..Playback::new(2, 1, 2, BTreeMap::new())
+        });
+        e.set_playback_legend(2, "Lied", None, None).unwrap();
+        e.set_fader(1, 0.0, 0.0).unwrap();
+        e.set_fader(2, 1.0, 0.0).unwrap();
+        e.cuelist(Some(2), ListAction::Goto(q(2.0)), 1.0).unwrap();
+        e.tick(1.0);
+        let v = json_of(&entries(&e));
+        assert_eq!(v[0]["source"], "Lied · Q1", "{v}");
+        assert_eq!(v[0]["tracked"], true);
+        assert_eq!(v[1]["source"], "Lied · Q2", "hard in Q2: {v}");
+        e.cuelist(Some(2), ListAction::Goto(q(3.0)), 2.0).unwrap();
+        e.tick(2.0);
+        let v = json_of(&entries(&e));
+        assert_eq!(v[0]["source"], "Lied · Q3", "hard in Q3 again: {v}");
+        assert_eq!(v[0]["tracked"], false);
+        assert_eq!(v[1]["source"], "Lied · Q2", "tracks from Q2: {v}");
+        assert_eq!(v[1]["tracked"], true);
     }
 
     #[test]
