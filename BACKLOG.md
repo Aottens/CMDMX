@@ -357,8 +357,8 @@ RDM tab, M, with its gate 3 run, so it keeps nothing else from being done).
 
 | Id | Task (one sentence, verifiable) | Spec | Size | Status |
 |---|---|---|---|---|
-| XTR-01 | Core and daemon: `curve` and `frozen` as behaviour fields at the output, `patch.freeze`, the `Frozen` modifier, schema 16; `pat_48_…`, `pat_49_…`, `shw_32_…`, `ipc_69_…` (Freeze and Curve part). | PAT-48, 49, SHW-32, IPC-69 | M | done (2026-12-01, #PRNUM; run `tests/manual/runs/2026-12-01-XTR-01-02.md`) |
-| XTR-02 | App: Curve and Freeze in the Behaviour sheet, the `FRZ` and `CRV` tags, Fixture info's "frozen at"; manual `patch.md`; checked by hand on Art-Net. Needs XTR-01. | UI-95 | S | done (2026-12-01, #PRNUM; run `tests/manual/runs/2026-12-01-XTR-01-02.md`) |
+| XTR-01 | Core and daemon: `curve` and `frozen` as behaviour fields at the output, `patch.freeze`, the `Frozen` modifier, schema 16; `pat_48_…`, `pat_49_…`, `shw_32_…`, `ipc_69_…` (Freeze and Curve part). | PAT-48, 49, SHW-32, IPC-69 | M | done (2026-12-01, #356; run `tests/manual/runs/2026-12-01-XTR-01-02.md`) |
+| XTR-02 | App: Curve and Freeze in the Behaviour sheet, the `FRZ` and `CRV` tags, Fixture info's "frozen at"; manual `patch.md`; checked by hand on Art-Net. Needs XTR-01. | UI-95 | S | done (2026-12-01, #356; run `tests/manual/runs/2026-12-01-XTR-01-02.md`) |
 | XTR-03 | Core, daemon and app: `programmer.flip` on the targets and the **Flip** softkey; `prg_110_…`, `ipc_69_…` (Flip part); manual; checked by hand on Art-Net. | PRG-110, IPC-69, UI-96 | S | todo |
 | XTR-04 | Library, core and daemon: macro slots from QLC+ and GDTF with their hold, `patch.macro` at the output, the `Macro` modifier; `lib_43_…`, `pat_50_…`, `ipc_69_…` (macro part). | LIB-43, PAT-50, IPC-69 | M | todo |
 | XTR-05 | App: **Macros** on the Selection softkeys with the questions for Lamp off and Reset, the profile editor's macro, hold and range fields; manual; checked by hand on Art-Net. Needs XTR-04. | UI-96, LIB-43 | S | todo |
