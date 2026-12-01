@@ -695,11 +695,13 @@ PAL-36 and PAL-37 (`palettes.md`); IPC-67 (`ipc.md`), UI-90..92 (`ui.md`) and CT
 - **PRG-110** **Flip** (IDEA-52; Titan: "Flip sets a moving head to its opposite yoke position", on the selection). `programmer.flip`
   acts on the current targets. A fixture with Pan, Tilt and both ranges (LIB-16, LIB-43) takes its position now (its programmer
   values, else what it gives at the last tick before behaviour), and gets tilt' = 1 − tilt and pan' = pan + 180° / pan range when
-  that stays within 1, else pan − 180° / pan range; with a pan range under 360° where neither fits, it is left. The new values go
+  pan is below 0.5, else pan − 180° / pan range (towards the middle, so a second Flip goes back); when that does not stay within
+  0..1 it goes the other way, and with a pan range under 360° where neither fits, it is left. The new values go
   into the programmer as Pan and Tilt (P1-45 question 6), replacing a palette reference there. Fixtures without Pan and Tilt, without a
   range, or that do not fit are named in one warning ("No pan and tilt range: 3 fixtures"); the rest flip. One undo step. Swap Pan
   and Tilt and invert (PAT-45, PAT-46) still apply at the output. Tests `prg_110_…`: 540° pan at 0.25 → 0.583, tilt 0.3 → 0.7;
-  pan 0.9 on 540° goes down; 270° at 0.5 is left and named; Flip twice is where it began.
+  pan 0.9 on 540° goes down; 270° at 0.5 is left and named; Flip twice is where it began for 540° at 0.25 and 360° at 0.2
+  (from a pan more than 180° from the middle of a range over 360°, no two-step rule can go back: the second Flip goes on).
 
 ## Out of scope (phase 1 unless noted)
 - Fan beyond PRG-56..62 (phase 2): Titan's Pull Middle, Pull Ends and Pull End curves, Fan parts

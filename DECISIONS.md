@@ -11,6 +11,9 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 six curves we can define (PAT-49); Flip writes the programmer (PRG-110); a macro holds for the seconds in its slot's name plus
 one, else 5 s, and the app asks before Lamp off and Reset (LIB-43, PAT-50, UI-96); RDM is built last against a simulated node,
 its gate 3 run waits for a bought node (OUT-44, 45, PAT-51, UI-97); schema 16 is accepted (SHW-32). Build tasks XTR-01..07.
+Review of #355 (owner, 2026-12-01): Flip moves pan towards the middle (up below 0.5, down from 0.5), so a second Flip goes back,
+as Titan's single swap to the opposite yoke position; on a range over 360° from a pan more than 180° from the middle no
+two-step rule can go back. Schema 16 also carries LIB-43's slot keys `macro` and `hold` (SHW-32, XTR-04).
 
 **Reversal trigger:** a service needs a show saved on 16 opened in 0.10.0, or a curve the six do not give.
 
