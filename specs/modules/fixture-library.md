@@ -375,7 +375,7 @@ only seed editable defaults.
   user profile named `new_model` under the same manufacturer (LIB-12: atomic). A name already in the library, one that would land in another profile's file, or an empty one, refuses
   instead of replacing (LIB-14's save does replace). The reply is `library.saved` (LIB-14). Tests `lib_42_…`.
 
-### Lamp macros and ranges (IDEA-52, IDEA-53, P1-45; draft for owner approval)
+### Lamp macros and ranges (IDEA-52, IDEA-53, P1-45; approved by owner 2026-12-01)
 - **LIB-43** **Macro slots** (IDEA-53). A slot (LIB-15) gains `macro`: `lamp_on`, `lamp_off` or `reset`, and `hold` in seconds.
   QLC+: a capability with `Preset="LampOn"`, `"LampOff"` or `"ResetAll"` (172, 186 and 446 of the bundled files carry them).
   GDTF: a channel set of a `LampControl` function whose name contains "on" or "off", and a function of `FixtureGlobalReset` or

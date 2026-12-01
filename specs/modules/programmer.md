@@ -691,7 +691,7 @@ PAL-36 and PAL-37 (`palettes.md`); IPC-67 (`ipc.md`), UI-90..92 (`ui.md`) and CT
   Blind, as they empty the programmer, and a merge from another show (SHW-27) leaves it as it is. While the console is locked
   (IPC-50) a Blind press is dropped like any other. Test `prg_109_…`.
 
-### Flip (IDEA-52, P1-45; draft for owner approval)
+### Flip (IDEA-52, P1-45; approved by owner 2026-12-01)
 - **PRG-110** **Flip** (IDEA-52; Titan: "Flip sets a moving head to its opposite yoke position", on the selection). `programmer.flip`
   acts on the current targets. A fixture with Pan, Tilt and both ranges (LIB-16, LIB-43) takes its position now (its programmer
   values, else what it gives at the last tick before behaviour), and gets tilt' = 1 − tilt and pan' = pan + 180° / pan range when

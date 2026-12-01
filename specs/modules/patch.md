@@ -294,9 +294,9 @@ Here it takes a range, because M2 was seven washes. The Exchange Mapping screen 
   under SHW-04, with a migration that changes nothing. A mode change or exchange keeps the behaviour of attributes that
   remain and drops the rest; a Copy takes it along. Tests `pat_47_…`.
 
-### Fixture extras: Freeze, Curves, Lamp macros, RDM patching (IDEA-50, 51, 53, 54; P1-45; draft for owner approval)
+### Fixture extras: Freeze, Curves, Lamp macros, RDM patching (IDEA-50, 51, 53, 54; P1-45; approved by owner 2026-12-01)
 Titan pages: *Fixture Personality Options* (Freeze, Curve, Reset Behaviour), *Curves*, *Fixture Advanced Options* (Fixture
-Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Questions in *Questions for the owner (P1-45)* below.
+Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner decisions (P1-45)* below.
 
 - **PAT-48** **Freeze** (IDEA-50; Titan: frozen attributes "are not affected by playbacks or by the programmer"). `patch.freeze
   {ids, attributes?, frozen}`, a range command under PAT-19; without `attributes` it takes every attribute of the fixture and its
@@ -390,7 +390,7 @@ a fixture spanning several universes (pixel products, with the pixel mapper), pa
 visual plot (with the visualiser). Not in batch E (P1-39, owner questions 3 and 7): Titan's Exchange Mapping screen, Park Conflicting
 on an exchange, Swap Addresses' Retain Layout, Update All, Freeze, Curves, Flip, Lamp on/off and fixture macros, RDM patching.
 
-## Questions for the owner (P1-45, fixture extras: IDEA-50..54)
+## Owner decisions (P1-45, fixture extras: IDEA-50..54, 2026-12-01: every recommendation accepted)
 1. **Does the Grand Master or DBO reach a frozen attribute?** (PAT-48) Recommended: no. Titan calls Freeze its Park, which holds a
    channel whatever happens, so a frozen house light stays on through DBO. Not chosen: masters still scale it, which makes Freeze a
    programmer value that only cues cannot touch.

@@ -751,7 +751,7 @@ PAL-37 (`palettes.md`); the wire in IPC-67, the surface key in CTL-75. The quest
   The CPU budget holds (UI-70, `scripts/app-cpu.sh` idle and with `--demo`, with a screen on show). Checked by hand: type
   "par" in Find, scroll the Programmer, open Shapes' Raw, visit Patch and Output, come back: all three are as they were.
 
-### Fixture extras (IDEA-50..54, P1-45; draft for owner approval)
+### Fixture extras (IDEA-50..54, P1-45; approved by owner 2026-12-01)
 - **UI-95** **Curve and Freeze in Patch** (PAT-48, PAT-49; amends UI-76). The Behaviour sheet gets a Curve picker per attribute
   and **Freeze** / **Unfreeze** for the attributes ticked (all by default); a row with a frozen attribute shows a `FRZ` tag in the
   Mode column, a curve `CRV`. Fixture info names "frozen at 60 %" (IPC-69). The manual (`patch.md`) gets both. Checked by hand on

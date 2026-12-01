@@ -121,7 +121,7 @@ where real lamps may listen (the Demo show's fixtures on 9–150 light real lamp
   comment `// OUT-43: loopback` inside its builder; the scan accepts it when it lacks exactly one flag and the same file
   also has a start with all three, so no frame ever leaves the Mac.
 
-### RDM over Art-Net (IDEA-54, P1-45; draft for owner approval)
+### RDM over Art-Net (IDEA-54, P1-45; approved by owner 2026-12-01)
 Titan: "an RDM-enabled Art-Net node, the XLR connectors do not support RDM". Art-Net 4's ArtTodRequest, ArtTodData, ArtTodControl and
 ArtRdm; ANSI E1.20 for the RDM messages. Packets are built and parsed in `cmdmx-protocols` (pure); the daemon sends and listens.
 - **OUT-44** **Discover** (P1-45 question 7). `rdm.discover {node?}` sends ArtTodControl (flush) and ArtTodRequest for every universe of

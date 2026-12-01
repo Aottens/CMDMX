@@ -502,7 +502,7 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
   `ipc_68_…`: GO from Q1 to Q2 gives "· Q1" with `tracked`, Q3 with a hard value gives "· Q3", `why` carries `cue` 2 and
   `from` 1, the delta is sent once.
 
-### Fixture extras (IDEA-50..54, P1-45; draft for owner approval)
+### Fixture extras (IDEA-50..54, P1-45; approved by owner 2026-12-01)
 - **IPC-69** **Wire** (PAT-48..51, PRG-110, LIB-43, OUT-44, OUT-45). Snapshot `fixtures` entries' `behaviour` (PAT-47) gains `curve`
   and `frozen` (the held value) where not default; the profile entries' slots gain `macro` and `hold`. Classes: `patch.freeze` and
   `programmer.flip` edit (one undo step each, refused while locked); `patch.macro` live; `patch.rdm` edit; `rdm.discover` an ask;

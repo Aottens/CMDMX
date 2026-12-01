@@ -5,6 +5,15 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-01 — Freeze, Curves, Flip, Lamp macros and RDM (P1-45, every recommendation accepted)
+
+**Decision:** IDEA-50..54 are phase 1. Freeze holds an attribute's output past GM and DBO and snaps back on Unfreeze (PAT-48);
+six curves we can define (PAT-49); Flip writes the programmer (PRG-110); a macro holds for the seconds in its slot's name plus
+one, else 5 s, and the app asks before Lamp off and Reset (LIB-43, PAT-50, UI-96); RDM is built last against a simulated node,
+its gate 3 run waits for a bought node (OUT-44, 45, PAT-51, UI-97); schema 16 is accepted (SHW-32). Build tasks XTR-01..07.
+
+**Reversal trigger:** a service needs a show saved on 16 opened in 0.10.0, or a curve the six do not give.
+
 ## 2026-12-01 — A tracked value names its cue; a screen visit keeps the windows (P1-44, every recommendation accepted)
 
 **Decision:** IDEA-45 and IDEA-56 are phase 1. A tracked value's label names only the cue that stored it ("Dienst · Q1");
