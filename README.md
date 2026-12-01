@@ -38,14 +38,12 @@ window with each fixture's values; cyan means the value comes from a palette.*
 ## Status
 
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
-driven the real church rig through the Eurolite interface: fades comparable with Lightkey, replugging needs no
-restart, and killing the app with `kill -9` mid-show dropped no DMX frame.
-
-Patch, profiles, controls, show files and batches I and J are done; green PRs now merge by themselves. Merging
-from another show, Blind and Edit for palettes work. Next: VS4-07 (with VS8-01) and VS4-03, the first service.
-Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it:
-its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), the plan:
-[`BACKLOG.md`](BACKLOG.md); site and manual are at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
+`kill -9` mid-show dropped no DMX frame. Patch, profiles, controls, show files, merging and palette Blind/Edit work.
+Next: VS4-07 (with VS8-01) and VS4-03, the first service; beside it Freeze, Curves, Flip, Lamp macros and RDM
+(XTR-01..07). Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
+runs beside it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
+plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
 

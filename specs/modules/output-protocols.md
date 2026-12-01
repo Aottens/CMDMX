@@ -121,6 +121,21 @@ where real lamps may listen (the Demo show's fixtures on 9–150 light real lamp
   comment `// OUT-43: loopback` inside its builder; the scan accepts it when it lacks exactly one flag and the same file
   also has a start with all three, so no frame ever leaves the Mac.
 
+### RDM over Art-Net (IDEA-54, P1-45; approved by owner 2026-12-01)
+Titan: "an RDM-enabled Art-Net node, the XLR connectors do not support RDM". Art-Net 4's ArtTodRequest, ArtTodData, ArtTodControl and
+ArtRdm; ANSI E1.20 for the RDM messages. Packets are built and parsed in `cmdmx-protocols` (pure); the daemon sends and listens.
+- **OUT-44** **Discover** (P1-45 question 7). `rdm.discover {node?}` sends ArtTodControl (flush) and ArtTodRequest for every universe of
+  each enabled Art-Net node (or the one named), collects the UIDs of ArtTodData, and asks each device through ArtRdm GET
+  DEVICE_INFO (model, footprint, personality, personality count, start address), MANUFACTURER_LABEL and DEVICE_MODEL_DESCRIPTION.
+  The answer goes to the asker as `{"type":"rdm","devices":[{"uid":"4150:0000002A","node":1,"universe":1,"manufacturer":"…",
+  "model":"…","address":17,"footprint":12,"personality":2,"personalities":3,"patched":201}]}` (`patched` the fixture at that
+  address, else null), and again when a device changes. A device that does not answer within 2 s is listed with what is known.
+  Not refused while locked; nothing to undo. Tests `out_44_…` against a simulated node on 127.0.0.1 (OUT-43: no real DMX).
+- **OUT-45** **Set** (P1-45 question 7). `rdm.identify {uid, on}`, `rdm.address {uid, address}` and `rdm.personality {uid,
+  personality}` send ArtRdm SET IDENTIFY_DEVICE, DMX_START_ADDRESS and DMX_PERSONALITY; the device's ACK updates the list, a NACK
+  or no answer within 2 s is a warning naming the device. They change the fixture, not the show: no undo step; refused while locked.
+  Moving a patched fixture's device does not move its patch; the list shows the two apart. Tests `out_45_…` on the simulated node.
+
 ## Hardware checklist
 `tests/hardware/output.md` covers OUT-03/04/06/09/20..23 on the owner's network and Eurolite MK2. P1-18 adds lines for OUT-29/31: a fixture on universe 2 seen on Art-Net and sACN universe 2 in a monitor while universe 1 keeps going, a node disabled and enabled without the others dropping a frame, and the Eurolite chosen on the Output screen surviving a daemon restart.
 

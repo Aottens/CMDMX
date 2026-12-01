@@ -294,6 +294,39 @@ Here it takes a range, because M2 was seven washes. The Exchange Mapping screen 
   under SHW-04, with a migration that changes nothing. A mode change or exchange keeps the behaviour of attributes that
   remain and drops the rest; a Copy takes it along. Tests `pat_47_…`.
 
+### Fixture extras: Freeze, Curves, Lamp macros, RDM patching (IDEA-50, 51, 53, 54; P1-45; approved by owner 2026-12-01)
+Titan pages: *Fixture Personality Options* (Freeze, Curve, Reset Behaviour), *Curves*, *Fixture Advanced Options* (Fixture
+Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner decisions (P1-45)* below.
+
+- **PAT-48** **Freeze** (IDEA-50; Titan: frozen attributes "are not affected by playbacks or by the programmer"). `patch.freeze
+  {ids, attributes?, frozen}`, a range command under PAT-19; without `attributes` it takes every attribute of the fixture and its
+  cells. Freezing keeps, per attribute, the value the fixture gives at the last tick before behaviour (ENG-25's `value`), and from
+  then that attribute outputs it whatever the programmer, playbacks, effects, group masters, the Grand Master, DBO, Locate and
+  Highlight do (P1-45 question 1); behaviour (PAT-45, PAT-49) still applies after it. Values sent to a frozen attribute are kept, not
+  refused, and show where they are now. Unfreezing gives the attribute back to the merge on the next tick, without a fade
+  (P1-45 question 2). The frozen value is a behaviour field, so Reset Behaviour (PAT-44) ends it, Copy (PAT-40) takes it, the show keeps
+  it (SHW-32) and `explain` (ENG-25) lists the modifier `Frozen`. Each command is one undo step. Tests `pat_48_…`: a dimmer frozen at
+  60 % stays at DMX 153 through a cue to 0, GM 0 and DBO; Unfreeze gives the cue's value on the next tick; Reset and Undo end it.
+- **PAT-49** **Curves** (IDEA-51; Titan: "can be applied to any attribute", Linear by default). `patch.behaviour` (PAT-44) gains
+  `curve`, one of `linear`, `square`, `square_root`, `s_curve`, `relay_50` and `always_on` (P1-45 question 3): v, v², √v, 3v² − 2v³,
+  1 from 0.5 up and 0 below, and 1. It is the first step of PAT-45's chain: curve, invert, offset, limits. Colour refuses it, as
+  invert. A 16-bit attribute takes the curve before it is split; `linear` is left out of the wire and the file, and a fixture with
+  only linear curves costs nothing more per tick. Tests `pat_49_…`: square on Dimmer 0.5 outputs DMX 64, relay_50 on 0.49 outputs
+  0, s_curve keeps 0, 0.5 and 1, curve before invert.
+- **PAT-50** **Fixture macros** (IDEA-53; Titan: Macro › Fixture Macros on the selection, "can take up to 30 seconds").
+  `patch.macro {ids, macro}` with `lamp_on`, `lamp_off` or `reset`: for each fixture whose profile has that macro (LIB-43) the
+  control channel outputs the slot's middle DMX value for the slot's hold time, counted from the tick that applies it, then goes
+  back to whatever the merge gives, without a fade. Fixtures of different types run together, each with its own slot. It is not a
+  programmer value: nothing to record, no undo step, not in the show, refused while locked (IPC-50); a second macro on the same
+  fixture replaces the first. Fixtures without it are named in one warning and the rest run ("No Lamp off: 4 fixtures"). `explain`
+  lists the modifier `Macro` while it holds. Tests `pat_50_…`: two profiles with different slots, the hold ends on the right tick,
+  a fixture without the macro is named, a replacement.
+- **PAT-51** **Patching by RDM** (IDEA-54; Titan: the RDM tab, Patch and RDM Quick Patch). `patch.rdm {uids, profile?, mode?}`
+  patches devices found by OUT-44 at their own universe and address: without `profile` it picks the library profile whose
+  manufacturer and model match the device's labels after LIB-18's normalising, and the mode whose footprint matches the device's
+  current personality; a device with no single match is refused naming it, so the operator picks. Clashes refuse as PAT-03. One
+  undo step for all. Tests `pat_51_…` on OUT-44's simulated node.
+
 ### The church
 - **PAT-11** The church rig from the owner's Lightkey export is patched once through these commands
   (or a one-off script that calls them) into the church show; the result is listed in
@@ -356,6 +389,28 @@ Per-cell selection and Unfold (cells exist in the model, LIB-07; selecting them 
 a fixture spanning several universes (pixel products, with the pixel mapper), patching from a
 visual plot (with the visualiser). Not in batch E (P1-39, owner questions 3 and 7): Titan's Exchange Mapping screen, Park Conflicting
 on an exchange, Swap Addresses' Retain Layout, Update All, Freeze, Curves, Flip, Lamp on/off and fixture macros, RDM patching.
+
+## Owner decisions (P1-45, fixture extras: IDEA-50..54, 2026-12-01: every recommendation accepted)
+1. **Does the Grand Master or DBO reach a frozen attribute?** (PAT-48) Recommended: no. Titan calls Freeze its Park, which holds a
+   channel whatever happens, so a frozen house light stays on through DBO. Not chosen: masters still scale it, which makes Freeze a
+   programmer value that only cues cannot touch.
+2. **Unfreeze during a fade** (PAT-48; IDEA-50's open question; Titan does not say). Recommended: the attribute takes what the merge
+   gives on the next tick, a snap, as Unpark does. Not chosen: a fade over the programmer's fade time.
+3. **Which curves** (PAT-49). Titan's *Curves* page names thirteen and defines none. Recommended: six we can define, named after
+   Titan's where it has the name: Linear, Square, Square root, S-curve, Relay on > 50 %, Always on. Not chosen: all thirteen of
+   Titan's names with definitions of our own guessing, or only Linear and Square.
+4. **How long a macro holds** (LIB-43, PAT-50). Titan says macros "can take up to 30 seconds" and gives no rule. Recommended: the
+   seconds in the slot's name plus one, else 5 s, editable in the profile editor. Not chosen: always 5 s, which is too short for a
+   reset that names 6 s.
+5. **Ask before Lamp off and Reset** (UI-96). Recommended: one question each, as a struck-off discharge lamp is minutes of dark and a
+   reset moves every head. Lamp on does not ask. Not chosen: no question, as on Titan.
+6. **Flip writes the programmer** (PRG-110; Titan does not say). Recommended: yes, so a flipped position can be recorded in a cue or
+   palette. Not chosen: an output-only flip, which is lost on the next cue.
+7. **RDM now** (OUT-44, OUT-45, UI-97). There is no RDM-enabled Art-Net node on the desk; the Eurolite cannot carry RDM.
+   Recommended: build it last, against a simulated node in the tests, with the gate 3 run (`tests/hardware/rdm.md`) waiting until a
+   node is bought, a choice of its own. Not chosen: leave RDM out of this spec until there is a node.
+8. **Schema 16** (SHW-32). Shows saved after XTR-01 do not open in 0.10.0. Recommended: accept it; *Kerk* is programmed on the
+   service candidate, as `STATE.md` already says. Not chosen: hold XTR-01 back until after the first service.
 
 ## Owner decisions (P1-39, batch E, 2026-11-08: every recommendation accepted)
 1. **What is in batch E:** Fixture Exchange, find in Patch, Number and Address after Add, Copy, Swap Addresses, Update from library,

@@ -751,6 +751,19 @@ PAL-37 (`palettes.md`); the wire in IPC-67, the surface key in CTL-75. The quest
   The CPU budget holds (UI-70, `scripts/app-cpu.sh` idle and with `--demo`, with a screen on show). Checked by hand: type
   "par" in Find, scroll the Programmer, open Shapes' Raw, visit Patch and Output, come back: all three are as they were.
 
+### Fixture extras (IDEA-50..54, P1-45; approved by owner 2026-12-01)
+- **UI-95** **Curve and Freeze in Patch** (PAT-48, PAT-49; amends UI-76). The Behaviour sheet gets a Curve picker per attribute
+  and **Freeze** / **Unfreeze** for the attributes ticked (all by default); a row with a frozen attribute shows a `FRZ` tag in the
+  Mode column, a curve `CRV`. Fixture info names "frozen at 60 %" (IPC-69). The manual (`patch.md`) gets both. Checked by hand on
+  Art-Net: freeze a dimmer, run a cue to 0 and pull GM, unfreeze; a square curve on a dimmer at 50 %.
+- **UI-96** **Flip and macros on the selection** (PRG-110, PAT-50). The Selection softkeys get **Flip** while a selected fixture has
+  Pan and Tilt, and **Macros** while one has a macro, opening **Lamp on**, **Lamp off** and **Reset**; the Console menu lists them.
+  Lamp off and Reset ask once ("Lamp off for 6 fixtures: a discharge lamp needs minutes to strike again"; P1-45 question 5); Lamp on
+  does not. The profile editor shows LIB-43's fields. The manual (`programming.md`) gets them. Checked by hand on Art-Net.
+- **UI-97** **The RDM tab** (OUT-44, OUT-45, PAT-51). The Patch screen gets an RDM tab: **Discover**, a row per device (UID, node,
+  universe, manufacturer, model, address, mode, patched as), **Identify** per row, the Address and Mode cells editable, **Patch
+  selected** and **Patch all**. Gate 3: `tests/hardware/rdm.md`, with an RDM-enabled Art-Net node and an RDM fixture.
+
 ## Out of scope (this spec)
 Palette, cue and playback behaviour (their own specs fill in the disabled controls), undo
 (P1-10), freely configurable workspaces, legends and halos, picture legends, a remote/touch layout

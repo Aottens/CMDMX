@@ -348,6 +348,23 @@ shares nothing with SMV-01).
 | SMV-01 | Core, daemon and app: a tracked value's base, label and `why` name the cue that stored it, and Fixture info says "tracked from Q1"; `eng_26_…`, `ipc_68_…`; manual `running.md`; checked by hand on Art-Net. | ENG-26, IPC-68, UI-93 | S | done (2026-12-01, #353; run `tests/manual/runs/2026-12-01-SMV-01.md`) |
 | SMV-02 | App: the workspaces stay built, hidden and out of reach, while a screen is on show, so a visit keeps every window's view state; `scripts/app-cpu.sh` with a screen on show; checked by hand. | UI-94 | S | done (2026-12-01, #354; run `tests/manual/runs/2026-12-01-SMV-02.md`) |
 
+### Fixture extras: Freeze, Curves, Flip, Lamp macros, RDM (IDEA-50..54; spec P1-45)
+Approved by the owner 2026-12-01, every recommendation accepted (`patch.md` PAT-48..51 and *Owner decisions (P1-45)*, `programmer.md` PRG-110,
+`fixture-library.md` LIB-43, `output-protocols.md` OUT-44, 45, `showfile.md` SHW-32, `ipc.md` IPC-69, `ui.md` UI-95..97). Schema 16.
+Builds: XTR-01 + XTR-02 (Freeze and Curves across the layers, both behaviour fields; XTR-01 is the one M); XTR-03 alone (Flip, needs
+only LIB-16's ranges); XTR-04 + XTR-05 (the macros across the layers; XTR-04 is the one M); XTR-06 alone (RDM, L); XTR-07 alone (the
+RDM tab, M, with its gate 3 run, so it keeps nothing else from being done).
+
+| Id | Task (one sentence, verifiable) | Spec | Size | Status |
+|---|---|---|---|---|
+| XTR-01 | Core and daemon: `curve` and `frozen` as behaviour fields at the output, `patch.freeze`, the `Frozen` modifier, schema 16; `pat_48_…`, `pat_49_…`, `shw_32_…`, `ipc_69_…` (Freeze and Curve part). | PAT-48, 49, SHW-32, IPC-69 | M | todo |
+| XTR-02 | App: Curve and Freeze in the Behaviour sheet, the `FRZ` and `CRV` tags, Fixture info's "frozen at"; manual `patch.md`; checked by hand on Art-Net. Needs XTR-01. | UI-95 | S | todo |
+| XTR-03 | Core, daemon and app: `programmer.flip` on the targets and the **Flip** softkey; `prg_110_…`, `ipc_69_…` (Flip part); manual; checked by hand on Art-Net. | PRG-110, IPC-69, UI-96 | S | todo |
+| XTR-04 | Library, core and daemon: macro slots from QLC+ and GDTF with their hold, `patch.macro` at the output, the `Macro` modifier; `lib_43_…`, `pat_50_…`, `shw_32_…` (slot part), `ipc_69_…` (macro part). | LIB-43, PAT-50, SHW-32, IPC-69 | M | todo |
+| XTR-05 | App: **Macros** on the Selection softkeys with the questions for Lamp off and Reset, the profile editor's macro, hold and range fields; manual; checked by hand on Art-Net. Needs XTR-04. | UI-96, LIB-43 | S | todo |
+| XTR-06 | Protocols and daemon: RDM over Art-Net (discover, identify, address, personality) and `patch.rdm`; `out_44_…`, `out_45_…`, `pat_51_…`, `ipc_69_…` (RDM part) against a simulated node. | OUT-44, 45, PAT-51, IPC-69 | L | todo |
+| XTR-07 | App: the RDM tab in Patch; `tests/hardware/rdm.md` for the owner's run with an RDM-enabled Art-Net node. Needs XTR-06. | UI-97 | M | todo |
+
 ### Behaviour that differs from Titan (IDEA-35 batch I, spec P1-42)
 Approved by the owner 2026-11-14, every recommendation accepted (`cuelists.md`, *Owner decisions (P1-42)*). I1, I3, I6 and K6 went into
 batch B; the rest of I with K4, K5, L4 and M4. The first build that saves a new option raises the schema to 15 (SHW-26).
@@ -488,6 +505,7 @@ after VS8-03, in any order.
 | P1-37 | Spec *Merge from another show* (M1, fifth gap review; owner 2026-11-08): take playbacks, cues, groups or palettes from a show file into the open show, as SHW-27..31 and UI-89 (Titan: *Import Show*); build tasks MRG-01..03; approved by the owner 2026-11-17, every recommendation accepted (`showfile.md`). | SHW, UI | S | done (2026-11-17, #341) |
 | P1-38 | Measure the engine's load in a release build on a rig of about 260 fixtures (M7, fifth gap review; owner 2026-11-08): the debug build took 78 % of a core against 10 % with 38 fixtures; write the result in a run file, and a budget like UI-70 only if it is too high. Release: about 13 % of a core with shapes, output and a client on 266 fixtures, so no budget (`tests/manual/runs/2026-11-16-P1-38.md`). | ENG | S | done (2026-11-16, #330) |
 | P1-44 | Spec IDEA-45 and IDEA-56 (phase 1, owner 2026-12-01): a tracked value names the cue that stored it, and a screen visit keeps each workspace window's view state, as ENG-26, IPC-68, UI-93, UI-94; build tasks SMV-01..02; approved by the owner 2026-12-01, every recommendation accepted (`ui.md`). | ENG, IPC, UI | S | done (2026-12-01, #352) |
+| P1-45 | Spec IDEA-50..54 (phase 1 later, owner decision 7 of P1-39; picked 2026-12-01): Freeze, Curves, Flip, Lamp macros and RDM patching, as PAT-48..51, PRG-110, LIB-43, OUT-44, 45, SHW-32, IPC-69, UI-95..97; build tasks XTR-01..07; approved by the owner 2026-12-01, every recommendation accepted (`patch.md`). | PAT, PRG, LIB, OUT, SHW, IPC, UI | S | done (2026-12-01, #355) |
 | TST-01 | Daemon tests never send DMX: every test that starts the daemon passes `--no-artnet --no-sacn --no-serial` (`client_loss`, `lock`, `message_history`, `remote`, `surface` start Demo with Art-Net on, `message_history` with serial on, `late_tick` with sACN on), checked by `out_43_…` over `tests/*.rs`; tests that need real frames start twice, the second time on loopback only (owner, 2026-11-15) (found in the FIL-01..03 run; criterion in P1-43). | OUT-43 | S | done (2026-11-15, #326) |
 | DEF-06 | Core: an Undo or Redo that takes away a running list's current cue (a Renumber or a block Move undone) leaves the list on its cue or the nearest one below, so Go goes on; `undo_21_…` (found in the TTN-04, 06, 10 run: Go did nothing, without a message; criterion in P1-43). | UNDO-21 | S | done (2026-11-15, #325; run `tests/manual/runs/2026-11-15-DEF-06.md`) |
 | P1-06 | (re-scoped 2026-10-23: schema, snapshot/delta and reconnect grew per slice as IPC-01..34) Finish `ipc.md`: one versioning criterion (when `v` goes up, what the app and the daemon do when the other speaks another version) and bring the out-of-scope list up to date (pages, palettes, VS2-05 are in); owner approves. | IPC | S | done (2026-10-25, #100; IPC-41 approved as proposed; build task VS1-09) |
