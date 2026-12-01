@@ -739,10 +739,31 @@ PAL-37 (`palettes.md`); the wire in IPC-67, the surface key in CTL-75. The quest
   sentence and *Change it now* and *Cancel*; *Change it now* sends the same command again with `confirm: true`, Esc cancels.
   Only in Blind; in Live nothing asks. Checked by hand: Update into the live cue in Blind.
 
+### Small views (IDEA-45, IDEA-56, P1-44; approved by owner 2026-12-01)
+- **UI-93** **Tracked from which cue** (IPC-68; amends UI-57). The Intensity view and the Grid's *Sources* show the label
+  IPC-68 gives, with the magenta `=` as now. Fixture info says "Dienst Q2 gives 60 %, tracked from Q1" in place of "tracked from
+  an earlier cue". The manual (`running.md`, the Intensity view) says so. Checked by hand on Art-Net: GO Q1 → Q2 on a tracking list.
+- **UI-94** **A screen visit keeps the windows' view state** (IDEA-56; amends UI-08, UI-81; question 2). A visit to a screen
+  (Patch, Views, Output, Control, Show, Remote, Playback Options) and back keeps what a workspace switch keeps (UI-81): each
+  Fixtures window's page and Find text, every window's scroll position, and what a window has open (the Programmer's opened
+  cells, Shapes' Raw, More and Palettes). Under a screen the workspaces stay built as a hidden workspace is: nothing of them
+  takes a click, the keyboard or a place in the accessibility tree (UI-81, UI-86), and the effect wheels stay off (FX-17).
+  The CPU budget holds (UI-70, `scripts/app-cpu.sh` idle and with `--demo`, with a screen on show). Checked by hand: type
+  "par" in Find, scroll the Programmer, open Shapes' Raw, visit Patch and Output, come back: all three are as they were.
+
 ## Out of scope (this spec)
 Palette, cue and playback behaviour (their own specs fill in the disabled controls), undo
 (P1-10), freely configurable workspaces, legends and halos, picture legends, a remote/touch layout
 (IDEA-06), and the narrow single-column layout of the sketch (below 900 px). Not in batch C (P1-33): editing values in the Grid, Titan's *View If* and *Frozen* filters, the DMX View's input column, a fixture's position on a rig plan (IDEA-25). Not in batch D (P1-36): Unfold of a cue list or chase onto faders and a linked playback copy (owner decisions 3 and 4: IDEA-46, IDEA-47), copying or moving several cues, Titan's *Copy Legends* option and *Unassign*, the Release Priority setting and *Release all Masters*.
+
+## Owner decisions (P1-44, IDEA-45 and IDEA-56, 2026-12-01: every recommendation accepted)
+1. **What a tracked value's label names** (IPC-68). Recommended: the cue that stored it only, "Dienst · Q1": the label stays
+   short in a 6-wide tile, the playback shows its own current cue, and Fixture info and `why` give both. Not chosen: both,
+   "Dienst · Q1 → Q2", which no longer fits a tile.
+2. **How a screen visit keeps the view state** (UI-94). Recommended: the workspaces stay built under the screen, hidden as a
+   hidden workspace is (UI-81): one mechanism that already holds every window's state, scroll positions included, and
+   nothing new to save. Not chosen: move each window's view state into `UIState`, which needs a field per window and still
+   loses scroll positions unless each scroll view saves them too.
 
 ## Owner decisions (P1-31, Blind and Edit, 2026-11-17: every recommendation accepted)
 Titan answers none of these on its pages, except where said.

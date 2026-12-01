@@ -337,6 +337,17 @@ commands); BLD-04 + BLD-05 (Edit across the layers, after BLD-01: its save asks 
 | BLD-04 | Core and daemon: `palette.edit`, `edit_save` and `edit_cancel` with the programmer set aside and given back, the refusals while editing, `editing` in snapshot and delta, `key edit`; `pal_36_…`, `pal_37_…`, `ipc_67_…` (Edit part). Needs BLD-01. | PAL-36, 37, IPC-67, CTL-75 | S | done (2026-11-18, #349) |
 | BLD-05 | App: the Edit button, the EDIT tag, the outlined cell, the Save and Cancel softkeys; the manual's palette page; checked by hand. Needs BLD-04. | UI-91 | S | done (2026-11-18, #349) |
 
+### Small views: where a tracked value comes from, a screen visit (IDEA-45, IDEA-56; spec P1-44)
+Approved by the owner 2026-12-01, every recommendation accepted (`engine-merge.md` ENG-26, `ipc.md` IPC-68, `ui.md` UI-93, UI-94,
+*Owner decisions (P1-44)*). No schema change.
+Builds: SMV-01 alone (one behaviour across core, daemon and app: the label follows the base); SMV-02 alone (the app only, and it
+shares nothing with SMV-01).
+
+| Id | Task (one sentence, verifiable) | Spec | Size | Status |
+|---|---|---|---|---|
+| SMV-01 | Core, daemon and app: a tracked value's base, label and `why` name the cue that stored it, and Fixture info says "tracked from Q1"; `eng_26_…`, `ipc_68_…`; manual `running.md`; checked by hand on Art-Net. | ENG-26, IPC-68, UI-93 | S | todo |
+| SMV-02 | App: the workspaces stay built, hidden and out of reach, while a screen is on show, so a visit keeps every window's view state; `scripts/app-cpu.sh` with a screen on show; checked by hand. | UI-94 | S | todo |
+
 ### Behaviour that differs from Titan (IDEA-35 batch I, spec P1-42)
 Approved by the owner 2026-11-14, every recommendation accepted (`cuelists.md`, *Owner decisions (P1-42)*). I1, I3, I6 and K6 went into
 batch B; the rest of I with K4, K5, L4 and M4. The first build that saves a new option raises the schema to 15 (SHW-26).
@@ -476,6 +487,7 @@ after VS8-03, in any order.
 | P1-43 | Spec IDEA-35 batch J, input paths and what you can see (J1..J7, J9, K3 and the rest of K2; J8 was batch C), as PRG-104, IPC-63..66, CTL-72..74, UI-82..88, REL-30, with DEF-06 (UNDO-21) and TST-01 (OUT-43) beside it; checks in `tests/manual/runs/2026-11-15-J-checks.md`; build tasks INP-01..09; approved by the owner 2026-11-15, every recommendation accepted (`ui.md`). | PRG, IPC, CTL, UI, REL, UNDO, OUT | S | done (2026-11-15, #315) |
 | P1-37 | Spec *Merge from another show* (M1, fifth gap review; owner 2026-11-08): take playbacks, cues, groups or palettes from a show file into the open show, as SHW-27..31 and UI-89 (Titan: *Import Show*); build tasks MRG-01..03; approved by the owner 2026-11-17, every recommendation accepted (`showfile.md`). | SHW, UI | S | done (2026-11-17, #341) |
 | P1-38 | Measure the engine's load in a release build on a rig of about 260 fixtures (M7, fifth gap review; owner 2026-11-08): the debug build took 78 % of a core against 10 % with 38 fixtures; write the result in a run file, and a budget like UI-70 only if it is too high. Release: about 13 % of a core with shapes, output and a client on 266 fixtures, so no budget (`tests/manual/runs/2026-11-16-P1-38.md`). | ENG | S | done (2026-11-16, #330) |
+| P1-44 | Spec IDEA-45 and IDEA-56 (phase 1, owner 2026-12-01): a tracked value names the cue that stored it, and a screen visit keeps each workspace window's view state, as ENG-26, IPC-68, UI-93, UI-94; build tasks SMV-01..02; approved by the owner 2026-12-01, every recommendation accepted (`ui.md`). | ENG, IPC, UI | S | done (2026-12-01, #352) |
 | TST-01 | Daemon tests never send DMX: every test that starts the daemon passes `--no-artnet --no-sacn --no-serial` (`client_loss`, `lock`, `message_history`, `remote`, `surface` start Demo with Art-Net on, `message_history` with serial on, `late_tick` with sACN on), checked by `out_43_…` over `tests/*.rs`; tests that need real frames start twice, the second time on loopback only (owner, 2026-11-15) (found in the FIL-01..03 run; criterion in P1-43). | OUT-43 | S | done (2026-11-15, #326) |
 | DEF-06 | Core: an Undo or Redo that takes away a running list's current cue (a Renumber or a block Move undone) leaves the list on its cue or the nearest one below, so Go goes on; `undo_21_…` (found in the TTN-04, 06, 10 run: Go did nothing, without a message; criterion in P1-43). | UNDO-21 | S | done (2026-11-15, #325; run `tests/manual/runs/2026-11-15-DEF-06.md`) |
 | P1-06 | (re-scoped 2026-10-23: schema, snapshot/delta and reconnect grew per slice as IPC-01..34) Finish `ipc.md`: one versioning criterion (when `v` goes up, what the app and the daemon do when the other speaks another version) and bring the out-of-scope list up to date (pages, palettes, VS2-05 are in); owner approves. | IPC | S | done (2026-10-25, #100; IPC-41 approved as proposed; build task VS1-09) |

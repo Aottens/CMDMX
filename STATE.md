@@ -14,7 +14,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate. The first stable release follows a service
    that went well, with its gap review's fixes (REL-26, DECISIONS 2026-11-16).
-2. Auto-review (IDEA-57, `specs/modules/autoreview.md`): `AUTOMERGE` is on (owner, 2026-11-16), so a green PR merges
+2. SMV-01 (a tracked value names the cue that stored it), then SMV-02 (a screen visit keeps the windows).
+3. Auto-review (IDEA-57, `specs/modules/autoreview.md`): `AUTOMERGE` is on (owner, 2026-11-16), so a green PR merges
    by itself; amber and red stay the owner's. No fix rows are open.
 
 ## Waiting on the owner
@@ -54,7 +55,7 @@ Programming and small checks:
 - Apple Developer Program: when, and as Colourmotion or as an individual; unlocks VS8-08 and VS8-10.
 - The dashboard's port: it shares 7320 with the phone remote's default (TRB-03). The website's domain name. Find the
   Colourmotion logo (VS8-02).
-- Phases of IDEA-10, IDEA-24, IDEA-29, IDEA-30, IDEA-37, IDEA-45, IDEA-47, IDEA-48, IDEA-49 and IDEA-56. Licence
+- Phases of IDEA-10, IDEA-24, IDEA-29, IDEA-30, IDEA-37, IDEA-47, IDEA-48 and IDEA-49. Licence
   (`BACKLOG.md`, open questions; reopened by IDEA-21).
 
 ## Good to know

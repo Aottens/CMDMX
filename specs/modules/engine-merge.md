@@ -114,6 +114,14 @@ Titan has no single "why is this lit" view (checked 2026-11-05: *Viewing and edi
   core has no clock of its own).
   It reads the engine's state and changes nothing. It is not called by the tick: the daemon calls it between ticks (IPC-58..60), so it may allocate. A test asserts, for every case below, that the value `explain` gives equals the channel in the next frame: programmer, a memory, a running list with a tracked value, two HTP playbacks, a Scale master at 0 %, a disabled master, an effect, GM at 50 %, DBO. Test `eng_25_…`.
 
+### Where a tracked value comes from (IDEA-45, P1-44; approved by owner 2026-12-01)
+- **ENG-26** **The cue that stored it** (IDEA-45; amends ENG-25). The base of a tracked value (ENG-25 `tracked`, CUE-50) also names
+  the cue that stored it: the last cue at or before the list's current cue that holds the value hard, which is the cue its
+  value comes from. For a value hard in the current cue, and for anything but a list, it is the current cue or none, as now.
+  On a tracking list, Q1 sets a par to 60 %, Q2 leaves it out, Q3 sets it to 80 %: in Q2 the base says tracked from Q1, in Q3
+  hard in Q3; with Q1 renumbered to 0.5 it says Q0.5. `explain` still changes nothing and is not called by the tick. Test
+  `eng_26_…`.
+
 ### Determinism and safety
 - **ENG-11** Two engines fed the same scenario (same patch, same timestamped actions) produce byte-identical frames at every sampled timestamp.
 - **ENG-12** No input combination makes `tick` return an error that stops output: invalid actions are rejected with a `Warning` and the previous frame is retained.

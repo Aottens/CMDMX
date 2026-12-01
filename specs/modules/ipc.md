@@ -494,6 +494,14 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
   (`{"number":3,"legend":"Rood"}` or null), each with a delta to every client when it changes. Tests `ipc_67_…`: the deltas, the
   `on_stage` reply, the refusals while locked and while editing.
 
+### Where a tracked value comes from (IDEA-45, P1-44; approved by owner 2026-12-01)
+- **IPC-68** **The label names the cue that stored it** (ENG-26; amends IPC-58, IPC-59, IPC-60; question 1). A tracked value's
+  `source` label in `output` (IPC-58) and `output_grid` (IPC-59) names the cue that stored it, "Dienst · Q1" after GO to Q2, with
+  `tracked` true as before; a hard value keeps the current cue, "Dienst · Q2". `why` (IPC-60) gains `"from"` in `base`: the
+  cue that stored a tracked value, else equal to `cue` (`null` when `cue` is). The labels are still made outside the tick. Tests
+  `ipc_68_…`: GO from Q1 to Q2 gives "· Q1" with `tracked`, Q3 with a hard value gives "· Q3", `why` carries `cue` 2 and
+  `from` 1, the delta is sent once.
+
 ## Owner decision (P1-26, 2026-11-02: the recommendation accepted)
 1. **IPC-53, a Flash or Swop held when the lock comes:** it stays, and letting go ends it. The stage does not change by
    locking, and nothing can stick. Not chosen: the lock ends every hold (the stage jumps at the moment of locking), or
