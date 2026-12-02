@@ -40,8 +40,8 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Patch, profiles, controls, show files, merging and palette Blind/Edit work.
-Next: VS4-07 (with VS8-01) and VS4-03, the first service; beside it Lamp macros and RDM
-(XTR-04..07). Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
+Next: VS4-07 (with VS8-01) and VS4-03, the first service; beside it RDM patching
+(XTR-06, XTR-07). Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
 runs beside it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
 plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
@@ -84,6 +84,8 @@ plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](h
 - Auto groups on Add: an `All <model>` group and a `<count> <model>` group, in the first free group numbers.
 - Behaviour per fixture at the output: invert, limits, offset, curves and Swap Pan and Tilt, with `INV`, `LIM` and `CRV` tags in the
   patch; Freeze holds an attribute's output through cues, the Grand Master and DBO (`FRZ`).
+- Lamp macros: **Lamp on**, **Lamp off** and **Reset** on the selection hold each fixture's control value for its own time,
+  read from QLC+ and GDTF files or set in the profile editor; Lamp off and Reset ask first.
 - Removing a fixture or changing its mode also reaches effects, in cues, palettes and a cue running now, and
   a warning names each palette that holds something the new mode cannot do; Undo brings it all back.
 - Fixture Exchange: give a range another type and mode. Number, groups, cues and palettes stay, wheel values move to the
