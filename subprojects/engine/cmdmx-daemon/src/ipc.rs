@@ -572,6 +572,22 @@ pub enum Command {
     },
     /// IPC-54: handed to the tick as `Event::Usage`, never applied.
     Usage(Usage),
+    /// IPC-69 (OUT-44): handed to the tick as `Event::RdmDiscover`, never applied.
+    RdmDiscover {
+        node: Option<NodeId>,
+    },
+    /// IPC-69 (OUT-45): live; the worker does the SET, `run` never sees it.
+    Rdm {
+        uid: cmdmx_protocols::rdm::Uid,
+        set: crate::rdm::Set,
+    },
+    /// IPC-69 (PAT-51): `adds` is planned by the client thread (`rdm::plan_patch`); empty on parse.
+    PatchRdm {
+        uids: Vec<cmdmx_protocols::rdm::Uid>,
+        profile: Option<String>,
+        mode: Option<String>,
+        adds: Vec<crate::rdm::RdmAdd>,
+    },
     /// IPC-60: handed to the tick as `Event::Why`, never applied.
     Why(FixtureId),
     /// IPC-59: handed to the tick as `Event::Watch`, never applied.
@@ -923,6 +939,11 @@ pub enum Event {
         query: Usage,
         reply: SyncSender<String>,
     },
+    /// IPC-69 (OUT-44): the answer goes to the asking client only, once the worker has asked.
+    RdmDiscover {
+        node: Option<NodeId>,
+        reply: SyncSender<String>,
+    },
     /// IPC-60: the answer goes to the asking client only.
     Why {
         fixture: FixtureId,
@@ -1073,6 +1094,13 @@ fn string(v: &serde_json::Value, key: &str) -> Result<String, String> {
 /// An optional string field: absent is `None`, present but not a string is an error.
 fn opt_string(v: &serde_json::Value, key: &str) -> Result<Option<String>, String> {
     v.get(key).map(|_| string(v, key)).transpose()
+}
+
+/// A UID field, `"MMMM:DDDDDDDD"`.
+fn rdm_uid(v: &serde_json::Value, key: &str) -> Result<cmdmx_protocols::rdm::Uid, String> {
+    string(v, key)?
+        .parse()
+        .map_err(|_| format!("invalid \"{key}\" (expected a UID like 4150:0000002A)"))
 }
 
 /// An optional unsigned integer field: absent is `None`, present but invalid is an error.
@@ -2346,6 +2374,51 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             }),
             _ => Err("\"function\" is a string or null".into()),
         },
+        Some("rdm.discover") => Ok(Command::RdmDiscover {
+            node: opt_uint(&v, "node")?,
+        }),
+        Some("rdm.identify") => Ok(Command::Rdm {
+            uid: rdm_uid(&v, "uid")?,
+            set: crate::rdm::Set::Identify(boolean(&v, "on")?),
+        }),
+        Some("rdm.address") => {
+            let address: u16 = uint(&v, "address")?;
+            if !(1..=512).contains(&address) {
+                return Err("\"address\" is 1 to 512".into());
+            }
+            Ok(Command::Rdm {
+                uid: rdm_uid(&v, "uid")?,
+                set: crate::rdm::Set::Address(address),
+            })
+        }
+        Some("rdm.personality") => {
+            let personality: u8 = uint(&v, "personality")?;
+            if personality == 0 {
+                return Err("\"personality\" is 1 to 255".into());
+            }
+            Ok(Command::Rdm {
+                uid: rdm_uid(&v, "uid")?,
+                set: crate::rdm::Set::Personality(personality),
+            })
+        }
+        Some("patch.rdm") => {
+            let uids = v
+                .get("uids")
+                .and_then(|a| a.as_array())
+                .and_then(|a| {
+                    a.iter()
+                        .map(|u| u.as_str()?.parse().ok())
+                        .collect::<Option<Vec<_>>>()
+                })
+                .filter(|u| !u.is_empty())
+                .ok_or("invalid \"uids\" (expected a non-empty array of UIDs)")?;
+            Ok(Command::PatchRdm {
+                uids,
+                profile: opt_string(&v, "profile")?,
+                mode: opt_string(&v, "mode")?,
+                adds: Vec::new(),
+            })
+        }
         Some("usage") => match (v.get("palette"), v.get("fixtures")) {
             (None, None) if v.get("group").is_some() != v.get("playback").is_some() => {
                 Ok(Command::Usage(if v.get("group").is_some() {
@@ -4490,6 +4563,7 @@ pub fn spawn_server(port: u16) -> std::io::Result<(Receiver<Event>, SocketAddr)>
         Arc::new(shows),
         Instant::now(),
         Arc::default(),
+        Arc::default(),
     )
 }
 
@@ -4503,6 +4577,7 @@ pub fn spawn_server_with(
     shows: Arc<Shows>,
     started: Instant,
     locked: Arc<AtomicBool>,
+    devices: crate::rdm::SharedDevices,
 ) -> std::io::Result<(Receiver<Event>, SocketAddr)> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
     let addr = listener.local_addr()?;
@@ -4515,13 +4590,16 @@ pub fn spawn_server_with(
                 let library = Arc::clone(&library);
                 let shows = Arc::clone(&shows);
                 let locked = Arc::clone(&locked);
+                let devices = Arc::clone(&devices);
                 // A failed spawn only loses this one client.
                 let _ = std::thread::Builder::new()
                     .name("ipc-client".into())
                     .spawn(move || {
                         // IPC-07: a panic closes only this client.
                         if catch_unwind(AssertUnwindSafe(|| {
-                            serve_client(stream, &events, &library, &shows, started, &locked)
+                            serve_client(
+                                stream, &events, &library, &shows, started, &locked, &devices,
+                            )
                         }))
                         .is_err()
                         {
@@ -4599,6 +4677,7 @@ fn serve_client(
     shows: &Shows,
     started: Instant,
     locked: &AtomicBool,
+    devices: &crate::rdm::SharedDevices,
 ) {
     let Ok(mut ws) = tungstenite::accept_hdr(stream, refuse_origin) else {
         return;
@@ -4717,6 +4796,54 @@ fn serve_client(
                     let reply = reply.clone();
                     if events.send(Event::Usage { query, reply }).is_err() {
                         return;
+                    }
+                }
+                Ok(Command::RdmDiscover { node }) => {
+                    let reply = reply.clone();
+                    if events.send(Event::RdmDiscover { node, reply }).is_err() {
+                        return;
+                    }
+                }
+                Ok(Command::PatchRdm {
+                    uids,
+                    profile,
+                    mode,
+                    ..
+                }) => {
+                    // PAT-51: planned here, off the tick; a refusal goes to this client only.
+                    let planned = devices
+                        .read()
+                        .map_err(|_| {
+                            "RDM devices are unavailable after an internal error".to_string()
+                        })
+                        .and_then(|devs| {
+                            let lib = library.read().map_err(|_| LIBRARY_POISONED.to_string())?;
+                            let lib = lib.as_ref().ok_or(LIBRARY_LOADING.to_string())?;
+                            crate::rdm::plan_patch(
+                                &uids,
+                                profile.as_deref(),
+                                mode.as_deref(),
+                                &devs,
+                                lib,
+                            )
+                        });
+                    match planned {
+                        Ok(adds) => {
+                            let cmd = Command::PatchRdm {
+                                uids,
+                                profile,
+                                mode,
+                                adds,
+                            };
+                            if events.send(Event::Command(cmd)).is_err() {
+                                return;
+                            }
+                        }
+                        Err(e) => {
+                            if ws.send(Message::text(error(&e))).is_err() {
+                                return;
+                            }
+                        }
                     }
                 }
                 Ok(Command::Why(fixture)) => {
@@ -9133,6 +9260,78 @@ mod tests {
             r#"{"v":1,"cmd":"patch.macro","ids":[3]}"#,
             r#"{"v":1,"cmd":"patch.macro","macro":"lamp_on"}"#,
             r#"{"v":1,"cmd":"patch.macro","ids":[3],"macro":"strike"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    /// IPC-69 (OUT-44, OUT-45): the RDM commands; `rdm.discover` becomes an ask on the client thread.
+    #[test]
+    fn ipc_69_rdm_commands_parse() {
+        use crate::rdm::Set;
+        use cmdmx_protocols::rdm::Uid;
+        let uid = Uid::new(0x4150, 0x2A);
+        let ok = |s: &str| parse_command(s).unwrap();
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"rdm.discover"}"#),
+            Command::RdmDiscover { node: None }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"rdm.discover","node":2}"#),
+            Command::RdmDiscover { node: Some(2) }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"rdm.identify","uid":"4150:0000002A","on":true}"#),
+            Command::Rdm {
+                uid,
+                set: Set::Identify(true)
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"rdm.address","uid":"4150:0000002a","address":512}"#),
+            Command::Rdm {
+                uid,
+                set: Set::Address(512)
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"rdm.personality","uid":"4150:0000002A","personality":3}"#),
+            Command::Rdm {
+                uid,
+                set: Set::Personality(3)
+            }
+        );
+        assert_eq!(
+            ok(
+                r#"{"v":1,"cmd":"patch.rdm","uids":["4150:0000002A"],"profile":"Generic/Dimmer","mode":"1 channel"}"#
+            ),
+            Command::PatchRdm {
+                uids: vec![uid],
+                profile: Some("Generic/Dimmer".into()),
+                mode: Some("1 channel".into()),
+                adds: Vec::new(),
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"patch.rdm","uids":["4150:0000002A"]}"#),
+            Command::PatchRdm {
+                uids: vec![uid],
+                profile: None,
+                mode: None,
+                adds: Vec::new(),
+            }
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"rdm.discover","node":"two"}"#,
+            r#"{"v":1,"cmd":"rdm.identify","uid":"4150:0000002A"}"#,
+            r#"{"v":1,"cmd":"rdm.identify","uid":"4150-2A","on":true}"#,
+            r#"{"v":1,"cmd":"rdm.address","uid":"4150:0000002A","address":0}"#,
+            r#"{"v":1,"cmd":"rdm.address","uid":"4150:0000002A","address":513}"#,
+            r#"{"v":1,"cmd":"rdm.personality","uid":"4150:0000002A","personality":0}"#,
+            r#"{"v":1,"cmd":"rdm.personality","uid":"4150:0000002A","personality":256}"#,
+            r#"{"v":1,"cmd":"patch.rdm","uids":[]}"#,
+            r#"{"v":1,"cmd":"patch.rdm","uids":["nope"]}"#,
+            r#"{"v":1,"cmd":"patch.rdm"}"#,
         ] {
             assert!(parse_command(bad).is_err(), "{bad}");
         }

@@ -2692,7 +2692,7 @@ impl Engine {
 
     /// UNDO-10..12. Infallible: a whole-snapshot swap cannot fail to apply (UNDO-17). PRG-45: an
     /// LTP value the restored programmer no longer holds is let go of as Clear does.
-    pub(crate) fn restore_edit_state(&mut self, s: EditState) {
+    pub fn restore_edit_state(&mut self, s: EditState) {
         let same_place = |a: &Fixture, b: &Fixture| {
             (a.universe, a.address, &a.profile, &a.mode, a.parked)
                 == (b.universe, b.address, &b.profile, &b.mode, b.parked)

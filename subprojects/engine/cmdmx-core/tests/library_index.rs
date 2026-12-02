@@ -229,3 +229,25 @@ fn lib_21_without_manufacturer_at_most_the_limit_with_truncated() {
     let (found, truncated) = i.models(Some("Gen"), "", 500);
     assert_eq!((found.len(), truncated), (600, false));
 }
+
+/// PAT-51: an RDM device's labels find its library type after LIB-18's normalising (surrounding
+/// spaces and NULs off), case not counting; every type that matches is returned, so the caller can
+/// refuse a device with more than one.
+#[test]
+fn pat_51_rdm_labels_match_after_trimming_and_ignoring_case() {
+    let i = index();
+    let hits = |m: &str, model: &str| -> Vec<(String, String)> {
+        i.rdm_matches(m, model)
+            .into_iter()
+            .map(|e| (e.manufacturer.clone(), e.model.clone()))
+            .collect()
+    };
+    let par = vec![("Showtec".to_string(), "LED Par 56".to_string())];
+    assert_eq!(hits("Showtec", "LED Par 56"), par);
+    assert_eq!(hits("  SHOWTEC\0", "led par 56\0\0 "), par);
+    assert!(
+        hits("Showtec", "LED Par").is_empty(),
+        "a whole label, not a part"
+    );
+    assert!(hits("", "").is_empty());
+}

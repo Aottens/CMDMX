@@ -79,6 +79,23 @@ impl Index {
         self.0.get(&(manufacturer.to_string(), model.to_string()))
     }
 
+    /// PAT-51: every entry whose manufacturer and model equal the labels, after LIB-18's
+    /// trimming of surrounding whitespace and NULs, case not counting. Empty labels match nothing.
+    pub fn rdm_matches(&self, manufacturer: &str, model: &str) -> Vec<&Entry> {
+        let clean = |s: &str| {
+            s.trim_matches(|c: char| c.is_whitespace() || c == '\0')
+                .to_lowercase()
+        };
+        let (m, model) = (clean(manufacturer), clean(model));
+        if m.is_empty() || model.is_empty() {
+            return Vec::new();
+        }
+        self.0
+            .values()
+            .filter(|e| clean(&e.manufacturer) == m && clean(&e.model) == model)
+            .collect()
+    }
+
     /// Entries in which every word of `query` occurs, case-insensitively, in
     /// "manufacturer model"; at most `limit`. An empty query lists everything (LIB-14).
     pub fn search(&self, query: &str, limit: usize) -> Vec<&Entry> {

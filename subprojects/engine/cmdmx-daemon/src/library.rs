@@ -182,7 +182,12 @@ impl Library {
         self.index.models(manufacturer, query, MODELS_LIMIT)
     }
 
-    fn entry(&self, manufacturer: &str, model: &str) -> Result<&Entry, String> {
+    /// PAT-51: the entries an RDM device's labels name.
+    pub fn rdm_matches(&self, manufacturer: &str, model: &str) -> Vec<&Entry> {
+        self.index.rdm_matches(manufacturer, model)
+    }
+
+    pub fn entry(&self, manufacturer: &str, model: &str) -> Result<&Entry, String> {
         self.index
             .get(manufacturer, model)
             .ok_or_else(|| format!("no fixture '{manufacturer} {model}' in the library"))
