@@ -211,6 +211,10 @@ private struct ProfileDocEditor: View {
                 set: { v in edit { m in if m.attributes.indices.contains(i) { m.attributes[i][keyPath: kp] = v } } })
     }
 
+    private func modeBinding(_ kp: WritableKeyPath<ModeDoc, Double?>) -> Binding<Double?> {
+        Binding(get: { mode?[keyPath: kp] }, set: { v in edit { $0[keyPath: kp] = v } })
+    }
+
     // MARK: Auto-mix (LIB-39)
 
     private var automixBinding: Binding<Bool> {
@@ -391,6 +395,16 @@ private struct ProfileDocEditor: View {
                 set: { v in editSlots(i) { list in if let k = list.firstIndex(where: { $0.id == id }) { list[k][keyPath: kp] = v } } })
     }
 
+    /// LIB-43: picking a macro sets a 5 s hold when there is none; "none" clears both.
+    private func macroBinding(_ i: Int, _ id: UUID) -> Binding<String?> {
+        Binding(get: { slots(i).first { $0.id == id }?.macro },
+                set: { v in editSlots(i) { list in
+                    guard let k = list.firstIndex(where: { $0.id == id }) else { return }
+                    list[k].macro = v
+                    list[k].hold = v == nil ? nil : (list[k].hold ?? 5)
+                } })
+    }
+
     private func clampedBinding(_ i: Int, _ id: UUID, _ kp: WritableKeyPath<SlotDoc, Int>) -> Binding<Int> {
         let inner = slotBinding(i, id, kp, 0)
         return Binding(get: { inner.wrappedValue }, set: { inner.wrappedValue = min(max($0, 0), 255) })
@@ -482,6 +496,12 @@ private struct ProfileDocEditor: View {
             if let m = mode, m.colour?.system == "RGB" || m.cells.contains(where: { $0.colour?.system == "RGB" }) {
                 Toggle("Auto-mix emitters", isOn: automixBinding).toggleStyle(.checkbox)
                     .font(Typo.ui(11)).help("Fill the RGB remainder with the emitters that have a CIE point (LIB-36)")
+            }
+            if let m = mode, m.attributes.contains(where: { $0.name == "Pan" || $0.name == "Tilt" }) {   // LIB-43
+                Text("Pan°").font(Typo.ui(11)).foregroundStyle(t.fg2)
+                TextField("", value: modeBinding(\.panDegrees), format: .number).textFieldStyle(.roundedBorder).frame(width: 50)
+                Text("Tilt°").font(Typo.ui(11)).foregroundStyle(t.fg2)
+                TextField("", value: modeBinding(\.tiltDegrees), format: .number).textFieldStyle(.roundedBorder).frame(width: 50)
             }
             Spacer(minLength: 8)
             Button(numbers.isEmpty ? "Test" : "Test on \(rangeText(numbers))") { testOn.toggle() }
@@ -627,6 +647,8 @@ private struct ProfileDocEditor: View {
                 Text("To").frame(width: 56, alignment: .leading)
                 Text("Name").frame(maxWidth: .infinity, alignment: .leading)
                 if group == "C" { Text("Colour").frame(width: 80, alignment: .leading) }
+                Text("Macro").frame(width: 84, alignment: .leading)
+                Text("Hold s").frame(width: 50, alignment: .leading)
             }
             .font(Typo.ui(Typo.small)).foregroundStyle(t.fg2)
             ForEach(list) { s in
@@ -637,6 +659,15 @@ private struct ProfileDocEditor: View {
                         .textFieldStyle(.roundedBorder).frame(width: 56)
                     TextField("", text: slotBinding(i, s.id, \.name, "")).textFieldStyle(.roundedBorder)
                     if group == "C" { colourCell(i, s) }
+                    Picker("", selection: macroBinding(i, s.id)) {
+                        Text("none").tag(String?.none)
+                        ForEach(ConsoleKey.macros, id: \.macro) { Text($0.title).tag(String?.some($0.macro)) }
+                    }
+                    .labelsHidden().frame(width: 84)
+                    Group {
+                        if s.macro != nil { TextField("", value: slotBinding(i, s.id, \.hold, nil), format: .number).textFieldStyle(.roundedBorder) }
+                    }
+                    .frame(width: 50)
                 }
                 .padding(2)
                 .background(s.id == selSlot ? t.blue.opacity(0.3) : Color.clear)

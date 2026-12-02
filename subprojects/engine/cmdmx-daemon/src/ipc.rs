@@ -40,7 +40,7 @@ use cmdmx_core::playback::{
     PlaybackId, PlaybackRecord, Priority, ShapeSize, SpeedSource, SwopShapes, Track, UpdateMode,
     UpdateTarget, Values, PAGES,
 };
-use cmdmx_core::profile::Profile;
+use cmdmx_core::profile::{Macro, Profile};
 use cmdmx_core::programmer::{
     serialize_wire_item, serialize_wire_items, ChannelLevels, ClearLtp, ClearPrecedence, FanCurve,
     GroupId, GroupRecordMode, Item, ProgrammerSettingsChange, ProgrammerView, Resolution,
@@ -349,6 +349,11 @@ pub enum Command {
         ids: Vec<FixtureId>,
         attributes: Option<Vec<String>>,
         frozen: bool,
+    },
+    /// PAT-50, IPC-69: run a lamp macro on the range (live, no undo step).
+    PatchMacro {
+        ids: Vec<FixtureId>,
+        r#macro: Macro,
     },
     /// PAT-44, IPC-62: every behaviour field of the range back to default.
     PatchBehaviourReset {
@@ -1965,6 +1970,11 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             attributes: opt_field(&v, "attributes", "an array of attribute names")?,
             frozen: boolean(&v, "frozen")?,
         }),
+        Some("patch.macro") => Ok(Command::PatchMacro {
+            ids: ids_or_id(&v)?,
+            r#macro: opt_field(&v, "macro", "lamp_on, lamp_off or reset")?
+                .ok_or_else(|| "patch.macro needs a macro".to_string())?,
+        }),
         Some("patch.behaviour_reset") => Ok(Command::PatchBehaviourReset {
             ids: ids_or_id(&v)?,
         }),
@@ -2839,6 +2849,9 @@ struct FixtureInfo<'a> {
     cell_attributes: BTreeMap<&'a str, AttributeGroup>,
     /// PAT-09: every mode name of the fixture's profile, in profile order.
     modes: Vec<&'a str>,
+    /// IPC-69, UI-96: the lamp macros the mode has; absent when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    macros: Vec<Macro>,
 }
 
 #[derive(Serialize, Clone, PartialEq)]
@@ -3210,6 +3223,14 @@ fn fixture_infos(engine: &Engine) -> Vec<FixtureInfo<'_>> {
                     .collect(),
                 modes: (engine.profile(&f.profile).into_iter())
                     .flat_map(|p| p.modes.iter().map(|m| m.name.as_str()))
+                    .collect(),
+                macros: [Macro::LampOn, Macro::LampOff, Macro::Reset]
+                    .into_iter()
+                    .filter(|k| {
+                        (mode.iter())
+                            .flat_map(|m| &m.attributes)
+                            .any(|a| a.slots.iter().any(|s| s.r#macro == Some(*k)))
+                    })
                     .collect(),
             }
         })
@@ -3710,6 +3731,10 @@ enum WhyModifier {
     Frozen {
         value: Value,
     },
+    Macro {
+        r#macro: Macro,
+        until: f64,
+    },
 }
 
 #[derive(Serialize)]
@@ -3770,6 +3795,10 @@ pub fn why(engine: &Engine, fixture: FixtureId) -> Result<String, CoreError> {
                     Modifier::Highlight => WhyModifier::Highlight,
                     Modifier::AutoMix => WhyModifier::AutoMix,
                     Modifier::Frozen(value) => WhyModifier::Frozen { value },
+                    Modifier::Macro { kind, until } => WhyModifier::Macro {
+                        r#macro: kind,
+                        until,
+                    },
                 })
                 .collect(),
         })
@@ -9080,6 +9109,87 @@ mod tests {
         assert_eq!(base["cue"], 2.0);
         assert_eq!(base["from"], 1.0);
         assert_eq!(base["tracked"], true);
+    }
+
+    #[test]
+    fn ipc_69_patch_macro_parses() {
+        use cmdmx_core::profile::Macro;
+        let ok = |s: &str| parse_command(s).unwrap();
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"patch.macro","ids":[3,4],"macro":"lamp_off"}"#),
+            Command::PatchMacro {
+                ids: vec![3, 4],
+                r#macro: Macro::LampOff,
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"patch.macro","id":3,"macro":"reset"}"#),
+            Command::PatchMacro {
+                ids: vec![3],
+                r#macro: Macro::Reset,
+            }
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"patch.macro","ids":[3]}"#,
+            r#"{"v":1,"cmd":"patch.macro","macro":"lamp_on"}"#,
+            r#"{"v":1,"cmd":"patch.macro","ids":[3],"macro":"strike"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ipc_69_profile_slots_and_why_carry_the_macro() {
+        use cmdmx_core::profile::Macro;
+        const LAMP: &str = r#"{"manufacturer":"T","model":"Lamp","source":"user","modes":[{"name":"2ch",
+          "footprint":2,"attributes":[{"name":"Dimmer","group":"I","kind":"Htp","channel":1},
+          {"name":"Control","group":"S","kind":"Ltp","channel":2,"slots":[{"name":"Idle","from":0,"to":9},
+          {"name":"Lamp on","from":20,"to":29,"macro":"lamp_on","hold":2.5}]}]}]}"#;
+        let mut e = engine();
+        e.add_profile("T/Lamp", Profile::from_json(LAMP).unwrap())
+            .unwrap();
+        let id = e
+            .patch_add(&cmdmx_core::patch::PatchAdd {
+                profile: "T/Lamp".into(),
+                mode: None,
+                count: 1,
+                universe: 1,
+                address: Some(10),
+                number: Some(7),
+            })
+            .unwrap()[0];
+        let v = parse(&patch_profile(&e, "T/Lamp").unwrap());
+        assert_eq!(
+            v["profile"]["modes"][0]["attributes"][1]["slots"][1],
+            json!({"name":"Lamp on","from":20,"to":29,"macro":"lamp_on","hold":2.5})
+        );
+        let v = parse(&snapshot(
+            &e,
+            &[],
+            &show_state(),
+            &UndoInfo::default(),
+            &serde_json::Value::Null,
+            &[],
+            false,
+            &serde_json::Value::Null,
+            false,
+        ));
+        let fixtures = v["fixtures"].as_array().unwrap();
+        let lamp = fixtures.iter().find(|f| f["id"] == id).unwrap();
+        assert_eq!(lamp["macros"], json!(["lamp_on"]));
+        let dimmer = fixtures.iter().find(|f| f["id"] == 1).unwrap();
+        assert!(dimmer.get("macros").is_none(), "left out when none");
+        e.patch_macro(&[id], Macro::LampOn, 10.0).unwrap();
+        e.tick(10.0);
+        let v = parse(&why(&e, id).unwrap());
+        let control = (v["attributes"].as_array().unwrap().iter())
+            .find(|a| a["name"] == "Control")
+            .unwrap();
+        assert_eq!(
+            control["modifiers"],
+            json!([{"kind":"macro","macro":"lamp_on","until":12.5}]),
+            "{v}"
+        );
     }
 
     #[test]

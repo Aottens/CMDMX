@@ -46,7 +46,9 @@ use crate::playback::{
     PlaybackState, Priority, Release, ShapeSize, SpeedSource, SwopShapes, UpdateMode, UpdateTarget,
     UpdateTargets, Values, GROUP_SCALES, PAGES,
 };
-use crate::profile::{ColourMixing, ColourSystem, LogicalAttribute, Mode, Profile, COLOUR, DIMMER};
+use crate::profile::{
+    ColourMixing, ColourSystem, LogicalAttribute, Macro, Mode, Profile, COLOUR, DIMMER,
+};
 use crate::programmer::{
     default_lowlight, fan_factors, AttributeGroupState, ChannelLevels, ClearLtp, ClearPrecedence,
     ColourView, EditPart, EffectView, Fade, FanCurve, FixtureValues, Grid, GridShortcut, GroupId,
@@ -318,6 +320,8 @@ pub struct Engine {
     shuffle_seq: u64,
     frames: BTreeMap<UniverseId, Frame>,
     warnings: Vec<Warning>,
+    /// PAT-50: lamp macros on their way. Live state: not saved, not undone.
+    macros: BTreeMap<FixtureId, RunningMacro>,
     notices: Vec<String>,
     last_tick: Option<Timestamp>,
     programmer: Programmer,
@@ -747,6 +751,20 @@ pub enum Modifier {
     AutoMix,
     /// PAT-48: the output holds this value instead of the merge's; behaviour still applies.
     Frozen(Value),
+    /// PAT-50: a lamp macro's raw slot value holds the attribute until `until`.
+    Macro {
+        kind: Macro,
+        until: Timestamp,
+    },
+}
+
+/// PAT-50: one lamp macro running on a fixture.
+#[derive(Debug, Clone)]
+struct RunningMacro {
+    attribute: String,
+    dmx: u8,
+    kind: Macro,
+    until: Timestamp,
 }
 
 /// PRG-108: the live cues and the palettes on stage, as they were.
@@ -789,6 +807,7 @@ impl Engine {
             shuffle_seq: 1,
             frames: BTreeMap::new(),
             warnings: Vec::new(),
+            macros: BTreeMap::new(),
             notices: Vec::new(),
             last_tick: None,
             programmer: Programmer::default(),
@@ -1822,6 +1841,63 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// PAT-50: run a lamp macro on each fixture that has one: the middle of the first slot with
+    /// that macro goes out raw for its hold, counted from `now`. Fixtures without it are named
+    /// in one warning.
+    pub fn patch_macro(
+        &mut self,
+        ids: &[FixtureId],
+        kind: Macro,
+        now: Timestamp,
+    ) -> Result<(), CoreError> {
+        let sorted = self.range_ids(ids)?;
+        let mut missing = Vec::new();
+        for id in sorted {
+            let Some(f) = self.fixtures.get(&id) else {
+                continue;
+            };
+            let found = resolve_mode(&self.profiles, f).and_then(|mode| {
+                mode.attributes.iter().find_map(|a| {
+                    let s = a.slots.iter().find(|s| s.r#macro == Some(kind))?;
+                    Some(RunningMacro {
+                        attribute: a.name.clone(),
+                        dmx: ((u16::from(s.from) + u16::from(s.to)) / 2) as u8,
+                        kind,
+                        until: now + f64::from(s.hold.unwrap_or(5.0)),
+                    })
+                })
+            });
+            match found {
+                Some(m) => {
+                    self.macros.insert(id, m);
+                }
+                None => missing.push(f.number),
+            }
+        }
+        let what = match missing.as_slice() {
+            [] => return Ok(()),
+            [n] => format!("fixture {n}"),
+            more => format!("{} fixtures", more.len()),
+        };
+        self.warnings.push(Warning {
+            at: now,
+            message: format!("No {}: {what}", kind.label()),
+        });
+        Ok(())
+    }
+
+    /// PAT-50: the attribute a running macro holds explains as its raw slot value.
+    fn macro_explanation(&self, id: FixtureId, mut x: Explanation) -> Explanation {
+        if let Some(m) = self.macros.get(&id).filter(|m| m.attribute == x.name) {
+            x.value = Value::Level(f32::from(m.dmx) / 255.0);
+            x.modifiers = vec![Modifier::Macro {
+                kind: m.kind,
+                until: m.until,
+            }];
+        }
+        x
     }
 
     /// PAT-48: hold (or release) the values the output writes now, for `attributes` or every
@@ -9808,6 +9884,10 @@ impl Engine {
     /// slot survives (ENG-12).
     pub fn tick(&mut self, now: Timestamp) {
         self.last_tick = Some(now);
+        // PAT-50: a macro ends on the tick its hold runs out, or with its fixture.
+        let fixtures = &self.fixtures;
+        self.macros
+            .retain(|id, m| now < m.until && fixtures.contains_key(id));
         self.programmer.start_fades(now);
         if let Some(b) = &mut self.blind {
             b.start_fades(now);
@@ -9987,6 +10067,20 @@ impl Engine {
                     );
                 }
             }
+            // PAT-50: a running lamp macro writes its raw slot value last, past behaviour,
+            // freeze and the masters; an attribute the mode no longer has is skipped.
+            if let Some((m, attr)) =
+                (self.macros.get(fixture_id)).and_then(|m| Some((m, mode.attribute(&m.attribute)?)))
+            {
+                let fine = attr.fine_channel.map(|_| 0);
+                frame.set_bytes(
+                    fixture.address,
+                    attr.channel,
+                    attr.fine_channel,
+                    m.dmx,
+                    fine,
+                );
+            }
         }
         self.follow_take_over(&pickups);
         self.programmer.drop_finished_fades(now);
@@ -10137,7 +10231,8 @@ impl Engine {
             let mut trace = Trace::default();
             let value = pass.fixture_value(fixture, mode, &l, round, held, Some(&mut trace));
             let x = self.explanation(&l, Item::fixture(id), value.value, trace);
-            out.push(frozen_explanation(fixture, x));
+            let x = frozen_explanation(fixture, x);
+            out.push(self.macro_explanation(id, x));
         }
         let cells = self.cells_in_play(&highlight);
         let own = cells.range(Item::cell(id, 0)..=Item::cell(id, u16::MAX));

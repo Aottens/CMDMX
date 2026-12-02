@@ -309,6 +309,7 @@ private struct Softkeys: View {
         if !engine.programmer.selection.isEmpty {
             if ui.selectionMenu == "Order" { return orderContext }
             if ui.selectionMenu == "Pattern" { return patternContext }
+            if ui.selectionMenu == "Macros" { return macrosContext }
         }
         if let current = engine.programmer.fan { return fanContext(current) }
         if ui.screen == nil, ui.workspace == Workspace.shapes { return shapesContext }   // FX-39
@@ -322,7 +323,8 @@ private struct Softkeys: View {
                 Softkey(name: "Rem Dim", sub: "the rest to 0", action: { ui.learnOrRun("key rem_dim", engine) { engine.remDim() } }),   // UI-26
                 optionsKey,
                 undoKey,
-            ] + (engine.canFlip ? [Softkey(name: "Flip", sub: "other yoke side", action: { engine.flip() })] : []))   // UI-96
+            ] + (engine.canFlip ? [Softkey(name: "Flip", sub: "other yoke side", action: { engine.flip() })] : [])   // UI-96
+              + (engine.canMacro ? [Softkey(name: "Macros", sub: "lamp on, off, reset", action: { ui.selectionMenu = "Macros" })] : []))   // XTR-05
         }
         return ("Main", [
             Softkey(name: "Edit Times", sub: "last tapped handle", action: { openLastHandle(.times) }),
@@ -334,6 +336,15 @@ private struct Softkeys: View {
                     action: engine.connection == .online ? { ui.openLockPrompt(engine) } : nil),
             undoKey,
         ])
+    }
+
+    /// XTR-05: lamp macros; a macro no selected fixture has is left out. Running one keeps the menu open.
+    private var macrosContext: (name: String, keys: [Softkey?]) {
+        var keys: [Softkey?] = ConsoleKey.macros.filter { engine.macroCount($0.macro) > 0 }.map { m in
+            Softkey(name: m.title, action: { ConsoleKey.runMacro(m.macro, engine) })
+        }
+        keys.append(Softkey(name: "Back", action: { ui.selectionMenu = nil }))
+        return ("Macros", keys)
     }
 
     /// UI-33: Order sub-context.

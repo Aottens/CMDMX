@@ -504,10 +504,12 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
 
 ### Fixture extras (IDEA-50..54, P1-45; approved by owner 2026-12-01)
 - **IPC-69** **Wire** (PAT-48..51, PRG-110, LIB-43, OUT-44, OUT-45). Snapshot `fixtures` entries' `behaviour` (PAT-47) gains `curve`
-  and `frozen` (the held value) where not default; the profile entries' slots gain `macro` and `hold`. Classes: `patch.freeze` and
-  `programmer.flip` edit (one undo step each, refused while locked); `patch.macro` live; `patch.rdm` edit; `rdm.discover` an ask;
-  `rdm.identify`, `rdm.address`, `rdm.personality` live, refused while locked. The modifiers `Frozen` and `Macro` reach `why`
-  (IPC-60) as `{"kind":"frozen","value":0.6}` and `{"kind":"macro","macro":"lamp_on","until":12.5}`. Tests `ipc_69_…`.
+  and `frozen` (the held value) where not default, and `macros`, the macros its mode has (`["lamp_on","reset"]`), left out
+  when none, so the app offers Macros (UI-96) without reading profiles; the profile entries' slots gain `macro` and `hold`.
+  Classes: `patch.freeze` and `programmer.flip` edit (one undo step each, refused while locked); `patch.macro` live; `patch.rdm`
+  edit; `rdm.discover` an ask; `rdm.identify`, `rdm.address`, `rdm.personality` live, refused while locked.
+  The modifiers `Frozen` and `Macro` reach `why` (IPC-60) as `{"kind":"frozen","value":0.6}` and
+  `{"kind":"macro","macro":"lamp_on","until":12.5}`. Tests `ipc_69_…`.
 
 ## Owner decision (P1-26, 2026-11-02: the recommendation accepted)
 1. **IPC-53, a Flash or Swop held when the lock comes:** it stays, and letting go ends it. The stage does not change by

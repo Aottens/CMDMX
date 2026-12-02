@@ -772,9 +772,11 @@ struct FixtureInfo: Decodable, Identifiable, Equatable {
     /// PTC-07: attribute → the behaviour that is not default; absent attributes are default.
     let behaviour: [String: FixtureBehaviour]
     let swapPanTilt: Bool
+    /// IPC-69: the lamp macros its mode has ("lamp_on", "lamp_off", "reset"); empty without.
+    let macros: [String]
 
     private enum CodingKeys: String, CodingKey {
-        case id, number, name, profile, mode, universe, address, footprint, parked, cells, handle, attributes, modes, behaviour
+        case id, number, name, profile, mode, universe, address, footprint, parked, cells, handle, attributes, modes, behaviour, macros
         case swapPanTilt = "swap_pan_tilt"
         case virtualDimmer = "virtual_dimmer"
         case cellAttributes = "cell_attributes"
@@ -799,6 +801,7 @@ struct FixtureInfo: Decodable, Identifiable, Equatable {
         modes = (try? c.decode([String].self, forKey: .modes)) ?? []
         behaviour = (try? c.decode([String: FixtureBehaviour].self, forKey: .behaviour)) ?? [:]
         swapPanTilt = (try? c.decode(Bool.self, forKey: .swapPanTilt)) ?? false
+        macros = (try? c.decode([String].self, forKey: .macros)) ?? []
     }
 }
 
@@ -2079,6 +2082,21 @@ final class EngineClient: ObservableObject {
     var canFlip: Bool {
         let ids = Set(programmer.selection.map(\.fixture))
         return fixtures.contains { ids.contains($0.id) && $0.attributes["Pan"] != nil && $0.attributes["Tilt"] != nil }
+    }
+    /// XTR-05, UI-96: run a lamp macro ("lamp_on", "lamp_off", "reset") on the selected fixtures; the engine skips those without it.
+    func runMacro(_ macro: String) {
+        var seen = Set<Int>()
+        let ids = programmer.selection.map(\.fixture).filter { seen.insert($0).inserted }
+        sendJSON("patch.macro", ["ids": ids, "macro": macro])
+    }
+    /// How many selected fixtures have this macro.
+    func macroCount(_ macro: String) -> Int {
+        let ids = Set(programmer.selection.map(\.fixture))
+        return fixtures.filter { ids.contains($0.id) && $0.macros.contains(macro) }.count
+    }
+    var canMacro: Bool {
+        let ids = Set(programmer.selection.map(\.fixture))
+        return fixtures.contains { ids.contains($0.id) && !$0.macros.isEmpty }
     }
     /// `settings.programmer`: only the given field changes.
     func setProgrammerSettings(_ fields: [String: Any]) { patch("settings.programmer", fields) }

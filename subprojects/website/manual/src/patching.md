@@ -70,7 +70,12 @@ for a lamp that is not in the library.
 - **Slots.** A wheel or a channel with several ranges is split into *slots*, each with a From and To
   value and a name. A colour slot can also have a colour. **+ Slot**, **Split**, **Merge with
   next** and remove work on the list; the bar under it shows the ranges, and clicking a range
-  selects its row.
+  selects its row. A slot can also be a **Macro**: *Lamp on*, *Lamp off* or *Reset*, with its
+  **Hold** in seconds, how long the value must stay on the channel before the fixture acts (see
+  *Lamp macros* in Programming). Imported QLC+ and GDTF profiles fill these in; the hold is the
+  seconds in the slot's name plus one ("Lamp On (3 sec)" holds 4 s), else 5 s.
+- **Pan° and Tilt°.** On a mode with Pan or Tilt, the mode bar takes the pan and tilt range in
+  degrees, which **Flip** needs when the source file left them out.
 - **Auto-mix emitters.** On a mode that mixes red, green and blue, the mode bar has an
   **Auto-mix emitters** switch. Switched on, the engine makes the picked colour with the extra
   emitters as well (White, Warm White, Amber, Lime …). Each emitter then shows its colour as CIE x

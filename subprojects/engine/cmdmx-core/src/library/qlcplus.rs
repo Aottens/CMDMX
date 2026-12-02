@@ -14,7 +14,9 @@ use serde::{Deserialize, Serialize};
 use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
 use crate::colour::TargetColour;
 use crate::library::EntryMode;
-use crate::profile::{Cell, ColourMixing, ColourSystem, Component, Mode, Profile, Slot, DIMMER};
+use crate::profile::{
+    hold_of, Cell, ColourMixing, ColourSystem, Component, Macro, Mode, Profile, Slot, DIMMER,
+};
 use crate::CoreError;
 
 /// A converted profile and what happened to every source channel.
@@ -89,6 +91,8 @@ struct Cap {
     /// The older way to give a slot colour.
     #[serde(rename = "@Color")]
     color: Option<String>,
+    #[serde(rename = "@Preset")]
+    preset: Option<String>,
     #[serde(rename = "$text", default)]
     text: String,
 }
@@ -771,18 +775,35 @@ fn default_of(ch: &Chan) -> f32 {
     (n.unwrap_or(0.0) / 255.0).clamp(0.0, 1.0)
 }
 
-/// Every channel with two or more capability ranges keeps them as slots (LIB-15, LIB-18).
+/// LIB-43: the lamp macro a capability's preset names.
+fn macro_of(c: &Cap) -> Option<Macro> {
+    match c.preset.as_deref()? {
+        "LampOn" => Some(Macro::LampOn),
+        "LampOff" => Some(Macro::LampOff),
+        "ResetAll" => Some(Macro::Reset),
+        _ => None,
+    }
+}
+
+/// Every channel with two or more capability ranges keeps them as slots (LIB-15, LIB-18);
+/// so does one with a lamp macro, even alone (LIB-43).
 fn slots_of(ch: &Chan) -> Vec<Slot> {
-    if ch.caps.len() < 2 {
+    if ch.caps.len() < 2 && !ch.caps.iter().any(|c| macro_of(c).is_some()) {
         return Vec::new();
     }
     ch.caps
         .iter()
-        .map(|c| Slot {
-            name: c.text.trim().into(),
-            from: c.min.min(255) as u8,
-            to: c.max.min(255) as u8,
-            colour: colour_of(c),
+        .map(|c| {
+            let name: String = c.text.trim().into();
+            let r#macro = macro_of(c);
+            Slot {
+                from: c.min.min(255) as u8,
+                to: c.max.min(255) as u8,
+                colour: colour_of(c),
+                hold: r#macro.map(|_| hold_of(&name)),
+                r#macro,
+                name,
+            }
         })
         .collect()
 }

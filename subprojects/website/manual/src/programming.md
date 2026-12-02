@@ -281,6 +281,18 @@ back, except on a pan range over 360° from a pan near an end. A head without a 
 profile, or where the half turn does not fit, is left alone and counted in one warning ("No pan and tilt
 range: 2 fixtures"). One **Undo** takes the Flip back.
 
+## Lamp macros
+
+Discharge lamps and many moving heads are struck, doused and reset by holding a value on a control
+channel for a few seconds. Select the fixtures and press **Macros** (a *Selection* softkey, shown
+while a selected fixture has one), then **Lamp on**, **Lamp off** or **Reset**; **Console › Macros**
+lists them too. Each fixture puts its own value on its control channel for its own hold time, then
+the channel goes back to what the programmer and playbacks give it. **Lamp off** and **Reset** ask
+first, as a struck-off lamp needs minutes to strike again and a reset moves every head; **Lamp on**
+does not ask. A fixture without that macro is left alone and counted in one warning ("No Lamp off:
+2 fixtures"). A macro is not a programmer value: nothing to record, no Undo, and it is refused
+while the console is locked. Which slot is a macro, and its hold, is set in the profile editor.
+
 ## Clear
 
 **Clear** glows red while there is something selected or in the programmer.
