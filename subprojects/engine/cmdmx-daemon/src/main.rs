@@ -6,6 +6,7 @@
 //! MIDI runs on its own thread too (VS7-02): the tick only drains its events and sends feedback.
 //!
 //! Usage: `cmdmx-daemon [--ticks N] [--no-artnet] [--no-sacn] [--no-serial] [--ipc-port N]
+//!        [--rdm-node-port N]
 //!        [--demo] [--qlcplus-dir PATH] [--profiles-dir PATH] [--show-dir PATH]`.
 //! The output nodes live in the show (set over `output.*`); the `--no-*` flags only keep a
 //! kind from sending this run (OUT-32).
@@ -41,6 +42,7 @@ mod migrate;
 mod osc_io;
 mod output;
 mod power;
+mod rdm;
 mod remote;
 mod sacn_out;
 mod serial_out;
@@ -61,6 +63,8 @@ use cmdmx_core::programmer::Item;
 use cmdmx_core::undo::History;
 use cmdmx_core::CoreError;
 const TICK: Duration = Duration::from_millis(25);
+/// The Art-Net UDP port; real nodes answer RDM here.
+const ARTNET_PORT: u16 = 6454;
 
 fn main() {
     let cli = match parse_args(std::env::args().skip(1)) {
@@ -162,6 +166,9 @@ fn main() {
 
     // IPC-01: a bound port that is already taken most likely means another daemon runs.
     let library: ipc::SharedLibrary = Default::default();
+    // OUT-44: the RDM device list; the client threads plan `patch.rdm` from it, the worker fills it.
+    let rdm_devices: rdm::SharedDevices = Default::default();
+    let mut rdm: Option<rdm::Rdm> = None;
     // IPC-50: live state only, not saved and not touched by a show switch.
     let mut lock = ipc::Lock::load(shows.state_file());
     // The tick's clock; the client threads stamp taps and buttons on it (IPC-25).
@@ -172,6 +179,7 @@ fn main() {
         Arc::clone(&shows),
         started,
         lock.flag(),
+        Arc::clone(&rdm_devices),
     ) {
         Ok(s) => s,
         Err(e) => {
@@ -301,6 +309,31 @@ fn main() {
                 // CTL-40: a refusal is a warning for every client, like a failed command.
                 ipc::Event::Command(ipc::Command::Control(req)) => {
                     if let Err(e) = control.request(req) {
+                        warn(&mut clients, &e);
+                    }
+                    continue;
+                }
+                // OUT-45: a live SET goes to the worker; a refusal is a warning. Locked: refused above.
+                ipc::Event::Command(ipc::Command::Rdm { uid, set }) => {
+                    match rdm_worker(&mut rdm, &cli, &rdm_devices) {
+                        Ok(w) => w.set(uid, set),
+                        Err(e) => warn(&mut clients, &e),
+                    }
+                    continue;
+                }
+                // OUT-44: an ask, answered to the asker once the worker is done; passes the lock.
+                ipc::Event::RdmDiscover { node, reply } => {
+                    let asked = rdm_targets(&engine, node, cli.rdm_node_port).and_then(
+                        |(targets, warnings)| {
+                            let w = rdm_worker(&mut rdm, &cli, &rdm_devices)?;
+                            for m in warnings {
+                                warn(&mut clients, &m);
+                            }
+                            w.discover(targets, node, reply);
+                            Ok(())
+                        },
+                    );
+                    if let Err(e) = asked {
                         warn(&mut clients, &e);
                     }
                     continue;
@@ -666,6 +699,30 @@ fn main() {
                 warn(&mut clients, &e);
             }
         }
+        // OUT-44, 45: what the RDM worker finished; never waited for.
+        if let Some(w) = &rdm {
+            while let Ok(done) = w.done.try_recv() {
+                let list = |engine: &Engine| {
+                    rdm_devices
+                        .read()
+                        .map(|l| rdm::message(&l, engine))
+                        .map_err(|_| {
+                            "RDM devices are unavailable after an internal error".to_string()
+                        })
+                };
+                match done {
+                    rdm::Done::Discovered { reply } => match list(&engine) {
+                        Ok(m) => drop(reply.try_send(m)),
+                        Err(e) => warn(&mut clients, &e),
+                    },
+                    rdm::Done::Changed => match list(&engine) {
+                        Ok(m) => clients.broadcast(&m),
+                        Err(e) => warn(&mut clients, &e),
+                    },
+                    rdm::Done::Warning(m) => warn(&mut clients, &m),
+                }
+            }
+        }
         outputs.reconcile(engine.nodes());
         if cli.demo {
             // Demo motion: fader 1 breathes so the output visibly changes.
@@ -939,6 +996,80 @@ fn lets_go(engine: &Engine, c: &ipc::Command) -> bool {
         } => engine.button_held(*id, *button),
         _ => false,
     }
+}
+
+/// OUT-44: the worker, started on the first RDM command. RDM goes over Art-Net, so `--no-artnet`
+/// refuses it. Real nodes answer to port 6454; when that is busy, an ephemeral port is used.
+fn rdm_worker<'a>(
+    slot: &'a mut Option<rdm::Rdm>,
+    cli: &Cli,
+    devices: &rdm::SharedDevices,
+) -> Result<&'a rdm::Rdm, String> {
+    if cli.kill.artnet {
+        return Err("RDM goes over Art-Net, which is off (--no-artnet)".into());
+    }
+    if slot.is_none() {
+        let bind = |port| std::net::SocketAddrV4::new(std::net::Ipv4Addr::UNSPECIFIED, port);
+        let timeout = Duration::from_secs(2);
+        let own = if cli.rdm_node_port == ARTNET_PORT {
+            ARTNET_PORT
+        } else {
+            0
+        };
+        let spawned = rdm::Rdm::spawn(bind(own), timeout, Arc::clone(devices)).or_else(|e| {
+            if own == 0 {
+                return Err(e);
+            }
+            eprintln!("rdm: port {own} is busy ({e}); answers come on another port");
+            rdm::Rdm::spawn(bind(0), timeout, Arc::clone(devices))
+        });
+        *slot = Some(spawned.map_err(|e| format!("RDM is off: {e}"))?);
+    }
+    slot.as_ref().ok_or_else(|| "RDM is off".to_string())
+}
+
+/// OUT-44: the enabled Art-Net nodes of the show, or only `node`; each with its address at
+/// `port`. A target that is not an IPv4 address is skipped, with a warning.
+fn rdm_targets(
+    engine: &Engine,
+    node: Option<cmdmx_core::output::NodeId>,
+    port: u16,
+) -> Result<(Vec<rdm::Target>, Vec<String>), String> {
+    use cmdmx_core::output::NodeKind;
+    if let Some(id) = node {
+        if !engine
+            .nodes()
+            .any(|n| n.id == id && matches!(n.kind, NodeKind::Artnet { .. }))
+        {
+            return Err(format!("RDM: no Art-Net output {id}"));
+        }
+    }
+    let (mut targets, mut warnings) = (Vec::new(), Vec::new());
+    for n in engine.nodes() {
+        let NodeKind::Artnet {
+            port_address,
+            target,
+        } = &n.kind
+        else {
+            continue;
+        };
+        if node.map_or(!n.enabled, |id| id != n.id) {
+            continue;
+        }
+        match target.parse::<std::net::Ipv4Addr>() {
+            Ok(ip) => targets.push(rdm::Target {
+                node: n.id,
+                universe: n.line,
+                port_address: *port_address,
+                addr: std::net::SocketAddrV4::new(ip, port),
+            }),
+            Err(_) => warnings.push(format!(
+                "RDM: {} has no IPv4 target ('{target}'); skipped",
+                n.label()
+            )),
+        }
+    }
+    Ok((targets, warnings))
 }
 
 fn warn(clients: &mut ipc::Clients, msg: &str) {
@@ -1316,6 +1447,25 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         CueView { .. } => Ok(()),
         // Answered through `Event::Usage` (IPC-54).
         Usage(_) | Why(_) | OutputWatch(_) | UpdateTargets => Ok(()),
+        // Answered through `Event::RdmDiscover`, and handed to the worker (IPC-69).
+        RdmDiscover { .. } | Rdm { .. } => Ok(()),
+        // PAT-51: all or nothing, so a clash (PAT-03) patches none of them.
+        PatchRdm { adds, .. } => {
+            let before = engine.edit_state();
+            for a in adds {
+                let added = (|| {
+                    if let Some(p) = a.profile.filter(|_| !engine.has_profile(&a.add.profile)) {
+                        engine.add_profile(a.add.profile.clone(), p)?;
+                    }
+                    engine.patch_add(&a.add).map(drop)
+                })();
+                if let Err(e) = added {
+                    engine.restore_edit_state(before);
+                    return Err(e);
+                }
+            }
+            Ok(())
+        }
         SurfaceFollow { .. } | SurfaceArmed { .. } => Ok(()),
         Update {
             playbacks,
@@ -1423,6 +1573,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | RemoteHighlight { .. }
         | Fan { .. }
         | ColourModel { .. }
+        | Rdm { .. }
         | PatchMacro { .. } => Class::Live,
         Show(New { .. } | Open { .. }) => Class::Reset,
         Show(
@@ -1437,6 +1588,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | CueView { .. }
         | Usage(_)
         | Why(_)
+        | RdmDiscover { .. }
         | OutputWatch(_)
         | SurfaceFollow { .. }
         | SurfaceArmed { .. }
@@ -1495,6 +1647,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | OutputEdit { .. }
         | OutputRemove { .. }
         | PatchAdd { .. }
+        | PatchRdm { .. }
         | PatchMove { .. }
         | PatchPark { .. }
         | PatchUnpark { .. }
@@ -1671,6 +1824,14 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         OutputEdit { .. } => ("Edit output".into(), None),
         OutputRemove { .. } => ("Remove output".into(), None),
         PatchAdd { .. } => ("Patch add".into(), None),
+        PatchRdm { uids, .. } => (
+            format!(
+                "Patch RDM {} device{}",
+                uids.len(),
+                if uids.len() == 1 { "" } else { "s" }
+            ),
+            None,
+        ),
         PatchMove { ids, .. } => (range_label("move", ids), None),
         PatchPark { ids } => (park_label("Park", ids), None),
         PatchUnpark { ids } => (park_label("Unpark", ids), None),
@@ -1880,6 +2041,7 @@ usage: cmdmx-daemon [options]
   --no-sacn               do not send sACN this run (the show keeps its nodes)
   --no-serial             do not send serial DMX this run (the show keeps its nodes)
   --ipc-port <n>          WebSocket port on 127.0.0.1 (default 7319)
+  --rdm-node-port <n>     UDP port RDM packets go to at a node (default 6454)
   --demo                  fader 1 breathes
   --qlcplus-dir <path>    QLC+ fixture files (default: bundled vendor/qlcplus/fixtures)
   --profiles-dir <path>   saved profiles (default ~/Library/Application Support/CMDMX/profiles)
@@ -1895,6 +2057,8 @@ struct Cli {
     kill: output::Kill,
     /// `--ipc-port <n>`: WebSocket port on 127.0.0.1 (IPC-01).
     ipc_port: u16,
+    /// `--rdm-node-port <n>`: where RDM packets go at a node (OUT-44); 6454 for real nodes.
+    rdm_node_port: u16,
     /// `--demo`: fader 1 breathes (IPC-09).
     demo: bool,
     /// `--qlcplus-dir <path>`: the bundled QLC+ fixture files (LIB-13).
@@ -1923,6 +2087,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Cli, String> {
         ticks: None,
         kill: output::Kill::default(),
         ipc_port: 7319,
+        rdm_node_port: ARTNET_PORT,
         demo: false,
         qlcplus_dir: PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -1963,6 +2128,12 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 cli.ipc_port = v
                     .parse()
                     .map_err(|_| format!("--ipc-port: '{v}' is not a port number"))?;
+            }
+            "--rdm-node-port" => {
+                let v = args.next().unwrap_or_default();
+                cli.rdm_node_port = v
+                    .parse()
+                    .map_err(|_| format!("--rdm-node-port: '{v}' is not a port number"))?;
             }
             "--demo" => cli.demo = true,
             "--qlcplus-dir" => {
@@ -2235,13 +2406,14 @@ mod tests {
     }
 
     /// Every flag `parse_args` knows, `--help` included.
-    const FLAGS: [&str; 11] = [
+    const FLAGS: [&str; 12] = [
         "--help",
         "--ticks",
         "--no-artnet",
         "--no-sacn",
         "--no-serial",
         "--ipc-port",
+        "--rdm-node-port",
         "--demo",
         "--qlcplus-dir",
         "--profiles-dir",
@@ -2944,6 +3116,96 @@ mod tests {
         assert_eq!(label(&freeze(vec![301], true)).0, "Freeze 301");
         assert_eq!(label(&freeze(vec![1, 2], false)).0, "Unfreeze 2 fixtures");
     }
+
+    /// IPC-69: `rdm.discover` is an ask (it changes nothing, so it is never refused by the lock and
+    /// never reaches `run`); the sets are live (no undo step, IPC-50 refuses them while locked);
+    /// `patch.rdm` is an edit.
+    #[test]
+    fn ipc_69_rdm_classes() {
+        use cmdmx_protocols::rdm::Uid;
+        let uid = Uid::new(0x4150, 0x2A);
+        assert_eq!(
+            class(&ipc::Command::RdmDiscover { node: None }),
+            Class::Neutral
+        );
+        for set in [
+            rdm::Set::Identify(true),
+            rdm::Set::Address(1),
+            rdm::Set::Personality(2),
+        ] {
+            assert_eq!(class(&ipc::Command::Rdm { uid, set }), Class::Live);
+        }
+        let patch = ipc::Command::PatchRdm {
+            uids: vec![uid, Uid::new(0x4150, 0x2B)],
+            profile: None,
+            mode: None,
+            adds: Vec::new(),
+        };
+        assert_eq!(class(&patch), Class::Edit, "so IPC-50 refuses it");
+        assert_eq!(label(&patch).0, "Patch RDM 2 devices");
+        let one = ipc::Command::PatchRdm {
+            uids: vec![uid],
+            profile: None,
+            mode: None,
+            adds: Vec::new(),
+        };
+        assert_eq!(label(&one).0, "Patch RDM 1 device");
+    }
+
+    /// PAT-51: the planned adds go in as one undo step; a clash (PAT-03) refuses all of them.
+    #[test]
+    fn pat_51_patch_rdm_is_one_undo_step_and_a_clash_patches_nothing() {
+        use cmdmx_core::patch::PatchAdd;
+        use cmdmx_protocols::rdm::Uid;
+        let add = |universe: u16, address: u16| rdm::RdmAdd {
+            add: PatchAdd {
+                profile: "Generic/Dimmer".into(),
+                mode: Some("1 channel".into()),
+                count: 1,
+                universe,
+                address: Some(address),
+                number: None,
+            },
+            profile: Some(Profile::from_json(GENERIC_DIMMER).unwrap()),
+        };
+        let cmd = |adds: Vec<rdm::RdmAdd>| ipc::Command::PatchRdm {
+            uids: (0..adds.len() as u32).map(|i| Uid::new(1, i)).collect(),
+            profile: None,
+            mode: None,
+            adds,
+        };
+        let mut engine = demo_engine().unwrap();
+        let mut history = History::default();
+        let before = engine.fixtures().count();
+        run(
+            &mut engine,
+            &mut history,
+            cmd(vec![add(4, 1), add(4, 2)]),
+            0.0,
+        )
+        .unwrap();
+        assert_eq!(engine.fixtures().count(), before + 2);
+        assert_eq!(history.len(), 1, "one step for all");
+        assert_eq!(history.undo_label(), Some("Patch RDM 2 devices"));
+        // The second one lands on the first fixture added above: nothing of this command stays.
+        let err = run(
+            &mut engine,
+            &mut history,
+            cmd(vec![add(4, 10), add(4, 2)]),
+            0.0,
+        );
+        assert!(err.is_err());
+        assert_eq!(
+            engine.fixtures().count(),
+            before + 2,
+            "address 10 not patched"
+        );
+        assert_eq!(history.len(), 1);
+        history.undo(&mut engine).unwrap();
+        assert_eq!(engine.fixtures().count(), before);
+    }
+
+    const GENERIC_DIMMER: &str = r#"{"manufacturer":"Generic","model":"Dimmer","source":"builtin","modes":[{"name":"1 channel","footprint":1,"attributes":[{"name":"Dimmer","group":"I","kind":"Htp","channel":1,"default":0.0}]}]}"#;
 
     #[test]
     fn ipc_69_patch_macro_is_live_and_reaches_the_engine() {

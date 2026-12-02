@@ -14,7 +14,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate. The first stable release follows a service
    that went well, with its gap review's fixes (REL-26, DECISIONS 2026-11-16).
-2. Fixture extras (IDEA-50..54): XTR-06 (RDM over Art-Net against a simulated node), then XTR-07 (the RDM tab).
+2. Fixture extras (IDEA-50..54): XTR-07, the RDM tab in Patch, on the engine's RDM; its owner run waits for an
+   RDM-enabled Art-Net node, a purchase of its own (DECISIONS 2026-12-01).
 3. Auto-review (IDEA-57, `specs/modules/autoreview.md`): `AUTOMERGE` is on (owner, 2026-11-16), so a green PR merges
    by itself; amber and red stay the owner's. No fix rows are open.
 

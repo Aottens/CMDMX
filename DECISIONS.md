@@ -5,6 +5,19 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-02 — How RDM over Art-Net listens and matches (XTR-06, within OUT-44, OUT-45, PAT-51)
+
+**Decision:** One RDM worker thread, started on the first RDM command, does all RDM I/O; the tick only hands requests over and
+drains answers. It listens on UDP 6454, where real nodes answer, and takes an ephemeral port with one log line when another
+program holds 6454; `--rdm-node-port` (default 6454) is the port it sends to, so a simulated node on 127.0.0.1 can stand in.
+`--no-artnet` refuses RDM too: no Art-Net at all leaves the Mac. A device that does not answer DEVICE_INFO within 2 s is not
+asked its labels (one timeout, not three). An ACKed change goes to every client, not only the asker. PAT-51's labels match
+case-insensitively after LIB-18's trimming (spaces and NULs), so "ACME" finds "Acme"; two matches still refuse.
+**Alternatives:** a socket per node (several listeners on 6454); RDM allowed under `--no-artnet` (an RDM request can still
+reach a real node); exact-case labels (devices often send upper case).
+**Reversal trigger:** the owner's run on a bought node (XTR-07, `tests/hardware/rdm.md`) shows a node that answers elsewhere
+than 6454 or the sending port, or a label that matches the wrong type.
+
 ## 2026-12-01 — Freeze, Curves, Flip, Lamp macros and RDM (P1-45, every recommendation accepted)
 
 **Decision:** IDEA-50..54 are phase 1. Freeze holds an attribute's output past GM and DBO and snaps back on Unfreeze (PAT-48);

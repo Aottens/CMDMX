@@ -1,8 +1,21 @@
 # engine — State
 
-_Last updated: 2026-12-02 (XTR-04)_
+_Last updated: 2026-12-02 (XTR-06)_
 
 ## Current step
+XTR-06 (2026-12-02, OUT-44, OUT-45, PAT-51, IPC-69 RDM part): `cmdmx_protocols::rdm` builds and parses ArtTodRequest,
+ArtTodControl (flush), ArtTodData and ArtRdm and the E1.20 message (`Uid`, `RdmMessage` with checksum, `DeviceInfo`, `label`);
+bad input is an `RdmError`. Daemon `rdm.rs`: one worker thread, spawned on the first RDM command (`--no-artnet` refuses), owns
+one UDP socket (6454 when `--rdm-node-port` is 6454, ephemeral when busy or otherwise) and does flush + ToD request per target,
+ToD collection until every node has its total or 2 s, DEVICE_INFO then the two labels (a silent device costs one timeout), and
+SETs with ACK, NACK or timeout; it writes `SharedDevices` and hands `Done` back, which the tick drains with `try_recv`
+(`Discovered` to the asker, `Changed` broadcast, `Warning`). `rdm.discover` is `Event::RdmDiscover` (passes the lock),
+`Command::Rdm` live, `Command::PatchRdm` an edit planned on the client thread by `rdm::plan_patch` (labels through
+`Index::rdm_matches`, mode by footprint) and applied all-or-nothing with `restore_edit_state`. Simulated node `src/rdm/sim.rs`
+(also `examples/rdm_sim.rs`). Tests `cmdmx-protocols/tests/rdm.rs`, `src/rdm/tests.rs`, `src/rdm/patch_tests.rs`,
+`tests/rdm.rs` (OUT-43 loopback), `pat_51_…` in `library_index.rs`, `ipc_69_…` in `ipc.rs`, `main.rs`. Run:
+`tests/manual/runs/2026-12-02-XTR-06.md`.
+
 XTR-04 (2026-12-02, LIB-43, PAT-50, SHW-32, IPC-69 macro part): `profile::Macro` (lamp_on, lamp_off, reset) and `Slot.macro`/`hold`; `hold_of(name)` is the largest number before an s-unit plus 1, else 5. QLC+ reads `Capability@Preset` LampOn/LampOff/ResetAll (a lone macro range is kept as a slot); GDTF `slots_of` marks LampControl sets by the word on/off and FixtureGlobalReset/ResetDevice functions as reset, keeping the one-slot-per-function fallback when no set is named. `Engine::patch_macro(ids, kind, now)` stores per fixture the first slot's middle byte, attribute and `until = now + hold` in `macros` (live: outside `EditState`, not saved); the tick drops ended ones and writes the byte last with `Frame::set_bytes` (fine 0), past behaviour, freeze and masters; `explain` gives `Modifier::Macro { kind, until }`. Fixtures without it: one warning "No <macro>: fixture N / N fixtures". Daemon: `patch.macro` class Live; why `{kind: macro, macro, until}`; snapshot fixtures carry `macros`. Tests `cmdmx-core/tests/macros.rs`, `lib_43_…` in `qlcplus.rs` and `gdtf.rs` (test file `tests/fixtures/gdtf/lamp-spot`), `ipc_69_…` in `ipc.rs` and `main.rs`. Run: `tests/manual/runs/2026-12-02-XTR-04-05.md`.
 
 XTR-03 (2026-12-01, PRG-110, IPC-69 Flip part): `Engine::flip()` on `programmer.targets()` (empty selection: `EmptySelection`). A head with Pan, Tilt, `pan_degrees` and `tilt_degrees` reads Pan and Tilt through `position_of` (a stored level, else the `cell: None` entry of `explain()`, which also resolves a palette reference) and writes tilt' = 1 − tilt and pan ± 180/pan_degrees (up below 0.5, else down, else the other way, 1e-4 slack) with `set_programmer_value`; the rest are counted into one warning "No pan and tilt range: N fixture(s)". `mark_changed` only when one flipped, so a Flip that changes nothing is no undo step. Daemon: `programmer.flip` is `Command::Flip`, class Edit, label "Flip". Tests `prg_110_…` in `cmdmx-core/tests/flip.rs`, `ipc_69_…` in `ipc.rs` and `main.rs`. Run: `tests/manual/runs/2026-12-01-XTR-03.md`.

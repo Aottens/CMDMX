@@ -362,7 +362,7 @@ RDM tab, M, with its gate 3 run, so it keeps nothing else from being done).
 | XTR-03 | Core, daemon and app: `programmer.flip` on the targets and the **Flip** softkey; `prg_110_…`, `ipc_69_…` (Flip part); manual; checked by hand on Art-Net. | PRG-110, IPC-69, UI-96 | S | done (2026-12-01, #357) |
 | XTR-04 | Library, core and daemon: macro slots from QLC+ and GDTF with their hold, `patch.macro` at the output, the `Macro` modifier; `lib_43_…`, `pat_50_…`, `shw_32_…` (slot part), `ipc_69_…` (macro part). | LIB-43, PAT-50, SHW-32, IPC-69 | M | done (2026-12-02, #358; run `tests/manual/runs/2026-12-02-XTR-04-05.md`) |
 | XTR-05 | App: **Macros** on the Selection softkeys with the questions for Lamp off and Reset, the profile editor's macro, hold and range fields; manual; checked by hand on Art-Net. Needs XTR-04. | UI-96, LIB-43 | S | done (2026-12-02, #358; run `tests/manual/runs/2026-12-02-XTR-04-05.md`) |
-| XTR-06 | Protocols and daemon: RDM over Art-Net (discover, identify, address, personality) and `patch.rdm`; `out_44_…`, `out_45_…`, `pat_51_…`, `ipc_69_…` (RDM part) against a simulated node. | OUT-44, 45, PAT-51, IPC-69 | L | todo |
+| XTR-06 | Protocols and daemon: RDM over Art-Net (discover, identify, address, personality) and `patch.rdm`; `out_44_…`, `out_45_…`, `pat_51_…`, `ipc_69_…` (RDM part) against a simulated node. | OUT-44, 45, PAT-51, IPC-69 | L | done (2026-12-02, #359; run `tests/manual/runs/2026-12-02-XTR-06.md`) |
 | XTR-07 | App: the RDM tab in Patch; `tests/hardware/rdm.md` for the owner's run with an RDM-enabled Art-Net node. Needs XTR-06. | UI-97 | M | todo |
 
 ### Behaviour that differs from Titan (IDEA-35 batch I, spec P1-42)

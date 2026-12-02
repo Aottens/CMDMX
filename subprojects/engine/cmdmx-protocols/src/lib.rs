@@ -4,6 +4,7 @@
 
 pub mod artnet;
 pub mod enttec;
+pub mod rdm;
 pub mod sacn;
 
 /// DMX512 null start code.
