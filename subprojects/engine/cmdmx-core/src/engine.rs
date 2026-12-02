@@ -6718,6 +6718,81 @@ impl Engine {
         Ok(())
     }
 
+    /// PRG-110: Flip. Each target head takes the other pan/tilt pair for the same beam: tilt
+    /// mirrored, pan one half turn up or down. Heads without a range or room are named in one
+    /// warning and left alone.
+    pub fn flip(&mut self) -> Result<(), CoreError> {
+        const EPS: f32 = 1e-4;
+        let targets = self.programmer.targets();
+        if self.programmer.target_items().is_empty() {
+            return Err(CoreError::EmptySelection);
+        }
+        let (mut left, mut flipped) = (0usize, false);
+        for id in targets {
+            let degrees = self.mode_of(id).and_then(|m| {
+                let both = m.attribute("Pan").is_some() && m.attribute("Tilt").is_some();
+                m.pan_degrees
+                    .filter(|&p| both && p > 0.0)
+                    .zip(m.tilt_degrees)
+            });
+            let Some((pan_degrees, _)) = degrees else {
+                left += 1;
+                continue;
+            };
+            let (Some(pan), Some(tilt)) =
+                (self.position_of(id, "Pan"), self.position_of(id, "Tilt"))
+            else {
+                left += 1;
+                continue;
+            };
+            let step = 180.0 / pan_degrees;
+            let (first, second) = if pan < 0.5 {
+                (step, -step)
+            } else {
+                (-step, step)
+            };
+            let fits = [first, second]
+                .into_iter()
+                .map(|d| pan + d)
+                .find(|p| (-EPS..=1.0 + EPS).contains(p));
+            let Some(new_pan) = fits else {
+                left += 1;
+                continue;
+            };
+            self.set_programmer_value(id, "Pan", new_pan.clamp(0.0, 1.0))?;
+            self.set_programmer_value(id, "Tilt", 1.0 - tilt)?;
+            flipped = true;
+        }
+        if left > 0 {
+            let s = if left == 1 { "" } else { "s" };
+            self.warnings.push(Warning {
+                at: self.last_tick.unwrap_or(0.0),
+                message: format!("No pan and tilt range: {left} fixture{s}"),
+            });
+        }
+        if flipped {
+            self.programmer.mark_changed();
+        }
+        Ok(())
+    }
+
+    /// PRG-110: the level a fixture's attribute has now, the programmer's own or else what
+    /// the last tick gave it before behaviour.
+    fn position_of(&self, id: FixtureId, attribute: &str) -> Option<f32> {
+        let level = |v: Value| match v {
+            Value::Level(l) => Some(l),
+            _ => None,
+        };
+        if let Some(Stored::Value(v)) = self.programmer.stored(id, attribute) {
+            return level(v);
+        }
+        let explained = self.explain(id)?;
+        let e = explained
+            .into_iter()
+            .find(|e| e.cell.is_none() && e.name == attribute)?;
+        level(e.value)
+    }
+
     /// PRG-04: step to the next fixture (or pattern stage).
     pub fn next_fixture(&mut self) {
         self.programmer.step(true);

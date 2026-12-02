@@ -322,7 +322,7 @@ private struct Softkeys: View {
                 Softkey(name: "Rem Dim", sub: "the rest to 0", action: { ui.learnOrRun("key rem_dim", engine) { engine.remDim() } }),   // UI-26
                 optionsKey,
                 undoKey,
-            ])
+            ] + (engine.canFlip ? [Softkey(name: "Flip", sub: "other yoke side", action: { engine.flip() })] : []))   // UI-96
         }
         return ("Main", [
             Softkey(name: "Edit Times", sub: "last tapped handle", action: { openLastHandle(.times) }),

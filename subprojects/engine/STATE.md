@@ -1,8 +1,10 @@
 # engine — State
 
-_Last updated: 2026-12-01 (XTR-01)_
+_Last updated: 2026-12-01 (XTR-03)_
 
 ## Current step
+XTR-03 (2026-12-01, PRG-110, IPC-69 Flip part): `Engine::flip()` on `programmer.targets()` (empty selection: `EmptySelection`). A head with Pan, Tilt, `pan_degrees` and `tilt_degrees` reads Pan and Tilt through `position_of` (a stored level, else the `cell: None` entry of `explain()`, which also resolves a palette reference) and writes tilt' = 1 − tilt and pan ± 180/pan_degrees (up below 0.5, else down, else the other way, 1e-4 slack) with `set_programmer_value`; the rest are counted into one warning "No pan and tilt range: N fixture(s)". `mark_changed` only when one flipped, so a Flip that changes nothing is no undo step. Daemon: `programmer.flip` is `Command::Flip`, class Edit, label "Flip". Tests `prg_110_…` in `cmdmx-core/tests/flip.rs`, `ipc_69_…` in `ipc.rs` and `main.rs`. Run: `tests/manual/runs/2026-12-01-XTR-03.md`.
+
 XTR-01 (2026-12-01, PAT-48, 49, SHW-32, IPC-69): `Curve` (six, serde snake names) and `Behaviour.curve`/`frozen: Option<Value>`; `apply` is curve → invert → offset → limits. `Engine::patch_freeze` stores `explain`'s value per attribute, and per cell in `Fixture.frozen_cells` for cells in play; the tick takes `Fixture::frozen_value` before `shaped`, the virtual-dimmer scale and the mix (held and pickups stay on the merge); `cells_in_play` includes frozen cells; `explain` gives the frozen value with `Modifier::Frozen` as its only modifier (GM, DBO and masters do not reach it). Mode change and exchange now keep Colour entries. Schema 16. Daemon: `patch.freeze`, `curve` on `patch.behaviour`, `{"kind":"frozen","value"}`. Tests in `cmdmx-core/tests/behaviour.rs`, `ipc_69_…` in `ipc.rs`, `main.rs`.
 
 SMV-01 (2026-12-01, ENG-26, IPC-68): `Base.from` is the cue that holds the value hard; `tracked()` returns that cue with whether it differs from the current one, from the same `cue_state` lookup, `None` outside a list. `base_label` in `live.rs` (Intensity and Grid) names `from`, else the current cue; `why` sends `from` (the flattened `WhyBase` field is now `origin`). Tests `eng_26_…` in `cmdmx-core/tests/explain.rs`, `ipc_68_…` in `live.rs` and `ipc.rs`. Run: `tests/manual/runs/2026-12-01-SMV-01.md`.

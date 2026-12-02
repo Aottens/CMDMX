@@ -204,6 +204,8 @@ struct ConsoleCommands: Commands {
             }
             Button("Blind") { ConsoleKey.pressBlind(ui: ui, line: line, engine: engine) }
                 .disabled(ui.screen != nil)
+            Button("Flip") { engine.flip() }   // UI-96
+                .disabled(!engine.canFlip || ui.screen != nil)
             Divider()
             Button("Show engine log") { DaemonLauncher.shared.revealLog() }   // REL-30
         }
