@@ -870,6 +870,24 @@ struct LibraryModel: Decodable, Equatable {
     }
 }
 
+/// OUT-44 / UI-97: one device of an `rdm` reply; the engine's list, shown as sent.
+struct RdmDevice: Decodable, Identifiable, Equatable {
+    let uid: String
+    let node: Int
+    let universe: Int
+    let manufacturer: String
+    let model: String
+    let address: Int?
+    let footprint: Int?
+    let personality: Int?
+    let personalities: Int?
+    let identify: Bool
+    let patched: Int?
+    var id: String { uid }
+}
+
+private struct RdmReply: Decodable { let devices: [RdmDevice] }
+
 private struct ManufacturersReply: Decodable {
     let query: String?
     let items: [LibraryManufacturer]
@@ -1863,6 +1881,9 @@ final class EngineClient: ObservableObject {
     @Published private(set) var emitterInfo: [String: EmitterInfo] = [:]
     /// IPC-47 / UI-32: the LEE table, asked once per connection.
     @Published private(set) var gels: [Gel] = []
+    /// UI-97: the last `rdm` reply (the whole list, replaced each time) and whether a Discover is out.
+    @Published private(set) var rdmDevices: [RdmDevice] = []
+    @Published private(set) var rdmDiscovering = false
     private var editorAsk: String?
     /// What was asked last (empty = nil); a reply that echoes something else is stale and dropped.
     private var lastManufacturersQuery: String?
@@ -2293,6 +2314,18 @@ final class EngineClient: ObservableObject {
         if parkConflicting { fields["park_conflicting"] = true }
         patch("patch.move", fields)
     }
+    func rdmDiscover() { rdmDiscovering = true; patch("rdm.discover", [:]) }
+    func rdmIdentify(uid: String, on: Bool) { patch("rdm.identify", ["uid": uid, "on": on]) }
+    func rdmAddress(uid: String, address: Int) { patch("rdm.address", ["uid": uid, "address": address]) }
+    func rdmPersonality(uid: String, personality: Int) { patch("rdm.personality", ["uid": uid, "personality": personality]) }
+    func patchRdm(uids: [String], profile: String? = nil, mode: String? = nil) {
+        var fields: [String: Any] = ["uids": uids]
+        if let profile { fields["profile"] = profile }
+        if let mode { fields["mode"] = mode }
+        patch("patch.rdm", fields)
+        // ponytail: the daemon does not push the list on a patch change, so "Patched as" is stale after an undo until the next Discover; a daemon push would fix it.
+        sendJSON("rdm.discover")
+    }
     func patchPark(ids: [Int]) { patch("patch.park", ["ids": ids]) }
     func patchUnpark(ids: [Int]) { patch("patch.unpark", ["ids": ids]) }
     func patchRemove(ids: [Int]) { patch("patch.remove", ["ids": ids]) }
@@ -2701,7 +2734,7 @@ final class EngineClient: ObservableObject {
     }
 
     /// The app's own reads, not the operator's commands (REL-27).
-    private static let asks: Set<String> = ["cue.view", "usage", "why", "update.targets", "show.list", "show.merge.read", "show.report", "library.manufacturers", "library.models", "library.profile", "library.gels", "patch.profile", "profile.emitter", "output.ports", "output.watch", "control.mapping", "effect.wheels", "surface.follow", "surface.armed"]
+    private static let asks: Set<String> = ["cue.view", "usage", "why", "update.targets", "show.list", "show.merge.read", "show.report", "library.manufacturers", "library.models", "library.profile", "library.gels", "patch.profile", "profile.emitter", "output.ports", "output.watch", "control.mapping", "effect.wheels", "surface.follow", "surface.armed", "rdm.discover"]
 
     private func sendJSON(_ cmd: String, _ fields: [String: Any] = [:], ask: Bool = false) {
         let isAsk = ask || Self.asks.contains(cmd)
@@ -2869,6 +2902,7 @@ final class EngineClient: ObservableObject {
             connected = incoming.connected?.value
             cueView = nil
             usage = nil
+            rdmDevices = []; rdmDiscovering = false
             updateTargets = nil
             grandMaster = (incoming.grandMaster ?? grandMaster).clamped01
             fixtures = incoming.fixtures?.value ?? []
@@ -3072,7 +3106,11 @@ final class EngineClient: ObservableObject {
             if let level = incoming.level {
                 if gmHeld { gmEngineLevel = level.clamped01; releaseGMIfEchoed() } else { grandMaster = level.clamped01 }
             }
+        case "rdm":
+            if let reply = try? JSONDecoder().decode(RdmReply.self, from: data) { rdmDevices = reply.devices }
+            rdmDiscovering = false
         case "notice", "warning", "error": // PRG-96: a notice is informational; UI-39: all three go to the Messages list
+            rdmDiscovering = false
             lastMessage = incoming.message
             if incoming.type == "notice" { noticeText = incoming.message }   // UI-80
             addMessage(level: incoming.type, message: incoming.message ?? "", at: Self.messageDate(incoming.at))

@@ -18,6 +18,10 @@ struct PatchView: View {
     @EnvironmentObject private var engine: EngineClient
     @EnvironmentObject private var ui: UIState
     @State private var selection = Set<Int>()
+    /// UI-97: the RDM tab's own selection (uids) and the tab choice.
+    @State private var rdmSelection = Set<String>()
+    @State private var tab = Tab.fixtures
+    private enum Tab: String, CaseIterable { case fixtures = "Fixtures", rdm = "RDM" }
     /// LIB-23: the profile editor covers the screen while set; the Add panel stays alive underneath.
     @State private var editor: ProfileEditorTarget?
     @State private var pendingPick: SavedPick?
@@ -56,6 +60,34 @@ struct PatchView: View {
         engine.fixtures.filter { FixturesWindow.matches($0, find) }.sorted { $0.number < $1.number }
     }
 
+    private var tabPicker: some View {
+        Picker("", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 120)
+    }
+
+    /// UI-97: Discover, Patch selected (with the Add strip's pick when there is one) and Patch all.
+    private var rdmSide: some View {
+        VStack(spacing: 8) {
+            PanelWindow(title: "Patch by RDM", framed: true, accessory: { EmptyView() }) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Button("Discover") { engine.rdmDiscover() }.buttonStyle(FlatButton()).disabled(engine.rdmDiscovering)
+                    Button(exchange.map { "Patch selected as \($0.label) · \($0.mode)" } ?? "Patch selected") {
+                        let uids = engine.rdmDevices.map(\.uid).filter { rdmSelection.contains($0) }
+                        engine.patchRdm(uids: uids, profile: exchange?.key, mode: exchange?.mode)
+                    }.buttonStyle(FlatButton()).lineLimit(1).disabled(rdmSelection.isEmpty)
+                    Button("Patch all") { engine.patchRdm(uids: engine.rdmDevices.map(\.uid)) }
+                        .buttonStyle(FlatButton()).disabled(engine.rdmDevices.isEmpty)
+                    Text("Pick a type in Add to patch a device the library does not know.").font(Typo.ui(11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let message = engine.lastMessage {
+                Text(message).font(Typo.ui(11)).foregroundStyle(t.amber).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
     private var patchScreen: some View {
         let rows = shownRows
         return VStack(spacing: 8) {
@@ -63,7 +95,17 @@ struct PatchView: View {
             AddPanel(pendingPick: $pendingPick, exchange: $exchange, edit: { editor = $0 }, hide: { addHidden = true })
                 .frame(height: addHidden ? 0 : 220).clipped().disabled(addHidden).opacity(addHidden ? 0 : 1)
             HStack(spacing: 8) {
+                if tab == .rdm {
+                    PanelWindow(title: "RDM", info: engine.rdmDiscovering ? "Discovering…" : "\(engine.rdmDevices.count) devices", framed: true, accessory: {
+                        tabPicker
+                        if addHidden { Button("Show Add") { addHidden = false }.buttonStyle(FlatButton(compact: true)) }
+                    }) {
+                        RdmTable(selection: $rdmSelection)
+                    }
+                    rdmSide.frame(width: 320)
+                } else {
                 PanelWindow(title: "Patch", info: find.isEmpty ? "\(rows.count) fixtures" : "\(rows.count) of \(engine.fixtures.count)", framed: true, accessory: {
+                    tabPicker
                     TextField("Find", text: $find).textFieldStyle(.plain).font(Typo.mono(Typo.small))
                         .frame(width: 110).focused($findFocused)
                         .onSubmit { selection = Set(shownRows.map(\.id)) }   // UI-73: Return selects every row shown
@@ -106,11 +148,13 @@ struct PatchView: View {
                     Spacer(minLength: 0)
                 }
                 .frame(width: 320)
+                }
             }
         }
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(t.bg)
+        .onChange(of: engine.rdmDevices.map(\.uid)) { _, uids in rdmSelection.formIntersection(uids) }   // UI-97
         .onChange(of: rows.map(\.id)) { _, ids in selection.formIntersection(ids) }   // UI-73: leaving rows leave the selection
         .onChange(of: selection) { old, new in
             // UI-73: only when some of `old` is still shown; a filter that empties the selection must not restore a row.
@@ -121,12 +165,64 @@ struct PatchView: View {
         // the onChange above puts it back when the Table empties the selection afterwards.
         .onAppear {
             clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
-                if selection.count > 1, let id = clickedRowID(shownRows),
+                if tab == .fixtures, selection.count > 1, let id = clickedRowID(shownRows),
                    selection.contains(id) { selection = [id] }
                 return event
             }
         }
         .onDisappear { clickMonitor.map(NSEvent.removeMonitor); clickMonitor = nil; ui.patchSwapFrom = nil }
+    }
+}
+
+/// UI-97: the engine's RDM devices; Address and Mode are edited here and sent, the engine validates.
+private struct RdmTable: View {
+    @EnvironmentObject private var engine: EngineClient
+    @Environment(\.theme) private var t
+    @Binding var selection: Set<String>
+
+    var body: some View {
+        Table(engine.rdmDevices, selection: $selection) {
+            TableColumn("UID") { Text($0.uid).font(Typo.mono(Typo.small)) }.width(min: 110, ideal: 130)
+            TableColumn("Node") { Text(String($0.node)).monospacedDigit() }.width(min: 30, ideal: 40, max: 60)
+            TableColumn("Univ") { Text(String($0.universe)).monospacedDigit() }.width(min: 30, ideal: 40, max: 60)
+            TableColumn("Manufacturer") { Text($0.manufacturer.isEmpty ? "—" : $0.manufacturer) }.width(min: 70, ideal: 110)
+            TableColumn("Model") { Text($0.model.isEmpty ? "—" : $0.model) }.width(min: 70, ideal: 130)
+            TableColumn("Address") { RdmAddressCell(device: $0) }.width(min: 50, ideal: 64, max: 90)
+            TableColumn("Mode") { d in
+                if let n = d.personalities, n > 0 {
+                    Picker("", selection: Binding(get: { d.personality ?? 0 },
+                                                  set: { engine.rdmPersonality(uid: d.uid, personality: $0) })) {
+                        if d.personality == nil { Text("—").tag(0) }
+                        ForEach(1...n, id: \.self) { i in
+                            Text(i == d.personality && d.footprint != nil ? "\(i) of \(n) · \(d.footprint ?? 0) ch" : "\(i) of \(n)").tag(i)
+                        }
+                    }.labelsHidden()
+                } else {
+                    Text("—")
+                }
+            }.width(min: 90, ideal: 130)
+            TableColumn("Patched as") { Text($0.patched.map(String.init) ?? "—").monospacedDigit() }.width(min: 50, ideal: 70, max: 90)
+            TableColumn("Identify") { d in
+                Button("Identify") { engine.rdmIdentify(uid: d.uid, on: !d.identify) }
+                    .buttonStyle(FlatButton(fill: d.identify ? .blue : nil, compact: true))
+            }.width(min: 60, ideal: 70, max: 90)
+        }
+    }
+}
+
+private struct RdmAddressCell: View {
+    @EnvironmentObject private var engine: EngineClient
+    let device: RdmDevice
+    @State private var text = ""
+    private var shown: String { device.address.map(String.init) ?? "—" }
+
+    var body: some View {
+        TextField("", text: $text).textFieldStyle(.plain).monospacedDigit()
+            .onAppear { text = shown }
+            .onChange(of: device.address) { _, _ in text = shown }
+            .onSubmit {
+                if let a = Int(text.trimmingCharacters(in: .whitespaces)) { engine.rdmAddress(uid: device.uid, address: a) } else { text = shown }
+            }
     }
 }
 
@@ -481,7 +577,7 @@ private struct AddPanel: View {
 
     private func field(_ label: String, _ text: Binding<String>, _ prompt: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).font(Typo.ui(11)).foregroundStyle(.secondary)
             TextField(prompt, text: text).textFieldStyle(.roundedBorder).frame(width: label == "Count" ? 50 : 76)
         }
     }
@@ -501,7 +597,7 @@ private struct AddPanel: View {
     private func column<C: View>(_ title: String, count: Int, field f: Field, selected: AnyHashable?, @ViewBuilder _ rows: () -> C) -> some View {
         VStack(spacing: 0) {
             HStack {
-                Text(title).font(.caption).foregroundStyle(.secondary)
+                Text(title).font(Typo.ui(11)).foregroundStyle(.secondary)
                 Spacer()
                 Text(String(count)).font(Typo.mono(10)).foregroundStyle(.secondary)
             }
@@ -655,7 +751,7 @@ private struct SelectedPanel: View {
                         Button("Set") { engine.patchName(ids: ids, name: name) }.buttonStyle(FlatButton())
                     }
                     if fixtures.count > 1 {
-                        Text("Par 1 numbers them Par 1, Par 2, …").font(.caption).foregroundStyle(.secondary)
+                        Text("Par 1 numbers them Par 1, Par 2, …").font(Typo.ui(11)).foregroundStyle(.secondary)
                     }
                     labelled("Mode") {
                         Picker("", selection: $mode) {
@@ -711,7 +807,7 @@ private struct SelectedPanel: View {
                 .onChange(of: fixture.address) { _, a in address = "\(a)"; universe = "\(fixture.universe)" }   // UI-75: a swap or undo moved it
                 .onChange(of: exchange) { _, _ in if armed == .exchange { armed = nil } }
             } else {
-                Text("Select a row").font(.caption).foregroundStyle(.secondary)
+                Text("Select a row").font(Typo.ui(11)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding(12)
             }
         }
@@ -720,7 +816,7 @@ private struct SelectedPanel: View {
     /// UI-47's usage line under an armed button.
     @ViewBuilder private func usageCaption(for action: Armed) -> some View {
         if armed == action, let usage = engine.usage, usage.fixtures == ids {
-            Text(usage.patchText(withEmpties: action == .remove)).font(.caption).foregroundStyle(.secondary)
+            Text(usage.patchText(withEmpties: action == .remove)).font(Typo.ui(11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -778,7 +874,7 @@ private struct BehaviourSheet: View {
                         ForEach(["Low %", "High %", "Offset %"], id: \.self) { Text($0).frame(width: 56, alignment: .trailing) }
                         Text("Curve").frame(width: 110, alignment: .leading)
                         Text("Freeze").frame(width: 56, alignment: .leading)
-                    }.font(.caption).foregroundStyle(.secondary)
+                    }.font(Typo.ui(11)).foregroundStyle(.secondary)
                     ForEach(attributes, id: \.self) { a in
                         HStack(spacing: 8) {
                             Text(a).frame(width: 90, alignment: .leading).lineLimit(1)
