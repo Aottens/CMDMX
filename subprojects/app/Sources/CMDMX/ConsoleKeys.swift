@@ -8,6 +8,24 @@ enum ConsoleKey: Hashable {
     case softkey(Int)   // 0...6 = A...G
     case fixPrev, fixNext, all, highlight, pageUp, pageDown
 
+    static let macros = [("lamp_on", "Lamp on"), ("lamp_off", "Lamp off"), ("reset", "Reset")].map { (macro: $0.0, title: $0.1) }
+
+    /// P1-45 q5: Lamp off and Reset ask once first (a lamp needs minutes to strike again); Lamp on does not.
+    @MainActor static func runMacro(_ macro: String, _ engine: EngineClient) {
+        let n = engine.macroCount(macro)
+        guard n > 0 else { return }
+        if macro != "lamp_on" {
+            let off = macro == "lamp_off"
+            let alert = NSAlert()
+            alert.messageText = (off ? "Lamp off for " : "Reset ") + "\(n) fixture" + (n == 1 ? "" : "s") + "?"
+            alert.informativeText = off ? "A discharge lamp needs minutes to strike again." : "Every head moves while it resets."
+            alert.addButton(withTitle: off ? "Lamp off" : "Reset")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        engine.runMacro(macro)
+    }
+
     static let every: [ConsoleKey] = [.clear, .record, .update, .include, .delete, .copy, .move, .release, .unfold, .locate, .go]
         + (0..<7).map { .softkey($0) } + [.fixPrev, .fixNext, .all, .highlight, .pageUp, .pageDown]
 
@@ -206,6 +224,12 @@ struct ConsoleCommands: Commands {
                 .disabled(ui.screen != nil)
             Button("Flip") { engine.flip() }   // UI-96
                 .disabled(!engine.canFlip || ui.screen != nil)
+            Menu("Macros") {   // UI-96, XTR-05
+                ForEach(ConsoleKey.macros, id: \.macro) { m in
+                    Button(m.title) { ConsoleKey.runMacro(m.macro, engine) }
+                        .disabled(engine.macroCount(m.macro) == 0 || ui.screen != nil)
+                }
+            }
             Divider()
             Button("Show engine log") { DaemonLauncher.shared.revealLog() }   // REL-30
         }

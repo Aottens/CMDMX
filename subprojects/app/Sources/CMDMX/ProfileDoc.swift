@@ -15,10 +15,13 @@ struct SlotDoc: Codable, Equatable, Identifiable {
     var from: Int
     var to: Int
     var colour: TargetColourDoc?
+    /// LIB-43: "lamp_on", "lamp_off" or "reset"; `hold` is the seconds the value is held.
+    var macro: String?
+    var hold: Double?
     /// Editor-only identity (not on the wire), so a selected row survives re-sorting.
     var id = UUID()
 
-    private enum CodingKeys: String, CodingKey { case name, from, to, colour }
+    private enum CodingKeys: String, CodingKey { case name, from, to, colour, macro, hold }
 }
 
 struct AttributeDoc: Codable, Equatable {
