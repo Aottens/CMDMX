@@ -497,15 +497,29 @@ fn slots_of(ft: &FixtureType, lc: &LogicalChannel, wheel: bool) -> Vec<Slot> {
         .map(|r| r.0.saturating_sub(1))
         .chain([255])
         .collect();
+    // LIB-43: a macro slot also ends where the next function starts (functions without
+    // named sets add nothing to `raw`).
+    let next_fn = |from: u8| {
+        (lc.channel_functions.iter())
+            .map(|f| coarse(f.dmx_from))
+            .filter(|&s| s > from)
+            .min()
+    };
     raw.into_iter()
         .zip(ends)
-        .map(|((from, name, colour, r#macro), to)| Slot {
-            hold: r#macro.map(|_| hold_of(&name)),
-            name,
-            from,
-            to: to.max(from),
-            colour,
-            r#macro,
+        .map(|((from, name, colour, r#macro), to)| {
+            let to = match (r#macro, next_fn(from)) {
+                (Some(_), Some(s)) => to.min(s.saturating_sub(1)),
+                _ => to,
+            };
+            Slot {
+                hold: r#macro.map(|_| hold_of(&name)),
+                name,
+                from,
+                to: to.max(from),
+                colour,
+                r#macro,
+            }
         })
         .collect()
 }

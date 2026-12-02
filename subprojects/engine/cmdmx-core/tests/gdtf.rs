@@ -748,3 +748,46 @@ fn lib_43_a_reset_function_beside_functions_without_sets_keeps_them_all() {
         ]
     );
 }
+
+#[test]
+fn lib_43_a_macro_slot_ends_where_its_own_function_ends() {
+    // Review of #358: functions without named sets beside named ones add no slot, so a macro
+    // slot's range must stop at its own function, or its middle lands in the next one.
+    let xml = std::fs::read_to_string(fixtures_dir().join("lamp-spot/description.xml")).unwrap();
+    let fan = |name: &str, from: u8| {
+        format!(
+            "<ChannelFunction Name=\"{name}\" Attribute=\"Fans\" OriginalAttribute=\"\" \
+             DMXFrom=\"{from}/1\" Default=\"{from}/1\" PhysicalFrom=\"0\" PhysicalTo=\"1\" \
+             RealFade=\"0\" RealAcceleration=\"0\"/>\n"
+        )
+    };
+    let lamp = xml.find("<ChannelFunction Name=\"Lamp\"").unwrap();
+    let end = xml
+        .find("</ChannelFunction>\n            </LogicalChannel>")
+        .unwrap()
+        + "</ChannelFunction>\n".len();
+    let wide = format!(
+        "{}{}{}{}{}",
+        &xml[..lamp],
+        fan("Fan auto", 30),
+        &xml[lamp..end],
+        fan("Fan off", 200),
+        &xml[end..]
+    );
+    let spot = ok(&zip_of(&[("description.xml", wide.as_bytes())]), "wide");
+    let control = (only_mode(&spot).attributes.iter())
+        .find(|a| a.slots.iter().any(|s| s.name == "Lamp Off"))
+        .unwrap();
+    let macros: Vec<_> = (control.slots.iter())
+        .filter(|s| s.r#macro.is_some())
+        .map(|s| (s.name.as_str(), s.from, s.to))
+        .collect();
+    assert_eq!(
+        macros,
+        [
+            ("Reset", 20, 29),
+            ("Lamp Off", 100, 149),
+            ("Lamp On (3 sec)", 150, 199),
+        ]
+    );
+}
