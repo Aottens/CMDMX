@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use cmdmx_core::attribute::{AttributeDef, AttributeGroup, AttributeKind};
 use cmdmx_core::library::qlcplus::{import, Import};
-use cmdmx_core::profile::{ColourSystem, Mode, Profile, TargetColour};
+use cmdmx_core::profile::{ColourSystem, Macro, Mode, Profile, TargetColour};
 use cmdmx_core::CoreError;
 
 fn fixtures_dir() -> PathBuf {
@@ -623,4 +623,68 @@ fn lib_18_a_channel_in_several_heads_belongs_to_the_mode() {
     assert!(m.cells.iter().all(|c| c.attribute("Dimmer").is_none()));
     assert_eq!(m.cells[1].attribute("White").unwrap().channel, 3);
     assert_eq!(i.profile.validate(), Ok(()));
+}
+
+// ---- LIB-43: macro slots ---------------------------------------------------------------------
+
+#[test]
+fn lib_43_lamp_and_reset_presets_become_macro_slots_with_their_hold() {
+    let xml = qxf(
+        r##"<Channel Name="Control"><Group Byte="0">Maintenance</Group>
+              <Capability Min="0" Max="99">No function</Capability>
+              <Capability Min="100" Max="119" Preset="ResetAll">RESET (After 6 sec.)</Capability>
+              <Capability Min="120" Max="139" Preset="LampOn">Lamp On (3 sec)</Capability>
+              <Capability Min="140" Max="159" Preset="LampOff">Lamp off</Capability>
+              <Capability Min="160" Max="179" Preset="LampOn">Lamp on (again)</Capability>
+            </Channel>
+            <Channel Name="Lamp reset"><Group Byte="0">Maintenance</Group>
+              <Capability Min="200" Max="255" Preset="ResetAll">Reset</Capability>
+            </Channel>"##,
+        &mode(&["Control", "Lamp reset"]),
+    );
+    let i = ok(&xml);
+    let m = only_mode(&i);
+    let slots: Vec<_> = (attr(m, "Control").slots.iter())
+        .map(|s| (s.name.as_str(), s.from, s.to, s.r#macro, s.hold))
+        .collect();
+    assert_eq!(
+        slots,
+        [
+            ("No function", 0, 99, None, None),
+            (
+                "RESET (After 6 sec.)",
+                100,
+                119,
+                Some(Macro::Reset),
+                Some(7.0)
+            ),
+            ("Lamp On (3 sec)", 120, 139, Some(Macro::LampOn), Some(4.0)),
+            ("Lamp off", 140, 159, Some(Macro::LampOff), Some(5.0)),
+            ("Lamp on (again)", 160, 179, Some(Macro::LampOn), Some(5.0)),
+        ]
+    );
+    let single: Vec<_> = (attr(m, "Lamp reset").slots.iter())
+        .map(|s| (s.name.as_str(), s.from, s.to, s.r#macro, s.hold))
+        .collect();
+    assert_eq!(
+        single,
+        [("Reset", 200, 255, Some(Macro::Reset), Some(5.0))],
+        "a macro range is kept even as the channel's only one"
+    );
+}
+
+#[test]
+fn lib_43_a_profile_without_macro_presets_imports_as_before() {
+    for file in [
+        "Pro-Lights-LumiPar-7QPro",
+        "Shehds-LED-Beam+Wash-19x15W-RGBW-Zoom",
+        "Showtec-LED-Par-56",
+    ] {
+        let p = ok(&read(&format!("{file}.qxf"))).profile;
+        let any = (p.modes.iter())
+            .flat_map(|m| &m.attributes)
+            .flat_map(|a| &a.slots)
+            .any(|s| s.r#macro.is_some() || s.hold.is_some());
+        assert!(!any, "{file}");
+    }
 }

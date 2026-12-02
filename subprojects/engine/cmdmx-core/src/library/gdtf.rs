@@ -22,7 +22,7 @@ use super::qlcplus::{build_scope, mode_of_scopes, Entry, Role};
 pub use super::qlcplus::{Import, ImportReport, ReportLine};
 use crate::attribute::{AttributeGroup, AttributeKind};
 use crate::colour::TargetColour;
-use crate::profile::{Cell, Mode, Profile, Slot};
+use crate::profile::{hold_of, Cell, Macro, Mode, Profile, Slot};
 use crate::CoreError;
 
 /// Import the bytes of a `.gdtf` archive. `source` names the file in errors and in the profile
@@ -429,24 +429,67 @@ fn coarse(v: DmxValue) -> u8 {
 /// Named channel sets, else one slot per function (two or more); ranges end where the next begins.
 /// `wheel` slots take their colour from the wheel (LIB-30).
 fn slots_of(ft: &FixtureType, lc: &LogicalChannel, wheel: bool) -> Vec<Slot> {
-    let mut raw: Vec<(u8, String, Option<TargetColour>)> = Vec::new();
+    let mut raw: Vec<(u8, String, Option<TargetColour>, Option<Macro>)> = Vec::new();
     for f in &lc.channel_functions {
         let wheel_of = f.wheel(ft).filter(|_| wheel);
+        // LIB-43: a lamp or reset function; its sets (or itself) are macro slots.
+        let attr = f.attribute.first().map_or("", |n| &**n);
+        let reset = matches!(attr, "FixtureGlobalReset" | "ResetDevice");
+        let lamp = attr == "LampControl";
+        let named = f
+            .channel_sets
+            .iter()
+            .any(|s| s.name.as_deref().is_some_and(|n| !n.is_empty()));
+        if reset && !named {
+            let name = f.name.as_deref().unwrap_or(attr);
+            raw.push((coarse(f.dmx_from), name.into(), None, Some(Macro::Reset)));
+            continue;
+        }
         for s in &f.channel_sets {
             let name = s.name.as_deref().unwrap_or_default();
+            let kind = if reset {
+                Some(Macro::Reset)
+            } else if lamp {
+                // "Control" must not count as "on": whole words only.
+                let word = |w: &str| {
+                    name.split(|c: char| !c.is_alphanumeric())
+                        .any(|x| x.eq_ignore_ascii_case(w))
+                };
+                if word("on") {
+                    Some(Macro::LampOn)
+                } else if word("off") {
+                    Some(Macro::LampOff)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
             let colour = wheel_of.and_then(|w| match &s.wheel_slot(w)?.optic {
                 WheelSlotOptic::Color(c) => target_of(c.x, c.y),
                 WheelSlotOptic::Filter(_) => None,
             });
             if !name.is_empty() {
-                raw.push((coarse(s.dmx_from), name.into(), colour));
+                raw.push((coarse(s.dmx_from), name.into(), colour, kind));
             }
         }
     }
-    if raw.is_empty() && lc.channel_functions.len() >= 2 {
+    // No named set anywhere: one slot per function, a reset function still a reset (LIB-43).
+    let any_set = (lc.channel_functions.iter())
+        .flat_map(|f| &f.channel_sets)
+        .any(|s| s.name.as_deref().is_some_and(|n| !n.is_empty()));
+    if !any_set && lc.channel_functions.len() >= 2 {
+        raw.clear();
         for f in &lc.channel_functions {
             let name = f.name.as_deref().unwrap_or_else(|| attribute_name(lc));
-            raw.push((coarse(f.dmx_from), name.into(), None));
+            let attr = f.attribute.first().map_or("", |n| &**n);
+            let reset = matches!(attr, "FixtureGlobalReset" | "ResetDevice");
+            raw.push((
+                coarse(f.dmx_from),
+                name.into(),
+                None,
+                reset.then_some(Macro::Reset),
+            ));
         }
     }
     raw.sort_by_key(|r| r.0);
@@ -456,11 +499,13 @@ fn slots_of(ft: &FixtureType, lc: &LogicalChannel, wheel: bool) -> Vec<Slot> {
         .collect();
     raw.into_iter()
         .zip(ends)
-        .map(|((from, name, colour), to)| Slot {
+        .map(|((from, name, colour, r#macro), to)| Slot {
+            hold: r#macro.map(|_| hold_of(&name)),
             name,
             from,
             to: to.max(from),
             colour,
+            r#macro,
         })
         .collect()
 }

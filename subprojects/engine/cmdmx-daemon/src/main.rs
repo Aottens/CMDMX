@@ -1177,6 +1177,7 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
             attributes,
             frozen,
         } => engine.patch_freeze(&ids, attributes.as_deref(), frozen),
+        PatchMacro { ids, r#macro } => engine.patch_macro(&ids, r#macro, now),
         PatchBehaviourReset { ids } => engine.patch_behaviour_reset(&ids),
         PatchSwapPanTilt { ids, swapped } => engine.patch_swap_pan_tilt(&ids, swapped),
         PatchHandle { id, handle } => engine.patch_handle(id, handle),
@@ -1421,7 +1422,8 @@ fn class(cmd: &ipc::Command) -> Class {
         | Blind { .. }
         | RemoteHighlight { .. }
         | Fan { .. }
-        | ColourModel { .. } => Class::Live,
+        | ColourModel { .. }
+        | PatchMacro { .. } => Class::Live,
         Show(New { .. } | Open { .. }) => Class::Reset,
         Show(
             List
@@ -2941,6 +2943,33 @@ mod tests {
         );
         assert_eq!(label(&freeze(vec![301], true)).0, "Freeze 301");
         assert_eq!(label(&freeze(vec![1, 2], false)).0, "Unfreeze 2 fixtures");
+    }
+
+    #[test]
+    fn ipc_69_patch_macro_is_live_and_reaches_the_engine() {
+        use cmdmx_core::profile::Macro;
+        let cmd = |ids: Vec<u32>| ipc::Command::PatchMacro {
+            ids,
+            r#macro: Macro::LampOff,
+        };
+        assert_eq!(
+            class(&cmd(vec![1])),
+            Class::Live,
+            "no undo step; IPC-50 refuses every command while locked"
+        );
+        let mut engine = demo_engine().unwrap();
+        let mut history = History::default();
+        let id = engine.fixtures().next().unwrap().id;
+        let steps = history.len();
+        run(&mut engine, &mut history, cmd(vec![id]), 0.0).unwrap();
+        assert_eq!(history.len(), steps, "not a history step");
+        let warnings: Vec<String> = (engine.drain_warnings().into_iter())
+            .map(|w| w.message)
+            .collect();
+        assert!(
+            warnings.iter().any(|w| w.starts_with("No Lamp off: ")),
+            "the demo's fixtures have no lamp: {warnings:?}"
+        );
     }
 
     #[test]

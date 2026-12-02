@@ -170,6 +170,74 @@ pub struct Slot {
     pub to: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<TargetColour>,
+    /// LIB-43: the slot is a lamp macro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#macro: Option<Macro>,
+    /// LIB-43: seconds the value must be held for the fixture to act.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<f32>,
+}
+
+/// LIB-43, PAT-50: what a macro slot does to a lamp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Macro {
+    LampOn,
+    LampOff,
+    Reset,
+}
+
+impl Macro {
+    pub fn label(self) -> &'static str {
+        match self {
+            Macro::LampOn => "Lamp on",
+            Macro::LampOff => "Lamp off",
+            Macro::Reset => "Reset",
+        }
+    }
+}
+
+/// LIB-43: the largest number of seconds a slot name gives, plus one; else 5.
+/// A number counts when a unit word starting with `s` (sec, seconds, s) follows it.
+pub fn hold_of(name: &str) -> f32 {
+    let chars: Vec<char> = name.chars().collect();
+    let mut best: Option<f32> = None;
+    let mut i = 0;
+    while i < chars.len() {
+        if !chars.get(i).is_some_and(|c| c.is_ascii_digit()) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while chars.get(i).is_some_and(|c| c.is_ascii_digit()) {
+            i += 1;
+        }
+        if chars.get(i) == Some(&'.') && chars.get(i + 1).is_some_and(|c| c.is_ascii_digit()) {
+            i += 1;
+            while chars.get(i).is_some_and(|c| c.is_ascii_digit()) {
+                i += 1;
+            }
+        }
+        let number: String = chars.get(start..i).unwrap_or_default().iter().collect();
+        let mut j = i;
+        while chars.get(j) == Some(&' ') {
+            j += 1;
+        }
+        // ponytail: the unit is the whole letter run after the number: s, sec, secs, second(s).
+        let unit: String = chars
+            .get(j..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|c| c.is_ascii_alphabetic())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        if ["s", "sec", "secs", "second", "seconds"].contains(&unit.as_str()) {
+            if let Ok(n) = number.parse::<f32>() {
+                best = Some(best.map_or(n, |b: f32| b.max(n)));
+            }
+        }
+    }
+    best.map_or(5.0, |b| b + 1.0)
 }
 
 impl Profile {

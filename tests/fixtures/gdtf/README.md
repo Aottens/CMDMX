@@ -10,6 +10,7 @@ small tolerance.
 | `rgbw-par` | 4ch mode: virtual Dimmer, RGB system, White emitter, emitter CIE (the Blue channel links no emitter). 6ch mode: Dimmer with Highlight, Strobe with three functions → slots. |
 | `spot` | 16-bit Pan −270..270 / Tilt −135..135 with defaults `32768/2`, colour wheel with CIE slots, gobo wheel, Zoom 10–40°, Focus default `128/1`, an unknown attribute kept as a plain channel. |
 | `pixel-bar` | Four geometry references with DMX breaks: master Dimmer on the body, four RGB cells. Empty `LongName` → model is `Name`. |
+| `lamp-spot` | Control channel: Idle, a `FixtureGlobalReset` function without a set, `LampControl` with sets "Lamp Off" and "Lamp On (3 sec)" → LIB-43 macro slots. |
 | `broken-xml`, `no-fixture-type`, `no-mode-left` | LIB-33 failures (the last: its only mode is on DMX break 2). |
 
 `Generic@RGBW8@test.gdtf` is copied unchanged from the `gdtf` crate 0.3.0
