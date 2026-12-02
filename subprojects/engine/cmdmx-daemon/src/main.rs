@@ -1172,6 +1172,11 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
             attribute,
             edit,
         } => engine.patch_behaviour(&ids, &attribute, &edit),
+        PatchFreeze {
+            ids,
+            attributes,
+            frozen,
+        } => engine.patch_freeze(&ids, attributes.as_deref(), frozen),
         PatchBehaviourReset { ids } => engine.patch_behaviour_reset(&ids),
         PatchSwapPanTilt { ids, swapped } => engine.patch_swap_pan_tilt(&ids, swapped),
         PatchHandle { id, handle } => engine.patch_handle(id, handle),
@@ -1501,6 +1506,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | PatchSwapAddresses { .. }
         | PatchBehaviour { .. }
         | PatchBehaviourReset { .. }
+        | PatchFreeze { .. }
         | PatchSwapPanTilt { .. }
         | PatchHandle { .. }
         | PaletteRecord(_)
@@ -1680,6 +1686,10 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         PatchSwapAddresses { .. } => ("Swap addresses".into(), None),
         PatchBehaviour { ids, .. } => (park_label("Behaviour", ids), None),
         PatchBehaviourReset { ids } => (park_label("Reset behaviour", ids), None),
+        PatchFreeze { ids, frozen, .. } => (
+            park_label(if *frozen { "Freeze" } else { "Unfreeze" }, ids),
+            None,
+        ),
         PatchSwapPanTilt { ids, .. } => (park_label("Swap pan/tilt", ids), None),
         PatchHandle { id, .. } => (format!("Patch handle {id}"), None),
         PaletteRecord(_) => ("Record palette".into(), None),
@@ -1993,6 +2003,7 @@ fn demo_engine() -> Result<Engine, cmdmx_core::CoreError> {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            frozen_cells: Default::default(),
             id: n,
             number: 0,
             name: String::new(),
@@ -2036,6 +2047,7 @@ fn demo_engine() -> Result<Engine, cmdmx_core::CoreError> {
                 parked: false,
                 behaviour: Default::default(),
                 swap_pan_tilt: false,
+                frozen_cells: Default::default(),
                 id,
                 number: 0,
                 name: String::new(),
@@ -2913,6 +2925,36 @@ mod tests {
         assert_eq!(label(&set(vec![301])).0, "Behaviour 301");
         assert_eq!(label(&reset(vec![1, 2])).0, "Reset behaviour 2 fixtures");
         assert_eq!(label(&swap(vec![301])).0, "Swap pan/tilt 301");
+    }
+
+    #[test]
+    fn ipc_69_patch_freeze_is_an_edit_with_its_undo_label() {
+        let freeze = |ids: Vec<u32>, frozen| ipc::Command::PatchFreeze {
+            ids,
+            attributes: None,
+            frozen,
+        };
+        assert_eq!(
+            class(&freeze(vec![1], true)),
+            Class::Edit,
+            "so IPC-50 refuses it"
+        );
+        assert_eq!(label(&freeze(vec![301], true)).0, "Freeze 301");
+        assert_eq!(label(&freeze(vec![1, 2], false)).0, "Unfreeze 2 fixtures");
+    }
+
+    #[test]
+    fn ipc_69_patch_freeze_reaches_the_engine() {
+        let mut engine = demo_engine().unwrap();
+        let id = engine.fixtures().next().unwrap().id;
+        let cmd = ipc::Command::PatchFreeze {
+            ids: vec![id],
+            attributes: None,
+            frozen: true,
+        };
+        apply(&mut engine, cmd, 0.0).unwrap();
+        let f = engine.fixture(id).unwrap();
+        assert!(f.behaviour.values().any(|b| b.frozen.is_some()), "{f:?}");
     }
 
     #[test]
@@ -4904,6 +4946,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            frozen_cells: Default::default(),
             id: 999,
             number: 0,
             name: String::new(),
@@ -5164,6 +5207,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            frozen_cells: Default::default(),
             id: 1,
             number: 0,
             name: String::new(),

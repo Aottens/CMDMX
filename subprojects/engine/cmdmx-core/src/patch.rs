@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::value::Value;
 use crate::UniverseId;
 
 pub type FixtureId = u32;
@@ -48,9 +49,20 @@ pub struct Fixture {
     /// PAT-44: per attribute name, what the output stage does to a level.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub behaviour: BTreeMap<String, Behaviour>,
+    /// PAT-48: per cell and attribute, what a cell that merges on its own holds.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub frozen_cells: BTreeMap<u16, BTreeMap<String, Value>>,
     /// PAT-46: Pan's value goes to Tilt's channels and the other way round.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub swap_pan_tilt: bool,
+}
+
+impl Fixture {
+    /// PAT-48: the value held for `name` (of cell `cell`): the cell's own, else the fixture's.
+    pub fn frozen_value(&self, name: &str, cell: Option<u16>) -> Option<Value> {
+        let own = cell.and_then(|c| self.frozen_cells.get(&c)?.get(name).copied());
+        own.or_else(|| self.behaviour.get(name)?.frozen)
+    }
 }
 
 fn is_zero(v: &f32) -> bool {
@@ -75,6 +87,47 @@ pub struct Behaviour {
     pub high: f32,
     #[serde(skip_serializing_if = "is_zero")]
     pub offset: f32,
+    /// PAT-49: the first step of the output stage.
+    #[serde(skip_serializing_if = "is_linear")]
+    pub curve: Curve,
+    /// PAT-48: the value the output holds instead of the merge's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frozen: Option<Value>,
+}
+
+fn is_linear(c: &Curve) -> bool {
+    *c == Curve::Linear
+}
+
+/// PAT-49: how a level is bent before invert, offset and limits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Curve {
+    #[default]
+    #[serde(rename = "linear")]
+    Linear,
+    #[serde(rename = "square")]
+    Square,
+    #[serde(rename = "square_root")]
+    SquareRoot,
+    #[serde(rename = "s_curve")]
+    SCurve,
+    #[serde(rename = "relay_50")]
+    Relay50,
+    #[serde(rename = "always_on")]
+    AlwaysOn,
+}
+
+impl Curve {
+    pub fn apply(self, v: f32) -> f32 {
+        match self {
+            Curve::Linear => v,
+            Curve::Square => v * v,
+            Curve::SquareRoot => v.max(0.0).sqrt(),
+            Curve::SCurve => 3.0 * v * v - 2.0 * v * v * v,
+            Curve::Relay50 => f32::from(v >= 0.5),
+            Curve::AlwaysOn => 1.0,
+        }
+    }
 }
 
 impl Default for Behaviour {
@@ -84,14 +137,17 @@ impl Default for Behaviour {
             low: 0.0,
             high: 1.0,
             offset: 0.0,
+            curve: Curve::Linear,
+            frozen: None,
         }
     }
 }
 
 impl Behaviour {
-    /// PAT-45: invert, then offset, then the limits. Not `f32::clamp`: it panics when
+    /// PAT-45, 49: curve, then invert, then offset, then the limits. Not `f32::clamp`: it panics when
     /// `low > high`, and a hand-edited show can carry that.
     pub fn apply(&self, level: f32) -> f32 {
+        let level = self.curve.apply(level);
         let v = if self.invert { 1.0 - level } else { level };
         (v + self.offset).max(self.low).min(self.high)
     }
@@ -104,6 +160,7 @@ pub struct BehaviourEdit {
     pub low: Option<f32>,
     pub high: Option<f32>,
     pub offset: Option<f32>,
+    pub curve: Option<Curve>,
 }
 
 /// PAT-01: `count` fixtures of one profile and mode, patched back to back.

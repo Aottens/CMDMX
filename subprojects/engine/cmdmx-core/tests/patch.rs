@@ -421,6 +421,7 @@ fn pat_12_low_level_patch_numbers_fixtures_by_id() {
         parked: false,
         behaviour: Default::default(),
         swap_pan_tilt: false,
+        frozen_cells: Default::default(),
         id: 201,
         number: 0,
         name: String::new(),
@@ -571,6 +572,7 @@ fn pat_09_name_sets_the_legend_only() {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            frozen_cells: Default::default(),
             name: String::new(),
             ..after
         },

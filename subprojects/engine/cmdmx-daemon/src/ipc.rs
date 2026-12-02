@@ -344,6 +344,12 @@ pub enum Command {
         attribute: String,
         edit: BehaviourEdit,
     },
+    /// PAT-48, IPC-69: hold (or release) what the output writes now; `None` is every attribute.
+    PatchFreeze {
+        ids: Vec<FixtureId>,
+        attributes: Option<Vec<String>>,
+        frozen: bool,
+    },
     /// PAT-44, IPC-62: every behaviour field of the range back to default.
     PatchBehaviourReset {
         ids: Vec<FixtureId>,
@@ -1951,7 +1957,13 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 low: opt_f32(&v, "low")?,
                 high: opt_f32(&v, "high")?,
                 offset: opt_f32(&v, "offset")?,
+                curve: opt_field(&v, "curve", "a curve name")?,
             },
+        }),
+        Some("patch.freeze") => Ok(Command::PatchFreeze {
+            ids: ids_or_id(&v)?,
+            attributes: opt_field(&v, "attributes", "an array of attribute names")?,
+            frozen: boolean(&v, "frozen")?,
         }),
         Some("patch.behaviour_reset") => Ok(Command::PatchBehaviourReset {
             ids: ids_or_id(&v)?,
@@ -3695,6 +3707,9 @@ enum WhyModifier {
     Locate,
     Highlight,
     AutoMix,
+    Frozen {
+        value: Value,
+    },
 }
 
 #[derive(Serialize)]
@@ -3754,6 +3769,7 @@ pub fn why(engine: &Engine, fixture: FixtureId) -> Result<String, CoreError> {
                     Modifier::Locate => WhyModifier::Locate,
                     Modifier::Highlight => WhyModifier::Highlight,
                     Modifier::AutoMix => WhyModifier::AutoMix,
+                    Modifier::Frozen(value) => WhyModifier::Frozen { value },
                 })
                 .collect(),
         })
@@ -4896,6 +4912,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            frozen_cells: Default::default(),
             id: 1,
             number: 0,
             name: String::new(),
@@ -5825,6 +5842,7 @@ mod tests {
                     low: Some(0.1),
                     high: Some(0.5),
                     offset: Some(-0.25),
+                    curve: None,
                 },
             }
         );
@@ -5854,6 +5872,51 @@ mod tests {
         );
         assert!(parse_command(r#"{"v":1,"cmd":"patch.swap_pan_tilt","ids":[3]}"#).is_err());
         assert!(parse_command(r#"{"v":1,"cmd":"patch.behaviour_reset"}"#).is_err());
+    }
+
+    #[test]
+    fn ipc_69_patch_freeze_and_a_curve_parse() {
+        use cmdmx_core::patch::{BehaviourEdit, Curve};
+        let ok = |s: &str| parse_command(s).unwrap();
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"patch.freeze","ids":[3,4],"frozen":true}"#),
+            Command::PatchFreeze {
+                ids: vec![3, 4],
+                attributes: None,
+                frozen: true,
+            }
+        );
+        assert_eq!(
+            ok(
+                r#"{"v":1,"cmd":"patch.freeze","id":3,"attributes":["Dimmer","Pan"],"frozen":false}"#
+            ),
+            Command::PatchFreeze {
+                ids: vec![3],
+                attributes: Some(vec!["Dimmer".into(), "Pan".into()]),
+                frozen: false,
+            }
+        );
+        assert_eq!(
+            ok(
+                r#"{"v":1,"cmd":"patch.behaviour","ids":[3],"attribute":"Dimmer","curve":"s_curve"}"#
+            ),
+            Command::PatchBehaviour {
+                ids: vec![3],
+                attribute: "Dimmer".into(),
+                edit: BehaviourEdit {
+                    curve: Some(Curve::SCurve),
+                    ..Default::default()
+                },
+            }
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"patch.freeze","ids":[3]}"#,
+            r#"{"v":1,"cmd":"patch.freeze","ids":[3],"frozen":1}"#,
+            r#"{"v":1,"cmd":"patch.freeze","ids":[3],"attributes":"Dimmer","frozen":true}"#,
+            r#"{"v":1,"cmd":"patch.behaviour","ids":[3],"attribute":"Dimmer","curve":"cubic"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
@@ -6804,6 +6867,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            frozen_cells: Default::default(),
             id: 9,
             number: 0,
             name: String::new(),
@@ -7978,6 +8042,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            frozen_cells: Default::default(),
             id: 2,
             number: 0,
             name: String::new(),
@@ -8331,6 +8396,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            frozen_cells: Default::default(),
             id: 2,
             number: 0,
             name: String::new(),
@@ -9014,6 +9080,43 @@ mod tests {
         assert_eq!(base["cue"], 2.0);
         assert_eq!(base["from"], 1.0);
         assert_eq!(base["tracked"], true);
+    }
+
+    #[test]
+    fn ipc_69_snapshot_and_why_carry_curve_and_frozen() {
+        use cmdmx_core::patch::{BehaviourEdit, Curve};
+        let mut e = engine(); // fixture 1, playback 1 on 1.1 at Dimmer 1.0
+        e.set_fader(1, 1.0, 0.0).unwrap();
+        e.tick(0.0);
+        e.patch_freeze(&[1], None, true).unwrap();
+        let square = BehaviourEdit {
+            curve: Some(Curve::Square),
+            ..Default::default()
+        };
+        e.patch_behaviour(&[1], "Dimmer", &square).unwrap();
+        e.set_fader(1, 0.0, 0.025).unwrap();
+        e.tick(0.025);
+        let v = parse(&snapshot(
+            &e,
+            &[],
+            &show_state(),
+            &UndoInfo::default(),
+            &serde_json::Value::Null,
+            &[],
+            false,
+            &serde_json::Value::Null,
+            false,
+        ));
+        assert_eq!(
+            v["fixtures"][0]["behaviour"],
+            json!({"Dimmer":{"curve":"square","frozen":1.0}})
+        );
+        let v = parse(&why(&e, 1).unwrap());
+        assert_eq!(v["attributes"][0]["value"], 1.0, "{v}");
+        assert_eq!(
+            v["attributes"][0]["modifiers"],
+            json!([{"kind":"frozen","value":1.0}])
+        );
     }
 
     #[test]

@@ -223,7 +223,7 @@ groups, so the look follows the fixture to its new place. Undo takes it back in 
 The swap is refused as a whole when the selections differ in size, when a fixture is in both, when a fixture is parked (`201 is parked`), or when a type with more channels would
 run into another fixture on its new address (`101 would overlap 301 at 1.8`).
 
-### Behaviour: invert, limits and offset
+### Behaviour: invert, limits, offset, curve and freeze
 
 A moving head hung the other way round, or a dimmer that must never go above 80%? Select the rows and click **Behaviour…** in the Selected panel.
 The sheet lists the attributes every selected fixture has, each with:
@@ -231,16 +231,24 @@ The sheet lists the attributes every selected fixture has, each with:
 - **Invert**: 25% comes out as 75%.
 - **Low** and **High**: the output stays between them. Dimmer full under a High of 80 sends DMX 204.
 - **Offset**: added to the level, from −100 to 100. 95% with an Offset of 10 comes out full.
+- **Curve**: bends the level before anything else. *Linear* leaves it alone; *Square* makes the low end finer (50% comes out as 25%,
+  DMX 64); *Square root* the other way; *S-curve* is slow at both ends and keeps 0, 50 and 100%; *Relay > 50 %* is off below half and full
+  from half up; *Always on* is always full.
 
-A level is inverted first, then the offset is added, then it is held between Low and High. This is the very last step before the DMX goes out, so
+A level goes through its curve first, is then inverted, then the offset is added, then it is held between Low and High. This is the very last step before the DMX goes out, so
 it counts for everything: the programmer, cues, effects, Locate and Highlight. What you stored does not change, and the programmer may hold a value outside the
 limits. A value that differs across the selection shows empty, and Invert shows off. Typing a value and pressing Return sets it on the whole selection.
 Colour holds no level of its own, so it is not in the list.
 
-**Swap Pan and Tilt** appears when every selected fixture has both: the Pan value goes to the Tilt channels and the other way round, after each
-one's own invert and limits. **Reset** puts Invert, Low, High and Offset back on the selection. It leaves Swap Pan and Tilt as it is.
+**Freeze** holds what the fixture puts out right now, for the attributes ticked in the Freeze column (all of them, and Colour too, when every
+row is ticked). From then on the programmer, cues, effects, group masters, the Grand Master, DBO, Locate and Highlight no longer reach it: a
+house light frozen at 60% stays at 60% through a blackout. Values you send to it are kept and show where they are now. Curve, invert and limits
+still apply after it. **Unfreeze** gives the attributes back on the next tick, without a fade. Fixture info says "frozen at 60 %".
 
-A row with an invert shows `INV` in the Mode column, a row with a limit or offset `LIM`. Behaviour belongs to the fixture and is saved with the show. Changing mode or type
+**Swap Pan and Tilt** appears when every selected fixture has both: the Pan value goes to the Tilt channels and the other way round, after each
+one's own invert and limits. **Reset** puts Invert, Low, High, Offset and Curve back on the selection and ends Freeze. It leaves Swap Pan and Tilt as it is.
+
+A row with an invert shows `INV` in the Mode column, a row with a limit or offset `LIM`, a curve `CRV` and a frozen attribute `FRZ`. Behaviour belongs to the fixture and is saved with the show. Changing mode or type
 keeps it for the attributes that remain, and a copy takes it along. Each change is one step for Undo.
 
 ### Updating a type from the library
