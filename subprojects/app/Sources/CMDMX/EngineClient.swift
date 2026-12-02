@@ -808,8 +808,12 @@ struct FixtureBehaviour: Decodable, Equatable {
     let low: Double
     let high: Double
     let offset: Double
+    /// PAT-49: output curve name; "linear" when absent.
+    let curve: String
+    /// PAT-48: the attribute is frozen (the value may be a number or an {r,g,b} object; the app only needs to know it is there).
+    let frozen: Bool
 
-    private enum CodingKeys: String, CodingKey { case invert, low, high, offset }
+    private enum CodingKeys: String, CodingKey { case invert, low, high, offset, curve, frozen }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -817,6 +821,8 @@ struct FixtureBehaviour: Decodable, Equatable {
         low = (try? c.decode(Double.self, forKey: .low)) ?? 0
         high = (try? c.decode(Double.self, forKey: .high)) ?? 1
         offset = (try? c.decode(Double.self, forKey: .offset)) ?? 0
+        curve = (try? c.decode(String.self, forKey: .curve)) ?? "linear"
+        frozen = c.contains(.frozen)
     }
 
     var limits: Bool { low != 0 || high != 1 || offset != 0 }
@@ -2283,13 +2289,21 @@ final class EngineClient: ObservableObject {
     }
 
     /// PTC-07: only the fields given are sent; the engine keeps the rest.
-    func patchBehaviour(ids: [Int], attribute: String, invert: Bool? = nil, low: Double? = nil, high: Double? = nil, offset: Double? = nil) {
+    func patchBehaviour(ids: [Int], attribute: String, invert: Bool? = nil, low: Double? = nil, high: Double? = nil, offset: Double? = nil, curve: String? = nil) {
         var fields: [String: Any] = ["ids": ids, "attribute": attribute]
         if let invert { fields["invert"] = invert }
         if let low { fields["low"] = low }
         if let high { fields["high"] = high }
         if let offset { fields["offset"] = offset }
+        if let curve { fields["curve"] = curve }
         patch("patch.behaviour", fields)
+    }
+
+    /// PAT-48: `attributes` nil freezes (or unfreezes) every attribute of the fixtures, Colour included.
+    func patchFreeze(ids: [Int], attributes: [String]?, frozen: Bool) {
+        var fields: [String: Any] = ["ids": ids, "frozen": frozen]
+        if let attributes { fields["attributes"] = attributes }
+        patch("patch.freeze", fields)
     }
 
     func patchBehaviourReset(ids: [Int]) { patch("patch.behaviour_reset", ["ids": ids]) }

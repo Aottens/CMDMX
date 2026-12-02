@@ -27,6 +27,7 @@ struct WhyReply: Decodable, Equatable {
         var mode: String?
         var level: Double?
         var enabled: Bool?
+        var value: ProgrammerValue?
     }
     struct Attribute: Decodable, Equatable, Identifiable {
         let name: String
@@ -173,7 +174,7 @@ struct FixtureInfoSheet: View {
         }
     }
 
-    private static func plain(_ v: ProgrammerValue) -> String {
+    static func plain(_ v: ProgrammerValue) -> String {
         switch v {
         case .level(let l): return percent(l)
         case .colour(let r, let g, let b): return ProgrammerWindow.hex(r, g, b)
@@ -213,6 +214,7 @@ struct FixtureInfoSheet: View {
             default: return m.level == 0 ? "\(name) scales it to 0 %" : "\(name) scales it by \(level)"
             }
         case "grand_master": return "Grand Master at \(level)"
+        case "frozen": return "frozen at \(m.value.map(Self.plain) ?? "?")"
         case "dbo": return "DBO is on"
         case "effect": return "an effect moves it"
         case "locate": return "Locate is on"

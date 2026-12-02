@@ -6,6 +6,13 @@
 //! - `cmdmx_core::patch::BehaviourEdit { invert, low, high, offset }`, each an `Option`.
 //! - `Engine::patch_behaviour(ids, attribute, &edit)`, `patch_behaviour_reset(ids)`,
 //!   `patch_swap_pan_tilt(ids, swapped)`.
+//! - Fixture extras (XTR-01): `patch.md` PAT-48, PAT-49, `showfile.md` SHW-32.
+//!   `cmdmx_core::patch::Curve { Linear (default), Square, SquareRoot, SCurve, Relay50, AlwaysOn }`,
+//!   on the wire and in the file `linear`, `square`, `square_root`, `s_curve`, `relay_50`,
+//!   `always_on`. `Behaviour` gains `curve: Curve` and `frozen: Option<Value>` (fields in that
+//!   order after `offset`, each left out at its default); `BehaviourEdit` gains `curve`.
+//!   `Engine::patch_freeze(ids, attributes: Option<&[String]>, frozen: bool)`.
+//!   `Modifier::Frozen(Value)` in `explain`.
 
 #![allow(
     clippy::panic,
@@ -17,11 +24,16 @@
 use cmdmx_core::attribute::AttributeGroup;
 use cmdmx_core::colour::TargetColour;
 use cmdmx_core::engine::{Engine, Settings};
-use cmdmx_core::patch::{Behaviour, BehaviourEdit, FixtureId, PatchAdd};
+use std::collections::BTreeMap;
+
+use cmdmx_core::engine::Modifier;
+use cmdmx_core::patch::{Behaviour, BehaviourEdit, Curve, FixtureId, PatchAdd};
+use cmdmx_core::playback::Playback;
 use cmdmx_core::profile::Profile;
 use cmdmx_core::programmer::Item;
 use cmdmx_core::show::{Meta, Show, SCHEMA_VERSION};
 use cmdmx_core::undo::History;
+use cmdmx_core::value::Value;
 use cmdmx_core::CoreError;
 use serde_json::{json, Value as Json};
 
@@ -567,11 +579,11 @@ fn pat_47_the_show_file_has_them_only_when_set_and_they_survive_a_reopen() {
 #[test]
 fn pat_47_schema_12_migrates_and_changes_nothing() {
     let (e, a, _) = rig();
-    assert_eq!(SCHEMA_VERSION, 15);
+    assert_eq!(SCHEMA_VERSION, 16);
     let mut v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
     v["schema_version"] = json!(12);
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 3, "{migrations:?}");
+    assert_eq!(migrations.len(), 4, "{migrations:?}");
     assert!(migrations[0].starts_with("12 -> 13"), "{migrations:?}");
     let (loaded, _) = Engine::from_show(&show);
     assert!(loaded.fixture(a).unwrap().behaviour.is_empty());
@@ -614,4 +626,406 @@ fn pat_47_a_copy_takes_it_along() {
     let f = e.fixture(c).unwrap();
     assert!(f.behaviour["Pan"].invert);
     assert!(f.swap_pan_tilt);
+}
+
+// ---- PAT-48 Freeze ------------------------------------------------------------------
+
+fn curve(c: Curve) -> BehaviourEdit {
+    BehaviourEdit {
+        curve: Some(c),
+        ..Default::default()
+    }
+}
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| s.to_string()).collect()
+}
+
+fn frozen(e: &Engine, id: FixtureId, name: &str) -> Option<Value> {
+    e.fixture(id)
+        .unwrap()
+        .behaviour
+        .get(name)
+        .and_then(|b| b.frozen)
+}
+
+/// Playback 1 on 1.1 holding `id`'s Dimmer at `level`, fader full.
+fn dimmer_playback(e: &mut Engine, id: FixtureId, level: f32) {
+    let values = BTreeMap::from([(
+        Item::fixture(id),
+        BTreeMap::from([("Dimmer".to_string(), level.into())]),
+    )]);
+    e.add_playback(Playback::new(1, 1, 1, values));
+    e.set_fader(1, 1.0, 0.0).unwrap();
+}
+
+#[test]
+fn pat_48_a_frozen_dimmer_holds_through_a_cue_to_0_gm_and_dbo() {
+    let (mut e, a, _) = rig();
+    dimmer_playback(&mut e, a, 0.6);
+    e.tick(0.0);
+    assert_eq!(dmx(&e, 1), 153);
+    e.patch_freeze(&[a], None, true).unwrap();
+    assert_eq!(frozen(&e, a, "Dimmer"), Some(Value::Level(0.6)));
+    e.set_fader(1, 0.0, 0.025).unwrap();
+    e.tick(0.025);
+    assert_eq!(dmx(&e, 1), 153, "the playback went to 0");
+    e.set_grand_master(0.0).unwrap();
+    e.set_dbo(true);
+    e.tick(0.05);
+    assert_eq!(dmx(&e, 1), 153, "Grand Master 0 and DBO");
+    e.set_grand_master(1.0).unwrap();
+    e.set_dbo(false);
+    e.set_programmer_value(a, "Dimmer", 1.0).unwrap();
+    e.tick(0.075);
+    assert_eq!(dmx(&e, 1), 153, "a value sent to it is kept, not output");
+    e.patch_freeze(&[a], None, false).unwrap();
+    e.tick(0.1);
+    assert_eq!(
+        dmx(&e, 1),
+        255,
+        "the merge's value on the next tick, no fade"
+    );
+    assert!(e.fixture(a).unwrap().behaviour.is_empty(), "no entry left");
+}
+
+#[test]
+fn pat_48_attributes_limit_it_and_without_them_it_takes_every_attribute() {
+    let (mut e, a, b) = rig();
+    for id in [a, b] {
+        e.set_programmer_value(id, "Dimmer", 1.0).unwrap();
+        e.set_programmer_value(id, "Zoom", 1.0).unwrap();
+    }
+    e.tick(0.0);
+    e.patch_freeze(&[a], Some(&names(&["Dimmer"])), true)
+        .unwrap();
+    e.patch_freeze(&[b], None, true).unwrap();
+    for id in [a, b] {
+        e.set_programmer_value(id, "Dimmer", 0.0).unwrap();
+        e.set_programmer_value(id, "Zoom", 0.0).unwrap();
+    }
+    e.tick(0.025);
+    assert_eq!((dmx(&e, 1), dmx(&e, 6)), (255, 0), "a: Dimmer only");
+    assert_eq!((dmx(&e, 7), dmx(&e, 12)), (255, 255), "b: every attribute");
+    assert!(frozen(&e, b, "Pan").is_some() && frozen(&e, b, "Tilt").is_some());
+}
+
+#[test]
+fn pat_48_a_fixture_without_the_attribute_refuses_the_whole_command() {
+    let mut e = engine();
+    let m = add(&mut e, "mover", 1, 101, 1)[0];
+    let s = add(&mut e, "spot", 1, 201, 20)[0];
+    let r = e.patch_freeze(&[m, s], Some(&names(&["Pan"])), true);
+    assert!(
+        matches!(&r, Err(CoreError::UnknownAttribute { fixture: 201, attribute }) if attribute == "Pan"),
+        "{r:?}"
+    );
+    assert!(e.fixture(m).unwrap().behaviour.is_empty(), "all or nothing");
+}
+
+#[test]
+fn pat_48_behaviour_still_applies_after_it() {
+    let (mut e, a, _) = rig();
+    e.set_programmer_value(a, "Dimmer", 0.6).unwrap();
+    e.tick(0.0);
+    e.patch_freeze(&[a], None, true).unwrap();
+    e.patch_behaviour(&[a], "Dimmer", &invert()).unwrap();
+    e.tick(0.025);
+    assert_eq!(dmx(&e, 1), 102, "0.6 frozen, inverted to 0.4");
+    assert_eq!(frozen(&e, a, "Dimmer"), Some(Value::Level(0.6)));
+}
+
+#[test]
+fn pat_48_colour_freezes_whole() {
+    let mut e = engine();
+    let p = add(&mut e, "par", 1, 301, 1)[0];
+    e.set_programmer_value(p, "Dimmer", 1.0).unwrap();
+    e.set_programmer_value(
+        p,
+        "Colour",
+        TargetColour {
+            r: 1.0,
+            g: 0.0,
+            b: 0.0,
+        },
+    )
+    .unwrap();
+    e.tick(0.0);
+    assert_eq!((dmx(&e, 1), dmx(&e, 2), dmx(&e, 3)), (255, 0, 0));
+    e.patch_freeze(&[p], None, true).unwrap();
+    e.set_programmer_value(
+        p,
+        "Colour",
+        TargetColour {
+            r: 0.0,
+            g: 0.0,
+            b: 1.0,
+        },
+    )
+    .unwrap();
+    e.tick(0.025);
+    assert_eq!(
+        (dmx(&e, 1), dmx(&e, 2), dmx(&e, 3)),
+        (255, 0, 0),
+        "still red"
+    );
+}
+
+#[test]
+fn pat_48_an_auto_mixed_fixture_keeps_its_mix() {
+    let mut e = engine();
+    let w = add(&mut e, "rgbw", 1, 501, 1)[0];
+    e.set_programmer_value(w, "Dimmer", 1.0).unwrap();
+    e.set_programmer_value(w, "Colour", TargetColour::WHITE)
+        .unwrap();
+    e.tick(0.0);
+    let before = e.frame(1).unwrap().slots()[..5].to_vec();
+    e.patch_freeze(&[w], None, true).unwrap();
+    e.set_programmer_value(
+        w,
+        "Colour",
+        TargetColour {
+            r: 0.0,
+            g: 0.0,
+            b: 1.0,
+        },
+    )
+    .unwrap();
+    e.set_programmer_value(w, "White", 0.5).unwrap();
+    e.tick(0.025);
+    assert_eq!(e.frame(1).unwrap().slots()[..5].to_vec(), before);
+}
+
+#[test]
+fn pat_48_cells_keep_what_they_gave() {
+    let mut e = engine();
+    let bar = add(&mut e, "bar", 1, 401, 1)[0];
+    let cell = |c| Item {
+        fixture: bar,
+        cell: Some(c),
+    };
+    e.set_programmer_value(bar, "White", 0.25).unwrap();
+    e.set_item_value(cell(2), "White", 0.0).unwrap();
+    e.tick(0.0);
+    assert_eq!((dmx(&e, 1), dmx(&e, 2)), (64, 0));
+    e.patch_freeze(&[bar], None, true).unwrap();
+    e.set_programmer_value(bar, "White", 1.0).unwrap();
+    e.set_item_value(cell(1), "White", 1.0).unwrap();
+    e.set_item_value(cell(2), "White", 1.0).unwrap();
+    e.tick(0.025);
+    assert_eq!(
+        (dmx(&e, 1), dmx(&e, 2)),
+        (64, 0),
+        "cell 1 had the fixture's level, cell 2 its own"
+    );
+    let reopened = &mut reopen(&e);
+    reopened.tick(0.0);
+    assert_eq!(
+        (dmx(reopened, 1), dmx(reopened, 2)),
+        (64, 0),
+        "the show keeps it"
+    );
+    e.patch_freeze(&[bar], None, false).unwrap();
+    e.tick(0.05);
+    assert_eq!((dmx(&e, 1), dmx(&e, 2)), (255, 255));
+}
+
+#[test]
+fn pat_48_explain_lists_the_frozen_value() {
+    let (mut e, a, _) = rig();
+    dimmer_playback(&mut e, a, 0.6);
+    e.tick(0.0);
+    e.patch_freeze(&[a], Some(&names(&["Dimmer"])), true)
+        .unwrap();
+    e.set_fader(1, 0.0, 0.025).unwrap();
+    e.tick(0.025);
+    let x = (e.explain(a).unwrap().into_iter())
+        .find(|x| x.name == "Dimmer" && x.cell.is_none())
+        .unwrap();
+    assert_eq!(x.value, Value::Level(0.6), "what the tick writes");
+    assert!(
+        x.modifiers.contains(&Modifier::Frozen(Value::Level(0.6))),
+        "{x:?}"
+    );
+    e.set_dbo(true);
+    e.set_grand_master(0.5).unwrap();
+    e.tick(0.05);
+    let x = (e.explain(a).unwrap().into_iter())
+        .find(|x| x.name == "Dimmer" && x.cell.is_none())
+        .unwrap();
+    assert_eq!(
+        x.modifiers,
+        vec![Modifier::Frozen(Value::Level(0.6))],
+        "DBO and the Grand Master do not reach it"
+    );
+    let pan = (e.explain(a).unwrap().into_iter())
+        .find(|x| x.name == "Pan")
+        .unwrap();
+    assert!(!pan
+        .modifiers
+        .iter()
+        .any(|m| matches!(m, Modifier::Frozen(_))));
+}
+
+#[test]
+fn pat_48_reset_undo_and_copy() {
+    let (mut e, a, _) = rig();
+    e.set_programmer_value(a, "Dimmer", 0.6).unwrap();
+    e.tick(0.0);
+    let mut h = History::default();
+    h.edit(&mut e, "Freeze 101", None, |e| {
+        e.patch_freeze(&[a], None, true)
+    })
+    .unwrap();
+    assert!(frozen(&e, a, "Dimmer").is_some());
+    let c = e.patch_copy(&[a], None).unwrap()[0];
+    assert_eq!(
+        frozen(&e, c, "Dimmer"),
+        Some(Value::Level(0.6)),
+        "Copy takes it"
+    );
+    assert_eq!(h.undo(&mut e).unwrap(), "Freeze 101");
+    assert!(frozen(&e, a, "Dimmer").is_none(), "one undo step");
+    h.redo(&mut e).unwrap();
+    assert!(frozen(&e, a, "Dimmer").is_some());
+    e.patch_behaviour_reset(&[a]).unwrap();
+    assert!(e.fixture(a).unwrap().behaviour.is_empty(), "Reset ends it");
+}
+
+#[test]
+fn pat_48_a_mode_change_keeps_it_for_what_remains() {
+    let (mut e, a, _) = rig();
+    e.set_programmer_value(a, "Dimmer", 0.6).unwrap();
+    e.tick(0.0);
+    e.patch_freeze(&[a], None, true).unwrap();
+    e.patch_change_mode(a, "Short").unwrap();
+    let f = e.fixture(a).unwrap();
+    assert!(f.behaviour["Dimmer"].frozen.is_some());
+    assert!(!f.behaviour.contains_key("Zoom"));
+}
+
+// ---- PAT-49 Curves ------------------------------------------------------------------
+
+fn dimmer_through(c: Curve, level: f32) -> u8 {
+    let (mut e, a, _) = rig();
+    e.patch_behaviour(&[a], "Dimmer", &curve(c)).unwrap();
+    e.set_programmer_value(a, "Dimmer", level).unwrap();
+    e.tick(0.0);
+    dmx(&e, 1)
+}
+
+#[test]
+fn pat_49_square_on_half_outputs_64() {
+    assert_eq!(dimmer_through(Curve::Square, 0.5), 64);
+}
+
+#[test]
+fn pat_49_each_curve() {
+    assert_eq!(dimmer_through(Curve::Linear, 0.5), 128);
+    assert_eq!(dimmer_through(Curve::SquareRoot, 0.25), 128);
+    assert_eq!(dimmer_through(Curve::Relay50, 0.49), 0);
+    assert_eq!(dimmer_through(Curve::Relay50, 0.5), 255);
+    assert_eq!(dimmer_through(Curve::AlwaysOn, 0.0), 255);
+    for (v, want) in [(0.0, 0), (0.5, 128), (1.0, 255)] {
+        assert_eq!(dimmer_through(Curve::SCurve, v), want, "s_curve keeps {v}");
+    }
+    assert_eq!(
+        dimmer_through(Curve::SCurve, 0.25),
+        40,
+        "3v² − 2v³ = 0.15625"
+    );
+}
+
+#[test]
+fn pat_49_the_curve_comes_before_invert() {
+    let (mut e, a, _) = rig();
+    e.patch_behaviour(&[a], "Dimmer", &curve(Curve::Square))
+        .unwrap();
+    e.patch_behaviour(&[a], "Dimmer", &invert()).unwrap();
+    e.set_programmer_value(a, "Dimmer", 0.5).unwrap();
+    e.tick(0.0);
+    assert_eq!(dmx(&e, 1), 191, "1 − 0.5², not (1 − 0.5)²");
+}
+
+#[test]
+fn pat_49_a_16_bit_attribute_takes_it_before_the_split() {
+    let (mut e, a, _) = rig();
+    e.patch_behaviour(&[a], "Pan", &curve(Curve::Square))
+        .unwrap();
+    e.set_programmer_value(a, "Pan", 0.5).unwrap();
+    e.tick(0.0);
+    // 0.25 * 65535 = 16383.75 -> 16384 = 0x4000
+    assert_eq!((dmx(&e, 2), dmx(&e, 3)), (0x40, 0x00));
+}
+
+#[test]
+fn pat_49_colour_refuses_a_curve() {
+    let mut e = engine();
+    let p = add(&mut e, "par", 1, 301, 1)[0];
+    assert!(e
+        .patch_behaviour(&[p], "Colour", &curve(Curve::Square))
+        .is_err());
+}
+
+#[test]
+fn pat_49_linear_leaves_no_entry() {
+    let (mut e, a, _) = rig();
+    e.patch_behaviour(&[a], "Dimmer", &curve(Curve::Square))
+        .unwrap();
+    assert_eq!(
+        e.fixture(a).unwrap().behaviour["Dimmer"].curve,
+        Curve::Square
+    );
+    e.patch_behaviour(&[a], "Dimmer", &curve(Curve::Linear))
+        .unwrap();
+    assert!(e.fixture(a).unwrap().behaviour.is_empty());
+    assert_eq!(Behaviour::default().curve, Curve::Linear);
+}
+
+// ---- SHW-32 Schema 16 ---------------------------------------------------------------
+
+#[test]
+fn shw_32_curve_and_frozen_are_saved_only_when_set_and_survive_a_reopen() {
+    assert_eq!(SCHEMA_VERSION, 16);
+    let (mut e, a, b) = rig();
+    e.set_programmer_value(a, "Dimmer", 0.6).unwrap();
+    e.tick(0.0);
+    e.patch_freeze(&[a], Some(&names(&["Dimmer"])), true)
+        .unwrap();
+    e.patch_behaviour(&[a], "Dimmer", &curve(Curve::Square))
+        .unwrap();
+    e.patch_behaviour(&[b], "Zoom", &curve(Curve::SCurve))
+        .unwrap();
+    let text = e.to_show(meta()).to_json();
+    let v: Json = serde_json::from_str(&text).unwrap();
+    let text = v.to_string();
+    assert!(
+        text.contains(r#""behaviour":{"Dimmer":{"curve":"square","frozen":0.6}}"#),
+        "{text}"
+    );
+    assert!(
+        text.contains(r#""behaviour":{"Zoom":{"curve":"s_curve"}}"#),
+        "{text}"
+    );
+    assert!(!text.contains("linear"), "linear is left out");
+    let mut reopened = reopen(&e);
+    assert_eq!(
+        reopened.fixture(a).unwrap().behaviour,
+        e.fixture(a).unwrap().behaviour
+    );
+    reopened.tick(0.0);
+    assert_eq!(dmx(&reopened, 1), 92, "0.6 frozen, squared: 0.36");
+}
+
+#[test]
+fn shw_32_a_schema_15_show_loads_unchanged() {
+    let (e, a, _) = rig();
+    let mut v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
+    v["schema_version"] = json!(15);
+    let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
+    assert_eq!(migrations.len(), 1, "{migrations:?}");
+    assert!(migrations[0].starts_with("15 -> 16"), "{migrations:?}");
+    let (loaded, warnings) = Engine::from_show(&show);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(loaded.fixture(a).unwrap().behaviour.is_empty());
 }

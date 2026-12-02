@@ -25,7 +25,7 @@ use crate::programmer::{
 use crate::{CoreError, UniverseId};
 
 /// SHW-04: every change to the schema raises this and comes with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 15;
+pub const SCHEMA_VERSION: u32 = 16;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -352,6 +352,14 @@ fn migrate(value: &mut serde_json::Value, version: u64) -> Vec<String> {
         }
         migrations
             .push("14 -> 15: batch I's options at their defaults, nothing else changes".into());
+    }
+    if version < 16 {
+        if let Some(show) = value.as_object_mut() {
+            show.insert("schema_version".into(), 16.into());
+        }
+        migrations.push(
+            "15 -> 16: fixtures may carry a curve and a frozen value, nothing else changes".into(),
+        );
     }
     migrations
 }

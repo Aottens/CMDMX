@@ -78,7 +78,9 @@ struct PatchView: View {
                             HStack(spacing: 6) {
                                 Text(f.virtualDimmer ? "\(f.mode) · virtual dimmer" : f.mode)
                                 let tags = [f.behaviour.values.contains { $0.invert } ? "INV" : nil,
-                                            f.behaviour.values.contains { $0.limits } ? "LIM" : nil].compactMap { $0 }
+                                            f.behaviour.values.contains { $0.limits } ? "LIM" : nil,
+                                            f.behaviour.values.contains { $0.curve != "linear" } ? "CRV" : nil,
+                                            f.behaviour.values.contains { $0.frozen } ? "FRZ" : nil].compactMap { $0 }
                                 if !tags.isEmpty { Text(tags.joined(separator: " ")).font(Typo.mono(Typo.small)).foregroundStyle(t.amber) }
                             }.opacity(f.parked ? 0.45 : 1)
                         }
@@ -730,14 +732,23 @@ private struct SelectedPanel: View {
     }
 }
 
-/// UI-76: per-attribute invert, limits and offset for the selection, and Pan/Tilt swap. The engine does the shaping.
+/// UI-76, UI-95: per-attribute invert, limits, offset and curve for the selection, Freeze / Unfreeze for the ticked
+/// attributes, and Pan/Tilt swap. The engine does the shaping.
 private struct BehaviourSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var t
     @EnvironmentObject private var engine: EngineClient
     let fixtures: [FixtureInfo]
+    /// UI-95: attributes left out of Freeze / Unfreeze; empty = all ticked.
+    @State private var unticked: Set<String> = []
+
+    private static let curves = [("linear", "Linear"), ("square", "Square"), ("square_root", "Square root"),
+                                 ("s_curve", "S-curve"), ("relay_50", "Relay > 50 %"), ("always_on", "Always on")]
 
     private var ids: [Int] { fixtures.map(\.id) }
+
+    /// How many selected fixtures hold `attribute` frozen.
+    private func frozenCount(_ a: String) -> Int { fixtures.filter { $0.behaviour[a]?.frozen == true }.count }
 
     /// Attributes every selected fixture has (not Colour), by group order then name.
     private var attributes: [String] {
@@ -765,6 +776,8 @@ private struct BehaviourSheet: View {
                         Text("").frame(width: 90)
                         Text("Invert").frame(width: 44, alignment: .leading)
                         ForEach(["Low %", "High %", "Offset %"], id: \.self) { Text($0).frame(width: 56, alignment: .trailing) }
+                        Text("Curve").frame(width: 110, alignment: .leading)
+                        Text("Freeze").frame(width: 56, alignment: .leading)
                     }.font(.caption).foregroundStyle(.secondary)
                     ForEach(attributes, id: \.self) { a in
                         HStack(spacing: 8) {
@@ -776,6 +789,22 @@ private struct BehaviourSheet: View {
                             PercentField(label: "Low", value: shared(a, \.low, default: 0)) { engine.patchBehaviour(ids: ids, attribute: a, low: $0) }
                             PercentField(label: "High", value: shared(a, \.high, default: 1)) { engine.patchBehaviour(ids: ids, attribute: a, high: $0) }
                             PercentField(label: "Offset", value: shared(a, \.offset, default: 0)) { engine.patchBehaviour(ids: ids, attribute: a, offset: $0) }
+                            Picker("Curve", selection: Binding(
+                                get: { shared(a, \.curve, default: "linear") ?? "" },
+                                set: { if !$0.isEmpty { engine.patchBehaviour(ids: ids, attribute: a, curve: $0) } })) {
+                                if shared(a, \.curve, default: "linear") == nil { Text("—").tag("") }
+                                ForEach(Self.curves, id: \.0) { Text($0.1).tag($0.0) }
+                            }.labelsHidden().frame(width: 110)
+                            HStack(spacing: 4) {
+                                Toggle("Freeze", isOn: Binding(
+                                    get: { !unticked.contains(a) },
+                                    set: { if $0 { unticked.remove(a) } else { unticked.insert(a) } }))
+                                    .toggleStyle(.checkbox).labelsHidden()
+                                let n = frozenCount(a)
+                                if n > 0 {
+                                    Text("FRZ").font(Typo.mono(Typo.small)).foregroundStyle(t.amber).opacity(n == fixtures.count ? 1 : 0.5)
+                                }
+                            }.frame(width: 56, alignment: .leading)
                         }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -788,6 +817,15 @@ private struct BehaviourSheet: View {
             // Always one line, so a refusal does not squeeze the rows: the sheet keeps its height.
             Text(engine.lastMessage ?? " ").font(Typo.ui(11)).foregroundStyle(t.amber)
             HStack {
+                // UI-95: every row ticked = nil, so the engine takes Colour too (the rows leave it out).
+                let names: [String]? = unticked.isDisjoint(with: attributes) ? nil : attributes.filter { !unticked.contains($0) }
+                Button("Freeze") { engine.patchFreeze(ids: ids, attributes: names, frozen: true) }
+                    .buttonStyle(FlatButton()).disabled(names?.isEmpty == true)
+                Button("Unfreeze") { engine.patchFreeze(ids: ids, attributes: names, frozen: false) }
+                    .buttonStyle(FlatButton()).disabled(names?.isEmpty == true || !fixtures.contains { $0.behaviour.values.contains { $0.frozen } })
+                Spacer()
+            }
+            HStack {
                 Button("Reset") { engine.patchBehaviourReset(ids: ids) }
                     .buttonStyle(FlatButton()).disabled(!fixtures.contains { !$0.behaviour.isEmpty })
                 Spacer()
@@ -797,7 +835,7 @@ private struct BehaviourSheet: View {
         // Escape closes like Done; zero-size rather than .hidden(), which disables the shortcut.
         .background(Button("") { dismiss() }.keyboardShortcut(.cancelAction).frame(width: 0, height: 0).opacity(0))
         .padding(16)
-        .frame(width: 460)
+        .frame(width: 640)
     }
 
     /// A percent field: the shared value × 100, empty when the selection differs; commits on Return and focus loss.
