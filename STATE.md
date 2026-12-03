@@ -14,8 +14,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate. The first stable release follows a service
    that went well, with its gap review's fixes (REL-26, DECISIONS 2026-11-16).
-2. Fixture extras (IDEA-50..54): XTR-07, the RDM tab in Patch, on the engine's RDM; its owner run waits for an
-   RDM-enabled Art-Net node, a purchase of its own (DECISIONS 2026-12-01).
+2. Fixture extras (IDEA-50..54): the batch waits only on XTR-07's owner run below (DECISIONS 2026-12-01).
 3. Auto-review (IDEA-57, `specs/modules/autoreview.md`): `AUTOMERGE` is on (owner, 2026-11-16), so a green PR merges
    by itself; amber and red stay the owner's. No fix rows are open.
 
@@ -28,6 +27,7 @@ Runs only the owner can do (gate 3):
   box of the rename this Mac could not check, as both folders already existed here.
 - SPF-03 a real sleep during a running fade on the Eurolite and Art-Net (`tests/hardware/sleep.md`).
 - VS8-08 the notarised install (`tests/hardware/release.md`): needs the Apple Developer account first.
+- XTR-07 patching by RDM (`tests/hardware/rdm.md`): buy an RDM-enabled Art-Net node first (the Eurolite has no RDM).
 - HWB-01 the USB-MIDI box (`tests/hardware/hw-box.md`): the parts are in; wire it as its Wiring section shows.
 - HWB-10 the screen flap (`tests/hardware/flap.md`): print it, have the walnut frame made and buy the parts in
   `subprojects/hardware/cad/klep/README.md` (the hinge is a €2 black one from a Dutch shop). The stand can be tested

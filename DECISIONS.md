@@ -5,6 +5,18 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-02 — How the RDM tab picks a type and stays current (XTR-07, within UI-97, PAT-51)
+**Decision:** **Patch selected** sends the type and mode picked in the Patch screen's Add strip as `patch.rdm`'s `profile` and
+`mode` when one is picked (its title then names them), else no profile, so the engine matches by labels; **Patch all** never
+sends a profile. After a Patch the app asks `rdm.discover` again so *Patched as* follows; after an Undo it stays as it was until
+the next Discover (the manual says so). Identify's state is the engine's `identify`, never the app's.
+**Alternatives:** a profile picker per row (a second picker beside the Add strip's); the daemon sending the list again on every
+patch change (an IPC-69 change, for the owner).
+**Why:** PAT-51 leaves the pick to the operator and the Add strip already is the type picker; one more Discover costs a few
+seconds of RDM traffic and no engine change.
+**Reversal trigger:** the owner's run (`tests/hardware/rdm.md`) finds the stale column after an Undo confusing, or a real node
+slow enough that the extra Discover gets in the way.
+
 ## 2026-12-02 — How RDM over Art-Net listens and matches (XTR-06, within OUT-44, OUT-45, PAT-51)
 
 **Decision:** One RDM worker thread, started on the first RDM command, does all RDM I/O; the tick only hands requests over and
