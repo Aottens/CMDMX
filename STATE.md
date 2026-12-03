@@ -14,9 +14,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate. The first stable release follows a service
    that went well, with its gap review's fixes (REL-26, DECISIONS 2026-11-16).
-2. Fixture extras (IDEA-50..54): the batch waits only on XTR-07's owner run below (DECISIONS 2026-12-01).
-3. Auto-review (IDEA-57, `specs/modules/autoreview.md`): `AUTOMERGE` is on (owner, 2026-11-16), so a green PR merges
-   by itself; amber and red stay the owner's. No fix rows are open.
+2. Unfold (IDEA-46): UNF-01 (engine and surfaces), then UNF-02 (app). Fixture extras wait on XTR-07's run below.
+3. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):

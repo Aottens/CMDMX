@@ -365,6 +365,16 @@ RDM tab, M, with its gate 3 run, so it keeps nothing else from being done).
 | XTR-06 | Protocols and daemon: RDM over Art-Net (discover, identify, address, personality) and `patch.rdm`; `out_44_…`, `out_45_…`, `pat_51_…`, `ipc_69_…` (RDM part) against a simulated node. | OUT-44, 45, PAT-51, IPC-69 | L | done (2026-12-02, #359; run `tests/manual/runs/2026-12-02-XTR-06.md`) |
 | XTR-07 | App: the RDM tab in Patch; `tests/hardware/rdm.md` for the owner's run with an RDM-enabled Art-Net node. Needs XTR-06. | UI-97 | M | gate3: `tests/hardware/rdm.md` |
 
+### Unfold a cue list or chase onto the faders (IDEA-46; spec P1-46)
+Approved by the owner 2026-12-03, every recommendation accepted (`cuelists.md` CUE-70..74 and *Owner decisions (P1-46)*, `ipc.md` IPC-70, `control-surfaces.md`
+CTL-76, `ui.md` UI-98). No schema change: Unfold is live state.
+Builds: UNF-01 alone (the engine and the surfaces, L); UNF-02 alone (the app, M, needs UNF-01; it shares no code with it).
+
+| Id | Task (one sentence, verifiable) | Spec | Size | Status |
+|---|---|---|---|---|
+| UNF-01 | Core, daemon and control: `unfold.set`, cue pages on the slots, an unfolded fader playing its cue's state beside the list, leaving, Record `Insert` before a cue, the `page` object and `cue` on `fader.set` and `playback.button`, surfaces on the slot's cue; `cue_70_…` to `cue_74_…`, scenarios `CUE-72-*`, `CUE-73-*`, `ipc_70_…`, `ctl_76_…`. | CUE-70..74, IPC-70, CTL-76 | L | todo |
+| UNF-02 | App: Unfold on a list's handle, the strips and pages column on cues, the Unfold bar with Exit Unfold, armed functions on an unfolded strip as on a cue row, Record's Insert; manual; checked by hand on Art-Net. Needs UNF-01. | UI-98 | M | todo |
+
 ### Behaviour that differs from Titan (IDEA-35 batch I, spec P1-42)
 Approved by the owner 2026-11-14, every recommendation accepted (`cuelists.md`, *Owner decisions (P1-42)*). I1, I3, I6 and K6 went into
 batch B; the rest of I with K4, K5, L4 and M4. The first build that saves a new option raises the schema to 15 (SHW-26).
@@ -506,6 +516,7 @@ after VS8-03, in any order.
 | P1-38 | Measure the engine's load in a release build on a rig of about 260 fixtures (M7, fifth gap review; owner 2026-11-08): the debug build took 78 % of a core against 10 % with 38 fixtures; write the result in a run file, and a budget like UI-70 only if it is too high. Release: about 13 % of a core with shapes, output and a client on 266 fixtures, so no budget (`tests/manual/runs/2026-11-16-P1-38.md`). | ENG | S | done (2026-11-16, #330) |
 | P1-44 | Spec IDEA-45 and IDEA-56 (phase 1, owner 2026-12-01): a tracked value names the cue that stored it, and a screen visit keeps each workspace window's view state, as ENG-26, IPC-68, UI-93, UI-94; build tasks SMV-01..02; approved by the owner 2026-12-01, every recommendation accepted (`ui.md`). | ENG, IPC, UI | S | done (2026-12-01, #352) |
 | P1-45 | Spec IDEA-50..54 (phase 1 later, owner decision 7 of P1-39; picked 2026-12-01): Freeze, Curves, Flip, Lamp macros and RDM patching, as PAT-48..51, PRG-110, LIB-43, OUT-44, 45, SHW-32, IPC-69, UI-95..97; build tasks XTR-01..07; approved by the owner 2026-12-01, every recommendation accepted (`patch.md`). | PAT, PRG, LIB, OUT, SHW, IPC, UI | S | done (2026-12-01, #355) |
+| P1-46 | Spec IDEA-46 (phase 1 later, owner decision 3 of P1-36; picked 2026-12-03): Unfold a cue list or chase onto the faders, as CUE-70..74, IPC-70, CTL-76, UI-98; build tasks UNF-01..02; approved by the owner 2026-12-03, every recommendation accepted (`cuelists.md`). | CUE, IPC, CTL, UI | S | done (2026-12-03, #361) |
 | TST-01 | Daemon tests never send DMX: every test that starts the daemon passes `--no-artnet --no-sacn --no-serial` (`client_loss`, `lock`, `message_history`, `remote`, `surface` start Demo with Art-Net on, `message_history` with serial on, `late_tick` with sACN on), checked by `out_43_…` over `tests/*.rs`; tests that need real frames start twice, the second time on loopback only (owner, 2026-11-15) (found in the FIL-01..03 run; criterion in P1-43). | OUT-43 | S | done (2026-11-15, #326) |
 | DEF-06 | Core: an Undo or Redo that takes away a running list's current cue (a Renumber or a block Move undone) leaves the list on its cue or the nearest one below, so Go goes on; `undo_21_…` (found in the TTN-04, 06, 10 run: Go did nothing, without a message; criterion in P1-43). | UNDO-21 | S | done (2026-11-15, #325; run `tests/manual/runs/2026-11-15-DEF-06.md`) |
 | P1-06 | (re-scoped 2026-10-23: schema, snapshot/delta and reconnect grew per slice as IPC-01..34) Finish `ipc.md`: one versioning criterion (when `v` goes up, what the app and the daemon do when the other speaks another version) and bring the out-of-scope list up to date (pages, palettes, VS2-05 are in); owner approves. | IPC | S | done (2026-10-25, #100; IPC-41 approved as proposed; build task VS1-09) |

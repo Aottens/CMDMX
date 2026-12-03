@@ -5,6 +5,7 @@ Status: **draft for owner approval (UX-02.0, 2026-10-17); open questions answere
 UI-03, 13, 18, 19, 22, 23 amended for cue lists: **approved by owner 2026-10-21 (VS3-05)**.
 UI-29 (cells, Unfold): **approved by owner 2026-10-25 (P1-13)**.
 UI-30 (Fan): **approved by owner 2026-10-25 (P1-20)**.
+UI-98 (Unfold a cue list or chase): **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**.
 UI-26 quit text amended to match REL-13 (VS4-08, 2026-10-28; for owner approval in its PR).
 UI-26 (VS2-05) timed Clear from the keypad amended (FXB-07, 2026-10-29; for owner approval in its PR).
 UI-18 BPM / Rate Master take the next empty handle (FXB-10, 2026-10-29; for owner approval in its PR).
@@ -486,7 +487,7 @@ press and a surface keypad line go on as before (J4, J5).
   | Options | refused | refused | refused | PBK-39 | Playback Options on that cue's Times tab |
   | Release | refused | refused | refused | PBK-38 | refused |
   | Latch | refused | refused | refused | "Latch: press Flash on a handle." | refused |
-  | Unfold | refused | fixture tile UI-29, cell button refused | refused | refused | refused |
+  | Unfold | refused | fixture tile UI-29, cell button refused | refused | a cue list or chase: UI-98 | refused |
 
   A refused Delete, Copy or Set Legend on a fixture tile points to the Patch screen, where fixtures are changed (PAT-10); a
   refused Record on one says to tap a group, palette, cue or handle. Titan sets a legend on a fixture button and deletes one
@@ -763,6 +764,21 @@ PAL-37 (`palettes.md`); the wire in IPC-67, the surface key in CTL-75. The quest
 - **UI-97** **The RDM tab** (OUT-44, OUT-45, PAT-51). The Patch screen gets an RDM tab: **Discover**, a row per device (UID, node,
   universe, manufacturer, model, address, mode, patched as), **Identify** per row, the Address and Mode cells editable, **Patch
   selected** and **Patch all**. Gate 3: `tests/hardware/rdm.md`, with an RDM-enabled Art-Net node and an RDM fixture.
+- **UI-98** **Unfold a cue list or chase** (CUE-70..74, IPC-70, P1-46, approved by owner 2026-12-03). Unfold armed, then a tap on the legend of a
+  cue list's or chase's handle, sends `unfold.set` and disarms; on a memory, a master or an empty handle it is refused with
+  CUE-70's message. While a list is unfolded:
+  - the strips show its cues from the `page` object: "Q2.5" and the cue's legend as the legend, the level, green while the
+    cue's fader is active; the append slot shows "+ Q8", the slots after it are empty strips;
+  - a bar above the strips reads "Unfolded: 1.1 Service · cue page 1 of 2" with **Exit Unfold**; the pages column shows the
+    cue pages 1 … n, and its buttons move through them;
+  - the Unfold function button leaves (`unfold.set {id: null}`) instead of arming, and the Unfold softkeys' **Exit Unfold**
+    leaves too, folding the cells of UI-29 as before; Esc does not leave, as it never changes the stage (UI-44);
+  - an armed function and a tap on an unfolded strip's legend does what UI-42's *Cue row* column says for that cue; Record
+    there offers Replace, Merge, Update, **Insert** (before this cue, CUE-74) and Cancel, and Record on the append slot
+    appends at once;
+  - a strip's buttons send `playback.button` with `cue` (Flash, CUE-72).
+  Unfold is engine state, so a second window or app shows it too. The manual's cue list section says how. Checked by hand
+  on Art-Net: unfold the service list, raise two cues, Record Step, Insert, leave with a fader up.
 
 ## Out of scope (this spec)
 Palette, cue and playback behaviour (their own specs fill in the disabled controls), undo
