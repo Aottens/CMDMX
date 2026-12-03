@@ -14,7 +14,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate. The first stable release follows a service
    that went well, with its gap review's fixes (REL-26, DECISIONS 2026-11-16).
-2. Unfold (IDEA-46): spec P1-46 waits for approval, then UNF-01, UNF-02. Fixture extras wait on XTR-07's run below.
+2. Unfold (IDEA-46): UNF-01 (engine and surfaces), then UNF-02 (app). Fixture extras wait on XTR-07's run below.
 3. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
 ## Waiting on the owner
@@ -48,7 +48,6 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- Approve spec P1-46, Unfold onto the faders, and its seven questions (`cuelists.md`, *Owner decisions (P1-46)*).
 - REL-26 names no patch series for the release installed now, the one before the service candidate
   (`specs/modules/release.md:41`, review of #327): name one, or say it gets none.
 - Buy the screen for HWB-10's run, the desk's screen flap: Waveshare 15.6" HDMI LCD (H), about €170–240 from Eckstein or

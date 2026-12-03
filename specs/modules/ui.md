@@ -5,7 +5,7 @@ Status: **draft for owner approval (UX-02.0, 2026-10-17); open questions answere
 UI-03, 13, 18, 19, 22, 23 amended for cue lists: **approved by owner 2026-10-21 (VS3-05)**.
 UI-29 (cells, Unfold): **approved by owner 2026-10-25 (P1-13)**.
 UI-30 (Fan): **approved by owner 2026-10-25 (P1-20)**.
-UI-98 (Unfold a cue list or chase): **proposed (P1-46)**.
+UI-98 (Unfold a cue list or chase): **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**.
 UI-26 quit text amended to match REL-13 (VS4-08, 2026-10-28; for owner approval in its PR).
 UI-26 (VS2-05) timed Clear from the keypad amended (FXB-07, 2026-10-29; for owner approval in its PR).
 UI-18 BPM / Rate Master take the next empty handle (FXB-10, 2026-10-29; for owner approval in its PR).
@@ -764,7 +764,7 @@ PAL-37 (`palettes.md`); the wire in IPC-67, the surface key in CTL-75. The quest
 - **UI-97** **The RDM tab** (OUT-44, OUT-45, PAT-51). The Patch screen gets an RDM tab: **Discover**, a row per device (UID, node,
   universe, manufacturer, model, address, mode, patched as), **Identify** per row, the Address and Mode cells editable, **Patch
   selected** and **Patch all**. Gate 3: `tests/hardware/rdm.md`, with an RDM-enabled Art-Net node and an RDM fixture.
-- **UI-98** **Unfold a cue list or chase** (CUE-70..74, IPC-70, P1-46, proposed). Unfold armed, then a tap on the legend of a
+- **UI-98** **Unfold a cue list or chase** (CUE-70..74, IPC-70, P1-46, approved by owner 2026-12-03). Unfold armed, then a tap on the legend of a
   cue list's or chase's handle, sends `unfold.set` and disarms; on a memory, a master or an empty handle it is refused with
   CUE-70's message. While a list is unfolded:
   - the strips show its cues from the `page` object: "Q2.5" and the cue's legend as the legend, the level, green while the

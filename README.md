@@ -40,7 +40,7 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Patch, profiles, controls, show files, merging and palette Blind/Edit work.
-Next: VS4-07 (with VS8-01) and VS4-03, the first service; Unfold onto the faders (UNF-01, UNF-02) after its spec.
+Next: VS4-07 (with VS8-01) and VS4-03, the first service; Unfold onto the faders (UNF-01, UNF-02).
 Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
 runs beside it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
 plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).

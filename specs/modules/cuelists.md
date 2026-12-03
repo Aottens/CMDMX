@@ -3,8 +3,7 @@
 Owner: `cmdmx-core::playback` (cue lists, chases and masters are playbacks), `cmdmx-daemon`
 (IPC, tap timestamps), the Go block, Cue list window, strips and Playback Options in
 `subprojects/app`.
-Status: **approved by owner 2026-10-21 (P1-08, gate 1); owner decisions at the end.** CUE-56..62: approved by owner 2026-11-04 (IDEA-35 batch B, P1-29). CUE-65..69 approved by owner 2026-11-14 (IDEA-35 batch I, P1-42). CUE-70..74 (Unfold, IDEA-46): **proposed (P1-46)**,
-owner decisions (P1-46) at the end.
+Status: **approved by owner 2026-10-21 (P1-08, gate 1); owner decisions at the end.** CUE-56..62: approved by owner 2026-11-04 (IDEA-35 batch B, P1-29). CUE-65..69 approved by owner 2026-11-14 (IDEA-35 batch I, P1-42). CUE-70..74 (Unfold, IDEA-46): **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**.
 Behavioural reference: Avolites Titan v19 manual, *Cue Lists* (https://manual.avolites.com/docs/cue-lists:
 Creating, Playback, Editing, Timing, Options), *Chases* (https://manual.avolites.com/docs/chases:
 Playback, Timing, Options) and *Running the Show → Playback controls* (speed masters, key
@@ -611,7 +610,7 @@ questions are below, *Owner decisions (P1-42)*.
   type the first number"). Tests `cue_69_…`: a song of four cues moved after Q20, a copy to another list, a block that collides,
   tracking after a move, one undo.
 
-### Unfold (IDEA-46; P1-46, proposed)
+### Unfold (IDEA-46; P1-46, approved by owner 2026-12-03)
 Titan's *Editing a Cue List using Unfold* and *Editing a Chase Using Unfold* (v17, v18): Unfold, then a list's handle, puts
 one cue on each fader; raising a fader plays that cue with its times; Record Step, Insert Step, Copy, Move, Delete and Set
 Legend work on the cue under a fader; Unfold again leaves. Titan is silent on what the page's own playbacks, the list's running
@@ -700,7 +699,7 @@ beyond the two handle buttons (CUE-25); a Cue / Connect key on the keypad; Quick
 (phase 3 for timecode); Blind editing; the set list. With Unfold (P1-46): opening on the cue page of the live cue, two lists unfolded at once,
 Unfold on the phone remote, and Titan's chase Insert Step by a typed number (Record to a cue number, CUE-04, does that).
 
-## Owner decisions (P1-46, Unfold, proposed 2026-12-03)
+## Owner decisions (P1-46, Unfold, 2026-12-03: every recommendation accepted)
 1. **Entering changes nothing (CUE-70):** the list keeps running or stays off, and the faders' own playbacks keep their levels,
    as on a page change? Recommended: yes; Unfold is a way of looking at a list, so opening it in a service must not touch the
    stage. Not chosen: killing the list on Unfold, or pulling the page's playbacks down.

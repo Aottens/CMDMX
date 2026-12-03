@@ -5,6 +5,17 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-03 — Unfold a cue list or chase onto the faders (P1-46, every recommendation accepted)
+
+**Decision:** IDEA-46 is phase 1. Unfold is live engine state, one list for every client and surface (CUE-70, CTL-76); entering
+changes nothing on stage; every slot shows cues, Locked ones included (CUE-71); a raised fader plays its cue's state, tracked
+values included, as a memory beside the list, and both strip buttons flash it (CUE-72); leaving pulls the unfolded faders down
+(CUE-73); Insert on a strip puts a cue before that one, halfway (CUE-74). No schema change. Build tasks UNF-01, UNF-02.
+**Alternatives:** Unfold as app view state; the cue's own values only, or Go to cue on the list; locked slots kept; refusing to
+leave with a fader up (owner decisions P1-46).
+**Why:** the fader shows the cue as the show shows it, so Record Step edits what is seen, and opening Unfold mid-service is safe.
+**Reversal trigger:** an operator needs a locked handle while unfolded, or wants the faders to drive the list itself.
+
 ## 2026-12-02 — How the RDM tab picks a type and stays current (XTR-07, within UI-97, PAT-51)
 **Decision:** **Patch selected** sends the type and mode picked in the Patch screen's Add strip as `patch.rdm`'s `profile` and
 `mode` when one is picked (its title then names them), else no profile, so the engine matches by labels; **Patch all** never
