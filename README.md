@@ -40,7 +40,7 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Patch, profiles, controls, show files, merging and palette Blind/Edit work.
-Next: VS4-07 (with VS8-01) and VS4-03, the first service; Unfold in the app (UNF-02).
+Next: VS4-07 (with VS8-01) and VS4-03, the first service; then UNF-03 for Unfold.
 Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
 runs beside it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
 plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
@@ -223,9 +223,9 @@ plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](h
 - Chases at a BPM with crossfade and direction, Tap tempo, and BPM and Rate masters that drive
   several chases at once. The Go block sets tempo, crossfade and direction; Back runs a chase backward and Go forward
   again, as on a Titan, and an encoder bound to `speed`, `xfade` or `direction` does the same from a surface.
-- Unfold a cue list or chase onto the faders, from a surface or over IPC (the app follows): each fader plays one
-  cue's look with its times beside the list, both buttons flash it, the pages are cue pages, and leaving lets the cues
-  go with the list's release time. Record Insert before a cue numbers it halfway (Q1.5).
+- Unfold a cue list or chase onto the faders, in the app or from a surface: each fader plays one cue's look with its
+  times beside the list, both buttons flash it, the pages are cue pages, and a bar names the list with Exit Unfold.
+  Record, Update, Copy, Move, Delete, Set Legend and Options work on a strip's cue; Insert puts a new cue before it (Q1.5).
 - Group masters: a group on a fader masters its fixtures' intensity (Scale, HTP, Limit or Take
   Over), whatever puts them there. A master that holds its group down shows an amber GRP tag from any
   page, is listed in Active playbacks and is named when a show opens.
