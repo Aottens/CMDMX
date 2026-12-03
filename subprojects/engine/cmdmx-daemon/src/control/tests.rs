@@ -2907,3 +2907,37 @@ fn ctl_76_page_buttons_move_through_cue_pages() {
     assert_eq!(e.unfold().unwrap().cue_page, 1);
     assert_eq!(e.page(), 1, "the playback page is not moved");
 }
+
+#[test]
+fn ctl_76_release_page_releases_the_playback_page_not_the_cue_page() {
+    let dir = tmp("unf-release-page");
+    fs::write(
+        dir.join("control/nano.json"),
+        r#"{"name":"nano","device":"nano*","bindings":[
+          {"input":{"kind":"note","channel":1,"number":66},"action":"release page"}
+        ]}"#,
+    )
+    .unwrap();
+    let (mut c, warnings) = Control::load(dir.join("control"), dir.join("state.json"));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    ports(&mut c, &[port("nano", true)]);
+    req(
+        &mut c,
+        r#"{"v":1,"cmd":"control.enable","device":"nano","on":true}"#,
+    )
+    .unwrap();
+    let mut e = with_list(3);
+    e.set_page(3).unwrap();
+    e.set_unfold(Some(50), 0.0).unwrap();
+    packet(&mut c, "nano", &note(66, 127));
+    let cmds = c.commands(&e, 0.0);
+    assert!(
+        cmds.iter().any(|(_, cmd)| matches!(
+            cmd,
+            Command::PlaybackReleaseScope {
+                scope: cmdmx_core::playback::ReleaseScope::Page { page: 3 }
+            }
+        )),
+        "the playback page under the cues, not cue page 1: {cmds:?}"
+    );
+}

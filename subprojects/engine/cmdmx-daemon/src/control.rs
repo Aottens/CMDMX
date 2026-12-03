@@ -574,7 +574,8 @@ impl Tick<'_> {
         let engine = self.engine;
         let mut out = Vec::new();
         for v in values {
-            if surface.intercept(device, action, v, self.page) {
+            // The app addresses handles by playback page (UI-98's cue strips are UNF-02).
+            if surface.intercept(device, action, v, engine.page()) {
                 continue;
             }
             let pressed = matches!(v, ActionValue::Press);
@@ -688,8 +689,11 @@ impl Tick<'_> {
             Action::ReleaseAll => Some(Command::PlaybackReleaseScope {
                 scope: ReleaseScope::All,
             }),
+            // CTL-76: while unfolded `self.page` is the cue page; Release page keeps the playback page.
             Action::ReleasePage => Some(Command::PlaybackReleaseScope {
-                scope: ReleaseScope::Page { page: self.page },
+                scope: ReleaseScope::Page {
+                    page: engine.page(),
+                },
             }),
             Action::Tap(t) => {
                 resolve(engine, t).map(|id| Command::PlaybackTap { id, at: self.now })
