@@ -189,7 +189,8 @@ fn ctl_08_two_devices_run_at_once_each_with_its_own_mapping() {
     let cmds: Vec<Command> = c.commands(&e, 0.0).into_iter().map(|(_, c)| c).collect();
     assert!(cmds.contains(&Command::FaderSet {
         playback: slot(&e, 1, 1),
-        level: 1.0
+        level: 1.0,
+        cue: None
     }));
     assert!(cmds.contains(&Command::GrandMasterSet { level: 0.0 }));
 }
@@ -386,7 +387,8 @@ fn ctl_14_values_coalesce_per_tick_buttons_never() {
         faders,
         [&Command::FaderSet {
             playback: slot(&e, 1, 1),
-            level: 1.0
+            level: 1.0,
+            cue: None
         }]
     );
     let buttons: Vec<bool> = cmds

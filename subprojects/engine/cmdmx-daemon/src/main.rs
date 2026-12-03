@@ -1109,7 +1109,15 @@ fn hand_off(
 fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreError> {
     use ipc::Command::*;
     match cmd {
-        FaderSet { playback, level } => engine.set_fader(playback, level, now),
+        FaderSet {
+            playback,
+            level,
+            cue: Some(cue),
+        } => engine.set_cue_fader(playback, cue, level, now),
+        FaderSet {
+            playback, level, ..
+        } => engine.set_fader(playback, level, now),
+        UnfoldSet { id } => engine.set_unfold(id, now),
         GrandMasterSet { level } => engine.set_grand_master(level),
         PageSet { page } => engine.set_page(page),
         Select { fixture, cell } => engine.select_item(Item { fixture, cell }),
@@ -1386,7 +1394,16 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         SettingsPlayback(change) => engine.set_playback_settings(&change),
         CuelistAction { id, action, at } => engine.cuelist(id, action, at.unwrap_or(now)),
         CuelistConnect { id } => engine.connect_list(id),
-        PlaybackButton { id, button, on, at } => engine.press_button(id, button, on, at),
+        PlaybackButton {
+            id,
+            button,
+            on,
+            at,
+            cue: Some(cue),
+        } => engine.press_cue_button(id, cue, button, on, at),
+        PlaybackButton {
+            id, button, on, at, ..
+        } => engine.press_button(id, button, on, at),
         PlaybackTap { id, at } => engine.tap(id, at),
         EffectApply(a) => engine.effect_apply(&a).map(|_| ()),
         EffectSet(set) => engine.effect_set(set),
@@ -1550,6 +1567,7 @@ fn class(cmd: &ipc::Command) -> Class {
     match cmd {
         Confirmed(cmd) => class(cmd),
         FaderSet { .. }
+        | UnfoldSet { .. }
         | GrandMasterSet { .. }
         | DboSet { .. }
         | PageSet { .. }
@@ -3206,6 +3224,99 @@ mod tests {
     }
 
     const GENERIC_DIMMER: &str = r#"{"manufacturer":"Generic","model":"Dimmer","source":"builtin","modes":[{"name":"1 channel","footprint":1,"attributes":[{"name":"Dimmer","group":"I","kind":"Htp","channel":1,"default":0.0}]}]}"#;
+
+    /// IPC-70: the demo engine plus list 50 on 5.1 with Q1 and Q2 on dimmer 1.
+    fn unfold_demo() -> Engine {
+        use cmdmx_core::playback::{CueNumber, Playback};
+        let mut engine = demo_engine().unwrap();
+        let values = BTreeMap::from([(
+            cmdmx_core::programmer::Item::fixture(1),
+            BTreeMap::from([("Dimmer".to_string(), 1.0.into())]),
+        )]);
+        let mut list = Playback::new(50, 5, 1, values);
+        let mut second = list.cues[0].clone();
+        second.number = CueNumber::new(2.0).unwrap();
+        list.cues.push(second);
+        engine.add_playback(list);
+        engine
+    }
+
+    #[test]
+    fn ipc_70_unfold_and_cue_faders_are_live_and_reach_the_engine() {
+        use cmdmx_core::playback::{CueNumber, HandleButton};
+        let q2 = CueNumber::new(2.0);
+        for cmd in [
+            ipc::Command::UnfoldSet { id: Some(50) },
+            ipc::Command::UnfoldSet { id: None },
+            ipc::Command::FaderSet {
+                playback: 50,
+                level: 1.0,
+                cue: q2,
+            },
+            ipc::Command::PlaybackButton {
+                id: 50,
+                button: HandleButton::Upper,
+                on: true,
+                at: 0.0,
+                cue: q2,
+            },
+        ] {
+            assert_eq!(class(&cmd), Class::Live, "{cmd:?}: not undoable (CUE-70)");
+        }
+        let mut engine = unfold_demo();
+        let mut history = History::default();
+        let steps = history.len();
+        let fader = ipc::Command::FaderSet {
+            playback: 50,
+            level: 1.0,
+            cue: q2,
+        };
+        assert!(
+            run(&mut engine, &mut history, fader.clone(), 0.0).is_err(),
+            "refused while list 50 is not unfolded"
+        );
+        run(
+            &mut engine,
+            &mut history,
+            ipc::Command::UnfoldSet { id: Some(50) },
+            0.0,
+        )
+        .unwrap();
+        assert_eq!(engine.unfold().map(|u| u.playback), Some(50));
+        run(&mut engine, &mut history, fader, 0.0).unwrap();
+        engine.tick(0.0);
+        assert!(engine
+            .cue_state(50, CueNumber::new(2.0).unwrap())
+            .is_some_and(|s| s.is_active()));
+        assert_eq!(engine.playback_state(50).map_or(0.0, |s| s.level), 0.0);
+        let button = ipc::Command::PlaybackButton {
+            id: 50,
+            button: HandleButton::Lower,
+            on: true,
+            at: 0.0,
+            cue: CueNumber::new(1.0),
+        };
+        run(&mut engine, &mut history, button, 0.0).unwrap();
+        assert!(engine
+            .cue_state(50, CueNumber::new(1.0).unwrap())
+            .is_some_and(|s| s.flash));
+        run(
+            &mut engine,
+            &mut history,
+            ipc::Command::UnfoldSet { id: None },
+            0.1,
+        )
+        .unwrap();
+        assert_eq!(engine.unfold(), None);
+        assert_eq!(history.len(), steps, "no history step");
+        assert!(run(
+            &mut engine,
+            &mut history,
+            ipc::Command::UnfoldSet { id: Some(1) },
+            0.1
+        )
+        .is_err_and(|e| e.to_string().contains("Unfold needs a cue list or chase")));
+    }
 
     #[test]
     fn ipc_69_patch_macro_is_live_and_reaches_the_engine() {

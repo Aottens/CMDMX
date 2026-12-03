@@ -558,6 +558,7 @@ impl Tick<'_> {
                     resolve(engine, t).map(|playback| Command::FaderSet {
                         playback,
                         level: *level,
+                        cue: None,
                     })
                 }
                 (Action::Gm, ActionValue::Level(level)) => {
@@ -576,6 +577,7 @@ impl Tick<'_> {
                         button,
                         on: pressed,
                         at: self.now,
+                        cue: None,
                     })
                 }
                 (Action::Dbo, ActionValue::Press | ActionValue::Release) => {

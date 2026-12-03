@@ -258,13 +258,15 @@ fn ctl_36_buttons_press_release_and_tap() {
                 id,
                 button: HandleButton::Upper,
                 on: true,
-                at: 0.0
+                at: 0.0,
+                cue: None
             },
             Command::PlaybackButton {
                 id,
                 button: HandleButton::Upper,
                 on: false,
-                at: 0.0
+                at: 0.0,
+                cue: None
             },
             Command::CuelistAction {
                 id: None,

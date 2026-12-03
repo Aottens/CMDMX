@@ -130,6 +130,9 @@ pub enum CoreError {
     InvalidLevel(f32),
     #[error("page {0} does not exist (pages are 1 to {max})", max = crate::playback::PAGES)]
     InvalidPage(u16),
+    /// CUE-71: `page.set` while a list is unfolded.
+    #[error("cue page {page} does not exist (the list on {list} has 1 to {pages})")]
+    InvalidCuePage { page: u16, pages: u16, list: String },
     #[error("fixture {fixture} attribute '{attribute}' takes a different kind of value")]
     WrongValueKind { fixture: u32, attribute: String },
     #[error("unknown group id {0}")]
