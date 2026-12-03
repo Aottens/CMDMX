@@ -2751,3 +2751,159 @@ fn ctl_75_key_blind_is_lit_while_blind_with_or_without_an_app() {
     e.enter_blind();
     assert!(c.feedback(&e).contains(&note_out(90, 127)));
 }
+
+// --- CTL-76 Unfold on a surface -------------------------------------------------------------
+
+fn q(n: f64) -> cmdmx_core::playback::CueNumber {
+    cmdmx_core::playback::CueNumber::new(n).unwrap()
+}
+
+/// The demo engine with list 50 on 5.1: Q1..Qn, dimmer k at full in Qk. Not unfolded yet.
+fn with_list(n: u32) -> Engine {
+    use cmdmx_core::playback::{Cue, Playback};
+    use cmdmx_core::programmer::Item;
+    let mut e = engine();
+    let cues = (1..=n)
+        .map(|k| Cue {
+            number: q(f64::from(k)),
+            ..Cue::new(std::collections::BTreeMap::from([(
+                Item::fixture(k),
+                std::collections::BTreeMap::from([("Dimmer".to_string(), 1.0.into())]),
+            )]))
+        })
+        .collect();
+    e.add_playback(Playback {
+        cues,
+        ..Playback::new(50, 5, 1, Default::default())
+    });
+    e
+}
+
+fn unfolded(n: u32) -> Engine {
+    let mut e = with_list(n);
+    e.set_unfold(Some(50), 0.0).unwrap();
+    e
+}
+
+fn cue_level(e: &Engine, n: f64) -> f32 {
+    e.cue_state(50, q(n)).map_or(0.0, |s| s.level)
+}
+
+#[test]
+fn ctl_76_a_motor_fader_moves_the_cue_of_its_slot() {
+    let (mut c, _) = surface("unf-fader", &["BCF2000"]);
+    let mut e = unfolded(3);
+    let mut h = History::default();
+    packet(&mut c, "BCF2000", &pb(2, 0x3FFF));
+    let cmds = c.commands(&e, 0.0);
+    assert!(run_all(&mut e, &mut h, cmds).is_empty());
+    e.tick(0.025);
+    assert_eq!(cue_level(&e, 2.0), 1.0);
+    assert_eq!(
+        level(&e, slot(&e, 1, 2)),
+        0.0,
+        "page 1's playback is not moved"
+    );
+    assert_eq!(level(&e, 50), 0.0, "the list itself is not moved");
+}
+
+#[test]
+fn ctl_76_the_append_slot_and_an_empty_slot_do_nothing() {
+    let (mut c, _) = surface("unf-empty", &["BCF2000"]);
+    let e = unfolded(2);
+    packet(&mut c, "BCF2000", &pb(3, 0x3FFF));
+    packet(&mut c, "BCF2000", &pb(4, 0x3FFF));
+    assert!(c.commands(&e, 0.0).is_empty());
+}
+
+#[test]
+fn ctl_76_motors_follow_entering_a_cue_level_and_leaving() {
+    let (mut c, _) = surface("unf-motors", &["BCF2000"]);
+    let mut e = with_list(3);
+    e.set_fader(slot(&e, 1, 1), 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    assert!(c.feedback(&e).contains(&motor("BCF2000", 1, 1.0)));
+    e.set_unfold(Some(50), 0.025).unwrap();
+    e.tick(0.025);
+    let fb = c.feedback(&e);
+    assert!(fb.contains(&motor("BCF2000", 1, 0.0)), "Q1 is at 0: {fb:?}");
+    e.set_cue_fader(50, q(2.0), 0.5, 0.05).unwrap();
+    e.tick(0.05);
+    assert!(c.feedback(&e).contains(&motor("BCF2000", 2, 0.5)));
+    e.set_unfold(None, 0.075).unwrap();
+    e.tick(0.075);
+    let fb = c.feedback(&e);
+    assert!(
+        fb.contains(&motor("BCF2000", 1, 1.0)),
+        "page 1 is back: {fb:?}"
+    );
+    assert!(fb.contains(&motor("BCF2000", 2, 0.0)), "{fb:?}");
+}
+
+#[test]
+fn ctl_76_upper_flashes_the_cue_and_the_led_shows_the_cue_active() {
+    let (mut c, _) = enabled("unf-upper");
+    let mut e = unfolded(2);
+    let mut h = History::default();
+    let _ = c.feedback(&e);
+    packet(&mut c, "nano", &note(60, 127));
+    let cmds = c.commands(&e, 0.0);
+    assert!(run_all(&mut e, &mut h, cmds).is_empty());
+    e.tick(0.0);
+    assert!(e
+        .cue_state(50, q(1.0))
+        .is_some_and(|s| s.flash && s.is_active()));
+    assert!(
+        e.list_live(50).is_some_and(|l| l.current.is_none()),
+        "no Go"
+    );
+    assert!(c.feedback(&e).contains(&note_out(60, 127)));
+    packet(&mut c, "nano", &note(60, 0));
+    let cmds = c.commands(&e, 0.025);
+    assert!(run_all(&mut e, &mut h, cmds).is_empty());
+    e.tick(0.025);
+    assert!(c.feedback(&e).contains(&note_out(60, 0)));
+    // A raised cue lights its LED too.
+    e.set_cue_fader(50, q(1.0), 1.0, 0.05).unwrap();
+    e.tick(0.05);
+    assert!(c.feedback(&e).contains(&note_out(60, 127)));
+}
+
+#[test]
+fn ctl_76_page_buttons_move_through_cue_pages() {
+    let dir = tmp("unf-pages");
+    fs::write(
+        dir.join("control/nano.json"),
+        r#"{"name":"nano","device":"nano*","bindings":[
+          {"input":{"kind":"note","channel":1,"number":63},"action":"page next"},
+          {"input":{"kind":"note","channel":1,"number":64},"action":"page prev"},
+          {"input":{"kind":"note","channel":1,"number":65},"action":"page 3"}
+        ]}"#,
+    )
+    .unwrap();
+    let (mut c, warnings) = Control::load(dir.join("control"), dir.join("state.json"));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    ports(&mut c, &[port("nano", true)]);
+    req(
+        &mut c,
+        r#"{"v":1,"cmd":"control.enable","device":"nano","on":true}"#,
+    )
+    .unwrap();
+    let mut e = unfolded(9);
+    let mut h = History::default();
+    let mut press = |c: &mut Control, e: &mut Engine, n: u8| {
+        packet(c, "nano", &note(n, 127));
+        packet(c, "nano", &note(n, 0));
+        let cmds = c.commands(e, 0.0);
+        run_all(e, &mut h, cmds)
+    };
+    assert!(press(&mut c, &mut e, 63).is_empty());
+    assert_eq!(e.unfold().unwrap().cue_page, 2);
+    let _ = press(&mut c, &mut e, 63);
+    assert_eq!(e.unfold().unwrap().cue_page, 2, "only two cue pages");
+    let _ = press(&mut c, &mut e, 65);
+    assert_eq!(e.unfold().unwrap().cue_page, 2, "page 3 is no cue page");
+    assert!(press(&mut c, &mut e, 64).is_empty());
+    assert_eq!(e.unfold().unwrap().cue_page, 1);
+    assert_eq!(e.page(), 1, "the playback page is not moved");
+}
