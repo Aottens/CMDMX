@@ -40,8 +40,8 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Patch, profiles, controls, show files, merging and palette Blind/Edit work.
-Next: VS4-07 (with VS8-01) and VS4-03, the first service; beside it the RDM tab in Patch
-(XTR-07). Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
+Next: VS4-07 (with VS8-01) and VS4-03, the first service; the RDM tab (XTR-07) waits for a real node.
+Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
 runs beside it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
 plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
@@ -86,9 +86,9 @@ plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](h
   patch; Freeze holds an attribute's output through cues, the Grand Master and DBO (`FRZ`).
 - Lamp macros: **Lamp on**, **Lamp off** and **Reset** on the selection hold each fixture's control value for its own time,
   read from QLC+ and GDTF files or set in the profile editor; Lamp off and Reset ask first.
-- RDM over Art-Net in the engine: find the devices behind an RDM-enabled Art-Net node with their labels, address,
-  footprint and personality, identify one, set its address or personality, and patch them by their labels in one undo
-  step. Tested against a simulated node; the Patch screen's RDM tab follows (XTR-07).
+- Patching by RDM over Art-Net: the Patch screen's RDM tab finds the fixtures behind an RDM-enabled Art-Net node with
+  their labels, address and mode, identifies one, sets its address or mode, and patches them by their labels, or as the
+  type picked in Add, in one undo step. Tested against a simulated node; a real node's run waits for one to be bought.
 - Removing a fixture or changing its mode also reaches effects, in cues, palettes and a cue running now, and
   a warning names each palette that holds something the new mode cannot do; Undo brings it all back.
 - Fixture Exchange: give a range another type and mode. Number, groups, cues and palettes stay, wheel values move to the

@@ -274,6 +274,30 @@ original. A name that is already in the library is refused.
 **Delete profile** appears on your own user profiles and asks once more before it goes. There is no undo. Shows that use the type keep their
 copy, and a bundled type your profile was hiding is listed again.
 
+## Patching by RDM
+
+RDM lets a fixture tell the console what it is and where it sits. CMDMX speaks it over Art-Net, so you need an Art-Net node
+that carries RDM, with an output on the Output screen aimed at it. A USB DMX interface such as the Eurolite does not carry
+RDM.
+
+Pick **RDM** at the top of the patch table. **Discover** asks every Art-Net node for the RDM fixtures on its lines; it takes
+a few seconds, and the lights keep running meanwhile. Each fixture that answers gets a row: its UID, the node and universe it
+was found on, the maker and model it reports, its start address, its mode as *n of m* with its channel count, and under
+*Patched as* the fixture number that already sits at that address. A dash means the fixture did not say.
+
+- **Identify** makes the fixture flash or show its identify pattern, so you know which one it is. Click it again to stop.
+- Type another start address in the **Address** cell and press Return to readdress the fixture itself.
+- Pick another mode in the **Mode** cell to change the fixture's own mode. The row follows once the fixture says yes; a
+  fixture that refuses or does not answer is named on the message line.
+- **Patch selected** patches the selected rows at their own universe and address, as the type in the library with that maker
+  and model and the mode with that channel count. **Patch all** does the same for every row. It is one step for Undo.
+- A fixture the library does not know is refused by name. Pick its type and mode in the Add panel above, then **Patch
+  selected as …** patches the selected rows as that type.
+- A fixture whose channels would overlap one in the patch is refused, and nothing is patched.
+
+Identify, Address and Mode change the fixture itself, not the show, so Undo does not take them back. A locked console refuses
+them, and Patch too; Discover still works. After an Undo, press **Discover** again to see which fixtures are patched.
+
 ## Universes and output nodes
 
 A **universe** is one set of 512 DMX channels. An **output node** sends a universe somewhere: as
