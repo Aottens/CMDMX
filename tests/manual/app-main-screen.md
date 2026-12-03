@@ -419,3 +419,21 @@ hold. Claude locks from a second client and listens to Art-Net; the owner holds 
 - [ ] Views screen (SNP-06), with a cue list running a palette and an effect: Intensity shows "=" for a tracked and "~"
       for an effect fixture; Grid with Palettes on shows the legend in cyan and a colour swatch, with Sources the source;
       Stage drops a fixture once it fades to 0 and brings it back when it rises.
+
+## Unfold a cue list or chase (UI-98, CUE-70..74)
+On Art-Net to 127.0.0.1 with `--show-dir /tmp/…`, never the Demo show on the real rig. A list with Q1..Q3 on a handle.
+Passed: `tests/manual/runs/2026-12-03-UNF-02.md`.
+- [x] Unfold, then a memory's handle: refused, "Unfold needs a cue list or chase: 1.3 holds one cue", Unfold stays armed;
+      an empty handle and a master are refused the same way.
+- [x] Unfold, then the list's handle: the strips show "Q1", "Q2", "Q3" with the cues' legends, the next strip "+ Q4",
+      the rest empty; the bar reads "Unfolded: 1.1 Service · cue page 1 of 1" with Exit Unfold; Unfold is disarmed.
+      Nothing changed on Art-Net.
+- [x] The pages column shows the cue pages; with more cues than faders its buttons move through them and the bar follows.
+- [x] Two cue faders raised: each plays its cue with its fade; the strips turn green while active; the list's current
+      cue does not move. A strip's buttons both read Flash and flash the cue.
+- [x] Record, then a cue strip: the softkeys offer Replace, Merge, Update, Insert and Cancel. Insert on Q2 makes Q1.5
+      and the strips shift. Record on the append strip appends at once.
+- [x] Update, Copy, Move, Delete, Set Legend and Options on a cue strip act as on that cue's row in the Cue list window.
+- [x] Esc leaves nothing unfolded. The Unfold button leaves (no arming), and so does Exit Unfold on the bar; a fader left
+      up is pulled to 0; the playback page comes back with its playbacks as they were.
+- [x] A second client unfolds: the app shows it too.

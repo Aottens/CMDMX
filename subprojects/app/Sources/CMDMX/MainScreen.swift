@@ -283,7 +283,7 @@ final class UIState: ObservableObject {
         case .move: places = [.group, .palette, .handle, .cue, .fixtureButton]   // UI-77
         case .options: places = [.handle, .cue]
         case .release: places = [.handle]
-        case .unfold: places = [.fixture]
+        case .unfold: places = [.fixture, .handle]   // UI-98: a cue list or chase
         case .latch: places = []
         }
         if places.contains(target) { return nil }

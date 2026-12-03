@@ -311,6 +311,29 @@ The Go block, Space and the Cue list window always work on one cue list or chase
 Connecting a list never changes what is on stage. Each list on a handle keeps its own Go button,
 so you can run two lists at once.
 
+## Unfold onto the faders
+
+**Unfold**, then a cue list's or chase's handle, puts one cue on each fader. The strips read "Q1",
+"Q2" … with each cue's legend, the strip after the last cue reads "+ Q8" (the append slot) and the
+ones after it are empty. A bar above the strips says which list is unfolded, "Unfolded: 1.1 Service
+· cue page 1 of 2", with **Exit Unfold**. With more cues than faders the pages column shows the cue
+pages, Q1, Q2 …, and moves through them. Unfolding changes nothing on stage: the list keeps running,
+or stays off.
+
+A fader plays its cue with the cue's own times, beside the list: the list's current cue does not
+move and nothing links on. Two raised faders mix as two playbacks do. Either button of a strip
+flashes its cue.
+
+With a function armed, a tap on a strip's legend works on that cue as on its row in the Cue list
+window: Update, Copy, Move, Delete, Set Legend and Options. **Record** on a strip offers Replace,
+Merge, Update and **Insert**, which records a new cue right before that one (between Q2 and Q3 it
+is Q2.5); Record on the append slot appends at once.
+
+**Unfold** again, or **Exit Unfold**, leaves: every cue still up is pulled down and released, and
+the page you were on comes back as it was. Esc does not leave. A memory, a master or an empty
+handle cannot be unfolded. Unfold is shared: a second window or a surface shows it too (see
+[Unfold on a surface](controls.md#unfold-on-a-surface)).
+
 ## Handle buttons
 
 The two buttons of a handle follow what is on it. The **Handle buttons** setting on the Settings

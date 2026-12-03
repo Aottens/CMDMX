@@ -182,7 +182,7 @@ enum ConsoleKey: Hashable {
         "Move": "Move: tap the source group, palette, playback handle or fixture (⇧ range, ⌘ add one), then an empty cell, handle or fixture button; or tap a cue.",
         "Release": "Release: tap a handle or an active row to release it, Release again for all, or a page button for a page.",
         "Options": "Options: tap a playback handle or cue to open its options.",
-        "Unfold": "Unfold: tap a fixture to unfold or fold its cells.",
+        "Unfold": "Unfold: tap a fixture to unfold its cells, or a cue list's or chase's handle.",
         "Latch": "Latch: now press Flash on a handle to latch it.",
     ]
 
@@ -195,6 +195,8 @@ enum ConsoleKey: Hashable {
                 ui.cancelModes(); engine.endArmedMessage()   // UI-50
                 ui.recordArmed = true
             }
+        } else if label == "Unfold", engine.page.unfold != nil {   // UI-98: leaves instead of arming
+            engine.setUnfold(nil); ui.cancelModes()
         } else if let function = PaletteFunction(rawValue: label) {   // PAL-29
             if function == .release, ui.function == .release {   // UI-66: Release twice releases all
                 engine.releaseScope("all"); ui.cancelModes(); return

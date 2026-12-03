@@ -37,14 +37,16 @@ private struct PagesColumn: View {
     var body: some View {
         // UI-87: pages with a playback that is not off (only the stored part and state, not per tick).
         let running = Set(livePlaybacks.playbacks.filter(\.isRunning).map(\.stored.page))
+        let unfolded = engine.page.unfold != nil   // UI-98: the buttons are the cue pages "Q1" … "Qn"
         VStack(alignment: .leading, spacing: 2) {
             // Compact so all ten fit the 232 pt zone with the "per page" read-out.
             ForEach(1...max(1, engine.page.count), id: \.self) { number in
                 let current = number == engine.page.number
-                let legend = engine.pages.first { $0.number == number }?.legend ?? ""
+                let legend = unfolded ? "" : engine.pages.first { $0.number == number }?.legend ?? ""
                 Button {
                     ui.learnOrRun("page \(number)", engine) {
-                        if ui.function == .legend { ui.pageLegendEditing = PageRef(number: number) }
+                        if unfolded { engine.setPage(number) }
+                        else if ui.function == .legend { ui.pageLegendEditing = PageRef(number: number) }
                         else if ui.function == .release {   // UI-66: pick the page, the softkeys release it
                             ui.releasePage = number
                             engine.say("Release: page \(number) on the softkeys.")
@@ -52,7 +54,7 @@ private struct PagesColumn: View {
                     }
                 } label: {
                     HStack(spacing: 3) {
-                        Text(String(number)).font(Typo.mono(Typo.small))
+                        Text(unfolded ? "Q\(number)" : String(number)).font(Typo.mono(Typo.small))
                         Text(legend).font(Typo.legend(9)).lineLimit(1)
                         Spacer(minLength: 0)
                     }
@@ -61,7 +63,7 @@ private struct PagesColumn: View {
                     .background(RoundedRectangle(cornerRadius: radius).fill(current ? t.fg : Color.clear))
                     .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(ui.function == .legend ? t.red : t.line, lineWidth: 1))
                     .overlay(alignment: .bottom) {
-                        if running.contains(number) {
+                        if !unfolded && running.contains(number) {
                             RoundedRectangle(cornerRadius: 1).fill(t.green).frame(height: 3).padding(.horizontal, 2).padding(.bottom, 1)
                         }
                     }
@@ -69,7 +71,7 @@ private struct PagesColumn: View {
                 }
                 .buttonStyle(.plain).frame(height: 16)
                 .deckDrag("page \(number)")   // CTL-58: onto a deck key
-                .help(legend.isEmpty ? "Page \(number)" as String : "Page \(number): \(legend)")
+                .help(unfolded ? "Cue page \(number)" : legend.isEmpty ? "Page \(number)" : "Page \(number): \(legend)")
             }
             Spacer(minLength: 0)
             Text("per page").font(Typo.mono(9)).foregroundStyle(t.fg3)
@@ -94,6 +96,29 @@ private struct StripsRow: View {
                 .padding(4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) { if let u = engine.page.unfold { UnfoldBar(unfold: u).padding(.leading, 7).padding(.top, 3) } }
+    }
+}
+
+/// UI-98: which list is unfolded and the way out. Rides in the 13 pt above the strips.
+private struct UnfoldBar: View {
+    @Environment(\.theme) private var t
+    @EnvironmentObject private var engine: EngineClient
+    let unfold: PageState.Unfold
+
+    var body: some View {
+        let list = engine.playback(unfold.playback)
+        let legend = list.map { $0.stored.legend.isEmpty ? "" : " " + $0.stored.legend } ?? ""
+        HStack(spacing: 6) {
+            Text("Unfolded: \(list?.homeHandle ?? "?")\(legend) · cue page \(unfold.cuePage) of \(unfold.cuePages)")
+                .font(Typo.mono(9)).foregroundStyle(t.amber).lineLimit(1)
+            Button { engine.setUnfold(nil) } label: {
+                Text("Exit Unfold").font(Typo.legend(9)).foregroundStyle(t.fg)
+                    .padding(.horizontal, 5).frame(height: 11)
+                    .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(t.line2, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
     }
 }
 
@@ -127,25 +152,51 @@ private struct StripCellBody: View {
                            release: { engine.pressButton($0, which, on: false) })
     }
 
+    /// UI-98, CUE-72: an unfolded cue's buttons both flash it, `playback.button` with `cue`. UI-43: armed, a press is a legend tap.
+    private func holdCue(_ u: UnfoldedSlot, _ index: Int) -> HoldActions {
+        let which = index == 0 ? "upper" : "lower"
+        return HoldActions(press: { id in
+                               if ui.learnMode { return true }
+                               if ui.function == .latch { engine.say("Latch: that strip holds a cue."); return true }
+                               if ui.recordArmed || ui.function != nil { HandleTaps.unfoldedTap(u, engine: engine, ui: ui); return true }
+                               engine.pressButton(id, which, on: true, cue: u.cue)
+                               return false
+                           },
+                           release: { engine.pressButton($0, which, on: false, cue: u.cue) })
+    }
+
     var body: some View {
         FaderStrip(slot: slot, page: engine.page.number,
                    picked: slot.playback.map { ui.isPicked(.handle, $0) } ?? false,
                    connected: slot.playback != nil && slot.playback == engine.connected,
                    armed: ui.recordArmed || (ui.function != nil && ui.function != .latch),
                    onChange: { level in
-                       if let id = slot.playback, !ui.learnMode { engine.setFader(playback: id, level: level) }
+                       if let u = slot.unfolded { if let cue = u.cue, !ui.learnMode { engine.setFader(playback: u.list, cue: cue, level: level) } }
+                       else if let id = slot.playback, !ui.learnMode { engine.setFader(playback: id, level: level) }
                    },
                    onTouch: { held in
+                       if slot.unfolded != nil { return }   // UI-98: no motor-fader settle for a cue's fader
+
                        // CTL-42: touching the fader arms Learn for it; the level does not move.
                        if held { ui.learnOrRun("fader \(slot.id + 1)", engine) { if let id = slot.playback { engine.touchFader(playback: id, held: true) } } }
                        else if !ui.learnMode, let id = slot.playback { engine.touchFader(playback: id, held: false) }
                    },
                    onScroll: { steps, flags in
+                       if let u = slot.unfolded {
+                           if let cue = u.cue, !ui.learnMode {
+                               engine.setFader(playback: u.list, cue: cue, level: engine.livePlaybacks.cueTick(slot.id).value.level + Double(steps) * faderScrollStep(flags))
+                           }
+                           return
+                       }
                        if let id = slot.playback, !ui.learnMode { engine.nudgeFader(playback: id, by: Double(steps) * faderScrollStep(flags)) }
                    },
-                   onLegendTap: { HandleTaps.tap(slot: slot.id + 1, info: slot.info, engine: engine, ui: ui, line: line) },
+                   onLegendTap: {
+                       // UI-98: unfolded, a strip is a cue (or nothing); an unarmed tap does nothing.
+                       if engine.page.unfold != nil { HandleTaps.unfoldedTap(slot.unfolded, engine: engine, ui: ui) }
+                       else { HandleTaps.tap(slot: slot.id + 1, info: slot.info, engine: engine, ui: ui, line: line) }
+                   },
                    onRightClick: { HandleTaps.rightClick(info: slot.info, engine: engine, ui: ui) },
-                   upper: hold(0), lower: hold(1), learn: ui.learnMode)
+                   upper: slot.unfolded.map { holdCue($0, 0) } ?? hold(0), lower: slot.unfolded.map { holdCue($0, 1) } ?? hold(1), learn: ui.learnMode)
     }
 }
 
@@ -189,10 +240,11 @@ private struct FaderStrip: View {
     var learn = false
 
     var body: some View {
-        let empty = slot.playback == nil
+        let empty = slot.playback == nil && slot.unfolded == nil
+        let flash = slot.unfolded?.cue != nil   // UI-98: a cue's two buttons both flash it (CUE-72); the append slot has none
         let functions = slot.info?.stored.buttons ?? ["None", "None"]
         VStack(spacing: 2) {
-            StripLegend(info: slot.info, page: page)
+            StripLegend(info: slot.info, unfolded: slot.unfolded, page: page)
                 .overlay { if armed { Rectangle().strokeBorder(t.red, lineWidth: 1) } }
                 .overlay { if picked { Rectangle().fill(t.red.opacity(0.18)).overlay(Rectangle().strokeBorder(t.red, lineWidth: 2)) } }
                 .onTapGesture(perform: onLegendTap)
@@ -203,12 +255,15 @@ private struct FaderStrip: View {
                 LevelBar(tick: engine.livePlaybacks.tick(info.id), set: onChange, running: slot.isActive, warn: info.levelWarns,
                          showsProgress: slot.isActive && (info.live.cue.map { $0.current != nil && $0.progress < 1 } ?? false),
                          onTouch: onTouch, onScroll: onScroll)
+            } else if let u = slot.unfolded, u.cue != nil {
+                LevelBar(tick: engine.livePlaybacks.cueTick(slot.id), set: onChange, running: u.active, onTouch: onTouch, onScroll: onScroll)
             } else {
                 Rectangle().fill(t.bg)
             }
             ForEach(0..<2, id: \.self) { index in
-                let function = functions[safe: index] ?? "None"
-                HoldKey(label: function == "None" ? "" : function, target: learn ? (slot.playback ?? -1) : function == "None" ? nil : slot.playback,
+                let function = slot.unfolded != nil ? (flash ? "Flash" : "None") : functions[safe: index] ?? "None"
+                let target = slot.unfolded?.list ?? slot.playback
+                HoldKey(label: function == "None" ? "" : function, target: learn ? (target ?? -1) : function == "None" ? nil : target,
                         inverted: function == "Flash" && slot.info?.live.latched == true, actions: index == 0 ? upper : lower)
             }
         }
@@ -231,12 +286,20 @@ private struct StripLegend: View {
     @Environment(\.theme) private var t
     @EnvironmentObject private var engine: EngineClient
     let info: PlaybackInfo?
+    /// UI-98: the cue this strip holds while a list is unfolded.
+    let unfolded: UnfoldedSlot?
     let page: Int
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             t.bg
-            if let info {
+            if let u = unfolded {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(u.title).font(Typo.legend()).foregroundStyle(u.cue == nil ? t.fg2 : t.fg).lineLimit(1)
+                    Text(u.legend).font(Typo.legend(9)).foregroundStyle(t.fg2).lineLimit(2)
+                }
+                .padding(.horizontal, 5).padding(.top, 5)
+            } else if let info {
                 // Text left, a 26 pt icon right (owner, VS2-22 run: the icon above the text was too small);
                 // with neither a picked nor an automatic icon the legend gets the full width (GRP-05, PBK-37).
                 // The meta line takes the full width under the icon (VS3-05 run: "BPM 1 · 120 ×1" was cut off).

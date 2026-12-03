@@ -14,7 +14,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate. The first stable release follows a service
    that went well, with its gap review's fixes (REL-26, DECISIONS 2026-11-16).
-2. Unfold (IDEA-46): UNF-02, the app, on the engine and surfaces that are in. Fixture extras wait on XTR-07's run below.
+2. Unfold (IDEA-46): UNF-03, the speed masters and deck keys while unfolded, once UI-98 has its line. Fixture extras
+   wait on XTR-07's run below.
 3. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
 ## Waiting on the owner

@@ -33,6 +33,7 @@ enum HandleTaps {
     /// `page` is the shown page unless a surface taps another one (UI-84).
     static func tap(slot: Int, info: PlaybackInfo?, engine: EngineClient, ui: UIState, line: TokenLine, page: Int? = nil) {
         guard ui.armedAllows(.handle, engine) else { return }   // UI-42
+        // ponytail: unfolded, `page.number` is the cue page; a surface's tap without a page (UI-84) would address the wrong playback page.
         let page = page ?? engine.page.number
         let used = isUsed(info, page: page)
         if let info { ui.lastHandle = info.id }
@@ -105,6 +106,15 @@ enum HandleTaps {
             case .empty: engine.say(function == .delete ? "\(name): that handle is empty." : "Tap a recorded playback as the source.")
             }
         default:
+            if function == .unfold {   // UI-98, CUE-70: only a list or chase unfolds
+                let at = "\(page).\(slot)"
+                guard let info, used else { return engine.say("Unfold needs a cue list or chase: \(at) is empty.") }
+                if info.stored.isMaster { return engine.say("Unfold needs a cue list or chase: \(at) is a master.") }
+                guard info.hasCues, !info.isMemory else { return engine.say("Unfold needs a cue list or chase: \(at) holds one cue.") }
+                engine.setUnfold(info.id)
+                ui.cancelModes()
+                return
+            }
             guard let info, used else { return engine.say("\(name): that handle is empty.") }
             switch function {
             case .update:
@@ -129,6 +139,21 @@ enum HandleTaps {
                 break
             }
         }
+    }
+
+    /// UI-98: a tap on an unfolded strip's legend. Only an armed Record or function does anything: a cue is what the cue row's
+    /// tap does (CUE-45), the append slot records at once, anything else (the empty strips too) holds no cue.
+    static func unfoldedTap(_ u: UnfoldedSlot?, engine: EngineClient, ui: UIState) {
+        guard ui.recordArmed || ui.function != nil else { return }
+        let list = u.flatMap { engine.playback($0.list) }
+        if let list, let n = u?.cue, let cue = list.cue(n) { return CueTaps.tap(list, cue, engine: engine, ui: ui) }
+        if let list, u != nil, u?.cue == nil, ui.recordArmed, ui.building == nil {
+            engine.recordPlayback(page: list.stored.page, slot: list.stored.slot, mask: ui.orderedRecordMask, recordBy: ui.recordBy,
+                                  mode: "Append", updateMode: ui.updateMode)
+            ui.recordArmed = false
+            return
+        }
+        engine.say("\(ui.recordArmed ? "Record" : ui.function?.rawValue ?? ""): that strip holds no cue.")
     }
 
     /// CUE-62: a handle tap (or the Append softkey) while building. The first tap on an empty handle stores

@@ -187,6 +187,7 @@ struct DeckPanel: View {
             return
         }
         var action = payload
+        // ponytail: unfolded, `page.number` is the cue page; a deck key's page-relative handle would address the wrong page.
         if option, action.hasPrefix("upper ") { action = "upper \(engine.page.number)." + action.dropFirst(6) }
         let old = binding(key, page: page)
         if old != nil { engine.controlUnbind(mapping, input: keyInput(key), deckPage: page) }

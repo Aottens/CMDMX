@@ -333,7 +333,7 @@ private struct CueListWindow: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { tap(list, cue) }
+        .onTapGesture { CueTaps.tap(list, cue, engine: engine, ui: ui) }
         .overlay { RightClickCatcher { rightClick(list, cue) } }
         .help(list.isMemory ? "View: Cue view · ⋯ or right-click: cue softkeys" : "Tap: next · View: Cue view · ⋯ or right-click: cue softkeys")
     }
@@ -343,11 +343,11 @@ private struct CueListWindow: View {
         let armed = ui.recordArmed || ui.function != nil
         return HStack(spacing: 2) {
             Button("View") {
-                if armed { return tap(list, cue) }
+                if armed { return CueTaps.tap(list, cue, engine: engine, ui: ui) }
                 ui.timeCells = nil; ui.cueView = CueRef(playback: list.id, cue: cue.number); ui.cueValue = nil; ui.cancelModes()
             }
             Button("⋯") {
-                if armed { return tap(list, cue) }
+                if armed { return CueTaps.tap(list, cue, engine: engine, ui: ui) }
                 ui.timeCells = nil; rightClick(list, cue)
             }
         }
@@ -390,10 +390,10 @@ private struct CueListWindow: View {
             HStack(spacing: 0) {
                 Text(plain(cue.number)).font(Typo.mono(Typo.body)).foregroundStyle(current ? t.green : t.fg2)
                     .lineLimit(1).frame(width: Self.timeWidths[0], alignment: .leading).frame(maxHeight: .infinity)
-                    .contentShape(Rectangle()).onTapGesture { if armed { tap(list, cue) } }
+                    .contentShape(Rectangle()).onTapGesture { if armed { CueTaps.tap(list, cue, engine: engine, ui: ui) } }
                 Text(cue.legend).font(Typo.legend()).foregroundStyle(current ? t.green : t.fg)
                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).frame(maxHeight: .infinity)
-                    .contentShape(Rectangle()).onTapGesture { if armed { tap(list, cue) } }
+                    .contentShape(Rectangle()).onTapGesture { if armed { CueTaps.tap(list, cue, engine: engine, ui: ui) } }
                 ForEach(Array(Self.timeColumns.enumerated()), id: \.offset) { index, column in
                     Text(plain((values[index] * 100).rounded() / 100)).font(Typo.mono(Typo.body))
                         .foregroundStyle(dim[index] ? t.fg3 : t.fg2)
@@ -416,7 +416,7 @@ private struct CueListWindow: View {
 
     /// UI-51: a tap selects this cell; Shift-tap in the same column extends from the anchor.
     private func tapTime(_ list: PlaybackInfo, _ cue: StoredCue, _ column: (String, String)) {
-        if ui.recordArmed || ui.function != nil { return tap(list, cue) }
+        if ui.recordArmed || ui.function != nil { return CueTaps.tap(list, cue, engine: engine, ui: ui) }
         if NSApp.currentEvent?.modifierFlags.contains(.shift) == true, let cells = ui.timeCells, cells.playback == list.id, cells.column == column.0 {
             select(list, column, from: cells.anchor, to: cue.number)
         } else {
@@ -439,13 +439,24 @@ private struct CueListWindow: View {
                                  cues: Array(numbers[min(a, b)...max(a, b)]), anchor: from)
     }
 
+    private func rightClick(_ list: PlaybackInfo, _ cue: StoredCue) {
+        ui.cancelModes()
+        ui.cueMenu = CueRef(playback: list.id, cue: cue.number)
+        ui.lastHandle = list.id
+    }
+}
+
+/// CUE-43, UI-98: what a tap on a cue does by the armed Record or function, shared by the cue row and an unfolded strip.
+@MainActor
+enum CueTaps {
     /// CUE-43: a tap sets the cue next (CUE-19), so it never changes the stage; with Record armed it
-    /// picks the cue to record onto (CUE-45).
-    private func tap(_ list: PlaybackInfo, _ cue: StoredCue) {
+    /// picks the cue to record onto (CUE-45). UI-98: an unfolded strip's legend tap (armed only) is this too.
+    static func tap(_ list: PlaybackInfo, _ cue: StoredCue, engine: EngineClient, ui: UIState) {
         if ui.recordArmed, ui.building == nil {   // CUE-62: while building, armedAllows says Building
             ui.usedHandle = nil; ui.usedCell = nil; ui.maskMenu = false
             ui.usedCue = CueRef(playback: list.id, cue: cue.number)
-            engine.say("Record onto \(cueName(cue.number)): Replace, Merge or Update on the softkeys.")
+            let insert = engine.page.unfold?.playback == list.id   // UI-98: Insert before this cue (CUE-74)
+            engine.say("Record onto \(cueName(cue.number)): Replace, Merge, Update\(insert ? " or Insert" : "") on the softkeys.")
             return
         }
         guard ui.armedAllows(.cue, engine) else { return }   // UI-42
@@ -508,12 +519,6 @@ private struct CueListWindow: View {
         default:
             break   // refused above
         }
-    }
-
-    private func rightClick(_ list: PlaybackInfo, _ cue: StoredCue) {
-        ui.cancelModes()
-        ui.cueMenu = CueRef(playback: list.id, cue: cue.number)
-        ui.lastHandle = list.id
     }
 }
 

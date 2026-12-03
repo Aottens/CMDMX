@@ -68,7 +68,7 @@ the message line names where the function works, nothing else happens and the fu
 | Options | no | no | no | Playback Options | Playback Options on that cue's Times tab |
 | Release | no | no | no | releases | no (Release again: all; a page button: that page on the softkeys) |
 | Latch | no | no | no | press Flash instead | no |
-| Unfold | no | unfolds (not on a cell button) | no | no | no |
+| Unfold | no | unfolds (not on a cell button) | no | a cue list or chase onto the faders | no |
 
 Fixtures are changed on the Patch screen, so Delete, Copy, Move and Set Legend on a fixture point there. A cell in the
 Effects window only applies, so with anything armed it is refused. A row of Active playbacks releases, so only

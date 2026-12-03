@@ -525,6 +525,13 @@ private struct Softkeys: View {
             return ("Record · \(cueName(cue.cue))", [
                 mode("Replace", "new contents", "Replace"), mode("Merge", "add and overwrite", "Merge"),
                 mode("Update", "held attributes", "Update"),
+                // UI-98, CUE-74: Insert before this cue, only on the unfolded list.
+                engine.page.unfold?.playback == cue.playback
+                    ? Softkey(name: "Insert", sub: "before this cue") {
+                        engine.recordPlayback(page: list.stored.page, slot: list.stored.slot, mask: ui.orderedRecordMask,
+                                              recordBy: ui.recordBy, mode: "Insert", before: cue.cue, updateMode: ui.updateMode)
+                        ui.recordArmed = false
+                    } : nil,
                 maskKey, recordByKey, updateModeKey(list), cancelKey,
             ].compactMap { $0 })
         }
@@ -546,6 +553,7 @@ private struct Softkeys: View {
                 ui.recordArmed = false
             }
         }
+        // ponytail: unfolded, `page.number` below is the cue page, so a speed master would be recorded on the wrong page.
         // UI-18, FXB-10, GRM-15: with nothing tapped yet, A and B record a speed master on the lowest empty
         // handle of this page at once (and end Record); C arms a group master (a group, then a handle).
         let master = { (name: String, kind: String) -> Softkey in
@@ -814,7 +822,10 @@ private struct Softkeys: View {
                 ui.unfolded.formUnion(engine.fixtures.filter { $0.cells > 0 && selected.contains($0.id) }.map(\.id))
                 ui.cancelModes()
             }
-            keys[1] = Softkey(name: "Exit Unfold") { ui.unfolded = []; ui.cancelModes() }
+            keys[1] = Softkey(name: "Exit Unfold") {
+                ui.unfolded = []; ui.cancelModes()
+                if engine.page.unfold != nil { engine.setUnfold(nil) }   // UI-98
+            }
         }
         if function == .include {
             keys[0] = Softkey(name: "Mask", sub: ui.recordMask.map { attributeGroupOrder.filter($0.contains).joined() } ?? "all") {
