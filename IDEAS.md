@@ -83,6 +83,7 @@ the backlog, not the whole idea.
 | IDEA-55 | Group buy of the desk's top panel, selling the extra panels to other builders | parked (owner, 2026-11-09) | 10, after HWB-07 | HW |
 | IDEA-56 | A screen visit keeps each workspace window's view state (IDEA-38 run, 2026-11-11) | done (P1-44; SMV-02 #354) | 1 (owner 2026-12-01) | UI |
 | IDEA-57 | The harness reviews its own PRs on GitHub, fixes what is safe and merges by itself where a mistake is cheap | specced and approved 2026-11-13 (`autoreview.md`); review and gate built; green auto-merge waits for the owner's `AUTOMERGE` switch (ARB-03 done) | 1 (owner 2026-11-13: also for this project, now) | ARV, TRK |
+| IDEA-58 | Live touch visuals pixel-mapped over the whole rig, video in over NDI | triaged; phases confirmed 2026-12-03 | 2 late with IDEA-33 part 7, then 3 (owner 2026-12-03) | `effects.md`, PAT, OUT, IPC, UI |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1064,3 +1065,27 @@ radar.firstaimovers.com/ai-pull-request-auto-merge-enterprise-guide-2026.
 **What it touches now:** gate 2 in `CLAUDE.md` (amended by ARB-03, not before), CI, the repo settings (auto-merge, a ruleset
 on `main`), and the owner's `CLAUDE_CODE_OAUTH_TOKEN` secret.
 **Open questions:** none; the owner accepted the five recommendations of `autoreview.md` (2026-11-13).
+
+### IDEA-58 — Live touch visuals pixel-mapped over the whole rig (2026-12-03)
+**Owner's intent:** seen today: an app on a touchscreen where touching the screen creates visuals live. It sent them out
+over NDI into a grandMA3, which pixel-mapped them over the rig, so big effects could be thrown over the whole rig in real
+time.
+**Triage:** two halves, each with its own proposed phase.
+1. **Video in, pixel-mapped onto the rig** — CMDMX takes a video stream (NDI over the network; Syphon from an app on the
+   same Mac is the cheap sibling) and samples it over the fixtures and cells at their place on the plan, as MA3's bitmap
+   fixtures and Titan's Pixel Mapper do with a media source. This is IDEA-33 part 7 with a video stream as one more image
+   source next to images, gradients and text. *Phase 2 late, with IDEA-33 part 7, after IDEA-25.*
+2. **Our own touch-visual surface** — draw with fingers on a touchscreen (the desk's screen, an iPad, the phone remote of
+   TRB) and the strokes become a live layer over the rig, without an outside app. Builds on half 1's mapper. *Phase 3.*
+**What it touches now:** nothing forced. IDEA-25's fixture position is the plan the mapper samples on; IDEA-33 part 7
+should treat its image as a source behind one interface, so a video stream is one more source, not a second mapper.
+**Open questions:**
+- NDI is a free but closed SDK under its own licence: does it fit an open-source console (licence still open, IDEA-21),
+  or only as an optional plug-in? Syphon is open (BSD) but local to this Mac.
+- How the mapped layer merges with the programmer and playbacks: on a playback with its own fader (HTP on intensity, LTP
+  on colour, as MA3 does), or as an effect entry (ADR-011)?
+- Which fixtures it may touch: only colour and intensity, or also pan/tilt for a moving-head "mirror ball" of the image?
+- Frame rate and latency: the engine ticks without allocation (show-proof rules), so decoding stays in the daemon and
+  only a small sampled grid reaches the core per tick; the daemon holds the last good frame when the stream drops.
+**Outcome (2026-12-03):** owner confirmed the phases as proposed (half 1 in phase 2 with IDEA-33 part 7, half 2 in
+phase 3). No criteria until each half is planned.
