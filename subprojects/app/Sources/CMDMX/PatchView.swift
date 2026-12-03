@@ -221,7 +221,8 @@ private struct RdmAddressCell: View {
             .onAppear { text = shown }
             .onChange(of: device.address) { _, _ in text = shown }
             .onSubmit {
-                if let a = Int(text.trimmingCharacters(in: .whitespaces)) { engine.rdmAddress(uid: device.uid, address: a) } else { text = shown }
+                if let a = Int(text.trimmingCharacters(in: .whitespaces)) { engine.rdmAddress(uid: device.uid, address: a) }
+                text = shown  // the engine's value wins; an accepted change arrives via .onChange above
             }
     }
 }
