@@ -217,6 +217,17 @@ adds 8 faders: the units count up in the order of the device table, which you ch
 The X-Touch and iCON names are in the profile but have not been tested with it yet. Other MIDI
 controllers are set up by Learn.
 
+### Unfold on a surface
+
+While a cue list or chase is unfolded, the faders of every surface show its cues instead of the
+page's playbacks: fader 1 is the first cue, fader 2 the second, and the fader after the last cue
+is the append slot. The motors go to each cue's level and the lamps of the buttons light while a
+cue is up. A fader plays its cue with the cue's times, beside the list, without moving the list's
+current cue; either button flashes the cue. **Bank ◀ ▶** (or any `page` binding) moves through the
+cue pages, eight cues at a time with eight faders. The append slot and the faders after it do
+nothing. When Unfold is left, every cue still up is pulled down and released, and the motors go
+back to the playbacks of the page you were on.
+
 ## OSC
 
 OSC lets a tablet or another program control CMDMX over the network. It is off until you turn it
@@ -254,6 +265,9 @@ loading it. It has:
 - along the top, page ◀ and ▶ with the page number and name, and the last message;
 - on the right, the current cue in large green text, the next cue small and grey after `Next:`, a
   large **GO**, **BACK**, **STOP**, **DBO** and a **GM** fader.
+
+While a cue list is unfolded, the strips show its cues as on a Mackie Control surface (above), and
+the page number reads `Q1`, `Q2` … for the cue page.
 
 DBO on the tablet is a toggle: tap once for blackout, again to come back. The layout has 8 fader
 strips. For a show with another number of faders per page, run `python3 touchosc/generate.py

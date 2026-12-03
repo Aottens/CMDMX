@@ -372,7 +372,7 @@ Builds: UNF-01 alone (the engine and the surfaces, L); UNF-02 alone (the app, M,
 
 | Id | Task (one sentence, verifiable) | Spec | Size | Status |
 |---|---|---|---|---|
-| UNF-01 | Core, daemon and control: `unfold.set`, cue pages on the slots, an unfolded fader playing its cue's state beside the list, leaving, Record `Insert` before a cue, the `page` object and `cue` on `fader.set` and `playback.button`, surfaces on the slot's cue; `cue_70_…` to `cue_74_…`, scenarios `CUE-72-*`, `CUE-73-*`, `ipc_70_…`, `ctl_76_…`. | CUE-70..74, IPC-70, CTL-76 | L | todo |
+| UNF-01 | Core, daemon and control: `unfold.set`, cue pages on the slots, an unfolded fader playing its cue's state beside the list, leaving, Record `Insert` before a cue, the `page` object and `cue` on `fader.set` and `playback.button`, surfaces on the slot's cue; `cue_70_…` to `cue_74_…`, scenarios `CUE-72-*`, `CUE-73-*`, `ipc_70_…`, `ctl_76_…`. | CUE-70..74, IPC-70, CTL-76 | L | done (2026-12-03, #363) |
 | UNF-02 | App: Unfold on a list's handle, the strips and pages column on cues, the Unfold bar with Exit Unfold, armed functions on an unfolded strip as on a cue row, Record's Insert; manual; checked by hand on Art-Net. Needs UNF-01. | UI-98 | M | todo |
 
 ### Behaviour that differs from Titan (IDEA-35 batch I, spec P1-42)

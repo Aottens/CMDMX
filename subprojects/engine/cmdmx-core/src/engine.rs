@@ -43,8 +43,8 @@ use crate::playback::{
     Direction, FaderMode, GroupMaster, GroupMode, GroupTime, HandleButton, HandleButtons,
     KillPoint, Kind as PlaybackKind, Layout, Link, ListAction, ListFader, ListLive, Master,
     MasterKind, Origin, Origins, Paging, Playback, PlaybackChange, PlaybackId, PlaybackRecord,
-    PlaybackState, Priority, Release, ShapeSize, SpeedSource, SwopShapes, UpdateMode, UpdateTarget,
-    UpdateTargets, Values, GROUP_SCALES, PAGES,
+    PlaybackState, Priority, Release, ShapeSize, SpeedSource, SwopShapes, Track, Unfold,
+    UnfoldSlot, UpdateMode, UpdateTarget, UpdateTargets, Values, GROUP_SCALES, PAGES,
 };
 use crate::profile::{
     ColourMixing, ColourSystem, LogicalAttribute, Macro, Mode, Profile, COLOUR, DIMMER,
@@ -370,6 +370,44 @@ pub struct Engine {
     effect_wheels: bool,
     /// FX-24: the effects of each active playback's cue. Live state.
     cue_fx: BTreeMap<PlaybackId, CueFx>,
+    /// CUE-70: the unfolded list and the cue page its faders show. Live state: not in the show or
+    /// the edit state.
+    unfold: Option<(PlaybackId, u16)>,
+    /// CUE-72: the source of each raised cue of the unfolded list, a hidden memory in `playbacks`
+    /// and `states` (ids from `UNFOLD_BASE`) that lives while the cue is up or releasing.
+    unfold_cues: BTreeMap<CueNumber, PlaybackId>,
+}
+
+/// CUE-72: ids from here on are the sources of unfolded cues; no user playback has one.
+const UNFOLD_BASE: PlaybackId = 0xFFF0_0000;
+
+fn hidden(id: PlaybackId) -> bool {
+    id >= UNFOLD_BASE
+}
+
+/// CUE-72: the cue at `at` of `list` as a memory `id`: its state (tracked values included), its
+/// times and effects, the list's priority and release.
+fn unfold_source(list: &Playback, at: usize, id: PlaybackId) -> Option<Playback> {
+    let cue = list.cues.get(at)?;
+    let mut values = Values::new();
+    for (fixture, attributes) in list.cue_state(at) {
+        for (name, (stored, _)) in attributes {
+            values.entry(fixture).or_default().insert(name, stored);
+        }
+    }
+    let mut source = Playback::new(id, 0, 0, Values::new());
+    source.priority = list.priority;
+    source.release_mask = list.release_mask.clone();
+    source.release_time = list.release_time;
+    source.cues = vec![Cue {
+        values,
+        effects: list.effect_state(at),
+        link: Link::Wait,
+        track: Track::Track,
+        dormant: BTreeMap::new(),
+        ..cue.clone()
+    }];
+    Some(source)
 }
 
 /// FX-14: what [`Engine::effect_make`] makes an entry from.
@@ -852,6 +890,8 @@ impl Engine {
             effect_live: BTreeMap::new(),
             effect_wheels: false,
             cue_fx: BTreeMap::new(),
+            unfold: None,
+            unfold_cues: BTreeMap::new(),
         }
     }
 
@@ -2675,7 +2715,10 @@ impl Engine {
             profiles: self.profiles.clone(),
             fixtures: self.fixtures.clone(),
             numbers: self.numbers.clone(),
-            playbacks: self.playbacks.clone(),
+            playbacks: (self.playbacks.iter())
+                .filter(|(id, _)| !hidden(**id))
+                .map(|(id, p)| (*id, p.clone()))
+                .collect(),
             page_legends: self.page_legends.clone(),
             groups: self.groups.clone(),
             group_grids: self.group_grids.clone(),
@@ -2744,7 +2787,8 @@ impl Engine {
         // Playbacks: removed ones are killed, returned ones start fresh, changed ones keep
         // running and snap to their contents; a group master keeps its current level.
         let mut new = s.playbacks;
-        self.states.retain(|id, _| new.contains_key(id));
+        self.states
+            .retain(|id, _| new.contains_key(id) || hidden(*id));
         for pb in new.values_mut() {
             let old = self.playbacks.get(&pb.id);
             if let (Some(Master::Group(m)), Some(Master::Group(o))) =
@@ -2767,7 +2811,15 @@ impl Engine {
                 }
             }
         }
+        // CUE-70, 73: Unfold is not undone; the raised cues stay, unless the list is gone.
+        new.extend((self.playbacks.range(UNFOLD_BASE..)).map(|(id, p)| (*id, p.clone())));
         self.playbacks = new;
+        if self
+            .unfold
+            .is_some_and(|(list, _)| !self.playbacks.contains_key(&list))
+        {
+            self.leave_unfold();
+        }
         if patched {
             self.follow_cue_effects(); // PAT-26: a fixture came, went or changed mode
         }
@@ -2893,6 +2945,7 @@ impl Engine {
                 playbacks: self
                     .playbacks
                     .values()
+                    .filter(|pb| !hidden(pb.id))
                     .map(|pb| {
                         let mut pb = pb.clone();
                         for cue in &mut pb.cues {
@@ -3491,8 +3544,10 @@ impl Engine {
             })
             .map(|p| p.id)
             .collect();
+        // CUE-72: the sources of unfolded cues are released too, though no command names them.
         for &id in &ids {
-            self.release_playback(id, now)?;
+            self.start_htp_fall(id, now);
+            self.kill_playback(id, true, None);
         }
         let text = match (ids.len(), scope) {
             (0, _) => "Nothing to release".to_string(),
@@ -4031,7 +4086,8 @@ impl Engine {
 
     /// The live state of a playback that exists.
     fn live_state(&mut self, id: PlaybackId) -> Result<&mut PlaybackState, CoreError> {
-        if !self.playbacks.contains_key(&id) {
+        // CUE-72: an unfolded cue's source is reached through its cue, never by id.
+        if hidden(id) || !self.playbacks.contains_key(&id) {
             return Err(CoreError::UnknownPlayback(id));
         }
         Ok(self.states.entry(id).or_default())
@@ -4305,6 +4361,20 @@ impl Engine {
     /// PBK-02: show another page. 0 or a page above `PAGES` is refused and nothing changes;
     /// playback levels and active state are never touched.
     pub fn set_page(&mut self, page: u16) -> Result<(), CoreError> {
+        // CUE-71: while a list is unfolded the pages are its cue pages.
+        if let Some((list, _)) = self.unfold {
+            let pages = self.cue_pages(list);
+            if page == 0 || page > pages {
+                let handle = (self.playbacks.get(&list)).map(|p| format!("{}.{}", p.page, p.slot));
+                return Err(CoreError::InvalidCuePage {
+                    page,
+                    pages,
+                    list: handle.unwrap_or_default(),
+                });
+            }
+            self.unfold = Some((list, page));
+            return Ok(());
+        }
         if page == 0 || page > PAGES {
             return Err(CoreError::InvalidPage(page));
         }
@@ -4315,6 +4385,227 @@ impl Engine {
     /// PBK-02: the current page, 1..=`PAGES`.
     pub fn page(&self) -> u16 {
         self.page
+    }
+
+    // ---- unfold (CUE-70..73) -------------------------------------------------
+
+    /// CUE-70: the unfolded list and its cue page; the page never exceeds the cue pages (a cue
+    /// deleted under it).
+    pub fn unfold(&self) -> Option<Unfold> {
+        let (playback, page) = self.unfold?;
+        let cue_pages = self.cue_pages(playback);
+        Some(Unfold {
+            playback,
+            cue_page: page.clamp(1, cue_pages),
+            cue_pages,
+        })
+    }
+
+    /// CUE-71: ⌈(cues + 1) / `faders_per_page`⌉, at least 1.
+    fn cue_pages(&self, list: PlaybackId) -> u16 {
+        let cues = self.playbacks.get(&list).map_or(0, |p| p.cues.len());
+        let per_page = usize::from(self.settings.faders_per_page.max(1));
+        u16::try_from((cues + 1).div_ceil(per_page)).map_or(u16::MAX, |n| n.max(1))
+    }
+
+    /// CUE-71: what the `faders_per_page` slots of the current cue page show; empty while nothing
+    /// is unfolded.
+    pub fn unfold_slots(&self) -> Vec<UnfoldSlot> {
+        let Some(unfold) = self.unfold() else {
+            return Vec::new();
+        };
+        let cues = (self.playbacks.get(&unfold.playback)).map_or(&[][..], |p| p.cues.as_slice());
+        let per_page = usize::from(self.settings.faders_per_page);
+        let first = usize::from(unfold.cue_page.saturating_sub(1)) * per_page;
+        (0..per_page)
+            .map(|slot| {
+                let at = first + slot;
+                match at.cmp(&cues.len()) {
+                    std::cmp::Ordering::Less => cues
+                        .get(at)
+                        .map_or(UnfoldSlot::Empty, |c| UnfoldSlot::Cue(c.number)),
+                    std::cmp::Ordering::Equal => UnfoldSlot::Append,
+                    std::cmp::Ordering::Greater => UnfoldSlot::Empty,
+                }
+            })
+            .collect()
+    }
+
+    /// CUE-70, 73: unfold a cue list or chase (leaving the one unfolded before), or leave. A
+    /// refused call changes nothing. Entering touches no playback.
+    pub fn set_unfold(&mut self, id: Option<PlaybackId>, _now: Timestamp) -> Result<(), CoreError> {
+        let Some(id) = id else {
+            self.leave_unfold();
+            return Ok(());
+        };
+        let playback = (self.playbacks.get(&id))
+            .filter(|_| !hidden(id))
+            .ok_or(CoreError::UnknownPlayback(id))?;
+        if !is_list(playback) {
+            let holds = if playback.kind.is_master() {
+                "a master"
+            } else {
+                "one cue"
+            };
+            return Err(CoreError::ListRefused(format!(
+                "Unfold needs a cue list or chase: {}.{} holds {holds}",
+                playback.page, playback.slot
+            )));
+        }
+        if self.unfold.is_none_or(|(list, _)| list != id) {
+            self.leave_unfold();
+            self.unfold = Some((id, 1));
+        }
+        Ok(())
+    }
+
+    /// CUE-73: every raised unfolded cue is pulled to 0, so the next tick kills and releases it as
+    /// PBK-19, 20 do.
+    fn leave_unfold(&mut self) {
+        self.unfold = None;
+        for source in std::mem::take(&mut self.unfold_cues).into_values() {
+            self.pull_down(source);
+        }
+    }
+
+    fn pull_down(&mut self, source: PlaybackId) {
+        if let Some(state) = self.states.get_mut(&source) {
+            state.level = 0.0;
+            state.flash = false;
+            state.latched = false;
+        }
+        self.settle(source);
+    }
+
+    /// CUE-72: the source of `cue` of the unfolded list `id`, made from the list when `raise`
+    /// (`None` when it is not up and `raise` is not asked). Refused when `id` is not the unfolded
+    /// list or has no such cue.
+    fn unfolded_cue(
+        &mut self,
+        id: PlaybackId,
+        cue: CueNumber,
+        raise: bool,
+    ) -> Result<Option<PlaybackId>, CoreError> {
+        if self.unfold.is_none_or(|(list, _)| list != id) {
+            return Err(CoreError::ListRefused(format!(
+                "playback {id} is not unfolded"
+            )));
+        }
+        let list = self
+            .playbacks
+            .get(&id)
+            .ok_or(CoreError::UnknownPlayback(id))?;
+        let at =
+            (list.cues.iter().position(|c| c.number == cue)).ok_or(CoreError::UnknownCue(cue))?;
+        let up = self.unfold_cues.get(&cue).copied();
+        if !raise {
+            return Ok(up);
+        }
+        let source = up.unwrap_or_else(|| {
+            (UNFOLD_BASE..)
+                .find(|n| !self.playbacks.contains_key(n))
+                .unwrap_or(UNFOLD_BASE)
+        });
+        let playback = unfold_source(list, at, source).ok_or(CoreError::UnknownCue(cue))?;
+        self.playbacks.insert(source, playback);
+        self.states.entry(source).or_default();
+        self.unfold_cues.insert(cue, source);
+        Ok(Some(source))
+    }
+
+    /// CUE-72: the fader of an unfolded cue. A cue plays beside its list, as a memory in fader
+    /// mode 0 (PBK-15..20); 0 kills and releases it.
+    pub fn set_cue_fader(
+        &mut self,
+        id: PlaybackId,
+        cue: CueNumber,
+        level: f32,
+        _now: Timestamp,
+    ) -> Result<(), CoreError> {
+        if !(0.0..=1.0).contains(&level) || level.is_nan() {
+            return Err(CoreError::InvalidLevel(level));
+        }
+        if let Some(source) = self.unfolded_cue(id, cue, level > 0.0)? {
+            if let Some(state) = self.states.get_mut(&source) {
+                state.level = level;
+            }
+            self.settle(source);
+        }
+        Ok(())
+    }
+
+    /// CUE-72: either button of an unfolded strip flashes its cue (PBK-26), whatever
+    /// `handle_buttons` say; the release is never refused.
+    pub fn press_cue_button(
+        &mut self,
+        id: PlaybackId,
+        cue: CueNumber,
+        _button: HandleButton,
+        on: bool,
+        _now: Timestamp,
+    ) -> Result<(), CoreError> {
+        if let Some(source) = self.unfolded_cue(id, cue, on)? {
+            if let Some(state) = self.states.get_mut(&source) {
+                state.flash = on;
+                state.blocked &= !on;
+            }
+            self.settle(source);
+        }
+        Ok(())
+    }
+
+    /// CUE-72: the live state of the raised (or releasing) source of an unfolded cue.
+    pub fn cue_state(&self, id: PlaybackId, cue: CueNumber) -> Option<&PlaybackState> {
+        self.unfold.filter(|(list, _)| *list == id)?;
+        self.unfold_cues
+            .get(&cue)
+            .and_then(|source| self.states.get(source))
+    }
+
+    /// Before the tick's playbacks move: a raised cue its list no longer has is pulled down
+    /// (CUE-73); a playing one follows an edit of the cue. ponytail: rebuilt every tick while up
+    /// (a few small maps per raised cue); flag the edits if that ever shows in a profile.
+    fn sync_unfold(&mut self) {
+        let Some((list, _)) = self.unfold else {
+            return;
+        };
+        let raised: Vec<(CueNumber, PlaybackId)> =
+            self.unfold_cues.iter().map(|(c, s)| (*c, *s)).collect();
+        for (cue, source) in raised {
+            let at = (self.playbacks.get(&list))
+                .and_then(|p| p.cues.iter().position(|c| c.number == cue));
+            let Some(at) = at else {
+                self.unfold_cues.remove(&cue);
+                self.pull_down(source);
+                continue;
+            };
+            if self
+                .states
+                .get(&source)
+                .is_some_and(PlaybackState::is_active)
+            {
+                let rebuilt = self
+                    .playbacks
+                    .get(&list)
+                    .and_then(|p| unfold_source(p, at, source));
+                if let Some(playback) = rebuilt {
+                    self.playbacks.insert(source, playback);
+                }
+            }
+        }
+    }
+
+    /// CUE-72: a source that is down, finished releasing and not held up goes.
+    fn drop_idle_sources(&mut self) {
+        let idle: Vec<PlaybackId> = (self.states.range(UNFOLD_BASE..))
+            .filter(|(_, s)| !s.is_active() && !s.is_releasing() && s.effective_level() <= 0.0)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in idle {
+            self.states.remove(&id);
+            self.playbacks.remove(&id);
+            self.unfold_cues.retain(|_, source| *source != id);
+        }
     }
 
     /// PBK-06, 07: what slot *s* (index *s* − 1) of the current page shows, for the
@@ -4481,6 +4772,26 @@ impl Engine {
         if record.cue.is_some_and(|n| !n.is_valid()) {
             return Err(CoreError::InvalidCueNumber);
         }
+        // CUE-74: Insert Step puts the new cue right before cue `before`, halfway to the one before.
+        let halfway = match (record.before, record.add) {
+            (None, _) => None,
+            (Some(n), Some(AddCue::Insert)) => {
+                let cues = held.map_or(&[][..], |p| p.cues.as_slice());
+                if !cues.iter().any(|c| c.number == n) {
+                    return Err(CoreError::UnknownCue(n));
+                }
+                let before = cues.iter().map(|c| c.number).rev().find(|&c| c < n);
+                Some(
+                    CueNumber::halfway_before(n, before)
+                        .ok_or_else(|| CoreError::NoCueRoom(format!("before Q{n}")))?,
+                )
+            }
+            (Some(_), _) => {
+                return Err(CoreError::InvalidCommand(
+                    "before goes with Insert only".into(),
+                ))
+            }
+        };
         // CUE-06: the cue of a running list that is current, by position.
         let running =
             (held.zip(existing).filter(|(pb, _)| pb.is_cue_list())).and_then(|(pb, id)| {
@@ -4514,7 +4825,7 @@ impl Engine {
         };
         // CUE-03, 05: Append goes after the last cue, Insert after the current one.
         let insert_after = match (held, existing, record.add) {
-            (Some(pb), Some(id), Some(AddCue::Insert)) if pb.is_cue_list() => {
+            (Some(pb), Some(id), Some(AddCue::Insert)) if pb.is_cue_list() && halfway.is_none() => {
                 self.states.get(&id).and_then(|s| s.run.current)
             }
             _ => None,
@@ -4522,6 +4833,7 @@ impl Engine {
         let new_number = match (held, target) {
             (Some(pb), None) => Some(match (record.cue, insert_after, pb.cues.last()) {
                 (Some(n), _, _) => n,
+                _ if halfway.is_some() => halfway.unwrap_or_default(),
                 (None, Some(current), _) => {
                     let after = pb.cues.iter().map(|c| c.number).find(|&n| n > current);
                     CueNumber::between(current, after).ok_or_else(|| {
@@ -4733,7 +5045,9 @@ impl Engine {
             let run = &mut state.run;
             run.edited = true;
             match (record.add, added) {
-                (Some(AddCue::Insert), Some(n)) if run.current.is_some() => run.next = Some(n),
+                (Some(AddCue::Insert), Some(n)) if run.current.is_some() && halfway.is_none() => {
+                    run.next = Some(n); // CUE-05; CUE-74 leaves it
+                }
                 (Some(AddCue::Append), Some(n)) if run.current.is_some() && run.next.is_none() => {
                     run.next = Some(n);
                 }
@@ -4760,7 +5074,7 @@ impl Engine {
         let touched = self.contents(&ALL_GROUPS);
         let mut out = UpdateTargets::default();
         let mut referenced = BTreeSet::new();
-        let mut ordered: Vec<&Playback> = self.playbacks.values().collect();
+        let mut ordered: Vec<&Playback> = self.playbacks().collect();
         ordered.sort_by_key(|p| (p.page, p.slot));
         for p in ordered {
             let state = self.states.get(&p.id);
@@ -5064,6 +5378,7 @@ impl Engine {
     fn playback_mut(&mut self, id: PlaybackId) -> Result<&mut Playback, CoreError> {
         self.playbacks
             .get_mut(&id)
+            .filter(|_| !hidden(id))
             .ok_or(CoreError::UnknownPlayback(id))
     }
 
@@ -5679,10 +5994,16 @@ impl Engine {
 
     /// PBK-14: remove a playback; it leaves the merge with its state. The id is never reused.
     pub fn delete_playback(&mut self, id: PlaybackId) -> Result<(), CoreError> {
+        if hidden(id) {
+            return Err(CoreError::UnknownPlayback(id));
+        }
         self.playbacks
             .remove(&id)
             .ok_or(CoreError::UnknownPlayback(id))?;
         self.states.remove(&id);
+        if self.unfold.is_some_and(|(list, _)| list == id) {
+            self.leave_unfold(); // CUE-73
+        }
         Ok(())
     }
 
@@ -9716,7 +10037,7 @@ impl Engine {
             .ok_or(CoreError::UnknownPalette(number))?
             .id;
         let mut usage = PaletteUsage::default();
-        for pb in self.playbacks.values() {
+        for pb in self.playbacks() {
             let hits = pb
                 .cues
                 .iter()
@@ -9746,7 +10067,7 @@ impl Engine {
                 p.fixtures.keys().any(gone) || p.effects.iter().any(|e| e.members.iter().any(gone));
             u.palettes += u32::from(hit);
         }
-        for pb in self.playbacks.values() {
+        for pb in self.playbacks() {
             let mut cues = 0;
             for cue in &pb.cues {
                 // `Entry::retire` keeps an entry that never had members.
@@ -9892,6 +10213,7 @@ impl Engine {
         if let Some(b) = &mut self.blind {
             b.start_fades(now);
         }
+        self.sync_unfold();
         self.update_playbacks(now);
         self.tick_effects(now);
         self.tick_cue_effects(now);
@@ -10093,6 +10415,7 @@ impl Engine {
             }
             state.falls.retain(|f| !f.finished(now)); // PBK-47
         }
+        self.drop_idle_sources();
     }
 
     /// PRG-51, 52: the cell items some source speaks for: the programmer (a value, a located
@@ -10328,21 +10651,21 @@ impl Engine {
     }
 
     pub fn playback(&self, id: PlaybackId) -> Option<&Playback> {
-        self.playbacks.get(&id)
+        self.playbacks.get(&id).filter(|_| !hidden(id))
     }
 
-    /// Every playback, sorted by id.
+    /// Every playback, sorted by id (the sources of unfolded cues are not playbacks, CUE-72).
     pub fn playbacks(&self) -> impl Iterator<Item = &Playback> {
-        self.playbacks.values()
+        self.playbacks.values().filter(|p| !hidden(p.id))
     }
 
     pub fn playback_state(&self, id: PlaybackId) -> Option<&PlaybackState> {
-        self.states.get(&id)
+        self.states.get(&id).filter(|_| !hidden(id))
     }
 
     /// Every playback's state, sorted by id.
     pub fn playback_states(&self) -> impl Iterator<Item = (&PlaybackId, &PlaybackState)> {
-        self.states.iter()
+        self.states.iter().filter(|(id, _)| !hidden(**id))
     }
 
     pub fn programmer(&self) -> &Programmer {

@@ -181,6 +181,17 @@ impl CueNumber {
         (1..=MAX_CUE_NUMBER).contains(&self.0)
     }
 
+    /// CUE-74: halfway between the cue before `n` and `n`, `n` / 2 for the first cue, cut to three
+    /// decimals. `None` when no number fits.
+    pub fn halfway_before(n: CueNumber, before: Option<CueNumber>) -> Option<CueNumber> {
+        let at = match before {
+            Some(b) => b.0 + n.0.saturating_sub(b.0) / 2,
+            None => n.0 / 2,
+        };
+        let fits = at >= 1 && before.is_none_or(|b| at > b.0) && at < n.0;
+        fits.then_some(CueNumber(at))
+    }
+
     /// CUE-05: halfway between `current` and `next`, cut to three decimals; ⌊current⌋ + 1
     /// without a next cue. `None` when no number fits.
     pub fn between(current: CueNumber, next: Option<CueNumber>) -> Option<CueNumber> {
@@ -1149,6 +1160,8 @@ pub struct PlaybackRecord {
     pub update_mode: Option<UpdateMode>,
     /// CUE-62: `Chase` or `Cues`, honoured only on a new playback.
     pub kind: Option<Kind>,
+    /// CUE-74: with `add: Insert`, record a new cue right before this one.
+    pub before: Option<CueNumber>,
 }
 
 impl PlaybackRecord {
@@ -1163,8 +1176,25 @@ impl PlaybackRecord {
             add: None,
             update_mode: None,
             kind: None,
+            before: None,
         }
     }
+}
+
+/// CUE-70: the unfolded list and the cue page the faders show (live state, never saved).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Unfold {
+    pub playback: PlaybackId,
+    pub cue_page: u16,
+    pub cue_pages: u16,
+}
+
+/// CUE-71: what a fader slot shows while a list is unfolded.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum UnfoldSlot {
+    Cue(CueNumber),
+    Append,
+    Empty,
 }
 
 /// The first cue's times (phase 1 has one cue); zero times and full overlap without a cue.

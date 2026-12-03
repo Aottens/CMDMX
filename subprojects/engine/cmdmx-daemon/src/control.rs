@@ -27,7 +27,9 @@ use cmdmx_control::midi::{self, Decoder, Kind, MidiInput, MidiMessage};
 use cmdmx_core::attribute::AttributeGroup;
 use cmdmx_core::engine::{Engine, Settings};
 use cmdmx_core::palette::Timing;
-use cmdmx_core::playback::{Button, HandleButton, ListAction, PlaybackId, ReleaseScope, PAGES};
+use cmdmx_core::playback::{
+    Button, CueNumber, HandleButton, ListAction, PlaybackId, ReleaseScope, UnfoldSlot, PAGES,
+};
 use cmdmx_core::programmer::{Grid, GridShortcut, Order};
 use serde_json::{json, Value};
 
@@ -388,6 +390,8 @@ fn core_group(g: AttrGroup) -> AttributeGroup {
 fn resolve(engine: &Engine, t: Target) -> Option<PlaybackId> {
     match t {
         Target::Connected => engine.connected(),
+        // CTL-76: while unfolded a slot is a cue (see `cue_slot`), not a playback.
+        Target::Slot(_) if engine.unfold().is_some() => None,
         Target::Slot(s) => {
             let slots = engine.page_slots();
             slots.get(usize::from(s).checked_sub(1)?).copied().flatten()
@@ -397,6 +401,27 @@ fn resolve(engine: &Engine, t: Target) -> Option<PlaybackId> {
             .find(|p| (p.page, p.slot) == (page, slot))
             .map(|p| p.id),
         Target::Playback(id) => engine.playback(id).map(|p| p.id),
+    }
+}
+
+/// CTL-76: while a list is unfolded, the cue in the slot a `Slot` target names. The outer
+/// `None`: not an unfolded slot; the inner one: the append slot or an empty one.
+fn cue_slot(engine: &Engine, t: Target) -> Option<Option<(PlaybackId, CueNumber)>> {
+    let (Target::Slot(s), Some(unfold)) = (t, engine.unfold()) else {
+        return None;
+    };
+    let slots = engine.unfold_slots();
+    Some(match slots.get(usize::from(s).checked_sub(1)?) {
+        Some(UnfoldSlot::Cue(cue)) => Some((unfold.playback, *cue)),
+        _ => None,
+    })
+}
+
+/// The level a slot target shows; `None` for a slot without a playback or cue.
+fn slot_level(engine: &Engine, t: Target) -> Option<f32> {
+    match cue_slot(engine, t) {
+        Some(c) => c.map(|(list, cue)| engine.cue_state(list, cue).map_or(0.0, |s| s.level)),
+        None => resolve(engine, t).map(|id| level_of(engine, id)),
     }
 }
 
@@ -549,17 +574,25 @@ impl Tick<'_> {
         let engine = self.engine;
         let mut out = Vec::new();
         for v in values {
-            if surface.intercept(device, action, v, self.page) {
+            // The app addresses handles by playback page (UI-98's cue strips are UNF-02).
+            if surface.intercept(device, action, v, engine.page()) {
                 continue;
             }
             let pressed = matches!(v, ActionValue::Press);
             let cmd = match (action, v) {
-                (Action::Fader(t), ActionValue::Level(level)) => {
-                    resolve(engine, t).map(|playback| Command::FaderSet {
+                (Action::Fader(t), ActionValue::Level(level)) => match cue_slot(engine, t) {
+                    // CTL-76: the cue of the slot; the append and empty slots do nothing.
+                    Some(c) => c.map(|(playback, cue)| Command::FaderSet {
                         playback,
                         level: *level,
-                    })
-                }
+                        cue: Some(cue),
+                    }),
+                    None => resolve(engine, t).map(|playback| Command::FaderSet {
+                        playback,
+                        level: *level,
+                        cue: None,
+                    }),
+                },
                 (Action::Gm, ActionValue::Level(level)) => {
                     Some(Command::GrandMasterSet { level: *level })
                 }
@@ -571,11 +604,16 @@ impl Tick<'_> {
                         Action::Upper(_) => HandleButton::Upper,
                         _ => HandleButton::Lower,
                     };
-                    resolve(engine, t).map(|id| Command::PlaybackButton {
+                    let target = match cue_slot(engine, t) {
+                        Some(c) => c.map(|(id, cue)| (id, Some(cue))),
+                        None => resolve(engine, t).map(|id| (id, None)),
+                    };
+                    target.map(|(id, cue)| Command::PlaybackButton {
                         id,
                         button,
                         on: pressed,
                         at: self.now,
+                        cue,
                     })
                 }
                 (Action::Dbo, ActionValue::Press | ActionValue::Release) => {
@@ -632,7 +670,9 @@ impl Tick<'_> {
             }),
         };
         let page = |this: &mut Self, page: Option<u16>| {
-            let page = page.filter(|p| (1..=PAGES).contains(p))?;
+            // CTL-76: while unfolded the pages are the cue pages.
+            let last = engine.unfold().map_or(PAGES, |u| u.cue_pages);
+            let page = page.filter(|p| (1..=last).contains(p))?;
             this.page = page;
             Some(Command::PageSet { page })
         };
@@ -649,8 +689,11 @@ impl Tick<'_> {
             Action::ReleaseAll => Some(Command::PlaybackReleaseScope {
                 scope: ReleaseScope::All,
             }),
+            // CTL-76: while unfolded `self.page` is the cue page; Release page keeps the playback page.
             Action::ReleasePage => Some(Command::PlaybackReleaseScope {
-                scope: ReleaseScope::Page { page: self.page },
+                scope: ReleaseScope::Page {
+                    page: engine.page(),
+                },
             }),
             Action::Tap(t) => {
                 resolve(engine, t).map(|id| Command::PlaybackTap { id, at: self.now })
@@ -796,7 +839,7 @@ fn state_of(
     wheels: &mut Option<Vec<f32>>,
     armed: &[String],
 ) -> Shown {
-    let slot = |t: Target| resolve(engine, t).map(|id| level_of(engine, id));
+    let slot = |t: Target| slot_level(engine, t);
     match action {
         Action::Fader(t) => Shown::Level(slot(t)),
         Action::Gm => Shown::Level(Some(engine.grand_master())),
@@ -805,6 +848,12 @@ fn state_of(
                 Action::Upper(_) => HandleButton::Upper,
                 _ => HandleButton::Lower,
             };
+            if let Some(c) = cue_slot(engine, t) {
+                // CTL-76: lit while the cue is active.
+                return Shown::On(c.is_some_and(|(list, cue)| {
+                    engine.cue_state(list, cue).is_some_and(|s| s.is_active())
+                }));
+            }
             Shown::On(resolve(engine, t).is_some_and(|id| {
                 engine.button_held(id, button)
                     || engine.playback_state(id).is_some_and(|s| s.latched)
@@ -815,7 +864,7 @@ fn state_of(
                 .and_then(|id| engine.list_live(id))
                 .is_some_and(|l| l.current.is_some()),
         ),
-        Action::Page(n) => Shown::On(engine.page() == n),
+        Action::Page(n) => Shown::On(engine.unfold().map_or(engine.page(), |u| u.cue_page) == n),
         Action::Dbo => Shown::On(engine.dbo()),
         Action::Key(Key::Highlight) => Shown::On(engine.highlight()),
         // CTL-73: lit while locked (`armed` carries it).
@@ -1173,7 +1222,7 @@ impl Control {
         let mut tick = Tick {
             engine,
             now,
-            page: engine.page(),
+            page: engine.unfold().map_or(engine.page(), |u| u.cue_page),
             layout: None,
         };
         for (name, dev) in &mut self.devices {
@@ -1225,9 +1274,7 @@ impl Control {
                 // Motor faders never pick up (CTL-13).
                 let current = match action {
                     _ if motor => None,
-                    Action::Fader(t) => {
-                        Some(resolve(engine, t).map_or(0.0, |id| level_of(engine, id)))
-                    }
+                    Action::Fader(t) => Some(slot_level(engine, t).unwrap_or(0.0)),
                     Action::Gm => Some(engine.grand_master()),
                     _ => None,
                 };
@@ -2181,9 +2228,7 @@ impl Control {
                     continue;
                 }
                 let current = match b.action {
-                    Action::Fader(t) => {
-                        Some(resolve(engine, t).map_or(0.0, |id| level_of(engine, id)))
-                    }
+                    Action::Fader(t) => Some(slot_level(engine, t).unwrap_or(0.0)),
                     Action::Gm => Some(engine.grand_master()),
                     _ => None,
                 };
