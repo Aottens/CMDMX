@@ -37,8 +37,8 @@ use cmdmx_core::playback::{
     AddCue, BlockTo, BpmFader, Button, ChaseOptions, CueChange, CueNumber, Direction, FaderMode,
     GroupMaster, GroupMode, GroupTime, HandleButton, HandleButtons, KillPoint, Kind, Layout, Link,
     ListAction, ListFader, ListOptions, LoopAction, Master, MasterKind, Paging, PlaybackChange,
-    PlaybackId, PlaybackRecord, Priority, ShapeSize, SpeedSource, SwopShapes, Track, UpdateMode,
-    UpdateTarget, Values, PAGES,
+    PlaybackId, PlaybackRecord, Priority, ShapeSize, SpeedSource, SwopShapes, Track, UnfoldSlot,
+    UpdateMode, UpdateTarget, Values, PAGES,
 };
 use cmdmx_core::profile::{Macro, Profile};
 use cmdmx_core::programmer::{
@@ -132,6 +132,12 @@ pub enum Command {
     FaderSet {
         playback: PlaybackId,
         level: f32,
+        /// IPC-70: the fader of this cue of the unfolded list.
+        cue: Option<CueNumber>,
+    },
+    /// IPC-70: unfold a cue list or chase onto the faders, `None` leaves.
+    UnfoldSet {
+        id: Option<PlaybackId>,
     },
     GrandMasterSet {
         level: f32,
@@ -490,6 +496,8 @@ pub enum Command {
         button: HandleButton,
         on: bool,
         at: f64,
+        /// IPC-70: the button of this cue of the unfolded list.
+        cue: Option<CueNumber>,
     },
     PlaybackTap {
         id: PlaybackId,
@@ -1523,9 +1531,19 @@ pub fn stamp(cmd: Command, at: f64) -> Command {
     match cmd {
         Command::PlaybackTap { id, .. } => Command::PlaybackTap { id, at },
         Command::EffectTap { .. } => Command::EffectTap { at },
-        Command::PlaybackButton { id, button, on, .. } => {
-            Command::PlaybackButton { id, button, on, at }
-        }
+        Command::PlaybackButton {
+            id,
+            button,
+            on,
+            cue,
+            ..
+        } => Command::PlaybackButton {
+            id,
+            button,
+            on,
+            at,
+            cue,
+        },
         Command::CuelistAction { id, action, .. } => Command::CuelistAction {
             id,
             action,
@@ -1580,8 +1598,15 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             Ok(Command::FaderSet {
                 playback,
                 level: level()?,
+                cue: opt_cue_number(&v, "cue")?,
             })
         }
+        Some("unfold.set") => Ok(Command::UnfoldSet {
+            id: match v.get("id") {
+                Some(serde_json::Value::Null) => None,
+                _ => Some(uint(&v, "id")?),
+            },
+        }),
         Some("grand_master.set") => Ok(Command::GrandMasterSet { level: level()? }),
         Some("page.set") => Ok(Command::PageSet {
             page: uint(&v, "page")?,
@@ -2094,6 +2119,10 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             if add.is_some() && cue.is_some() {
                 return Err("\"cue\" cannot go with the mode Append or Insert".into());
             }
+            let before = opt_cue_number(&v, "before")?;
+            if before.is_some() && add != Some(AddCue::Insert) {
+                return Err("\"before\" goes with the mode Insert only".into());
+            }
             let kind: Option<Kind> = opt_field(&v, "kind", "Chase or Cues")?;
             if kind.is_some_and(Kind::is_master) {
                 return Err("invalid \"kind\" (expected Chase or Cues)".into());
@@ -2108,6 +2137,7 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 cue,
                 add,
                 update_mode: opt_field(&v, "update_mode", "Forwards, CueOnly, Backwards or Both")?,
+                before,
             }))
         }
         Some("playback.flash") => Ok(Command::PlaybackFlash {
@@ -2260,6 +2290,7 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             button: field(&v, "button", "upper or lower")?,
             on: boolean(&v, "on")?,
             at: 0.0,
+            cue: opt_cue_number(&v, "cue")?,
         }),
         Some("playback.tap") => Ok(Command::PlaybackTap {
             id: uint(&v, "id")?,
@@ -2867,29 +2898,90 @@ fn live_info(engine: &Engine, id: PlaybackId) -> LiveInfo {
     }
 }
 
-/// PBK-03: the current page and what its slots hold.
+/// PBK-03: the current page and what its slots hold. IPC-70: while a list is unfolded, the cue
+/// page and its cue slots.
 #[derive(Serialize, Clone, PartialEq)]
 struct PageInfo {
     number: u16,
     count: u16,
+    unfold: Option<UnfoldInfo>,
     slots: Vec<SlotInfo>,
 }
 
 #[derive(Serialize, Clone, PartialEq)]
-struct SlotInfo {
-    /// 1-based.
-    slot: u16,
-    playback: Option<PlaybackId>,
+struct UnfoldInfo {
+    playback: PlaybackId,
+    cue_page: u16,
+    cue_pages: u16,
+}
+
+#[derive(Serialize, Clone, PartialEq)]
+#[serde(untagged)]
+enum SlotInfo {
+    Plain {
+        /// 1-based.
+        slot: u16,
+        playback: Option<PlaybackId>,
+    },
+    /// IPC-70: a cue of the unfolded list and how far its fader is up.
+    Cue {
+        slot: u16,
+        playback: PlaybackId,
+        cue: f64,
+        level: f32,
+        active: bool,
+    },
+    /// IPC-70: the append slot (`cue` is null).
+    Append {
+        slot: u16,
+        playback: PlaybackId,
+        cue: (),
+    },
 }
 
 fn page_info(engine: &Engine) -> PageInfo {
+    let Some(unfold) = engine.unfold() else {
+        return PageInfo {
+            number: engine.page(),
+            count: PAGES,
+            unfold: None,
+            slots: (1..)
+                .zip(engine.page_slots())
+                .map(|(slot, playback)| SlotInfo::Plain { slot, playback })
+                .collect(),
+        };
+    };
+    let list = unfold.playback;
+    let slots = (1..).zip(engine.unfold_slots()).map(|(slot, s)| match s {
+        UnfoldSlot::Cue(cue) => {
+            let state = engine.cue_state(list, cue);
+            SlotInfo::Cue {
+                slot,
+                playback: list,
+                cue: cue.as_f64(),
+                level: state.map_or(0.0, |s| s.level),
+                active: state.is_some_and(|s| s.is_active()),
+            }
+        }
+        UnfoldSlot::Append => SlotInfo::Append {
+            slot,
+            playback: list,
+            cue: (),
+        },
+        UnfoldSlot::Empty => SlotInfo::Plain {
+            slot,
+            playback: None,
+        },
+    });
     PageInfo {
-        number: engine.page(),
-        count: PAGES,
-        slots: (1..)
-            .zip(engine.page_slots())
-            .map(|(slot, playback)| SlotInfo { slot, playback })
-            .collect(),
+        number: unfold.cue_page,
+        count: unfold.cue_pages,
+        unfold: Some(UnfoldInfo {
+            playback: list,
+            cue_page: unfold.cue_page,
+            cue_pages: unfold.cue_pages,
+        }),
+        slots: slots.collect(),
     }
 }
 
@@ -6887,14 +6979,16 @@ mod tests {
             parse_command(r#"{"v":1,"cmd":"fader.set","playback":2,"level":0.5}"#),
             Ok(Command::FaderSet {
                 playback: 2,
-                level: 0.5
+                level: 0.5,
+                cue: None
             })
         );
         assert_eq!(
             parse_command(r#"{"v":1,"cmd":"fader.set","playback":1,"level":1.7}"#),
             Ok(Command::FaderSet {
                 playback: 1,
-                level: 1.0
+                level: 1.0,
+                cue: None
             })
         );
         assert_eq!(
@@ -7282,7 +7376,8 @@ mod tests {
                 c,
                 Command::FaderSet {
                     playback: 1,
-                    level: 0.5
+                    level: 0.5,
+                    cue: None
                 }
             ),
             _ => panic!("expected Command"),
@@ -7678,7 +7773,10 @@ mod tests {
         let slots: Vec<Value> = (1..=8)
             .map(|s| json!({"slot": s, "playback": if s == 1 { json!(1) } else { Value::Null }}))
             .collect();
-        assert_eq!(v["page"], json!({"number": 1, "count": 10, "slots": slots}));
+        assert_eq!(
+            v["page"],
+            json!({"number": 1, "count": 10, "unfold": null, "slots": slots})
+        );
     }
 
     #[test]
@@ -7711,6 +7809,179 @@ mod tests {
         ] {
             assert!(parse_command(bad).is_err(), "{bad}");
         }
+    }
+
+    // ---- IPC-70 Unfold ----------------------------------------------------------------------
+
+    /// The test engine plus list 2 on 1.2: Q1 and Q2.5 on fixture 1.
+    fn unfold_engine() -> Engine {
+        let mut e = engine();
+        let values = BTreeMap::from([(
+            cmdmx_core::programmer::Item::fixture(1),
+            BTreeMap::from([("Dimmer".to_string(), 1.0.into())]),
+        )]);
+        let mut list = Playback::new(2, 1, 2, values.clone());
+        let mut second = list.cues[0].clone();
+        second.number = q(2.5);
+        list.cues.push(second);
+        e.add_playback(list);
+        e
+    }
+
+    fn page_of(e: &Engine) -> Value {
+        parse(&snapshot(
+            e,
+            &[],
+            &show_state(),
+            &UndoInfo::default(),
+            &serde_json::Value::Null,
+            &[],
+            false,
+            &serde_json::Value::Null,
+            false,
+        ))["page"]
+            .clone()
+    }
+
+    #[test]
+    fn ipc_70_unfold_set_parses() {
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"unfold.set","id":2}"#),
+            Ok(Command::UnfoldSet { id: Some(2) })
+        );
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"unfold.set","id":null}"#),
+            Ok(Command::UnfoldSet { id: None })
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"unfold.set"}"#,
+            r#"{"v":1,"cmd":"unfold.set","id":"2"}"#,
+            r#"{"v":1,"cmd":"unfold.set","id":-1}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ipc_70_fader_set_and_playback_button_take_a_cue() {
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"fader.set","playback":2,"cue":2.5,"level":0.5}"#),
+            Ok(Command::FaderSet {
+                playback: 2,
+                level: 0.5,
+                cue: Some(q(2.5))
+            })
+        );
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"fader.set","playback":2,"level":0.5}"#),
+            Ok(Command::FaderSet {
+                playback: 2,
+                level: 0.5,
+                cue: None
+            })
+        );
+        assert_eq!(
+            parse_command(
+                r#"{"v":1,"cmd":"playback.button","id":2,"cue":1,"button":"lower","on":true}"#
+            ),
+            Ok(Command::PlaybackButton {
+                id: 2,
+                button: HandleButton::Lower,
+                on: true,
+                at: 0.0,
+                cue: Some(q(1.0))
+            })
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"fader.set","playback":2,"cue":0,"level":0.5}"#,
+            r#"{"v":1,"cmd":"fader.set","playback":2,"cue":"1","level":0.5}"#,
+            r#"{"v":1,"cmd":"playback.button","id":2,"cue":1.0001,"button":"upper","on":true}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ipc_70_playback_record_takes_before_with_insert() {
+        assert_eq!(
+            parse_command(
+                r#"{"v":1,"cmd":"playback.record","page":1,"slot":2,"mode":"Insert","before":3}"#
+            ),
+            Ok(Command::PlaybackRecord(PlaybackRecord {
+                add: Some(AddCue::Insert),
+                before: Some(q(3.0)),
+                ..PlaybackRecord::at(1, 2)
+            }))
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"playback.record","page":1,"slot":2,"before":3}"#,
+            r#"{"v":1,"cmd":"playback.record","page":1,"slot":2,"mode":"Append","before":3}"#,
+            r#"{"v":1,"cmd":"playback.record","page":1,"slot":2,"mode":"Replace","before":3}"#,
+            r#"{"v":1,"cmd":"playback.record","page":1,"slot":2,"mode":"Insert","before":0}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ipc_70_the_page_says_unfold_null_while_nothing_is_unfolded() {
+        let page = page_of(&unfold_engine());
+        assert_eq!(page["unfold"], Value::Null);
+        assert_eq!(page["number"], 1);
+        assert_eq!(page["count"], 10);
+        assert_eq!(page["slots"][1], json!({"slot": 2, "playback": 2}));
+    }
+
+    #[test]
+    fn ipc_70_while_unfolded_the_page_shows_cue_pages_and_cue_slots() {
+        let mut e = unfold_engine();
+        e.set_unfold(Some(2), 0.0).unwrap();
+        let page = page_of(&e);
+        assert_eq!(
+            page["unfold"],
+            json!({"playback": 2, "cue_page": 1, "cue_pages": 1})
+        );
+        assert_eq!(
+            (page["number"].clone(), page["count"].clone()),
+            (json!(1), json!(1))
+        );
+        let slots = page["slots"].as_array().unwrap();
+        assert_eq!(slots.len(), 8);
+        assert_eq!(slots[0]["slot"], 1);
+        assert_eq!(slots[0]["playback"], 2);
+        assert_eq!(slots[0]["cue"].as_f64(), Some(1.0));
+        assert_eq!(slots[0]["level"].as_f64(), Some(0.0));
+        assert_eq!(slots[0]["active"], false);
+        assert_eq!(slots[1]["cue"].as_f64(), Some(2.5));
+        assert_eq!(slots[2], json!({"slot": 3, "playback": 2, "cue": null}));
+        assert_eq!(slots[3], json!({"slot": 4, "playback": null}));
+        assert_eq!(slots[7], json!({"slot": 8, "playback": null}));
+    }
+
+    #[test]
+    fn ipc_70_the_page_delta_follows_unfold_and_a_cue_level() {
+        let mut e = unfold_engine();
+        let mut published = Published::new(&e, &[], &show_state());
+        e.set_unfold(Some(2), 0.0).unwrap();
+        let d = published.diff(&e, &[], &show_state());
+        let page = d.iter().map(|s| parse(s)).find(|v| v["type"] == "page");
+        assert_eq!(page.unwrap()["unfold"]["playback"], 2);
+        e.set_cue_fader(2, q(2.5), 0.5, 0.0).unwrap();
+        e.tick(0.0);
+        let d = published.diff(&e, &[], &show_state());
+        let page = (d.iter().map(|s| parse(s)).find(|v| v["type"] == "page")).unwrap();
+        assert_eq!(page["slots"][1]["level"].as_f64(), Some(0.5));
+        assert_eq!(page["slots"][1]["active"], true);
+        assert!(published
+            .diff(&e, &[], &show_state())
+            .iter()
+            .all(|s| parse(s)["type"] != "page"));
+        e.set_unfold(None, 0.1).unwrap();
+        e.tick(0.1);
+        let d = published.diff(&e, &[], &show_state());
+        let page = (d.iter().map(|s| parse(s)).find(|v| v["type"] == "page")).unwrap();
+        assert_eq!(page["unfold"], Value::Null);
+        assert_eq!(page["count"], 10);
     }
 
     // ---- palettes (PAL-25..27, VS2-19) -----------------------------------------------------

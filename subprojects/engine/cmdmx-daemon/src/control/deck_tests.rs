@@ -258,7 +258,8 @@ fn ctl_47_a_key_press_runs_its_action_as_a_command() {
             id: slot(&e, 1, 1),
             button: HandleButton::Upper,
             on: true,
-            at: 1.0
+            at: 1.0,
+            cue: None
         }]
     );
     key(&mut c, 1, false);

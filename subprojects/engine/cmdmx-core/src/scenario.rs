@@ -158,6 +158,9 @@ pub enum ActionKind {
     Fader {
         playback: PlaybackId,
         level: f32,
+        /// CUE-72: the fader of this cue of the unfolded list.
+        #[serde(default)]
+        cue: Option<f64>,
     },
     /// PBK-26..28, 22, 30.
     Flash {
@@ -212,6 +215,13 @@ pub enum ActionKind {
         playback: PlaybackId,
         button: HandleButton,
         on: bool,
+        /// CUE-72: the button of this cue of the unfolded list.
+        #[serde(default)]
+        cue: Option<f64>,
+    },
+    /// CUE-70, 73: no `playback` leaves.
+    Unfold {
+        playback: Option<PlaybackId>,
     },
     Dbo {
         on: bool,
@@ -420,7 +430,17 @@ pub fn run(scenario: &Scenario) -> Result<Vec<Mismatch>, CoreError> {
                 history.live();
             }
             match &action.kind {
-                ActionKind::Fader { playback, level } => {
+                ActionKind::Fader {
+                    playback,
+                    level,
+                    cue: Some(cue),
+                } => {
+                    let cue = CueNumber::new(*cue).ok_or(CoreError::InvalidCueNumber)?;
+                    engine.set_cue_fader(*playback, cue, *level, now)?;
+                }
+                ActionKind::Fader {
+                    playback, level, ..
+                } => {
                     engine.set_fader(*playback, *level, now)?;
                 }
                 ActionKind::Flash { playback, on } => engine.set_flash(*playback, *on, now)?,
@@ -450,7 +470,18 @@ pub fn run(scenario: &Scenario) -> Result<Vec<Mismatch>, CoreError> {
                     playback,
                     button,
                     on,
+                    cue: Some(cue),
+                } => {
+                    let cue = CueNumber::new(*cue).ok_or(CoreError::InvalidCueNumber)?;
+                    engine.press_cue_button(*playback, cue, *button, *on, now)?;
+                }
+                ActionKind::Button {
+                    playback,
+                    button,
+                    on,
+                    ..
                 } => engine.press_button(*playback, *button, *on, now)?,
+                ActionKind::Unfold { playback } => engine.set_unfold(*playback, now)?,
                 ActionKind::Dbo { on } => engine.set_dbo(*on),
                 ActionKind::GrandMaster(level) => engine.set_grand_master(*level)?,
                 ActionKind::Prg(PrgAction::Select(ids)) => {

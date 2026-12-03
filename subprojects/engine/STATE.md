@@ -1,8 +1,24 @@
 # engine — State
 
-_Last updated: 2026-12-02 (XTR-06)_
+_Last updated: 2026-12-03 (UNF-01)_
 
 ## Current step
+UNF-01 (2026-12-03, CUE-70..74, IPC-70, CTL-76): Unfold is live state, not saved. `Engine::set_unfold(Some(id))` lays a
+list's cues on the slots of `cue_pages` (⌈(cues + 1) / faders_per_page⌉, the last slot after the last cue is the append
+slot); `set_page` moves the cue page while unfolded (`InvalidCuePage` past the last) and `page()` keeps the playback page.
+A raised cue is a hidden one-cue memory in `playbacks`/`states` with an id from `UNFOLD_BASE` (0xFFF0_0000) up, built by
+`unfold_source` from `cue_state` (tracked), the cue's times and effects and the list's priority, release mask and time;
+`set_cue_fader` and `press_cue_button` reach it by cue number only (`live_state` refuses hidden ids), `sync_unfold`
+rebuilds active sources at tick start and pulls down those whose cue was deleted, `drop_idle_sources` drops them at 0,
+and `leave_unfold` pulls every source to 0 with the list's release time. Hidden ids are left out of `playbacks()`,
+`playback_state(s)`, `to_show`, `edit_state`, usage and delete; Release all still reaches them. `PlaybackRecord.before`
+with `AddCue::Insert` numbers halfway (`CueNumber::halfway_before`, cut to 3 decimals). Daemon: `unfold.set` (Live),
+`cue` on `fader.set` and `playback.button`, `before` on `playback.record` (Insert only); the page object carries
+`unfold` and per slot `{playback, cue, level, active}` or the append `{cue: null}`. Control: `cue_slot`/`slot_level`,
+Slot targets resolve to the slot's cue while unfolded, Bank stays within the cue pages, OSC `/cmdmx/page` sends "Q<n>"
+and legends "Q<n>". Tests `cmdmx-core/tests/unfold.rs`, scenarios `CUE-72-*`, `CUE-73-*`, `ipc_70_…` in `ipc.rs` and
+`main.rs`, `ctl_76_…` in `control/tests.rs` and `osc_tests.rs`. Run: `tests/manual/runs/2026-12-03-UNF-01.md`.
+
 XTR-06 (2026-12-02, OUT-44, OUT-45, PAT-51, IPC-69 RDM part): `cmdmx_protocols::rdm` builds and parses ArtTodRequest,
 ArtTodControl (flush), ArtTodData and ArtRdm and the E1.20 message (`Uid`, `RdmMessage` with checksum, `DeviceInfo`, `label`);
 bad input is an `RdmError`. Daemon `rdm.rs`: one worker thread, spawned on the first RDM command (`--no-artnet` refuses), owns

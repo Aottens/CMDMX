@@ -258,13 +258,15 @@ fn ctl_36_buttons_press_release_and_tap() {
                 id,
                 button: HandleButton::Upper,
                 on: true,
-                at: 0.0
+                at: 0.0,
+                cue: None
             },
             Command::PlaybackButton {
                 id,
                 button: HandleButton::Upper,
                 on: false,
-                at: 0.0
+                at: 0.0,
+                cue: None
             },
             Command::CuelistAction {
                 id: None,
@@ -863,4 +865,49 @@ fn ipc_53_an_osc_press_under_the_lock_and_its_release_do_nothing() {
     send(&mut c, A, upper, vec![OscArg::Float(0.0)], 0.0);
     send(&mut c, A, upper, vec![], 0.0);
     assert!(c.commands(&e, 0.0).is_empty());
+}
+
+// --- CTL-76 Unfold on a surface -------------------------------------------------------------
+
+#[test]
+fn ctl_76_touchosc_shows_q_and_the_cue_page_and_moves_cues() {
+    let (mut c, _) = on("unfold");
+    let mut e = engine();
+    let q = |n: f64| CueNumber::new(n).unwrap();
+    let mut list = Playback::new(50, 5, 1, Values::new());
+    list.cues = vec![
+        Cue {
+            number: q(1.0),
+            ..Cue::new(Values::new())
+        },
+        Cue {
+            number: q(2.0),
+            ..Cue::new(Values::new())
+        },
+    ];
+    e.add_playback(list);
+    send(&mut c, A, "/cmdmx/page", vec![OscArg::Int(1)], 0.0);
+    let _ = c.commands(&e, 0.0);
+    let _ = c.osc_feedback(&e, 0.0);
+    e.set_unfold(Some(50), 0.025).unwrap();
+    e.set_cue_fader(50, q(1.0), 0.5, 0.025).unwrap();
+    e.tick(0.025);
+    let out = c.osc_feedback(&e, 0.025);
+    assert!(
+        has(&out, A_FB, "/cmdmx/page", OscArg::Str("Q1".into())),
+        "{out:?}"
+    );
+    assert!(
+        has(&out, A_FB, "/cmdmx/fader/1", OscArg::Float(0.5)),
+        "{out:?}"
+    );
+    send(&mut c, A, "/cmdmx/fader/2", vec![OscArg::Float(1.0)], 0.05);
+    let cmds = c.commands(&e, 0.05);
+    assert!(run_all(&mut e, cmds).is_empty());
+    e.tick(0.05);
+    assert_eq!(e.cue_state(50, q(2.0)).map_or(0.0, |s| s.level), 1.0);
+    e.set_unfold(None, 0.075).unwrap();
+    e.tick(0.075);
+    let out = c.osc_feedback(&e, 0.075);
+    assert!(has(&out, A_FB, "/cmdmx/page", OscArg::Int(1)), "{out:?}");
 }
