@@ -13,12 +13,24 @@ enum EngineConnection: Equatable {
 /// holds (PBK-03); level and state mirror its `PlaybackState`. The app never computes these.
 struct PlaybackSlot: Identifiable, Equatable {
     let id: Int              // 0-based slot index on the page
-    var info: PlaybackInfo?  // nil: an empty slot (PBK-05)
+    var info: PlaybackInfo?  // nil: an empty slot (PBK-05), and an unfolded one: `unfolded` says what it holds
+    /// UI-98: while a list is unfolded the slot is one of its cues (`info` stays nil, so no playback command can come from it).
+    var unfolded: UnfoldedSlot?
     var playback: Int? { info?.id }
     var level: Double { info?.live.level ?? 0 }
     /// In the merge (green strip, UI-22); a releasing playback is not (amber strip).
-    var isActive: Bool { info?.live.state == "active" }
+    var isActive: Bool { unfolded?.active ?? (info?.live.state == "active") }
     var isReleasing: Bool { info?.live.state == "releasing" }
+}
+
+/// UI-98, IPC-70: an unfolded strip. `cue` nil is the append slot. The level is not part of it (it goes by `LivePlaybacks.cueTick`).
+struct UnfoldedSlot: Equatable {
+    let list: Int
+    let cue: Double?
+    /// "Q2.5", or "+ Q8" on the append slot; `legend` is the cue's own.
+    var title = ""
+    var legend = ""
+    var active = false
 }
 
 /// CUE-40: a cue list's or chase's current and next cue (a chase: the step numbers) and the running
@@ -723,21 +735,42 @@ struct PageState: Decodable, Equatable {
     struct Slot: Decodable, Equatable {
         let slot: Int          // 1-based
         let playback: Int?
+        /// UI-98, IPC-70: while unfolded, the cue of this strip (nil on the append slot), its level and state.
+        let cue: Double?
+        let level: Double?
+        let active: Bool?
+    }
+
+    /// UI-98, IPC-70: the unfolded list; then `number` and `count` are the cue page and cue pages and `slots` are its cues.
+    struct Unfold: Decodable, Equatable {
+        let playback: Int
+        let cuePage: Int
+        let cuePages: Int
+        private enum CodingKeys: String, CodingKey { case playback; case cuePage = "cue_page"; case cuePages = "cue_pages" }
     }
 
     var number = 1
     var count = 1
     var slots: [Slot] = []
+    var unfold: Unfold?
 
     init() {}
 
-    private enum CodingKeys: String, CodingKey { case number, count, slots }
+    /// UI-70/71: the page without the unfolded levels and states, so a level change alone does not republish `page`.
+    var withoutLevels: PageState {
+        var copy = self
+        copy.slots = slots.map { Slot(slot: $0.slot, playback: $0.playback, cue: $0.cue, level: nil, active: nil) }
+        return copy
+    }
+
+    private enum CodingKeys: String, CodingKey { case number, count, slots, unfold }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         number = (try? c.decode(Int.self, forKey: .number)) ?? 1
         count = (try? c.decode(Int.self, forKey: .count)) ?? 1
         slots = (try? c.decode([Slot].self, forKey: .slots)) ?? []
+        unfold = try? c.decode(Unfold.self, forKey: .unfold)
     }
 }
 
@@ -1032,7 +1065,14 @@ struct LiveTick: Equatable {
 /// UI-71: what SwiftUI must still see of a playback: everything but the ticks, plus the coarse thresholds views branch on.
 struct LiveKey: Equatable {
     var info: PlaybackInfo?
+    /// UI-98: an unfolded strip redraws when its cue or state changes; its level goes by `cueTick`.
+    var unfolded: UnfoldedSlot?
     var belowFull = false, warns = false, progressPositive = false, progressBelowOne = false
+
+    init(_ slot: PlaybackSlot) {
+        self.init(slot.info)
+        unfolded = slot.unfolded
+    }
 
     init(_ info: PlaybackInfo?) {
         self.info = info.map { PlaybackInfo(stored: $0.stored, live: $0.live.withoutTicks) }
@@ -1058,6 +1098,15 @@ final class LivePlaybacks: ObservableObject {
     /// One cell per strip, so a moving fader redraws only its strip (plain var: the count follows `fadersPerPage`).
     private(set) var slotCells: [SlotCell] = []
     private var ticks: [Int: CurrentValueSubject<LiveTick, Never>] = [:]
+    /// UI-98: the level of each unfolded strip (0-based slot index), as `ticks` is for a playback.
+    private var cueTicks: [Int: CurrentValueSubject<LiveTick, Never>] = [:]
+
+    func cueTick(_ slot: Int) -> CurrentValueSubject<LiveTick, Never> {
+        if let subject = cueTicks[slot] { return subject }
+        let subject = CurrentValueSubject<LiveTick, Never>(LiveTick(level: 0, progress: nil))
+        cueTicks[slot] = subject
+        return subject
+    }
 
     /// The live level and progress of a playback; the AppKit views subscribe, SwiftUI does not.
     func tick(_ id: Int) -> CurrentValueSubject<LiveTick, Never> {
@@ -1068,7 +1117,7 @@ final class LivePlaybacks: ObservableObject {
         return subject
     }
 
-    func sync(playbacks new: [PlaybackInfo], slots newSlots: [PlaybackSlot]) {
+    func sync(playbacks new: [PlaybackInfo], slots newSlots: [PlaybackSlot], cueLevels: [Int: Double] = [:]) {
         current = new
         currentSlots = newSlots
         for p in new {
@@ -1076,9 +1125,14 @@ final class LivePlaybacks: ObservableObject {
             let subject = tick(p.id)
             if subject.value != value { subject.send(value) }
         }
+        for index in newSlots.indices {
+            let value = LiveTick(level: cueLevels[index] ?? 0, progress: nil)
+            let subject = cueTick(index)
+            if subject.value != value { subject.send(value) }
+        }
         let newKeys = new.map { LiveKey($0) }
         if newKeys != keys { keys = newKeys; playbacks = new }
-        let newSlotKeys = newSlots.map { LiveKey($0.info) }
+        let newSlotKeys = newSlots.map { LiveKey($0) }
         if newSlotKeys != slotKeys { slotKeys = newSlotKeys; slots = newSlots }
         if slotCells.count != newSlots.count {
             slotCells = newSlots.map { SlotCell($0) }
@@ -1769,6 +1823,8 @@ final class EngineClient: ObservableObject {
     @Published private(set) var fadersPerPage: Int = 8
     /// PBK-03: the current page and the playback each slot holds; `slots` is derived from it.
     @Published private(set) var page = PageState()
+    /// UI-98: `page` with the unfolded levels, which `page` leaves out so a fader move does not redraw every view (UI-70).
+    private var pageLive = PageState()
     /// UI-69: the playbacks and slots live in `livePlaybacks`; these read the current value (press handlers, stored reads).
     /// A view that shows a live value declares `@EnvironmentObject LivePlaybacks` too.
     let livePlaybacks = LivePlaybacks()
@@ -1972,6 +2028,13 @@ final class EngineClient: ObservableObject {
 
     /// `fader.set` for the playback a slot holds (PBK-03) — optimistic local update; the engine's
     /// delta is authoritative.
+    /// UI-98, CUE-72: the fader of an unfolded cue; the engine's `page` delta shows the level.
+    func setFader(playback id: Int, cue: Double, level: Double) {
+        sendJSON("fader.set", ["playback": id, "cue": cue, "level": level.clamped01])
+    }
+
+    func setUnfold(_ id: Int?) { sendJSON("unfold.set", ["id": id ?? NSNull()]) }
+
     func setFader(playback id: Int, level: Double) {
         var live = playbackLive[id] ?? PlaybackLive()
         live.level = level.clamped01 // the state (active, releasing) is always the engine's
@@ -2437,13 +2500,14 @@ final class EngineClient: ObservableObject {
     /// `mode` is Replace, Merge, Update, Append or Insert; `cue` records onto that cue number
     /// (CUE-04, not with Append / Insert); `updateMode` is Forwards, CueOnly, Backwards or Both (CUE-52).
     func recordPlayback(page: Int, slot: Int, mask: [String]? = nil, recordBy: String? = nil, mode: String? = nil,
-                        cue: Double? = nil, updateMode: String? = nil, kind: String? = nil) {
+                        cue: Double? = nil, before: Double? = nil, updateMode: String? = nil, kind: String? = nil) {
         var fields: [String: Any] = ["page": page, "slot": slot]
         if let kind { fields["kind"] = kind }
         if let mask { fields["mask"] = mask }
         if let recordBy { fields["record_by"] = recordBy }
         if let mode { fields["mode"] = mode }
         if let cue { fields["cue"] = cue }
+        if let before { fields["before"] = before }   // CUE-74: with mode Insert
         if let updateMode { fields["update_mode"] = updateMode }
         // PBK-54: a record that may create a playback or a cue is remembered for the Legend softkey.
         if mode == nil || mode == "Append" || mode == "Insert" {
@@ -2502,7 +2566,11 @@ final class EngineClient: ObservableObject {
     }
     /// CUE-55: `which` is upper or lower; the engine does what `handle_buttons` assigns. Held
     /// functions follow `on`, the others act on the press.
-    func pressButton(_ id: Int, _ which: String, on: Bool) { sendJSON("playback.button", ["id": id, "button": which, "on": on]) }
+    func pressButton(_ id: Int, _ which: String, on: Bool, cue: Double? = nil) {
+        var fields: [String: Any] = ["id": id, "button": which, "on": on]
+        if let cue { fields["cue"] = cue }   // UI-98, CUE-72
+        sendJSON("playback.button", fields)
+    }
     func tapPlayback(_ id: Int) { sendJSON("playback.tap", ["id": id]) }
     func setBPM(_ id: Int, _ bpm: Double) { patch("playback.bpm", ["id": id, "bpm": bpm]) }
     /// `fields` as `cue.times`: delay, delay_out, fade_in, fade_out (the out times also NSNull for As In, CUE-56), overlap, link, group_times (CUE-07, 14, 20).
@@ -2887,7 +2955,8 @@ final class EngineClient: ObservableObject {
             heldFaders = [:]; settling = []; lastSent = [:]
             gmHeld = false; gmSettling = false; gmLastSent = nil; gmEngineLevel = nil
             fadersPerPage = max(1, incoming.fadersPerPage ?? fadersPerPage)
-            page = incoming.page?.value ?? PageState()
+            pageLive = incoming.page?.value ?? PageState()
+            page = pageLive.withoutLevels
             playbackStored = [:]; playbackLive = [:]
             storePlaybackList(incoming.playbacks?.value)
             objectsChanged()
@@ -2938,7 +3007,11 @@ final class EngineClient: ObservableObject {
             listShows()
         case "page":
             // PBK-03: the delta carries the page fields at top level.
-            if let state = try? JSONDecoder().decode(PageState.self, from: data) { page = state; rebuildSlots() }
+            if let state = try? JSONDecoder().decode(PageState.self, from: data) {
+                pageLive = state
+                if page != state.withoutLevels { page = state.withoutLevels }   // UI-98: a level alone does not republish
+                rebuildSlots()
+            }
         case "undo":
             if let labels = try? JSONDecoder().decode(UndoLabels.self, from: data) { undoLabel = labels.undo; redoLabel = labels.redo }
             // ponytail: the delta has no author, so a non-edit command from this app followed by another client's edit also
@@ -3168,10 +3241,25 @@ final class EngineClient: ObservableObject {
             PlaybackInfo(stored: $0, live: playbackLive[$0.id] ?? PlaybackLive())
         }
         let byId = Dictionary(playbacks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let byNumber = Dictionary(page.slots.map { ($0.slot, $0.playback) }, uniquingKeysWith: { first, _ in first })
+        // UI-98: unfolded, a slot's `playback` is the list for every cue, so it is not a playback of the slot.
+        let isUnfolded = pageLive.unfold != nil
+        let bySlot = Dictionary(pageLive.slots.map { ($0.slot, $0) }, uniquingKeysWith: { first, _ in first })
+        var levels: [Int: Double] = [:]
         livePlaybacks.sync(playbacks: playbacks, slots: (0..<fadersPerPage).map { index in
-            PlaybackSlot(id: index, info: byNumber[index + 1].flatMap { $0 }.flatMap { byId[$0] })
-        })
+            guard let s = bySlot[index + 1] else { return PlaybackSlot(id: index, info: nil) }
+            guard isUnfolded else { return PlaybackSlot(id: index, info: s.playback.flatMap { byId[$0] }) }
+            guard let list = s.playback else { return PlaybackSlot(id: index, info: nil) }
+            levels[index] = s.level ?? 0
+            let info = byId[list]
+            let chase = info?.isChase ?? false
+            if let n = s.cue {
+                return PlaybackSlot(id: index, info: nil, unfolded: UnfoldedSlot(list: list, cue: n, title: cueName(n, chase: chase),
+                                                                              legend: info?.cue(n)?.legend ?? "", active: s.active ?? false))
+            }
+            // ponytail: display copy of CUE-03's append number (the engine numbers the cue).
+            let next = floor(info?.stored.cues.map(\.number).max() ?? 0) + 1
+            return PlaybackSlot(id: index, info: nil, unfolded: UnfoldedSlot(list: list, cue: nil, title: "+ " + cueName(next, chase: chase)))
+        }, cueLevels: levels)
     }
 
     /// The playback with this id, if it still exists.
