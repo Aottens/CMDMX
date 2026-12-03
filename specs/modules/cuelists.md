@@ -3,7 +3,8 @@
 Owner: `cmdmx-core::playback` (cue lists, chases and masters are playbacks), `cmdmx-daemon`
 (IPC, tap timestamps), the Go block, Cue list window, strips and Playback Options in
 `subprojects/app`.
-Status: **approved by owner 2026-10-21 (P1-08, gate 1); owner decisions at the end.** CUE-56..62: approved by owner 2026-11-04 (IDEA-35 batch B, P1-29). CUE-65..69 approved by owner 2026-11-14 (IDEA-35 batch I, P1-42).
+Status: **approved by owner 2026-10-21 (P1-08, gate 1); owner decisions at the end.** CUE-56..62: approved by owner 2026-11-04 (IDEA-35 batch B, P1-29). CUE-65..69 approved by owner 2026-11-14 (IDEA-35 batch I, P1-42). CUE-70..74 (Unfold, IDEA-46): **proposed (P1-46)**,
+owner decisions (P1-46) at the end.
 Behavioural reference: Avolites Titan v19 manual, *Cue Lists* (https://manual.avolites.com/docs/cue-lists:
 Creating, Playback, Editing, Timing, Options), *Chases* (https://manual.avolites.com/docs/chases:
 Playback, Timing, Options) and *Running the Show → Playback controls* (speed masters, key
@@ -610,6 +611,46 @@ questions are below, *Owner decisions (P1-42)*.
   type the first number"). Tests `cue_69_…`: a song of four cues moved after Q20, a copy to another list, a block that collides,
   tracking after a move, one undo.
 
+### Unfold (IDEA-46; P1-46, proposed)
+Titan's *Editing a Cue List using Unfold* and *Editing a Chase Using Unfold* (v17, v18): Unfold, then a list's handle, puts
+one cue on each fader; raising a fader plays that cue with its times; Record Step, Insert Step, Copy, Move, Delete and Set
+Legend work on the cue under a fader; Unfold again leaves. Titan is silent on what the page's own playbacks, the list's running
+state and two raised faders do; CUE-70..73 choose (owner decisions P1-46).
+- **CUE-70** **Unfold a list** (`unfold.set {id}`): on a cue list or chase the faders show its cues (CUE-71) until it is
+  left (CUE-73). A memory, a master or an unknown id is refused ("Unfold needs a cue list or chase: 1.3 holds one cue").
+  Unfold is live state of the engine, one list at a time for every client and surface; it is not saved (CUE-24) and not
+  undoable. Unfolding another list leaves the first (CUE-73). Entering changes nothing on stage: the list keeps running,
+  or stays off, as it was; every playback keeps its level and whether it is active, as on a page change (PBK-02), Locked
+  ones included (owner decisions 1 and 3).
+- **CUE-71** **Cue pages.** While unfolded, slot *s* of cue page *p* shows the cue at position (*p* − 1) · `faders_per_page`
+  + *s* in number order, and the slot right after the last cue is the **append slot** (CUE-74); slots after it are empty.
+  Every slot shows cues, a slot covered by a `Locked` or `TransparentLock` playback included (owner decision 3). There are
+  ⌈(cues + 1) / `faders_per_page`⌉ cue pages; Unfold opens on cue page 1, and `page.set`, page prev and next move through
+  cue pages while unfolded (Titan: softkeys F and G for a list, Previous and Next Page for a chase). The slots follow the
+  number order at every change: a cue inserted, deleted or renumbered moves the cues after it to their new slots. Service
+  Q1..Q7, 8 faders: cue page 1 holds Q1..Q7 and the append slot on 8; Append Q8 → two cue pages.
+- **CUE-72** **An unfolded fader** (`fader.set {playback, cue, level}`) plays that cue beside the list, never through it: as
+  a memory in fader mode 0 (PBK-15) of the cue's state (CUE-50: hard and tracked values on a tracking list, the cue's own
+  values on a list with tracking off and on a chase; effects and palette references as in a memory), with the cue's
+  `delay`, `fade_in` and `overlap` and its group times as a memory's (CUE-14), and the list's priority, release mask and
+  release time (owner decision 2). Pulled to 0 it is killed and released as PBK-19, 20. Each unfolded cue is its own
+  source: two raised faders merge as ENG-01..04 (HTP highest, LTP latest). It starts no transition of the list, follows
+  no link and moves no current or next cue; what the list itself outputs stays underneath. Either button of an unfolded strip flashes
+  the cue (effective level 1 while held, PBK-26), whatever `handle_buttons` says; Swop, Latch, Go and the other button
+  functions do nothing on an unfolded strip (owner decision 4). An unfolded fader left up when its cue page goes away keeps playing, as a
+  playback on another page (PBK-02). Service, tracking on: Q3 Worship holds the washes' colour; its fader at full shows
+  the washes and the pars at their Q2 level, Q3's state.
+- **CUE-73** **Leaving** (`unfold.set {id: null}`, another list unfolded, the list deleted, or a show opened or cleared):
+  every unfolded fader above 0 is pulled to 0 and released by CUE-72, and the playback page that showed before comes back
+  with its playbacks as they are (owner decision 5). A cue that is deleted while its fader is up is released the same way.
+- **CUE-74** **Editing through an unfolded slot** uses the cue commands with that slot's cue: Record with `Replace`, `Merge`
+  or `Update` (CUE-04, 06 with `cue`), Delete (CUE-07, 63), Copy and Move (CUE-08, 69), times and legend (CUE-09). Record on
+  the append slot is Append (CUE-03). One addition, Titan's Insert Step: `playback.record {id, mode: "Insert", before: n}`
+  records a new cue right before cue *n*, numbered halfway between the cue before *n* and *n* (Q2, Q3 → Q2.5), or *n* / 2
+  when *n* is the first cue (Q1 → Q0.5), cut to three decimals; refused as CUE-05 when no number fits. Unlike CUE-05 it
+  leaves the next cue as it is. Tests `cue_70_…` to `cue_74_…`; the frame parts (CUE-72, 73) as scenarios
+  `tests/scenarios/CUE-72-*.json`, `CUE-73-*.json`.
+
 ## Scenario test format
 Scenario playback entries gain the CUE-38 fields (`kind`, `list`, `chase`, `master`, and per cue
 `number`, `legend`, `link`, `track`, `group_times`; `number` may be left out and then counts 1, 2, 3 … in
@@ -656,7 +697,33 @@ per-attribute or per-fixture times; per-step times, fixture overlap and speed mu
 on chases; LocalClock and Edge Sync; Ableton or MIDI-clock sync (IDEA-16, phase 2); the Rate
 Grand Master; Size masters and shapes following masters (phase 2); key profiles per user and
 beyond the two handle buttons (CUE-25); a Cue / Connect key on the keypad; Quick Build and Record Stage; autoloads, macros and timecode / MIDI triggers in cues
-(phase 3 for timecode); Blind editing; the set list.
+(phase 3 for timecode); Blind editing; the set list. With Unfold (P1-46): opening on the cue page of the live cue, two lists unfolded at once,
+Unfold on the phone remote, and Titan's chase Insert Step by a typed number (Record to a cue number, CUE-04, does that).
+
+## Owner decisions (P1-46, Unfold, proposed 2026-12-03)
+1. **Entering changes nothing (CUE-70):** the list keeps running or stays off, and the faders' own playbacks keep their levels,
+   as on a page change? Recommended: yes; Unfold is a way of looking at a list, so opening it in a service must not touch the
+   stage. Not chosen: killing the list on Unfold, or pulling the page's playbacks down.
+2. **What a raised fader plays (CUE-72):** the cue's state, tracked values included, as a memory with the cue's times, beside
+   the list? Recommended: yes; the fader shows the cue as the show shows it, so Record Step edits what you see. Not chosen: the
+   cue's own values only (an unfolded Q3 would show the washes' colour with nothing lit around it), or Go to cue on the list
+   itself (one fader would move the live list, and two faders could not both be up).
+3. **Locked handles (CUE-71):** every slot shows cues while unfolded, Locked ones included; they keep running and come back when
+   Unfold is left? Recommended: yes; cues land on faders 1, 2, 3 … without gaps, and DBO, Release all and the Active playbacks
+   list still reach a locked playback. Not chosen: locked slots stay (the church's front spots on 1.8 would split every cue
+   page, and the cue on a fader would depend on the page's locks).
+4. **The strip's buttons (CUE-72):** both flash that cue? Recommended: yes, so a cue can be checked without moving a fader, which
+   on the BCF2000 is a motor fader. Not chosen: a dead button, or the list's own `handle_buttons` (a Go there would run the list
+   from an editing view).
+5. **Leaving with faders up (CUE-73):** pulled down and released with the list's release time? Recommended: yes; after leaving no
+   fader would be left to pull them down. Not chosen: refusing to leave while a fader is up (a stand-in under pressure would not
+   know why), or leaving them running.
+6. **Insert (CUE-74):** Record and *Insert* on an unfolded strip puts a new cue before that one, numbered halfway (Titan's Insert
+   Step), and Record on the strip after the last cue appends? Recommended: yes. Not chosen: CUE-05's Insert after the current cue
+   only, which on an unfolded list does not say where the cue goes.
+7. **Where Unfold lives (CUE-70, CTL-76):** in the engine, so the BCF2000 and TouchOSC faders follow the app? Recommended: yes;
+   with Unfold as app view state (as the cells of UI-29) a surface fader would keep moving a playback while the screen shows a
+   cue under it. Not chosen: app view state.
 
 ## Owner decisions (P1-42, batch I, 2026-11-14: every recommendation accepted)
 1. **What is in batch I:** I2 (PRG-102, 103), I4 (CUE-65), I5 (CUE-67), I7 (CUE-66), I8 (FX-46), I9 as Titan has it now

@@ -68,20 +68,20 @@ the backlog, not the whole idea.
 | IDEA-40 | A function's hint stays after it is disarmed (FUN-03 run, 2026-11-03) | spec P1-30 proposed (UI-50) | 1 (owner 2026-11-04) | UI |
 | IDEA-41 | Our own built-in 3D visualiser, inside the app (owner 2026-11-04) | triaged | 4 (owner 2026-11-04) | new `visualiser.md`, PAT, LIB, IPC, UI |
 | IDEA-42 | A phone page the console serves on the network, with a login set in the console: walk the patch fixture by fixture, readdress, highlight to check | spec P1-34 approved (`remote.md` RMT-01..16); RMB-01, RMB-02 and RMB-03 done; parking on the phone with PRK-02 | 1 (owner 2026-11-06, before Christmas) | new `remote.md`, PAT, PRG, IPC, daemon |
-| IDEA-43 | Park fixtures: the rig on paper is bigger than what hangs; a parked fixture leaves output, groups and selection, its programming kept | spec P1-35 proposed (`patch.md` PAT-29..36; PRK-01..02 todo) | 1 (owner 2026-11-06) | PAT, PRG, GRM, IPC, UI |
+| IDEA-43 | Park fixtures: the rig on paper is bigger than what hangs; a parked fixture leaves output, groups and selection, its programming kept | done (P1-35; PRK-01 #261, PRK-02 #262) | 1 (owner 2026-11-06) | PAT, PRG, GRM, IPC, UI |
 | IDEA-44 | The live stripes on the fixture tiles step visibly during a fade or a fader move | done (IPC-58, IPC-59 at 25 a second; SEE-11 done) | 1 (owner 2026-11-07) | IPC, UI |
-| IDEA-45 | A tracked value's source names the cue running now, not the cue it came from (SEE-09 run, 2026-11-07) | triaged | 1 proposed, owner to confirm | IPC, ENG, UI |
-| IDEA-46 | Unfold a cue list or chase onto the faders: each cue on its own fader, edited there (Titan's Unfold) | triaged; out of batch D (owner decision 3, P1-36) | 1, later, its own spec | CUE, PBK, UI |
+| IDEA-45 | A tracked value's source names the cue running now, not the cue it came from (SEE-09 run, 2026-11-07) | done (P1-44; SMV-01 #353) | 1 (owner 2026-12-01) | IPC, ENG, UI |
+| IDEA-46 | Unfold a cue list or chase onto the faders: each cue on its own fader, edited there (Titan's Unfold) | spec P1-46 proposed (`cuelists.md` CUE-70..74; UNF-01, UNF-02 todo) | 1, later, its own spec (picked 2026-12-03) | CUE, PBK, CTL, UI |
 | IDEA-47 | A linked playback copy: the same cues on another handle, with its own times and options (Titan's Link) | triaged; out of batch D (owner decision 4, P1-36) | later, phase to confirm | PBK, CUE, SHW |
 | IDEA-48 | A BCF2000 behind a MIDI interface: fresh feedback after a power-cycle, the profile found without a name match, a way to reach slots 9 and up | new, from the VS1-07 run | later, phase to confirm | CTL |
 | IDEA-49 | Titan's Exchange Mapping screen: see and change how old attributes map to new ones on an exchange | triaged; out of batch E (owner decision 3, P1-39) | later, phase to confirm | PAT, UI |
-| IDEA-50 | Freeze an attribute of a fixture at the output | triaged; out of batch E (owner decision 7, P1-39) | 1, later | PAT, ENG |
-| IDEA-51 | Output curves per fixture and attribute | triaged; out of batch E (owner decision 7, P1-39) | 1, later | PAT, ENG |
-| IDEA-52 | Flip a moving head to its other yoke position | triaged; out of batch E (owner decision 7, P1-39) | 1, later | LIB, PRG |
-| IDEA-53 | Lamp on/off and fixture macros through the control channel | triaged; out of batch E (owner decision 7, P1-39) | 1, later | LIB, PRG, UI |
-| IDEA-54 | RDM patching: discover and address fixtures on an RDM-enabled Art-Net node | triaged; out of batch E (owner decision 7, P1-39) | 1, later | OUT, PAT |
+| IDEA-50 | Freeze an attribute of a fixture at the output | done (P1-45; XTR-01 #356, XTR-02 #356) | 1, later | PAT, ENG |
+| IDEA-51 | Output curves per fixture and attribute | done (P1-45; XTR-01 #356, XTR-02 #356) | 1, later | PAT, ENG |
+| IDEA-52 | Flip a moving head to its other yoke position | done (P1-45; XTR-03 #357) | 1, later | LIB, PRG |
+| IDEA-53 | Lamp on/off and fixture macros through the control channel | done (P1-45; XTR-04 #358, XTR-05 #358) | 1, later | LIB, PRG, UI |
+| IDEA-54 | RDM patching: discover and address fixtures on an RDM-enabled Art-Net node | built (P1-45; XTR-06 #359); XTR-07 at gate 3 (`tests/hardware/rdm.md`) | 1, later | OUT, PAT |
 | IDEA-55 | Group buy of the desk's top panel, selling the extra panels to other builders | parked (owner, 2026-11-09) | 10, after HWB-07 | HW |
-| IDEA-56 | A screen visit keeps each workspace window's view state (IDEA-38 run, 2026-11-11) | triaged; awaiting phase confirmation | 1 proposed | UI |
+| IDEA-56 | A screen visit keeps each workspace window's view state (IDEA-38 run, 2026-11-11) | done (P1-44; SMV-02 #354) | 1 (owner 2026-12-01) | UI |
 | IDEA-57 | The harness reviews its own PRs on GitHub, fixes what is safe and merges by itself where a mistake is cheap | specced and approved 2026-11-13 (`autoreview.md`); review and gate built; green auto-merge waits for the owner's `AUTOMERGE` switch (ARB-03 done) | 1 (owner 2026-11-13: also for this project, now) | ARV, TRK |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
@@ -952,6 +952,8 @@ with its times, Record Step changes it, Unfold again leaves. An editing view, no
 batch D, and the Cue list window already edits every cue.
 **What it touches now:** nothing; the app's Unfold folds a fixture's cells only (UI-29).
 **Open questions:** what the faders' own playbacks do meanwhile; whether it runs on the surfaces' faders.
+**Specced:** P1-46 (2026-12-03), `cuelists.md` CUE-70..74, IPC-70, CTL-76, UI-98; both questions are owner decisions 1 and 7
+there. Build tasks UNF-01, UNF-02.
 
 ### IDEA-47 — A linked playback copy (2026-11-07)
 **Found in:** IDEA-35 batch D (D4), from Titan's *Copying, Moving, Linking and Deleting a Cue List*.
