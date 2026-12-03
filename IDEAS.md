@@ -1075,8 +1075,8 @@ time.
    same Mac is the cheap sibling) and samples it over the fixtures and cells at their place on the plan, as MA3's bitmap
    fixtures and Titan's Pixel Mapper do with a media source. This is IDEA-33 part 7 with a video stream as one more image
    source next to images, gradients and text. *Phase 2 late, with IDEA-33 part 7, after IDEA-25.*
-2. **Our own touch-visual surface** — draw with fingers on a touchscreen (the desk's screen, an iPad, the phone remote of
-   TRB) and the strokes become a live layer over the rig, without an outside app. Builds on half 1's mapper. *Phase 3.*
+2. **Our own touch-visual surface** — draw with fingers on a touchscreen (the desk's screen, an iPad, the phone page of
+   IDEA-42) and the strokes become a live layer over the rig, without an outside app. Builds on half 1's mapper. *Phase 3.*
 **What it touches now:** nothing forced. IDEA-25's fixture position is the plan the mapper samples on; IDEA-33 part 7
 should treat its image as a source behind one interface, so a video stream is one more source, not a second mapper.
 **Open questions:**
