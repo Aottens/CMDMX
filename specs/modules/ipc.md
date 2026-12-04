@@ -1,6 +1,6 @@
 # Module spec: ipc (IPC)
 
-Owner: `cmdmx-daemon` (server) and `subprojects/app` (client). Status: IPC-70 (Unfold) **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; **IPC-01..09 approved by owner 2026-10-17 (VS1-05); IPC-10..17 approved by owner 2026-10-17 (VS2-07); IPC-14 amended and IPC-18..19 approved by owner 2026-10-17 (VS2-14); IPC-35..39 approved by owner 2026-10-23 (P1-14); IPC-41 approved by owner 2026-10-25 (P1-06); IPC-42 approved by owner 2026-10-25 (P1-13); IPC-43 approved by owner 2026-10-25 (P1-20); IPC-44 and the IPC-08 amendment approved by owner 2026-10-25 (VS1-08); IPC-45 approved by owner 2026-10-27 (P1-12); IPC-14 amended 2026-10-28 (VS2-47); IPC-47 approved by owner 2026-10-28 (P1-23); IPC-14 amended 2026-10-29 (FXB-08)**; **IPC-48 (selection orders, P2-02) approved by owner 2026-10-29**; IPC-63..66 approved by owner 2026-11-15 (IDEA-35 batch J, P1-43). References: ADR-002 (engine as separate process), DECISIONS 2026-10-17 (WebSocket), RFC 6455.
+Owner: `cmdmx-daemon` (server) and `subprojects/app` (client). Status: IPC-70 (Unfold) **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**, its `unfold.page` approved by owner 2026-12-04 (UNF-03); **IPC-01..09 approved by owner 2026-10-17 (VS1-05); IPC-10..17 approved by owner 2026-10-17 (VS2-07); IPC-14 amended and IPC-18..19 approved by owner 2026-10-17 (VS2-14); IPC-35..39 approved by owner 2026-10-23 (P1-14); IPC-41 approved by owner 2026-10-25 (P1-06); IPC-42 approved by owner 2026-10-25 (P1-13); IPC-43 approved by owner 2026-10-25 (P1-20); IPC-44 and the IPC-08 amendment approved by owner 2026-10-25 (VS1-08); IPC-45 approved by owner 2026-10-27 (P1-12); IPC-14 amended 2026-10-28 (VS2-47); IPC-47 approved by owner 2026-10-28 (P1-23); IPC-14 amended 2026-10-29 (FXB-08)**; **IPC-48 (selection orders, P2-02) approved by owner 2026-10-29**; IPC-63..66 approved by owner 2026-11-15 (IDEA-35 batch J, P1-43). References: ADR-002 (engine as separate process), DECISIONS 2026-10-17 (WebSocket), RFC 6455.
 
 ## Purpose
 The app (and later remotes, IDEA-06) sees engine state and sends commands over one versioned JSON contract. The daemon owns all state; a client only renders what the daemon reports. No client can ever slow down or stop the tick.
@@ -511,13 +511,14 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
   The modifiers `Frozen` and `Macro` reach `why` (IPC-60) as `{"kind":"frozen","value":0.6}` and
   `{"kind":"macro","macro":"lamp_on","until":12.5}`. Tests `ipc_69_…`.
 - **IPC-70** **Unfold on the wire** (CUE-70..74, P1-46, approved by owner 2026-12-03). `unfold.set {"id":1}` and `{"id":null}`: class live, as
-  `page.set`. The snapshot's `page` object (PBK-03) gains `"unfold":{"playback":1,"cue_page":1,"cue_pages":2}`, `null` when
-  nothing is unfolded; while unfolded its `number` and `count` are the cue page and cue pages, and each slot is
+  `page.set`. The snapshot's `page` object (PBK-03) gains `"unfold":{"playback":1,"page":3,"cue_page":1,"cue_pages":2}`, `null`
+  when nothing is unfolded; `page` is the playback page shown before Unfold (PBK-02), which Unfold leaves as it is
+  (`page` approved by owner 2026-12-04 (UNF-03)); while unfolded its `number` and `count` are the cue page and cue pages, and each slot is
   `{"slot":1,"playback":1,"cue":2.5,"level":0.0,"active":false}` for a cue, `{"slot":8,"playback":1,"cue":null}` for the
   append slot and `{"slot":9,"playback":null}` after it. The `page` delta follows every change of these, a level included.
   `fader.set` and `playback.button` take an optional `cue`: with it they act on that unfolded cue (CUE-72), refused when the
   list is not unfolded or holds no such cue. `playback.record` takes `before` with `mode: "Insert"` (CUE-74). Tests
-  `ipc_70_…`.
+  `ipc_70_…`, `ipc_70_unfold_reports_playback_page`.
 
 ## Owner decision (P1-26, 2026-11-02: the recommendation accepted)
 1. **IPC-53, a Flash or Swop held when the lock comes:** it stays, and letting go ends it. The stage does not change by

@@ -744,15 +744,20 @@ struct PageState: Decodable, Equatable {
     /// UI-98, IPC-70: the unfolded list; then `number` and `count` are the cue page and cue pages and `slots` are its cues.
     struct Unfold: Decodable, Equatable {
         let playback: Int
+        /// The playback page shown before Unfold; optional so an older daemon still decodes.
+        let page: Int?
         let cuePage: Int
         let cuePages: Int
-        private enum CodingKeys: String, CodingKey { case playback; case cuePage = "cue_page"; case cuePages = "cue_pages" }
+        private enum CodingKeys: String, CodingKey { case playback; case page; case cuePage = "cue_page"; case cuePages = "cue_pages" }
     }
 
     var number = 1
     var count = 1
     var slots: [Slot] = []
     var unfold: Unfold?
+
+    /// UI-98, IPC-70: the playback page; `number` is the cue page while unfolded.
+    var playbackPage: Int { unfold?.page ?? number }
 
     init() {}
 

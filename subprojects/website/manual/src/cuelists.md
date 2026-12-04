@@ -329,6 +329,10 @@ window: Update, Copy, Move, Delete, Set Legend and Options. **Record** on a stri
 Merge, Update and **Insert**, which records a new cue right before that one (between Q2 and Q3 it
 is Q2.5); Record on the append slot appends at once.
 
+What needs a playback page keeps the page you were on before unfolding, not the cue page: Record's
+**BPM Master** and **Rate Master** take the lowest empty handle of that page, a deck key dropped
+with Option as `upper n` becomes `upper <that page>.n`, and a surface's tap lands on that page.
+
 **Unfold** again, or **Exit Unfold**, leaves: every cue still up is pulled down and released, and
 the page you were on comes back as it was. Esc does not leave. A memory, a master or an empty
 handle cannot be unfolded. Unfold is shared: a second window or a surface shows it too (see

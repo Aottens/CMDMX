@@ -5,7 +5,7 @@ Status: **draft for owner approval (UX-02.0, 2026-10-17); open questions answere
 UI-03, 13, 18, 19, 22, 23 amended for cue lists: **approved by owner 2026-10-21 (VS3-05)**.
 UI-29 (cells, Unfold): **approved by owner 2026-10-25 (P1-13)**.
 UI-30 (Fan): **approved by owner 2026-10-25 (P1-20)**.
-UI-98 (Unfold a cue list or chase): **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**.
+UI-98 (Unfold a cue list or chase): **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; its playback-page line approved by owner 2026-12-04 (UNF-03).
 UI-26 quit text amended to match REL-13 (VS4-08, 2026-10-28; for owner approval in its PR).
 UI-26 (VS2-05) timed Clear from the keypad amended (FXB-07, 2026-10-29; for owner approval in its PR).
 UI-18 BPM / Rate Master take the next empty handle (FXB-10, 2026-10-29; for owner approval in its PR).
@@ -776,7 +776,11 @@ PAL-37 (`palettes.md`); the wire in IPC-67, the surface key in CTL-75. The quest
   - an armed function and a tap on an unfolded strip's legend does what UI-42's *Cue row* column says for that cue; Record
     there offers Replace, Merge, Update, **Insert** (before this cue, CUE-74) and Cancel, and Record on the append slot
     appends at once;
-  - a strip's buttons send `playback.button` with `cue` (Flash, CUE-72).
+  - a strip's buttons send `playback.button` with `cue` (Flash, CUE-72);
+  - anything that needs a playback page uses `unfold.page`, never the cue page. Record's speed master softkeys (UI-18) take
+    the lowest empty handle of that page. A deck key dropped with Option as `upper n` (CTL-58) becomes
+    `upper <that page>.n`. A surface's tap without a page (UI-84) addresses that page. Checked by hand on Art-Net
+    (approved by owner 2026-12-04, UNF-03).
   Unfold is engine state, so a second window or app shows it too. The manual's cue list section says how. Checked by hand
   on Art-Net: unfold the service list, raise two cues, Record Step, Insert, leave with a fader up.
 
