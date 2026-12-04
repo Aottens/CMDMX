@@ -1867,7 +1867,9 @@ final class EngineClient: ObservableObject {
     @Published private(set) var grandMaster: Double = 1.0
     /// Latest `warning` / `error` / `notice` message from the engine; cleared when a
     /// `programmer.command` is sent (IPC-17).
-    @Published private(set) var lastMessage: String?
+    @Published private(set) var lastMessage: String? { didSet { lastMessageLevel = nil } }
+    /// UI-99: the engine's level of `lastMessage` ("notice", "warning", "error"); nil for the app's own texts (amber).
+    @Published private(set) var lastMessageLevel: String?
     /// UI-38, IPC-50: the engine's lock; the cover follows it.
     @Published private(set) var locked = false
     /// UI-90, IPC-67: the programmer is Blind (frozen for the stage).
@@ -3190,6 +3192,7 @@ final class EngineClient: ObservableObject {
         case "notice", "warning", "error": // PRG-96: a notice is informational; UI-39: all three go to the Messages list
             rdmDiscovering = false
             lastMessage = incoming.message
+            lastMessageLevel = incoming.type
             if incoming.type == "notice" { noticeText = incoming.message }   // UI-80
             addMessage(level: incoming.type, message: incoming.message ?? "", at: Self.messageDate(incoming.at))
             if incoming.type != "notice" { refusals += 1; print("engine \(incoming.type): \(incoming.message ?? "")") }

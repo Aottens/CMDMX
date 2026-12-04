@@ -760,8 +760,10 @@ fn main() {
             if let Some(w) = &done.kept {
                 warn(&mut clients, w);
             }
-            if let Some(w) = autosave.finished(done) {
-                warn(&mut clients, &w);
+            match autosave.finished(done) {
+                Some(output::NodeMessage::Warning(w)) => warn(&mut clients, &w),
+                Some(output::NodeMessage::Notice(n)) => clients.notice(&n),
+                None => {}
             }
             if moved {
                 clients.broadcast(&ipc::answer_show_list(&shows));
@@ -1099,8 +1101,10 @@ fn hand_off(
             kept: None,
             from: None,
         };
-        if let Some(w) = autosave.finished(done) {
-            warn(clients, &w);
+        match autosave.finished(done) {
+            Some(output::NodeMessage::Warning(w)) => warn(clients, &w),
+            Some(output::NodeMessage::Notice(n)) => clients.notice(&n),
+            None => {}
         }
     }
 }

@@ -16,6 +16,8 @@ use cmdmx_core::engine::{Engine, Keep};
 use cmdmx_core::show::{Meta, Show};
 use serde::Serialize;
 
+use crate::output::NodeMessage;
+
 const EXT: &str = ".cmdmx.json";
 const DEMO: &str = "Demo";
 /// SHW-11: the autosave looks for a change this often.
@@ -722,26 +724,31 @@ impl Autosave {
     }
 
     /// The saver's answer. Returns a warning on the first failure of a streak and a
-    /// note on the first success after one (SHW-13).
-    pub fn finished(&mut self, done: Done) -> Option<String> {
+    /// notice on the first success after one (SHW-13).
+    pub fn finished(&mut self, done: Done) -> Option<NodeMessage> {
+        use NodeMessage::{Notice, Warning};
         let name = done.show.meta.name.clone();
         if name != self.meta.name {
             // The flush of a show we have left: report a failure, change nothing here.
             return done
                 .result
                 .err()
-                .map(|e| format!("saving {name} failed: {e}"));
+                .map(|e| Warning(format!("saving {name} failed: {e}")));
         }
         match done.result {
             Ok(()) => {
                 let was_failing = !std::mem::replace(&mut self.ok, true);
                 self.saved_at = Some(done.at);
                 self.saved = Some(done.show);
-                was_failing.then(|| format!("autosave of {name} works again"))
+                was_failing.then(|| Notice(format!("autosave of {name} works again")))
             }
             Err(e) => {
                 let first = std::mem::replace(&mut self.ok, false);
-                first.then(|| format!("autosave of {name} failed: {e}; retrying every 5 s"))
+                first.then(|| {
+                    Warning(format!(
+                        "autosave of {name} failed: {e}; retrying every 5 s"
+                    ))
+                })
             }
         }
     }
@@ -1166,7 +1173,7 @@ mod tests {
             })
         };
         let job = a.poll(&e, 5.0, WALL).unwrap();
-        let warning = fail(&mut a, job).unwrap();
+        let warning = format!("{:?}", fail(&mut a, job).unwrap());
         assert!(warning.contains("disk full"), "{warning}");
         assert!(!a.state().autosave_ok);
         let job = a.poll(&e, 10.0, WALL).expect("retried after 5 s");
@@ -1181,7 +1188,7 @@ mod tests {
             from: None,
         });
         assert!(
-            back.unwrap().contains("works again"),
+            format!("{:?}", back.unwrap()).contains("works again"),
             "said once when it works again"
         );
         assert!(a.state().autosave_ok);
@@ -1190,6 +1197,34 @@ mod tests {
         assert!(
             fail(&mut a, job).is_some(),
             "fails anew after it worked: warn again"
+        );
+    }
+
+    #[test]
+    fn shw_13_works_again_is_a_notice() {
+        let s = shows("autosave-again-notice");
+        let mut e = demo();
+        let mut a = autosave(&s, &e);
+        e.patch_name(101, "Left wash").unwrap();
+        let done = |job: Job, result: Result<(), String>| Done {
+            show: job.show,
+            result,
+            at: WALL.into(),
+            copy: false,
+            kept: None,
+            from: None,
+        };
+        let job = a.poll(&e, 5.0, WALL).unwrap();
+        let failed = a.finished(done(job, Err("disk full".into())));
+        assert!(
+            matches!(&failed, Some(NodeMessage::Warning(w)) if w.contains("disk full")),
+            "a failing save stays a warning: {failed:?}"
+        );
+        let job = a.poll(&e, 10.0, WALL).unwrap();
+        let back = a.finished(done(job, Ok(())));
+        assert!(
+            matches!(&back, Some(NodeMessage::Notice(n)) if n == "autosave of Kerk works again"),
+            "works again is good news, a notice: {back:?}"
         );
     }
 

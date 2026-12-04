@@ -383,7 +383,7 @@ Builds: MSG-01 alone (S); TKO-01 alone (S; the launcher, shares nothing with MSG
 
 | Id | Task (one sentence, verifiable) | Spec | Size | Status |
 |---|---|---|---|---|
-| MSG-01 | Daemon and app: "autosave of … works again" as a `notice`, and the message zone showing a notice in the text colour, a warning amber, an error red; `shw_13_works_again_is_a_notice`; manual; checked by hand. | SHW-13, UI-99 | S | todo |
+| MSG-01 | Daemon and app: "autosave of … works again" as a `notice`, and the message zone showing a notice in the text colour, a warning amber, an error red; `shw_13_works_again_is_a_notice`; manual; checked by hand. | SHW-13, UI-99 | S | done (2026-12-04, #368) |
 | TKO-01 | App: an app on another engine starts its own bundled engine at once when that engine goes, with the Messages line; manual; the manual run of REL-31. | REL-31 | S | todo |
 | MCU-01 | Control and daemon: the Mackie host connection query decoded, full feedback on it, the Mackie Control profile for a device with nothing else; `ctl_77_…`, `ctl_78_…`; the manual on reaching slots 9 and up; `tests/hardware/bcf2000.md` lines for the owner's BCF2000 over DIN MIDI. | CTL-77, CTL-78 | M | todo |
 

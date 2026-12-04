@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-04 (UNF-03)_
+_Last updated: 2026-12-04 (MSG-01)_
 
 ## Current step
+MSG-01 (2026-12-04, UI-99): `EngineClient.lastMessageLevel` holds the engine's level of `lastMessage`; `lastMessage`'s
+`didSet` clears it, so every text the app sets itself stays amber. The message zone in `AttributeBar` shows a notice in
+`t.fg`, an error in `t.red`, the rest in `t.amber`. `app-cpu.sh`: idle 0.8 %, demo 7.6 %. Run:
+`tests/manual/runs/2026-12-04-MSG-01.md`.
+
 UNF-03 (2026-12-04, UI-98): `PageState.Unfold.page` (optional, an older daemon has none) and `PageState.playbackPage`
 (`unfold?.page ?? number`). Record's BPM and Rate Master softkeys, `HandleTaps.tap` without a page and the deck's ⌥-drop of
 `upper n` use it, not the cue page. `app-cpu.sh`: idle 1.4 %, demo 6.6 %. Run: `tests/manual/runs/2026-12-04-UNF-03.md`.

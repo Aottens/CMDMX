@@ -139,7 +139,7 @@ version: the one before the change or the one after it.
 
 - **Saving fails** (the disk is full, or the folder may not be written): the save age turns amber
   and a message says so once. The engine keeps running and tries again every few seconds. When it
-  works again, a message tells you.
+  works again, a notice tells you, in the normal text colour: it is good news, not a warning.
 - **The Mac or the engine stopped during a save**: at the next start, the engine finds the `.tmp`
   file. If it is newer than the show and complete, it uses it and says that the autosave was
   recovered. Otherwise it removes it and says so.
