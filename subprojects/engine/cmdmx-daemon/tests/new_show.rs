@@ -9,8 +9,9 @@
     clippy::indexing_slicing
 )]
 
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -26,12 +27,20 @@ impl Drop for Daemon {
     }
 }
 
+/// Below the ephemeral ranges and never bound here, as in `lock.rs`. A port the kernel hands out
+/// can be inherited, still listening, by a daemon another test thread is spawning; a connect then
+/// lands in that socket and is reset when the child execs. A connect finds a port another program
+/// on this machine listens on.
 fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    // A block of 50 per process: test binaries running at once on one Mac (two sessions) keep apart.
+    let base = 20_000 + (std::process::id() % 200) as u16 * 50;
+    loop {
+        let port = base + NEXT.fetch_add(1, Ordering::Relaxed);
+        if TcpStream::connect(("127.0.0.1", port)).is_err() {
+            return port;
+        }
+    }
 }
 
 fn connect(port: u16) -> WebSocket<TcpStream> {
