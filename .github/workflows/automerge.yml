@@ -51,14 +51,10 @@ jobs:
           PR_TITLE=$(gh pr view "$PR" --json title --jq .title)
           PR_BODY=$(gh pr view "$PR" --json body --jq .body)
           export PR_TITLE PR_BODY
-          checks=()
-          while IFS= read -r name; do
-            [ -n "$name" ] && checks+=(--failed-check "$name")
-          done < <(gh api "repos/$R/commits/$HEAD_SHA/check-runs?per_page=100" \
-            --jq '.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | select(.name != "risk-gate") | .name')
+          gh api "repos/$R/commits/$HEAD_SHA/check-runs?per_page=100" --jq .check_runs > check-runs.json
           round=$(cat findings/round.txt 2>/dev/null || echo 1)
           # -I: isolated mode, no import from the PR's scripts/ and no PYTHONPATH
-          python3 -I scripts/risk-gate.py --base origin/main --findings findings/findings.json --round "$round" "${checks[@]}" | tee gate.txt
+          python3 -I scripts/risk-gate.py --base origin/main --findings findings/findings.json --round "$round" --check-runs check-runs.json | tee gate.txt
           echo "lane=$(head -n 1 gate.txt)" >> "$GITHUB_OUTPUT"
 
       - name: green merges by itself (ARV-10)
