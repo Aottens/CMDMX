@@ -372,10 +372,10 @@ FX-32 (`effect_catalogue` in the snapshot), FX-33 (programmer `effects`, `effect
   as CTL-59 did for Fan. New keys and messages only: `v` stays 1 (IPC-41).
 - **IPC-49** A notice (GRP-04, PRG-96; amends IPC-17, UI-19; approved by owner 2026-11-01): `{"v":1,"type":"notice","message":"Group 5
   Pars outside in"}` to every client, like a `warning` (IPC-06), because the selection it names is
-  shared. The app puts it on the same message line as a `warning` (same colour, cleared by the next
+  shared. The app puts it on the same message line as a `warning` (its colour per UI-99, P1-47; cleared by the next
   command) and has no text of its own for a group select any more, so a tap, a typed line and a
-  control surface read the same. A notice is no command acknowledgement: only PRG-96 sends one so
-  far. A new message type an older app ignores: `v` stays 1 (IPC-41).
+  control surface read the same. A notice is no command acknowledgement: it says that something
+  changed (PRG-96, IPC-52, SHW-13, SHW-31, CTL-78). A new message type an older app ignores: `v` stays 1 (IPC-41).
 
 ### Show-proof (IDEA-35 batch A; approved by owner 2026-11-01 (IDEA-35 batch A, P1-25))
 New keys and messages only: `v` stays 1 (IPC-41).

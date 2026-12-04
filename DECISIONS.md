@@ -5,6 +5,19 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-04 — Calm notices, taking over a lost engine, a BCF2000 behind MIDI (P1-47, every recommendation accepted)
+
+**Decision:** IDEA-24, IDEA-37 and IDEA-48 are phase 1. "Autosave … works again" is a notice, and the message zone shows a
+notice in the text colour, a warning amber, an error red (SHW-13, UI-99). An app on another engine starts its own bundled
+engine at once when that engine goes, with this app's last show (REL-31). The Mackie power-on query brings a surface's full
+feedback, and gives a device with nothing else the Mackie Control profile (CTL-77, CTL-78). Slots 9 and up on a BCF2000 are
+reached by Learn, no new code. No schema change. Build tasks MSG-01, TKO-01, MCU-01.
+**Alternatives:** asking before taking over, or waiting for the other engine; `*H4MIDI*` in the profile's patterns; Bank
+walking windows on every Mackie surface; green for a notice (owner decisions P1-47).
+**Why:** a dark stage is worse than an unasked takeover; the query is unique to Mackie Control, so it never picks a wrong
+profile; good news should not look like a warning.
+**Reversal trigger:** a takeover starts the wrong show in a service, or a non-Mackie device sends the Mackie query.
+
 ## 2026-12-03 — Unfold a cue list or chase onto the faders (P1-46, every recommendation accepted)
 
 **Decision:** IDEA-46 is phase 1. Unfold is live engine state, one list for every client and surface (CUE-70, CTL-76); entering
