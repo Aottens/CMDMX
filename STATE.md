@@ -14,7 +14,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate. The first stable release follows a service
    that went well, with its gap review's fixes (REL-26, DECISIONS 2026-11-16).
-2. Once P1-47 is approved: MSG-01, TKO-01 and MCU-01, one build each.
+2. Calm notices, takeover, BCF2000 behind MIDI: MSG-01, TKO-01, MCU-01, one build each (MCU-01 needs a BCF run).
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
@@ -49,7 +49,6 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- P1-47 (IDEA-24, 37, 48: REL-31, UI-99, SHW-13's note, CTL-77, 78): approve it, or change its owner decisions.
 - REL-26 names no patch series for the release installed now, the one before the service candidate
   (`specs/modules/release.md:41`, review of #327): name one, or say it gets none.
 - Buy the screen for HWB-10's run, the desk's screen flap: Waveshare 15.6" HDMI LCD (H), about €170–240 from Eckstein or

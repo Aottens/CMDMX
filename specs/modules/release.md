@@ -14,7 +14,7 @@ the website, DECISIONS 2026-10-27 *own website*), IPC-01/08 (`ipc.md`), SHW-11
 
 REL-24, REL-25 and the amendment of REL-13: approved by owner 2026-11-01 (IDEA-35 batch A, P1-25).
 REL-26..28 and their amendment of REL-25: approved by owner 2026-11-02 (IDEA-35 batch A2, P1-26).
-REL-31 (take over when the other engine goes): proposed for the owner's approval (IDEA-37, P1-47).
+REL-31 (take over when the other engine goes): **approved by owner 2026-12-04 (P1-47, every recommendation accepted)** (IDEA-37).
 
 ## Purpose
 The church Mac runs CMDMX from a DMG that GitHub builds from a version tag: drag the app
@@ -225,7 +225,7 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   Local Network prompt shows the REL-18 text; Art-Net output reaches a node and the Eurolite gives
   output (serial under the hardened runtime); the rest of REL-16 as before.
 
-- **REL-31** **Take over when the other engine goes** (IDEA-37, P1-47; proposed for the owner's approval). An app connected to
+- **REL-31** **Take over when the other engine goes** (IDEA-37, P1-47; approved by owner 2026-12-04 (P1-47, every recommendation accepted)). An app connected to
   an engine it did not start or adopt (REL-11, "Another engine is running on port 7319") that loses that connection starts
   its own engine at once, as at launch (REL-10, REL-11), with this app's show folder, and owns it from then on (REL-12, 13,
   24..28). Today it stays offline until it is restarted. The "Another engine" line goes; the Messages sheet (UI-39) gets
@@ -299,7 +299,7 @@ The questions and the recommended answers the owner chose:
 2. **REL-28, a failing engine:** keep trying at 30 s, never stop: an engine that fails on a full disk or a busy port can
    recover, and nothing else would bring it back. Not chosen: stopping after n tries with a Retry button.
 
-## Owner decisions (P1-47, proposed)
+## Owner decisions (P1-47, 2026-12-04: every recommendation accepted)
 1. **REL-31, at once or ask:** at once. A dark stage is the worst outcome, and asking needs someone at the Mac. Not chosen:
    a question "Start this app's engine?", or waiting a few seconds for the other engine to come back (REL-11 already
    handles one that does).

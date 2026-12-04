@@ -1,7 +1,7 @@
 # Module spec: control-surfaces (CTL)
 
 Owner: `cmdmx-control` (pure: MIDI and OSC decode/encode, mappings, pickup, feedback, learn) and
-`cmdmx-daemon` (CoreMIDI ports, the OSC socket, Stream Decks over USB HID, mapping files, IPC). Status: CTL-77, CTL-78 (a BCF2000 behind a MIDI interface) proposed for the owner's approval (IDEA-48, P1-47); CTL-76 (Unfold) **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; **CTL-05..43
+`cmdmx-daemon` (CoreMIDI ports, the OSC socket, Stream Decks over USB HID, mapping files, IPC). Status: CTL-77, CTL-78 (a BCF2000 behind a MIDI interface) **approved by owner 2026-12-04 (P1-47, every recommendation accepted)** (IDEA-48); CTL-76 (Unfold) **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; **CTL-05..43
 approved by owner 2026-10-23** (P1-05; the ten questions answered, see Owner decisions); **CTL-44..58 (Stream Deck) approved
 by owner 2026-10-25** (P1-19; the nine questions as recommended); **CTL-59 (Fan) approved by owner 2026-10-25** (P1-20); **CTL-60..66 (TouchOSC layout) approved by owner 2026-10-25** (VS4-04); **CTL-58 details and CTL-67 approved by owner 2026-10-25** (VS7-07); **CTL-58a/b approved by owner 2026-10-25** (VS7-09); CTL-72..74 approved by owner 2026-11-15 (IDEA-35 batch J, P1-43). CTL-01..04 (the Mackie Control wire format) are kept from slice 1
 and already tested in `cmdmx-control/src/mcu.rs`; they now belong to the Mackie Control profile.
@@ -572,7 +572,7 @@ console button as its key profile says). Questions in `ui.md`, *Owner decisions 
   sending feedback after each tick, the `control.*` commands; the `deck` thread through `hidapi`
   (open, Busy retry, hotplug, writes; CTL-44, 46, 53, 54).
 
-### A BCF2000 behind a MIDI interface (IDEA-48, P1-47; proposed for the owner's approval)
+### A BCF2000 behind a MIDI interface (IDEA-48, P1-47; approved by owner 2026-12-04 (P1-47, every recommendation accepted))
 - **CTL-77** **A Mackie surface that powers on gets its state** (amends CTL-09, CTL-21). The MIDI decoder reports the Mackie
   Control host connection query, sysex `F0 00 00 66 14 01 … F7` (model byte `15` for an extender), which a Mackie surface sends
   at power-on, as an event of its own; every other sysex stays ignored. On a device whose mapping uses the Mackie Control
@@ -672,7 +672,7 @@ them).
   55): taken off the backlog 2026-10-27 (owner buys no such deck), now IDEA-31, open to a
   volunteer who owns one.
 
-## Owner decisions (P1-47, proposed)
+## Owner decisions (P1-47, 2026-12-04: every recommendation accepted)
 1. **CTL-78, finding the profile:** by the Mackie query, only for a device that has nothing else. The query is unique to
    Mackie Control, so it cannot pick the wrong profile, and a device the owner set up is never changed. Not chosen: adding
    `*H4MIDI*` to the profile's patterns (any device behind that interface would become a Mackie surface).

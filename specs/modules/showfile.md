@@ -84,7 +84,7 @@ upgrade. The daemon always runs a show and saves it by itself; there is no Save 
   daemon warns once and retries every 5 s; the warning repeats only after a save has worked again
   and then fails anew. When a save works again after a failure, the daemon says so once ("autosave
   of Kerk works again"), so the failure message does not stay on screen (owner, SHW-c run). That line is a `notice` (IPC-49),
-  not a `warning`: it is good news (IDEA-24, P1-47; proposed for the owner's approval). Test `shw_13_works_again_is_a_notice`. The show state (SHW-14) says the autosave is failing.
+  not a `warning`: it is good news (IDEA-24, P1-47; approved by owner 2026-12-04 (P1-47, every recommendation accepted)). Test `shw_13_works_again_is_a_notice`. The show state (SHW-14) says the autosave is failing.
 - **SHW-14** Crash recovery: when the daemon opens a show and finds a `.tmp` next to it that is
   newer than the show file and loads without being refused, the crash came between write and
   rename: the `.tmp` is renamed over the show file and a warning says the autosave of <time> was
