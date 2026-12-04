@@ -71,6 +71,9 @@ fn shipped() -> Vec<Mapping> {
         .collect()
 }
 
+/// CTL-78: the shipped profile a Mackie unit is given on its host query.
+const MACKIE_PROFILE: &str = "Mackie Control";
+
 /// CTL-31: a mapping with this `driver` belongs to a Mackie Control unit.
 fn is_mackie(mappings: &BTreeMap<String, Mapping>, dev: &Dev) -> bool {
     let driver = dev.mapping.as_ref().and_then(|n| mappings.get(n));
@@ -124,6 +127,8 @@ struct Dev {
     connected: bool,
     enabled: bool,
     mapping: Option<String>,
+    /// CTL-78: the mapping was given on enable, not chosen.
+    auto: bool,
     errors: u64,
     logged: Option<f64>,
     /// The 14-bit pairs `decoder` was built for.
@@ -195,6 +200,7 @@ impl Dev {
             connected: false,
             enabled: false,
             mapping: None,
+            auto: false,
             errors: 0,
             logged: None,
             cc14: Vec::new(),
@@ -293,6 +299,8 @@ pub struct Control {
     learn: Option<Learn>,
     last_input: Option<LastInput>,
     messages: Vec<String>,
+    /// Plain notices (CTL-78), sent apart from the warnings.
+    notices: Vec<String>,
     /// The keypad line and the app following the surface (IPC-64).
     surface: Surface,
     /// Something but `last_input` changed since the last delta.
@@ -983,6 +991,7 @@ impl Control {
             let mut dev = Dev::new();
             dev.enabled = d.get("enabled").and_then(Value::as_bool).unwrap_or(false);
             dev.mapping = d.get("mapping").and_then(Value::as_str).map(str::to_string);
+            dev.auto = d.get("auto").and_then(Value::as_bool).unwrap_or(false);
             if let Some(b) = d.get("brightness").and_then(Value::as_u64) {
                 dev.deck = Some(DeckDev::new(u8::try_from(b.min(100)).unwrap_or(BRIGHTNESS)));
             }
@@ -1008,6 +1017,7 @@ impl Control {
             learn: None,
             last_input: None,
             messages: Vec::new(),
+            notices: Vec::new(),
             surface: Surface::default(),
             dirty: true,
             input_dirty: false,
@@ -1116,6 +1126,23 @@ impl Control {
                 eprintln!("midi: malformed message from {device}: {bytes:02x?}");
             }
         }
+        // CTL-77: a Mackie unit asks for its state, as after a power-on behind a MIDI interface.
+        let query = dev.decoder.take_host_query();
+        if query && mackie {
+            dev.feedback.clear();
+            self.dirty = true;
+        }
+        // CTL-78: a mapping given on enable that holds no bindings yet becomes the Mackie profile.
+        let swap = query
+            && dev.enabled
+            && dev.auto
+            && (dev.mapping.as_ref().and_then(|n| self.mappings.get(n)))
+                .is_some_and(|m| m.bindings.is_empty())
+            && self.mappings.contains_key(MACKIE_PROFILE);
+        if swap {
+            dev.mapping = Some(MACKIE_PROFILE.to_string());
+            dev.auto = false;
+        }
         let mut learned = None;
         for m in msgs {
             // CTL-20: a touch note is not an input; it holds the motor still.
@@ -1171,6 +1198,15 @@ impl Control {
         }
         if let Some(input) = learned {
             self.finish_learn(device, input);
+        }
+        if swap {
+            self.notices.push(format!(
+                "{device}: a Mackie Control surface, profile {MACKIE_PROFILE}"
+            ));
+            self.refresh();
+            if let Err(e) = self.persist() {
+                self.messages.push(e);
+            }
         }
     }
 
@@ -1406,6 +1442,9 @@ impl Control {
             .filter(|(_, d)| d.enabled || d.mapping.is_some() || d.custom_deck())
             .map(|(n, d)| {
                 let mut entry = json!({"enabled": d.enabled, "mapping": d.mapping});
+                if let (true, Some(o)) = (d.auto, entry.as_object_mut()) {
+                    o.insert("auto".into(), true.into());
+                }
                 if let (Some(deck), Some(o)) = (&d.deck, entry.as_object_mut()) {
                     o.insert("brightness".into(), deck.brightness.into());
                 }
@@ -1450,8 +1489,12 @@ impl Control {
                     } else {
                         Some(self.first_mapping(&device)?)
                     };
+                    // CTL-78: only a mapping that is no shipped profile may be swapped later.
+                    let auto =
+                        !is_deck && name.as_ref().is_some_and(|n| !self.profiles.contains(n));
                     if let Some(d) = self.devices.get_mut(&device) {
                         d.mapping = name;
+                        d.auto = auto;
                     }
                 }
                 if let Some(d) = self.devices.get_mut(&device) {
@@ -1524,6 +1567,7 @@ impl Control {
                 let d =
                     (self.devices.get_mut(&device)).ok_or(format!("unknown device '{device}'"))?;
                 d.mapping = Some(mapping);
+                d.auto = false;
                 self.refresh();
                 self.persist()
             }
@@ -1783,6 +1827,11 @@ impl Control {
             }
         }
         out
+    }
+
+    /// Notices for the message zone since the last call (CTL-78), sent at level `notice`.
+    pub fn take_notices(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notices)
     }
 
     /// Texts for the message zone since the last call (`BCF2000 disconnected`, `Learned: …`).

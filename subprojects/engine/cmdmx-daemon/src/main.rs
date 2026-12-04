@@ -837,6 +837,9 @@ fn main() {
         for text in control.take_messages() {
             warn(&mut clients, &text);
         }
+        for text in control.take_notices() {
+            clients.notice(&text);
+        }
         if let Some(msg) = control.delta(now) {
             clients.broadcast(&msg);
         }

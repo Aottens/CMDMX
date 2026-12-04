@@ -191,7 +191,11 @@ A surface in Mackie Control mode, such as the Behringer BCF2000 or an X-Touch, g
 **Mackie Control** profile when you enable it. On the BCF2000, hold the second button from the
 left in the top row while you switch it on, until the display shows `NC C`. On a Mac with Apple
 silicon the BCF2000's USB output may not work: connect it with MIDI cables through a USB-MIDI
-interface, set its global setup to `S-4`, and choose the mapping by hand. The profile binds:
+interface and set its global setup to `S-4`. Behind an interface it carries the interface's name
+(`H4MIDI-WC Port 1`), so its name finds no profile and it gets an empty mapping. When the surface is
+switched on it says it is a Mackie Control surface, and CMDMX then gives it the profile, with the
+notice `H4MIDI-WC Port 1: a Mackie Control surface, profile Mackie Control`. A device whose mapping
+you chose on the Control screen, or that has bindings, keeps its mapping. The profile binds:
 
 - faders 1 to 8 to the slots of the current page, with the motors following the levels; a
   master fader, where the surface has one, to the GM;
@@ -205,14 +209,20 @@ interface, set its global setup to `S-4`, and choose the mapping by hand. The pr
 While you hold a motor fader it does not fight your hand. When you let go it settles where the
 engine has the level, so a move that was refused springs back. The BCF2000 has no touch sensor, so
 it cannot tell that a fader is held still: its motor follows the engine as soon as you stop moving.
-Connected with MIDI cables, CMDMX cannot see a BCF2000 being switched off: untick and tick it on the
-Control screen afterwards to send the motors and lamps their state again.
+Switched off and on, a Mackie Control surface gets its motors and lamps up to date again, also when it
+is connected with MIDI cables.
 
 **The fader window.** A surface with 8 faders shows 8 slots at a time, starting at slot 1. With
 more faders per page than the surface has, **Channel ▶** shows the next slots; faders past the end
 of the page go to zero and do nothing. A page change always starts at slot 1 again. An extender
 adds 8 faders: the units count up in the order of the device table, which you change with the
 **▲ ▼** arrows in the **Order** column.
+
+**Slots 9 and up on a BCF2000.** The BCF2000 has no **Channel ◀ ▶** buttons. With more than 8
+faders per page, give two of its free buttons the fader window yourself: select the **Mackie
+Control** profile, click **Duplicate…** and name the copy, select the BCF2000 and choose the copy as
+its mapping. Then in the copy click **Learn** on `channel next`, press the first button, and do the
+same for `channel prev` with the second. The profile itself stays as it is.
 
 The X-Touch and iCON names are in the profile but have not been tested with it yet. Other MIDI
 controllers are set up by Learn.

@@ -53,6 +53,9 @@ pub struct Decoder {
     status: Option<u8>,
     /// Inside a system message (sysex and friends): its data bytes are not ours.
     system: bool,
+    /// CTL-77: bytes of the Mackie host connection query matched so far in this sysex.
+    query: Option<usize>,
+    host_query: bool,
     /// Packets with stray data bytes, and messages cut off at a packet's end (CTL-15).
     malformed: u64,
     msb: HashMap<(u8, u8), u8>,
@@ -71,6 +74,12 @@ impl Decoder {
         self.malformed
     }
 
+    /// CTL-77: a Mackie host connection query (`F0 00 00 66 14|15 01 .. F7`) ended since the last
+    /// call. It is returned once and is not an input.
+    pub fn take_host_query(&mut self) -> bool {
+        std::mem::take(&mut self.host_query)
+    }
+
     pub fn decode(&mut self, packet: &[u8]) -> Vec<MidiMessage> {
         let mut out = Vec::new();
         let mut stray = false;
@@ -81,16 +90,27 @@ impl Decoder {
             match b {
                 0xF8..=0xFF => {}
                 0xF0..=0xF7 => {
+                    // CTL-77
+                    self.host_query |= b == 0xF7 && self.query.is_some_and(|n| n >= 6);
+                    self.query = (b == 0xF0).then_some(1);
                     self.status = None;
                     self.system = b != 0xF7;
                     data.clear();
                 }
                 0x80..=0xEF => {
+                    self.query = None;
                     self.status = Some(b);
                     self.system = false;
                     data.clear();
                 }
                 _ => {
+                    if let Some(n) = self.query.filter(|n| *n < 6) {
+                        let ok = match n {
+                            4 => b == 0x14 || b == 0x15,
+                            _ => [0xF0, 0, 0, 0x66, 0, 1].get(n) == Some(&b),
+                        };
+                        self.query = ok.then_some(n + 1);
+                    }
                     let Some(status) = self.status else {
                         stray |= !self.system;
                         continue;

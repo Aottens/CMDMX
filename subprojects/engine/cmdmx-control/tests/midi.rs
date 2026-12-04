@@ -479,3 +479,55 @@ fn ctl_15_decoder_counts_data_without_status_and_truncated_messages() {
     d.decode(&[0xF8, 0xF0, 1, 2, 0xF7, 0xD0, 5, 0xB0, 7, 1]);
     assert_eq!(d.malformed(), 2);
 }
+
+// --- CTL-77 the Mackie host connection query -----------------------------
+
+/// What a Mackie surface sends at power-on: `F0 00 00 66 <model> 01`, serial, challenge, `F7`.
+fn query(model: u8) -> Vec<u8> {
+    let mut q = vec![0xF0, 0x00, 0x00, 0x66, model, 0x01];
+    q.extend([
+        0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x01, 0x02, 0x03, 0x04, 0xF7,
+    ]);
+    q
+}
+
+#[test]
+fn ctl_77_the_query_split_over_two_packets_is_one_event_and_a_note_after_it_decodes() {
+    let mut d = Decoder::default();
+    let q = query(0x14);
+    let (a, b) = q.split_at(8);
+    assert!(d.decode(a).is_empty());
+    assert!(!d.take_host_query(), "not before its F7");
+    let mut rest = b.to_vec();
+    rest.extend([0x90, 0x10, 0x7F]);
+    assert_eq!(d.decode(&rest), vec![msg(Kind::Note, 1, Some(0x10), 127)]);
+    assert!(d.take_host_query());
+    assert!(!d.take_host_query(), "one event per query");
+    assert_eq!(d.malformed(), 0);
+}
+
+#[test]
+fn ctl_77_an_extender_query_counts_too() {
+    let mut d = Decoder::default();
+    assert!(d.decode(&query(0x15)).is_empty());
+    assert!(d.take_host_query());
+}
+
+#[test]
+fn ctl_77_another_sysex_is_ignored() {
+    let mut d = Decoder::default();
+    // The host's device query (01 → 00), another maker, a universal identity request, and the
+    // query cut off by a note before its F7.
+    let mut other = query(0x14);
+    if let Some(b) = other.get_mut(5) {
+        *b = 0x00;
+    }
+    d.decode(&other);
+    d.decode(&[0xF0, 0x00, 0x20, 0x32, 0x14, 0x01, 0xF7]);
+    d.decode(&[0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]);
+    assert_eq!(
+        d.decode(&[0xF0, 0x00, 0x00, 0x66, 0x14, 0x01, 0x90, 0x10, 0x7F, 0xF7]),
+        vec![msg(Kind::Note, 1, Some(0x10), 127)]
+    );
+    assert!(!d.take_host_query());
+}
