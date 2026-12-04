@@ -38,7 +38,8 @@ impl Drop for Daemon {
 /// reset. A connect finds a port another program on this machine listens on.
 fn free_port() -> u16 {
     static NEXT: AtomicU16 = AtomicU16::new(0);
-    let base = 20_000 + (std::process::id() % 10_000) as u16;
+    // A block of 50 per process: test binaries running at once on one Mac (two sessions) keep apart.
+    let base = 20_000 + (std::process::id() % 200) as u16 * 50;
     loop {
         let port = base + NEXT.fetch_add(1, Ordering::Relaxed);
         if TcpStream::connect(("127.0.0.1", port)).is_err() {
