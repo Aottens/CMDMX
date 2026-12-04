@@ -14,7 +14,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate. The first stable release follows a service
    that went well, with its gap review's fixes (REL-26, DECISIONS 2026-11-16).
-2. Takeover and a BCF2000 behind MIDI: TKO-01, MCU-01, one build each (MCU-01 needs a BCF run).
+2. A BCF2000 behind MIDI: MCU-01, one build with a BCF run on the desk. DEF-07: no false "back" line when another
+   engine wins the port in a restart.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 

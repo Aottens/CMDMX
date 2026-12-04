@@ -40,7 +40,7 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Patch, profiles, controls, show files, merging and palette Blind/Edit work.
-Next: VS4-07 (with VS8-01) and VS4-03, the first service.
+Next: VS4-07 (with VS8-01) and VS4-03, the first service; MCU-01, a BCF2000 behind a MIDI interface.
 Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
 runs beside it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
 plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
@@ -69,6 +69,8 @@ plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](h
 - If the engine dies, the app starts it again within seconds, also one it adopted after an app crash, and
   says plainly which show is back and that nothing is running, once it is so. An engine that keeps failing is
   tried less often, down to every 30 s, under one steady line, for as long as the app is open.
+- An app that was using another engine (one started by hand) starts its own engine at once when that one goes,
+  with its own last show, and says so in Messages; it then stops it on quit like any engine it started.
 - **Lock** in the status bar, ⌘L or the softkey covers the console with a code keypad: DMX, running playbacks and autosave go on, every
   control and surface input stops, and quitting refuses until the unlock. A Flash or Swop held when the lock comes still
   ends when you let go. An operational control, not show-file protection. A code saved on this Mac lets a surface's
