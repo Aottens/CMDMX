@@ -32,6 +32,7 @@ final class DaemonLauncher: ObservableObject {
     private var startedAt: Date?
     private static let waits: [Double] = [2, 4, 8, 16, 30]
     private static let otherEngine = "Another engine is running on port 7319"
+    private static let otherEngineGone = "The other engine went away: started this app's engine"   // REL-31
     /// True while this app started or adopted the engine, so quitting the app stops it (REL-13).
     /// A flag, not `child != nil`: during the restart window `child` is nil but the app still owns it.
     private(set) var ownsEngine = false
@@ -203,8 +204,16 @@ final class DaemonLauncher: ObservableObject {
     }
 
     /// REL-27: the other-engine line stays as long as it is so, so it goes when the connection drops.
+    /// REL-31: and a bundled app then starts its own engine at once and owns it (restart/backoff, quit-stops-it, "back" line apply).
+    /// If the port is taken again, the new engine exits with code 2 and `exited(code:)` goes back to the other engine.
     func engineLost() {
-        if note == Self.otherEngine { note = nil }
+        guard note == Self.otherEngine else { return }
+        guard !stopping, fm.isExecutableFile(atPath: daemonURL.path) else { note = nil; return }
+        ownsEngine = true
+        failures = 0
+        restarting = true
+        note = Self.otherEngineGone
+        launch()
     }
 
     /// REL-13: SIGTERM, wait up to 5 s, then SIGKILL; remove the pid file. Leaves a developer's daemon alone.
