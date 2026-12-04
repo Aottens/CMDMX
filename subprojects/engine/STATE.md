@@ -1,8 +1,11 @@
 # engine — State
 
-_Last updated: 2026-12-03 (UNF-01)_
+_Last updated: 2026-12-04 (UNF-03)_
 
 ## Current step
+UNF-03 (2026-12-04, IPC-70): the `page` object's `unfold` carries `page`, the playback page (`engine.page()`), which
+Unfold leaves as it is. Test `ipc_70_unfold_reports_playback_page`. Run: `tests/manual/runs/2026-12-04-UNF-03.md`.
+
 UNF-01 (2026-12-03, CUE-70..74, IPC-70, CTL-76): Unfold is live state, not saved. `Engine::set_unfold(Some(id))` lays a
 list's cues on the slots of `cue_pages` (⌈(cues + 1) / faders_per_page⌉, the last slot after the last cue is the append
 slot); `set_page` moves the cue page while unfolded (`InvalidCuePage` past the last) and `page()` keeps the playback page.

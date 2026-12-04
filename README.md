@@ -40,7 +40,7 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Patch, profiles, controls, show files, merging and palette Blind/Edit work.
-Next: VS4-07 (with VS8-01) and VS4-03, the first service; then UNF-03 for Unfold.
+Next: VS4-07 (with VS8-01) and VS4-03, the first service.
 Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
 runs beside it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
 plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
@@ -226,6 +226,7 @@ plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](h
 - Unfold a cue list or chase onto the faders, in the app or from a surface: each fader plays one cue's look with its
   times beside the list, both buttons flash it, the pages are cue pages, and a bar names the list with Exit Unfold.
   Record, Update, Copy, Move, Delete, Set Legend and Options work on a strip's cue; Insert puts a new cue before it (Q1.5).
+  Speed masters, deck keys and surface taps keep the playback page you were on.
 - Group masters: a group on a fader masters its fixtures' intensity (Scale, HTP, Limit or Take
   Over), whatever puts them there. A master that holds its group down shows an amber GRP tag from any
   page, is listed in Active playbacks and is named when a show opens.

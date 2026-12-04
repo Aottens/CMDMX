@@ -51,6 +51,8 @@ Setup: the deck on USB to the Mac (directly or through a hub), the Elgato Stream
       level bar, dimmed/bright)
 - [ ] Drag playback 3's handle onto key 6: key 6 becomes `upper 3` on screen and on the deck;
       with ⌥ held it becomes `upper 1.3` and stays on playback 3 after a console page change
+- [ ] On console page 3, unfold a cue list and drag strip 2 onto a key with ⌥ held: the key becomes `upper 3.2`, not
+      `upper 1.2` (UI-98, UNF-03)
 - [ ] Drag the Go key, a page button and the GM onto keys: they do Go, that page and GM
 - [ ] Drop onto a bound key: it is replaced and the message says `key n was …`
 - [ ] Drag key 6 onto an empty key: it moves; onto a bound key: the two swap
