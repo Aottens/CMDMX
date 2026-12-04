@@ -565,6 +565,7 @@ build without asking (ARV-14): FIX-08 alone first (review workflow, before auto-
 | FIX-08 | The ARV-10 merge step hands `secrets.AUTOMERGE_TOKEN` to a `pull_request` run, which runs the PR's own `review.yml` and `risk-gate.py`: a PR that changes the gate or the workflow decides its own lane, or uses the owner's token directly, whatever `AUTOMERGE` says; the lane and the merge must come from `main`'s code (`.github/workflows/review.yml:255`, review of #333). Fixed: `automerge.yml` merges from `main` on `workflow_run`, the token in an environment only `main` may use. | ARV-05, ARV-06, ARV-10 | S | done (2026-11-16, #335) |
 | FIX-09 | FIX-08 named only ARV-10, but the gate grading its own PR green breaks ARV-05 and ARV-06 too (`BACKLOG.md:498`, review of #334), plausible. Fixed in #335. | ARV-13 | S | done (2026-11-16, #335) |
 | FIX-10 | IDEA-58 named the phone remote as TRB's; TRB is the tracking and dashboard build, the phone page is IDEA-42 (`IDEAS.md:1078`, review of #362). Fixed in #362. | — | S | done (2026-12-03, #362) |
+| FIX-11 | The risk gate counted every run of a check on the head SHA, so a check that failed and then passed kept the PR red (`.github/workflows/review.yml:209`, #365: `required check failed: tracking (BACKLOG, IDEAS)` after tracking passed). Fixed: only the latest run per check counts. | ARV-07 | S | done (2026-12-04, #366) |
 
 ## Phase 10 track — hardware (parallel to phase 1)
 The open-hardware desk (IDEA-23) runs beside phase 1 (owner, 2026-10-25, DECISIONS): own sessions

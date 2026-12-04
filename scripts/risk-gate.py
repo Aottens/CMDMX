@@ -18,7 +18,9 @@ Usage:
       every agent reported, 1 when not (ARV-03).
       Used by .github/workflows/review.yml before it writes findings.json.
   risk-gate.py --base origin/main [--findings findings.json] [--round N] [--failed-check NAME]...
+               [--check-runs runs.json]
                [--comment out.md] [--body-out body.md]
+      --check-runs: the GitHub check_runs list; only the latest run of each check counts (ARV-07).
       Decides from `git diff --numstat <base>...HEAD`; PR_TITLE and PR_BODY come from the environment.
       A finding outside the diff (line < 1, or a file the PR does not change) is not reviewed: red (ARV-19).
       Findings whose file:line the PR's added BACKLOG.md/STATE.md lines lack make a green lane amber (ARV-18).
@@ -221,6 +223,19 @@ def with_lane(body, lane):
     return re.sub(r"^## Tracking[ \t]*\n?", lambda m: f"## Tracking\n{line}\n", body, count=1, flags=re.M)
 
 
+def failed_checks(runs):
+    """Names whose latest run (highest id) failed or timed out; risk-gate itself is skipped."""
+    if not isinstance(runs, list):
+        return ["check runs unreadable"]
+    latest = {}
+    for run in runs:
+        if isinstance(run, dict) and isinstance(run.get("name"), str) and isinstance(run.get("id"), int):
+            if run["name"] not in latest or run["id"] > latest[run["name"]]["id"]:
+                latest[run["name"]] = run
+    return sorted(n for n, r in latest.items()
+                  if n != "risk-gate" and r.get("conclusion") in ("failure", "timed_out"))
+
+
 def load_findings(path):
     try:
         with open(path) as handle:
@@ -288,6 +303,7 @@ def main():
     ap.add_argument("--findings")
     ap.add_argument("--round", type=int, default=1)
     ap.add_argument("--failed-check", action="append", default=[])
+    ap.add_argument("--check-runs")
     ap.add_argument("--automerge", default="")
     ap.add_argument("--comment")
     ap.add_argument("--body-out")
@@ -322,6 +338,8 @@ def main():
         rows = [tuple(line.split("\t", 2)) for line in diff.stdout.splitlines() if line.count("\t") >= 2]
         if diff.returncode:  # an empty diff would read as low and green; a diff we cannot see is the owner's
             args.failed_check.append(f"git diff {args.base}...HEAD")
+        if args.check_runs:
+            args.failed_check.extend(failed_checks(load_findings(args.check_runs)))
         rec = subprocess.run(["git", "diff", f"{args.base}...HEAD", "--", "BACKLOG.md", "STATE.md"], cwd=root,
                              capture_output=True, text=True)
         recorded = "" if rec.returncode else added_lines(rec.stdout)

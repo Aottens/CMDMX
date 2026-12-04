@@ -202,15 +202,11 @@ jobs:
           PR_TITLE=$(gh pr view "$PR" --json title --jq .title)
           PR_BODY=$(gh pr view "$PR" --json body --jq .body)
           export PR_TITLE PR_BODY
-          # ponytail: checks still running are not failures here; ARB-03's required checks hold the merge until they pass.
-          checks=()
-          while IFS= read -r name; do
-            [ -n "$name" ] && checks+=(--failed-check "$name")
-          done < <(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
-            --jq '.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | select(.name != "risk-gate") | .name')
+          # ponytail: checks still running are not failures here, and a superseded run does not count (only the latest per check); ARB-03's required checks hold the merge until they pass.
+          gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" --jq .check_runs > check-runs.json
           round=$(cat findings/round.txt 2>/dev/null || echo 1)
           scripts/risk-gate.py --base "origin/$BASE_REF" --findings findings/findings.json --round "$round" \
-            --automerge "$AUTOMERGE" "${checks[@]}" --comment comment.md --body-out body.md | tee gate.txt
+            --automerge "$AUTOMERGE" --check-runs check-runs.json --comment comment.md --body-out body.md | tee gate.txt
           echo "lane=$(head -n 1 gate.txt)" >> "$GITHUB_OUTPUT"
           { echo "## risk-gate"; cat gate.txt; } >> "$GITHUB_STEP_SUMMARY"
 

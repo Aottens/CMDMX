@@ -271,6 +271,31 @@ def test_arv_07_failed_check_is_red():
     assert lane == "red" and any("engine (Rust)" in r for r in reasons)
 
 
+def test_arv_07_fix_11_only_the_latest_run_of_a_check_counts():
+    # #365: tracking failed, then passed on the same SHA; the old run kept the PR red.
+    run = lambda i, name, conclusion: {"id": i, "name": name, "conclusion": conclusion}
+    runs = [run(1, "tracking (BACKLOG, IDEAS)", "failure"), run(5, "tracking (BACKLOG, IDEAS)", "success"),
+            run(2, "engine (Rust)", "success"), run(6, "engine (Rust)", "timed_out"),
+            run(3, "app (Swift)", "failure"), run(7, "app (Swift)", None),  # a re-run still going
+            run(4, "risk-gate", "failure")]
+    assert gate.failed_checks(runs) == ["engine (Rust)"]
+    assert gate.failed_checks(list(reversed(runs))) == ["engine (Rust)"]
+    assert gate.failed_checks(None) == ["check runs unreadable"]
+    import json
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "runs.json"
+        path.write_text(json.dumps(runs))
+        out = gate_in_repo(tmp, [], extra=["--check-runs", str(path)])
+        assert out.stdout.splitlines()[0] == "red", out.stdout
+        assert "required check failed: engine (Rust)" in out.stdout and "tracking" not in out.stdout
+    with tempfile.TemporaryDirectory() as tmp:
+        out = gate_in_repo(tmp, [], extra=["--check-runs", str(Path(tmp) / "missing.json")])
+        assert "required check failed: check runs unreadable" in out.stdout, out.stdout
+    for name in ("review.yml", "automerge.yml"):
+        text = (ROOT / ".github/workflows" / name).read_text()
+        assert "--check-runs" in text and "select(.conclusion" not in text, name
+
+
 APP = "subprojects/app/Sources/CMDMX/A.swift"
 
 
@@ -443,7 +468,7 @@ def test_arv_18_only_added_lines_record():
     assert "k.rs:1" not in text and "g.rs:2" not in text and "b/BACKLOG.md" not in text
 
 
-def gate_in_repo(tmp, findings, changed="docs/x.md"):
+def gate_in_repo(tmp, findings, changed="docs/x.md", extra=()):
     """Run the gate CLI in a throwaway repo whose last commit changes `changed`, against HEAD~1."""
     import json
     import shutil
@@ -461,8 +486,8 @@ def gate_in_repo(tmp, findings, changed="docs/x.md"):
     git("commit", "-qm", "change")
     path = Path(tmp) / "findings.json"
     path.write_text(json.dumps(findings))
-    return subprocess.run([sys.executable, repo / "scripts/risk-gate.py", "--base", "HEAD~1", "--findings", str(path)],
-                          capture_output=True, text=True, cwd=repo)
+    return subprocess.run([sys.executable, repo / "scripts/risk-gate.py", "--base", "HEAD~1", "--findings", str(path),
+                           *extra], capture_output=True, text=True, cwd=repo)
 
 
 def test_arv_18_cli_reads_the_findings():
