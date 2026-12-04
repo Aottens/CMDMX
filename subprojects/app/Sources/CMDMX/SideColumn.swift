@@ -553,7 +553,6 @@ private struct Softkeys: View {
                 ui.recordArmed = false
             }
         }
-        // ponytail: unfolded, `page.number` below is the cue page, so a speed master would be recorded on the wrong page.
         // UI-18, FXB-10, GRM-15: with nothing tapped yet, A and B record a speed master on the lowest empty
         // handle of this page at once (and end Record); C arms a group master (a group, then a handle).
         let master = { (name: String, kind: String) -> Softkey in
@@ -565,7 +564,7 @@ private struct Softkeys: View {
                     if ui.recordMaster != nil { engine.say("\(name): tap a group.") }
                     return
                 }
-                let page = engine.page.number
+                let page = engine.page.playbackPage
                 if let slot = HandleTaps.lowestEmptySlot(page: page, engine: engine) {
                     engine.recordMaster(page: page, slot: slot, kind: kind)
                     ui.recordArmed = false

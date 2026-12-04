@@ -374,7 +374,7 @@ Builds: UNF-01 alone (the engine and the surfaces, L); UNF-02 alone (the app, M,
 |---|---|---|---|---|
 | UNF-01 | Core, daemon and control: `unfold.set`, cue pages on the slots, an unfolded fader playing its cue's state beside the list, leaving, Record `Insert` before a cue, the `page` object and `cue` on `fader.set` and `playback.button`, surfaces on the slot's cue; `cue_70_…` to `cue_74_…`, scenarios `CUE-72-*`, `CUE-73-*`, `ipc_70_…`, `ctl_76_…`. | CUE-70..74, IPC-70, CTL-76 | L | done (2026-12-03, #363) |
 | UNF-02 | App: Unfold on a list's handle, the strips and pages column on cues, the Unfold bar with Exit Unfold, armed functions on an unfolded strip as on a cue row, Record's Insert; manual; checked by hand on Art-Net. Needs UNF-01. | UI-98 | M | done (2026-12-03, #364) |
-| UNF-03 | App: while a list is unfolded, Record's BPM and Rate Master softkeys (lowest empty handle) and a deck key's page-relative `upper n` use the playback page shown before Unfold, not the cue page (open point of `tests/manual/runs/2026-12-03-UNF-02.md`); needs a line in UI-98 first. | UI-98, UI-18, CTL-58 | S | todo |
+| UNF-03 | App: while a list is unfolded, Record's BPM and Rate Master softkeys (lowest empty handle) and a deck key's page-relative `upper n` use the playback page shown before Unfold, not the cue page (open point of `tests/manual/runs/2026-12-03-UNF-02.md`); needs a line in UI-98 first. | UI-98, UI-18, CTL-58 | S | done (2026-12-04, #365; run `tests/manual/runs/2026-12-04-UNF-03.md`) |
 
 ### Behaviour that differs from Titan (IDEA-35 batch I, spec P1-42)
 Approved by the owner 2026-11-14, every recommendation accepted (`cuelists.md`, *Owner decisions (P1-42)*). I1, I3, I6 and K6 went into

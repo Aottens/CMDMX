@@ -14,8 +14,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate. The first stable release follows a service
    that went well, with its gap review's fixes (REL-26, DECISIONS 2026-11-16).
-2. Unfold (IDEA-46): UNF-03, the speed masters and deck keys while unfolded, once UI-98 has its line. Fixture extras
-   wait on XTR-07's run below.
+2. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 3. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
 ## Waiting on the owner
@@ -38,7 +37,7 @@ Programming and small checks:
   *Front spreker*), and say which fresnels are band and speaker. Use the release that goes on the church Mac: a show
   saved with a newer schema does not open on an older one.
 - With a Stream Deck or the BCF2000 on the desk, tick *Programming from a surface* and *Lock from a surface* in
-  `tests/hardware/streamdeck.md`.
+  `tests/hardware/streamdeck.md`, and its new Unfold line under *On-screen deck* (a ⌥-drop while unfolded).
 - Tick the two open lines in `tests/manual/selection-orders.md`; the next *Import GDTF* run in
   `tests/manual/app-patch.md` also checks the sheet fixes.
 - HWB-11 the top plate (`tests/hardware/top-plate.md`): it is the 1.5 mm engraving plate (owner, 2026-11-23).

@@ -1,8 +1,12 @@
 # app — State
 
-_Last updated: 2026-12-03 (UNF-02)_
+_Last updated: 2026-12-04 (UNF-03)_
 
 ## Current step
+UNF-03 (2026-12-04, UI-98): `PageState.Unfold.page` (optional, an older daemon has none) and `PageState.playbackPage`
+(`unfold?.page ?? number`). Record's BPM and Rate Master softkeys, `HandleTaps.tap` without a page and the deck's ⌥-drop of
+`upper n` use it, not the cue page. `app-cpu.sh`: idle 1.4 %, demo 6.6 %. Run: `tests/manual/runs/2026-12-04-UNF-03.md`.
+
 UNF-02 (2026-12-03, UI-98): `PageState` decodes `unfold` and the slots' `cue`, `level`, `active`; `EngineClient` keeps `pageLive` and publishes `page` only when more than a level or state changed (UI-71), `rebuildSlots` builds `PlaybackSlot.unfolded` (`UnfoldedSlot`: list, cue or nil for the append slot, title, legend, active; `info` stays nil) and feeds `LivePlaybacks.cueTick(slot)`. `setUnfold`, `setFader(playback:cue:level:)`, `pressButton(…, cue:)`, `recordPlayback(…, before:)`. Strips: title and cue legend, `LevelBar` on `cueTick`, both buttons Flash with `cue`; `UnfoldBar` rides in the 13 pt above the strips; the pages column reads Q1…Qn. The cue row's armed tap is `CueTaps.tap`, shared with `HandleTaps.unfoldedTap`; Record's cue softkeys add Insert (`before`) on the unfolded list. Unfold on a handle in `HandleTaps.tap`; `ConsoleKeys.press(function: "Unfold")` leaves while unfolded. `app-cpu.sh`: idle 4.2 %, demo 8.9 %. Run: `tests/manual/runs/2026-12-03-UNF-02.md`.
 
 XTR-07 (2026-12-02, UI-97): `RdmDevice` (nullable labels) and `rdmDevices`/`rdmDiscovering` on `EngineClient` (cleared on a snapshot; `rdm.discover` is an ask, the `rdm` reply or a warning ends Discovering); `rdmIdentify`, `rdmAddress`, `rdmPersonality`, `patchRdm(uids:profile:mode:)`, which re-discovers after the patch (the daemon does not resend the list; after an Undo the *Patched as* column waits for Discover, DECISIONS 2026-12-02). `PatchView` has a Fixtures/RDM tab picker: the RDM tab is `RdmTable` (UID, node, universe, maker, model, an Address cell that shows the engine's value after Return, a Mode pop-up "n of m · c ch", Patched as, Identify) and the *Patch by RDM* panel (Discover, Patch selected, "as <type> · <mode>" from the Add pick, Patch all). Manual: *Patching by RDM* in `patching.md`. `app-cpu.sh`: idle 1.7 %, demo 7.0 %. Run: `tests/manual/runs/2026-12-02-XTR-07.md`.

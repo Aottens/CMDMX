@@ -33,8 +33,7 @@ enum HandleTaps {
     /// `page` is the shown page unless a surface taps another one (UI-84).
     static func tap(slot: Int, info: PlaybackInfo?, engine: EngineClient, ui: UIState, line: TokenLine, page: Int? = nil) {
         guard ui.armedAllows(.handle, engine) else { return }   // UI-42
-        // ponytail: unfolded, `page.number` is the cue page; a surface's tap without a page (UI-84) would address the wrong playback page.
-        let page = page ?? engine.page.number
+        let page = page ?? engine.page.playbackPage
         let used = isUsed(info, page: page)
         if let info { ui.lastHandle = info.id }
 

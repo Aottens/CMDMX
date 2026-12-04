@@ -2911,6 +2911,7 @@ struct PageInfo {
 #[derive(Serialize, Clone, PartialEq)]
 struct UnfoldInfo {
     playback: PlaybackId,
+    page: u16,
     cue_page: u16,
     cue_pages: u16,
 }
@@ -2978,6 +2979,7 @@ fn page_info(engine: &Engine) -> PageInfo {
         count: unfold.cue_pages,
         unfold: Some(UnfoldInfo {
             playback: list,
+            page: engine.page(),
             cue_page: unfold.cue_page,
             cue_pages: unfold.cue_pages,
         }),
@@ -7939,7 +7941,7 @@ mod tests {
         let page = page_of(&e);
         assert_eq!(
             page["unfold"],
-            json!({"playback": 2, "cue_page": 1, "cue_pages": 1})
+            json!({"playback": 2, "page": 1, "cue_page": 1, "cue_pages": 1})
         );
         assert_eq!(
             (page["number"].clone(), page["count"].clone()),
@@ -7956,6 +7958,27 @@ mod tests {
         assert_eq!(slots[2], json!({"slot": 3, "playback": 2, "cue": null}));
         assert_eq!(slots[3], json!({"slot": 4, "playback": null}));
         assert_eq!(slots[7], json!({"slot": 8, "playback": null}));
+    }
+
+    #[test]
+    fn ipc_70_unfold_reports_playback_page() {
+        let mut e = unfold_engine();
+        e.set_page(3).unwrap();
+        e.set_unfold(Some(2), 0.0).unwrap();
+        let page = page_of(&e);
+        assert_eq!(
+            page["unfold"]["page"], 3,
+            "the playback page shown before Unfold"
+        );
+        assert_eq!(page["number"], 1, "number is the cue page");
+        e.set_page(1).unwrap();
+        assert_eq!(
+            page_of(&e)["unfold"]["page"],
+            3,
+            "moving cue pages leaves it"
+        );
+        e.set_unfold(None, 0.1).unwrap();
+        assert_eq!(page_of(&e)["number"], 3, "back on it after Unfold");
     }
 
     #[test]
