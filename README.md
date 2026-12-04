@@ -58,6 +58,8 @@ plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](h
 - A node that goes wrong or recovers says so once on the message line, and the engine keeps its last
   200 messages, so a restarted app gets them back. A click on the line opens the *Messages* sheet with
   the history, a count shows the warnings you have not seen, and a click on a status dot opens its screen.
+- The message line shows good news (a notice, such as an autosave that works again) in the text colour, a warning
+  in amber and an error in red.
 - While the engine runs the Mac does not go to idle sleep, with or without the app; if macOS
   refuses that, it is one warning and output carries on. In console mode the display stays awake too.
 - After a stall (the Mac froze for a moment) output carries on at its normal rate, without a burst

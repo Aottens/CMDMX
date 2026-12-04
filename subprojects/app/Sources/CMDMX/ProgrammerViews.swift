@@ -189,7 +189,9 @@ struct AttributeBar: View {
                         .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(t.amber, lineWidth: 1))
                 }.buttonStyle(.plain).fixedSize().help("Warnings since Messages was last open")
             }
-            Text(engine.lastMessage ?? " ").font(Typo.ui(11)).foregroundStyle(t.amber).lineLimit(1)
+            Text(engine.lastMessage ?? " ").font(Typo.ui(11))
+                .foregroundStyle(engine.lastMessageLevel == "notice" ? t.fg : engine.lastMessageLevel == "error" ? t.red : t.amber)
+                .lineLimit(1)
                 .truncationMode(.tail).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle()).onTapGesture { ui.messagesOpen = true }
 

@@ -1,8 +1,12 @@
 # engine — State
 
-_Last updated: 2026-12-04 (UNF-03)_
+_Last updated: 2026-12-04 (MSG-01)_
 
 ## Current step
+MSG-01 (2026-12-04, SHW-13): `Autosave::finished` returns `Option<output::NodeMessage>`: "autosave of <name> works
+again" is a `Notice`, every failure a `Warning`; both callers in `main.rs` send a notice with `clients.notice` and a
+warning with `warn`. Test `shw_13_works_again_is_a_notice`. Run: `tests/manual/runs/2026-12-04-MSG-01.md`.
+
 UNF-03 (2026-12-04, IPC-70): the `page` object's `unfold` carries `page`, the playback page (`engine.page()`), which
 Unfold leaves as it is. Test `ipc_70_unfold_reports_playback_page`. Run: `tests/manual/runs/2026-12-04-UNF-03.md`.
 
