@@ -14,8 +14,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate. The first stable release follows a service
    that went well, with its gap review's fixes (REL-26, DECISIONS 2026-11-16).
-2. A BCF2000 behind MIDI: MCU-01, one build with a BCF run on the desk. DEF-07: no false "back" line when another
-   engine wins the port in a restart.
+2. DEF-07: no false "back" line when another engine wins the port in a restart.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
@@ -29,6 +28,8 @@ Runs only the owner can do (gate 3):
 - SPF-03 a real sleep during a running fade on the Eurolite and Art-Net (`tests/hardware/sleep.md`).
 - VS8-08 the notarised install (`tests/hardware/release.md`): needs the Apple Developer account first.
 - XTR-07 patching by RDM (`tests/hardware/rdm.md`): buy an RDM-enabled Art-Net node first (the Eurolite has no RDM).
+- MCU-01 the BCF2000 over DIN MIDI through the H4MIDI-WC (`tests/hardware/bcf2000.md`, *Behind a MIDI interface*):
+  power-cycle it with faders up; remove its entry from `state.json`, enable it again, then power-cycle it.
 - HWB-01 the USB-MIDI box (`tests/hardware/hw-box.md`): the parts are in; wire it as its Wiring section shows.
 - HWB-10 the screen flap (`tests/hardware/flap.md`): print it, have the walnut frame made and buy the parts in
   `subprojects/hardware/cad/klep/README.md` (the hinge is a €2 black one from a Dutch shop). The stand can be tested

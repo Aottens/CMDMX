@@ -1,8 +1,17 @@
 # engine — State
 
-_Last updated: 2026-12-04 (MSG-01)_
+_Last updated: 2026-12-05 (MCU-01)_
 
 ## Current step
+MCU-01 (2026-12-05, CTL-77, CTL-78): `midi::Decoder` recognises the Mackie host connection query (sysex
+`F0 00 00 66 14|15 01 … F7`, across packets, allocation-free) and reports it through `take_host_query()`; other sysex
+stays ignored. Control: on the query a device with the Mackie driver gets its full feedback (`feedback.clear()`); an
+enabled device whose mapping came from `first_mapping` (`Dev.auto`, saved as `"auto": true` in `state.json`, cleared
+by `control.assign`) and has no bindings gets the "Mackie Control" profile, a notice through the new
+`Control::take_notices()` (sent with `clients.notice`), `refresh` and `persist`. Tests `ctl_77_…` in
+`cmdmx-control/tests/midi.rs` and `control/tests.rs`, `ctl_78_…` in `control/tests.rs`. Gate 3:
+`tests/hardware/bcf2000.md`, *Behind a MIDI interface*.
+
 MSG-01 (2026-12-04, SHW-13): `Autosave::finished` returns `Option<output::NodeMessage>`: "autosave of <name> works
 again" is a `Notice`, every failure a `Warning`; both callers in `main.rs` send a notice with `clients.notice` and a
 warning with `warn`. Test `shw_13_works_again_is_a_notice`. Run: `tests/manual/runs/2026-12-04-MSG-01.md`.
