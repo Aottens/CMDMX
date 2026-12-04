@@ -49,7 +49,7 @@ the backlog, not the whole idea.
 | IDEA-21 | Paid: 1 universe free (full feature set), more universes cost a little; licence model open | triaged | 1 (decision now) / end of 1 (build) | new `licensing.md`, OUT |
 | IDEA-22 | Elgato Stream Deck natively: link playbacks to keys intuitively, keys show legend, colour and state | specified 2026-10-25 (P1-19, CTL-44..58; VS7-05, VS7-06, VS7-07 and VS7-09 done) | late 1 (after VS7-04; owner 2026-10-23) | CTL, app |
 | IDEA-23 | Open-hardware maker desk: free build plans for a real desk (2× 15" touch, playback faders, buttons) with flight case, show-proof | specified 2026-10-25 (`hardware.md` HW-01..71; HW-01 done) | 10 (hardware; parallel track beside phase 1) | `hardware.md`, CTL, licence |
-| IDEA-24 | An info message type, so good news ("autosave works again") is not amber like a warning | triaged | 1 (later, proposed) | IPC, UI |
+| IDEA-24 | An info message type, so good news ("autosave works again") is not amber like a warning | specified 2026-12-04 (P1-47: SHW-13 note, UI-99; MSG-01), for the owner's approval | 1 (owner 2026-12-04) | IPC, UI |
 | IDEA-25 | 2D rig overview from above: fixtures where they hang, select and see output there | triaged | 2 (owner 2026-10-25) | PAT, UI, IPC |
 | IDEA-26 | User pages (as in Onyx): own pages with a free layout of windows and widgets (show clock, …) next to fixed default workspaces | triaged | 2 (owner 2026-10-25) | UI, SHW, IPC |
 | IDEA-27 | Fan in phase 1: spread a value over the selection order (moving heads above all) | specified 2026-10-25 (P1-20, PRG-56..62; VS2-35 done) | 1 | PRG, UI |
@@ -62,7 +62,7 @@ the backlog, not the whole idea.
 | IDEA-34 | Multi-user support in the software | triaged | 3 (owner 2026-11-01) | ENG, PRG, IPC, UI, undo |
 | IDEA-35 | Everyday gaps: actions an operator takes for granted that nobody wrote down (`docs/research/everyday-gaps.md`) | batch A done (v0.3.0); second review 2026-11-02 added A2, H, I, J; third review 2026-11-04 proposes K into the batches; batch C specified (P1-33); batch D specified (P1-36); batch E specified (P1-39) | 1, in order A2, H, B to G, I, J (owner 2026-11-02); H specified (P1-27) | PRG, CUE, PBK, PAT, LIB, SHW, CTL, IPC, UI |
 | IDEA-36 | A refused number stays in its field: the field shows a value the engine does not hold (SPF-07 run, 2026-11-02) | REC-02 done (UI-52) | 1 (owner 2026-11-02) | UI |
-| IDEA-37 | The app takes over when another engine goes away: today it stays offline (DEF-03 run, 2026-11-02) | triaged; awaiting phase confirmation | 1 proposed | REL |
+| IDEA-37 | The app takes over when another engine goes away: today it stays offline (DEF-03 run, 2026-11-02) | specified 2026-12-04 (P1-47: REL-31; TKO-01), for the owner's approval | 1 (owner 2026-12-04) | REL |
 | IDEA-38 | Workspaces that are not on show leave the accessibility tree (FUN-01 run, 2026-11-03) | done (UI-81; CTR-10 #294) | 1 (owner 2026-11-11) | UI |
 | IDEA-39 | Strips are cut off on a window with the Dock (FUN-01 run, 2026-11-03) | spec UI-63, build FIT-01 | 1 (owner 2026-11-07) | UI |
 | IDEA-40 | A function's hint stays after it is disarmed (FUN-03 run, 2026-11-03) | spec P1-30 proposed (UI-50) | 1 (owner 2026-11-04) | UI |
@@ -73,7 +73,7 @@ the backlog, not the whole idea.
 | IDEA-45 | A tracked value's source names the cue running now, not the cue it came from (SEE-09 run, 2026-11-07) | done (P1-44; SMV-01 #353) | 1 (owner 2026-12-01) | IPC, ENG, UI |
 | IDEA-46 | Unfold a cue list or chase onto the faders: each cue on its own fader, edited there (Titan's Unfold) | done (P1-46; UNF-01 #363, UNF-02 #364) | 1, later, its own spec (picked 2026-12-03) | CUE, PBK, CTL, UI |
 | IDEA-47 | A linked playback copy: the same cues on another handle, with its own times and options (Titan's Link) | triaged; out of batch D (owner decision 4, P1-36) | later, phase to confirm | PBK, CUE, SHW |
-| IDEA-48 | A BCF2000 behind a MIDI interface: fresh feedback after a power-cycle, the profile found without a name match, a way to reach slots 9 and up | new, from the VS1-07 run | later, phase to confirm | CTL |
+| IDEA-48 | A BCF2000 behind a MIDI interface: fresh feedback after a power-cycle, the profile found without a name match, a way to reach slots 9 and up | specified 2026-12-04 (P1-47: CTL-77, CTL-78; MCU-01), for the owner's approval | 1 (owner 2026-12-04) | CTL |
 | IDEA-49 | Titan's Exchange Mapping screen: see and change how old attributes map to new ones on an exchange | triaged; out of batch E (owner decision 3, P1-39) | later, phase to confirm | PAT, UI |
 | IDEA-50 | Freeze an attribute of a fixture at the output | done (P1-45; XTR-01 #356, XTR-02 #356) | 1, later | PAT, ENG |
 | IDEA-51 | Output curves per fixture and attribute | done (P1-45; XTR-01 #356, XTR-02 #356) | 1, later | PAT, ENG |

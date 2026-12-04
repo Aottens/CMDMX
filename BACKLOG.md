@@ -376,6 +376,17 @@ Builds: UNF-01 alone (the engine and the surfaces, L); UNF-02 alone (the app, M,
 | UNF-02 | App: Unfold on a list's handle, the strips and pages column on cues, the Unfold bar with Exit Unfold, armed functions on an unfolded strip as on a cue row, Record's Insert; manual; checked by hand on Art-Net. Needs UNF-01. | UI-98 | M | done (2026-12-03, #364) |
 | UNF-03 | App: while a list is unfolded, Record's BPM and Rate Master softkeys (lowest empty handle) and a deck key's page-relative `upper n` use the playback page shown before Unfold, not the cue page (open point of `tests/manual/runs/2026-12-03-UNF-02.md`); needs a line in UI-98 first. | UI-98, UI-18, CTL-58 | S | done (2026-12-04, #365; run `tests/manual/runs/2026-12-04-UNF-03.md`) |
 
+### Calm messages, taking over, a BCF2000 behind MIDI (IDEA-24, IDEA-37, IDEA-48; spec P1-47)
+Proposed for the owner's approval (`release.md` REL-31, `showfile.md` SHW-13's note, `ui.md` UI-99, `control-surfaces.md`
+CTL-77, CTL-78, each with *Owner decisions (P1-47)*). No schema change.
+Builds: MSG-01 alone (S); TKO-01 alone (S; the launcher, shares nothing with MSG-01); MCU-01 alone (M; holds a gate 3 run).
+
+| Id | Task (one sentence, verifiable) | Spec | Size | Status |
+|---|---|---|---|---|
+| MSG-01 | Daemon and app: "autosave of … works again" as a `notice`, and the message zone showing a notice in the text colour, a warning amber, an error red; `shw_13_works_again_is_a_notice`; manual; checked by hand. | SHW-13, UI-99 | S | todo |
+| TKO-01 | App: an app on another engine starts its own bundled engine at once when that engine goes, with the Messages line; manual; the manual run of REL-31. | REL-31 | S | todo |
+| MCU-01 | Control and daemon: the Mackie host connection query decoded, full feedback on it, the Mackie Control profile for a device with nothing else; `ctl_77_…`, `ctl_78_…`; the manual on reaching slots 9 and up; `tests/hardware/bcf2000.md` lines for the owner's BCF2000 over DIN MIDI. | CTL-77, CTL-78 | M | todo |
+
 ### Behaviour that differs from Titan (IDEA-35 batch I, spec P1-42)
 Approved by the owner 2026-11-14, every recommendation accepted (`cuelists.md`, *Owner decisions (P1-42)*). I1, I3, I6 and K6 went into
 batch B; the rest of I with K4, K5, L4 and M4. The first build that saves a new option raises the schema to 15 (SHW-26).
@@ -518,6 +529,7 @@ after VS8-03, in any order.
 | P1-44 | Spec IDEA-45 and IDEA-56 (phase 1, owner 2026-12-01): a tracked value names the cue that stored it, and a screen visit keeps each workspace window's view state, as ENG-26, IPC-68, UI-93, UI-94; build tasks SMV-01..02; approved by the owner 2026-12-01, every recommendation accepted (`ui.md`). | ENG, IPC, UI | S | done (2026-12-01, #352) |
 | P1-45 | Spec IDEA-50..54 (phase 1 later, owner decision 7 of P1-39; picked 2026-12-01): Freeze, Curves, Flip, Lamp macros and RDM patching, as PAT-48..51, PRG-110, LIB-43, OUT-44, 45, SHW-32, IPC-69, UI-95..97; build tasks XTR-01..07; approved by the owner 2026-12-01, every recommendation accepted (`patch.md`). | PAT, PRG, LIB, OUT, SHW, IPC, UI | S | done (2026-12-01, #355) |
 | P1-46 | Spec IDEA-46 (phase 1 later, owner decision 3 of P1-36; picked 2026-12-03): Unfold a cue list or chase onto the faders, as CUE-70..74, IPC-70, CTL-76, UI-98; build tasks UNF-01..02; approved by the owner 2026-12-03, every recommendation accepted (`cuelists.md`). | CUE, IPC, CTL, UI | S | done (2026-12-03, #361) |
+| P1-47 | Spec IDEA-24, IDEA-37, IDEA-48 (phase 1, owner 2026-12-04): a notice in the text colour, taking over when the other engine goes, a BCF2000 behind a MIDI interface, as SHW-13's note, UI-99, REL-31, CTL-77, CTL-78; build tasks MSG-01, TKO-01, MCU-01; for the owner's approval. | SHW, UI, REL, CTL | S | todo |
 | TST-01 | Daemon tests never send DMX: every test that starts the daemon passes `--no-artnet --no-sacn --no-serial` (`client_loss`, `lock`, `message_history`, `remote`, `surface` start Demo with Art-Net on, `message_history` with serial on, `late_tick` with sACN on), checked by `out_43_…` over `tests/*.rs`; tests that need real frames start twice, the second time on loopback only (owner, 2026-11-15) (found in the FIL-01..03 run; criterion in P1-43). | OUT-43 | S | done (2026-11-15, #326) |
 | DEF-06 | Core: an Undo or Redo that takes away a running list's current cue (a Renumber or a block Move undone) leaves the list on its cue or the nearest one below, so Go goes on; `undo_21_…` (found in the TTN-04, 06, 10 run: Go did nothing, without a message; criterion in P1-43). | UNDO-21 | S | done (2026-11-15, #325; run `tests/manual/runs/2026-11-15-DEF-06.md`) |
 | P1-06 | (re-scoped 2026-10-23: schema, snapshot/delta and reconnect grew per slice as IPC-01..34) Finish `ipc.md`: one versioning criterion (when `v` goes up, what the app and the daemon do when the other speaks another version) and bring the out-of-scope list up to date (pages, palettes, VS2-05 are in); owner approves. | IPC | S | done (2026-10-25, #100; IPC-41 approved as proposed; build task VS1-09) |

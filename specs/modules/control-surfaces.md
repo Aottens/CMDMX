@@ -1,7 +1,7 @@
 # Module spec: control-surfaces (CTL)
 
 Owner: `cmdmx-control` (pure: MIDI and OSC decode/encode, mappings, pickup, feedback, learn) and
-`cmdmx-daemon` (CoreMIDI ports, the OSC socket, Stream Decks over USB HID, mapping files, IPC). Status: CTL-76 (Unfold) **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; **CTL-05..43
+`cmdmx-daemon` (CoreMIDI ports, the OSC socket, Stream Decks over USB HID, mapping files, IPC). Status: CTL-77, CTL-78 (a BCF2000 behind a MIDI interface) proposed for the owner's approval (IDEA-48, P1-47); CTL-76 (Unfold) **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; **CTL-05..43
 approved by owner 2026-10-23** (P1-05; the ten questions answered, see Owner decisions); **CTL-44..58 (Stream Deck) approved
 by owner 2026-10-25** (P1-19; the nine questions as recommended); **CTL-59 (Fan) approved by owner 2026-10-25** (P1-20); **CTL-60..66 (TouchOSC layout) approved by owner 2026-10-25** (VS4-04); **CTL-58 details and CTL-67 approved by owner 2026-10-25** (VS7-07); **CTL-58a/b approved by owner 2026-10-25** (VS7-09); CTL-72..74 approved by owner 2026-11-15 (IDEA-35 batch J, P1-43). CTL-01..04 (the Mackie Control wire format) are kept from slice 1
 and already tested in `cmdmx-control/src/mcu.rs`; they now belong to the Mackie Control profile.
@@ -572,6 +572,26 @@ console button as its key profile says). Questions in `ui.md`, *Owner decisions 
   sending feedback after each tick, the `control.*` commands; the `deck` thread through `hidapi`
   (open, Busy retry, hotplug, writes; CTL-44, 46, 53, 54).
 
+### A BCF2000 behind a MIDI interface (IDEA-48, P1-47; proposed for the owner's approval)
+- **CTL-77** **A Mackie surface that powers on gets its state** (amends CTL-09, CTL-21). The MIDI decoder reports the Mackie
+  Control host connection query, sysex `F0 00 00 66 14 01 … F7` (model byte `15` for an extender), which a Mackie surface sends
+  at power-on, as an event of its own; every other sysex stays ignored. On a device whose mapping uses the Mackie Control
+  driver, that event sends the device's full feedback state as a reattach does (CTL-21): motor faders to their levels, LEDs,
+  rings. Over USB a power-cycle is a reattach already; behind a MIDI interface (`H4MIDI-WC Port 1`) the port never goes, so
+  today the BCF2000 keeps the wrong state until it is unticked and ticked in Control. Tests `ctl_77_…` (the query split over
+  two packets, another sysex ignored, a note right after it decoded; one full feedback per query).
+- **CTL-78** **The profile found by what a device says** (amends CTL-24). An enabled device that got the empty mapping because
+  no profile matched its name (CTL-24), and still has no binding, gets the Mackie Control profile when it sends the host
+  connection query (CTL-77), remembered for that device name as a choice in Control is, with the notice
+  "H4MIDI-WC Port 1: a Mackie Control surface, profile Mackie Control" and its full feedback. A device whose mapping has
+  bindings or was chosen in Control keeps it. Tests `ctl_78_…`.
+- Slots 9 and up from a BCF2000, which has no Channel buttons (CTL-32), need no new code: with more than 8 faders per page,
+  `channel next` and `channel prev` are learned onto two of its buttons in a copy of the profile (CTL-70, CTL-25); the
+  manual's surfaces section says how (owner decision 2 below).
+- Checked on the owner's BCF2000 over DIN MIDI through the H4MIDI-WC (`tests/hardware/bcf2000.md`, gate 3): power-cycle it
+  with faders up (the motors go to the levels); remove its mapping choice from `state.json` and enable it again (it gets the
+  profile from the query).
+
 ## Tests
 Unit tests in `cmdmx-control` carry the criterion ids (`ctl_11_twos_complement_decodes_minus_3`);
 the daemon gets a test with a virtual CoreMIDI port and a loopback OSC socket (CTL-14, 16, 36, 37);
@@ -651,3 +671,13 @@ them).
 - ~~**VS7-08**~~ Stream Deck + dials and touch strip, Neo touch keys and info screen (CTL-47 extras,
   55): taken off the backlog 2026-10-27 (owner buys no such deck), now IDEA-31, open to a
   volunteer who owns one.
+
+## Owner decisions (P1-47, proposed)
+1. **CTL-78, finding the profile:** by the Mackie query, only for a device that has nothing else. The query is unique to
+   Mackie Control, so it cannot pick the wrong profile, and a device the owner set up is never changed. Not chosen: adding
+   `*H4MIDI*` to the profile's patterns (any device behind that interface would become a Mackie surface).
+2. **Slots 9 and up on a BCF2000:** no new behaviour; Learn `channel next`/`channel prev` onto two buttons in a copy of the
+   profile, and the manual says so. The default is 8 faders per page, the BCF2000's own 8, so it only matters when that
+   setting is raised. Not chosen: Bank ◀▶ walking through windows before pages on every Mackie surface (changes CTL-32 for
+   surfaces that do have Channel buttons); default bindings on BCF2000 buttons the profile leaves free (their notes need
+   checking on the device first, and they differ per preset).

@@ -6,6 +6,7 @@ UI-03, 13, 18, 19, 22, 23 amended for cue lists: **approved by owner 2026-10-21 
 UI-29 (cells, Unfold): **approved by owner 2026-10-25 (P1-13)**.
 UI-30 (Fan): **approved by owner 2026-10-25 (P1-20)**.
 UI-98 (Unfold a cue list or chase): **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; its playback-page line approved by owner 2026-12-04 (UNF-03).
+UI-99 (a notice is not a warning): proposed for the owner's approval (IDEA-24, P1-47).
 UI-26 quit text amended to match REL-13 (VS4-08, 2026-10-28; for owner approval in its PR).
 UI-26 (VS2-05) timed Clear from the keypad amended (FXB-07, 2026-10-29; for owner approval in its PR).
 UI-18 BPM / Rate Master take the next empty handle (FXB-10, 2026-10-29; for owner approval in its PR).
@@ -783,6 +784,11 @@ PAL-37 (`palettes.md`); the wire in IPC-67, the surface key in CTL-75. The quest
     (approved by owner 2026-12-04, UNF-03).
   Unfold is engine state, so a second window or app shows it too. The manual's cue list section says how. Checked by hand
   on Art-Net: unfold the service list, raise two cues, Record Step, Insert, leave with a fader up.
+- **UI-99** **A notice is not a warning** (IDEA-24, P1-47; proposed for the owner's approval; amends UI-19). The message
+  zone shows a `notice` (IPC-49) in the normal text colour, a `warning` in amber and an `error` in red: the colours the
+  Messages sheet already uses (UI-39). The app's own hints (`say`, UI-19) stay amber. With SHW-13's line a notice, "autosave of
+  Kerk works again" no longer looks like a warning. Checked by hand: recording a group (its notice, PRG-96) shows in the
+  text colour, a refused command in amber.
 
 ## Out of scope (this spec)
 Palette, cue and playback behaviour (their own specs fill in the disabled controls), undo
@@ -909,3 +915,7 @@ group with Edit (Include, then Record → Merge stays the way, PBK-48); renaming
 2. The Fixtures window is in handle order (UI-11, PAT-14), not in rows per fixture type.
 3. Output lamps on fixture cells are a separate idea (IDEA-10); a disabled stripe until then.
 4. Full-screen console mode comes now (UI-26, UX-02a).
+
+## Owner decisions (P1-47, proposed)
+1. **UI-99, the notice colour:** the normal text colour, as in the Messages sheet. Not chosen: green, which in this app means
+   active (a playback, a cue's fader).

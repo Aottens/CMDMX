@@ -14,6 +14,7 @@ the website, DECISIONS 2026-10-27 *own website*), IPC-01/08 (`ipc.md`), SHW-11
 
 REL-24, REL-25 and the amendment of REL-13: approved by owner 2026-11-01 (IDEA-35 batch A, P1-25).
 REL-26..28 and their amendment of REL-25: approved by owner 2026-11-02 (IDEA-35 batch A2, P1-26).
+REL-31 (take over when the other engine goes): proposed for the owner's approval (IDEA-37, P1-47).
 
 ## Purpose
 The church Mac runs CMDMX from a DMG that GitHub builds from a version tag: drag the app
@@ -224,6 +225,17 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   Local Network prompt shows the REL-18 text; Art-Net output reaches a node and the Eurolite gives
   output (serial under the hardened runtime); the rest of REL-16 as before.
 
+- **REL-31** **Take over when the other engine goes** (IDEA-37, P1-47; proposed for the owner's approval). An app connected to
+  an engine it did not start or adopt (REL-11, "Another engine is running on port 7319") that loses that connection starts
+  its own engine at once, as at launch (REL-10, REL-11), with this app's show folder, and owns it from then on (REL-12, 13,
+  24..28). Today it stays offline until it is restarted. The "Another engine" line goes; the Messages sheet (UI-39) gets
+  "The other engine went away: started this app's engine", and at the first snapshot REL-26's line follows, naming the show
+  this engine opened, which need not be the one the other engine had. When the port is taken again before the new engine
+  opens it, REL-11 holds as at launch: the new engine exits with code 2 and the app connects to what answers. An app without a
+  bundled daemon (`swift run`) stays offline, as today. Manual run: start a daemon by hand with `--show-dir /tmp/…`, open
+  the bundle (it connects, the line shows), `kill -9` the hand-started daemon: within 5 s this app's engine runs and is
+  connected, with the lines above; quitting the app then stops it (REL-13).
+
 ## Tests
 - REL-01: `subprojects/app/scripts/release-version.sh <tag>` (used by `release.yml`), and
   `subprojects/app/scripts/test-release-tag.sh` feeding it good and bad tags (runs in CI's engine
@@ -286,3 +298,11 @@ The questions and the recommended answers the owner chose:
    zone: whoever acts has seen it. Not chosen: a timer, which can run out while nobody looks; a click to dismiss.
 2. **REL-28, a failing engine:** keep trying at 30 s, never stop: an engine that fails on a full disk or a busy port can
    recover, and nothing else would bring it back. Not chosen: stopping after n tries with a Retry button.
+
+## Owner decisions (P1-47, proposed)
+1. **REL-31, at once or ask:** at once. A dark stage is the worst outcome, and asking needs someone at the Mac. Not chosen:
+   a question "Start this app's engine?", or waiting a few seconds for the other engine to come back (REL-11 already
+   handles one that does).
+2. **REL-31, which show:** the show this app's engine opens by itself (its show folder's last show, SHW), named by REL-26's
+   line. The app does not know the other engine's show folder. Not chosen: asking the other engine for its show before it
+   goes (it may crash without warning).
