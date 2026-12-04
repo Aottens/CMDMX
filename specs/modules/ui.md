@@ -784,10 +784,10 @@ PAL-37 (`palettes.md`); the wire in IPC-67, the surface key in CTL-75. The quest
     (approved by owner 2026-12-04, UNF-03).
   Unfold is engine state, so a second window or app shows it too. The manual's cue list section says how. Checked by hand
   on Art-Net: unfold the service list, raise two cues, Record Step, Insert, leave with a fader up.
-- **UI-99** **A notice is not a warning** (IDEA-24, P1-47; approved by owner 2026-12-04 (P1-47, every recommendation accepted); amends UI-19). The message
+- **UI-99** **A notice is not a warning** (IDEA-24, P1-47; approved by owner 2026-12-04 (P1-47, every recommendation accepted); amends UI-19, IPC-49). The message
   zone shows a `notice` (IPC-49) in the normal text colour, a `warning` in amber and an `error` in red: the colours the
   Messages sheet already uses (UI-39). The app's own hints (`say`, UI-19) stay amber. With SHW-13's line a notice, "autosave of
-  Kerk works again" no longer looks like a warning. Checked by hand: recording a group (its notice, PRG-96) shows in the
+  Kerk works again" no longer looks like a warning. Checked by hand: selecting a group (its notice, PRG-96) shows in the
   text colour, a refused command in amber.
 
 ## Out of scope (this spec)
