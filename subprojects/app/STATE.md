@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-04 (MSG-01)_
+_Last updated: 2026-12-04 (TKO-01)_
 
 ## Current step
+TKO-01 (2026-12-04, REL-31): `DaemonLauncher.engineLost()` takes over when the note is REL-11's other-engine line and a
+bundled daemon exists: `ownsEngine`, `failures = 0`, `restarting`, the note "The other engine went away: started this
+app's engine", `launch()`; a port taken again ends in `exited(code: 2)` as before. No `EngineClient` change. Run:
+`tests/manual/runs/2026-12-04-TKO-01.md`.
+
 MSG-01 (2026-12-04, UI-99): `EngineClient.lastMessageLevel` holds the engine's level of `lastMessage`; `lastMessage`'s
 `didSet` clears it, so every text the app sets itself stays amber. The message zone in `AttributeBar` shows a notice in
 `t.fg`, an error in `t.red`, the rest in `t.amber`. `app-cpu.sh`: idle 0.8 %, demo 7.6 %. Run:
