@@ -589,8 +589,8 @@ console button as its key profile says). Questions in `ui.md`, *Owner decisions 
   `channel next` and `channel prev` are learned onto two of its buttons in a copy of the profile (CTL-70, CTL-25); the
   manual's surfaces section says how (owner decision 2 below).
 - Checked on the owner's BCF2000 over DIN MIDI through the H4MIDI-WC (`tests/hardware/bcf2000.md`, gate 3): power-cycle it
-  with faders up (the motors go to the levels); remove its mapping choice from `state.json` and enable it again (it gets the
-  profile from the query).
+  with faders up (the motors go to the levels); remove its mapping choice from `state.json`, enable it again, then
+  power-cycle it (it gets the profile from the query).
 
 ## Tests
 Unit tests in `cmdmx-control` carry the criterion ids (`ctl_11_twos_complement_decodes_minus_3`);
