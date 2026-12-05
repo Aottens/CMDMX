@@ -385,7 +385,7 @@ Builds: MSG-01 alone (S); TKO-01 alone (S; the launcher, shares nothing with MSG
 |---|---|---|---|---|
 | MSG-01 | Daemon and app: "autosave of … works again" as a `notice`, and the message zone showing a notice in the text colour, a warning amber, an error red; `shw_13_works_again_is_a_notice`; manual; checked by hand. | SHW-13, UI-99 | S | done (2026-12-04, #368) |
 | TKO-01 | App: an app on another engine starts its own bundled engine at once when that engine goes, with the Messages line; manual; the manual run of REL-31. | REL-31 | S | done (2026-12-04, #370; run `tests/manual/runs/2026-12-04-TKO-01.md`) |
-| MCU-01 | Control and daemon: the Mackie host connection query decoded, full feedback on it, the Mackie Control profile for a device with nothing else; `ctl_77_…`, `ctl_78_…`; the manual on reaching slots 9 and up; `tests/hardware/bcf2000.md` lines for the owner's BCF2000 over DIN MIDI. | CTL-77, CTL-78 | M | todo |
+| MCU-01 | Control and daemon: the Mackie host connection query decoded, full feedback on it, the Mackie Control profile for a device with nothing else; `ctl_77_…`, `ctl_78_…`; the manual on reaching slots 9 and up; `tests/hardware/bcf2000.md` lines for the owner's BCF2000 over DIN MIDI. | CTL-77, CTL-78 | M | gate3: `tests/hardware/bcf2000.md` |
 
 ### Behaviour that differs from Titan (IDEA-35 batch I, spec P1-42)
 Approved by the owner 2026-11-14, every recommendation accepted (`cuelists.md`, *Owner decisions (P1-42)*). I1, I3, I6 and K6 went into

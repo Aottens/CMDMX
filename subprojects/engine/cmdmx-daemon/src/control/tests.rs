@@ -2941,3 +2941,134 @@ fn ctl_76_release_page_releases_the_playback_page_not_the_cue_page() {
         "the playback page under the cues, not cue page 1: {cmds:?}"
     );
 }
+
+// --- CTL-77, 78 a Mackie surface that powers on ---------------------------
+
+const H4: &str = "H4MIDI-WC Port 1";
+
+/// The host connection query a Mackie surface sends at power-on (CTL-77).
+fn mackie_query() -> Vec<u8> {
+    let mut q = vec![0xF0, 0x00, 0x00, 0x66, 0x14, 0x01];
+    q.extend([
+        0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x01, 0x02, 0x03, 0x04, 0xF7,
+    ]);
+    q
+}
+
+#[test]
+fn ctl_77_a_query_sends_the_full_feedback_once() {
+    let (mut c, _) = surface("mc-query", &["BCF2000"]);
+    let mut e = engine();
+    e.set_fader(slot(&e, 1, 1), 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    assert!(c.feedback(&e).contains(&motor("BCF2000", 1, 1.0)));
+    assert!(c.feedback(&e).is_empty(), "nothing changed");
+    // Powered off and on behind a MIDI interface: the port stayed, the query comes.
+    packet(&mut c, "BCF2000", &mackie_query());
+    let fb = c.feedback(&e);
+    assert!(fb.contains(&motor("BCF2000", 1, 1.0)), "{fb:?}");
+    assert!(
+        fb.contains(&motor("BCF2000", 2, 0.0)),
+        "every motor: {fb:?}"
+    );
+    assert!(c.feedback(&e).is_empty(), "one full feedback per query");
+    assert!(c.commands(&e, 0.0).is_empty(), "the query is not an input");
+}
+
+#[test]
+fn ctl_77_a_device_without_the_mackie_driver_gets_nothing_from_a_query() {
+    let (mut c, _) = enabled("query-nano");
+    let e = engine();
+    let _ = c.feedback(&e);
+    packet(&mut c, "nano", &mackie_query());
+    assert!(c.feedback(&e).is_empty());
+    assert_eq!(device(&c.snapshot(), "nano")["mapping"], "nano");
+}
+
+#[test]
+fn ctl_78_an_empty_mapping_becomes_the_mackie_profile_on_the_query() {
+    let (mut c, dir) = bare("mc-found");
+    ports(&mut c, &[port(H4, true)]);
+    req(
+        &mut c,
+        &format!(r#"{{"v":1,"cmd":"control.enable","device":"{H4}","on":true}}"#),
+    )
+    .unwrap();
+    assert_eq!(
+        device(&c.snapshot(), H4)["mapping"],
+        H4,
+        "the empty one (CTL-24)"
+    );
+    // Still so after a restart.
+    let (mut c, _) = Control::load(dir.join("control"), dir.join("state.json"));
+    ports(&mut c, &[port(H4, true)]);
+    let mut e = engine();
+    e.set_fader(slot(&e, 1, 1), 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    let _ = c.feedback(&e);
+    let _ = c.take_messages();
+    packet(&mut c, H4, &mackie_query());
+    assert_eq!(device(&c.snapshot(), H4)["mapping"], MC);
+    assert_eq!(
+        c.take_notices(),
+        [format!(
+            "{H4}: a Mackie Control surface, profile Mackie Control"
+        )]
+    );
+    assert!(c.take_messages().is_empty(), "a notice, not a warning");
+    assert!(
+        c.feedback(&e).contains(&motor(H4, 1, 1.0)),
+        "its full feedback"
+    );
+    // Remembered as a choice in Control is.
+    let (again, _) = Control::load(dir.join("control"), dir.join("state.json"));
+    assert_eq!(device(&again.snapshot(), H4)["mapping"], MC);
+}
+
+#[test]
+fn ctl_78_a_mapping_with_bindings_or_chosen_in_control_is_kept() {
+    let (mut c, _) = bare("mc-kept");
+    ports(&mut c, &[port(H4, true), port("other", true)]);
+    for d in [H4, "other"] {
+        req(
+            &mut c,
+            &format!(r#"{{"v":1,"cmd":"control.enable","device":"{d}","on":true}}"#),
+        )
+        .unwrap();
+    }
+    // H4: a binding learned into its empty mapping.
+    req(
+        &mut c,
+        &format!(
+            r#"{{"v":1,"cmd":"control.binding","mapping":"{H4}","input":{{"kind":"cc","channel":1,"number":7}},"action":"gm"}}"#
+        ),
+    )
+    .unwrap();
+    // other: an empty mapping chosen in Control.
+    req(
+        &mut c,
+        r#"{"v":1,"cmd":"control.mapping_new","name":"mine","device":"nothing"}"#,
+    )
+    .unwrap();
+    req(
+        &mut c,
+        r#"{"v":1,"cmd":"control.assign","device":"other","mapping":"mine"}"#,
+    )
+    .unwrap();
+    packet(&mut c, H4, &mackie_query());
+    packet(&mut c, "other", &mackie_query());
+    let s = c.snapshot();
+    assert_eq!(device(&s, H4)["mapping"], H4);
+    assert_eq!(device(&s, "other")["mapping"], "mine");
+    assert!(c.take_notices().is_empty());
+}
+
+#[test]
+fn ctl_78_a_disabled_device_is_not_given_a_profile() {
+    let (mut c, _) = bare("mc-disabled");
+    ports(&mut c, &[port(H4, true)]);
+    packet(&mut c, H4, &mackie_query());
+    let s = c.snapshot();
+    assert_eq!(device(&s, H4)["mapping"], Value::Null);
+    assert!(c.take_notices().is_empty());
+}

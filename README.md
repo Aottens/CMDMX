@@ -40,7 +40,7 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Patch, profiles, controls, show files, merging and palette Blind/Edit work.
-Next: VS4-07 (with VS8-01) and VS4-03, the first service; MCU-01, a BCF2000 behind a MIDI interface.
+Next: VS4-07 (with VS8-01) and VS4-03, the first service; DEF-07, a cleaner takeover line.
 Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
 runs beside it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
 plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
@@ -239,7 +239,8 @@ plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](h
 - Any MIDI device: enable it, press Learn, click a fader or key on screen, move the hardware
   control. Motor faders and LEDs follow.
 - Mackie Control surfaces (BCF2000, X-Touch, iCON): motor faders follow the page, Bank changes
-  the page, Channel scrolls when a page has more faders than the surface.
+  the page, Channel scrolls when a page has more faders than the surface. Behind a MIDI interface
+  a surface is recognised when it is switched on and gets its profile, motors and lamps.
 - OSC, once switched on: a tablet sends to port 8000 and gets faders, page, cue and messages
   back on 9000; an existing layout's own addresses can be learned, so it needs no editing.
 - A ready TouchOSC Mk1 layout for an iPad ([`touchosc/`](touchosc/), regenerated for any faders
