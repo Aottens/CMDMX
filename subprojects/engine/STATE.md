@@ -1,8 +1,11 @@
 # engine — State
 
-_Last updated: 2026-12-05 (MCU-01)_
+_Last updated: 2026-12-05 (DEF-07)_
 
 ## Current step
+DEF-07 (2026-12-05, REL-26): the IPC snapshot carries `pid`, the daemon's process id (`std::process::id()`), so the app
+tells its own engine from one that won the port; `rel_26_snapshot_carries_the_daemon_pid`.
+
 MCU-01 (2026-12-05, CTL-77, CTL-78): `midi::Decoder` recognises the Mackie host connection query (sysex
 `F0 00 00 66 14|15 01 … F7`, across packets, allocation-free) and reports it through `take_host_query()`; other sysex
 stays ignored. Control: on the query a device with the Mackie driver gets its full feedback (`feedback.clear()`); an

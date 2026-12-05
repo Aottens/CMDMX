@@ -3,7 +3,7 @@
 ## Publishes
 - **DMX frames** per universe to configured nodes: Art-Net (UDP 6454), sACN (UDP 5568 multicast/unicast), ENTTEC Pro serial. Framing in `cmdmx-protocols`; scheduling in the daemon.
 - **IPC state** to clients (contract v0, to be specified in `specs/modules/ipc.md`):
-  - `snapshot` on connect: settings (incl. `faders_per_page`), patch summary, pages, playback states (level, active), warnings.
+  - `snapshot` on connect: `pid` (REL-26: the daemon's process id), settings (incl. `faders_per_page`), patch summary, pages, playback states (level, active), warnings.
   - `palettes` (PAL-25) in the snapshot and as a whole-list delta; palette use in the programmer state (PAL-26).
   - `fixtures` entries (PAT-09, PAT-47) carry `behaviour` (attribute to the fields that are not default: `invert`, `low`, `high`, `offset`) and `swap_pan_tilt`, both absent at their defaults.
   - `undo` (IPC-31) in the snapshot and as a delta when a label changes: `{"undo": label|null, "redo": label|null}`; commands `undo`/`redo` (IPC-30), refused with "Nothing to undo"/"Nothing to redo". One history in the daemon for all clients (UNDO-15), emptied by `show.open`/`show.new` and a restart (UNDO-13).

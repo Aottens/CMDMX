@@ -3143,6 +3143,8 @@ fn palette_infos(engine: &Engine) -> Vec<PaletteInfo> {
 
 #[derive(Serialize)]
 struct Snapshot<'a> {
+    /// REL-26: the daemon's pid, so the app tells its own engine from another one.
+    pid: u32,
     v: u64,
     #[serde(rename = "type")]
     kind: &'static str,
@@ -3543,6 +3545,7 @@ pub fn snapshot(
 ) -> String {
     let stored = stored_infos(engine);
     to_json(&Snapshot {
+        pid: std::process::id(),
         v: PROTOCOL,
         kind: "snapshot",
         faders_per_page: engine.settings().faders_per_page,
@@ -5207,6 +5210,23 @@ mod tests {
         assert_eq!(v["faders_per_page"], 8);
         assert_eq!(v["grand_master"], 1.0);
         assert_eq!(v["playbacks"], json!([playback_entry()]));
+    }
+
+    /// REL-26 (DEF-07): the snapshot names the daemon's pid, so the app says "back" only for its own engine.
+    #[test]
+    fn rel_26_snapshot_carries_the_daemon_pid() {
+        let v = parse(&snapshot(
+            &engine(),
+            &[],
+            &show_state(),
+            &UndoInfo::default(),
+            &serde_json::Value::Null,
+            &[],
+            false,
+            &serde_json::Value::Null,
+            false,
+        ));
+        assert_eq!(v["pid"], std::process::id());
     }
 
     /// OUT-33: one node per state, sorted by line then id as the reconciler keeps them.

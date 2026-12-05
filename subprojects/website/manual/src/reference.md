@@ -213,6 +213,8 @@ Hints such as "tap the source group" stay on the line only.
   if that is not what you want. When that engine stops, the app starts its own at once, with the last show
   of its own show folder, which need not be the show the other engine had: Messages says `The other engine
   went away: started this app's engine`, then which show is back. Quitting the app then stops its engine.
+  If yet another engine takes the port first, the app uses that one and `Another engine is running on port
+  7319` comes back; no show is said to be back, as that engine is not the app's own.
 - **The OSC port (8000)**: another program (for example another lighting program) has it. The OSC
   panel shows the error in amber. Choose another port, or quit the other program.
 - **The remote's port (7320)**: another program has it. The message line says `Remote: port 7320 is in use`

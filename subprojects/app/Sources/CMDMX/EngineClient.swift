@@ -2890,6 +2890,7 @@ final class EngineClient: ObservableObject {
     private struct Incoming: Decodable {
         let type: String
         let v: Int?
+        let pid: Int?
         fileprivate let page: Tolerant<PageState>?
         let fadersPerPage: Int?
         let grandMaster: Double?
@@ -2927,7 +2928,7 @@ final class EngineClient: ObservableObject {
         fileprivate let path: String?
 
         enum CodingKeys: String, CodingKey {
-            case type, v, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, programmer, outputs, control, ports, show, shows, dir, path, remote
+            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, programmer, outputs, control, ports, show, shows, dir, path, remote
             case fadersPerPage = "faders_per_page"
             case grandMaster = "grand_master"
             case paletteSettings = "palette_settings"
@@ -3010,7 +3011,7 @@ final class EngineClient: ObservableObject {
             if added { messageLog.sort { $0.at < $1.at } }
             if connection != .online { addMessage(level: "notice", message: "Engine connected", at: Date()) }
             connection = .online
-            DaemonLauncher.shared.engineConnected(show: incoming.show?.value?.name)   // REL-26
+            DaemonLauncher.shared.engineConnected(show: incoming.show?.value?.name, pid: incoming.pid)   // REL-26
             listShows()
         case "page":
             // PBK-03: the delta carries the page fields at top level.
