@@ -1,8 +1,14 @@
 # app — State
 
-_Last updated: 2026-12-04 (TKO-01)_
+_Last updated: 2026-12-05 (DEF-07)_
 
 ## Current step
+DEF-07 (2026-12-05, REL-26): `Incoming.pid` decodes the snapshot's `pid`; `DaemonLauncher.engineConnected(show:pid:)`
+says "Engine restarted: <show> is back" only when that pid is `child.processIdentifier`, so a snapshot from an engine
+that won the port in REL-31's race leaves the note alone and `exited(code: 2)` goes back to "Another engine". A daemon
+without `pid` never gets the line (the bundled one has it). `app-cpu.sh`: idle 2.8 %, demo 7.9 %. Run:
+`tests/manual/runs/2026-12-05-DEF-07.md`.
+
 TKO-01 (2026-12-04, REL-31): `DaemonLauncher.engineLost()` takes over when the note is REL-11's other-engine line and a
 bundled daemon exists: `ownsEngine`, `failures = 0`, `restarting`, the note "The other engine went away: started this
 app's engine", `launch()`; a port taken again ends in `exited(code: 2)` as before. No `EngineClient` change. Run:

@@ -190,10 +190,11 @@ final class DaemonLauncher: ObservableObject {
         }
     }
 
-    /// REL-26: called at each snapshot; only the first one after a restart says the show is back.
+    /// REL-26, DEF-07: called at each snapshot; only the first one from this app's own child (its pid)
+    /// after a restart says the show is back; a snapshot from another engine that won the port does not.
     /// Does not reset `failures`: only 60 s of running does (REL-28).
-    func engineConnected(show: String?) {
-        guard restarting else { return }
+    func engineConnected(show: String?, pid: Int?) {
+        guard restarting, let child, pid == Int(child.processIdentifier) else { return }
         restarting = false
         note = "Engine restarted: \(show.flatMap { $0.isEmpty ? nil : $0 } ?? "an empty show") is back, nothing is running"
     }
