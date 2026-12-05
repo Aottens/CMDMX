@@ -5,6 +5,23 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-05 — The first service runs on 0.11.0, not 0.10.0 (owner; amends 2026-11-16)
+
+**Decision:** the service candidate, the release the first Sunday service runs on (VS4-03) and the one VS4-07 puts on
+the church Mac, is **0.11.0**, cut from `main` now. Patches before 1.0.0 are `0.11.y`. Everything else in the 2026-11-16
+entry stands: 1.0.0 after a service that went well, with its gap review's fixes and P1-38 measured.
+
+**Alternatives considered:** keep 0.10.0 and patch it; install 0.10.0 and program *Kerk* on it.
+
+**Why:** 0.10.0 was never installed anywhere, so nobody is on it. It saves schema 15, and `main` has saved schema 16
+since XTR-01, so a *Kerk* programmed on a current build would not open in 0.10.0 (the reversal trigger of 2026-12-04).
+Everything since, such as batch J, calm notices, taking over a lost engine and a BCF2000 behind MIDI, is only on `main`.
+
+**Reversal trigger:** 0.11.0 shows a defect at home or on VS4-07 that 0.10.0 did not have and that no `0.11.y` can fix
+before the service.
+
+---
+
 ## 2026-12-04 — Calm notices, taking over a lost engine, a BCF2000 behind MIDI (P1-47, every recommendation accepted)
 
 **Decision:** IDEA-24, IDEA-37 and IDEA-48 are phase 1. "Autosave … works again" is a notice, and the message zone shows a
