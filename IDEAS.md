@@ -50,7 +50,7 @@ the backlog, not the whole idea.
 | IDEA-22 | Elgato Stream Deck natively: link playbacks to keys intuitively, keys show legend, colour and state | specified 2026-10-25 (P1-19, CTL-44..58; VS7-05, VS7-06, VS7-07 and VS7-09 done) | late 1 (after VS7-04; owner 2026-10-23) | CTL, app |
 | IDEA-23 | Open-hardware maker desk: free build plans for a real desk (2× 15" touch, playback faders, buttons) with flight case, show-proof | specified 2026-10-25 (`hardware.md` HW-01..71; HW-01 done) | 10 (hardware; parallel track beside phase 1) | `hardware.md`, CTL, licence |
 | IDEA-24 | An info message type, so good news ("autosave works again") is not amber like a warning | specified 2026-12-04 (P1-47: SHW-13 note, UI-99; MSG-01), approved by the owner 2026-12-04 | 1 (owner 2026-12-04) | IPC, UI |
-| IDEA-25 | 2D rig overview from above: fixtures where they hang, select and see output there | triaged | 2 (owner 2026-10-25) | PAT, UI, IPC |
+| IDEA-25 | 2D rig overview from above: fixtures where they hang, select and see output there | specified 2026-12-06 (P2-03, `plan.md` PLN-01..18), approved by the owner 2026-12-06 | 2, now (owner 2026-12-06) | PAT, UI, IPC |
 | IDEA-26 | User pages (as in Onyx): own pages with a free layout of windows and widgets (show clock, …) next to fixed default workspaces | triaged | 2 (owner 2026-10-25) | UI, SHW, IPC |
 | IDEA-27 | Fan in phase 1: spread a value over the selection order (moving heads above all) | specified 2026-10-25 (P1-20, PRG-56..62; VS2-35 done) | 1 | PRG, UI |
 | IDEA-28 | Local AI assistant: a small model on the Mac, a chat window in the app that builds palettes, groups and more on request | triaged | 2, with IDEA-17 (owner 2026-10-25) | IPC, UI, new `assistant.md` |
@@ -572,6 +572,8 @@ fixture in the show file (SHW), added when its phase comes; old shows load witho
 - A background image (the venue's floor plan) under the fixtures?
 - Does a fixture show beam direction (pan/tilt), or only colour and intensity?
 **Owner's answer (2026-10-25):** phase 2.
+**Picked (2026-12-06):** the owner pulled it forward as the next phase-2 feature; spec P2-03 (`plan.md`) answers the
+open questions above in its questions 5 to 7.
 
 ### IDEA-26 — User pages, as in Onyx (2026-10-25)
 **Owner's intent:** in Onyx you can make a page and lay it out yourself; that worked well. Best

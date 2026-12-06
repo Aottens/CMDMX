@@ -1,0 +1,148 @@
+# Module spec: the rig plan (PLN)
+
+Owner: `cmdmx-core` (a fixture's place, arranging), `cmdmx-daemon` (commands, snapshot) and `subprojects/app` (the Plan
+view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted).** Builds on `patch.md` (PAT-14,
+PAT-19), `programmer.md` (PRG-01, PRG-03), `ui.md` (UI-11, UI-42, UI-60, UI-70, UI-71, UI-83, UI-88), `ipc.md` (IPC-06,
+IPC-58), `showfile.md` (SHW-04) and `undo.md` (UNDO-01).
+
+Behavioural reference: Titan's Layouts window and Layout View (v16 and later, *Controlling fixtures › Layouts*): elements
+placed freely on a grid with snap, a box drawn to select, a live mimic of intensity and colour per element, an Arrange menu
+with shapes. Titan keeps any number of layouts apart from the fixture handles, and a separate per-group layout for Shapes and
+the Pixel Mapper. grandMA3 (layouts as pool objects; lasso, Align, Line, Grid and Circle arrangements) and Onyx (*2D Plan
+View*: pages, layers, Align, Spread, Circle and Grid layouts, a background image) do the same. No console keeps its 2D
+layout live with its 3D stage: each copies positions once. Research notes: the P2-03 PR.
+
+## Purpose
+See the rig as it hangs, from above: every fixture at its place, in its live colour at its intensity. Tap a fixture to select
+it or draw a box over a row, in the order you drag. Placing the rig is quick: drag fixtures in, snap them to a grid, and lay
+a selection out in a line, a grid or a circle. The place is a real position in metres, so the 3D visualiser (IDEA-41, phase
+4) and pixel effects (IDEA-33 part 7, IDEA-58) can later read the same place instead of a second one.
+
+## Definitions
+- **Plan:** the top view of the stage. **x** runs left to right as the audience sees the stage, **y** from the front edge
+  of the stage towards the back, **z** is height above the stage floor; all in metres, with (0, 0, 0) at the front edge in
+  the middle. The plan is drawn with the front at the bottom, as a lighting plot.
+- **Place:** a patched fixture's `place {x, y, z, rot}`. `rot` is its turn in degrees as seen from above, 0 to below 360,
+  clockwise, 0 facing the back of the stage. A fixture without a place is **unplaced**.
+- **Plan view:** the Fixtures window showing the plan (PLN-10).
+- **Plan grid:** the spacing the plan snaps to, `plan_grid` in the show's settings.
+
+## Acceptance criteria
+
+### The place (core, show, daemon)
+- **PLN-01** **A place per fixture.** A patched fixture may hold `place {x, y, z, rot}`; x, y and z lie in −500 … 500 m and
+  rot in 0 … <360 (a value of 360 or more is taken modulo 360, a negative one likewise). A fixture patched new is unplaced.
+  Cells (multi-cell fixtures) share their fixture's place. A parked fixture (PAT-29) keeps its place. Copy (PAT-40) gives
+  the copies no place, so two fixtures never land on the same spot unasked. Test `pln_01_…`.
+- **PLN-02** **Schema 17** (SHW-04 migration from 16). The patch entry gains `place`, left out when unplaced, and the show
+  settings gain `plan_grid` (metres, 0.05 … 5, default 0.5), left out at its default. A schema 16 show loads with every
+  fixture unplaced. An older engine refuses schema 17 (SHW-04): a show saved after this build does not open in 0.11.0, the
+  service candidate. Tests `shw_33_…` (SHW-33 in `showfile.md` points here).
+- **PLN-03** **Placing.** `patch.place {ids, x?, y?, z?, rot?}` sets the given fields on each fixture of the range (PAT-19)
+  and keeps the others; an unplaced fixture takes 0 for a field not given. `patch.place_each {places: [{id, x, y, z?, rot?}]}`
+  sets a place per fixture, for a drag of several. `patch.nudge {ids, dx?, dy?, drot?}` moves placed fixtures by an amount and
+  skips unplaced ones. `patch.unplace {ids}` clears the place. A value out of range refuses the whole command with an `error`
+  naming the field (IPC-06), and nothing changes. Each accepted command is one undo step (UNDO-01). Tests `pln_03_…`.
+- **PLN-04** **Arranging.** `patch.arrange {ids, shape, …}` places the fixtures in the order `ids` gives (the selection order
+  when the app sends it), placed or not, as one undo step:
+  - `line {spacing}`: along x, `spacing` metres apart (default the plan grid), starting at the first fixture's place, or at
+    (0, 0) when it is unplaced; y, z and rot come from that first fixture.
+  - `grid {columns, spacing_x, spacing_y}`: rows of `columns`, filled left to right, then the next row towards the back,
+    starting at the first fixture's place as `line` does.
+  - `circle {radius}`: on a circle around the centre of the placed fixtures among `ids` (else (0, 0)), the first at the front
+    of the circle, then clockwise as seen from above; each fixture's rot points away from the centre.
+  `columns` is 1 … 64; `spacing`, `spacing_x`, `spacing_y` and `radius` are 0.05 … 100 m. 201–204 unplaced, `line {spacing: 1}`
+  → 201 at (0, 0), 202 at (1, 0), 204 at (3, 0). 201–208 unplaced, `grid {columns: 4, spacing_x: 1, spacing_y: 2}` → 204 at
+  (3, 0), 205 at (0, 2), 208 at (3, 2).
+  Tests `pln_04_…`.
+- **PLN-05** **Align and distribute.** `patch.align {ids, edge}` with `edge` one of `left`, `right`, `front`, `back`,
+  `middle_x`, `middle_y` gives every placed fixture of the range the smallest x, the largest x, the smallest y, the largest y,
+  or the mean x or y of them. `patch.distribute {ids, axis}` (`x` or `y`) keeps the two outermost fixtures on that axis and
+  spaces the others evenly between them, in the order of their current place on that axis (ties by user number). Unplaced
+  fixtures are skipped; fewer than two placed (three for distribute) changes nothing and says so. One undo step each.
+  Tests `pln_05_…`.
+- **PLN-06** **Over the wire.** Each patched fixture in the snapshot and in patch deltas carries `place` (left out when
+  unplaced); `plan_grid` rides with the show settings. The commands of PLN-03..05 and `settings.plan {plan_grid}` are listed
+  in `ipc.md` as IPC-71, which points here. Tests `ipc_71_…`.
+
+### The Plan view (app)
+- **PLN-10** **Plan in the Fixtures window** (amends UI-88). The switch in the Fixtures window's title row becomes
+  **Fixtures | Groups | Plan**, remembered per workspace as UI-88 says. Plan draws every placed fixture at its place, front
+  at the bottom. The view opens fitted to the placed fixtures; scroll or pinch zooms, a two-finger drag or ⌥-drag pans, and
+  **Fit** in the title row fits again. The title row's info reads "Plan · 48 placed · 8 not placed". Zoom and pan are kept
+  per workspace as a window's scroll position is (UI-94).
+- **PLN-11** **The symbol.** A fixture is a round symbol of fixed size on screen (not to scale), with its user number, its
+  live colour at its intensity as the tile's stripe has it (UI-60, IPC-58), and the selected, target and in-programmer marks
+  of UI-11. A multi-cell fixture is a bar with its cells as segments in cell order, turned by its rot. A parked fixture is
+  grey with `PARK` and cannot be tapped (UI-11). An effect shows `~` as on a tile. The live colours are drawn on layers
+  (UI-71) and the app stays within its CPU budget with the Plan on show (UI-70, `scripts/app-cpu.sh`).
+- **PLN-12** **Selecting.** A tap on a symbol is a tile tap (UI-11): one `programmer.select`, the armed-function rules of
+  UI-42 included. A drag of more than 4 pt over empty plan draws a box; on release the fixtures it touches are selected in
+  the **direction of the drag**: ordered by where they lie along the line from where the drag started to where it ended,
+  ties by user number. A box dragged left to right gives a row left to right; dragged right to left, the same row reversed.
+  It sends one `programmer.select` per fixture and skips one already selected, as UI-83 does. Our own choice: Titan's manual
+  does not say in which order a box selects. Checked by hand with Fan, so the order shows on stage.
+- **PLN-13** **Edit.** An **Edit** toggle in the title row unlocks the plan (Titan: Lock). While it is on:
+  - dragging a symbol moves it, and when it is selected, every selected placed fixture with it; the drop snaps each moved
+    fixture's x and y to the plan grid (⌘ held: no snap) and sends one `patch.place_each`, so a drag is one undo step;
+  - the arrow keys nudge the selected placed fixtures by one grid step (⌥: a tenth of it) with `patch.nudge`;
+  - a box still selects (PLN-12) and a tap still selects; Edit changes nothing in the programmer.
+  Edit is per window and off when the workspace is left. Plan grid lines show while Edit is on.
+- **PLN-14** **Not placed.** Under the plan a strip lists the unplaced fixtures in handle order, as small symbols with their
+  user number. A tap selects one as a tile tap does. In Edit, dragging one onto the plan places it there (snapped);
+  dragging a placed one onto the strip unplaces it. The strip hides when every fixture is placed.
+- **PLN-15** **Arrange.** In Edit, the softkeys offer **Line**, **Grid**, **Circle**, **Align** (left, right, front, back,
+  middle across, middle deep) and **Distribute** (across, deep), and **Unplace**. Line, Grid and Circle open a small sheet with
+  the values of PLN-04, filled with the last values used (the plan grid at first), and send one `patch.arrange` for the
+  selection in selection order. Each refuses with no selection and says what to select.
+- **PLN-16** **Grid size.** The plan grid is set in the Plan's title row menu (0.1, 0.25, 0.5, 1, 2 m, or typed) and sent as
+  `settings.plan {plan_grid}`.
+- **PLN-17** **In the Patch table.** The Patch table gains the columns **X**, **Y**, **Z** and **Rot**, empty for an
+  unplaced fixture. Editing one on a multi-selection (PAT-19, UI's patch edits) sends one `patch.place` with that field for
+  every selected row; clearing X or Y of a placed fixture asks whether to unplace it.
+- **PLN-18** **The manual and a run.** The manual gets a *Rig plan* section on the Fixtures window page, and a home run on
+  Art-Net (`tests/manual/plan.md`, Claude listens) places the Demo rig, arranges a row and a circle, selects a row by box both
+  ways and fans it, and checks that Undo takes back a drag.
+
+## Out of scope (this spec)
+- Several plans or layouts per show, and playbacks, macros or groups as elements on them: they come with user pages (IDEA-26).
+- A background image (the venue's floor plan), drawn truss, text and shapes: a later task when asked.
+- Beams and pan/tilt direction on the symbol: the 3D visualiser (IDEA-41, phase 4).
+- Shapes and pixel effects that read the place (IDEA-33 parts 6 and 7, IDEA-58), and the place on the phone page (IDEA-42).
+- Patching from the plan (adding fixtures by drawing them).
+- Arranging by a group's own layout as Titan's Group Layout Editor does: the group grid (PRG-73) stays the selection's order
+  tool; the plan is where things hang.
+
+## Questions for the owner (P2-03; answered below)
+1. **One plan, real places.** One plan per show, on each fixture's place in metres, which 3D and pixel effects can read
+   later. *Recommended.* Not chosen: Titan's free layouts, several per show, not tied to where things hang (they come with
+   user pages, IDEA-26).
+2. **Where it shows.** A third choice on the Fixtures window's switch, **Fixtures | Groups | Plan**, so every workspace with a
+   Fixtures window can select from the plan while programming. *Recommended.* Not chosen: a screen of its own on the rail,
+   where the programmer and palettes are out of reach.
+3. **Front at the bottom**, origin at the front edge in the middle, x left to right as the audience sees it. *Recommended*,
+   as a lighting plot reads.
+4. **A box selects in the direction of the drag** (PLN-12). *Recommended*: it makes a fan in the order you want with one
+   gesture. Not chosen: always left to right, as the Fixtures window's box (UI-83).
+5. **Helpers in this spec:** grid snap, Line, Grid, Circle, Align, Distribute and nudging with the arrow keys. *Recommended.*
+   Titan has snap and shapes; Align and Circle are what grandMA3 and Onyx add.
+6. **Background image later.** *Recommended*: the church plan is easy to place by hand, and an image in the show file needs
+   its own care in the autosave. Say if you want it in this spec.
+7. **Symbols not to scale**, the same size at every zoom. *Recommended*; a size per fixture can follow with 3D.
+8. **Schema 17**: a show saved after PLB-01 does not open in 0.11.0. *Recommended to accept*: program *Kerk* for the service
+   on 0.11.0 as planned, and place its rig on a later build.
+
+## Builds (proposed)
+- **PLB-01** alone (M): core, show and daemon: PLN-01..06, schema 17.
+- **PLB-02** alone (L): the Plan view: PLN-10..12, its part of PLN-18's manual. Needs PLB-01.
+- **PLB-03** alone (M): editing: PLN-13..17 and the run of PLN-18. Needs PLB-02.
+
+## Owner decisions (P2-03, 2026-12-06: every recommendation accepted)
+1. One plan per show, on each fixture's place in metres; free layouts come with user pages (IDEA-26).
+2. Plan is a third choice on the Fixtures window's switch, not a screen of its own.
+3. Front at the bottom, origin at the front edge in the middle, x left to right as the audience sees it.
+4. A box selects in the direction of the drag (PLN-12).
+5. Grid snap, Line, Grid, Circle, Align, Distribute and arrow-key nudge are in this spec.
+6. A background image comes later, as its own task when asked.
+7. Symbols are not to scale.
+8. Schema 17 is accepted: *Kerk* is programmed for the service on 0.11.0; its rig is placed on a later build.
