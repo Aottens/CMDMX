@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-06 — The rig plan without arrow-key nudge; a drag keeps its shape (review of #374, owner)
+
+**Decision:** amends the entry below. The arrow keys do not nudge in the plan, and `patch.nudge` goes. A drag snaps only the
+symbol held; the others move by the same amount. An out-of-range place, given or computed, is refused whole with a warning.
+`circle` turns around the mean of the placed fixtures (`plan.md`, FIX-12..16).
+
+**Alternatives considered:** nudge on ⇧ with the arrows; snap every dragged fixture; clamp an out-of-range result.
+
+**Why:** ⌥ with an arrow is Fix ±1, All and Highlight (UI-86) and ↑ ↓ are the command history (UI-27); a drag with ⌘ and the
+Patch table's X and Y place finely enough. Snapping each fixture breaks a circle; clamping changes a shape without saying so.
+
+**Reversal trigger:** placing by drag and typing proves too slow in the PLB-03 run.
+
+---
+
 ## 2026-12-06 — The rig plan: one plan on each fixture's real place (P2-03, every recommendation accepted)
 
 **Decision:** IDEA-25 is the next phase-2 feature. Each patched fixture gets an optional place in metres (x, y, z, rot),
