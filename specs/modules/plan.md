@@ -1,7 +1,7 @@
 # Module spec: the rig plan (PLN)
 
 Owner: `cmdmx-core` (a fixture's place, arranging), `cmdmx-daemon` (commands, snapshot) and `subprojects/app` (the Plan
-view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted); PLN-19..26 proposed (P2-04).** Builds on `patch.md` (PAT-14,
+view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted); PLN-19..26 approved by owner 2026-12-06 (P2-04, every recommendation accepted).** Builds on `patch.md` (PAT-14,
 PAT-19), `programmer.md` (PRG-01, PRG-03), `ui.md` (UI-11, UI-42, UI-60, UI-70, UI-71, UI-83, UI-88), `ipc.md` (IPC-06,
 IPC-58), `showfile.md` (SHW-04) and `undo.md` (UNDO-01).
 
@@ -108,7 +108,7 @@ a selection out in a line, a grid or a circle. The place is a real position in m
   Art-Net (`tests/manual/plan.md`, Claude listens) places the Demo rig, arranges a row and a circle, selects a row by box both
   ways and fans it, and checks that Undo takes back a drag.
 
-### The plan's look (P2-04; proposed)
+### The plan's look (P2-04; approved by owner 2026-12-06)
 After PLB-03 the owner found the plan too small to use and its symbols not good-looking (2026-12-06): every fixture the same
 small circle at every zoom, labels and marks overlapping their neighbours, a fixture at 0 % a black hole, and Fit cutting off
 the bottom row. The owner approved the direction of a sketch: a symbol per kind of fixture that grows with the zoom, marks
@@ -178,7 +178,7 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
 - **PLB-02** alone (L): the Plan view: PLN-10..12, its part of PLN-18's manual. Needs PLB-01.
 - **PLB-03** alone (M): editing: PLN-13..17 and the run of PLN-18. Needs PLB-02.
 
-## Questions for the owner (P2-04)
+## Questions for the owner (P2-04; answered below)
 1. **Big through Expand** on the Fixtures window (PLN-25), keeping the attribute bar and side column so you can program
    from the big plan. *Recommended.* Not chosen: a Plan tab on the Views screen, where the attribute bar is not shown.
 2. **The kind is derived** from the profile's attributes in the engine (PLN-19). *Recommended.* A way to set it by hand in
@@ -187,7 +187,7 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
 4. **Trusses later**, with the background image (out of scope above). *Recommended*: the sketch showed them only as
    context.
 
-## Builds (P2-04, proposed)
+## Builds (P2-04)
 - **PLB-04** with **PLB-05**, one build: PLB-04 (S) the engine's `kind` (PLN-19); PLB-05 (M) the app's look, size, Fit,
   Expand and the hand check (PLN-20..26). One behaviour across layers, so together.
 
@@ -208,3 +208,9 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
 3. A value out of range is a `warning`, as every engine refusal (FIX-14).
 4. `circle` turns around the mean of the placed fixtures, takes z from the first, and has a worked example (FIX-15).
 5. A computed place outside −500 … 500 m refuses the whole command (FIX-16).
+
+## Owner decisions (P2-04, 2026-12-06: every recommendation accepted)
+1. The plan gets big through Expand on the Fixtures window (PLN-25), not a tab on the Views screen.
+2. The engine derives a fixture's kind from its profile (PLN-19); a way to set it by hand can follow.
+3. Symbols are 0.4 m nominal, 22 to 72 pt on screen (PLN-20), tuned in the hand check if needed.
+4. Trusses come later, with the background image.

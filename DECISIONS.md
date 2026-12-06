@@ -5,6 +5,22 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-06 — The rig plan's look: a shape per kind, to scale, and Expand (P2-04, every recommendation accepted)
+
+**Decision:** amends 2026-12-06 (the rig plan), decision 7. Symbols are drawn to a nominal size on the plan (0.4 m, 22 to 72
+pt on screen), in a shape per kind the engine derives from the profile (mover, bar, wash, dimmer, other); the colour stays
+on the rim at 0 %; marks sit inside the symbol; Fit includes them; **Expand** lets the Fixtures window take the whole window
+grid with the attribute bar kept (`plan.md` PLN-19..26).
+
+**Alternatives considered:** symbols of fixed size (the first spec); a Plan tab on the Views screen; a kind set by hand.
+
+**Why:** after PLB-03 the owner found the plan too small and not good-looking; a symbol that grows with the zoom and a quarter
+window that can expand fix both, and a derived kind needs no work per fixture.
+
+**Reversal trigger:** a common fixture is drawn as the wrong kind, or the sizes feel wrong in the hand check.
+
+---
+
 ## 2026-12-06 — The rig plan without arrow-key nudge; a drag keeps its shape (review of #374, owner)
 
 **Decision:** amends the entry below. The arrow keys do not nudge in the plan, and `patch.nudge` goes. A drag snaps only the
