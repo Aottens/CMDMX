@@ -13,8 +13,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. The rig plan (IDEA-25, phase 2): PLB-03, placing the rig from the app (Edit, snap, Arrange, the Patch columns) and
-   the home run. Main saves schema 17 now: a show saved on main does not open on the service candidate.
+2. The rig plan (IDEA-25, phase 2) is complete: the rig is placed, arranged and selected from the Plan view. Main saves
+   schema 17: a show saved on main does not open on the service candidate, so *Kerk* is placed after the service.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
@@ -41,8 +41,8 @@ Programming and small checks:
   saved with a newer schema does not open on an older one.
 - With a Stream Deck or the BCF2000 on the desk, tick *Programming from a surface* and *Lock from a surface* in
   `tests/hardware/streamdeck.md`, and its new Unfold line under *On-screen deck* (a ⌥-drop while unfolded).
-- Tick the two open lines in `tests/manual/selection-orders.md`; the next *Import GDTF* run in
-  `tests/manual/app-patch.md` also checks the sheet fixes.
+- Tick the open lines of `tests/manual/selection-orders.md` and Stap 2 and 10 of `tests/manual/plan.md` (⌘-drop,
+  ⌥-pan, accessibility); the next *Import GDTF* run in `tests/manual/app-patch.md` also checks the sheet fixes.
 - HWB-11 the top plate (`tests/hardware/top-plate.md`): it is the 1.5 mm engraving plate (owner, 2026-11-23).
   Laserlokaal cut the first strip with the acrylic's key windows and sends a recut. The stiffness and fader steps can
   run now on the first strip; the key steps wait for the recut: say which backing is stiff enough, which MX hole clips.

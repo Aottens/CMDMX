@@ -20,13 +20,14 @@ Setup, with a temp shows folder so the real ones stay untouched:
       all in handle order. **Edit** turns blue and grid lines show. The **Grid** menu set to 1 m: the lines widen and
       the show's `plan_grid` is 1.
 - [ ] Stap 2: 201 dragged from the strip onto the plan lands on a grid point and leaves the strip; 202 dropped with ⌘
-      held lands off the grid. 202 dragged back onto the strip is unplaced again. A tap on a strip symbol selects it.
+      held lands off the grid (owner: computer use sends no ⌘ with a drop). 202 dragged back onto the strip is unplaced
+      again. A tap on a strip symbol selects it.
 
 ## Arranging (PLN-15)
 - [ ] Stap 3: with nothing selected, **Line** sends nothing and says what to select. `201 Thro 208 Enter`, **Line**
       with spacing 1: 201 … 208 at x 0 … 7 in a row. Its sheet opens next time with 1 filled in.
 - [ ] Stap 4: `211 Thro 216 Enter`, **Grid** then **Circle** with radius 2: six fixtures evenly on a circle, the first
-      at the front, clockwise, each turned outwards. **Align** ▸ Front and **Distribute** ▸ Across on 101–104 move
+      at the front, clockwise, each turned outwards. **Align** ▸ Front edge and **Distribute** ▸ Across on 101–104 move
       only those.
 
 ## Dragging (PLN-13)
@@ -44,9 +45,9 @@ Setup, with a temp shows folder so the real ones stay untouched:
       all eight at z 4 in one undo step. X of 208 cleared: it asks, and **Confirm unplace** takes 208 off the plan.
 
 ## Edit is per window (PLN-13) and PLB-02's open points
-- [ ] Stap 10: Edit on in Fixtures + Groups, a visit to Colour and back: Edit is off. ⌥-drag on empty plan pans.
-      With Colour's Fixtures window also on Plan, Colour's plan symbols are not in the accessibility tree while
-      Fixtures + Groups shows.
+- [ ] Stap 10: Edit on in Fixtures + Groups, a visit to Colour and back: Edit is off. ⌥-drag on empty plan pans
+      (owner: computer use sends no ⌥ with a drag). With Colour's Fixtures window also on Plan, Accessibility Inspector
+      finds no "Fixture 201" button of Colour's plan while Fixtures + Groups shows (owner).
 
 ## After
 - [ ] `swift build` clean; `scripts/app-cpu.sh --plan` within UI-70's budget; the daemon log has no panic; the run's

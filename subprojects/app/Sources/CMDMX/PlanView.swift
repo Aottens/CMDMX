@@ -514,7 +514,7 @@ final class PlanCanvasView: NSView {
         if stripH > 0, convert(event.locationInWindow, from: nil).y < stripH {
             // PLN-14: over the strip, a wheel or a swipe scrolls it sideways.
             let d: CGFloat = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
-            stripScroll -= event.hasPreciseScrollingDeltas ? d : d * 10
+            stripScroll -= event.hasPreciseScrollingDeltas ? d : d * Self.slot   // a wheel tick moves one symbol
             CATransaction.begin(); CATransaction.setDisableActions(true)
             layoutStrip()
             CATransaction.commit()

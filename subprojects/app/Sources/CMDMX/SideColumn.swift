@@ -359,7 +359,7 @@ private struct Softkeys: View {
     private var planEditContext: (name: String, keys: [Softkey?]) {
         let back = Softkey(name: "Back", action: { ui.selectionMenu = nil })
         if ui.selectionMenu == "Align" {
-            let edges: [(String, String)] = [("Left", "left"), ("Right", "right"), ("Front", "front"), ("Back", "back"),
+            let edges: [(String, String)] = [("Left edge", "left"), ("Right edge", "right"), ("Front edge", "front"), ("Back edge", "back"),   // not "Back": that leaves
                                              ("Middle across", "middle_x"), ("Middle deep", "middle_y")]
             let keys: [Softkey?] = edges.map { e in
                 Softkey(name: e.0, action: { arrangeWith("Align") { engine.patchAlign(ids: $0, edge: e.1) } })
