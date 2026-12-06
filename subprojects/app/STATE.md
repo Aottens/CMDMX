@@ -1,8 +1,20 @@
 # app — State
 
-_Last updated: 2026-12-06 (PLB-02)_
+_Last updated: 2026-12-06 (PLB-03)_
 
 ## Current step
+PLB-03 (2026-12-06, PLN-13..17): `UIState.planEdit` holds the name of the workspace whose Plan is in Edit, cleared by a
+`didSet` on `workspace` and when the Plan disappears. `PlanCanvasView` draws the plan above a 44 pt Not placed strip
+(handle order, `PlanNode` circles, sideways wheel one symbol a tick) in the same view, so one `NSView` owns every
+gesture; in Edit a symbol drag moves it (and the selection with it) through `PlanSnap.offset` (only the held one
+snaps; ⌘ = none) and `PlanSnap.place` (1 mm), shows the moved ones locally until the delta, and sends one
+`patch.place_each`, or `patch.unplace` when dropped on the strip; a strip drag sends `patch.place`. Grid lines on one
+`CAShapeLayer` (none under 8 pt). Softkeys *Plan edit* (after Fan, before Shapes/Selection): Line, Grid, Circle
+(`ArrangeSheet`, `@AppStorage` last values), Align/Distribute sub-menus, Unplace, Undo. Grid menu → `settings.plan`;
+`EngineClient.planGrid` from `plan_settings`. Patch table X/Y/Z/Rot (`planNumber`), Selected *Place* row, cleared
+X/Y arms *Confirm unplace*. Check `checks/pln_13_snap.swift`. `app-cpu.sh --plan`: idle 6.0, 3.0, 2.5 %, demo 13.5, 13.3, 13.0 % (the 6.0 noise, as in PLB-02); plain idle 2.1 %, demo 11.2 %.
+Run: `tests/manual/runs/2026-12-06-PLB-03.md`.
+
 PLB-02 (2026-12-06, PLN-10..12): `FixtureInfo.place` (`Place {x, y, z, rot}`). `FixturesSlot` stores
 `FixturesView` (`fixtures|groups|plan`) under `fixturesView.<workspace>`, its default taken from the old Bool key; the
 switch has three buttons. `PlanView.swift`: `PlanWindow` (title *Plan*, info "Plan · N placed · M not placed", Fit) and

@@ -285,6 +285,8 @@ private struct Softkeys: View {
     @EnvironmentObject private var ui: UIState
 
     @EnvironmentObject private var line: TokenLine
+    /// PLN-15: the Line, Grid or Circle sheet.
+    @State private var arrange: ArrangeRequest?
 
     /// The context follows the state: Record armed, an armed palette function, the Palette key,
     /// else a palette edit (UI-91), else a selection, else Main (UI-18).
@@ -312,6 +314,7 @@ private struct Softkeys: View {
             if ui.selectionMenu == "Macros" { return macrosContext }
         }
         if let current = engine.programmer.fan { return fanContext(current) }
+        if ui.screen == nil, let ws = Workspace.all[safe: ui.workspace]?.name, ui.planEdit == ws { return planEditContext }   // PLN-15
         if ui.screen == nil, ui.workspace == Workspace.shapes { return shapesContext }   // FX-39
         if !engine.programmer.selection.isEmpty {
             return ("Selection", [
@@ -334,6 +337,50 @@ private struct Softkeys: View {
             Softkey(name: "Timecode", sub: "phase 3", spec: "Timecode · phase 3"),
             Softkey(name: "Lock", sub: "with a code", spec: "Engine offline",   // UI-38
                     action: engine.connection == .online ? { ui.openLockPrompt(engine) } : nil),
+            undoKey,
+        ])
+    }
+
+    // MARK: Plan edit (PLN-15)
+
+    /// The programmer selection in selection order as fixture ids, once each.
+    private var planIds: [Int] {
+        var seen = Set<Int>()
+        return engine.programmer.selection.map(\.fixture).filter { seen.insert($0).inserted }
+    }
+
+    /// Sends nothing and says what to select when there is no selection.
+    private func arrangeWith(_ name: String, _ send: ([Int]) -> Void) {
+        let ids = planIds
+        if ids.isEmpty { return engine.say("\(name): select the fixtures to arrange first, on the plan or in Fixtures.") }
+        send(ids)
+    }
+
+    private var planEditContext: (name: String, keys: [Softkey?]) {
+        let back = Softkey(name: "Back", action: { ui.selectionMenu = nil })
+        if ui.selectionMenu == "Align" {
+            let edges: [(String, String)] = [("Left edge", "left"), ("Right edge", "right"), ("Front edge", "front"), ("Back edge", "back"),   // not "Back": that leaves
+                                             ("Middle across", "middle_x"), ("Middle deep", "middle_y")]
+            let keys: [Softkey?] = edges.map { e in
+                Softkey(name: e.0, action: { arrangeWith("Align") { engine.patchAlign(ids: $0, edge: e.1) } })
+            }
+            return ("Align", keys + [back])
+        }
+        if ui.selectionMenu == "Distribute" {
+            return ("Distribute", [
+                Softkey(name: "Across", action: { arrangeWith("Distribute") { engine.patchDistribute(ids: $0, axis: "x") } }),
+                Softkey(name: "Deep", action: { arrangeWith("Distribute") { engine.patchDistribute(ids: $0, axis: "y") } }),
+                back,
+            ])
+        }
+        let sheet = { (name: String, shape: String) -> Softkey in
+            Softkey(name: name, sub: "sheet", action: { arrangeWith(name) { arrange = ArrangeRequest(shape: shape, ids: $0) } })
+        }
+        return ("Plan edit", [
+            sheet("Line", "line"), sheet("Grid", "grid"), sheet("Circle", "circle"),
+            Softkey(name: "Align", sub: "to an edge", action: { ui.selectionMenu = "Align" }),
+            Softkey(name: "Distribute", sub: "even spacing", action: { ui.selectionMenu = "Distribute" }),
+            Softkey(name: "Unplace", sub: "off the plan", action: { arrangeWith("Unplace") { engine.patchUnplace(ids: $0) } }),
             undoKey,
         ])
     }
@@ -932,6 +979,8 @@ private struct Softkeys: View {
         .frame(width: 120)
         .background(t.panel)
         .onChange(of: engine.programmer.selection.isEmpty) { _, empty in if empty { ui.selectionMenu = nil } }
+        .onChange(of: ui.planEdit) { _, e in if e == nil, ui.selectionMenu == "Align" || ui.selectionMenu == "Distribute" { ui.selectionMenu = nil } }
+        .sheet(item: $arrange) { ArrangeSheet(request: $0) }
         .onChange(of: engine.programmer.selection) { _, _ in ui.storedMark = nil }   // PBK-54: a new look ends Legend
         .onChange(of: ui.function) { _, f in if f == .update { engine.askUpdateTargets() } }
         .onAppear { ui.softkeyNames = names }
@@ -940,5 +989,91 @@ private struct Softkeys: View {
         .onReceive(ui.softkeyPress) { i in
             if let key = self.context.keys[safe: i], let action = key?.action { action() }
         }
+    }
+}
+
+// MARK: - Arrange sheet (PLN-15)
+
+private struct ArrangeRequest: Identifiable {
+    let id = UUID()
+    let shape: String   // line, grid or circle
+    let ids: [Int]
+}
+
+/// The values of PLN-04 for one `patch.arrange`; prefilled with the last ones used, the plan grid at first (4 columns).
+/// The engine validates and refuses with a warning.
+private struct ArrangeSheet: View {
+    let request: ArrangeRequest
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var engine: EngineClient
+    @AppStorage("plan.spacing") private var spacing = 0.0
+    @AppStorage("plan.columns") private var columns = 0
+    @AppStorage("plan.spacingX") private var spacingX = 0.0
+    @AppStorage("plan.spacingY") private var spacingY = 0.0
+    @AppStorage("plan.radius") private var radius = 0.0
+    @State private var texts: [String] = []
+
+    private var labels: [String] {
+        switch request.shape {
+        case "line": return ["Spacing (m)"]
+        case "grid": return ["Columns", "Spacing across (m)", "Spacing deep (m)"]
+        default: return ["Radius (m)"]
+        }
+    }
+
+    private func number(_ v: Double) -> Double { v > 0 ? v : engine.planGrid }
+
+    private var initial: [String] {
+        switch request.shape {
+        case "line": return [planNumber(number(spacing))]
+        case "grid": return [String(columns > 0 ? columns : 4), planNumber(number(spacingX)), planNumber(number(spacingY))]
+        default: return [planNumber(number(radius))]
+        }
+    }
+
+    private func value(_ i: Int) -> Double? {
+        guard texts.indices.contains(i) else { return nil }
+        return Double(texts[i].trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+    }
+
+    private var valid: Bool { !texts.isEmpty && texts.indices.allSatisfy { value($0) != nil } }
+
+    private func send() {
+        var fields: [String: Any] = [:]
+        switch request.shape {
+        case "line":
+            guard let s = value(0) else { return }
+            spacing = s; fields["spacing"] = s
+        case "grid":
+            guard let c = value(0), let x = value(1), let y = value(2) else { return }
+            columns = Int(c); spacingX = x; spacingY = y
+            fields["columns"] = Int(c); fields["spacing_x"] = x; fields["spacing_y"] = y
+        default:
+            guard let r = value(0) else { return }
+            radius = r; fields["radius"] = r
+        }
+        engine.patchArrange(ids: request.ids, shape: request.shape, fields: fields)
+        dismiss()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(request.shape.capitalized) · \(request.ids.count) fixtures").font(.headline)
+            ForEach(labels.indices, id: \.self) { i in
+                labelled(labels[i]) {
+                    TextField("", text: Binding(get: { texts.indices.contains(i) ? texts[i] : "" }, set: { if texts.indices.contains(i) { texts[i] = $0 } }))
+                        .textFieldStyle(.roundedBorder).frame(width: 90)
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("OK") { send() }.keyboardShortcut(.defaultAction).disabled(!valid)
+            }.buttonStyle(FlatButton())
+        }
+        .font(Typo.ui(11))
+        .padding(12)
+        .frame(width: 280)
+        .onAppear { texts = initial }
     }
 }

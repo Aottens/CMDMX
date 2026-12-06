@@ -359,9 +359,37 @@ without a place is not drawn.
   right to left, and dragged from the back to the front the back fixtures come first. So one box sets the order a
   Fan or a step follows. A fixture that is already selected keeps its place.
 
-Placing the fixtures from the app (dragging them in, snapping to a grid, Line, Grid and Circle) comes in a later
-version. A place is a real position in metres from the front edge of the stage, in the middle, and is saved with the
-show.
+A place is a real position in metres from the front edge of the stage, in the middle, and is saved with the show.
+
+### Placing the rig
+
+Press **Edit** in the Plan's title row to place fixtures; press it again when you are done. Edit belongs to the window
+and turns off when you leave the workspace. While it is on, the plan shows its grid lines, and taps and boxes still
+select as before: Edit changes nothing in the programmer.
+
+- **Not placed:** a strip under the plan lists the fixtures without a place, in the order of their buttons. Tap one to
+  select it. In Edit, drag one onto the plan to place it there; drag a placed fixture onto the strip to take its place
+  away. The strip hides once every fixture is placed.
+- **Dragging:** in Edit, drag a symbol to move it. When it is selected, every selected fixture moves with it. The one
+  you hold lands on the grid and the others move by the same amount, so a row or a circle keeps its shape. Hold ⌘ while
+  you drop to leave it off the grid, for fine placing. A drag is one step for **Undo**. The arrow keys do not move
+  fixtures: they keep stepping through the selection and the command history.
+- **Grid size:** the **Grid** menu in the title row sets the spacing the plan snaps to: 0.1, 0.25, 0.5, 1 or 2 m, or
+  **Other…** to type one (0.05 to 5 m). It is saved with the show.
+- **Arrange:** in Edit the softkeys arrange the selection, in its selection order:
+  - **Line** puts the fixtures in a row from left to right, the spacing you give apart, starting where the first one is.
+  - **Grid** fills rows of the number of columns you give, left to right, then the next row towards the back.
+  - **Circle** spreads them evenly on a circle of the radius you give, around the middle of the placed ones, the first
+    at the front and then clockwise, each turned to face outwards.
+  - **Align** gives them the same left, right, front or back edge, or the same middle across or deep.
+  - **Distribute** keeps the two outermost and spaces the others evenly between them, across or deep.
+  - **Unplace** takes the selection off the plan.
+
+  Line, Grid and Circle ask for their values in a small sheet that remembers what you used last. With nothing selected
+  they say what to select first.
+- **Typing a place:** the Patch table shows each fixture's **X**, **Y**, **Z** (height) and **Rot** (its turn in
+  degrees, clockwise as seen from above, 0 facing the back). Select rows and type a value under **Place** to set that
+  field on every selected fixture. Clearing X or Y asks whether to take the place away.
 
 ## Groups
 

@@ -135,6 +135,9 @@ Click a row to edit it in the Selected panel:
 - **Move** to another universe and address.
 - **Renumber** to another user number.
 - **Name** the fixture.
+- **Place** it on the [rig plan](programming.md#rig-plan): X, Y, Z (height) and Rot, in metres and degrees. The table
+  shows them in its X, Y, Z and Rot columns, empty for a fixture without a place. Clearing X or Y asks to confirm and
+  takes the place away.
 - **Mode**: pick another mode of the same profile and click **Change**. It asks to confirm, and
   keeps the values the fixture had for the attributes both modes share. Values and effects the
   new mode cannot do leave the programmer and the cues, also a cue that is running, with a warning.
@@ -156,6 +159,7 @@ press Command-A for all of them. The panel then reads *Selected · 6 fixtures*.
 - **Renumber** numbers them up from the number you give, in the same order.
 - **Name** with a number at the end numbers them: `Par 1` gives Par 1, Par 2, Par 3 and so on.
   A name without a number gives all of them the same name.
+- **Place** sets the one field you type on all of them, so typing 4 under Z hangs them all at 4 m.
 - **Mode** lists only the modes they all have.
 - **Remove** removes them all, after you confirm. The text under **Confirm remove** counts them as a
   whole, so a group that only all of them together empty counts as empty.

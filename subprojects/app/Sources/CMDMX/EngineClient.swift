@@ -1550,6 +1550,12 @@ struct PaletteInfo: Decodable, Identifiable, Equatable {
     }
 }
 
+/// PLN-06: the plan grid in metres.
+struct PlanSettings: Decodable, Equatable {
+    let planGrid: Double
+    private enum CodingKeys: String, CodingKey { case planGrid = "plan_grid" }
+}
+
 /// PAL-25: master fade time (s), master overlap (%) and the default Record By (`Channel` / `Mixed`).
 struct PaletteSettings: Decodable, Equatable {
     let time: Double
@@ -1933,6 +1939,8 @@ final class EngineClient: ObservableObject {
     private var effectWheelsWanted = false
     /// PAL-25: the engine's master time, overlap and default Record By; nil until the snapshot.
     @Published private(set) var paletteSettings: PaletteSettings?
+    /// PLN-16: the plan grid in metres (`plan_settings`, snapshot and delta).
+    @Published private(set) var planGrid: Double = 0.5
     /// PRG-43: Clear order, LTP on Clear and the Rem Dim level; nil until the snapshot.
     @Published private(set) var programmerSettings: ProgrammerSettings?
     /// Replies to the last `library.manufacturers` / `library.models` (this client only, LIB-20..21).
@@ -2409,6 +2417,28 @@ final class EngineClient: ObservableObject {
     func patchRemove(ids: [Int]) { patch("patch.remove", ["ids": ids]) }
     func patchRenumber(ids: [Int], number: Int) { patch("patch.renumber", ["ids": ids, "number": number]) }
     func patchName(ids: [Int], name: String) { patch("patch.name", ["ids": ids, "name": name]) }
+    /// PLN-13..17: the rig plan. The engine validates ranges and refuses with a warning.
+    func patchPlace(ids: [Int], x: Double? = nil, y: Double? = nil, z: Double? = nil, rot: Double? = nil) {
+        var fields: [String: Any] = ["ids": ids]
+        if let x { fields["x"] = x }
+        if let y { fields["y"] = y }
+        if let z { fields["z"] = z }
+        if let rot { fields["rot"] = rot }
+        patch("patch.place", fields)
+    }
+    func patchPlaceEach(_ places: [(id: Int, x: Double, y: Double)]) {
+        patch("patch.place_each", ["places": places.map { ["id": $0.id, "x": $0.x, "y": $0.y] as [String: Any] }])
+    }
+    func patchUnplace(ids: [Int]) { patch("patch.unplace", ["ids": ids]) }
+    func patchArrange(ids: [Int], shape: String, fields: [String: Any]) {
+        var f: [String: Any] = ["ids": ids, "shape": shape]
+        for (k, v) in fields { f[k] = v }
+        patch("patch.arrange", f)
+    }
+    func patchAlign(ids: [Int], edge: String) { patch("patch.align", ["ids": ids, "edge": edge]) }
+    func patchDistribute(ids: [Int], axis: String) { patch("patch.distribute", ["ids": ids, "axis": axis]) }
+    func settingsPlan(grid: Double) { patch("settings.plan", ["plan_grid": grid]) }
+
     func patchChangeMode(ids: [Int], mode: String) { patch("patch.change_mode", ["ids": ids, "mode": mode]) }
 
     /// PTC-01: universe and address go along only when both are given (else the engine keeps each fixture's own).
@@ -2923,6 +2953,8 @@ final class EngineClient: ObservableObject {
         fileprivate let id: Tolerant<Int>?
         fileprivate let palettes: Tolerant<[Tolerant<PaletteInfo>]>?
         fileprivate let paletteSettings: Tolerant<PaletteSettings>?
+        fileprivate let planSettings: Tolerant<PlanSettings>?
+        fileprivate let planGrid: Double?   // the `plan_settings` delta carries it at top level
         fileprivate let programmerSettings: Tolerant<ProgrammerSettings>?
         let programmer: ProgrammerState?
         fileprivate let effectCatalogue: Tolerant<EffectCatalogue>?
@@ -2940,6 +2972,8 @@ final class EngineClient: ObservableObject {
             case fadersPerPage = "faders_per_page"
             case grandMaster = "grand_master"
             case paletteSettings = "palette_settings"
+            case planSettings = "plan_settings"
+            case planGrid = "plan_grid"
             case programmerSettings = "programmer_settings"
             case playbackSettings = "playback_settings"
             case effectCatalogue = "effect_catalogue"
@@ -2994,6 +3028,7 @@ final class EngineClient: ObservableObject {
             groups = incoming.groups?.value ?? []
             palettes = (incoming.palettes?.value ?? []).compactMap(\.value)
             paletteSettings = incoming.paletteSettings?.value
+            planGrid = incoming.planSettings?.value?.planGrid ?? 0.5
             programmerSettings = incoming.programmerSettings?.value
             programmer = incoming.programmer ?? ProgrammerState()
             effectCatalogue = incoming.effectCatalogue?.value ?? EffectCatalogue()
@@ -3121,6 +3156,8 @@ final class EngineClient: ObservableObject {
         case "palette_settings":
             // The delta carries the settings at top level.
             if let state = try? JSONDecoder().decode(PaletteSettings.self, from: data) { paletteSettings = state }
+        case "plan_settings":
+            if let g = incoming.planGrid { planGrid = g }
         case "programmer_settings":
             if let state = try? JSONDecoder().decode(ProgrammerSettings.self, from: data) { programmerSettings = state }
         case "palettes":

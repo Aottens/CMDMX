@@ -133,6 +133,13 @@ struct PatchView: View {
                         }
                         .width(min: 50, ideal: 70, max: 130)
                         TableColumn("Ch") { Text(String($0.footprint)).monospacedDigit().opacity($0.parked ? 0.45 : 1) }.width(min: 30, ideal: 40, max: 60)
+                        // PLN-17: the place on the plan, empty for an unplaced fixture. A Group keeps the builder under its 10 columns.
+                        Group {
+                            TableColumn("X") { PlaceCell(fixture: $0, index: 0) }.width(min: 36, ideal: 50, max: 70)
+                            TableColumn("Y") { PlaceCell(fixture: $0, index: 1) }.width(min: 36, ideal: 50, max: 70)
+                            TableColumn("Z") { PlaceCell(fixture: $0, index: 2) }.width(min: 36, ideal: 50, max: 70)
+                            TableColumn("Rot") { PlaceCell(fixture: $0, index: 3) }.width(min: 36, ideal: 50, max: 70)
+                        }
                     }
                 }
                 VStack(spacing: 8) {
@@ -255,6 +262,25 @@ private func optionalInt(_ text: String) -> Int?? {
     let t = text.trimmingCharacters(in: .whitespaces)
     if t.isEmpty { return .some(nil) }
     return Int(t).map { .some($0) }
+}
+
+/// PLN-17: metres or degrees, up to 3 decimals, no trailing zeros.
+func planNumber(_ v: Double) -> String {
+    var t = String(format: "%.3f", v)
+    while t.hasSuffix("0") { t.removeLast() }
+    if t.hasSuffix(".") { t.removeLast() }
+    return t == "-0" ? "0" : t
+}
+
+/// PLN-17: one of X, Y, Z, Rot of a fixture's place; empty when it is not placed.
+private struct PlaceCell: View {
+    let fixture: FixtureInfo
+    let index: Int
+    var body: some View {
+        let values: [Double] = fixture.place.map { [$0.x, $0.y, $0.z, $0.rot] } ?? []
+        Text(values.indices.contains(index) ? planNumber(values[index]) : "")
+            .monospacedDigit().opacity(fixture.parked ? 0.45 : 1)
+    }
 }
 
 func labelled<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -663,13 +689,15 @@ private struct SelectedPanel: View {
     @State private var number = ""
     @State private var name = ""
     @State private var mode = ""
+    /// PLN-17: X, Y, Z, Rot as typed.
+    @State private var placeText = ["", "", "", ""]
     @State private var showBehaviour = false
     /// Which destructive button has been clicked once; reset when the selection changes.
     @State private var armed: Armed?
     /// The last Move sent, so a refused overlap can be resent with `park_conflicting` (PAT-35).
     @State private var lastMove: (ids: [Int], universe: Int, address: Int)?
 
-    private enum Armed { case remove, mode, exchange }
+    private enum Armed { case remove, mode, exchange, unplace }
 
     private var ids: [Int] { fixtures.map(\.id) }
     /// The current mode when every selected fixture has the same one, else "".
@@ -740,6 +768,18 @@ private struct SelectedPanel: View {
                             Button("Swap addresses") { ui.patchSwapFrom = ids }.buttonStyle(FlatButton())
                         }
                     }
+                    // PLN-17: one `patch.place` with that field for every selected row; clearing X or Y asks to unplace.
+                    labelled("Place") {
+                        ForEach(0..<4, id: \.self) { i in
+                            TextField(Self.placeNames[i], text: $placeText[i]).textFieldStyle(.roundedBorder)
+                                .onSubmit { submitPlace(i) }
+                        }
+                    }
+                    if armed == .unplace {
+                        let placed = fixtures.filter { $0.place != nil }.map(\.id)
+                        Button("Confirm unplace \(placed.count)") { engine.patchUnplace(ids: placed); armed = nil }
+                            .buttonStyle(FlatButton(fill: .red))
+                    }
                     labelled("Renumber") {
                         TextField("number", text: $number).textFieldStyle(.roundedBorder)
                         Button("Set") {
@@ -807,10 +847,40 @@ private struct SelectedPanel: View {
                 .onChange(of: sharedMode) { _, m in mode = m }
                 .onChange(of: fixture.address) { _, a in address = "\(a)"; universe = "\(fixture.universe)" }   // UI-75: a swap or undo moved it
                 .onChange(of: exchange) { _, _ in if armed == .exchange { armed = nil } }
+                .onChange(of: fixtures.map(\.place)) { _, _ in placeText = (0..<4).map(sharedPlace) }   // a drag, an arrange or an undo moved them
             } else {
                 Text("Select a row").font(Typo.ui(11)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding(12)
             }
+        }
+    }
+
+    private static let placeNames = ["X", "Y", "Z", "Rot"]
+
+    /// The field's value when every selected fixture has the same one, else "".
+    private func sharedPlace(_ i: Int) -> String {
+        let values: [Double?] = fixtures.map { f in
+            guard let p = f.place else { return nil }
+            return [p.x, p.y, p.z, p.rot][i]
+        }
+        guard let first = values.first, let v = first, values.allSatisfy({ $0 == v }) else { return "" }
+        return planNumber(v)
+    }
+
+    private func submitPlace(_ i: Int) {
+        let text = placeText[i].trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        if text.isEmpty {
+            // Clearing X or Y of a placed fixture asks first; clearing Z or Rot means nothing.
+            if i < 2, fixtures.contains(where: { $0.place != nil }) { armed = .unplace }
+            return
+        }
+        guard let v = Double(text), v.isFinite else { return }   // a non-number is ignored, as Renumber does
+        armed = nil
+        switch i {
+        case 0: engine.patchPlace(ids: ids, x: v)
+        case 1: engine.patchPlace(ids: ids, y: v)
+        case 2: engine.patchPlace(ids: ids, z: v)
+        default: engine.patchPlace(ids: ids, rot: v)
         }
     }
 
@@ -826,6 +896,7 @@ private struct SelectedPanel: View {
     private func load(_ f: FixtureInfo) {
         universe = "\(f.universe)"; address = "\(f.address)"; number = "\(f.number)"
         name = f.name; mode = sharedMode; armed = nil; lastMove = nil; copyNumber = ""
+        placeText = (0..<4).map(sharedPlace)
     }
 }
 
