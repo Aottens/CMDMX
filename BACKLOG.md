@@ -642,6 +642,18 @@ steps are IDEA-33 (phases confirmed 2026-10-29).
 | VS8-12 | Release notes on the site come from `main` (`website.yml` restores `release-notes.md` after checking out the tag's manual), so 0.2.5's notes show without a new release. | WEB-35 | S | done (2026-11-01, #193) |
 | VS8-13 | Release notes from the annotated tag (`add-tag-notes.sh`, on the site and in the app's manual), so a release needs no follow-up PR; 0.6.0 to 0.7.0 written. Spec approved by the owner when this PR merges. | WEB-37 | S | done (2026-11-08, #281) |
 
+### The rig plan (IDEA-25; spec P2-03)
+The owner picked the 2D rig overview as the next phase-2 feature (2026-12-06). Spec `plan.md` PLN-01..18, with IPC-71 and SHW-33
+(schema 17); eight questions with recommendations for the owner.
+Builds: PLB-01 alone (M; core, show and daemon); PLB-02 alone (L; the Plan view); PLB-03 alone (M; editing and the home run).
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| P2-03 | Spec the rig plan (IDEA-25, owner 2026-12-06): research Titan, grandMA3, Onyx and Eos layouts, `plan.md` PLN-01..18, IPC-71, SHW-33, build rows PLB-01..03; owner approves. | PLN, PAT, IPC, SHW, UI | S | todo |
+| PLB-01 | Core, show and daemon: a fixture's place, schema 17, `patch.place`/`place_each`/`nudge`/`unplace`/`arrange`/`align`/`distribute`, `settings.plan`, `place` in snapshot and deltas; tests `pln_01_…` to `pln_05_…`, `shw_33_…`, `ipc_71_…`. Needs P2-03. | PLN-01..06, IPC-71, SHW-33 | M | todo |
+| PLB-02 | App: Plan on the Fixtures window's switch, symbols with live colour on layers, zoom, pan and Fit, tap and box select in the drag's direction; the manual's *Rig plan* section; `scripts/app-cpu.sh` with the Plan on show. Needs PLB-01. | PLN-10..12, PLN-18 | L | todo |
+| PLB-03 | App: Edit with drag and snap, arrow-key nudge, the Not placed strip, Arrange softkeys and sheets, the grid size, X/Y/Z/Rot in the Patch table; the home run `tests/manual/plan.md` on Art-Net. Needs PLB-02. | PLN-13..18 | M | todo |
+
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.
 

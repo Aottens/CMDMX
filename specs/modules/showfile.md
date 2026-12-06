@@ -241,6 +241,8 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   schema 16 (SHW-04): shows saved after this build do not open in 0.10.0 (P1-45 question 8). An embedded profile's slots (SHW-05)
   gain `macro` and `hold` (LIB-43), left out when absent; XTR-04 adds them to schema 16 as long as no release has shipped 16 (as
   SHW-26 did), else under a new step. Tests `shw_32_…`.
+- **SHW-33** **Schema 17** (SHW-04 migration from 16; P2-03, proposed). A patched fixture gains `place` and the settings
+  gain `plan_grid`, as `plan.md` PLN-02 says; a schema 16 show loads with every fixture unplaced. Tests `shw_33_…`.
 
 ## Schema sketch (v1)
 
