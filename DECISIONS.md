@@ -5,6 +5,19 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-06 — The plan's number is always drawn; the title row never shrinks (PLB-05's hand check, owner)
+
+**Decision:** amends the entry below and the review of #380, decision 1. A symbol's number is always drawn inside it,
+its font following the symbol (8 to 20 pt, never wider than it); a bar's number sits on a small plate. The plan's
+title row keeps its switch and buttons at full size, and the Grid menu shows only while Edit is on (`plan.md` PLN-16,
+PLN-23).
+
+**Alternatives considered:** hide the number below 28 pt (the spec before the run); the number beside the symbol.
+
+**Why:** in the hand check numbers vanished at Fit and the title row cut off its labels in a quarter window.
+
+**Reversal trigger:** a dense rig where numbers inside the symbols become unreadable clutter.
+
 ## 2026-12-06 — The rig plan's look: a shape per kind, to scale, and Expand (P2-04, every recommendation accepted)
 
 **Decision:** amends 2026-12-06 (the rig plan), decision 7. Symbols are drawn to a nominal size on the plan (0.4 m, 22 to 72

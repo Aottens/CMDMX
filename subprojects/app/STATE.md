@@ -1,8 +1,16 @@
 # app — State
 
-_Last updated: 2026-12-06 (FIX-17, FIX-18)_
+_Last updated: 2026-12-06 (PLB-05)_
 
 ## Current step
+PLB-05 (2026-12-06, PLN-20..26): `PlanLook` (pure, check `checks/pln_20_look.swift`) sizes a symbol from the zoom
+(22–72 pt, a bar its cells wide), its number font (8–20 pt, always drawn, never wider than the symbol), the fill (none
+at 0) and the rim (the colour at full at 0), the marks' places and Fit over the symbols' boxes. `PlanNode` draws one
+shape per `PlanKind` as fill and rim `CAShapeLayer`s, rebuilt only on zoom or rotation; live colour still reaches
+the layers only. `UIState.planExpand` names the workspace whose Fixtures window fills the screen: `WindowGrid` keeps
+its four cells in one ZStack and only moves frames, so the plan keeps its zoom; hidden cells are out of hits and
+accessibility. Grid shows only in Edit; the title row never shrinks. Run `tests/manual/runs/2026-12-06-PLB-05.md`.
+
 FIX-17, FIX-18 (2026-12-06, review of #378): `PlanSnap.number` reads a typed plan value (comma or point) only when finite
 and under 10⁶; the Arrange sheet, Grid ▸ Other… and the Patch *Place* row use it. `sendJSON` drops a command that
 `JSONSerialization.isValidJSONObject` refuses, since a NaN or ∞ raises an exception `try?` cannot catch. Check
