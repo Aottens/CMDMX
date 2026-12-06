@@ -1,8 +1,20 @@
 # app — State
 
-_Last updated: 2026-12-05 (DEF-07)_
+_Last updated: 2026-12-06 (PLB-02)_
 
 ## Current step
+PLB-02 (2026-12-06, PLN-10..12): `FixtureInfo.place` (`Place {x, y, z, rot}`). `FixturesSlot` stores
+`FixturesView` (`fixtures|groups|plan`) under `fixturesView.<workspace>`, its default taken from the old Bool key; the
+switch has three buttons. `PlanView.swift`: `PlanWindow` (title *Plan*, info "Plan · N placed · M not placed", Fit) and
+`PlanCanvasView`, one layer-backed `NSView` (y-up, clips to bounds) holding scale and centre itself, so zoom and pan
+never touch SwiftUI and survive workspace visits. `PlanNode` per placed fixture: a 20 pt round segment or `cells × 10`
+pt bar turned by `-rot`, each segment bound to its `OutputCell` (`LampStripe.colour`), the `~` to the fixture's
+`effect`, rings, order, PARK and red bar from `PlanMarks`. Precise scroll pans, wheel and pinch zoom, ⌥-drag pans; a
+click of ≤ 4 pt on a symbol is `FixturesWindow.tapFixture` (shared with the tile), a drag from empty plan boxes and
+`PlanCanvasView.dragOrder` orders by projection on the drag (0.01 pt, ties by number). Launch arg `-workspace n`.
+`scripts/ipc-send.py` (stdlib WebSocket client) and `app-cpu.sh --plan`: idle 2.8–3.7 %, demo 12.1–12.7 % (one noisy
+6.4 %). Run: `tests/manual/runs/2026-12-06-PLB-02.md`.
+
 DEF-07 (2026-12-05, REL-26): `Incoming.pid` decodes the snapshot's `pid`; `DaemonLauncher.engineConnected(show:pid:)`
 says "Engine restarted: <show> is back" only when that pid is `child.processIdentifier`, so a snapshot from an engine
 that won the port in REL-31's race leaves the note alone and `exited(code: 2)` goes back to "Another engine". A daemon

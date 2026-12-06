@@ -334,15 +334,44 @@ shows now"): **Change it now** does it, **Cancel** (Esc) leaves it. In Live noth
 
 Blind is never saved in a show: the console always starts live, and New and Open end Blind.
 
+## Rig plan
+
+![The rig plan: pars, washes and two cell bars in their live colours; a box dragged right to left selected 225 to 221 in that order](images/rig-plan.png)
+
+The rig plan shows the stage from above, every fixture where it hangs, in its live colour at its intensity. It sits
+in the Fixtures window: the switch in its title row reads **Fixtures | Groups | Plan**, and each workspace remembers
+its choice. The front of the stage is at the bottom, as on a lighting plot, and the audience's left is on the left.
+The title row says how many fixtures are placed and how many are not: "Plan · 30 placed · 8 not placed". A fixture
+without a place is not drawn.
+
+- **Looking around:** the plan opens fitted to the placed fixtures. Pinch or turn the mouse wheel to zoom, drag with
+  two fingers or ⌥-drag to move it, and press **Fit** in the title row to see every placed fixture again. Each
+  workspace keeps its own zoom while you visit other workspaces and screens.
+- **The symbols:** a fixture is a round symbol with its number under it, filled with what it sends out right now, as
+  the stripe on a fixture button: its colour at its intensity, dark at 0. A fixture with cells (a pixel bar) is a bar
+  with one segment per cell, in cell order, turned the way it hangs. The symbols keep their size when you zoom. A
+  selected fixture has a blue ring and its place in the selection top right; the current fixture while you step has
+  a double ring; a red bar above means it is in the programmer; `~` means an effect runs on it. A parked fixture is
+  grey with `PARK` and cannot be selected.
+- **Selecting:** tap a symbol to select or deselect it, as a fixture button: an armed function treats the tap as it
+  treats a fixture button's. Drag a box over empty plan to select every fixture it touches, **in the direction you
+  drag**: a box dragged from left to right selects a row left to right, dragged from right to left the same row
+  right to left, and dragged from the back to the front the back fixtures come first. So one box sets the order a
+  Fan or a step follows. A fixture that is already selected keeps its place.
+
+Placing the fixtures from the app (dragging them in, snapping to a grid, Line, Grid and Circle) comes in a later
+version. A place is a real position in metres from the front edge of the stage, in the middle, and is saved with the
+show.
+
 ## Groups
 
 A group is a saved selection, with its order. The Groups window shows each group with its legend
 ("Group 5" when it has none) and its number of fixtures.
 
 The **Colour**, **Playbacks** and **Shapes** workspaces have no Groups window of their own. The title
-row of their Fixtures window has a switch **Fixtures | Groups**: Groups shows the Groups window in that
+row of their Fixtures window has a switch **Fixtures | Groups | Plan**: Groups shows the Groups window in that
 place, with all it does (tap, Record, Copy, Move, Delete, Set Legend). Each workspace remembers its
-choice, also after a restart; a new install starts on Fixtures.
+choice, also after a restart; a new install starts on Fixtures. Plan shows the [rig plan](#rig-plan).
 
 - **Record a group:** select fixtures in the order you want, press **Record**, then tap a group
   cell. An empty cell gets a new group. A used one asks on the softkeys: **Replace** stores the selection,

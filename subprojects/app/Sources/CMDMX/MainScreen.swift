@@ -104,7 +104,7 @@ struct TimeCells: Equatable {
 final class UIState: ObservableObject {
     enum Screen { case patch, views, output, control, show, remote, options }
 
-    @Published var workspace = 0
+    @Published var workspace = UserDefaults.standard.integer(forKey: "workspace")   // launch arg -workspace n (UI-70's app-cpu.sh --plan)
     /// UI-86: what softkeys A...G show now (nil = empty or disabled); set by the Softkeys view, read by the Console menu.
     @Published var softkeyNames: [String?] = []
     /// UI-86: ⌥1...⌥7 and the menu press a softkey through the view that holds its context.
