@@ -55,6 +55,61 @@ pub struct Fixture {
     /// PAT-46: Pan's value goes to Tilt's channels and the other way round.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub swap_pan_tilt: bool,
+    /// PLN-01: where the fixture hangs in the rig plan; `None` is unplaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
+}
+
+/// PLN-01: metres from the plan's origin (x right, y towards the back, z up) and degrees.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub rot: f32,
+}
+
+/// PLN-03: the fields given; `None` keeps the field (0 for an unplaced fixture).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PlaceEdit {
+    pub x: Option<f32>,
+    pub y: Option<f32>,
+    pub z: Option<f32>,
+    pub rot: Option<f32>,
+}
+
+/// PLN-04: a shape the fixtures are laid out in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Arrangement {
+    Line {
+        spacing: Option<f32>,
+    },
+    Grid {
+        columns: u16,
+        spacing_x: f32,
+        spacing_y: f32,
+    },
+    Circle {
+        radius: f32,
+    },
+}
+
+/// PLN-05
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    Left,
+    Right,
+    Front,
+    Back,
+    MiddleX,
+    MiddleY,
+}
+
+/// PLN-05
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis {
+    X,
+    Y,
 }
 
 impl Fixture {

@@ -63,6 +63,7 @@ fn fixture(id: u32, number: u32, profile: &str, address: u16) -> Fixture {
         behaviour: Default::default(),
         swap_pan_tilt: false,
         frozen_cells: Default::default(),
+        place: None,
         id,
         number,
         name: String::new(),

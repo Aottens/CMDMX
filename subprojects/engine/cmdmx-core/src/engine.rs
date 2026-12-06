@@ -36,7 +36,10 @@ use crate::palette::{
     self, Cell, Detected, Entry, GlobalValue, Limit, Palette, PaletteId, Record, RecordBy,
     RecordMode, Timing,
 };
-use crate::patch::{Behaviour, BehaviourEdit, Fixture, FixtureId, Handle, PatchAdd};
+use crate::patch::{
+    Arrangement, Axis, Behaviour, BehaviourEdit, Edge, Fixture, FixtureId, Handle, PatchAdd, Place,
+    PlaceEdit,
+};
 use crate::playback::{
     check_bpm, fade_progress, merge_order, stagger_ranks, AddCue, BlockTo, BpmFader, BpmMaster,
     Button, ButtonKind, ChaseOptions, Cue, CueChange, CueEffect, CueNumber, CueValue, CueView,
@@ -204,6 +207,8 @@ pub struct Settings {
     pub channel_levels: ChannelLevels,
     /// CUE-68: seconds a Go on a list is ignored after the last Go it accepted (0 = no guard).
     pub go_guard: f32,
+    /// PLN-02: metres, the plan's snap and the default line spacing.
+    pub plan_grid: f32,
     /// PBK-54: a cue a record creates gets an automatic legend.
     pub auto_legend: bool,
     /// FX-47.
@@ -212,6 +217,7 @@ pub struct Settings {
 
 /// CUE-68: the Go guard's default and upper limit, in seconds.
 pub(crate) const DEFAULT_GO_GUARD: f32 = 0.5;
+pub(crate) const DEFAULT_PLAN_GRID: f32 = 0.5;
 pub(crate) const MAX_GO_GUARD: f32 = 2.0;
 
 /// PBK-12, PBK-20 (`settings.playback`): every field optional, all or nothing.
@@ -279,6 +285,7 @@ impl Default for Settings {
             lowlight_level: default_lowlight(),
             channel_levels: ChannelLevels::default(),
             go_guard: DEFAULT_GO_GUARD,
+            plan_grid: DEFAULT_PLAN_GRID,
             auto_legend: true,
             swop_shapes: SwopShapes::default(),
         }
@@ -1158,6 +1165,7 @@ impl Engine {
                 behaviour: Default::default(),
                 swap_pan_tilt: false,
                 frozen_cells: Default::default(),
+                place: None,
                 id,
                 number,
                 name: String::new(),
@@ -2028,6 +2036,273 @@ impl Engine {
         Ok(())
     }
 
+    /// PLN-02: the plan's grid in metres, 0.05 to 5.
+    pub fn set_plan_grid(&mut self, grid: f32) -> Result<(), CoreError> {
+        if !(0.05..=5.0).contains(&grid) {
+            return Err(CoreError::InvalidPlace(format!(
+                "plan_grid {grid} is out of range (0.05 to 5 m)"
+            )));
+        }
+        self.settings.plan_grid = grid;
+        Ok(())
+    }
+
+    /// PLN-01: the place a fixture holds now, as a start for an edit.
+    fn place_of(&self, id: FixtureId) -> Option<Place> {
+        self.fixtures.get(&id)?.place
+    }
+
+    /// PLN-01: x, y and z within 500 m, rot finite and taken modulo 360 (never 360 itself).
+    fn valid_place(p: Place) -> Result<Place, CoreError> {
+        for (name, v) in [("x", p.x), ("y", p.y), ("z", p.z)] {
+            if !(-500.0..=500.0).contains(&v) {
+                return Err(CoreError::InvalidPlace(format!(
+                    "{name} {v} is out of range (-500 to 500 m)"
+                )));
+            }
+        }
+        if !p.rot.is_finite() {
+            return Err(CoreError::InvalidPlace(format!(
+                "rot {} is out of range (a finite angle)",
+                p.rot
+            )));
+        }
+        let rot = p.rot.rem_euclid(360.0);
+        Ok(Place {
+            rot: if rot >= 360.0 { 0.0 } else { rot },
+            ..p
+        })
+    }
+
+    /// Check every computed place, then write them all: all or nothing.
+    fn write_places(&mut self, plan: Vec<(FixtureId, Place)>) -> Result<(), CoreError> {
+        let plan = plan
+            .into_iter()
+            .map(|(id, p)| Ok((id, Self::valid_place(p)?)))
+            .collect::<Result<Vec<_>, CoreError>>()?;
+        for (id, p) in plan {
+            if let Some(f) = self.fixtures.get_mut(&id) {
+                f.place = Some(p);
+            }
+        }
+        Ok(())
+    }
+
+    fn edited(&self, id: FixtureId, e: &PlaceEdit) -> (FixtureId, Place) {
+        let p = self.place_of(id).unwrap_or_default();
+        (
+            id,
+            Place {
+                x: e.x.unwrap_or(p.x),
+                y: e.y.unwrap_or(p.y),
+                z: e.z.unwrap_or(p.z),
+                rot: e.rot.unwrap_or(p.rot),
+            },
+        )
+    }
+
+    /// PLN-03: set the fields given on every fixture of the range; all or nothing.
+    pub fn patch_place(&mut self, ids: &[FixtureId], edit: &PlaceEdit) -> Result<(), CoreError> {
+        let sorted = self.range_ids(ids)?;
+        let plan = sorted.iter().map(|&id| self.edited(id, edit)).collect();
+        self.write_places(plan)
+    }
+
+    /// PLN-03: the same with an edit per fixture.
+    pub fn patch_place_each(&mut self, places: &[(FixtureId, PlaceEdit)]) -> Result<(), CoreError> {
+        let ids: Vec<_> = places.iter().map(|(id, _)| *id).collect();
+        self.range_ids(&ids)?;
+        let plan = places.iter().map(|(id, e)| self.edited(*id, e)).collect();
+        self.write_places(plan)
+    }
+
+    /// PLN-03: back to unplaced.
+    pub fn patch_unplace(&mut self, ids: &[FixtureId]) -> Result<(), CoreError> {
+        for id in self.range_ids(ids)? {
+            if let Some(f) = self.fixtures.get_mut(&id) {
+                f.place = None;
+            }
+        }
+        Ok(())
+    }
+
+    /// PLN-04: lay the fixtures out in the order given; all or nothing.
+    pub fn patch_arrange(
+        &mut self,
+        ids: &[FixtureId],
+        shape: &Arrangement,
+    ) -> Result<(), CoreError> {
+        self.range_ids(ids)?;
+        let param = |name: &str, v: f32| {
+            if (0.05..=100.0).contains(&v) {
+                Ok(v)
+            } else {
+                Err(CoreError::InvalidPlace(format!(
+                    "{name} {v} is out of range (0.05 to 100 m)"
+                )))
+            }
+        };
+        let first = ids
+            .first()
+            .and_then(|&id| self.place_of(id))
+            .unwrap_or_default();
+        let n = ids.len() as f32;
+        let mut plan = Vec::new();
+        match *shape {
+            Arrangement::Line { spacing } => {
+                let s = param("spacing", spacing.unwrap_or(self.settings.plan_grid))?;
+                for (i, &id) in ids.iter().enumerate() {
+                    plan.push((
+                        id,
+                        Place {
+                            x: first.x + i as f32 * s,
+                            ..first
+                        },
+                    ));
+                }
+            }
+            Arrangement::Grid {
+                columns,
+                spacing_x,
+                spacing_y,
+            } => {
+                if !(1..=64).contains(&columns) {
+                    return Err(CoreError::InvalidPlace(format!(
+                        "columns {columns} is out of range (1 to 64)"
+                    )));
+                }
+                let (sx, sy) = (
+                    param("spacing_x", spacing_x)?,
+                    param("spacing_y", spacing_y)?,
+                );
+                for (i, &id) in ids.iter().enumerate() {
+                    let (col, row) = (i % usize::from(columns), i / usize::from(columns));
+                    plan.push((
+                        id,
+                        Place {
+                            x: first.x + col as f32 * sx,
+                            y: first.y + row as f32 * sy,
+                            ..first
+                        },
+                    ));
+                }
+            }
+            Arrangement::Circle { radius } => {
+                let r = param("radius", radius)?;
+                let placed: Vec<Place> = ids.iter().filter_map(|&id| self.place_of(id)).collect();
+                let (cx, cy) = if placed.is_empty() {
+                    (0.0, 0.0)
+                } else {
+                    let m = placed.len() as f32;
+                    (
+                        placed.iter().map(|p| p.x).sum::<f32>() / m,
+                        placed.iter().map(|p| p.y).sum::<f32>() / m,
+                    )
+                };
+                for (i, &id) in ids.iter().enumerate() {
+                    let theta = std::f32::consts::TAU * i as f32 / n;
+                    plan.push((
+                        id,
+                        Place {
+                            x: cx - r * theta.sin(),
+                            y: cy - r * theta.cos(),
+                            z: first.z,
+                            rot: 180.0 + 360.0 * i as f32 / n,
+                        },
+                    ));
+                }
+            }
+        }
+        self.write_places(plan)
+    }
+
+    /// PLN-05: the placed fixtures of the range, with their places, in the order given.
+    fn placed_of(&self, ids: &[FixtureId]) -> Result<Vec<(FixtureId, Place)>, CoreError> {
+        let sorted = self.range_ids(ids)?;
+        Ok(sorted
+            .into_iter()
+            .filter_map(|id| Some((id, self.place_of(id)?)))
+            .collect())
+    }
+
+    /// PLN-05: put the placed fixtures on one edge or middle line; the others stay.
+    pub fn patch_align(&mut self, ids: &[FixtureId], edge: Edge) -> Result<(), CoreError> {
+        let placed = self.placed_of(ids)?;
+        if placed.len() < 2 {
+            return Err(CoreError::InvalidPlace(
+                "Align needs two placed fixtures".into(),
+            ));
+        }
+        let xs = || placed.iter().map(|(_, p)| p.x);
+        let ys = || placed.iter().map(|(_, p)| p.y);
+        let m = placed.len() as f32;
+        let plan = placed
+            .iter()
+            .map(|&(id, p)| {
+                let q = match edge {
+                    Edge::Left => Place {
+                        x: xs().fold(f32::INFINITY, f32::min),
+                        ..p
+                    },
+                    Edge::Right => Place {
+                        x: xs().fold(f32::NEG_INFINITY, f32::max),
+                        ..p
+                    },
+                    Edge::Front => Place {
+                        y: ys().fold(f32::INFINITY, f32::min),
+                        ..p
+                    },
+                    Edge::Back => Place {
+                        y: ys().fold(f32::NEG_INFINITY, f32::max),
+                        ..p
+                    },
+                    Edge::MiddleX => Place {
+                        x: xs().sum::<f32>() / m,
+                        ..p
+                    },
+                    Edge::MiddleY => Place {
+                        y: ys().sum::<f32>() / m,
+                        ..p
+                    },
+                };
+                (id, q)
+            })
+            .collect();
+        self.write_places(plan)
+    }
+
+    /// PLN-05: space the placed fixtures evenly along an axis between the outermost two.
+    pub fn patch_distribute(&mut self, ids: &[FixtureId], axis: Axis) -> Result<(), CoreError> {
+        let mut placed = self.placed_of(ids)?;
+        if placed.len() < 3 {
+            return Err(CoreError::InvalidPlace(
+                "Distribute needs three placed fixtures".into(),
+            ));
+        }
+        let at = |p: &Place| if axis == Axis::X { p.x } else { p.y };
+        // `placed` is in number order and the sort is stable: ties go by user number.
+        placed.sort_by(|a, b| at(&a.1).total_cmp(&at(&b.1)));
+        let (lo, hi) = match (placed.first(), placed.last()) {
+            (Some(a), Some(b)) => (at(&a.1), at(&b.1)),
+            _ => return Ok(()),
+        };
+        let steps = (placed.len() - 1) as f32;
+        let plan = placed
+            .iter()
+            .enumerate()
+            .map(|(i, &(id, p))| {
+                let v = lo + (hi - lo) * i as f32 / steps;
+                let q = if axis == Axis::X {
+                    Place { x: v, ..p }
+                } else {
+                    Place { y: v, ..p }
+                };
+                (id, q)
+            })
+            .collect();
+        self.write_places(plan)
+    }
+
     /// PAT-19: the range's ids sorted by user number; empty, unknown or repeated ids refuse.
     fn range_ids(&self, ids: &[FixtureId]) -> Result<Vec<FixtureId>, CoreError> {
         if ids.is_empty() {
@@ -2259,6 +2534,7 @@ impl Engine {
                     id,
                     number: n,
                     handle: None,
+                    place: None,
                     ..f.clone()
                 },
             ));
@@ -2900,6 +3176,7 @@ impl Engine {
                 lowlight_level: s.lowlight_level,
                 channel_levels: s.channel_levels,
                 go_guard: s.go_guard,
+                plan_grid: s.plan_grid,
                 auto_legend: s.auto_legend,
                 swop_shapes: s.swop_shapes,
             },
@@ -3037,6 +3314,7 @@ impl Engine {
             lowlight_level: s.lowlight_level,
             channel_levels: s.channel_levels,
             go_guard: s.go_guard,
+            plan_grid: s.plan_grid,
             auto_legend: s.auto_legend,
             swop_shapes: s.swop_shapes,
         });
@@ -3057,6 +3335,14 @@ impl Engine {
             warnings.push(format!(
                 "go_guard {} is out of range, set to {DEFAULT_GO_GUARD}",
                 s.go_guard
+            ));
+        }
+        // PLN-02: a plan grid out of range is left at its default.
+        if !(0.05..=5.0).contains(&s.plan_grid) {
+            engine.settings.plan_grid = DEFAULT_PLAN_GRID;
+            warnings.push(format!(
+                "plan_grid {} is out of range, set to {DEFAULT_PLAN_GRID}",
+                s.plan_grid
             ));
         }
         // CUE-39: a button a kind cannot have becomes the kind's BestPractice button.
@@ -3089,8 +3375,20 @@ impl Engine {
             if invalid.contains(f.profile.as_str()) {
                 continue;
             }
-            if let Err(e) = engine.patch(f.clone()) {
-                warnings.push(format!("fixture {} left out: {e}", f.id));
+            let mut f = f.clone();
+            // PLN-01: a place out of range is left out, the fixture loads unplaced.
+            if let Some(p) = f.place {
+                match Self::valid_place(p) {
+                    Ok(p) => f.place = Some(p),
+                    Err(e) => {
+                        warnings.push(format!("fixture {}: place left out, {e}", f.id));
+                        f.place = None;
+                    }
+                }
+            }
+            let id = f.id;
+            if let Err(e) = engine.patch(f) {
+                warnings.push(format!("fixture {id} left out: {e}"));
             }
         }
         engine.next_id = engine.next_id.max(show.patch.next_id);
@@ -12093,6 +12391,7 @@ mod tests {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             id: 1,
             number: 0,
             name: String::new(),
@@ -12114,6 +12413,7 @@ mod tests {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             id: 1,
             number: 0,
             name: String::new(),
@@ -12135,6 +12435,7 @@ mod tests {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             id: 1,
             number: 0,
             name: String::new(),

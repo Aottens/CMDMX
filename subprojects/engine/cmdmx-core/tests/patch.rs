@@ -422,6 +422,7 @@ fn pat_12_low_level_patch_numbers_fixtures_by_id() {
         behaviour: Default::default(),
         swap_pan_tilt: false,
         frozen_cells: Default::default(),
+        place: None,
         id: 201,
         number: 0,
         name: String::new(),
@@ -573,6 +574,7 @@ fn pat_09_name_sets_the_legend_only() {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             name: String::new(),
             ..after
         },

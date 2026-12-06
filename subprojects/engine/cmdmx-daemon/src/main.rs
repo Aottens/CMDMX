@@ -1326,6 +1326,13 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         PatchMacro { ids, r#macro } => engine.patch_macro(&ids, r#macro, now),
         PatchBehaviourReset { ids } => engine.patch_behaviour_reset(&ids),
         PatchSwapPanTilt { ids, swapped } => engine.patch_swap_pan_tilt(&ids, swapped),
+        PatchPlace { ids, edit } => engine.patch_place(&ids, &edit),
+        PatchPlaceEach { places } => engine.patch_place_each(&places),
+        PatchUnplace { ids } => engine.patch_unplace(&ids),
+        PatchArrange { ids, arrangement } => engine.patch_arrange(&ids, &arrangement),
+        PatchAlign { ids, edge } => engine.patch_align(&ids, edge),
+        PatchDistribute { ids, axis } => engine.patch_distribute(&ids, axis),
+        SettingsPlan { plan_grid } => engine.set_plan_grid(plan_grid),
         PatchHandle { id, handle } => engine.patch_handle(id, handle),
         PaletteRecord(record) => engine.record_palette(&record).map(drop),
         PaletteEdit { number } => engine.edit_palette(number),
@@ -1688,6 +1695,13 @@ fn class(cmd: &ipc::Command) -> Class {
         | PatchBehaviourReset { .. }
         | PatchFreeze { .. }
         | PatchSwapPanTilt { .. }
+        | PatchPlace { .. }
+        | PatchPlaceEach { .. }
+        | PatchUnplace { .. }
+        | PatchArrange { .. }
+        | PatchAlign { .. }
+        | PatchDistribute { .. }
+        | SettingsPlan { .. }
         | PatchHandle { .. }
         | PaletteRecord(_)
         | PaletteEditSave
@@ -1879,6 +1893,16 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
             None,
         ),
         PatchSwapPanTilt { ids, .. } => (park_label("Swap pan/tilt", ids), None),
+        PatchPlace { ids, .. } => (park_label("Place", ids), None),
+        PatchPlaceEach { places } => {
+            let ids: Vec<u32> = places.iter().map(|(id, _)| *id).collect();
+            (park_label("Place", &ids), None)
+        }
+        PatchUnplace { ids } => (park_label("Unplace", ids), None),
+        PatchArrange { ids, .. } => (park_label("Arrange", ids), None),
+        PatchAlign { ids, .. } => (park_label("Align", ids), None),
+        PatchDistribute { ids, .. } => (park_label("Distribute", ids), None),
+        SettingsPlan { .. } => ("Plan grid".into(), None),
         PatchHandle { id, .. } => (format!("Patch handle {id}"), None),
         PaletteRecord(_) => ("Record palette".into(), None),
         PaletteEditSave => ("Save palette".into(), None),
@@ -2202,6 +2226,7 @@ fn demo_engine() -> Result<Engine, cmdmx_core::CoreError> {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             id: n,
             number: 0,
             name: String::new(),
@@ -2246,6 +2271,7 @@ fn demo_engine() -> Result<Engine, cmdmx_core::CoreError> {
                 behaviour: Default::default(),
                 swap_pan_tilt: false,
                 frozen_cells: Default::default(),
+                place: None,
                 id,
                 number: 0,
                 name: String::new(),
@@ -4445,6 +4471,31 @@ mod tests {
             Class::Edit,
         ),
         (
+            r#"{"v":1,"cmd":"settings.plan","plan_grid":1.0}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"patch.place","ids":[1],"x":1.0}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"patch.place_each","places":[{"id":1,"x":1.0,"y":2.0}]}"#,
+            Class::Edit,
+        ),
+        (r#"{"v":1,"cmd":"patch.unplace","ids":[1]}"#, Class::Edit),
+        (
+            r#"{"v":1,"cmd":"patch.arrange","ids":[1],"shape":"line"}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"patch.align","ids":[1],"edge":"left"}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"patch.distribute","ids":[1],"axis":"x"}"#,
+            Class::Edit,
+        ),
+        (
             r#"{"v":1,"cmd":"settings.playback","record_by":"Mixed"}"#,
             Class::Edit,
         ),
@@ -5356,6 +5407,7 @@ mod tests {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             id: 999,
             number: 0,
             name: String::new(),
@@ -5617,6 +5669,7 @@ mod tests {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             id: 1,
             number: 0,
             name: String::new(),
@@ -6957,5 +7010,95 @@ mod tests {
             [1.0, 2.0, 3.0, 4.0, 5.0, 7.0],
             "CUE-08's one-cue copy stays"
         );
+    }
+
+    // ---- IPC-71 The plan's commands (PLN-03..05) -----------------------------------------
+
+    #[test]
+    fn ipc_71_plan_commands_have_their_undo_labels() {
+        let label_of = |json: &str| label(&ipc::parse_command(json).unwrap()).0;
+        assert_eq!(
+            label_of(r#"{"v":1,"cmd":"patch.place","ids":[201],"x":1}"#),
+            "Place 201"
+        );
+        assert_eq!(
+            label_of(r#"{"v":1,"cmd":"patch.place","ids":[201,202,203,204],"z":4}"#),
+            "Place 4 fixtures"
+        );
+        assert_eq!(
+            label_of(
+                r#"{"v":1,"cmd":"patch.place_each","places":[{"id":201,"x":1,"y":2},{"id":202,"x":2,"y":2}]}"#
+            ),
+            "Place 2 fixtures"
+        );
+        assert_eq!(
+            label_of(r#"{"v":1,"cmd":"patch.unplace","ids":[201]}"#),
+            "Unplace 201"
+        );
+        assert_eq!(
+            label_of(
+                r#"{"v":1,"cmd":"patch.arrange","ids":[201,202,203,204],"shape":"circle","radius":2}"#
+            ),
+            "Arrange 4 fixtures"
+        );
+        assert_eq!(
+            label_of(r#"{"v":1,"cmd":"patch.align","ids":[201,202,203],"edge":"left"}"#),
+            "Align 3 fixtures"
+        );
+        assert_eq!(
+            label_of(r#"{"v":1,"cmd":"patch.distribute","ids":[201,202,203],"axis":"x"}"#),
+            "Distribute 3 fixtures"
+        );
+        assert_eq!(
+            label_of(r#"{"v":1,"cmd":"settings.plan","plan_grid":1}"#),
+            "Plan grid"
+        );
+    }
+
+    #[test]
+    fn ipc_71_each_plan_command_is_one_undo_step() {
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        let before = e.edit_state();
+        for json in [
+            r#"{"v":1,"cmd":"patch.arrange","ids":[201,202,203,204],"shape":"circle","radius":2}"#,
+            r#"{"v":1,"cmd":"patch.place","ids":[201,202],"z":4}"#,
+            r#"{"v":1,"cmd":"patch.place_each","places":[{"id":203,"x":1,"y":2},{"id":204,"x":3,"y":2}]}"#,
+            r#"{"v":1,"cmd":"patch.align","ids":[201,202,203,204],"edge":"back"}"#,
+            r#"{"v":1,"cmd":"patch.distribute","ids":[201,202,203,204],"axis":"x"}"#,
+            r#"{"v":1,"cmd":"patch.unplace","ids":[204]}"#,
+            r#"{"v":1,"cmd":"settings.plan","plan_grid":2}"#,
+        ] {
+            let step = e.edit_state();
+            undo_run(&mut e, &mut h, json).unwrap_or_else(|err| panic!("{json}: {err}"));
+            assert_ne!(e.edit_state(), step, "{json} changed something");
+            undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"undo"}"#).unwrap();
+            assert_eq!(e.edit_state(), step, "{json} is one step");
+            undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"redo"}"#).unwrap();
+        }
+        assert!(e.fixture(201).unwrap().place.is_some());
+        assert_eq!(e.settings().plan_grid, 2.0);
+        for _ in 0..7 {
+            undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"undo"}"#).unwrap();
+        }
+        assert_eq!(e.edit_state(), before);
+    }
+
+    #[test]
+    fn ipc_71_a_refused_plan_command_changes_nothing_and_adds_no_step() {
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        let before = e.edit_state();
+        for json in [
+            // 201–208 from 0 m, 100 m apart, reach 700 m (PLN-04).
+            r#"{"v":1,"cmd":"patch.arrange","ids":[201,202,203,204,205,206,207,208],"shape":"line","spacing":100}"#,
+            r#"{"v":1,"cmd":"patch.place","ids":[201,202],"y":-501}"#,
+            r#"{"v":1,"cmd":"patch.align","ids":[201,202],"edge":"left"}"#,
+            r#"{"v":1,"cmd":"settings.plan","plan_grid":0.01}"#,
+        ] {
+            assert!(undo_run(&mut e, &mut h, json).is_err(), "{json}");
+        }
+        assert!(h.is_empty());
+        assert_eq!(e.edit_state(), before);
     }
 }

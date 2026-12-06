@@ -101,6 +101,7 @@ fn engine(profiles: &[(&str, &str)], patch: &[(u32, &str, u16)]) -> Engine {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             id,
             number: 0,
             name: String::new(),

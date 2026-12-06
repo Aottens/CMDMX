@@ -25,7 +25,7 @@ use crate::programmer::{
 use crate::{CoreError, UniverseId};
 
 /// SHW-04: every change to the schema raises this and comes with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 16;
+pub const SCHEMA_VERSION: u32 = 17;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -45,6 +45,14 @@ fn default_go_guard() -> f32 {
 
 fn is_default_go_guard(v: &f32) -> bool {
     *v == default_go_guard()
+}
+
+fn default_plan_grid() -> f32 {
+    crate::engine::DEFAULT_PLAN_GRID
+}
+
+fn is_default_plan_grid(v: &f32) -> bool {
+    *v == default_plan_grid()
 }
 
 fn default_true() -> bool {
@@ -112,6 +120,12 @@ pub struct ShowSettings {
         skip_serializing_if = "is_default_go_guard"
     )]
     pub go_guard: f32,
+    /// PLN-02, SHW-33: left out while at the default.
+    #[serde(
+        default = "default_plan_grid",
+        skip_serializing_if = "is_default_plan_grid"
+    )]
+    pub plan_grid: f32,
     /// PBK-54, SHW-26: left out while on.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub auto_legend: bool,
@@ -359,6 +373,15 @@ fn migrate(value: &mut serde_json::Value, version: u64) -> Vec<String> {
         }
         migrations.push(
             "15 -> 16: fixtures may carry a curve and a frozen value, nothing else changes".into(),
+        );
+    }
+    if version < 17 {
+        if let Some(show) = value.as_object_mut() {
+            show.insert("schema_version".into(), 17.into());
+        }
+        migrations.push(
+            "16 -> 17: fixtures may carry a place and the settings a plan grid, nothing else changes"
+                .into(),
         );
     }
     migrations
