@@ -414,13 +414,15 @@ final class PlanCanvasView: NSView {
     /// `start` to `end` (its projection on end − start), ties by user number. Left→right gives a row left to right,
     /// right→left the same row reversed.
     static func dragOrder(_ items: [(id: Int, number: Int, at: CGPoint)], from start: CGPoint, to end: CGPoint) -> [Int] {
-        let dx = end.x - start.x, dy = end.y - start.y
-        let len = max(hypot(dx, dy), 0.000_001)
-        return items
-            .map { (id: $0.id, number: $0.number,
-                    key: (((($0.at.x - start.x) * dx + ($0.at.y - start.y) * dy) / len) * 100).rounded()) }   // 0.01 pt: float noise ties
-            .sorted { ($0.key, $0.number) < ($1.key, $1.number) }
-            .map(\.id)
+        let dx: CGFloat = end.x - start.x, dy: CGFloat = end.y - start.y
+        let len: CGFloat = max(hypot(dx, dy), 0.000_001)
+        // Rounded to 0.01 pt, so float noise still ties.
+        func key(_ p: CGPoint) -> CGFloat {
+            let along: CGFloat = (p.x - start.x) * dx + (p.y - start.y) * dy
+            return (along / len * 100).rounded()
+        }
+        let keyed: [(id: Int, number: Int, key: CGFloat)] = items.map { (id: $0.id, number: $0.number, key: key($0.at)) }
+        return keyed.sorted { $0.key != $1.key ? $0.key < $1.key : $0.number < $1.number }.map { $0.id }
     }
 
     // MARK: Accessibility
