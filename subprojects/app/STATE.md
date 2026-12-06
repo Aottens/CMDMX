@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-06 (PLB-03)_
+_Last updated: 2026-12-06 (FIX-17, FIX-18)_
 
 ## Current step
+FIX-17, FIX-18 (2026-12-06, review of #378): `PlanSnap.number` reads a typed plan value (comma or point) only when finite
+and under 10⁶; the Arrange sheet, Grid ▸ Other… and the Patch *Place* row use it. `sendJSON` drops a command that
+`JSONSerialization.isValidJSONObject` refuses, since a NaN or ∞ raises an exception `try?` cannot catch. Check
+`checks/pln_15_number.swift`.
+
 PLB-03 (2026-12-06, PLN-13..17): `UIState.planEdit` holds the name of the workspace whose Plan is in Edit, cleared by a
 `didSet` on `workspace` and when the Plan disappears. `PlanCanvasView` draws the plan above a 44 pt Not placed strip
 (handle order, `PlanNode` circles, sideways wheel one symbol a tick) in the same view, so one `NSView` owns every

@@ -2851,8 +2851,10 @@ final class EngineClient: ObservableObject {
 
     private func sendJSON(_ cmd: String, _ fields: [String: Any] = [:], ask: Bool = false) {
         let isAsk = ask || Self.asks.contains(cmd)
-        guard let socket,
-              let data = try? JSONSerialization.data(withJSONObject: fields.merging(["v": Self.protocolVersion, "cmd": cmd]) { a, _ in a }),
+        let object = fields.merging(["v": Self.protocolVersion, "cmd": cmd]) { a, _ in a }
+        // a NaN or ∞ raises an Objective-C exception that try? cannot catch (FIX-17, FIX-18)
+        guard let socket, JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object),
               let text = String(data: data, encoding: .utf8) else { return }
         if !isAsk && cmd != "undo" && cmd != "redo" { editSent = true; undoAsked = nil }   // UI-79
         if !isAsk { DaemonLauncher.shared.commandGiven() }   // REL-27
