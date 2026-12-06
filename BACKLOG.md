@@ -656,8 +656,8 @@ Builds: PLB-01 alone (M; core, show and daemon); PLB-02 alone (L; the Plan view)
 | --- | --- | --- | --- | --- |
 | P2-03 | Spec the rig plan (IDEA-25, owner 2026-12-06): research Titan, grandMA3, Onyx and Eos layouts, `plan.md` PLN-01..18, IPC-71, SHW-33, build rows PLB-01..03; owner approves. | PLN, PAT, IPC, SHW, UI | S | done (2026-12-06, #374) |
 | PLB-01 | Core, show and daemon: a fixture's place, schema 17, `patch.place`/`place_each`/`unplace`/`arrange`/`align`/`distribute`, `settings.plan`, `place` in snapshot and deltas; tests `pln_01_…` to `pln_05_…`, `shw_33_…`, `ipc_71_…`. Needs P2-03. | PLN-01..06, IPC-71, SHW-33 | M | done (2026-12-06, #376) |
-| PLB-02 | App: Plan on the Fixtures window's switch, symbols with live colour on layers, zoom, pan and Fit, tap and box select in the drag's direction; the manual's *Rig plan* section; `scripts/app-cpu.sh` with the Plan on show. Needs PLB-01. | PLN-10..12, PLN-18 | L | todo |
-| PLB-03 | App: Edit with drag and snap (the held symbol snaps, the rest keeps its shape), the Not placed strip, Arrange softkeys and sheets, the grid size, X/Y/Z/Rot in the Patch table; the home run `tests/manual/plan.md` on Art-Net. Needs PLB-02. | PLN-13..18 | M | todo |
+| PLB-02 | App: Plan on the Fixtures window's switch, symbols with live colour on layers, zoom, pan and Fit, tap and box select in the drag's direction; the manual's *Rig plan* section; `scripts/app-cpu.sh` with the Plan on show. Needs PLB-01. | PLN-10..12, PLN-18 | L | done (2026-12-06, #377) |
+| PLB-03 | App: Edit with drag and snap (the held symbol snaps, the rest keeps its shape), the Not placed strip, Arrange softkeys and sheets, the grid size, X/Y/Z/Rot in the Patch table; the home run `tests/manual/plan.md` on Art-Net, which also checks ⌥-drag panning and that a hidden workspace's plan stays out of the accessibility tree (PLB-02's open points). Needs PLB-02. | PLN-13..18 | M | todo |
 
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.

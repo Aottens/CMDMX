@@ -40,9 +40,9 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Patch, profiles, controls, show files, merging and palette Blind/Edit work.
-Next: VS4-07 (with VS8-01) and VS4-03, the first service.
-Phase 2 features already work; the open-hardware desk ([`hardware.md`](specs/modules/hardware.md))
-runs beside it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
+Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun: the rig plan shows and selects the rig,
+and PLB-03 places it from the app. The open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside
+it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
 plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -129,8 +129,11 @@ plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](h
   view, with a dot on each page tab that holds a selected fixture. Buttons keep their place (page and slot), and
   Move takes a button to an empty slot, a new page, or swaps it with another. ⇧-click selects a range from the last
   button tapped and a box dragged over the buttons selects what it touches, both in window order, so Fan follows it.
-  In Colour, Playbacks and Shapes a Fixtures | Groups switch in the title shows the Groups window there instead,
-  remembered per workspace.
+  In Colour, Playbacks and Shapes a Fixtures | Groups | Plan switch in the title shows the Groups window or the rig
+  plan there instead, remembered per workspace.
+- The rig plan: the stage from above with every placed fixture in its live colour at its intensity (a pixel bar as its
+  cells), front at the bottom; zoom, pan and Fit; tap to select, and a box selects in the direction you drag it, so one
+  box sets the order a Fan follows. Placing from the app comes next; the engine already keeps each fixture's place.
 - Every workspace keeps what you left in it (Find text, page, scroll positions, Shapes' Raw) while you are in another
   workspace or on a screen such as Patch or Output.
 - Blind: the Blind button (or a surface key) keeps the stage as the programmer was while you go on programming,
