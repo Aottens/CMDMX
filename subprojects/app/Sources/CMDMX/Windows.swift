@@ -237,7 +237,9 @@ struct WindowSwitch: View {
 /// UI-88: the Fixtures window's place in a workspace; the switch is remembered per workspace.
 struct FixturesSlot: View {
     @AppStorage private var view: FixturesView
+    private let workspace: String
     init(workspace: String) {
+        self.workspace = workspace
         // PLN-10: a Groups remembered under the old Bool key survives.
         let old = UserDefaults.standard.bool(forKey: "fixturesShowsGroups.\(workspace)")
         _view = AppStorage(wrappedValue: old ? .groups : .fixtures, "fixturesView.\(workspace)")
@@ -246,7 +248,7 @@ struct FixturesSlot: View {
         switch view {
         case .fixtures: FixturesWindow(switcher: $view)
         case .groups: GroupsWindow(switcher: $view)
-        case .plan: PlanWindow(switcher: $view)
+        case .plan: PlanWindow(switcher: $view, workspace: workspace)
         }
     }
 }
