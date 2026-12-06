@@ -524,7 +524,7 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
 - **IPC-71** **The plan on the wire** (`plan.md` PLN-06). A patched fixture carries `place {x, y, z, rot}` in the snapshot
   and patch deltas, left out when unplaced; the show settings carry `plan_grid`. Commands: `patch.place`, `patch.place_each`,
   `patch.unplace`, `patch.arrange`, `patch.align`, `patch.distribute` (PLN-03..05) and
-  `settings.plan {plan_grid}`. Tests `ipc_71_…`.
+  `settings.plan {plan_grid}`. Each fixture also carries `kind` (PLN-19, P2-04, proposed). Tests `ipc_71_…`.
 
 ## Owner decision (P1-26, 2026-11-02: the recommendation accepted)
 1. **IPC-53, a Flash or Swop held when the lock comes:** it stays, and letting go ends it. The stage does not change by
