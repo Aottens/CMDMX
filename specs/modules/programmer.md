@@ -703,11 +703,44 @@ PAL-36 and PAL-37 (`palettes.md`); IPC-67 (`ipc.md`), UI-90..92 (`ui.md`) and CT
   pan 0.9 on 540° goes down; 270° at 0.5 is left and named; Flip twice is where it began for 540° at 0.25 and 360° at 0.2
   (from a pan more than 180° from the middle of a range over 360°, no two-step rule can go back: the second Flip goes on).
 
+### Align (P2-05; proposed, waits for the owner: questions in `effects.md`)
+Titan reference: *Controlling Fixtures*, Changing Fixture Attributes, Align Fixtures. Align copies values from a source
+fixture or group onto the selection: a mover left out of a look takes its neighbour's position and colour with one
+touch. Titan's Align is a copy; grandMA3's Align is a spread over the selection, which CMDMX does with Fan (PRG-56..62).
+- **PRG-111** **Align** (`programmer.align {source, groups?, attributes?, count?, palettes?}`) acts on the current
+  targets. `source` is a fixture's user number or a group id (its fixtures in the group's stored order, PRG-02).
+  For each target and each attribute the target has (by attribute name, the colour model's attributes as one Colour,
+  PRG-31) in the mask, the target gets the source's value as a touched programmer value: the source's programmer value
+  where it has one, else, with `attributes: All`, the value it gives at the last tick before behaviour (as Flip,
+  PRG-110). With `attributes: Programmer` (default) only what the source holds in the programmer is copied. A target
+  that is itself the source is left as it is. Washes 101–104, 101 at Pan 0.3, Tilt 0.6, red in the programmer: Align
+  from 101 on 102–104 → all four at Pan 0.3, Tilt 0.6, red.
+- **PRG-112** **Mask** (`groups`): the attribute groups I P C G B E S copied (default all seven; FX is out of scope).
+  An attribute outside the mask, or that the source does not have, keeps the target's value. Align from 101 with
+  groups `[P]` → 102–104 take position only.
+- **PRG-113** **More than one source fixture** (`count`, the targets in selection order, PRG-57's list; the source's
+  *m* fixtures in their order): `Repeat` (default) gives target *i* source *i* mod *m*; `Spread` gives target *i* source
+  ⌊*i*·*m*/*n*⌋ (*n* targets), so each source fixture covers a run of neighbours. Group of 2 (Pan 0.2, 0.8) onto 6
+  targets: Repeat → 0.2 0.8 0.2 0.8 0.2 0.8; Spread → 0.2 0.2 0.2 0.8 0.8 0.8. Cells are items on both sides (PRG-46).
+- **PRG-114** **Palettes** (`palettes`): `Keep` (default, Titan's *Palette References Maintained*) copies a palette
+  reference as a reference, so the target follows the palette; `Values` copies the value it resolves to for the
+  source (PRG-22's manual value). Effects are not copied (Out of scope).
+- **PRG-115** Align is one undo step (UNDO-04). It is refused with a warning, nothing changing, when there are no
+  targets, the source is not patched or an empty group, or nothing in the mask is copied ("Align: 101 holds nothing in
+  P"); targets that have none of the copied attributes are named in one warning, the rest take the values. Fan (PRG-56)
+  is not changed by Align. Tests `prg_111_…` to `prg_115_…`.
+- **PRG-116** **App.** The Selection softkeys gain **Align**. It opens a small panel: the mask as seven group chips
+  (all on), *Programmer* / *All*, *Repeat* / *Spread*, *Keep palettes* / *Values*, and the line "Touch the fixture or
+  group to align from". The next tap on a fixture tile, a plan symbol or a group tile is the source (it does not change
+  the selection); the panel then shows "Align 4 fixtures from 101" with **Align** and **Cancel**. Esc or Cancel closes
+  it with nothing changed. The panel's choices are remembered until the app quits (Titan's *Remember Mask*). The
+  manual's *Changing attributes* section gains Align. A step in `tests/manual/align.md` checks it on Art-Net.
+
 ## Out of scope (phase 1 unless noted)
 - Fan beyond PRG-56..62 (phase 2): Titan's Pull Middle, Pull Ends and Pull End curves, Fan parts
   (hold Fan + a number), the group options Fan Within Group and Fan Group as Fixture, press-and-hold
-  Fan as a setting, and a keypad fan (`@ 0 Thro 100`). Align
-  (phase 2, `PROJECT.md`). Blind on one playback (Titan sends it to the visualiser only; CMDMX has no visualiser yet).
+  Fan as a setting, and a keypad fan (`@ 0 Thro 100`). Align beyond PRG-111..116: a keypad syntax
+  (`Align 101`), copying effects, grandMA3's Align modes and transitions (Fan covers the spread). Blind on one playback (Titan sends it to the visualiser only; CMDMX has no visualiser yet).
 - Selection orders beyond PRG-71..84 (later): grandMA3's Width (several positions per step), Shift
   and X/Y/Z axes, From/To layers of fade, delay and phase over the grid, a MAtricks pool; Titan's
   2D Direction from a layout (needs IDEA-25); a keypad syntax for patterns (`2 In 6`), Invert

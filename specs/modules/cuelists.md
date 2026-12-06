@@ -687,11 +687,53 @@ tests on `cmdmx-core` (`tests/cuelists.rs`, `tests/showfile.rs`); everything tha
 4. **VS3-05** IPC and the app: Go block, Cue list window, strips, Record softkeys, Options tabs,
    Space, the Cue view, `tests/manual/app-cuelists.md` (CUE-40..48, 54); the owner's run is VS3-01's demo.
 
+### Move In Dark (P2-05; proposed, waits for the owner: questions in `effects.md`)
+Titan reference: *Cue List Playback*, Move In Dark (MID); grandMA3 *Move In Black* and Eos *AutoMark* do the same.
+A mover that is dark in this cue and lit in a later one takes that later cue's position, colour and beam while it is
+dark, so it never visibly swings into place when it comes on. It needs no new cue state: the move is the later cue's
+values started early, so when that cue runs those attributes are already there and do not fade (CUE-13, second rule).
+- **CUE-75** **The setting.** A cue list has the option `move_in_dark`: `Off` (default, Titan; every list as it was),
+  `Early` (move as soon as the fixture is dark) or `Late` (move in the cue right before the one that lights it), and
+  `mid_delay` (0–60 s, default 1 s) and `mid_fade` (0–60 s, default 2 s). A cue has `mid`: `List` (default) or `Never`
+  (Titan's *MID Inhibit*: nothing starts moving in the dark while this cue is the current one, for a quiet moment).
+  Chases and masters have neither. Switching the option applies from the next cue that completes.
+- **CUE-76** **When a fixture moves.** Each time a cue *n* of a list with `move_in_dark` on has completed its
+  transition (every fade, delay and overlap of it done), and again when a fixture of the list goes dark later while *n*
+  is still current, each fixture of the list that has an intensity attribute (group I) is looked at:
+  - it is **dark**: every I attribute the list holds for it is 0 in *n*'s state, and its output on those attributes is
+    0 (no other playback or the programmer lights it), so the move cannot be seen;
+  - its **target cue** *m* is the first cue after *n* in number order (past the last to the first when the list
+    loops, CUE-21, never back to *n*) whose state holds an I attribute of it above 0;
+  - `Early` moves it now, `Late` only when *m* is the cue right after *n*; a cue *n* with `mid: Never` moves nothing,
+    so with `Early` the move waits for the next cue that allows it, as long as the fixture is still dark.
+  It **moves** every non-I attribute that *m*'s state holds at another value than the list has for it: after
+  `mid_delay` it fades from its current value to *m*'s value over `mid_fade` (LTP, as CUE-13, palette references
+  live). These are the list's values from then on (they are what *m* will hold), so Back, a kill or a release treat
+  them as the list's own. A fixture without an I attribute, or with none the list holds, never moves in the dark.
+  Effects in *m* are not started early; only their base values move (FX-21).
+- **CUE-77** **When it is lit again before *m*.** A fixture lit by anything while its move runs keeps moving (nothing
+  is undone); one lit before its move starts does not move, and is looked at again when it is dark. Go to a cue,
+  Back and a Go during the move work as CUE-13 always does: from the current value to the new cue's state, so a move
+  that was not finished fades on to where the new cue wants it. Stop pauses a move with the list (CUE-12).
+- **CUE-78** **Tracking off and the cue view.** With tracking off a cue's state is its own values (CUE-50); MID works
+  the same on it. The live `cue` of the playback (CUE-40) gains `mid` (the number of fixtures moving in the dark now);
+  the Cue view (CUE-54) and the cue list window mark a cue whose fixtures were moved early with a small **MID** tag
+  while it is next. Tests `cue_75_…` to `cue_78_…` and scenarios `CUE-76-*.json`: the church list (Q2 spots dark, Q3
+  spots lit at another position) with `Early` moves them after Q2 completes plus 1 s, over 2 s, and Q3 then fades only
+  their intensity; with `Late` and Q2, Q2.5, Q3 they move only in Q2.5; `mid: Never` on Q2 moves them in Q2.5; a spot
+  lit by the programmer is not moved; an RGB par without a dimmer is not moved.
+- **CUE-79** **IPC, show and app.** `playback.options {list: {move_in_dark, mid_delay, mid_fade}}` and
+  `cue.times {mid}` set them; the snapshot's `list` and `cues` carry them (CUE-40). They are saved in the show (schema
+  19, SHW-35). The Playback Options *Cue list* tab gains **Move in dark** (Off / Early / Late) with its delay and fade;
+  the Times tab of a cue gains **No move in dark** (`mid: Never`). The manual's cue list page gains a *Move in dark*
+  section. A step in `tests/manual/move-in-dark.md` checks it on Art-Net (Claude listens to the frames).
+
 ## Out of scope (phase 1 unless noted)
 Editing in a tracking view (turning hard values into tracked ones and back), Update on several
 cues at once, shape tracking (with shapes, phase 2); the manual crossfader fader mode (with fader
 mode 3, phase 2); a typed time on Go ("3 Go"); Snap / Snap Back and Cut Next Cue To Live; Move In
-Dark; Cue Release; disabling a cue; Cue Links Disabled; link offsets in %;
+Dark beyond CUE-75..79 (Titan's per-cue Cue Number and Cue Offset, MA3's preference, Eos's referenced marks, MID on
+chases); Cue Release; disabling a cue; Cue Links Disabled; link offsets in %;
 per-attribute or per-fixture times; per-step times, fixture overlap and speed multipliers (×/÷)
 on chases; LocalClock and Edge Sync; Ableton or MIDI-clock sync (IDEA-16, phase 2); the Rate
 Grand Master; Size masters and shapes following masters (phase 2); key profiles per user and

@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: FX-49..53 proposed (P2-05, waits for the owner). **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
@@ -340,6 +340,75 @@ Checks: `tests/manual/runs/2026-11-14-I-checks.md`. Titan: *Playback Options* (E
   *Mask shapes*. Tests `fx_48_…`: a position shape on 1.1 masked by a static position cue on 1.2 for P, the dimmer shape of 1.1
   untouched, 1.1 fired again after 1.2 runs its shape again.
 
+### More forms (IDEA-33 part 1, P2-05; proposed, waits for the owner: questions at the end)
+Titan's Shape Generator and grandMA3's phaser forms reach further than FX-01..03. The forms below fill the gaps an
+operator reaches for first: a candle, fire, water and lightning for a service or a passion play, a ballyhoo or a
+spiral for movers. Each is one more pure function in the shape library (ADR-011): a variant, a still in the app and
+a test. Nothing else in the effect model changes: spread, wings, groups, blocks, direction, speed sources, modes and
+FX-05's value rules apply as they are. Saw is `RampUp` and `RampDown` (FX-01) and gets no form of its own; Fly in/out
+is left out, as no console's manual names it as a form and `LineTilt` covers a tilt sweep (question 5).
+- **FX-49** **More waves**, *w*(θ) in [0, 1] as FX-01 (θ the member's phase, *c* its whole cycle number, *h*(…) FX-01's
+  hash of the entry seed, the member position *k* and a number, as a value in [0, 1]):
+  - `Pulse`: a sine pulse in the first `width` part of the cycle, dark after: ½ − ½·cos(2π·θ/`width`) while
+    θ < `width`, else 0. `width` 100 % is `Sine`; 30 % is a short swell and a pause.
+  - `HalfSine`: |sin πθ|: a fast rise, a round top and a hard turn at the bottom (a bouncing ball).
+  - `Flicker`: smooth noise. Eight points per cycle at θ = *j*/8 take *h*(8*c* + *j*); between two points the value
+    eases from one to the next by ½ − ½·cos π*t* (*t* the part between them), the last into the next cycle's first.
+    It never jumps, and members at the same position flicker alike, as `Random` (FX-01).
+  - `Lightning`: dark, with a double flash in about half the cycles. With *u* = *h*(*c*): when *u* < ½ the cycle
+    flashes at *s* = 1.6·*u*: 1 while *s* ≤ θ < *s* + 0.03 or *s* + 0.07 ≤ θ < *s* + 0.10, else 0; when *u* ≥ ½ it
+    stays 0.
+  - `Burst`: a strobe burst. In the first `width` part of the cycle six flashes, 1 while frac(6·θ/`width`) < ½, else
+    0; dark after. Width 25 % at 15 BPM: six flashes in one second, then three seconds dark.
+
+  `width` (FX-06) applies to `Pulse` and `Burst` as it does to `Square`. Tests `fx_49_…`: each form at θ = 0, ¼, ½
+  and ¾; `Pulse` at width 100 % equals `Sine`; `Flicker` and `Lightning` equal for two members at one position and
+  the same seed, and `Flicker` changes by less than 0.2 between θ and θ + 0.01; FX-04 for every new form.
+- **FX-50** **More paths**, (*x*, *y*)(θ) in [−½, ½] as FX-02, with its pan/tilt correction:
+  - `Ballyhoo`: (½ sin 2πθ, ½ sin 6πθ): one wide pan sweep there and back, with three tilt swings on the way.
+  - `Spiral`: radius *r* = ½·(1 − |2θ − 1|) (from the centre out to ½ and back in), (*r* sin 8πθ, *r* cos 8πθ):
+    four turns out and in per cycle.
+  - `Star`: a five-pointed star outline at constant speed through its corners, as `Square` (FX-02): corner *j* =
+    (½ sin(144°·*j*), ½ cos(144°·*j*)) at θ = *j*/5, *j* = 0…4, starting at the top.
+  - `RandomPosition`: each cycle *c* has a point *P*(*c*) = (*h*(2*c*) − ½, *h*(2*c* + 1) − ½); during cycle *c* the
+    member moves from *P*(*c* − 1) to *P*(*c*), eased by ½ − ½·cos πθ, so it slows into each point and never jumps.
+
+  Tests `fx_50_…`: each path at θ = 0, ¼, ½, ¾; `Spiral` at the centre at θ = 0; `Star` at its corners at θ = *j*/5;
+  `RandomPosition` continuous at a cycle's turn and equal for one position and seed; the pan/tilt correction on each.
+- **FX-51** **More colours**, a colour *e* as FX-03, then FX-05's absolute lerp from the base:
+  - `Fire`: with *n* the `Flicker` noise of FX-49, *e* = HSI(hue 5° + 40°·*n*, saturation 1, intensity ½ + ½·*n*)
+    through PRG-30's conversion: deep red at the bottom of the noise, bright orange-yellow at the top.
+  - `Water`: with *n* the `Flicker` noise but two points per cycle instead of eight (a slow swell), *e* = HSI(hue
+    185° + 45°·*n*, saturation 1 − 0.3·*n*, intensity 0.7 + 0.3·*n*): cyan to blue, lighter on the crest.
+
+  A two-colour bounce is a look, not a form: `ColourMix` with two colours, direction `Bounce`, crossfade 100 %
+  (FX-52). Tests `fx_51_…`: `Fire` at *n* = 0 and 1, `Water` at *n* = 0 and 1, both continuous over a cycle's turn.
+- **FX-52** **More looks.** FX-30's table gains these rows, after *Zoom pulse*, so the ids of the looks there stay:
+
+  | Look | Group | Shape (attribute) | Mode | Size | BPM | Spread | Other |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Candle | I | Flicker (Dimmer) | Abs | 0.3 | 30 | 360° | |
+  | Lightning | I | Lightning (Dimmer) | Abs | 1.0 | 12 | 360° | |
+  | Strobe burst | I | Burst (Dimmer) | Abs | 1.0 | 15 | 0° | width 25 % |
+  | Pulse chase | I | Pulse (Dimmer) | Abs | 1.0 | 60 | 360° | width 30 % |
+  | Bounce | I | HalfSine (Dimmer) | Abs | 1.0 | 60 | 360° | |
+  | Ballyhoo | P | Ballyhoo | Rel | 0.4 | 8 | 90° | |
+  | Spiral | P | Spiral | Rel | 0.3 | 6 | 0° | |
+  | Star | P | Star | Rel | 0.25 | 10 | 0° | |
+  | Random position | P | RandomPosition | Rel | 0.4 | 15 | 360° | |
+  | Fire | C | Fire | Abs | 1.0 | 30 | 360° | |
+  | Water | C | Water | Abs | 1.0 | 8 | 360° | |
+  | Two-colour bounce | C | ColourMix | Abs | 1.0 | 20 | 360° | base + its complement, crossfade 100 %, Bounce |
+
+  FX-31 applies to them. Tests `fx_52_…`: the catalogue's new rows in order with these defaults; the existing ids
+  unchanged.
+- **FX-53** **Everywhere a form is named.** The snapshot's `shapes` (FX-32) lists the new forms; `effect.set {shape}`
+  takes them on an entry of the same kind (a wave for a wave, FX-34); the Effect editor's shape picker and the Looks
+  tiles show a still of each (the app draws it, as today; no output is computed there); a show saving a new form is
+  schema 18 (SHW-34). The manual's *Shapes and effects* page lists the new forms and looks with a line each, and a step
+  in `tests/manual/effects.md` runs Candle, Lightning, Ballyhoo and Fire on Art-Net (Claude listens). Tests `fx_53_…`
+  (IPC) and `shw_34_…`.
+
 ## Scenario test format
 Scenario files `tests/scenarios/FX-nn-*.json` (format of `engine-merge.md`) gain an `effect`
 action (`apply`, `set`, `stop`, `restart`, `tap` with the IPC arguments) and sample frames at
@@ -355,6 +424,27 @@ given tick timestamps. Shape functions and positions (FX-01..08) are unit tests 
 - Ableton Link / MIDI clock as tempo source (IDEA-16); it plugs in as a BPM master source.
 - Gobo / prism / shutter "effects": these are fixture macros on FX-group channels (ordinary values).
 - Cycle counts (Titan *Cycles*) and one-shot effects.
+- Forms beyond FX-49..52 (IDEA-33 part 1): user curves and key frames are IDEA-33 part 5.
+
+## Questions for the owner (P2-05: Align, more forms, Move In Dark)
+The three features of P2-05 share these questions; Align is `programmer.md` PRG-111..116, Move In Dark `cuelists.md`
+CUE-75..79, the forms FX-49..53 above. Each has a recommendation.
+1. **Align copies from a source you touch** (Titan): select the targets, Align, touch the fixture or group to copy
+   from. grandMA3's Align spreads values instead, which Fan already does. *Recommended: as Titan.*
+2. **What Align copies by default**: only what the source holds in the programmer (Titan's *Matching Source*), with
+   *All* as the other choice (its output values too). *Recommended: Programmer.*
+3. **Palettes on Align**: a palette reference stays a reference, with *Values* as the other choice. *Recommended: Keep.*
+4. **The forms**: five waves (Pulse, HalfSine, Flicker, Lightning, Burst), four paths (Ballyhoo, Spiral, Star, Random
+   position), two colours (Fire, Water) and twelve looks; Saw is RampUp. Add or drop any. *Recommended: as listed.*
+5. **Fly in/out**: left out (no manual names it; LineTilt sweeps tilt). *Recommended: leave it out.*
+6. **Move In Dark off by default**, for every list and new ones (Titan), switched on per list in Playback Options; the
+   other way is Early on new lists. *Recommended: Off, so no show changes without asking.*
+7. **Move In Dark's times**: 1 s after the cue completes, a 2 s move, per list. *Recommended: these.*
+8. **Move In Dark's scope**: Off / Early / Late per list and *No move in dark* per cue; Titan's Cue Number and Cue
+   Offset, MA3's preference and Eos's marks stay out. *Recommended: this subset.*
+9. **Builds**, one per feature, in this order: Align (ALN-01 + ALN-02), the forms (FXF-01 + FXF-02), Move In Dark
+   (MID-01 alone, as it is L; then MID-02). *Recommended: this order*, the smallest and most everyday first; the
+   schema numbers (SHW-34 18, SHW-35 19) follow it.
 
 ## Owner decisions (approved 2026-10-29, as proposed; the owner: not like ONYX, which is not user-friendly)
 1. Relative by default; absolute for dimmer waves and colour shapes (FX-05).
