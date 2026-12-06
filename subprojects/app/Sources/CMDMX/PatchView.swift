@@ -874,7 +874,7 @@ private struct SelectedPanel: View {
             if i < 2, fixtures.contains(where: { $0.place != nil }) { armed = .unplace }
             return
         }
-        guard let v = Double(text), v.isFinite else { return }   // a non-number is ignored, as Renumber does
+        guard let v = PlanSnap.number(text) else { return }   // a non-number is ignored, as Renumber does
         armed = nil
         switch i {
         case 0: engine.patchPlace(ids: ids, x: v)

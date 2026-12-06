@@ -586,6 +586,8 @@ build without asking (ARV-14): FIX-08 alone first (review workflow, before auto-
 | FIX-14 | PLN-03 refused an out-of-range value with an `error`; an engine refusal is a `warning` (`specs/modules/plan.md:45`, review of #374). Fixed in #375. | PLN-03, IPC-06 | S | done (2026-12-06, #375) |
 | FIX-15 | PLN-04's `circle` named no centre (mean or box middle) and no z, and had no example (`specs/modules/plan.md:53`, review of #374). Fixed in #375. | PLN-04 | S | done (2026-12-06, #375) |
 | FIX-16 | A computed place outside −500 … 500 m had no rule (`specs/modules/plan.md:54`, review of #374); it now refuses the whole command. Fixed in #375. | PLN-03, PLN-04 | S | done (2026-12-06, #375) |
+| FIX-17 | Typing `inf`, `nan` or `1e20` in the Line, Grid or Circle sheet crashes the app: `Int(c)` traps and a NaN or ∞ reaches `JSONSerialization` in `sendJSON`, whose exception `try?` does not catch; stored in `@AppStorage`, it crashes again on the next OK (`subprojects/app/Sources/CMDMX/SideColumn.swift:1036`, review of #378). Fixed: `PlanSnap.number` takes only finite values under 10⁶, and `sendJSON` drops a command that is not valid JSON. | PLN-15 | S | done (2026-12-06, #379) |
+| FIX-18 | Typing `inf` in the Grid menu's *Other…* box crashes the app the same way (`subprojects/app/Sources/CMDMX/PlanView.swift:90`, review of #378). Fixed with FIX-17. | PLN-16 | S | done (2026-12-06, #379) |
 
 ## Phase 10 track — hardware (parallel to phase 1)
 The open-hardware desk (IDEA-23) runs beside phase 1 (owner, 2026-10-25, DECISIONS): own sessions

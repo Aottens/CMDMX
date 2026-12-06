@@ -1021,7 +1021,7 @@ private struct ArrangeSheet: View {
         }
     }
 
-    private func number(_ v: Double) -> Double { v > 0 ? v : engine.planGrid }
+    private func number(_ v: Double) -> Double { v > 0 && v.isFinite ? v : engine.planGrid }
 
     private var initial: [String] {
         switch request.shape {
@@ -1033,7 +1033,7 @@ private struct ArrangeSheet: View {
 
     private func value(_ i: Int) -> Double? {
         guard texts.indices.contains(i) else { return nil }
-        return Double(texts[i].trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+        return PlanSnap.number(texts[i])
     }
 
     private var valid: Bool { !texts.isEmpty && texts.indices.allSatisfy { value($0) != nil } }

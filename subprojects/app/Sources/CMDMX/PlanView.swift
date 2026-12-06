@@ -87,7 +87,7 @@ struct PlanWindow: View {
         .alert("Plan grid (m)", isPresented: $askGrid) {
             TextField("metres", text: $gridText)
             Button("Set") {
-                if let g = Double(gridText.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")), g > 0 {
+                if let g = PlanSnap.number(gridText), g > 0 {
                     engine.settingsPlan(grid: g)
                 }
             }
