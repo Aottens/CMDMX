@@ -41,9 +41,10 @@ Phase 1, under active development, not yet trusted for a full service: the churc
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Patch, profiles, controls, show files, merging and palette Blind/Edit work.
 Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun: the rig plan places, arranges and
-selects the rig from above. The open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside
-it: its screen flap and top plate wait for test prints (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
-plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+selects the rig from above, each fixture drawn by its kind. The open-hardware desk
+([`hardware.md`](specs/modules/hardware.md)) runs beside it: its screen flap and top plate wait for test prints
+(HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
+[aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
 
@@ -132,7 +133,9 @@ plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](h
   In Colour, Playbacks and Shapes a Fixtures | Groups | Plan switch in the title shows the Groups window or the rig
   plan there instead, remembered per workspace.
 - The rig plan: the stage from above with every placed fixture in its live colour at its intensity (a pixel bar as its
-  cells), front at the bottom; zoom, pan and Fit; tap to select, and a box selects in the direction you drag it, so one
+  cells), front at the bottom. Symbols grow with the zoom and show their kind (mover, bar, wash, dimmer, other), keep
+  their colour as a rim at 0 %, and carry their number and marks inside; Fit shows all, Expand fills the screen with
+  the Fixtures window. Zoom, pan; tap to select, and a box selects in the direction you drag it, so one
   box sets the order a Fan follows. Edit places the rig: drag fixtures in from the Not placed strip, snap to a grid
   (the held fixture snaps, a selection keeps its shape), Line, Grid, Circle, Align and Distribute on the softkeys, and
   X, Y, Z and Rot in the Patch table.

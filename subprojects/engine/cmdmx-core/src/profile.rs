@@ -359,7 +359,41 @@ impl Cell {
     }
 }
 
+/// PLN-19: what the rig plan draws a fixture as, derived from its mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FixtureKind {
+    Mover,
+    Bar,
+    Wash,
+    Dimmer,
+    Other,
+}
+
 impl Mode {
+    /// PLN-19: mover (Pan and Tilt), bar (two or more cells), wash (mixes colour or has a colour
+    /// wheel), dimmer (intensity only), else other.
+    pub fn kind(&self) -> FixtureKind {
+        let all = || {
+            (self.logical_attributes())
+                .chain((1..=self.cells.len()).flat_map(|n| self.cell_attributes(n as u16)))
+        };
+        let has = |name: &str| all().any(|a| a.name == name);
+        if has("Pan") && has("Tilt") {
+            FixtureKind::Mover
+        } else if self.cells.len() >= 2 {
+            FixtureKind::Bar
+        } else if self.has_colour()
+            || all().any(|a| a.emitter || a.name.starts_with("Colour Wheel"))
+        {
+            FixtureKind::Wash
+        } else if all().next().is_some() && all().all(|a| a.group == AttributeGroup::I) {
+            FixtureKind::Dimmer
+        } else {
+            FixtureKind::Other
+        }
+    }
+
     pub fn attribute(&self, name: &str) -> Option<&AttributeDef> {
         self.attributes.iter().find(|a| a.name == name)
     }

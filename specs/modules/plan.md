@@ -99,8 +99,8 @@ a selection out in a line, a grid or a circle. The place is a real position in m
   middle across, middle deep) and **Distribute** (across, deep), and **Unplace**. Line, Grid and Circle open a small sheet with
   the values of PLN-04, filled with the last values used (the plan grid at first), and send one `patch.arrange` for the
   selection in selection order. Each refuses with no selection and says what to select.
-- **PLN-16** **Grid size.** The plan grid is set in the Plan's title row menu (0.1, 0.25, 0.5, 1, 2 m, or typed) and sent as
-  `settings.plan {plan_grid}`.
+- **PLN-16** **Grid size.** The plan grid is set in the Plan's title row menu, shown while Edit is on (PLB-05) (0.1,
+  0.25, 0.5, 1, 2 m, or typed) and sent as `settings.plan {plan_grid}`.
 - **PLN-17** **In the Patch table.** The Patch table gains the columns **X**, **Y**, **Z** and **Rot**, empty for an
   unplaced fixture. Editing one on a multi-selection (PAT-19, UI's patch edits) sends one `patch.place` with that field for
   every selected row; clearing X or Y of a placed fixture asks whether to unplace it.
@@ -130,14 +130,15 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
 - **PLN-22** **Colour that stays visible.** The fill is the live colour at its intensity (UI-60, IPC-58). At 0 % the fill is
   the plan's background and the rim keeps the colour at full, so a fixture that is out still shows its colour; above 0 %
   the rim is a lighter tint of the fill. Each cell of a bar does the same on its own.
-- **PLN-23** **Marks on the symbol, never on a neighbour.** The user number is drawn inside the symbol, in a dark or light
-  text colour chosen by the fill's brightness; below 28 pt across it is not drawn (zoom in to read it; the accessibility
-  label still names it). The selection order is a small blue badge on the top-right of the rim with its number; the current
-  target gets a thick blue rim (UI-11's double border); in programmer is a small red dot on the top-left of the rim; an
-  effect is a small `~` on the bottom of the rim. A parked fixture has a dashed grey rim and no fill, and cannot be tapped;
-  no text says so. Nothing is drawn under or beside a symbol: every mark stays within the symbol's box plus its badge, so a
-  mark never lies over a neighbour as long as the two symbols themselves do not touch. At a zoom so far out that the 22 pt
-  minimum makes neighbours touch, symbols may overlap and the later one in handle order is drawn on top.
+- **PLN-23** **Marks on the symbol, never on a neighbour.** The user number is drawn inside the symbol, in a dark or
+  light text colour chosen by the fill's brightness, its size following the symbol's (8 to 20 pt, never wider than the
+  symbol); it is always drawn (amended in PLB-05's hand check, owner 2026-12-06: below 28 pt it had left every number
+  off at Fit). The selection order is a small blue badge on the top-right of the rim with its number; the current target
+  gets a thick blue rim (UI-11's double border); in programmer is a small red dot on the top-left of the rim; an effect
+  is a small `~` on the bottom of the rim. A parked fixture has a dashed grey rim and no fill, and cannot be tapped; no
+  text says so. Nothing is drawn under or beside a symbol: every mark stays within the symbol's box plus its badge, so a
+  mark never lies over a neighbour as long as the two symbols themselves do not touch. At a zoom so far out that the 22
+  pt minimum makes neighbours touch, symbols may overlap and the later one in handle order is drawn on top.
 - **PLN-24** **Fit fits everything.** Fit, and the fit on open, include every placed symbol with its badge, with a margin
   of 24 pt on each side; no symbol is cut off. Checked by hand on the Demo rig in a grid.
 - **PLN-25** **Expand** (our own choice). The Fixtures window's title row gets **Expand** while it shows the Plan: the
@@ -147,8 +148,8 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
 - **PLN-26** **The manual and a hand check.** The manual's *Rig plan* section gets a new screenshot and a line per kind
   and mark; a hand check on the Demo rig (Claude drives) compares the sketch's points. The run patches an LED bar from the
   library into its temporary show, so every kind but `other` is on the plan: a symbol per kind, growth with the zoom, a
-  fixture at 0 % still coloured, marks only on their own symbol in a grid at 1 m, the number gone below 28 pt and back when
-  zoomed in, Fit with nothing cut off, Expand and back.
+  fixture at 0 % still coloured, marks only on their own symbol in a grid at 1 m, the number readable at Fit, Fit with
+  nothing cut off, Expand and back.
 
 ## Out of scope (this spec)
 - Several plans or layouts per show, and playbacks, macros or groups as elements on them: they come with user pages (IDEA-26).
@@ -221,7 +222,14 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
 4. Trusses come later, with the background image.
 
 ## Owner decisions (review of #380, 2026-12-06: every recommendation accepted)
-1. Marks stay on the symbol: below 28 pt the number is not drawn, the effect `~` sits on the rim, and a parked fixture is
-   told by its dashed rim alone. The promise is no mark over a neighbour while the symbols themselves do not touch (PLN-23).
+1. Marks stay on the symbol: below 28 pt the number is not drawn (since PLB-05's hand check: always drawn), the effect
+   `~` sits on the rim, and a parked fixture is told by its dashed rim alone. The promise is no mark over a neighbour
+   while the symbols themselves do not touch (PLN-23).
 2. `bar` and `other` are tested on inline test profiles; the hand check patches an LED bar into its temporary show; the
    Demo rig does not change (PLN-19, PLN-26).
+
+## Owner decisions (PLB-05's hand check, 2026-12-06)
+1. The number is always drawn inside the symbol, its font scaling down to 8 pt, because below 28 pt Fit left every number
+   off, in the window grid and in Expand alike (PLN-23 amended).
+2. The title row's switch and buttons never shrink; the Grid menu shows only while Edit is on, so the Plan's row fits in a
+   quarter of the window grid (PLN-16 amended).

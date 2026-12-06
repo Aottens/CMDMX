@@ -1,8 +1,13 @@
 # engine — State
 
-_Last updated: 2026-12-06 (PLB-01)_
+_Last updated: 2026-12-06 (PLB-04)_
 
 ## Current step
+PLB-04 (2026-12-06, PLN-19, IPC-71): `Mode::kind()` derives a `FixtureKind` (mover: Pan and Tilt; bar: two cells or
+more; wash: colour, an emitter or a colour wheel; dimmer: intensity only; other), never stored. The daemon puts `kind`
+on every snapshot fixture (`other` without a mode) and sends a patch delta when a profile update changes a kind.
+Tests `cmdmx-core/tests/plan.rs` and `ipc.rs` `pln_19_…`.
+
 PLB-01 (2026-12-06, PLN-01..06, SHW-33, IPC-71): `Fixture.place: Option<Place {x, y, z, rot}>` in metres and degrees,
 checked by `Engine::valid_place` (x, y, z within ±500 m, rot finite and taken modulo 360, never 360). `patch_place`,
 `patch_place_each`, `patch_unplace`, `patch_arrange` (`Arrangement::{Line, Grid, Circle}`, in the order given),

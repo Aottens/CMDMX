@@ -708,28 +708,36 @@ struct Workspace {
     static let shapes = 4
 }
 
-/// The fixed 2x2 grid of one workspace, separated by 1 px hairlines.
+/// The fixed 2x2 grid of one workspace, separated by 1 px hairlines. PLN-25: Expand gives the Fixtures window the whole
+/// grid. The four cells stay in one fixed structure (each only changes its frame and offset), so no window is rebuilt and the
+/// Plan keeps its zoom and pan.
 struct WindowGrid: View {
     let workspace: Workspace
+    @EnvironmentObject private var ui: UIState
 
     var body: some View {
         GeometryReader { geo in
             let w = (geo.size.width - 1) / 2, h = (geo.size.height - 1) / 2
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    cell(0, w, h); VLine(); cell(1, w, h)
-                }
-                HLine()
-                HStack(spacing: 0) {
-                    cell(2, w, h); VLine(); cell(3, w, h)
-                }
+            let big: Int? = ui.planExpand == workspace.name ? workspace.windows.firstIndex(of: .fixtures) : nil
+            ZStack(alignment: .topLeading) {
+                ForEach(0..<4, id: \.self) { i in cell(i, w, h, geo.size, big) }
+                VLine().frame(height: geo.size.height).offset(x: w).opacity(big == nil ? 1 : 0)
+                HLine().frame(width: geo.size.width).offset(y: h).opacity(big == nil ? 1 : 0)
             }
         }
     }
 
-    @ViewBuilder private func cell(_ i: Int, _ w: CGFloat, _ h: CGFloat) -> some View {
+    @ViewBuilder private func cell(_ i: Int, _ w: CGFloat, _ h: CGFloat, _ whole: CGSize, _ big: Int?) -> some View {
         if let kind = workspace.windows[safe: i] {
-            kind.view(workspace: workspace.name).frame(width: max(0, w), height: max(0, h)).clipped()
+            let isBig = big == i, hidden = big != nil && !isBig
+            kind.view(workspace: workspace.name)
+                .frame(width: isBig ? whole.width : max(0, w), height: isBig ? whole.height : max(0, h)).clipped()
+                .offset(x: isBig ? 0 : CGFloat(i % 2) * (w + 1), y: isBig ? 0 : CGFloat(i / 2) * (h + 1))
+                .opacity(hidden ? 0 : 1)
+                .allowsHitTesting(!hidden)
+                .disabled(hidden)   // as a hidden workspace: no text field keeps the keyboard (UI-86)
+                .accessibilityElement(children: hidden ? .ignore : .contain)
+                .accessibilityHidden(hidden)
         }
     }
 }

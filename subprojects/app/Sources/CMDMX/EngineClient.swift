@@ -819,9 +819,11 @@ struct FixtureInfo: Decodable, Identifiable, Equatable {
     let swapPanTilt: Bool
     /// IPC-69: the lamp macros its mode has ("lamp_on", "lamp_off", "reset"); empty without.
     let macros: [String]
+    /// PLN-19: the engine's kind of fixture; an older engine sends none (bars have cells).
+    let kind: PlanKind
 
     private enum CodingKeys: String, CodingKey {
-        case id, number, name, profile, mode, universe, address, footprint, parked, cells, handle, place, attributes, modes, behaviour, macros
+        case id, number, name, profile, mode, universe, address, footprint, parked, cells, handle, place, attributes, modes, behaviour, macros, kind
         case swapPanTilt = "swap_pan_tilt"
         case virtualDimmer = "virtual_dimmer"
         case cellAttributes = "cell_attributes"
@@ -848,6 +850,7 @@ struct FixtureInfo: Decodable, Identifiable, Equatable {
         behaviour = (try? c.decode([String: FixtureBehaviour].self, forKey: .behaviour)) ?? [:]
         swapPanTilt = (try? c.decode(Bool.self, forKey: .swapPanTilt)) ?? false
         macros = (try? c.decode([String].self, forKey: .macros)) ?? []
+        kind = (try? c.decode(String.self, forKey: .kind)).flatMap(PlanKind.init(rawValue:)) ?? (cells >= 2 ? .bar : .other)
     }
 }
 

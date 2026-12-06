@@ -336,7 +336,7 @@ Blind is never saved in a show: the console always starts live, and New and Open
 
 ## Rig plan
 
-![The rig plan: pars, washes and two cell bars in their live colours; a box dragged right to left selected 225 to 221 in that order](images/rig-plan.png)
+![The rig plan expanded: dimmers, washes, four movers turned four ways and an LED bar in their live colours; 201 to 204 and the bar at 0 % keep their colour on the rim; 301 to 305 selected with 302 the current one; 306 parked](images/rig-plan.png)
 
 The rig plan shows the stage from above, every fixture where it hangs, in its live colour at its intensity. It sits
 in the Fixtures window: the switch in its title row reads **Fixtures | Groups | Plan**, and each workspace remembers
@@ -345,14 +345,29 @@ The title row says how many fixtures are placed and how many are not: "Plan · 3
 without a place is not drawn.
 
 - **Looking around:** the plan opens fitted to the placed fixtures. Pinch or turn the mouse wheel to zoom, drag with
-  two fingers or ⌥-drag to move it, and press **Fit** in the title row to see every placed fixture again. Each
-  workspace keeps its own zoom while you visit other workspaces and screens.
-- **The symbols:** a fixture is a round symbol with its number under it, filled with what it sends out right now, as
-  the stripe on a fixture button: its colour at its intensity, dark at 0. A fixture with cells (a pixel bar) is a bar
-  with one segment per cell, in cell order, turned the way it hangs. The symbols keep their size when you zoom. A
-  selected fixture has a blue ring and its place in the selection top right; the current fixture while you step has
-  a double ring; a red bar above means it is in the programmer; `~` means an effect runs on it. A parked fixture is
-  grey with `PARK` and cannot be selected.
+  two fingers or ⌥-drag to move it, and press **Fit** in the title row to see every placed fixture again, with its marks
+  and a margin around them. Each workspace keeps its own zoom while you visit other workspaces and screens.
+- **Expand:** press **Expand** in the title row to give the plan the whole window area of the workspace, while the
+  side column, the attribute bar and the playbacks stay, so you can program from the big plan. Press it again, or
+  visit another workspace, to get the four windows back; the zoom stays as it was.
+- **The symbols:** each fixture is drawn at its size on the stage, about 40 cm across, so zooming in makes it bigger;
+  however far you zoom it stays between about 22 and 72 points on screen. Its shape says what kind of fixture it is,
+  from its profile:
+  - a **moving head** is a circle with a gap at its back, as its yoke seen from above, and a short tick pointing the
+    way it is turned;
+  - a **wash** or par, and any **other** fixture, is a plain circle;
+  - a **dimmer** is a rounded square;
+  - an **LED bar** (two or more cells) is a rounded bar with one segment per cell, in cell order, 25 cm per cell,
+    turned the way it hangs.
+
+  The fill is what the fixture sends out right now, as the stripe on a fixture button: its colour at its intensity.
+  At 0 % the fill is empty and the rim keeps the colour, so a fixture that is out still shows its colour; above 0 % the
+  rim is a lighter shade. Each cell of a bar does the same on its own.
+- **The marks** all sit on the symbol, never on a neighbour: the number inside, dark or light to read on the fill; a
+  small blue badge top right with the fixture's place in the selection; a thicker blue ring for the current fixture
+  while you step; a small red dot top left when it is in the programmer; a small `~` at the bottom when an effect runs
+  on it. A parked fixture has a dashed grey rim and no fill, and cannot be selected. Zoomed far out, symbols that
+  touch may overlap; the later one in button order is drawn on top.
 - **Selecting:** tap a symbol to select or deselect it, as a fixture button: an armed function treats the tap as it
   treats a fixture button's. Drag a box over empty plan to select every fixture it touches, **in the direction you
   drag**: a box dragged from left to right selects a row left to right, dragged from right to left the same row
@@ -374,7 +389,7 @@ select as before: Edit changes nothing in the programmer.
   you hold lands on the grid and the others move by the same amount, so a row or a circle keeps its shape. Hold ⌘ while
   you drop to leave it off the grid, for fine placing. A drag is one step for **Undo**. The arrow keys do not move
   fixtures: they keep stepping through the selection and the command history.
-- **Grid size:** the **Grid** menu in the title row sets the spacing the plan snaps to: 0.1, 0.25, 0.5, 1 or 2 m, or
+- **Grid size:** the **Grid** menu in the title row, shown while Edit is on, sets the spacing the plan snaps to: 0.1, 0.25, 0.5, 1 or 2 m, or
   **Other…** to type one (0.05 to 5 m). It is saved with the show.
 - **Arrange:** in Edit the softkeys arrange the selection, in its selection order:
   - **Line** puts the fixtures in a row from left to right, the spacing you give apart, starting where the first one is.

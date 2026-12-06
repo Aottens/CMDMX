@@ -105,10 +105,12 @@ final class UIState: ObservableObject {
     enum Screen { case patch, views, output, control, show, remote, options }
 
     @Published var workspace = UserDefaults.standard.integer(forKey: "workspace") {   // launch arg -workspace n (UI-70's app-cpu.sh --plan)
-        didSet { if workspace != oldValue { planEdit = nil } }   // PLN-13: Edit is off when the workspace is left
+        didSet { if workspace != oldValue { planEdit = nil; planExpand = nil } }   // PLN-13, PLN-25: Edit and Expand end when the workspace is left
     }
     /// PLN-13: the name of the workspace whose Plan is in Edit.
     @Published var planEdit: String?
+    /// PLN-25: the name of the workspace whose Plan takes the whole window grid.
+    @Published var planExpand: String?
     /// UI-86: what softkeys A...G show now (nil = empty or disabled); set by the Softkeys view, read by the Console menu.
     @Published var softkeyNames: [String?] = []
     /// UI-86: ⌥1...⌥7 and the menu press a softkey through the view that holds its context.

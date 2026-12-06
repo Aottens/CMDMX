@@ -43,7 +43,7 @@ use cmdmx_core::playback::{
     PlaybackId, PlaybackRecord, Priority, ShapeSize, SpeedSource, SwopShapes, Track, UnfoldSlot,
     UpdateMode, UpdateTarget, Values, PAGES,
 };
-use cmdmx_core::profile::{Macro, Profile};
+use cmdmx_core::profile::{FixtureKind, Macro, Mode, Profile};
 use cmdmx_core::programmer::{
     serialize_wire_item, serialize_wire_items, ChannelLevels, ClearLtp, ClearPrecedence, FanCurve,
     GroupId, GroupRecordMode, Item, ProgrammerSettingsChange, ProgrammerView, Resolution,
@@ -3106,6 +3106,8 @@ struct FixtureInfo<'a> {
     handle: Option<Handle>,
     /// PAT-34: off the output map; `universe` and `address` are the remembered place.
     parked: bool,
+    /// PLN-19: how the rig plan draws it, from its mode.
+    kind: FixtureKind,
     /// PAT-47: attribute name to its behaviour; absent when none is set.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     behaviour: &'a BTreeMap<String, Behaviour>,
@@ -3508,6 +3510,7 @@ fn fixture_infos(engine: &Engine) -> Vec<FixtureInfo<'_>> {
                 virtual_dimmer: mode.is_some_and(|m| m.has_virtual_dimmer()),
                 handle: f.handle,
                 parked: f.parked,
+                kind: mode.map_or(FixtureKind::Other, Mode::kind),
                 behaviour: &f.behaviour,
                 swap_pan_tilt: f.swap_pan_tilt,
                 place: f.place,
@@ -4178,9 +4181,19 @@ pub struct Published {
     programmer_settings: ProgrammerSettings,
     plan_settings: PlanSettings,
     fixtures: Vec<Fixture>,
+    /// PLN-19: the kinds sent with `fixtures`; a profile update can change one without a `Fixture`.
+    kinds: Vec<FixtureKind>,
     outputs: Vec<OutputStatus>,
     show: ShowState,
     undo: UndoInfo,
+}
+
+fn fixture_kinds(engine: &Engine) -> impl Iterator<Item = FixtureKind> + '_ {
+    engine.fixtures().map(|f| {
+        engine
+            .fixture_mode(f.id)
+            .map_or(FixtureKind::Other, Mode::kind)
+    })
 }
 
 fn cue_effects(engine: &Engine) -> impl Iterator<Item = &Vec<effect::Entry>> {
@@ -4218,6 +4231,7 @@ impl Published {
             programmer_settings: programmer_settings(engine),
             plan_settings: plan_settings(engine),
             fixtures: engine.fixtures().cloned().collect(),
+            kinds: fixture_kinds(engine).collect(),
             outputs: outputs.to_vec(),
             show: show.clone(),
             undo: UndoInfo::default(),
@@ -4397,8 +4411,11 @@ impl Published {
             self.plan_settings = settings;
         }
         // PAT-09: the whole list, once, after any patch change.
-        if !engine.fixtures().eq(self.fixtures.iter()) {
+        if !engine.fixtures().eq(self.fixtures.iter())
+            || !fixture_kinds(engine).eq(self.kinds.iter().copied())
+        {
             self.fixtures = engine.fixtures().cloned().collect();
+            self.kinds = fixture_kinds(engine).collect();
             out.push(to_json(&FixturesDelta {
                 v: PROTOCOL,
                 kind: "fixtures",
@@ -5764,7 +5781,7 @@ mod tests {
     fn dimmer_entry() -> Value {
         json!({"id":1,"number":1,"name":"","profile":"dimmer","mode":"default","universe":1,
                "address":1,"footprint":1,"cells":0,"virtual_dimmer":false,"handle":{"page":1,"slot":1},
-               "attributes":{"Dimmer":"I"},"modes":["default"],"parked":false})
+               "attributes":{"Dimmer":"I"},"modes":["default"],"parked":false,"kind":"dimmer"})
     }
 
     /// Showtec LED Par 56 "6 Channel" with a virtual dimmer (PAT-01's example).
@@ -5803,7 +5820,7 @@ mod tests {
                     "mode":"6 Channel","universe":1,"address":37,"footprint":6,"cells":0,
                     "virtual_dimmer":true,"handle":{"page":1,"slot":2},
                     "attributes":{"Dimmer":"I","Colour":"C","Mode":"S","Speed":"S","Strobe":"I"},
-                    "modes":["6 Channel"],"parked":false}])
+                    "modes":["6 Channel"],"parked":false,"kind":"wash"}])
         );
     }
 
@@ -11268,5 +11285,77 @@ mod tests {
         let d = published.diff(&e, &[], &show_state());
         let fixtures = deltas(&d, "fixtures");
         assert!(fixtures[0]["fixtures"][0].get("place").is_none(), "{d:?}");
+    }
+
+    // PLN-19: each patched fixture carries its kind, derived in core from its profile.
+    fn kind_of_fixture(v: &Value, id: u32) -> Value {
+        v["fixtures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["id"] == id)
+            .unwrap()["kind"]
+            .clone()
+    }
+
+    #[test]
+    fn pln_19_the_demo_wash_has_pan_and_tilt_so_it_is_a_mover() {
+        let v = snapshot_of(&crate::demo_engine().unwrap());
+        for id in 101..=104 {
+            assert_eq!(kind_of_fixture(&v, id), json!("mover"), "{id}");
+        }
+    }
+
+    #[test]
+    fn pln_19_the_demo_pars_mix_colour_so_they_are_washes() {
+        let v = snapshot_of(&crate::demo_engine().unwrap());
+        for id in [201, 208, 211, 216, 221, 226] {
+            assert_eq!(kind_of_fixture(&v, id), json!("wash"), "{id}");
+        }
+    }
+
+    #[test]
+    fn pln_19_the_demo_dimmers_are_dimmers() {
+        let v = snapshot_of(&crate::demo_engine().unwrap());
+        for id in [1, 8, 301, 306] {
+            assert_eq!(kind_of_fixture(&v, id), json!("dimmer"), "{id}");
+        }
+    }
+
+    #[test]
+    fn pln_19_the_kind_follows_a_profile_update_in_a_patch_delta() {
+        let three = |second: &str, group: &str, third: &str| {
+            Profile::from_json(&format!(
+                r#"{{"manufacturer":"T","model":"Three","source":"channel-list","modes":[{{"name":"3ch","footprint":3,"attributes":[
+                {{"name":"Dimmer","group":"I","kind":"Htp","channel":1}},
+                {{"name":"{second}","group":"{group}","kind":"Ltp","channel":2}},
+                {{"name":"{third}","group":"{group}","kind":"Ltp","channel":3}}]}}]}}"#
+            ))
+            .unwrap()
+        };
+        let mut e = engine();
+        e.add_profile("T/Three", three("Gobo", "G", "Focus"))
+            .unwrap();
+        e.patch_add(&cmdmx_core::patch::PatchAdd {
+            profile: "T/Three".into(),
+            mode: None,
+            count: 1,
+            universe: 1,
+            address: Some(10),
+            number: Some(50),
+        })
+        .unwrap();
+        let mut published = Published::new(&e, &[], &show_state());
+        assert_eq!(kind_of_fixture(&snapshot_of(&e), 2), json!("other"));
+        e.update_profile("T/Three", three("Pan", "P", "Tilt"))
+            .unwrap();
+        let d = published.diff(&e, &[], &show_state());
+        let fixtures = deltas(&d, "fixtures");
+        assert_eq!(fixtures.len(), 1, "{d:?}");
+        assert_eq!(kind_of_fixture(&fixtures[0], 2), json!("mover"));
+        assert!(
+            deltas(&published.diff(&e, &[], &show_state()), "fixtures").is_empty(),
+            "no change, no delta"
+        );
     }
 }

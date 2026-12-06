@@ -556,3 +556,86 @@ fn pln_05_too_few_placed_changes_nothing_and_says_so() {
     assert_at(&e, ids[1], 5.0, 2.0, 0.0, 0.0);
     assert!(place(&e, ids[2]).is_none());
 }
+
+// PLN-19: a fixture's kind, derived from its mode in this order: mover, bar, wash, dimmer, other.
+// `cmdmx_core::profile::FixtureKind::{Mover, Bar, Wash, Dimmer, Other}`, `Mode::kind()`.
+// `mover`, `wash` and `dimmer` on the Demo rig's profiles are tested in the daemon (`ipc.rs`).
+
+fn kind_of(json: &str) -> cmdmx_core::profile::FixtureKind {
+    let p = Profile::from_json(json).unwrap();
+    p.modes.first().unwrap().kind()
+}
+
+#[test]
+fn pln_19_two_or_more_cells_is_a_bar() {
+    use cmdmx_core::profile::FixtureKind;
+    assert_eq!(kind_of(BAR), FixtureKind::Bar);
+}
+
+#[test]
+fn pln_19_a_bar_whose_cells_mix_colour_is_still_a_bar() {
+    use cmdmx_core::profile::FixtureKind;
+    let rgb_bar = r#"{ "manufacturer": "T", "model": "RGB bar", "source": "channel-list", "modes": [ {
+      "name": "6ch", "footprint": 6, "attributes": [],
+      "cells": [
+        { "colour": { "system": "RGB", "components": [ { "channel": 1 }, { "channel": 2 }, { "channel": 3 } ] } },
+        { "colour": { "system": "RGB", "components": [ { "channel": 4 }, { "channel": 5 }, { "channel": 6 } ] } } ] } ] }"#;
+    assert_eq!(kind_of(rgb_bar), FixtureKind::Bar);
+}
+
+#[test]
+fn pln_19_one_cell_is_not_a_bar() {
+    use cmdmx_core::profile::FixtureKind;
+    let one = r#"{ "manufacturer": "T", "model": "One", "source": "channel-list", "modes": [ {
+      "name": "1ch", "footprint": 1, "attributes": [],
+      "cells": [ { "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 } ] } ] } ] }"#;
+    assert_eq!(kind_of(one), FixtureKind::Dimmer);
+}
+
+#[test]
+fn pln_19_pan_and_tilt_beat_cells() {
+    use cmdmx_core::profile::FixtureKind;
+    let moving_bar = r#"{ "manufacturer": "T", "model": "Moving bar", "source": "channel-list", "modes": [ {
+      "name": "4ch", "footprint": 4, "attributes": [
+        { "name": "Pan", "group": "P", "kind": "Ltp", "channel": 1 },
+        { "name": "Tilt", "group": "P", "kind": "Ltp", "channel": 2 } ],
+      "cells": [
+        { "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 3 } ] },
+        { "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 4 } ] } ] } ] }"#;
+    assert_eq!(kind_of(moving_bar), FixtureKind::Mover);
+}
+
+#[test]
+fn pln_19_a_colour_wheel_or_an_emitter_is_a_wash() {
+    use cmdmx_core::profile::FixtureKind;
+    let wheel = r#"{ "attributes": [
+      { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 },
+      { "name": "Colour Wheel", "group": "C", "kind": "Ltp", "channel": 2 } ] }"#;
+    assert_eq!(kind_of(wheel), FixtureKind::Wash);
+    let white = r#"{ "attributes": [
+      { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 },
+      { "name": "White", "group": "C", "kind": "Ltp", "channel": 2, "emitter": true } ] }"#;
+    assert_eq!(kind_of(white), FixtureKind::Wash);
+}
+
+#[test]
+fn pln_19_intensity_only_is_a_dimmer() {
+    use cmdmx_core::profile::FixtureKind;
+    assert_eq!(kind_of(DIM), FixtureKind::Dimmer);
+    let strobe = r#"{ "attributes": [
+      { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 },
+      { "name": "Strobe", "group": "I", "kind": "Ltp", "channel": 2 } ] }"#;
+    assert_eq!(kind_of(strobe), FixtureKind::Dimmer);
+}
+
+#[test]
+fn pln_19_anything_else_is_other() {
+    use cmdmx_core::profile::FixtureKind;
+    let gobo = r#"{ "attributes": [
+      { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 },
+      { "name": "Gobo", "group": "G", "kind": "Ltp", "channel": 2 } ] }"#;
+    assert_eq!(kind_of(gobo), FixtureKind::Other);
+    let pan_only =
+        r#"{ "attributes": [ { "name": "Pan", "group": "P", "kind": "Ltp", "channel": 1 } ] }"#;
+    assert_eq!(kind_of(pan_only), FixtureKind::Other);
+}

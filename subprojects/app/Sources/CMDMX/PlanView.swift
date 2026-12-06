@@ -28,7 +28,7 @@ struct PlanWindow: View {
         let targets = Set(programmer.targets)
         let inProgrammer = Set(programmer.inProgrammer)
 
-        var symbols: [PlanSymbol] = []
+        var placedList: [(handle: Int, f: FixtureInfo, p: Place)] = []
         var marks: [Int: PlanMarks] = [:]
         var unplaced: [(handle: Int, f: FixtureInfo)] = []
         for f in engine.fixtures {
@@ -37,38 +37,52 @@ struct PlanWindow: View {
             marks[f.id] = PlanMarks(order: o, current: subSelection && targets.contains(item),
                                     dimmed: subSelection && o != nil && !targets.contains(item),
                                     inProgrammer: inProgrammer.contains(item))
-            guard let p = f.place else {
-                let h: Int = f.handle.map { $0.page * 1000 + $0.slot } ?? Int.max   // PLN-14: handle order, the rest after by number
-                unplaced.append((handle: h, f: f))
-                continue
-            }
-            symbols.append(PlanSymbol(id: f.id, number: f.number, x: p.x, y: p.y, rot: p.rot, cells: f.cells, parked: f.parked))
+            let h: Int = f.handle.map { $0.page * 1000 + $0.slot } ?? Int.max   // PLN-14: handle order, the rest after by number
+            guard let p = f.place else { unplaced.append((handle: h, f: f)); continue }
+            placedList.append((handle: h, f: f, p: p))
         }
-        let strip: [PlanUnplaced] = unplaced
-            .sorted { $0.handle != $1.handle ? $0.handle < $1.handle : $0.f.number < $1.f.number }
-            .map { PlanUnplaced(id: $0.f.id, number: $0.f.number, parked: $0.f.parked) }
+        func before(_ a: (handle: Int, f: FixtureInfo), _ b: (handle: Int, f: FixtureInfo)) -> Bool {
+            a.handle != b.handle ? a.handle < b.handle : a.f.number < b.f.number
+        }
+        // PLN-23: drawn in handle order, a later one on top.
+        let symbols: [PlanSymbol] = placedList.sorted { before(($0.handle, $0.f), ($1.handle, $1.f)) }.map {
+            PlanSymbol(id: $0.f.id, number: $0.f.number, x: $0.p.x, y: $0.p.y, rot: $0.p.rot, cells: $0.f.cells, kind: $0.f.kind, parked: $0.f.parked)
+        }
+        let strip: [PlanUnplaced] = unplaced.sorted(by: before)
+            .map { PlanUnplaced(id: $0.f.id, number: $0.f.number, cells: $0.f.cells, kind: $0.f.kind, parked: $0.f.parked) }
         let editing = ui.planEdit == workspace
+        let expanded = ui.planExpand == workspace
         let colours = PlanColours(blue: NSColor(t.blue).cgColor, red: NSColor(t.red).cgColor, amber: NSColor(t.amber).cgColor,
-                                  fg2: NSColor(t.fg2).cgColor, fg3: NSColor(t.fg3).cgColor, line: NSColor(t.line).cgColor)
+                                  fg2: NSColor(t.fg2).cgColor, fg3: NSColor(t.fg3).cgColor, line: NSColor(t.line).cgColor,
+                                  bg: NSColor(t.bg).cgColor)
         let placed = symbols.count
 
         return PanelWindow(
             title: "Plan",   // as Groups shows its own title (UI-88)
             info: "Plan · \(placed) placed · \(engine.fixtures.count - placed) not placed",
             accessory: {
-                if let switcher { WindowSwitch(view: switcher) }
-                // PLN-16: the plan grid.
-                Menu("Grid \(planNumber(engine.planGrid)) m") {
-                    ForEach([0.1, 0.25, 0.5, 1, 2], id: \.self) { g in
-                        Button("\(planNumber(g)) m") { engine.settingsPlan(grid: g) }
+                // The switch and the buttons never shrink; the info gives way first (the Plan's row is the fullest).
+                HStack(spacing: 8) {
+                    if let switcher { WindowSwitch(view: switcher) }
+                    // PLN-16: the plan grid; it only matters while placing, so it shows in Edit.
+                    if editing {
+                        Menu("Grid \(planNumber(engine.planGrid)) m") {
+                            ForEach([0.1, 0.25, 0.5, 1, 2], id: \.self) { g in
+                                Button("\(planNumber(g)) m") { engine.settingsPlan(grid: g) }
+                            }
+                            Button("Other…") { gridText = planNumber(engine.planGrid); askGrid = true }
+                        }
+                        .menuStyle(.borderlessButton)
                     }
-                    Button("Other…") { gridText = planNumber(engine.planGrid); askGrid = true }
+                    // PLN-13: Edit unlocks the plan; it changes nothing in the programmer.
+                    Button("Edit") { ui.planEdit = editing ? nil : workspace }
+                        .buttonStyle(FlatButton(fill: editing ? .blue : nil, compact: true))
+                    Button("Fit") { fitRequest += 1 }.buttonStyle(FlatButton(compact: true))
+                    // PLN-25: the Plan takes the whole window grid of this workspace.
+                    Button("Expand") { ui.planExpand = expanded ? nil : workspace }
+                        .buttonStyle(FlatButton(fill: expanded ? .blue : nil, compact: true))
                 }
-                .menuStyle(.borderlessButton).fixedSize()
-                // PLN-13: Edit unlocks the plan; it changes nothing in the programmer.
-                Button("Edit") { ui.planEdit = editing ? nil : workspace }
-                    .buttonStyle(FlatButton(fill: editing ? .blue : nil, compact: true))
-                Button("Fit") { fitRequest += 1 }.buttonStyle(FlatButton(compact: true))
+                .fixedSize()
             }
         ) {
             ZStack {
@@ -93,7 +107,10 @@ struct PlanWindow: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .onDisappear { if ui.planEdit == workspace { ui.planEdit = nil } }   // PLN-13
+        .onDisappear {   // PLN-13, PLN-25: switching this window to Fixtures or Groups gives the grid back
+            if ui.planEdit == workspace { ui.planEdit = nil }
+            if ui.planExpand == workspace { ui.planExpand = nil }
+        }
     }
 
     /// PLN-12: a tap on a symbol is a tile tap (UI-11).
@@ -115,7 +132,8 @@ struct PlanWindow: View {
 
 /// PLN-14: a fixture in the Not placed strip.
 struct PlanUnplaced: Equatable {
-    let id, number: Int
+    let id, number, cells: Int
+    let kind: PlanKind
     let parked: Bool
 }
 
@@ -123,6 +141,7 @@ struct PlanSymbol: Equatable {
     let id, number: Int
     let x, y, rot: Double
     let cells: Int
+    let kind: PlanKind
     let parked: Bool
 }
 
@@ -133,7 +152,7 @@ struct PlanMarks: Equatable {
 }
 
 struct PlanColours: Equatable {
-    let blue, red, amber, fg2, fg3, line: CGColor
+    let blue, red, amber, fg2, fg3, line, bg: CGColor
 }
 
 struct PlanCanvas: NSViewRepresentable {
@@ -159,70 +178,69 @@ struct PlanCanvas: NSViewRepresentable {
     }
 }
 
-// MARK: - One symbol (PLN-11)
+// MARK: - One symbol (PLN-11, PLN-20..23)
 
-/// The layers of one fixture's symbol and their subscriptions. Rebuilt only when `symbol`'s cells, parked or number change.
+/// The layers of one fixture's symbol and their subscriptions. Rebuilt only when `symbol`'s kind, cells, parked or number
+/// change. The paths are centred on the container and rebuilt when the zoom (its size) or the rot changes, never per tick.
 final class PlanNode {
-    static let circle: CGFloat = 20, barHeight: CGFloat = 10, segment: CGFloat = 10
-
     var symbol: PlanSymbol
     let container = CALayer()
-    private let body = CALayer()
-    private let rings = [CALayer(), CALayer()]
-    private let redBar = CALayer()
-    private let numberText = PlanNode.text(.center), orderText = PlanNode.text(.left), effectText = PlanNode.text(.right)
+    private let body = CALayer()   // turned by rot; the marks stay upright around it
+    /// A bar has one part per cell (fill and rim are one layer); any other kind has one part (a fill layer and a rim layer).
+    private var parts: [(fill: CAShapeLayer, rim: CAShapeLayer)] = []
+    private var live: [(fill: [Double]?, rim: [Double])] = []
+    private let ring = CAShapeLayer(), badge = CAShapeLayer(), dot = CAShapeLayer()
+    private let numberText = PlanNode.text(12, .semibold), badgeText = PlanNode.text(9, .semibold), effectText = PlanNode.text(10, .regular)
     private var subs: [AnyCancellable] = []
-    private var halfW: CGFloat = 0, halfH: CGFloat = 0
     private var applied: (PlanMarks, PlanColours)?
-    /// The symbol's frame on screen, set when it is positioned (hit test, box, accessibility).
+    private var colours: PlanColours?
+    private let fixed: CGFloat?
+    private var scale: CGFloat = 0
+    /// The symbol's size on screen (PLN-20) and its frame, set when it is positioned (hit test, box, accessibility).
+    private(set) var size = CGSize.zero
     private(set) var hit = CGRect.zero
+    private var half = CGSize.zero
 
-    var texts: [CATextLayer] { [numberText, orderText, effectText] }
+    var texts: [CATextLayer] { [numberText, badgeText, effectText] }
+    private var isBar: Bool { symbol.kind == .bar }
+    private var isRound: Bool { symbol.kind == .mover || symbol.kind == .wash || symbol.kind == .other }
 
-    private static func text(_ align: CATextLayerAlignmentMode) -> CATextLayer {
+    private static func text(_ size: CGFloat, _ weight: NSFont.Weight) -> CATextLayer {
         let t = CATextLayer()
-        t.alignmentMode = align
-        t.fontSize = 10
-        t.font = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+        t.alignmentMode = .center
+        t.fontSize = size
+        t.font = NSFont.monospacedSystemFont(ofSize: size, weight: weight)
+        t.isHidden = true
         return t
     }
 
-    init(_ symbol: PlanSymbol, cell: (Item) -> OutputCell, scale: CGFloat) {
+    /// `fixed`: the Not placed strip draws every symbol that many pt across (a bar as a square), whatever the zoom.
+    init(_ symbol: PlanSymbol, cell: (Item) -> OutputCell, scale: CGFloat, fixed: CGFloat? = nil) {
         self.symbol = symbol
-        let cells = symbol.cells
-        let w = cells == 0 ? Self.circle : CGFloat(cells) * Self.segment
-        let h = cells == 0 ? Self.circle : Self.barHeight
-        body.bounds = CGRect(x: 0, y: 0, width: w, height: h)
+        self.fixed = fixed
         container.addSublayer(body)
-        if cells > 0 { body.borderWidth = 1 }
-        // One segment per cell in cell order, cell 1 at the left end; a plain fixture is one round segment.
-        for n in 0..<max(cells, 1) {
-            let seg = CALayer()
-            seg.frame = cells == 0 ? body.bounds : CGRect(x: CGFloat(n) * Self.segment, y: 0, width: Self.segment, height: h)
-            seg.name = "seg"
-            if cells == 0 { seg.cornerRadius = Self.circle / 2; seg.borderWidth = 1 }
-            body.addSublayer(seg)
+        let n = isBar ? max(symbol.cells, 1) : 1
+        live = Array(repeating: (fill: nil, rim: [1, 1, 1]), count: n)
+        for k in 0..<n {
+            let fill = CAShapeLayer(), rim = isBar ? fill : CAShapeLayer()
+            rim.lineWidth = 2
+            rim.lineDashPattern = symbol.parked ? [3, 3] : nil   // PLN-23: a parked fixture has a dashed rim
+            if !isBar { fill.strokeColor = nil; rim.fillColor = nil }
+            body.addSublayer(fill)
+            if rim !== fill { body.addSublayer(rim) }
+            parts.append((fill: fill, rim: rim))
             if !symbol.parked {
-                let item = Item(fixture: symbol.id, cell: cells == 0 ? nil : n + 1)
-                subs.append(cell(item).subject.sink { out in
-                    CATransaction.begin(); CATransaction.setDisableActions(true)
-                    seg.backgroundColor = LampStripe.colour(out)
-                    CATransaction.commit()
-                })
+                // A bar's cell has its own colour; any other kind shows the fixture's own (PLN-22).
+                let item = Item(fixture: symbol.id, cell: isBar && symbol.cells > 0 ? k + 1 : nil)
+                subs.append(cell(item).subject.sink { [weak self] out in self?.liveChanged(k, out) })
             }
         }
-        for (i, ring) in rings.enumerated() {
-            let inset: CGFloat = i == 0 ? -2 : -5
-            ring.frame = body.bounds.insetBy(dx: inset, dy: inset)
-            ring.borderWidth = i == 0 ? 2 : 1
-            ring.cornerRadius = cells == 0 ? (Self.circle - 2 * inset) / 2 : 0
-            ring.isHidden = true
-            body.addSublayer(ring)
-        }
-        for layer in [redBar, numberText, orderText, effectText] { container.addSublayer(layer) }
-        redBar.isHidden = true; orderText.isHidden = true; effectText.isHidden = true
+        ring.fillColor = nil
+        for layer in [ring, badge, dot, numberText, badgeText, effectText] { container.addSublayer(layer) }
+        ring.isHidden = true; badge.isHidden = true; dot.isHidden = true
         numberText.string = String(symbol.number)
         effectText.string = "~"
+        badgeText.foregroundColor = NSColor.white.cgColor
         // PLN-11: the effect mark follows the fixture's own output.
         subs.append(cell(Item(fixture: symbol.id)).subject.sink { [effectText] out in
             CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -230,64 +248,145 @@ final class PlanNode {
             CATransaction.commit()
         })
         for t in texts { t.contentsScale = scale }
-        setPlace(symbol)
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        relayout()
+        CATransaction.commit()
     }
 
-    /// Rot turns the body clockwise on screen (the layer space is y-up); the marks sit around its bounding box.
-    func setPlace(_ s: PlanSymbol) {
-        symbol = s
-        let a = CGFloat(s.rot) * .pi / 180
-        body.transform = CATransform3DMakeRotation(-a, 0, 0, 1)
-        let w = body.bounds.width, h = body.bounds.height
-        halfW = (abs(w * cos(a)) + abs(h * sin(a))) / 2
-        halfH = (abs(w * sin(a)) + abs(h * cos(a))) / 2
+    private static func cg(_ c: [Double]) -> CGColor {
+        guard c.count == 3, let space = CGColorSpace(name: CGColorSpace.linearSRGB),
+              let col = CGColor(colorSpace: space, components: [c[0], c[1], c[2], 1]) else { return CGColor(gray: 0, alpha: 1) }
+        return col
+    }
+
+    /// UI-71: the live colour goes straight to the layers.
+    private func liveChanged(_ k: Int, _ out: FixtureOutput?) {
+        let i = out?.i ?? 0
+        live[k] = (fill: PlanLook.fill(out?.rgb, i: i), rim: PlanLook.rim(out?.rgb, i: i))
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        numberText.frame = CGRect(x: -30, y: -halfH - 14, width: 60, height: 12)
-        orderText.frame = CGRect(x: halfW + 3, y: halfH - 10, width: 34, height: 12)
-        effectText.frame = CGRect(x: -halfW - 16, y: -6, width: 12, height: 12)
-        redBar.frame = CGRect(x: -halfW, y: halfH + 3, width: 2 * halfW, height: 3)
+        paint(k)
         CATransaction.commit()
+    }
+
+    /// PLN-22: fill = colour at its intensity (the plan's background at 0 %), rim = the colour at full or a lighter tint.
+    private func paint(_ k: Int) {
+        guard let c = colours, parts.indices.contains(k), live.indices.contains(k) else { return }
+        let p = parts[k], l = live[k]
+        if symbol.parked {
+            p.fill.fillColor = nil; p.rim.strokeColor = c.fg3   // PAT-35: grey, no live colour
+        } else {
+            p.fill.fillColor = l.fill.map(Self.cg) ?? c.bg
+            p.rim.strokeColor = Self.cg(l.rim)
+        }
+        if k == parts.count / 2 {   // PLN-23: the number reads on the (middle) fill
+            // A bar's number sits on a small plate of the plan's background, so it reads over any cell.
+            numberText.backgroundColor = isBar ? c.bg : nil
+            numberText.foregroundColor = symbol.parked || isBar ? c.fg2
+                : l.fill.map { PlanLook.darkText($0) ? CGColor(gray: 0.07, alpha: 1) : CGColor(gray: 1, alpha: 1) } ?? c.fg2
+        }
+    }
+
+    // MARK: Paths
+
+    /// The symbol's outline, grown by `outset` (negative: inside).
+    private func outline(_ outset: CGFloat) -> CGPath {
+        let r = CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height).insetBy(dx: -outset, dy: -outset)
+        if isRound { return CGPath(ellipseIn: r, transform: nil) }
+        let radius = min(symbol.kind == .dimmer ? 0.22 * min(size.width, size.height) : 3, r.width / 2, r.height / 2)
+        return CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil)
+    }
+
+    /// PLN-21: size, paths and the marks' places; for a new zoom or rot.
+    private func relayout() {
+        size = fixed.map { CGSize(width: $0, height: $0) } ?? PlanLook.size(kind: symbol.kind, cells: symbol.cells, scale: scale)
+        let across = min(size.width, size.height)
+        if isBar {
+            let cw = size.width / CGFloat(parts.count), inset = min(1, cw / 4)
+            for (k, p) in parts.enumerated() {
+                let r = CGRect(x: -size.width / 2 + CGFloat(k) * cw, y: -size.height / 2, width: cw, height: size.height)
+                    .insetBy(dx: inset, dy: 1)
+                p.fill.path = CGPath(roundedRect: r, cornerWidth: min(3, r.width / 2), cornerHeight: min(3, r.height / 2), transform: nil)
+            }
+        } else if let p = parts.first {
+            let fillPath = outline(-1)
+            p.fill.path = fillPath
+            if symbol.kind == .mover {
+                // A yoke seen from above: the rim open for 70° at its back, a tick at its front (rot 0 is up).
+                let rr = across / 2 - 1, m = CGMutablePath()
+                m.addArc(center: .zero, radius: rr, startAngle: -55 * .pi / 180, endAngle: -125 * .pi / 180, clockwise: false)
+                m.move(to: CGPoint(x: 0, y: rr - 3)); m.addLine(to: CGPoint(x: 0, y: rr + 3))
+                p.rim.path = m
+            } else {
+                p.rim.path = fillPath
+            }
+        }
+        let a = CGFloat(symbol.rot) * .pi / 180
+        body.transform = CATransform3DMakeRotation(-a, 0, 0, 1)   // rot turns clockwise on screen (the layer space is y-up)
+        half = CGSize(width: (abs(size.width * cos(a)) + abs(size.height * sin(a))) / 2,
+                      height: (abs(size.width * sin(a)) + abs(size.height * cos(a))) / 2)
+        let b = PlanLook.badge(size: size, rot: symbol.rot)
+        badge.path = CGPath(ellipseIn: b, transform: nil)
+        badgeText.frame = CGRect(x: b.minX, y: b.midY - 5.5, width: b.width, height: 11)
+        dot.path = CGPath(ellipseIn: PlanLook.dot(size: size, rot: symbol.rot), transform: nil)
+        effectText.frame = CGRect(x: -6, y: -half.height - 1, width: 12, height: 12)
+        let font = PlanLook.numberFont(size, digits: String(symbol.number).count)
+        numberText.fontSize = font
+        numberText.font = NSFont.monospacedSystemFont(ofSize: font, weight: .semibold)
+        let textW = isBar ? 0.6 * font * CGFloat(String(symbol.number).count) + 6 : 64
+        numberText.frame = CGRect(x: -textW / 2, y: -font * 0.62, width: textW, height: font * 1.25)
+        numberText.cornerRadius = 3
+        numberText.isHidden = false   // PLN-23 (owner, 2026-12-06): always, inside the symbol
+        if applied != nil { ring.path = outline(1 + ringWidth / 2) }
+    }
+
+    private var ringWidth: CGFloat { applied?.0.current == true ? 3.5 : 2 }
+
+    /// PLN-20: a new zoom; the paths are rebuilt only when the size changes.
+    func setScale(_ s: CGFloat) {
+        guard fixed == nil, s != scale else { return }
+        scale = s
+        relayout()
+    }
+
+    func setPlace(_ s: PlanSymbol) {
+        let turned = s.rot != symbol.rot
+        symbol = s
+        if turned { CATransaction.begin(); CATransaction.setDisableActions(true); relayout(); CATransaction.commit() }
     }
 
     /// PLN-12: taps and boxes test the turned body, not `hit`.
     func touches(_ p: CGPoint) -> Bool {
-        PlanHit.contains(p, centre: container.position, size: body.bounds.size, rot: symbol.rot, round: symbol.cells == 0)
+        PlanHit.contains(p, centre: container.position, size: size, rot: symbol.rot, round: isRound)
     }
     func touches(_ box: CGRect) -> Bool {
-        PlanHit.intersects(box, centre: container.position, size: body.bounds.size, rot: symbol.rot, round: symbol.cells == 0)
+        PlanHit.intersects(box, centre: container.position, size: size, rot: symbol.rot, round: isRound)
     }
 
     func position(_ p: CGPoint) {
         container.position = p
-        hit = CGRect(x: p.x - halfW, y: p.y - halfH, width: 2 * halfW, height: 2 * halfH)
+        hit = CGRect(x: p.x - half.width, y: p.y - half.height, width: 2 * half.width, height: 2 * half.height)
     }
 
-    /// PLN-11: selected, target and in-programmer marks as on a tile (UI-11).
+    /// PLN-23: selected, target and in-programmer marks as on a tile (UI-11).
     func apply(_ m: PlanMarks, _ c: PlanColours) {
         if let a = applied, a.0 == m, a.1 == c { return }
         applied = (m, c)
+        colours = c
         CATransaction.begin(); CATransaction.setDisableActions(true)
         let blue = m.dimmed ? (c.blue.copy(alpha: 0.4) ?? c.blue) : c.blue
-        let selected = m.order != nil
-        rings[0].isHidden = !(selected || m.current)
-        rings[1].isHidden = !m.current
-        for r in rings { r.borderColor = blue }
-        body.borderColor = c.line
-        for seg in body.sublayers ?? [] where seg.name == "seg" {
-            if symbol.cells == 0 { seg.borderColor = c.line }
-            if symbol.parked { seg.backgroundColor = c.fg3 }   // PAT-35: grey, no live colour
-        }
-        redBar.isHidden = !m.inProgrammer; redBar.backgroundColor = c.red
-        numberText.foregroundColor = selected ? blue : c.fg2
+        // The current target gets a thick blue ring tight to the rim, a selected fixture a thin one.
+        ring.isHidden = !(m.order != nil || m.current)
+        ring.strokeColor = blue
+        ring.lineWidth = ringWidth
+        ring.path = outline(1 + ringWidth / 2)
+        badge.isHidden = m.order == nil
+        badge.fillColor = blue
+        badgeText.isHidden = m.order == nil
+        badgeText.string = m.order.map(String.init)
+        dot.isHidden = !m.inProgrammer
+        dot.fillColor = c.red
         effectText.foregroundColor = c.amber
-        if symbol.parked {
-            orderText.isHidden = false; orderText.string = "PARK"; orderText.foregroundColor = c.fg2
-        } else if let o = m.order {
-            orderText.isHidden = false; orderText.string = String(o); orderText.foregroundColor = blue
-            orderText.font = NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
-        } else {
-            orderText.isHidden = true
-        }
+        for k in parts.indices { paint(k) }
         CATransaction.commit()
     }
 }
@@ -341,6 +440,7 @@ final class PlanCanvasView: NSView {
         layer?.masksToBounds = true   // a symbol panned past the edge must not draw over the title row
         boxLayer.isHidden = true
         boxLayer.lineWidth = 1
+        boxLayer.zPosition = 1_000_000   // above every symbol (their zPosition is their handle order)
         planMask.backgroundColor = NSColor.black.cgColor
         planLayer.mask = planMask
         gridLayer.fillColor = nil
@@ -374,8 +474,8 @@ final class PlanCanvasView: NSView {
         let structureChanged = ids != Set(nodes.keys)
         for id in nodes.keys where !ids.contains(id) { nodes[id]?.container.removeFromSuperlayer(); nodes[id] = nil }
         drawOrder = symbols.map(\.id)
-        for s in symbols {
-            if let n = nodes[s.id], (n.symbol.cells, n.symbol.parked, n.symbol.number) != (s.cells, s.parked, s.number) {
+        for (z, s) in symbols.enumerated() {
+            if let n = nodes[s.id], (n.symbol.cells, n.symbol.parked, n.symbol.number, n.symbol.kind) != (s.cells, s.parked, s.number, s.kind) {
                 n.container.removeFromSuperlayer(); nodes[s.id] = nil   // structure changed: rebuild
             }
             if let n = nodes[s.id] {
@@ -384,24 +484,26 @@ final class PlanCanvasView: NSView {
                 if n.symbol != s { n.setPlace(s) }
             } else {
                 let n = PlanNode(s, cell: cellFor, scale: backing)
+                n.setScale(scale)
                 nodes[s.id] = n
                 planLayer.insertSublayer(n.container, below: boxLayer)
             }
             if let o = local[s.id], abs(o.x - CGFloat(s.x)) < 0.0005, abs(o.y - CGFloat(s.y)) < 0.0005 { local[s.id] = nil }
+            nodes[s.id]?.container.zPosition = CGFloat(z)   // PLN-23: later in handle order on top
             nodes[s.id]?.apply(marks[s.id] ?? PlanMarks(), colours)
         }
         for id in local.keys where nodes[id] == nil { local[id] = nil }
-        // PLN-14: the strip's symbols are plain round ones with the number below.
+        // PLN-14: the strip's symbols are drawn by kind, 30 pt across.
         let uIds = Set(unplaced.map(\.id))
         for id in stripNodes.keys where !uIds.contains(id) { stripNodes[id]?.container.removeFromSuperlayer(); stripNodes[id] = nil }
         stripOrder = unplaced.map(\.id)
         for u in unplaced {
-            if let n = stripNodes[u.id], n.symbol.number != u.number || n.symbol.parked != u.parked {
+            if let n = stripNodes[u.id], (n.symbol.number, n.symbol.parked, n.symbol.cells, n.symbol.kind) != (u.number, u.parked, u.cells, u.kind) {
                 n.container.removeFromSuperlayer(); stripNodes[u.id] = nil
             }
             if stripNodes[u.id] == nil {
-                let sym = PlanSymbol(id: u.id, number: u.number, x: 0, y: 0, rot: 0, cells: 0, parked: u.parked)
-                stripNodes[u.id] = PlanNode(sym, cell: cellFor, scale: backing)
+                let sym = PlanSymbol(id: u.id, number: u.number, x: 0, y: 0, rot: 0, cells: u.cells, kind: u.kind, parked: u.parked)
+                stripNodes[u.id] = PlanNode(sym, cell: cellFor, scale: backing, fixed: 30)
             }
             stripNodes[u.id]?.apply(marks[u.id] ?? PlanMarks(), colours)
         }
@@ -439,7 +541,7 @@ final class PlanCanvasView: NSView {
         stripLayer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: stripH)
         stripLayer.isHidden = stripH == 0
         stripLine.frame = CGRect(x: 0, y: stripH - 1, width: bounds.width, height: 1)
-        for n in nodes.values { n.position(point(n.symbol)) }
+        for n in nodes.values { n.setScale(scale); n.position(point(n.symbol)) }   // PLN-20: sizes follow the zoom
         layoutStrip()
         drawGrid()
         CATransaction.commit()
@@ -484,16 +586,11 @@ final class PlanCanvasView: NSView {
         reposition()
     }
 
-    /// PLN-10: the bounding box of the placed fixtures with a 40 pt margin; one fixture, or none apart, centres at 60 pt/m.
+    /// PLN-24: every symbol with its badge inside the plan area with a 24 pt margin; one spot centres at 60 pt/m.
     private func fit() {
-        guard !nodes.isEmpty, bounds.width > 0, planRect.height > 0 else { return }
-        let xs = nodes.values.map { CGFloat($0.symbol.x) }, ys = nodes.values.map { CGFloat($0.symbol.y) }
-        guard let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max() else { return }
-        centre = CGPoint(x: (x0 + x1) / 2, y: (y0 + y1) / 2)
-        let aw = max(bounds.width - 80, 1), ah = max(planRect.height - 80, 1)
-        let sx = x1 > x0 ? aw / (x1 - x0) : .infinity, sy = y1 > y0 ? ah / (y1 - y0) : .infinity
-        scale = min(sx, sy).isFinite ? min(sx, sy) : 60
-        scale = min(max(scale, 5), 1000)
+        let items = nodes.values.map { (x: $0.symbol.x, y: $0.symbol.y, kind: $0.symbol.kind, cells: $0.symbol.cells, rot: $0.symbol.rot) }
+        guard let f = PlanLook.fit(items, view: planRect.size) else { return }
+        scale = f.scale; centre = f.centre
         didFit = true
     }
 
@@ -580,6 +677,7 @@ final class PlanCanvasView: NSView {
         guard let n = stripNodes[id] else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         if n.container.superlayer !== planLayer { n.container.removeFromSuperlayer(); planLayer.addSublayer(n.container) }
+        n.container.zPosition = 999_999   // over the placed symbols while it is dragged in
         n.position(p)
         CATransaction.commit()
     }
