@@ -704,7 +704,7 @@ batch J is PRG-104, IPC-63..66, CTL-72..74 and REL-30; the questions are below, 
 - **UI-87** **Pages that run something** (J7; Titan documents no mark on its page buttons, so our own choice). A page button
   carries a green bar along its bottom edge while a playback on that page is not `off` (PBK-40), the page on show included, so
   page 2 says that 1.1 runs on page 1. A tap still only changes the page. Checked by hand with a list on page 1 and page 2 on show.
-- **UI-88** **Groups beside the fixtures** (K3; P1-43 question 8; a third choice, Plan, in `plan.md` PLN-10, proposed). The Fixtures window's title row gets a switch **Fixtures |
+- **UI-88** **Groups beside the fixtures** (K3; P1-43 question 8; a third choice, Plan, in `plan.md` PLN-10, approved by owner 2026-12-06). The Fixtures window's title row gets a switch **Fixtures |
   Groups**; Groups shows the Groups window (UI-12) in that place, with every tap, armed function and Record that window has. The
   app remembers the switch per workspace, Fixtures by default, so Colour and Playbacks reach a group without leaving. Checked by
   hand on Colour and Playbacks: a group taken, Record onto a group.

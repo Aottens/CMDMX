@@ -1,7 +1,7 @@
 # Module spec: the rig plan (PLN)
 
 Owner: `cmdmx-core` (a fixture's place, arranging), `cmdmx-daemon` (commands, snapshot) and `subprojects/app` (the Plan
-view). Status: **PLN-01..18 proposed (P2-03, IDEA-25), waiting for the owner's approval.** Builds on `patch.md` (PAT-14,
+view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted).** Builds on `patch.md` (PAT-14,
 PAT-19), `programmer.md` (PRG-01, PRG-03), `ui.md` (UI-11, UI-42, UI-60, UI-70, UI-71, UI-83, UI-88), `ipc.md` (IPC-06,
 IPC-58), `showfile.md` (SHW-04) and `undo.md` (UNDO-01).
 
@@ -113,7 +113,7 @@ a selection out in a line, a grid or a circle. The place is a real position in m
 - Arranging by a group's own layout as Titan's Group Layout Editor does: the group grid (PRG-73) stays the selection's order
   tool; the plan is where things hang.
 
-## Questions for the owner (P2-03)
+## Questions for the owner (P2-03; answered below)
 1. **One plan, real places.** One plan per show, on each fixture's place in metres, which 3D and pixel effects can read
    later. *Recommended.* Not chosen: Titan's free layouts, several per show, not tied to where things hang (they come with
    user pages, IDEA-26).
@@ -136,3 +136,13 @@ a selection out in a line, a grid or a circle. The place is a real position in m
 - **PLB-01** alone (M): core, show and daemon: PLN-01..06, schema 17.
 - **PLB-02** alone (L): the Plan view: PLN-10..12, its part of PLN-18's manual. Needs PLB-01.
 - **PLB-03** alone (M): editing: PLN-13..17 and the run of PLN-18. Needs PLB-02.
+
+## Owner decisions (P2-03, 2026-12-06: every recommendation accepted)
+1. One plan per show, on each fixture's place in metres; free layouts come with user pages (IDEA-26).
+2. Plan is a third choice on the Fixtures window's switch, not a screen of its own.
+3. Front at the bottom, origin at the front edge in the middle, x left to right as the audience sees it.
+4. A box selects in the direction of the drag (PLN-12).
+5. Grid snap, Line, Grid, Circle, Align, Distribute and arrow-key nudge are in this spec.
+6. A background image comes later, as its own task when asked.
+7. Symbols are not to scale.
+8. Schema 17 is accepted: *Kerk* is programmed for the service on 0.11.0; its rig is placed on a later build.

@@ -5,6 +5,25 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-06 — The rig plan: one plan on each fixture's real place (P2-03, every recommendation accepted)
+
+**Decision:** IDEA-25 is the next phase-2 feature. Each patched fixture gets an optional place in metres (x, y, z, rot),
+schema 17. The Fixtures window's switch becomes Fixtures | Groups | Plan: a top view, front at the bottom, symbols not to
+scale in live colour; a box selects in the direction of the drag; Edit has grid snap, Line, Grid, Circle, Align,
+Distribute and arrow-key nudge (`plan.md` PLN-01..18). A background image comes later.
+
+**Alternatives considered:** Titan's free layouts, several per show and apart from where fixtures hang (grandMA3 and Onyx
+do the same); a screen of its own on the rail; a box that always selects left to right.
+
+**Why:** a real place is what the 3D visualiser (IDEA-41) and pixel effects (IDEA-33 part 7, IDEA-58) need, so one model
+serves all three; free layouts with playbacks and macros belong with user pages (IDEA-26). On the Fixtures window the plan
+is at hand while programming.
+
+**Reversal trigger:** operators need a second arrangement of the same fixtures that is not where they hang, before user
+pages come.
+
+---
+
 ## 2026-12-05 — The first service runs on 0.11.0, not 0.10.0 (owner; amends 2026-11-16)
 
 **Decision:** the service candidate, the release the first Sunday service runs on (VS4-03) and the one VS4-07 puts on
