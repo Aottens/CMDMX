@@ -40,21 +40,23 @@ a selection out in a line, a grid or a circle. The place is a real position in m
   service candidate. Tests `shw_33_…` (SHW-33 in `showfile.md` points here).
 - **PLN-03** **Placing.** `patch.place {ids, x?, y?, z?, rot?}` sets the given fields on each fixture of the range (PAT-19)
   and keeps the others; an unplaced fixture takes 0 for a field not given. `patch.place_each {places: [{id, x, y, z?, rot?}]}`
-  sets a place per fixture, for a drag of several. `patch.nudge {ids, dx?, dy?, drot?}` moves placed fixtures by an amount and
-  skips unplaced ones. `patch.unplace {ids}` clears the place. A value out of range refuses the whole command with an `error`
-  naming the field (IPC-06), and nothing changes. Each accepted command is one undo step (UNDO-01). Tests `pln_03_…`.
+  sets a place per fixture, for a drag of several. `patch.unplace {ids}` clears the place. A value out of range, given or
+  computed (PLN-04), refuses the whole command with one `warning` naming the field (IPC-06, PAT-19), and nothing changes; a
+  field of the wrong type stays an `error` to the sender. Each accepted command is one undo step (UNDO-01). Tests `pln_03_…`.
 - **PLN-04** **Arranging.** `patch.arrange {ids, shape, …}` places the fixtures in the order `ids` gives (the selection order
   when the app sends it), placed or not, as one undo step:
   - `line {spacing}`: along x, `spacing` metres apart (default the plan grid), starting at the first fixture's place, or at
     (0, 0) when it is unplaced; y, z and rot come from that first fixture.
   - `grid {columns, spacing_x, spacing_y}`: rows of `columns`, filled left to right, then the next row towards the back,
     starting at the first fixture's place as `line` does.
-  - `circle {radius}`: on a circle around the centre of the placed fixtures among `ids` (else (0, 0)), the first at the front
-    of the circle, then clockwise as seen from above; each fixture's rot points away from the centre.
+  - `circle {radius}`: evenly on a circle around the mean x and y of the placed fixtures among `ids` (else (0, 0)), the
+    first at the front of the circle, then clockwise as seen from above; z comes from the first fixture as `line` does, and
+    each fixture's rot points away from the centre.
   `columns` is 1 … 64; `spacing`, `spacing_x`, `spacing_y` and `radius` are 0.05 … 100 m. 201–204 unplaced, `line {spacing: 1}`
   → 201 at (0, 0), 202 at (1, 0), 204 at (3, 0). 201–208 unplaced, `grid {columns: 4, spacing_x: 1, spacing_y: 2}` → 204 at
-  (3, 0), 205 at (0, 2), 208 at (3, 2).
-  Tests `pln_04_…`.
+  (3, 0), 205 at (0, 2), 208 at (3, 2). 201–204 unplaced, `circle {radius: 2}` → 201 at (0, −2) rot 180, 202 at (−2, 0) rot
+  270, 203 at (0, 2) rot 0, 204 at (2, 0) rot 90, all at z 0. A result outside −500 … 500 m (a `line {spacing: 100}` over ten
+  fixtures) is refused whole as PLN-03 says. Tests `pln_04_…`.
 - **PLN-05** **Align and distribute.** `patch.align {ids, edge}` with `edge` one of `left`, `right`, `front`, `back`,
   `middle_x`, `middle_y` gives every placed fixture of the range the smallest x, the largest x, the smallest y, the largest y,
   or the mean x or y of them. `patch.distribute {ids, axis}` (`x` or `y`) keeps the two outermost fixtures on that axis and
@@ -83,9 +85,11 @@ a selection out in a line, a grid or a circle. The place is a real position in m
   It sends one `programmer.select` per fixture and skips one already selected, as UI-83 does. Our own choice: Titan's manual
   does not say in which order a box selects. Checked by hand with Fan, so the order shows on stage.
 - **PLN-13** **Edit.** An **Edit** toggle in the title row unlocks the plan (Titan: Lock). While it is on:
-  - dragging a symbol moves it, and when it is selected, every selected placed fixture with it; the drop snaps each moved
-    fixture's x and y to the plan grid (⌘ held: no snap) and sends one `patch.place_each`, so a drag is one undo step;
-  - the arrow keys nudge the selected placed fixtures by one grid step (⌥: a tenth of it) with `patch.nudge`;
+  - dragging a symbol moves it, and when it is selected, every selected placed fixture with it; the drop snaps the symbol
+    held to the plan grid (⌘ held: no snap) and moves the others by the same amount, so an arrangement keeps its shape, and
+    sends one `patch.place_each`, so a drag is one undo step;
+  - the arrow keys do nothing new: ⌥ with an arrow stays Fix ±1, All and Highlight (UI-86), and ↑ and ↓ stay the command
+    history while Keys is live (UI-27); fine placing is a drag with ⌘ or typing in the Patch table (PLN-17);
   - a box still selects (PLN-12) and a tap still selects; Edit changes nothing in the programmer.
   Edit is per window and off when the workspace is left. Plan grid lines show while Edit is on.
 - **PLN-14** **Not placed.** Under the plan a strip lists the unplaced fixtures in handle order, as small symbols with their
@@ -142,7 +146,15 @@ a selection out in a line, a grid or a circle. The place is a real position in m
 2. Plan is a third choice on the Fixtures window's switch, not a screen of its own.
 3. Front at the bottom, origin at the front edge in the middle, x left to right as the audience sees it.
 4. A box selects in the direction of the drag (PLN-12).
-5. Grid snap, Line, Grid, Circle, Align, Distribute and arrow-key nudge are in this spec.
+5. Grid snap, Line, Grid, Circle, Align, Distribute and arrow-key nudge are in this spec. *(Nudge dropped after the review
+   of #374, owner 2026-12-06: the arrow keys are UI-86's and UI-27's.)*
 6. A background image comes later, as its own task when asked.
 7. Symbols are not to scale.
 8. Schema 17 is accepted: *Kerk* is programmed for the service on 0.11.0; its rig is placed on a later build.
+
+## Owner decisions (review of #374, 2026-12-06: every recommendation accepted)
+1. No arrow-key nudge and no `patch.nudge`: the keys belong to UI-86 and UI-27 (FIX-12).
+2. A drag snaps only the symbol held; the others move by the same amount (FIX-13).
+3. A value out of range is a `warning`, as every engine refusal (FIX-14).
+4. `circle` turns around the mean of the placed fixtures, takes z from the first, and has a worked example (FIX-15).
+5. A computed place outside −500 … 500 m refuses the whole command (FIX-16).

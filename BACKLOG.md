@@ -581,6 +581,11 @@ build without asking (ARV-14): FIX-08 alone first (review workflow, before auto-
 | FIX-09 | FIX-08 named only ARV-10, but the gate grading its own PR green breaks ARV-05 and ARV-06 too (`BACKLOG.md:498`, review of #334), plausible. Fixed in #335. | ARV-13 | S | done (2026-11-16, #335) |
 | FIX-10 | IDEA-58 named the phone remote as TRB's; TRB is the tracking and dashboard build, the phone page is IDEA-42 (`IDEAS.md:1078`, review of #362). Fixed in #362. | — | S | done (2026-12-03, #362) |
 | FIX-11 | The risk gate counted every run of a check on the head SHA, so a check that failed and then passed kept the PR red (`.github/workflows/review.yml:209`, #365: `required check failed: tracking (BACKLOG, IDEAS)` after tracking passed). Fixed: only the latest run per check counts. | ARV-07 | S | done (2026-12-04, #366) |
+| FIX-12 | PLN-13's arrow-key nudge collides with UI-86 (⌥-arrows are Fix ±1, All, Highlight) and UI-27 (↑ ↓ are the command history); the nudge and `patch.nudge` are dropped (`specs/modules/plan.md:88`, review of #374). Fixed in #375. | PLN-03, PLN-13 | S | done (2026-12-06, #375) |
+| FIX-13 | PLN-13 snapped every dragged fixture to the grid, so dragging a circle or a close row lost its shape; now only the held symbol snaps (`specs/modules/plan.md:87`, review of #374). Fixed in #375. | PLN-13 | S | done (2026-12-06, #375) |
+| FIX-14 | PLN-03 refused an out-of-range value with an `error`; an engine refusal is a `warning` (`specs/modules/plan.md:45`, review of #374). Fixed in #375. | PLN-03, IPC-06 | S | done (2026-12-06, #375) |
+| FIX-15 | PLN-04's `circle` named no centre (mean or box middle) and no z, and had no example (`specs/modules/plan.md:53`, review of #374). Fixed in #375. | PLN-04 | S | done (2026-12-06, #375) |
+| FIX-16 | A computed place outside −500 … 500 m had no rule (`specs/modules/plan.md:54`, review of #374); it now refuses the whole command. Fixed in #375. | PLN-03, PLN-04 | S | done (2026-12-06, #375) |
 
 ## Phase 10 track — hardware (parallel to phase 1)
 The open-hardware desk (IDEA-23) runs beside phase 1 (owner, 2026-10-25, DECISIONS): own sessions
@@ -650,9 +655,9 @@ Builds: PLB-01 alone (M; core, show and daemon); PLB-02 alone (L; the Plan view)
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
 | P2-03 | Spec the rig plan (IDEA-25, owner 2026-12-06): research Titan, grandMA3, Onyx and Eos layouts, `plan.md` PLN-01..18, IPC-71, SHW-33, build rows PLB-01..03; owner approves. | PLN, PAT, IPC, SHW, UI | S | done (2026-12-06, #374) |
-| PLB-01 | Core, show and daemon: a fixture's place, schema 17, `patch.place`/`place_each`/`nudge`/`unplace`/`arrange`/`align`/`distribute`, `settings.plan`, `place` in snapshot and deltas; tests `pln_01_…` to `pln_05_…`, `shw_33_…`, `ipc_71_…`. Needs P2-03. | PLN-01..06, IPC-71, SHW-33 | M | todo |
+| PLB-01 | Core, show and daemon: a fixture's place, schema 17, `patch.place`/`place_each`/`unplace`/`arrange`/`align`/`distribute`, `settings.plan`, `place` in snapshot and deltas; tests `pln_01_…` to `pln_05_…`, `shw_33_…`, `ipc_71_…`. Needs P2-03. | PLN-01..06, IPC-71, SHW-33 | M | todo |
 | PLB-02 | App: Plan on the Fixtures window's switch, symbols with live colour on layers, zoom, pan and Fit, tap and box select in the drag's direction; the manual's *Rig plan* section; `scripts/app-cpu.sh` with the Plan on show. Needs PLB-01. | PLN-10..12, PLN-18 | L | todo |
-| PLB-03 | App: Edit with drag and snap, arrow-key nudge, the Not placed strip, Arrange softkeys and sheets, the grid size, X/Y/Z/Rot in the Patch table; the home run `tests/manual/plan.md` on Art-Net. Needs PLB-02. | PLN-13..18 | M | todo |
+| PLB-03 | App: Edit with drag and snap (the held symbol snaps, the rest keeps its shape), the Not placed strip, Arrange softkeys and sheets, the grid size, X/Y/Z/Rot in the Patch table; the home run `tests/manual/plan.md` on Art-Net. Needs PLB-02. | PLN-13..18 | M | todo |
 
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.
