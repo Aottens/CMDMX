@@ -1,7 +1,7 @@
 # Module spec: the rig plan (PLN)
 
 Owner: `cmdmx-core` (a fixture's place, arranging), `cmdmx-daemon` (commands, snapshot) and `subprojects/app` (the Plan
-view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted).** Builds on `patch.md` (PAT-14,
+view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted); PLN-19..26 approved by owner 2026-12-06 (P2-04, every recommendation accepted).** Builds on `patch.md` (PAT-14,
 PAT-19), `programmer.md` (PRG-01, PRG-03), `ui.md` (UI-11, UI-42, UI-60, UI-70, UI-71, UI-83, UI-88), `ipc.md` (IPC-06,
 IPC-58), `showfile.md` (SHW-04) and `undo.md` (UNDO-01).
 
@@ -108,6 +108,48 @@ a selection out in a line, a grid or a circle. The place is a real position in m
   Art-Net (`tests/manual/plan.md`, Claude listens) places the Demo rig, arranges a row and a circle, selects a row by box both
   ways and fans it, and checks that Undo takes back a drag.
 
+### The plan's look (P2-04; approved by owner 2026-12-06)
+After PLB-03 the owner found the plan too small to use and its symbols not good-looking (2026-12-06): every fixture the same
+small circle at every zoom, labels and marks overlapping their neighbours, a fixture at 0 % a black hole, and Fit cutting off
+the bottom row. The owner approved the direction of a sketch: a symbol per kind of fixture that grows with the zoom, marks
+inside the symbol, and a plan that can fill the screen. These criteria amend PLN-10 and PLN-11 and the owner's decision 7.
+
+- **PLN-19** **A fixture's kind** (engine). Each patched fixture in the snapshot carries `kind`, derived from its profile in
+  core, in this order: `mover` when it has Pan and Tilt; `bar` when it has two or more cells; `wash` when it mixes colour
+  (RGB, CMY or emitters) or has a colour wheel; `dimmer` when its only attributes are intensity; else `other`. The kind
+  follows a profile update (PAT-42) and is not stored in the show. IPC-71 lists it. Tests `pln_19_…`, one per kind: `mover`,
+  `wash` and `dimmer` on the Demo rig's profiles (its Wash has Pan and Tilt, so it is a `mover`), `bar` and `other` on
+  inline test profiles as `cmdmx-core/tests/cells.rs` builds them. The Demo rig itself does not change.
+- **PLN-20** **Symbols grow with the zoom** (amends PLN-11 and decision 7). A symbol is drawn to a nominal size on the plan:
+  0.4 m across for `mover`, `wash`, `dimmer` and `other`; a `bar` is 0.25 m deep and 0.25 m per cell long. On screen the
+  across size (a bar's depth) stays between 22 and 72 pt, so a far zoom still shows every fixture and a near one does not
+  fill the screen; a bar's length scales with the same factor. Zooming in makes symbols bigger, not only further apart.
+- **PLN-21** **A shape per kind.** `mover`: a circle with a gap at its back, as a yoke seen from above, and a short tick on
+  its rim in the direction of its rot. `wash` and `other`: a plain circle. `dimmer`: a rounded square. `bar`: a rounded bar
+  with its cells as segments in cell order, turned by its rot (as PLN-11).
+- **PLN-22** **Colour that stays visible.** The fill is the live colour at its intensity (UI-60, IPC-58). At 0 % the fill is
+  the plan's background and the rim keeps the colour at full, so a fixture that is out still shows its colour; above 0 %
+  the rim is a lighter tint of the fill. Each cell of a bar does the same on its own.
+- **PLN-23** **Marks on the symbol, never on a neighbour.** The user number is drawn inside the symbol, in a dark or light
+  text colour chosen by the fill's brightness; below 28 pt across it is not drawn (zoom in to read it; the accessibility
+  label still names it). The selection order is a small blue badge on the top-right of the rim with its number; the current
+  target gets a thick blue rim (UI-11's double border); in programmer is a small red dot on the top-left of the rim; an
+  effect is a small `~` on the bottom of the rim. A parked fixture has a dashed grey rim and no fill, and cannot be tapped;
+  no text says so. Nothing is drawn under or beside a symbol: every mark stays within the symbol's box plus its badge, so a
+  mark never lies over a neighbour as long as the two symbols themselves do not touch. At a zoom so far out that the 22 pt
+  minimum makes neighbours touch, symbols may overlap and the later one in handle order is drawn on top.
+- **PLN-24** **Fit fits everything.** Fit, and the fit on open, include every placed symbol with its badge, with a margin
+  of 24 pt on each side; no symbol is cut off. Checked by hand on the Demo rig in a grid.
+- **PLN-25** **Expand** (our own choice). The Fixtures window's title row gets **Expand** while it shows the Plan: the
+  window then takes the whole window grid of its workspace, the other three windows hidden, while the side column,
+  attribute bar and playback area stay, so the plan is big and programming stays at hand. **Expand** again, or a workspace
+  switch and back, gives the grid back; the plan keeps its zoom and pan through both. It is remembered per workspace.
+- **PLN-26** **The manual and a hand check.** The manual's *Rig plan* section gets a new screenshot and a line per kind
+  and mark; a hand check on the Demo rig (Claude drives) compares the sketch's points. The run patches an LED bar from the
+  library into its temporary show, so every kind but `other` is on the plan: a symbol per kind, growth with the zoom, a
+  fixture at 0 % still coloured, marks only on their own symbol in a grid at 1 m, the number gone below 28 pt and back when
+  zoomed in, Fit with nothing cut off, Expand and back.
+
 ## Out of scope (this spec)
 - Several plans or layouts per show, and playbacks, macros or groups as elements on them: they come with user pages (IDEA-26).
 - A background image (the venue's floor plan), drawn truss, text and shapes: a later task when asked.
@@ -141,6 +183,19 @@ a selection out in a line, a grid or a circle. The place is a real position in m
 - **PLB-02** alone (L): the Plan view: PLN-10..12, its part of PLN-18's manual. Needs PLB-01.
 - **PLB-03** alone (M): editing: PLN-13..17 and the run of PLN-18. Needs PLB-02.
 
+## Questions for the owner (P2-04; answered below)
+1. **Big through Expand** on the Fixtures window (PLN-25), keeping the attribute bar and side column so you can program
+   from the big plan. *Recommended.* Not chosen: a Plan tab on the Views screen, where the attribute bar is not shown.
+2. **The kind is derived** from the profile's attributes in the engine (PLN-19). *Recommended.* A way to set it by hand in
+   the profile editor can follow if a fixture is drawn as the wrong kind.
+3. **Nominal 0.4 m, 22 to 72 pt on screen** (PLN-20). *Recommended*; the numbers are easy to tune in the hand check.
+4. **Trusses later**, with the background image (out of scope above). *Recommended*: the sketch showed them only as
+   context.
+
+## Builds (P2-04)
+- **PLB-04** with **PLB-05**, one build: PLB-04 (S) the engine's `kind` (PLN-19); PLB-05 (M) the app's look, size, Fit,
+  Expand and the hand check (PLN-20..26). One behaviour across layers, so together.
+
 ## Owner decisions (P2-03, 2026-12-06: every recommendation accepted)
 1. One plan per show, on each fixture's place in metres; free layouts come with user pages (IDEA-26).
 2. Plan is a third choice on the Fixtures window's switch, not a screen of its own.
@@ -158,3 +213,15 @@ a selection out in a line, a grid or a circle. The place is a real position in m
 3. A value out of range is a `warning`, as every engine refusal (FIX-14).
 4. `circle` turns around the mean of the placed fixtures, takes z from the first, and has a worked example (FIX-15).
 5. A computed place outside −500 … 500 m refuses the whole command (FIX-16).
+
+## Owner decisions (P2-04, 2026-12-06: every recommendation accepted)
+1. The plan gets big through Expand on the Fixtures window (PLN-25), not a tab on the Views screen.
+2. The engine derives a fixture's kind from its profile (PLN-19); a way to set it by hand can follow.
+3. Symbols are 0.4 m nominal, 22 to 72 pt on screen (PLN-20), tuned in the hand check if needed.
+4. Trusses come later, with the background image.
+
+## Owner decisions (review of #380, 2026-12-06: every recommendation accepted)
+1. Marks stay on the symbol: below 28 pt the number is not drawn, the effect `~` sits on the rim, and a parked fixture is
+   told by its dashed rim alone. The promise is no mark over a neighbour while the symbols themselves do not touch (PLN-23).
+2. `bar` and `other` are tested on inline test profiles; the hand check patches an LED bar into its temporary show; the
+   Demo rig does not change (PLN-19, PLN-26).
