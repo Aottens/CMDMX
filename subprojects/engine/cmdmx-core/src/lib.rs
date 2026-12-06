@@ -153,6 +153,10 @@ pub enum CoreError {
     /// PAT-44: a behaviour field out of range, low above high, or Colour.
     #[error("{0}")]
     InvalidBehaviour(String),
+    /// PLN-01..05: a place, an arrangement parameter or the plan grid out of range, or too few
+    /// placed fixtures to align or distribute.
+    #[error("{0}")]
+    InvalidPlace(String),
     #[error("Nothing to undo")]
     NothingToUndo,
     #[error("Nothing to redo")]

@@ -32,7 +32,10 @@ use cmdmx_core::output::{Node, NodeId, NodeKind};
 use cmdmx_core::palette::{
     AutoIcon, Cell, PaletteId, PaletteKind, Record, RecordBy, RecordMode, Timing,
 };
-use cmdmx_core::patch::{Behaviour, BehaviourEdit, Fixture, FixtureId, Handle, PatchAdd};
+use cmdmx_core::patch::{
+    Arrangement, Axis, Behaviour, BehaviourEdit, Edge, Fixture, FixtureId, Handle, PatchAdd, Place,
+    PlaceEdit,
+};
 use cmdmx_core::playback::{
     AddCue, BlockTo, BpmFader, Button, ChaseOptions, CueChange, CueNumber, Direction, FaderMode,
     GroupMaster, GroupMode, GroupTime, HandleButton, HandleButtons, KillPoint, Kind, Layout, Link,
@@ -364,6 +367,35 @@ pub enum Command {
     /// PAT-44, IPC-62: every behaviour field of the range back to default.
     PatchBehaviourReset {
         ids: Vec<FixtureId>,
+    },
+    /// PLN-03, IPC-71.
+    PatchPlace {
+        ids: Vec<FixtureId>,
+        edit: PlaceEdit,
+    },
+    PatchPlaceEach {
+        places: Vec<(FixtureId, PlaceEdit)>,
+    },
+    PatchUnplace {
+        ids: Vec<FixtureId>,
+    },
+    /// PLN-04: `ids` in the order given.
+    PatchArrange {
+        ids: Vec<FixtureId>,
+        arrangement: Arrangement,
+    },
+    /// PLN-05
+    PatchAlign {
+        ids: Vec<FixtureId>,
+        edge: Edge,
+    },
+    PatchDistribute {
+        ids: Vec<FixtureId>,
+        axis: Axis,
+    },
+    /// PLN-02
+    SettingsPlan {
+        plan_grid: f32,
     },
     /// PAT-46, IPC-62: send Pan to Tilt's channels and the other way round.
     PatchSwapPanTilt {
@@ -1162,6 +1194,16 @@ fn effect_apply(v: &serde_json::Value) -> Result<EffectApply, String> {
         (None, None, Some(_)) => uint(v, "palette").map(EffectApply::Palette),
         _ => Err("effect.apply needs exactly one of \"look\", \"shape\" or \"palette\"".into()),
     }
+}
+
+/// PLN-03: the optional `x`, `y`, `z` and `rot` of a place.
+fn place_edit(v: &serde_json::Value) -> Result<PlaceEdit, String> {
+    Ok(PlaceEdit {
+        x: opt_f32(v, "x")?,
+        y: opt_f32(v, "y")?,
+        z: opt_f32(v, "z")?,
+        rot: opt_f32(v, "rot")?,
+    })
 }
 
 /// A number field (any f32).
@@ -2030,6 +2072,67 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
         }),
         Some("patch.behaviour_reset") => Ok(Command::PatchBehaviourReset {
             ids: ids_or_id(&v)?,
+        }),
+        Some("patch.place") => Ok(Command::PatchPlace {
+            ids: ids_or_id(&v)?,
+            edit: place_edit(&v)?,
+        }),
+        Some("patch.place_each") => Ok(Command::PatchPlaceEach {
+            places: (v.get("places").and_then(|p| p.as_array()))
+                .ok_or("missing or invalid \"places\" (expected an array)")?
+                .iter()
+                .map(|p| {
+                    let edit = PlaceEdit {
+                        x: Some(number(p, "x")?),
+                        y: Some(number(p, "y")?),
+                        ..place_edit(p)?
+                    };
+                    Ok((uint(p, "id")?, edit))
+                })
+                .collect::<Result<_, String>>()?,
+        }),
+        Some("patch.unplace") => Ok(Command::PatchUnplace {
+            ids: ids_or_id(&v)?,
+        }),
+        Some("patch.arrange") => Ok(Command::PatchArrange {
+            ids: ids_or_id(&v)?,
+            arrangement: match string(&v, "shape")?.as_str() {
+                "line" => Arrangement::Line {
+                    spacing: opt_f32(&v, "spacing")?,
+                },
+                "grid" => Arrangement::Grid {
+                    columns: uint(&v, "columns")?,
+                    spacing_x: number(&v, "spacing_x")?,
+                    spacing_y: number(&v, "spacing_y")?,
+                },
+                "circle" => Arrangement::Circle {
+                    radius: number(&v, "radius")?,
+                },
+                other => return Err(format!("unknown shape \"{other}\"")),
+            },
+        }),
+        Some("patch.align") => Ok(Command::PatchAlign {
+            ids: ids_or_id(&v)?,
+            edge: match string(&v, "edge")?.as_str() {
+                "left" => Edge::Left,
+                "right" => Edge::Right,
+                "front" => Edge::Front,
+                "back" => Edge::Back,
+                "middle_x" => Edge::MiddleX,
+                "middle_y" => Edge::MiddleY,
+                other => return Err(format!("unknown edge \"{other}\"")),
+            },
+        }),
+        Some("patch.distribute") => Ok(Command::PatchDistribute {
+            ids: ids_or_id(&v)?,
+            axis: match string(&v, "axis")?.as_str() {
+                "x" => Axis::X,
+                "y" => Axis::Y,
+                other => return Err(format!("unknown axis \"{other}\"")),
+            },
+        }),
+        Some("settings.plan") => Ok(Command::SettingsPlan {
+            plan_grid: number(&v, "plan_grid")?,
         }),
         Some("patch.swap_pan_tilt") => Ok(Command::PatchSwapPanTilt {
             ids: ids_or_id(&v)?,
@@ -3009,6 +3112,9 @@ struct FixtureInfo<'a> {
     /// PAT-46: absent when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     swap_pan_tilt: bool,
+    /// PLN-06: absent while unplaced.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    place: Option<Place>,
     /// IPC-21: attribute name to group, for placing programmer values.
     attributes: BTreeMap<&'a str, AttributeGroup>,
     /// IPC-42: attribute name to group over all the mode's cells; absent without cells.
@@ -3089,6 +3195,27 @@ fn programmer_settings(engine: &Engine) -> ProgrammerSettings {
     }
 }
 
+/// PLN-06: the rig plan's settings.
+#[derive(Serialize, Clone, PartialEq)]
+struct PlanSettings {
+    plan_grid: f32,
+}
+
+fn plan_settings(engine: &Engine) -> PlanSettings {
+    PlanSettings {
+        plan_grid: engine.settings().plan_grid,
+    }
+}
+
+#[derive(Serialize)]
+struct PlanSettingsDelta {
+    v: u64,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    #[serde(flatten)]
+    settings: PlanSettings,
+}
+
 #[derive(Serialize)]
 struct ProgrammerSettingsDelta {
     v: u64,
@@ -3162,6 +3289,7 @@ struct Snapshot<'a> {
     palettes: Vec<PaletteInfo>,
     palette_settings: PaletteSettings,
     programmer_settings: ProgrammerSettings,
+    plan_settings: PlanSettings,
     programmer: &'a ProgrammerView,
     /// FX-32: the look gallery and the shapes; constant, so never in a delta.
     effect_catalogue: EffectCatalogue,
@@ -3382,6 +3510,7 @@ fn fixture_infos(engine: &Engine) -> Vec<FixtureInfo<'_>> {
                 parked: f.parked,
                 behaviour: &f.behaviour,
                 swap_pan_tilt: f.swap_pan_tilt,
+                place: f.place,
                 attributes: (mode.iter())
                     .flat_map(|m| m.logical_attributes())
                     .map(|l| (l.name, l.group))
@@ -3561,6 +3690,7 @@ pub fn snapshot(
         palettes: palette_infos(engine),
         palette_settings: palette_settings(engine),
         programmer_settings: programmer_settings(engine),
+        plan_settings: plan_settings(engine),
         programmer: &engine.programmer_view(),
         effect_catalogue: effect_catalogue(),
         outputs: output_jsons(outputs),
@@ -4046,6 +4176,7 @@ pub struct Published {
     palettes: Vec<PaletteInfo>,
     palette_settings: PaletteSettings,
     programmer_settings: ProgrammerSettings,
+    plan_settings: PlanSettings,
     fixtures: Vec<Fixture>,
     outputs: Vec<OutputStatus>,
     show: ShowState,
@@ -4085,6 +4216,7 @@ impl Published {
             palettes: palette_infos(engine),
             palette_settings: palette_settings(engine),
             programmer_settings: programmer_settings(engine),
+            plan_settings: plan_settings(engine),
             fixtures: engine.fixtures().cloned().collect(),
             outputs: outputs.to_vec(),
             show: show.clone(),
@@ -4253,6 +4385,16 @@ impl Published {
                 settings: settings.clone(),
             }));
             self.programmer_settings = settings;
+        }
+        // PLN-06: the plan's settings, once, after any change of them.
+        let settings = plan_settings(engine);
+        if settings != self.plan_settings {
+            out.push(to_json(&PlanSettingsDelta {
+                v: PROTOCOL,
+                kind: "plan_settings",
+                settings: settings.clone(),
+            }));
+            self.plan_settings = settings;
         }
         // PAT-09: the whole list, once, after any patch change.
         if !engine.fixtures().eq(self.fixtures.iter()) {
@@ -5166,6 +5308,7 @@ mod tests {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             id: 1,
             number: 0,
             name: String::new(),
@@ -7140,6 +7283,7 @@ mod tests {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             id: 9,
             number: 0,
             name: String::new(),
@@ -8513,6 +8657,7 @@ mod tests {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             id: 2,
             number: 0,
             name: String::new(),
@@ -8867,6 +9012,7 @@ mod tests {
             behaviour: Default::default(),
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
+            place: None,
             id: 2,
             number: 0,
             name: String::new(),
@@ -10915,5 +11061,212 @@ mod tests {
         ] {
             assert!(parse_command(bad).is_err(), "{bad}");
         }
+    }
+
+    // ---- IPC-71 The plan on the wire (PLN-06) --------------------------------------------
+
+    fn snapshot_of(e: &Engine) -> Value {
+        parse(&snapshot(
+            e,
+            &[],
+            &show_state(),
+            &UndoInfo::default(),
+            &serde_json::Value::Null,
+            &[],
+            false,
+            &serde_json::Value::Null,
+            false,
+        ))
+    }
+
+    #[test]
+    fn ipc_71_plan_commands_parse() {
+        use cmdmx_core::patch::{Arrangement, Axis, Edge, PlaceEdit};
+        let ok = |s: &str| parse_command(s).unwrap();
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"patch.place","ids":[3,4],"x":1.5,"rot":90}"#),
+            Command::PatchPlace {
+                ids: vec![3, 4],
+                edit: PlaceEdit {
+                    x: Some(1.5),
+                    rot: Some(90.0),
+                    ..Default::default()
+                },
+            }
+        );
+        assert_eq!(
+            ok(
+                r#"{"v":1,"cmd":"patch.place_each","places":[{"id":3,"x":1,"y":2},{"id":4,"x":3,"y":4,"z":5,"rot":180}]}"#
+            ),
+            Command::PatchPlaceEach {
+                places: vec![
+                    (
+                        3,
+                        PlaceEdit {
+                            x: Some(1.0),
+                            y: Some(2.0),
+                            ..Default::default()
+                        }
+                    ),
+                    (
+                        4,
+                        PlaceEdit {
+                            x: Some(3.0),
+                            y: Some(4.0),
+                            z: Some(5.0),
+                            rot: Some(180.0),
+                        }
+                    ),
+                ],
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"patch.unplace","ids":[3]}"#),
+            Command::PatchUnplace { ids: vec![3] }
+        );
+        let arrange = |s: &str| match ok(s) {
+            Command::PatchArrange { ids, arrangement } => (ids, arrangement),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            arrange(r#"{"v":1,"cmd":"patch.arrange","ids":[4,3],"shape":"line"}"#),
+            (vec![4, 3], Arrangement::Line { spacing: None }),
+            "the order given is kept"
+        );
+        assert_eq!(
+            arrange(r#"{"v":1,"cmd":"patch.arrange","ids":[3],"shape":"line","spacing":1}"#).1,
+            Arrangement::Line { spacing: Some(1.0) }
+        );
+        assert_eq!(
+            arrange(
+                r#"{"v":1,"cmd":"patch.arrange","ids":[3],"shape":"grid","columns":4,"spacing_x":1,"spacing_y":2}"#
+            )
+            .1,
+            Arrangement::Grid {
+                columns: 4,
+                spacing_x: 1.0,
+                spacing_y: 2.0,
+            }
+        );
+        assert_eq!(
+            arrange(r#"{"v":1,"cmd":"patch.arrange","ids":[3],"shape":"circle","radius":2}"#).1,
+            Arrangement::Circle { radius: 2.0 }
+        );
+        for (name, edge) in [
+            ("left", Edge::Left),
+            ("right", Edge::Right),
+            ("front", Edge::Front),
+            ("back", Edge::Back),
+            ("middle_x", Edge::MiddleX),
+            ("middle_y", Edge::MiddleY),
+        ] {
+            assert_eq!(
+                ok(&format!(
+                    r#"{{"v":1,"cmd":"patch.align","ids":[3,4],"edge":"{name}"}}"#
+                )),
+                Command::PatchAlign {
+                    ids: vec![3, 4],
+                    edge,
+                }
+            );
+        }
+        for (name, axis) in [("x", Axis::X), ("y", Axis::Y)] {
+            assert_eq!(
+                ok(&format!(
+                    r#"{{"v":1,"cmd":"patch.distribute","ids":[3,4,5],"axis":"{name}"}}"#
+                )),
+                Command::PatchDistribute {
+                    ids: vec![3, 4, 5],
+                    axis,
+                }
+            );
+        }
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"settings.plan","plan_grid":0.25}"#),
+            Command::SettingsPlan { plan_grid: 0.25 }
+        );
+    }
+
+    #[test]
+    fn ipc_71_a_field_of_the_wrong_type_is_an_error() {
+        for bad in [
+            r#"{"v":1,"cmd":"patch.place","ids":[3],"x":"1"}"#,
+            r#"{"v":1,"cmd":"patch.place","x":1}"#,
+            r#"{"v":1,"cmd":"patch.place_each","places":[{"id":3,"x":1}]}"#,
+            r#"{"v":1,"cmd":"patch.place_each","places":[{"x":1,"y":2}]}"#,
+            r#"{"v":1,"cmd":"patch.place_each","places":{"id":3}}"#,
+            r#"{"v":1,"cmd":"patch.unplace"}"#,
+            r#"{"v":1,"cmd":"patch.arrange","ids":[3],"shape":"star"}"#,
+            r#"{"v":1,"cmd":"patch.arrange","ids":[3]}"#,
+            r#"{"v":1,"cmd":"patch.arrange","ids":[3],"shape":"grid","spacing_x":1,"spacing_y":1}"#,
+            r#"{"v":1,"cmd":"patch.arrange","ids":[3],"shape":"circle","radius":"2"}"#,
+            r#"{"v":1,"cmd":"patch.align","ids":[3],"edge":"top"}"#,
+            r#"{"v":1,"cmd":"patch.distribute","ids":[3],"axis":"z"}"#,
+            r#"{"v":1,"cmd":"settings.plan"}"#,
+            r#"{"v":1,"cmd":"settings.plan","plan_grid":"big"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+        // A value out of range is the engine's refusal, a warning (PLN-03), so it parses.
+        for fine in [
+            r#"{"v":1,"cmd":"patch.place","ids":[3],"x":900}"#,
+            r#"{"v":1,"cmd":"patch.arrange","ids":[3],"shape":"grid","columns":0,"spacing_x":1,"spacing_y":1}"#,
+            r#"{"v":1,"cmd":"settings.plan","plan_grid":9}"#,
+        ] {
+            assert!(parse_command(fine).is_ok(), "{fine}");
+        }
+    }
+
+    #[test]
+    fn ipc_71_snapshot_carries_place_only_when_placed_and_the_plan_grid() {
+        use cmdmx_core::patch::PlaceEdit;
+        let mut e = engine();
+        let v = snapshot_of(&e);
+        assert_eq!(v["fixtures"], json!([dimmer_entry()]), "unplaced: no place");
+        assert_eq!(v["plan_settings"], json!({"plan_grid": 0.5}));
+        let edit = PlaceEdit {
+            x: Some(1.5),
+            y: Some(2.0),
+            ..Default::default()
+        };
+        e.patch_place(&[1], &edit).unwrap();
+        e.set_plan_grid(0.25).unwrap();
+        let v = snapshot_of(&e);
+        assert_eq!(
+            v["fixtures"][0]["place"],
+            json!({"x": 1.5, "y": 2.0, "z": 0.0, "rot": 0.0})
+        );
+        assert_eq!(v["plan_settings"], json!({"plan_grid": 0.25}));
+    }
+
+    #[test]
+    fn ipc_71_a_patch_delta_carries_the_place_and_plan_settings_follow_a_change() {
+        use cmdmx_core::patch::PlaceEdit;
+        let mut e = engine();
+        let mut published = Published::new(&e, &[], &show_state());
+        let edit = PlaceEdit {
+            x: Some(3.0),
+            rot: Some(90.0),
+            ..Default::default()
+        };
+        e.patch_place(&[1], &edit).unwrap();
+        let d = published.diff(&e, &[], &show_state());
+        let fixtures = deltas(&d, "fixtures");
+        assert_eq!(fixtures.len(), 1, "{d:?}");
+        assert_eq!(
+            fixtures[0]["fixtures"][0]["place"],
+            json!({"x": 3.0, "y": 0.0, "z": 0.0, "rot": 90.0})
+        );
+        assert!(deltas(&d, "plan_settings").is_empty(), "{d:?}");
+        e.set_plan_grid(1.0).unwrap();
+        let d = published.diff(&e, &[], &show_state());
+        let plan = deltas(&d, "plan_settings");
+        assert_eq!(plan.len(), 1, "{d:?}");
+        assert_eq!(plan[0]["plan_grid"], json!(1.0));
+        assert!(deltas(&d, "fixtures").is_empty(), "{d:?}");
+        e.patch_unplace(&[1]).unwrap();
+        let d = published.diff(&e, &[], &show_state());
+        let fixtures = deltas(&d, "fixtures");
+        assert!(fixtures[0]["fixtures"][0].get("place").is_none(), "{d:?}");
     }
 }

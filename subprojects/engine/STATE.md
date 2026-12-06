@@ -1,8 +1,18 @@
 # engine — State
 
-_Last updated: 2026-12-05 (DEF-07)_
+_Last updated: 2026-12-06 (PLB-01)_
 
 ## Current step
+PLB-01 (2026-12-06, PLN-01..06, SHW-33, IPC-71): `Fixture.place: Option<Place {x, y, z, rot}>` in metres and degrees,
+checked by `Engine::valid_place` (x, y, z within ±500 m, rot finite and taken modulo 360, never 360). `patch_place`,
+`patch_place_each`, `patch_unplace`, `patch_arrange` (`Arrangement::{Line, Grid, Circle}`, in the order given),
+`patch_align` (`Edge`), `patch_distribute` (`Axis`) and `set_plan_grid` (`Settings.plan_grid`, 0.05–5, default 0.5) are
+all or nothing through `write_places`; refusals are `CoreError::InvalidPlace` naming the field (a warning). Copies are
+unplaced. Schema 17: `place` and `plan_grid` left out at their defaults; a place out of range in a file loads unplaced
+with a warning. Daemon: the seven commands (edits, labels "Place", "Unplace", "Arrange", "Align", "Distribute",
+"Plan grid"), `place` in `FixtureInfo`, `plan_settings {plan_grid}` in the snapshot and as a delta. Tests
+`cmdmx-core/tests/plan.rs`, `ipc_71_…` in `ipc.rs` and `main.rs`. The app's Plan view is PLB-02.
+
 DEF-07 (2026-12-05, REL-26): the IPC snapshot carries `pid`, the daemon's process id (`std::process::id()`), so the app
 tells its own engine from one that won the port; `rel_26_snapshot_carries_the_daemon_pid`.
 

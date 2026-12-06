@@ -13,7 +13,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. The rig plan (IDEA-25, phase 2): PLB-01, then PLB-02 and PLB-03, one build each.
+2. The rig plan (IDEA-25, phase 2): PLB-02 (the Plan view), then PLB-03 (editing and the home run), one build each.
+   Main saves schema 17 now: a show saved on main does not open on the service candidate.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
