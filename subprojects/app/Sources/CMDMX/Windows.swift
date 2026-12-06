@@ -11,11 +11,11 @@ import SwiftUI
 /// One button of the fixed 6-column grid: 72 pt high, number top-left, tag or selection order
 /// top-right, condensed legend. State never changes the fill.
 /// UI-60 / UI-68: the only reader of live output in a tile, so a delta redraws the stripes and not the window.
-private struct LampStripe: NSViewRepresentable {
+struct LampStripe: NSViewRepresentable {
     let cell: OutputCell
 
     /// The stripe shows the output colour at its intensity; black at 0 (IPC-58).
-    fileprivate static func colour(_ out: FixtureOutput?) -> CGColor {
+    static func colour(_ out: FixtureOutput?) -> CGColor {
         guard let o = out, o.i > 0 else { return CGColor(gray: 0, alpha: 1) }
         let c = o.rgb ?? [1, 1, 1]
         guard c.count == 3, let space = CGColorSpace(name: CGColorSpace.linearSRGB),
@@ -219,29 +219,41 @@ private struct CellScroll<Content: View>: View {
 
 // MARK: - Fixtures (UI-11)
 
-/// UI-88: the Fixtures | Groups switch in the title row (true = Groups).
-private struct WindowSwitch: View {
-    @Binding var groups: Bool
+/// UI-88, PLN-10: what the Fixtures window's slot shows.
+enum FixturesView: String { case fixtures, groups, plan }
+
+/// UI-88, PLN-10: the Fixtures | Groups | Plan switch in the title row.
+struct WindowSwitch: View {
+    @Binding var view: FixturesView
     var body: some View {
         HStack(spacing: 2) {
-            Button("Fixtures") { groups = false }.buttonStyle(FlatButton(fill: groups ? nil : .blue, compact: true))
-            Button("Groups") { groups = true }.buttonStyle(FlatButton(fill: groups ? .blue : nil, compact: true))
+            ForEach([(FixturesView.fixtures, "Fixtures"), (.groups, "Groups"), (.plan, "Plan")], id: \.0) { v, label in
+                Button(label) { view = v }.buttonStyle(FlatButton(fill: view == v ? .blue : nil, compact: true))
+            }
         }
     }
 }
 
 /// UI-88: the Fixtures window's place in a workspace; the switch is remembered per workspace.
 struct FixturesSlot: View {
-    @AppStorage private var groups: Bool
-    init(workspace: String) { _groups = AppStorage(wrappedValue: false, "fixturesShowsGroups.\(workspace)") }
+    @AppStorage private var view: FixturesView
+    init(workspace: String) {
+        // PLN-10: a Groups remembered under the old Bool key survives.
+        let old = UserDefaults.standard.bool(forKey: "fixturesShowsGroups.\(workspace)")
+        _view = AppStorage(wrappedValue: old ? .groups : .fixtures, "fixturesView.\(workspace)")
+    }
     var body: some View {
-        if groups { GroupsWindow(switcher: $groups) } else { FixturesWindow(switcher: $groups) }
+        switch view {
+        case .fixtures: FixturesWindow(switcher: $view)
+        case .groups: GroupsWindow(switcher: $view)
+        case .plan: PlanWindow(switcher: $view)
+        }
     }
 }
 
 struct FixturesWindow: View {
     /// UI-88: nil = no switch.
-    var switcher: Binding<Bool>?
+    var switcher: Binding<FixturesView>?
     /// A tile of the grid: a fixture or one of its cells, or the empty handle slot (UI-77).
     fileprivate enum Tile: Hashable { case item(Item), empty(Int) }
 
@@ -355,7 +367,7 @@ struct FixturesWindow: View {
     }
 
     /// The 1-based position of each selected item; the first occurrence wins.
-    private static func order(_ selection: [Item], positions: [Int]) -> [Item: Int] {
+    static func order(_ selection: [Item], positions: [Int]) -> [Item: Int] {
         var out: [Item: Int] = [:]
         for (i, item) in selection.enumerated() where out[item] == nil {
             out[item] = (positions[safe: i] ?? i) + 1
@@ -389,7 +401,7 @@ struct FixturesWindow: View {
                 : onShown == programmer.selection.count ? "\(programmer.selection.count) selected · order shown"
                 : "\(programmer.selection.count) selected · \(onShown) on page \(shown + 1)",
             accessory: {
-                if let switcher { WindowSwitch(groups: switcher) }
+                if let switcher { WindowSwitch(view: switcher) }
                 TextField("Find", text: $find).textFieldStyle(.plain).font(Typo.mono(Typo.small))
                     .frame(width: 110).focused($findFocused)
                     .onSubmit { selectMatches(sorted) }
@@ -535,12 +547,17 @@ extension FixturesWindow {
     /// While Unfold is armed a tap folds or unfolds instead of selecting (UI-29), then disarms.
     fileprivate func tap(_ fixture: FixtureInfo) {
         if ui.function == .move { return moveTap(fixture, page: fixture.handle?.page ?? 0, slot: fixture.handle?.slot ?? 0) }   // UI-77
+        Self.tapFixture(fixture.id, cells: fixture.cells, ui: ui, engine: engine)
+    }
+
+    /// The tile tap of a whole fixture without Move (the Plan view's tap shares it, PLN-12).
+    static func tapFixture(_ id: Int, cells: Int, ui: UIState, engine: EngineClient) {
         guard ui.armedAllows(.fixture, engine) else { return }   // UI-42
-        guard ui.function == .unfold else { return engine.selectFixture(fixture.id) }
-        if fixture.cells == 0 {
+        guard ui.function == .unfold else { return engine.selectFixture(id) }
+        if cells == 0 {
             engine.say("Unfold: this fixture has no cells.")
-        } else if !ui.unfolded.insert(fixture.id).inserted {
-            ui.unfolded.remove(fixture.id)
+        } else if !ui.unfolded.insert(id).inserted {
+            ui.unfolded.remove(id)
         }
         ui.cancelModes()
     }
@@ -550,7 +567,7 @@ extension FixturesWindow {
 
 struct GroupsWindow: View {
     /// UI-88: nil = no switch.
-    var switcher: Binding<Bool>?
+    var switcher: Binding<FixturesView>?
     @EnvironmentObject private var engine: EngineClient
     @EnvironmentObject private var ui: UIState
 
@@ -563,7 +580,7 @@ struct GroupsWindow: View {
         PanelWindow(
             title: "Groups",
             info: "\(engine.groups.count) groups",
-            accessory: { if let switcher { WindowSwitch(groups: switcher) } }   // Record is a function button now (UI-16)
+            accessory: { if let switcher { WindowSwitch(view: switcher) } }   // Record is a function button now (UI-16)
         ) {
             CellScroll {
                 ForEach(1...cells, id: \.self) { id in

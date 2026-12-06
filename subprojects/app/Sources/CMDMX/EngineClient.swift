@@ -779,6 +779,11 @@ struct PageState: Decodable, Equatable {
     }
 }
 
+/// PLN-06: a fixture's place on the plan, metres and degrees clockwise from above (0 = facing the back of the stage).
+struct Place: Decodable, Equatable {
+    let x, y, z, rot: Double
+}
+
 /// One patched fixture (IPC-10, PAT-09). `id` is the internal id, `number` the user number.
 /// Every field but `id` falls back to a default so a malformed entry cannot drop a snapshot.
 struct FixtureInfo: Decodable, Identifiable, Equatable {
@@ -801,6 +806,8 @@ struct FixtureInfo: Decodable, Identifiable, Equatable {
     let cells: Int
     let virtualDimmer: Bool
     let handle: Handle?
+    /// PLN-06: nil = not placed.
+    let place: Place?
     /// Attribute name → group letter (IPC-21); places programmer values in the I/P/C/B columns.
     let attributes: [String: String]
     /// IPC-42: the same for a cell item's values; empty without cells.
@@ -814,7 +821,7 @@ struct FixtureInfo: Decodable, Identifiable, Equatable {
     let macros: [String]
 
     private enum CodingKeys: String, CodingKey {
-        case id, number, name, profile, mode, universe, address, footprint, parked, cells, handle, attributes, modes, behaviour, macros
+        case id, number, name, profile, mode, universe, address, footprint, parked, cells, handle, place, attributes, modes, behaviour, macros
         case swapPanTilt = "swap_pan_tilt"
         case virtualDimmer = "virtual_dimmer"
         case cellAttributes = "cell_attributes"
@@ -834,6 +841,7 @@ struct FixtureInfo: Decodable, Identifiable, Equatable {
         cells = (try? c.decode(Int.self, forKey: .cells)) ?? 0
         virtualDimmer = (try? c.decode(Bool.self, forKey: .virtualDimmer)) ?? false
         handle = try? c.decode(Handle.self, forKey: .handle)
+        place = try? c.decode(Place.self, forKey: .place)
         attributes = (try? c.decode([String: String].self, forKey: .attributes)) ?? [:]
         cellAttributes = (try? c.decode([String: String].self, forKey: .cellAttributes)) ?? [:]
         modes = (try? c.decode([String].self, forKey: .modes)) ?? []
