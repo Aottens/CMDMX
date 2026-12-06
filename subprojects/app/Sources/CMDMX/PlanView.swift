@@ -196,6 +196,14 @@ final class PlanNode {
         CATransaction.commit()
     }
 
+    /// PLN-12: taps and boxes test the turned body, not `hit`.
+    func touches(_ p: CGPoint) -> Bool {
+        PlanHit.contains(p, centre: container.position, size: body.bounds.size, rot: symbol.rot, round: symbol.cells == 0)
+    }
+    func touches(_ box: CGRect) -> Bool {
+        PlanHit.intersects(box, centre: container.position, size: body.bounds.size, rot: symbol.rot, round: symbol.cells == 0)
+    }
+
     func position(_ p: CGPoint) {
         container.position = p
         hit = CGRect(x: p.x - halfW, y: p.y - halfH, width: 2 * halfW, height: 2 * halfH)
@@ -365,7 +373,7 @@ final class PlanCanvasView: NSView {
 
     /// Topmost (last drawn) symbol under `p`.
     private func node(at p: CGPoint) -> PlanNode? {
-        for id in drawOrder.reversed() { if let n = nodes[id], n.hit.contains(p) { return n } }
+        for id in drawOrder.reversed() { if let n = nodes[id], n.touches(p) { return n } }
         return nil
     }
 
@@ -400,7 +408,7 @@ final class PlanCanvasView: NSView {
             if nodes[id]?.symbol.parked == false { onTap(id) }   // PAT-35: a parked fixture is not tappable
         case .box where moved:
             let box = Self.rect(start, p)
-            let hits = drawOrder.compactMap { nodes[$0] }.filter { !$0.symbol.parked && $0.hit.intersects(box) }
+            let hits = drawOrder.compactMap { nodes[$0] }.filter { !$0.symbol.parked && $0.touches(box) }
             onBox(Self.dragOrder(hits.map { (id: $0.symbol.id, number: $0.symbol.number, at: $0.container.position) }, from: start, to: p))
         default: break
         }
