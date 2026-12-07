@@ -8,7 +8,7 @@ use crate::effect::Entry;
 use crate::merge::{self, LeftOut, Placed, PlacedKind, Plan, Request};
 use crate::palette::{self, Cell, Palette, PaletteId};
 use crate::patch::FixtureId;
-use crate::playback::{Cue, GroupMaster, Master, Playback, Values, PAGES};
+use crate::playback::{Cue, GroupMaster, Master, Playback, SizeMaster, Values, PAGES};
 use crate::programmer::{Grid, GroupId, Item};
 use crate::show::{Show, ShowPalette};
 use crate::value::Stored;
@@ -438,6 +438,9 @@ impl Engine {
             if let Some(Master::Group(m)) = &mut np.master {
                 m.group = gmap.get(&m.group).copied().unwrap_or(m.group);
                 m.level = GroupMaster::neutral_level(m.mode); // SHW-31, GRM-05
+            }
+            if let Some(Master::Size(m)) = &mut np.master {
+                m.level = SizeMaster::neutral_level(m.size_scale); // SHW-31, FX-54
             }
             new_playbacks.push(np);
             placed.push(Placed {

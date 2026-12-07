@@ -403,11 +403,16 @@ pub enum Kind {
     RateMaster,
     /// GRM-03: masters the intensity of a group.
     GroupMaster,
+    /// FX-54: masters the size of the effects that follow it.
+    SizeMaster,
 }
 
 impl Kind {
     pub fn is_master(self) -> bool {
-        matches!(self, Kind::BpmMaster | Kind::RateMaster | Kind::GroupMaster)
+        matches!(
+            self,
+            Kind::BpmMaster | Kind::RateMaster | Kind::GroupMaster | Kind::SizeMaster
+        )
     }
 }
 
@@ -575,14 +580,16 @@ pub(crate) fn check_bpm(bpm: f32) -> Result<(), CoreError> {
 pub enum MasterKind {
     Bpm,
     Rate,
+    /// FX-54.
+    Size,
 }
 
 impl MasterKind {
-    /// BPM masters are 1–8, Rate masters 1–4.
+    /// BPM masters are 1–8, Rate and Size masters 1–4.
     pub fn max(self) -> u8 {
         match self {
             MasterKind::Bpm => 8,
-            MasterKind::Rate => 4,
+            MasterKind::Rate | MasterKind::Size => 4,
         }
     }
 
@@ -626,6 +633,24 @@ pub struct RateMaster {
     pub number: u8,
     /// 100 or 200 %.
     pub rate_scale: u16,
+}
+
+/// FX-54: the master of a `SizeMaster` playback. Field order is the key order in the show.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SizeMaster {
+    /// 1–4.
+    pub number: u8,
+    /// 100 or 200 %.
+    pub size_scale: u16,
+    /// The fader, saved as GRM-05 does.
+    pub level: f32,
+}
+
+impl SizeMaster {
+    /// FX-54: the level at which a master of this scale changes nothing.
+    pub fn neutral_level(size_scale: u16) -> f32 {
+        100.0 / f32::from(size_scale.max(1))
+    }
 }
 
 /// GRM-04: what a group master does to the intensity of its group.
@@ -686,6 +711,7 @@ pub enum Master {
     Bpm(BpmMaster),
     Rate(RateMaster),
     Group(GroupMaster),
+    Size(SizeMaster),
 }
 
 impl Master {
@@ -703,6 +729,11 @@ impl Master {
                 number,
                 rate_scale: 200,
             }),
+            MasterKind::Size => Master::Size(SizeMaster {
+                number,
+                size_scale: 100,
+                level: 1.0,
+            }),
         }
     }
 
@@ -711,6 +742,7 @@ impl Master {
         match self {
             Master::Bpm(_) => Some(MasterKind::Bpm),
             Master::Rate(_) => Some(MasterKind::Rate),
+            Master::Size(_) => Some(MasterKind::Size),
             Master::Group(_) => None,
         }
     }
@@ -720,6 +752,7 @@ impl Master {
         match self {
             Master::Bpm(m) => m.number,
             Master::Rate(m) => m.number,
+            Master::Size(m) => m.number,
             Master::Group(_) => 0,
         }
     }
@@ -728,6 +761,7 @@ impl Master {
         match self {
             Master::Bpm(m) => m.number = number,
             Master::Rate(m) => m.number = number,
+            Master::Size(m) => m.number = number,
             Master::Group(_) => {}
         }
     }
@@ -760,6 +794,14 @@ impl Master {
                 bad(format!("level {} (expected 0 to 1)", m.level))
             }
             Master::Group(_) => Ok(()),
+            Master::Size(m) if ![100, 200].contains(&m.size_scale) => bad(format!(
+                "size scale {} (expected 100 or 200 %)",
+                m.size_scale
+            )),
+            Master::Size(m) if !(0.0..=1.0).contains(&m.level) => {
+                bad(format!("level {} (expected 0 to 1)", m.level))
+            }
+            Master::Size(_) => Ok(()),
         }
     }
 }
@@ -769,6 +811,7 @@ impl std::fmt::Display for Master {
         match self {
             Master::Bpm(m) => write!(f, "BPM {}", m.number),
             Master::Rate(m) => write!(f, "RATE {}", m.number),
+            Master::Size(m) => write!(f, "SIZE {}", m.number),
             Master::Group(m) => write!(f, "the master of group {}", m.group),
         }
     }
@@ -793,6 +836,7 @@ pub enum ButtonKind {
     BpmMaster,
     RateMaster,
     GroupMaster,
+    SizeMaster,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -816,7 +860,7 @@ impl ButtonKind {
             ButtonKind::Chase => [Button::Tap, Button::Flash],
             ButtonKind::BpmMaster => [Button::None, Button::Tap],
             ButtonKind::RateMaster => [Button::None, Button::None],
-            ButtonKind::GroupMaster => [Button::None, Button::Flash],
+            ButtonKind::GroupMaster | ButtonKind::SizeMaster => [Button::None, Button::Flash],
         }
     }
 
@@ -835,6 +879,7 @@ impl ButtonKind {
                 | (ButtonKind::Chase, Flash | Swop | Release | Tap)
                 | (ButtonKind::BpmMaster, Tap)
                 | (ButtonKind::GroupMaster, Flash | Swop)
+                | (ButtonKind::SizeMaster, Flash)
         )
     }
 }

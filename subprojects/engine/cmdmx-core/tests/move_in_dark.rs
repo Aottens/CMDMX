@@ -729,10 +729,9 @@ fn as_json(e: &Engine) -> serde_json::Value {
 
 #[test]
 fn shw_35_options_save_as_schema_19_and_round_trip() {
-    assert_eq!(SCHEMA_VERSION, 19);
     let e = mid_show();
     let v = as_json(&e);
-    assert_eq!(v["schema_version"], json!(19));
+    assert_eq!(v["schema_version"], json!(SCHEMA_VERSION));
     let lists = &v["playbacks"]["playbacks"];
     let first = &lists[0];
     assert_eq!(first["list"]["move_in_dark"], json!("Late"));
@@ -777,7 +776,7 @@ fn shw_35_a_schema_18_show_loads_with_every_list_off() {
         c.as_object_mut().unwrap().remove("mid");
     }
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 1, "{migrations:?}");
+    assert_eq!(migrations.len(), 2, "{migrations:?}");
     assert!(migrations[0].starts_with("18 -> 19"), "{migrations:?}");
     let (loaded, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -792,6 +791,10 @@ fn shw_35_a_schema_18_show_loads_with_every_list_off() {
 #[test]
 fn shw_35_a_newer_schema_is_refused() {
     let json = mid_show().to_show(meta()).to_json();
-    let twenty = json.replace("\"schema_version\": 19", "\"schema_version\": 20");
-    assert!(Show::from_json(&twenty).is_err());
+    let newer = json.replace(
+        &format!("\"schema_version\": {SCHEMA_VERSION}"),
+        &format!("\"schema_version\": {}", SCHEMA_VERSION + 1),
+    );
+    assert_ne!(newer, json);
+    assert!(Show::from_json(&newer).is_err());
 }
