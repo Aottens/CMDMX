@@ -267,6 +267,25 @@ fn cue_75_off_moves_nothing_in_the_dark() {
     assert_eq!(r.dmx(7.0, D1), 128);
 }
 
+/// MID-02 run: the warning the app shows names Move in dark's own range, not the cue times' 0–600 s.
+#[test]
+fn cue_79_a_refused_mid_time_names_its_0_to_60_range() {
+    let mut e = rig();
+    e.add_playback(Playback {
+        cues: church_cues(),
+        ..Playback::new(1, 1, 1, Values::new())
+    });
+    let change = PlaybackChange {
+        list: Some(ListOptions {
+            mid_fade: 61.0,
+            ..ListOptions::default()
+        }),
+        ..PlaybackChange::default()
+    };
+    let error = e.change_playback(1, &change).unwrap_err().to_string();
+    assert_eq!(error, "invalid Move in dark time 61 (expected 0 to 60 s)");
+}
+
 #[test]
 fn cue_75_delay_and_fade_outside_0_to_60_are_refused_and_change_nothing() {
     let mut e = rig();

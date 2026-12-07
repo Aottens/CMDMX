@@ -39,9 +39,9 @@ use cmdmx_core::patch::{
 use cmdmx_core::playback::{
     AddCue, BlockTo, BpmFader, Button, ChaseOptions, CueChange, CueNumber, Direction, FaderMode,
     GroupMaster, GroupMode, GroupTime, HandleButton, HandleButtons, KillPoint, Kind, Layout, Link,
-    ListAction, ListFader, ListOptions, LoopAction, Master, MasterKind, Paging, PlaybackChange,
-    PlaybackId, PlaybackRecord, Priority, ShapeSize, SpeedSource, SwopShapes, Track, UnfoldSlot,
-    UpdateMode, UpdateTarget, Values, PAGES,
+    ListAction, ListFader, ListOptions, LoopAction, Master, MasterKind, Mid, MoveInDark, Paging,
+    PlaybackChange, PlaybackId, PlaybackRecord, Priority, ShapeSize, SpeedSource, SwopShapes,
+    Track, UnfoldSlot, UpdateMode, UpdateTarget, Values, PAGES,
 };
 use cmdmx_core::profile::{FixtureKind, Macro, Mode, Profile};
 use cmdmx_core::programmer::{
@@ -722,6 +722,9 @@ pub struct ListPatch {
     fire_first_cue: Option<bool>,
     #[serde(rename = "loop")]
     looping: Option<LoopAction>,
+    move_in_dark: Option<MoveInDark>,
+    mid_delay: Option<f32>,
+    mid_fade: Option<f32>,
 }
 
 impl ListPatch {
@@ -730,6 +733,9 @@ impl ListPatch {
         o.fader = self.fader.unwrap_or(o.fader);
         o.fire_first_cue = self.fire_first_cue.unwrap_or(o.fire_first_cue);
         o.looping = self.looping.unwrap_or(o.looping);
+        o.move_in_dark = self.move_in_dark.unwrap_or(o.move_in_dark);
+        o.mid_delay = self.mid_delay.unwrap_or(o.mid_delay);
+        o.mid_fade = self.mid_fade.unwrap_or(o.mid_fade);
         o
     }
 }
@@ -1247,6 +1253,7 @@ fn times_change(v: &serde_json::Value) -> Result<CueChange, String> {
         overlap: opt_f32(v, "overlap")?,
         link: opt_field::<Link>(v, "link", "{type: Wait, After or With, offset}")?,
         group_times: opt_field(v, "group_times", "{group: {delay, fade}}")?,
+        mid: opt_field::<Mid>(v, "mid", "List or Never")?,
         ..CueChange::default()
     })
 }
@@ -2733,6 +2740,8 @@ struct CueInfo {
     link: Link,
     track: Track,
     group_times: BTreeMap<AttributeGroup, GroupTime>,
+    /// CUE-79: whether this cue's moves happen in the dark.
+    mid: Mid,
     /// The attribute groups this cue holds.
     groups: Vec<AttributeGroup>,
 }
@@ -2791,6 +2800,8 @@ struct CueLive {
     next: Option<CueNumber>,
     progress: f32,
     paused: bool,
+    /// CUE-79: fixtures moving in the dark now.
+    mid_moving: u32,
 }
 
 #[derive(Serialize)]
@@ -2923,6 +2934,7 @@ fn stored_infos(engine: &Engine) -> Vec<StoredInfo> {
                         link: c.link,
                         track: c.track,
                         group_times: c.group_times.clone(),
+                        mid: c.mid,
                         groups: engine.cue_groups(p.id, c.number),
                     })
                     .collect(),
@@ -2966,6 +2978,7 @@ fn live_info(engine: &Engine, id: PlaybackId) -> LiveInfo {
         next: l.next,
         progress: l.progress,
         paused: l.paused,
+        mid_moving: l.mid_moving,
     });
     let bpm = engine.effective_bpm(id);
     let multiplier = engine.effective_multiplier(id);
@@ -8608,7 +8621,7 @@ mod tests {
                "kind":"Cues",
                "cues":[{"number":1.0,"legend":"","delay":0.0,"fade_in":0.0,"fade_out":0.0,"delay_out":0.0,"fade_out_as_in":true,"delay_out_as_in":true,
                         "overlap":100.0,"link":{"type":"Wait"},"track":"Track",
-                        "group_times":{},"groups":["I"]}],
+                        "group_times":{},"mid":"List","groups":["I"]}],
                "list":{"tracking":true,"fader":"KillWithOff","fire_first_cue":true,
                        "loop":"StopOnFinal"},
                "chase":{"bpm":120.0,"crossfade":0.0,"direction":"Forward","loop":"Loop",
@@ -9319,7 +9332,7 @@ mod tests {
         assert_eq!(p["buttons"], json!(["Go", "Flash"]));
         assert_eq!(
             p["cue"],
-            json!({"current":null,"next":1.0,"progress":0.0,"paused":false})
+            json!({"current":null,"next":1.0,"progress":0.0,"paused":false,"mid_moving":0})
         );
         assert_eq!(p["bpm"], json!(null));
         assert_eq!(
@@ -9576,6 +9589,247 @@ mod tests {
         ] {
             assert!(parse_command(bad).is_err(), "{bad}");
         }
+    }
+
+    // ---- MID-02: Move In Dark over IPC (CUE-79) -------------------------------------------------
+
+    use cmdmx_core::playback::{CueChange, ListOptions, Mid, MoveInDark, PlaybackChange as Change};
+
+    #[test]
+    fn cue_79_playback_options_list_takes_move_in_dark_delay_and_fade() {
+        let cmd = parse_command(
+            r#"{"v":1,"cmd":"playback.options","id":3,
+               "list":{"move_in_dark":"Early","mid_delay":0.5,"mid_fade":3}}"#,
+        )
+        .unwrap();
+        let Command::PlaybackOptions {
+            id: 3,
+            list: Some(patch),
+            ..
+        } = cmd
+        else {
+            panic!("{cmd:?}")
+        };
+        let o = patch.over(ListOptions::default());
+        assert_eq!(o.move_in_dark, MoveInDark::Early);
+        assert_eq!((o.mid_delay, o.mid_fade), (0.5, 3.0));
+        assert!(o.tracking, "fields left out keep their value (IPC-27)");
+        let Command::PlaybackOptions {
+            list: Some(patch), ..
+        } = parse_command(
+            r#"{"v":1,"cmd":"playback.options","id":3,"list":{"move_in_dark":"Late"}}"#,
+        )
+        .unwrap()
+        else {
+            panic!()
+        };
+        let o = patch.over(ListOptions {
+            mid_delay: 4.0,
+            ..ListOptions::default()
+        });
+        assert_eq!((o.move_in_dark, o.mid_delay), (MoveInDark::Late, 4.0));
+        for bad in [
+            r#"{"v":1,"cmd":"playback.options","id":3,"list":{"move_in_dark":"Sometimes"}}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"list":{"mid_delay":"1"}}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn cue_79_cue_times_takes_mid() {
+        let ok = |s: &str| parse_command(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"cue.times","id":2,"cue":1,"mid":"Never"}"#),
+            Command::CueEdit {
+                id: 2,
+                cue: q(1.0),
+                change: CueChange {
+                    mid: Some(Mid::Never),
+                    ..CueChange::default()
+                }
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"cue.times","id":2,"cues":[1,2],"mid":"List"}"#),
+            Command::CueTimes {
+                id: 2,
+                cues: vec![q(1.0), q(2.0)],
+                change: CueChange {
+                    mid: Some(Mid::List),
+                    ..CueChange::default()
+                }
+            }
+        );
+        assert!(
+            parse_command(r#"{"v":1,"cmd":"cue.times","id":2,"cue":1,"mid":"Always"}"#).is_err()
+        );
+    }
+
+    #[test]
+    fn cue_79_snapshot_list_and_cues_carry_the_options() {
+        let mut e = list_engine();
+        let plain = parse(&snapshot(
+            &e,
+            &[],
+            &show_state(),
+            &UndoInfo::default(),
+            &serde_json::Value::Null,
+            &[],
+            false,
+            &serde_json::Value::Null,
+            false,
+        ));
+        let p = entry(&plain, 2);
+        assert_eq!(p["cues"][0]["mid"], json!("List"), "every cue carries mid");
+        e.change_playback(
+            2,
+            &Change {
+                list: Some(ListOptions {
+                    move_in_dark: MoveInDark::Early,
+                    mid_delay: 0.5,
+                    mid_fade: 3.0,
+                    ..ListOptions::default()
+                }),
+                ..Change::default()
+            },
+        )
+        .unwrap();
+        e.change_cue(
+            2,
+            q(2.0),
+            &CueChange {
+                mid: Some(Mid::Never),
+                ..CueChange::default()
+            },
+        )
+        .unwrap();
+        let v = parse(&snapshot(
+            &e,
+            &[],
+            &show_state(),
+            &UndoInfo::default(),
+            &serde_json::Value::Null,
+            &[],
+            false,
+            &serde_json::Value::Null,
+            false,
+        ));
+        let p = entry(&v, 2);
+        assert_eq!(p["list"]["move_in_dark"], json!("Early"));
+        assert_eq!(p["list"]["mid_delay"], json!(0.5));
+        assert_eq!(p["list"]["mid_fade"], json!(3.0));
+        assert_eq!(p["cues"][0]["mid"], json!("List"));
+        assert_eq!(p["cues"][1]["mid"], json!("Never"));
+        assert_eq!(p["cue"]["mid_moving"], json!(0));
+    }
+
+    /// `list_engine()` plus spot 3 (Dimmer on 3, Pan on 4) and list 5 on 1.5 with Move In Dark
+    /// Early, no delay and a 1 s fade: Q1 the spot lit at Pan 0, Q2 dark, Q3 lit at Pan full.
+    fn mid_engine() -> Engine {
+        let mut e = list_engine();
+        e.add_profile(
+            "spot",
+            Profile::from_attributes(vec![
+                AttributeDef::new("Dimmer", AttributeGroup::I, AttributeKind::Htp, 1),
+                AttributeDef::new("Pan", AttributeGroup::P, AttributeKind::Ltp, 2),
+            ]),
+        )
+        .unwrap();
+        e.patch(Fixture {
+            parked: false,
+            behaviour: Default::default(),
+            swap_pan_tilt: false,
+            frozen_cells: Default::default(),
+            place: None,
+            id: 3,
+            number: 0,
+            name: String::new(),
+            handle: None,
+            profile: "spot".into(),
+            mode: None,
+            universe: 1,
+            address: 3,
+        })
+        .unwrap();
+        let spot = |dimmer: f32, pan: f32| {
+            BTreeMap::from([(
+                cmdmx_core::programmer::Item::fixture(3),
+                BTreeMap::from([
+                    ("Dimmer".to_string(), dimmer.into()),
+                    ("Pan".to_string(), pan.into()),
+                ]),
+            )])
+        };
+        let mut dark = BTreeMap::new();
+        dark.insert(
+            cmdmx_core::programmer::Item::fixture(3),
+            BTreeMap::from([("Dimmer".to_string(), 0.0.into())]),
+        );
+        let q2 = Cue {
+            number: q(2.0),
+            ..Cue::new(dark)
+        };
+        let q3 = Cue {
+            number: q(3.0),
+            ..Cue::new(spot(1.0, 1.0))
+        };
+        e.add_playback(Playback {
+            cues: vec![Cue::new(spot(1.0, 0.0)), q2, q3],
+            list: ListOptions {
+                move_in_dark: MoveInDark::Early,
+                mid_delay: 0.0,
+                mid_fade: 1.0,
+                ..ListOptions::default()
+            },
+            ..Playback::new(5, 1, 5, BTreeMap::new())
+        });
+        e
+    }
+
+    #[test]
+    fn cue_79_the_live_cue_carries_mid_moving() {
+        let mut e = mid_engine();
+        e.set_fader(5, 1.0, 0.0).unwrap();
+        let mut t = 0.0;
+        while t < 0.5 {
+            e.tick(t);
+            t += 0.025;
+        }
+        let mut published = Published::new(&e, &[], &show_state());
+        e.cuelist(Some(5), cmdmx_core::playback::ListAction::Go, t)
+            .unwrap();
+        while t < 1.0 {
+            e.tick(t);
+            t += 0.025;
+        }
+        assert_eq!(
+            e.list_live(5).unwrap().mid_moving,
+            1,
+            "the spot moves in the dark"
+        );
+        let d = published.diff(&e, &[], &show_state());
+        let live: Vec<Value> = (d.iter().map(|m| parse(m)))
+            .filter(|m| m["type"] == json!("playback") && m["id"] == json!(5))
+            .collect();
+        assert_eq!(
+            live.last().unwrap()["cue"]["mid_moving"],
+            json!(1),
+            "{live:?}"
+        );
+        while t < 2.0 {
+            e.tick(t);
+            t += 0.025;
+        }
+        let d = published.diff(&e, &[], &show_state());
+        let live: Vec<Value> = (d.iter().map(|m| parse(m)))
+            .filter(|m| m["type"] == json!("playback") && m["id"] == json!(5))
+            .collect();
+        assert_eq!(
+            live.last().unwrap()["cue"]["mid_moving"],
+            json!(0),
+            "{live:?}"
+        );
     }
 
     #[test]

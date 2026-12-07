@@ -1,8 +1,14 @@
 # app — State
 
-_Last updated: 2026-12-07 (FXF-02)_
+_Last updated: 2026-12-07 (MID-02)_
 
 ## Current step
+MID-02 (2026-12-07, CUE-79): `ListOptions` decodes `move_in_dark`, `mid_delay`, `mid_fade` (Off, 1, 2 when left out),
+`StoredCue.mid` and `CueLive.midMoving`. Playback Options › Cue list has *Move in dark* (Off / Early / Late) with *MID
+delay* and *MID fade* while not Off; the Times tab has *No move in dark* (`cue.times {mid}`) on a list. A cyan **MID**
+shows on the strip (after the cue summary) and in the Cue list window's title row while `mid_moving > 0`; it is not a
+per-tick value, so it stays in SwiftUI. Run `tests/manual/runs/2026-12-07-MID-02.md`.
+
 FXF-02 (2026-12-07, FX-53): `ShapePicture` draws stills of the new waves, paths and colours (pictures only); the Effect
 window has a shape row (a wrapping grid of `ShapeIcon` buttons of the entry's kind) that sends `effect.set {shape}`, and
 Width shows for Square, Pulse and Burst. Run `tests/manual/runs/2026-12-07-FXF-02.md`.

@@ -3995,6 +3995,56 @@ mod tests {
     }
 
     #[test]
+    fn cue_79_move_in_dark_options_and_mid_reach_the_engine() {
+        use cmdmx_core::playback::{Mid, MoveInDark};
+        let mut engine = demo_engine().unwrap();
+        engine
+            .execute_command(&["201", "@", "100", "Enter"])
+            .unwrap();
+        send(
+            &mut engine,
+            r#"{"v":1,"cmd":"playback.record","page":3,"slot":1}"#,
+        )
+        .unwrap();
+        send(
+            &mut engine,
+            r#"{"v":1,"cmd":"playback.record","page":3,"slot":1,"mode":"Append"}"#,
+        )
+        .unwrap();
+        let id = at(&engine, 3, 1);
+        send(
+            &mut engine,
+            &format!(
+                r#"{{"v":1,"cmd":"playback.options","id":{id},"list":{{"move_in_dark":"Late","mid_delay":2.5}}}}"#
+            ),
+        )
+        .unwrap();
+        let p = engine.playback(id).unwrap();
+        assert_eq!(p.list.move_in_dark, MoveInDark::Late);
+        assert_eq!((p.list.mid_delay, p.list.mid_fade), (2.5, 2.0));
+        assert!(
+            send(
+                &mut engine,
+                &format!(
+                    r#"{{"v":1,"cmd":"playback.options","id":{id},"list":{{"mid_fade":61}}}}"#
+                )
+            )
+            .is_err(),
+            "0–60 s (CUE-75)"
+        );
+        assert_eq!(engine.playback(id).unwrap().list.mid_fade, 2.0);
+        send(
+            &mut engine,
+            &format!(r#"{{"v":1,"cmd":"cue.times","id":{id},"cue":2,"mid":"Never"}}"#),
+        )
+        .unwrap();
+        let mids: Vec<Mid> = (engine.playback(id).unwrap().cues.iter())
+            .map(|c| c.mid)
+            .collect();
+        assert_eq!(mids, vec![Mid::List, Mid::Never]);
+    }
+
+    #[test]
     fn cue_41_options_masters_tempo_and_settings_reach_the_engine() {
         use cmdmx_core::playback::{
             Direction, HandleButtons, Kind, ListFader, LoopAction, Master, UpdateMode,
