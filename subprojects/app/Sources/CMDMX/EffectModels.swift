@@ -99,10 +99,24 @@ enum EffectSpeedSource: Equatable {
     }
 }
 
+/// FX-60: where the size comes from; `Own` is the entry's own size.
+enum EffectSizeSource: Equatable {
+    case own
+    case size(Int)
+
+    var json: Any {
+        switch self {
+        case .own: return "Own"
+        case .size(let n): return ["Size": n]
+        }
+    }
+}
+
 /// FX-06: the parameters of one entry; a missing field keeps the engine's default.
 struct EffectParams: Decodable, Equatable {
     var size = 0.5, top = 1.0, bpm = 120.0, beats = 1.0
     var speedSource = EffectSpeedSource.free
+    var sizeSource = EffectSizeSource.own   // FX-60: absent when Own
     var spread = 0.0, phase = 0.0, width = 0.5, crossfade = 0.0
     /// `Forward`, `Backward` or `Bounce`.
     var direction = "Forward"
@@ -115,7 +129,7 @@ struct EffectParams: Decodable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case size, top, bpm, beats, spread, phase, width, crossfade, direction, wings, groups, blocks, mode, flip
-        case speedSource = "speed_source"
+        case speedSource = "speed_source", sizeSource = "size_source"
     }
 
     init(from decoder: Decoder) throws {
@@ -134,6 +148,7 @@ struct EffectParams: Decodable, Equatable {
         } else if let one = try? c.decode([String: Int].self, forKey: .speedSource), let (key, n) = one.first {
             speedSource = key == "Bpm" ? .bpm(n) : key == "Rate" ? .rate(n) : .free
         }
+        if let one = try? c.decode([String: Int].self, forKey: .sizeSource), let (key, n) = one.first, key == "Size" { sizeSource = .size(n) }
     }
 }
 

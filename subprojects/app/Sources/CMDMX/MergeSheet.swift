@@ -132,6 +132,7 @@ struct MergeSheet: View {
         case "Cues": return p.cues == 1 ? "Memory" : "Cue list"
         case "BpmMaster": return "BPM master"
         case "RateMaster": return "Rate master"
+        case "SizeMaster": return "Size master"
         case "GroupMaster": return "Group master"
         default: return p.kind
         }

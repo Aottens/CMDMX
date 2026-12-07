@@ -6044,6 +6044,52 @@ mod tests {
     const WASHES: &str = r#"{"v":1,"cmd":"programmer.select_group","group":2}"#;
 
     #[test]
+    fn fx_60_size_master_commands_reach_the_engine() {
+        use cmdmx_core::effect::SizeSource;
+        use cmdmx_core::playback::{Kind, Master};
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        send(
+            &mut e,
+            r#"{"v":1,"cmd":"master.record","page":3,"slot":7,"kind":"Size"}"#,
+        )
+        .unwrap();
+        let id = at(&e, 3, 7);
+        assert_eq!(e.playback(id).unwrap().kind, Kind::SizeMaster);
+        send(
+            &mut e,
+            &format!(
+                r#"{{"v":1,"cmd":"playback.options","id":{id},"master":{{"size_scale":200}}}}"#
+            ),
+        )
+        .unwrap();
+        let Some(Master::Size(m)) = e.playback(id).unwrap().master.clone() else {
+            panic!("not a size master")
+        };
+        assert_eq!((m.number, m.size_scale), (1, 200));
+        undo_run(&mut e, &mut h, WASHES).unwrap();
+        undo_run(
+            &mut e,
+            &mut h,
+            r#"{"v":1,"cmd":"effect.apply","look":"Circle"}"#,
+        )
+        .unwrap();
+        undo_run(
+            &mut e,
+            &mut h,
+            r#"{"v":1,"cmd":"effect.set","param":"size_source","value":{"Size":1}}"#,
+        )
+        .unwrap();
+        assert_eq!(e.effects()[0].params.size_source, SizeSource::Size(1));
+        assert!(undo_run(
+            &mut e,
+            &mut h,
+            r#"{"v":1,"cmd":"effect.set","param":"size_source","value":{"Size":5}}"#,
+        )
+        .is_err());
+    }
+
+    #[test]
     fn fx_33_engine_state_carries_the_programmer_effects() {
         let mut e = demo_engine().unwrap();
         let mut h = History::default();

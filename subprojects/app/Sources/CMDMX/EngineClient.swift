@@ -207,6 +207,7 @@ struct SpeedSource: Decodable, Equatable {
     var number = 1
 
     init() {}
+    init(kind: String) { self.kind = kind }
 
     init(from decoder: Decoder) throws {
         if let text = try? decoder.singleValueContainer().decode(String.self) {
@@ -218,7 +219,7 @@ struct SpeedSource: Decodable, Equatable {
     }
 
     /// The wire form of `playback.options`.
-    var wire: Any { kind == "Free" ? "Free" : [kind: number] }
+    var wire: Any { ["Free", "Entry"].contains(kind) ? kind : [kind: number] }
 }
 
 /// CUE-29, CUE-38: the options of a chase.
@@ -256,6 +257,8 @@ struct MasterInfo: Decodable, Equatable {
     var fader: String?
     var faderMax: Double?
     var rateScale: Int?
+    /// FX-60: a size master's scale (%); nil on every other master.
+    var sizeScale: Int?
     /// GRM-15: a group master has `group`, `mode` (`Scale`, `Htp`, `Limit`, `TakeOver`), `scale` (%),
     /// `enabled` and `level` (the saved level, what the strip shows while disabled).
     var group: Int?
@@ -266,7 +269,7 @@ struct MasterInfo: Decodable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case number, bpm, multiplier, fader, group, mode, scale, enabled, level
-        case faderMax = "fader_max", rateScale = "rate_scale"
+        case faderMax = "fader_max", rateScale = "rate_scale", sizeScale = "size_scale"
     }
 
     init(from decoder: Decoder) throws {
@@ -277,6 +280,7 @@ struct MasterInfo: Decodable, Equatable {
         fader = try? c.decode(String.self, forKey: .fader)
         faderMax = try? c.decode(Double.self, forKey: .faderMax)
         rateScale = try? c.decode(Int.self, forKey: .rateScale)
+        sizeScale = try? c.decode(Int.self, forKey: .sizeScale)
         group = try? c.decode(Int.self, forKey: .group)
         mode = try? c.decode(String.self, forKey: .mode)
         scale = try? c.decode(Int.self, forKey: .scale)
@@ -292,6 +296,10 @@ struct PlaybackStored: Decodable, Identifiable, Equatable {
         var faderMode = 0
         var killPoint = "FadeOutComplete"
         var shapeSize = "Fader"
+        /// FX-60: where the shapes' speed and size come from, and whether the fader sets the speed.
+        var shapeSpeedSource = SpeedSource(kind: "Entry")
+        var shapeSizeSource = SpeedSource(kind: "Entry")
+        var shapeSpeed = "Fixed"
         var maskShapes: [String] = []
         /// nil = the global release mask (PBK-20).
         var releaseMask: [String]?
@@ -304,6 +312,7 @@ struct PlaybackStored: Decodable, Identifiable, Equatable {
 
         private enum CodingKeys: String, CodingKey {
             case priority, paging, group
+            case shapeSpeedSource = "shape_speed_source", shapeSizeSource = "shape_size_source", shapeSpeed = "shape_speed"
             case faderMode = "fader_mode", killPoint = "kill_point", shapeSize = "shape_size"
             case maskShapes = "mask_shapes"
             case releaseMask = "release_mask", releaseTime = "release_time"
@@ -315,6 +324,9 @@ struct PlaybackStored: Decodable, Identifiable, Equatable {
             faderMode = (try? c.decode(Int.self, forKey: .faderMode)) ?? 0
             killPoint = (try? c.decode(String.self, forKey: .killPoint)) ?? "FadeOutComplete"
             shapeSize = (try? c.decode(String.self, forKey: .shapeSize)) ?? "Fader"
+            shapeSpeedSource = (try? c.decode(SpeedSource.self, forKey: .shapeSpeedSource)) ?? SpeedSource(kind: "Entry")
+            shapeSizeSource = (try? c.decode(SpeedSource.self, forKey: .shapeSizeSource)) ?? SpeedSource(kind: "Entry")
+            shapeSpeed = (try? c.decode(String.self, forKey: .shapeSpeed)) ?? "Fixed"
             maskShapes = (try? c.decode([String].self, forKey: .maskShapes)) ?? []
             releaseMask = try? c.decode([String].self, forKey: .releaseMask)
             releaseTime = try? c.decode(Double.self, forKey: .releaseTime)
@@ -402,7 +414,8 @@ struct PlaybackStored: Decodable, Identifiable, Equatable {
         buttons = pair.count == 2 ? pair : ["None", "None"]
     }
 
-    var isMaster: Bool { kind == "BpmMaster" || kind == "RateMaster" || isGroupMaster }
+    var isMaster: Bool { kind == "BpmMaster" || kind == "RateMaster" || isSizeMaster || isGroupMaster }
+    var isSizeMaster: Bool { kind == "SizeMaster" }
     var isGroupMaster: Bool { kind == "GroupMaster" }
 }
 

@@ -13,8 +13,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Phase 2: FX masters and cycles, approved: build FXM-01 (masters), then CYC-01 (cycles and one-shot chases).
-   Main saves schema 19, so *Kerk* is placed after the service.
+2. Phase 2: cycles and one-shot chases, approved: build CYC-01, then CYC-02 and CYC-03.
+   Main saves schema 20, so *Kerk* is placed after the service.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 

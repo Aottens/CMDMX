@@ -1,8 +1,23 @@
 # engine — State
 
-_Last updated: 2026-12-07 (MID-02)_
+_Last updated: 2026-12-07 (FXM-02)_
 
 ## Current step
+FXM-02 (2026-12-07, FX-56, 57, 60): `Playback.shape_speed_source: ShapeSpeedSource {Entry, Free, Bpm(n), Rate(n)}`,
+`shape_size_source: ShapeSizeSource {Entry, Size(n)}`, `shape_speed: ShapeSpeed {Fixed, Fader, Fader200}`, left out at
+their defaults and refused on masters (`change_playback`, before any change). `tick_cue_effects` picks the playback's
+speed source over the run's and multiplies the rate by *f* or 2*f* (`effective_level`); the clock only advances.
+`with_effect` hands the playback's size source to `playback_effect`. Daemon: `playback.options` and the snapshot's
+`OptionsInfo` carry the three. Tests in `cmdmx-core/tests/fx_masters.rs`, `fx_60_…` in `ipc.rs`.
+
+FXM-01 (2026-12-07, FX-54, 55, 60, SHW-36): `MasterKind::Size` (1–4), `Kind::SizeMaster`, `ButtonKind::SizeMaster`
+(`[None, Flash]`), `Master::Size(SizeMaster {number, size_scale 100|200, level})`, `SizeMaster::neutral_level`. The level
+is saved as a group master's (GRM-05): `add_playback`, undo restore and `set_fader`; SHW-31 copy-in sets it neutral.
+`effect::SizeSource {Own, Size(n)}` on `Params.size_source` (left out while Own), `EffectSet::SizeSource`.
+`Engine::size_factors()` fills `[f32; 4]` per tick into `EffectSources`; `size_factor` multiplies the size in
+`with_effect` (programmer) and `playback_effect` before *m*. Schema 20, "19 -> 20" raises the number only. Daemon:
+`master.record` kind Size, `MasterPatch.size_scale`, `stored_changed` ignores a size master's level (IPC-29).
+
 MID-02 (2026-12-07, CUE-79): daemon `ListPatch` takes `move_in_dark`, `mid_delay`, `mid_fade`; `times_change` takes
 `mid`; the snapshot's `CueInfo` carries `mid` and `CueLive` `mid_moving` (both always); `list` is the core
 `ListOptions`, so the three MID keys are left out at Off/1/2. A refused MID time is `CoreError::InvalidMidTime`

@@ -165,7 +165,8 @@ The tabs depend on the kind of playback. A single look has these:
 - **Times**: delay, fade in, fade out and overlap. The **Edit Times** softkey opens this tab.
 - **Release**: release mask and release time.
 - **Playback**: priority and playback group.
-- **Handle**: paging (see [Running a show](running.md#pages)).
+- **Handle**: paging (see [Running a show](running.md#pages)) and how its shapes run: *Shape size*, *Mask
+  shapes*, *Speed source*, *Size source* and *Speed on fader* (see [Effects in cues](effects.md#effects-in-cues)).
 - **Cue list**: the kind, Cues or Chase.
 - **Settings · show-wide**: settings for every playback, *New cue times*, and the programmer's Clear settings.
 

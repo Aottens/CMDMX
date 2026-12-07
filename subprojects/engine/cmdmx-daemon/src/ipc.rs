@@ -40,8 +40,8 @@ use cmdmx_core::playback::{
     AddCue, BlockTo, BpmFader, Button, ChaseOptions, CueChange, CueNumber, Direction, FaderMode,
     GroupMaster, GroupMode, GroupTime, HandleButton, HandleButtons, KillPoint, Kind, Layout, Link,
     ListAction, ListFader, ListOptions, LoopAction, Master, MasterKind, Mid, MoveInDark, Paging,
-    PlaybackChange, PlaybackId, PlaybackRecord, Priority, ShapeSize, SpeedSource, SwopShapes,
-    Track, UnfoldSlot, UpdateMode, UpdateTarget, Values, PAGES,
+    PlaybackChange, PlaybackId, PlaybackRecord, Priority, ShapeSize, SizeMaster, SpeedSource,
+    SwopShapes, Track, UnfoldSlot, UpdateMode, UpdateTarget, Values, PAGES,
 };
 use cmdmx_core::profile::{FixtureKind, Macro, Mode, Profile};
 use cmdmx_core::programmer::{
@@ -774,6 +774,8 @@ pub struct MasterPatch {
     fader: Option<BpmFader>,
     fader_max: Option<f32>,
     rate_scale: Option<u16>,
+    /// FX-60: a size master's scale, 100 or 200.
+    size_scale: Option<u16>,
     /// GRM-15: `Unknown` is refused when the command is parsed.
     mode: Option<GroupMode>,
     scale: Option<u16>,
@@ -783,7 +785,10 @@ pub struct MasterPatch {
 impl MasterPatch {
     pub fn over(&self, master: Master) -> Result<Master, CoreError> {
         let wrong = |what: &str| CoreError::InvalidOption(format!("{what} (not on a {master})"));
-        let group_only = self.mode.is_some() || self.scale.is_some() || self.enabled.is_some();
+        let group_only = self.mode.is_some()
+            || self.scale.is_some()
+            || self.enabled.is_some()
+            || self.size_scale.is_some();
         match master.clone() {
             Master::Bpm(mut m) => {
                 if self.rate_scale.is_some() || group_only {
@@ -810,6 +815,7 @@ impl MasterPatch {
                 if self.number.is_some()
                     || self.fader.is_some()
                     || self.rate_scale.is_some()
+                    || self.size_scale.is_some()
                     || other.iter().any(Option::is_some)
                 {
                     return Err(wrong("a speed master field"));
@@ -818,6 +824,21 @@ impl MasterPatch {
                 m.scale = self.scale.unwrap_or(m.scale);
                 m.enabled = self.enabled.unwrap_or(m.enabled);
                 Ok(Master::Group(m))
+            }
+            Master::Size(mut m) => {
+                let other = [self.bpm, self.multiplier, self.fader_max];
+                if self.rate_scale.is_some()
+                    || self.fader.is_some()
+                    || other.iter().any(Option::is_some)
+                    || self.mode.is_some()
+                    || self.scale.is_some()
+                    || self.enabled.is_some()
+                {
+                    return Err(wrong("anything but size_scale and number"));
+                }
+                m.number = self.number.unwrap_or(m.number);
+                m.size_scale = self.size_scale.unwrap_or(m.size_scale);
+                Ok(Master::Size(m))
             }
         }
     }
@@ -1324,6 +1345,13 @@ fn playback_change(v: &serde_json::Value) -> Result<PlaybackChange, String> {
         },
         kill_point: opt_field::<KillPoint>(v, "kill_point", "FadeOutComplete or FaderAtZero")?,
         shape_size: opt_field::<ShapeSize>(v, "shape_size", "Fader, Fixed or HtpFader")?,
+        shape_speed_source: opt_field(
+            v,
+            "shape_speed_source",
+            "Entry, Free, {\"Bpm\":n} or {\"Rate\":n}",
+        )?,
+        shape_size_source: opt_field(v, "shape_size_source", "Entry or {\"Size\":n}")?,
+        shape_speed: opt_field(v, "shape_speed", "Fixed, Fader or Fader200")?,
         mask_shapes: opt_field::<Vec<AttributeGroup>>(
             v,
             "mask_shapes",
@@ -2632,6 +2660,7 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             let kind = match v.get("kind").and_then(|k| k.as_str()) {
                 Some("Bpm") => MasterKind::Bpm,
                 Some("Rate") => MasterKind::Rate,
+                Some("Size") => MasterKind::Size,
                 Some("Group") => {
                     // GRM-15: a group, never a number.
                     if v.get("number").is_some() {
@@ -2643,7 +2672,11 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                         group: uint(&v, "group")?,
                     });
                 }
-                _ => return Err("missing or invalid \"kind\" (expected Bpm, Rate or Group)".into()),
+                _ => {
+                    return Err(
+                        "missing or invalid \"kind\" (expected Bpm, Rate, Size or Group)".into(),
+                    )
+                }
             };
             Ok(Command::MasterRecord {
                 page,
@@ -2752,6 +2785,9 @@ struct OptionsInfo {
     fader_mode: FaderMode,
     kill_point: KillPoint,
     shape_size: ShapeSize,
+    shape_speed_source: cmdmx_core::playback::ShapeSpeedSource,
+    shape_size_source: cmdmx_core::playback::ShapeSizeSource,
+    shape_speed: cmdmx_core::playback::ShapeSpeed,
     mask_shapes: Vec<AttributeGroup>,
     release_mask: Option<Vec<AttributeGroup>>,
     release_time: Option<f32>,
@@ -2911,6 +2947,9 @@ fn stored_infos(engine: &Engine) -> Vec<StoredInfo> {
                     fader_mode: p.fader_mode,
                     kill_point: p.kill_point,
                     shape_size: p.shape_size,
+                    shape_speed_source: p.shape_speed_source,
+                    shape_size_source: p.shape_size_source,
+                    shape_speed: p.shape_speed,
                     mask_shapes: p.mask_shapes.clone(),
                     release_mask: p.release_mask.clone(),
                     release_time: p.release_time,
@@ -2962,6 +3001,18 @@ fn stored_changed(old: &[StoredInfo], new: &[StoredInfo]) -> bool {
                     };
                     let a = StoredInfo {
                         master: Some(Master::Group(level)),
+                        ..a.clone()
+                    };
+                    a == *b
+                }
+                // FX-60: a size master's level follows its fader.
+                (Some(Master::Size(x)), Some(Master::Size(y))) => {
+                    let level = SizeMaster {
+                        level: y.level,
+                        ..x.clone()
+                    };
+                    let a = StoredInfo {
+                        master: Some(Master::Size(level)),
                         ..a.clone()
                     };
                     a == *b
@@ -8614,7 +8665,8 @@ mod tests {
                "auto_icon":{"value":{"attribute":"Dimmer","value":1.0}},"halo":null,
                "level":0.0,"state":"off","flash":false,"latched":false,"fired":null,
                "groups":["I"],
-               "options":{"priority":"Normal","fader_mode":0,"kill_point":"FadeOutComplete","shape_size":"Fader","mask_shapes":[],
+               "options":{"priority":"Normal","fader_mode":0,"kill_point":"FadeOutComplete","shape_size":"Fader",
+                          "shape_speed_source":"Entry","shape_size_source":"Entry","shape_speed":"Fixed","mask_shapes":[],
                           "release_mask":null,"release_time":null,"paging":"Unlocked","group":null},
                "times":{"delay":0.0,"fade_in":0.0,"fade_out":0.0,"delay_out":0.0,
                           "fade_out_as_in":true,"delay_out_as_in":true,"overlap":100.0},
@@ -9859,7 +9911,7 @@ mod tests {
             r#"{"v":1,"cmd":"cue.copy","id":2,"cue":2}"#,
             r#"{"v":1,"cmd":"cue.view","id":2}"#,
             r#"{"v":1,"cmd":"cue.remove","id":2,"cue":2}"#,
-            r#"{"v":1,"cmd":"master.record","page":1,"slot":4,"kind":"Size"}"#,
+            r#"{"v":1,"cmd":"master.record","page":1,"slot":4,"kind":"Tempo"}"#,
             r#"{"v":1,"cmd":"master.record","page":1,"kind":"Bpm"}"#,
             r#"{"v":1,"cmd":"settings.playback","handle_buttons":"Avolites"}"#,
             r#"{"v":1,"cmd":"settings.playback","update_mode":"Sideways"}"#,
@@ -11711,5 +11763,172 @@ mod tests {
             deltas(&published.diff(&e, &[], &show_state()), "fixtures").is_empty(),
             "no change, no delta"
         );
+    }
+
+    // ---- FXM-01: size masters over IPC (FX-60) ------------------------------------------------
+
+    #[test]
+    fn fx_60_size_master_and_size_source_parse() {
+        for good in [
+            r#"{"v":1,"cmd":"master.record","page":1,"slot":4,"kind":"Size","number":2}"#,
+            r#"{"v":1,"cmd":"master.record","page":1,"slot":4,"kind":"Size"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":4,"master":{"size_scale":200}}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"size_source","value":"Own"}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"size_source","value":{"Size":3}}"#,
+        ] {
+            assert!(
+                parse_command(good).is_ok(),
+                "{good}: {:?}",
+                parse_command(good)
+            );
+        }
+        for bad in [
+            r#"{"v":1,"cmd":"master.record","page":1,"slot":4,"kind":"Size","number":5}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"size_source","value":{"Size":"x"}}"#,
+        ] {
+            let parsed = parse_command(bad);
+            // Number 5 may be refused when parsed or when applied; it is never a valid command.
+            if let Ok(cmd) = parsed {
+                let mut e = engine();
+                assert!(crate::apply(&mut e, cmd, 0.0).is_err(), "{bad}");
+            }
+        }
+    }
+
+    #[test]
+    fn fx_60_size_master_options_refuse_other_kinds_fields() {
+        use cmdmx_core::playback::SizeMaster;
+        let size = Master::Size(SizeMaster {
+            number: 1,
+            size_scale: 100,
+            level: 1.0,
+        });
+        let patch = |json: &str| serde_json::from_str::<MasterPatch>(json).unwrap();
+        assert_eq!(
+            patch(r#"{"size_scale":200}"#).over(size.clone()).unwrap(),
+            Master::Size(SizeMaster {
+                number: 1,
+                size_scale: 200,
+                level: 1.0,
+            })
+        );
+        for other in [
+            r#"{"rate_scale":100}"#,
+            r#"{"bpm":90}"#,
+            r#"{"mode":"Htp"}"#,
+        ] {
+            assert!(patch(other).over(size.clone()).is_err(), "{other}");
+        }
+        let rate = Master::new(MasterKind::Rate, 1);
+        assert!(patch(r#"{"size_scale":200}"#).over(rate).is_err());
+    }
+
+    #[test]
+    fn fx_60_a_size_master_entry_carries_kind_master_and_level() {
+        let mut e = engine();
+        let id = e.record_master(1, 4, MasterKind::Size, 1).unwrap();
+        e.set_fader(id, 0.5, 0.0).unwrap();
+        let m = entry(&snapshot_of(&e), u64::from(id));
+        assert_eq!(m["kind"], json!("SizeMaster"));
+        assert_eq!(
+            m["master"],
+            json!({"number":1,"size_scale":100,"level":0.5})
+        );
+        assert_eq!(m["buttons"], json!(["None", "Flash"]));
+        assert_eq!(m["level"], json!(0.5));
+    }
+
+    #[test]
+    fn fx_60_a_size_master_fader_move_sends_only_the_small_delta() {
+        let mut e = engine();
+        let id = e.record_master(1, 4, MasterKind::Size, 1).unwrap();
+        let mut published = Published::new(&e, &[], &show_state());
+        e.set_fader(id, 0.3, 0.0).unwrap();
+        let d = published.diff(&e, &[], &show_state());
+        assert!(deltas(&d, "playbacks").is_empty(), "{d:?}");
+        let small = deltas(&d, "playback");
+        assert_eq!(small.len(), 1, "{d:?}");
+        assert_eq!(small[0]["level"], json!(0.3));
+        // The snapshot still carries the saved level.
+        let m = entry(&snapshot_of(&e), u64::from(id));
+        assert_eq!(m["master"]["level"], json!(0.3));
+    }
+
+    #[test]
+    fn fx_60_effect_entries_carry_size_source() {
+        let mut e = engine();
+        e.select_fixture(1).unwrap();
+        e.effect_apply(&effect::EffectApply::Shape {
+            shape: Shape::Wave(Wave::Sine),
+            attribute: None,
+        })
+        .unwrap();
+        e.effect_set(effect::EffectSet::SizeSource(effect::SizeSource::Size(2)))
+            .unwrap();
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        assert_eq!(
+            view["effects"][0]["params"]["size_source"],
+            json!({"Size": 2})
+        );
+    }
+
+    // ---- FXM-02: the playback chooses (FX-56, 57, 60) -----------------------------------------
+
+    #[test]
+    fn fx_60_shape_sources_and_speed_on_the_fader_parse() {
+        use cmdmx_core::playback::{ShapeSizeSource, ShapeSpeed, ShapeSpeedSource};
+        let c = parse_command(
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed_source":{"Rate":1},
+                "shape_size_source":{"Size":2},"shape_speed":"Fader200"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            c,
+            Command::PlaybackChange {
+                id: 3,
+                change: PlaybackChange {
+                    shape_speed_source: Some(ShapeSpeedSource::Rate(1)),
+                    shape_size_source: Some(ShapeSizeSource::Size(2)),
+                    shape_speed: Some(ShapeSpeed::Fader200),
+                    ..PlaybackChange::default()
+                }
+            }
+        );
+        for good in [
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed_source":"Entry"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed_source":"Free"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed_source":{"Bpm":8}}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_size_source":"Entry"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed":"Fader"}"#,
+        ] {
+            assert!(parse_command(good).is_ok(), "{good}");
+        }
+        for bad in [
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed_source":"Own"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_size_source":"Free"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed":"Fast"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn fx_60_the_snapshot_carries_the_playback_shape_options() {
+        use cmdmx_core::playback::{ShapeSizeSource, ShapeSpeed, ShapeSpeedSource};
+        let mut e = engine();
+        e.change_playback(
+            1,
+            &PlaybackChange {
+                shape_speed_source: Some(ShapeSpeedSource::Bpm(2)),
+                shape_size_source: Some(ShapeSizeSource::Size(1)),
+                shape_speed: Some(ShapeSpeed::Fader),
+                ..PlaybackChange::default()
+            },
+        )
+        .unwrap();
+        let options = &entry(&snapshot_of(&e), 1)["options"];
+        assert_eq!(options["shape_speed_source"], json!({"Bpm": 2}));
+        assert_eq!(options["shape_size_source"], json!({"Size": 1}));
+        assert_eq!(options["shape_speed"], json!("Fader"));
     }
 }

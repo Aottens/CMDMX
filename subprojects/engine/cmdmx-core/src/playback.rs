@@ -119,6 +119,41 @@ fn is_default_shape_size(v: &ShapeSize) -> bool {
     *v == ShapeSize::default()
 }
 
+/// FX-56: where a playback's shapes take their speed from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShapeSpeedSource {
+    /// Each shape's own source.
+    #[default]
+    Entry,
+    /// No master: each shape's own BPM.
+    Free,
+    /// BPM master 1-8.
+    Bpm(u8),
+    /// Rate master 1-4.
+    Rate(u8),
+}
+
+/// FX-56: where a playback's shapes take their size from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShapeSizeSource {
+    /// Each shape's own source.
+    #[default]
+    Entry,
+    /// Size master 1-4.
+    Size(u8),
+}
+
+/// FX-57: whether the playback's fader sets the speed of its shapes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShapeSpeed {
+    #[default]
+    Fixed,
+    /// Speed × *f*.
+    Fader,
+    /// Speed × 2*f*.
+    Fader200,
+}
+
 /// PBK-50: how a list of playbacks lands on its target handles.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -403,11 +438,16 @@ pub enum Kind {
     RateMaster,
     /// GRM-03: masters the intensity of a group.
     GroupMaster,
+    /// FX-54: masters the size of the effects that follow it.
+    SizeMaster,
 }
 
 impl Kind {
     pub fn is_master(self) -> bool {
-        matches!(self, Kind::BpmMaster | Kind::RateMaster | Kind::GroupMaster)
+        matches!(
+            self,
+            Kind::BpmMaster | Kind::RateMaster | Kind::GroupMaster | Kind::SizeMaster
+        )
     }
 }
 
@@ -575,14 +615,16 @@ pub(crate) fn check_bpm(bpm: f32) -> Result<(), CoreError> {
 pub enum MasterKind {
     Bpm,
     Rate,
+    /// FX-54.
+    Size,
 }
 
 impl MasterKind {
-    /// BPM masters are 1–8, Rate masters 1–4.
+    /// BPM masters are 1–8, Rate and Size masters 1–4.
     pub fn max(self) -> u8 {
         match self {
             MasterKind::Bpm => 8,
-            MasterKind::Rate => 4,
+            MasterKind::Rate | MasterKind::Size => 4,
         }
     }
 
@@ -626,6 +668,24 @@ pub struct RateMaster {
     pub number: u8,
     /// 100 or 200 %.
     pub rate_scale: u16,
+}
+
+/// FX-54: the master of a `SizeMaster` playback. Field order is the key order in the show.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SizeMaster {
+    /// 1–4.
+    pub number: u8,
+    /// 100 or 200 %.
+    pub size_scale: u16,
+    /// The fader, saved as GRM-05 does.
+    pub level: f32,
+}
+
+impl SizeMaster {
+    /// FX-54: the level at which a master of this scale changes nothing.
+    pub fn neutral_level(size_scale: u16) -> f32 {
+        100.0 / f32::from(size_scale.max(1))
+    }
 }
 
 /// GRM-04: what a group master does to the intensity of its group.
@@ -686,6 +746,7 @@ pub enum Master {
     Bpm(BpmMaster),
     Rate(RateMaster),
     Group(GroupMaster),
+    Size(SizeMaster),
 }
 
 impl Master {
@@ -703,6 +764,11 @@ impl Master {
                 number,
                 rate_scale: 200,
             }),
+            MasterKind::Size => Master::Size(SizeMaster {
+                number,
+                size_scale: 100,
+                level: 1.0,
+            }),
         }
     }
 
@@ -711,6 +777,7 @@ impl Master {
         match self {
             Master::Bpm(_) => Some(MasterKind::Bpm),
             Master::Rate(_) => Some(MasterKind::Rate),
+            Master::Size(_) => Some(MasterKind::Size),
             Master::Group(_) => None,
         }
     }
@@ -720,6 +787,7 @@ impl Master {
         match self {
             Master::Bpm(m) => m.number,
             Master::Rate(m) => m.number,
+            Master::Size(m) => m.number,
             Master::Group(_) => 0,
         }
     }
@@ -728,6 +796,7 @@ impl Master {
         match self {
             Master::Bpm(m) => m.number = number,
             Master::Rate(m) => m.number = number,
+            Master::Size(m) => m.number = number,
             Master::Group(_) => {}
         }
     }
@@ -760,6 +829,14 @@ impl Master {
                 bad(format!("level {} (expected 0 to 1)", m.level))
             }
             Master::Group(_) => Ok(()),
+            Master::Size(m) if ![100, 200].contains(&m.size_scale) => bad(format!(
+                "size scale {} (expected 100 or 200 %)",
+                m.size_scale
+            )),
+            Master::Size(m) if !(0.0..=1.0).contains(&m.level) => {
+                bad(format!("level {} (expected 0 to 1)", m.level))
+            }
+            Master::Size(_) => Ok(()),
         }
     }
 }
@@ -769,6 +846,7 @@ impl std::fmt::Display for Master {
         match self {
             Master::Bpm(m) => write!(f, "BPM {}", m.number),
             Master::Rate(m) => write!(f, "RATE {}", m.number),
+            Master::Size(m) => write!(f, "SIZE {}", m.number),
             Master::Group(m) => write!(f, "the master of group {}", m.group),
         }
     }
@@ -793,6 +871,7 @@ pub enum ButtonKind {
     BpmMaster,
     RateMaster,
     GroupMaster,
+    SizeMaster,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -816,7 +895,7 @@ impl ButtonKind {
             ButtonKind::Chase => [Button::Tap, Button::Flash],
             ButtonKind::BpmMaster => [Button::None, Button::Tap],
             ButtonKind::RateMaster => [Button::None, Button::None],
-            ButtonKind::GroupMaster => [Button::None, Button::Flash],
+            ButtonKind::GroupMaster | ButtonKind::SizeMaster => [Button::None, Button::Flash],
         }
     }
 
@@ -835,6 +914,7 @@ impl ButtonKind {
                 | (ButtonKind::Chase, Flash | Swop | Release | Tap)
                 | (ButtonKind::BpmMaster, Tap)
                 | (ButtonKind::GroupMaster, Flash | Swop)
+                | (ButtonKind::SizeMaster, Flash)
         )
     }
 }
@@ -883,6 +963,13 @@ pub struct Playback {
     pub kill_point: KillPoint,
     #[serde(default, skip_serializing_if = "is_default_shape_size")]
     pub shape_size: ShapeSize,
+    /// FX-56, 57.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub shape_speed_source: ShapeSpeedSource,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub shape_size_source: ShapeSizeSource,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub shape_speed: ShapeSpeed,
     /// FX-48: the groups whose earlier, same-or-lower priority shapes this playback holds still.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mask_shapes: Vec<AttributeGroup>,
@@ -919,6 +1006,9 @@ impl Playback {
             fader_mode: FaderMode::Mode0,
             kill_point: KillPoint::default(),
             shape_size: ShapeSize::default(),
+            shape_speed_source: ShapeSpeedSource::default(),
+            shape_size_source: ShapeSizeSource::default(),
+            shape_speed: ShapeSpeed::default(),
             mask_shapes: Vec::new(),
             release_mask: None,
             release_time: None,
@@ -1119,6 +1209,9 @@ pub struct PlaybackChange {
     pub fader_mode: Option<FaderMode>,
     pub kill_point: Option<KillPoint>,
     pub shape_size: Option<ShapeSize>,
+    pub shape_speed_source: Option<ShapeSpeedSource>,
+    pub shape_size_source: Option<ShapeSizeSource>,
+    pub shape_speed: Option<ShapeSpeed>,
     pub mask_shapes: Option<Vec<AttributeGroup>>,
     pub release_mask: Option<Option<Vec<AttributeGroup>>>,
     pub release_time: Option<Option<f32>>,

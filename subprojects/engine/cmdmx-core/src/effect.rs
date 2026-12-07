@@ -87,6 +87,20 @@ pub enum SpeedSource {
     Rate(u8),
 }
 
+/// FX-55: where the size comes from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SizeSource {
+    #[default]
+    Own,
+    Size(u8),
+}
+
+impl SizeSource {
+    fn is_own(&self) -> bool {
+        *self == SizeSource::Own
+    }
+}
+
 /// θ made safe: FX-04 reads a non-finite θ as 0.
 fn sane(theta: f64) -> f64 {
     if theta.is_finite() {
@@ -346,6 +360,9 @@ pub struct Params {
     pub bpm: f32,
     pub beats: f32,
     pub speed_source: SpeedSource,
+    /// FX-55, SHW-36: absent from a saved show while `Own`.
+    #[serde(skip_serializing_if = "SizeSource::is_own")]
+    pub size_source: SizeSource,
     pub spread: f32,
     pub phase: f32,
     /// Fraction 0.01..=1 (Square).
@@ -369,6 +386,7 @@ impl Params {
         bpm: 120.0,
         beats: 1.0,
         speed_source: SpeedSource::Free,
+        size_source: SizeSource::Own,
         spread: 0.0,
         phase: 0.0,
         width: 0.5,
@@ -410,6 +428,9 @@ impl Params {
             SpeedSource::Free => {}
             SpeedSource::Bpm(n) => int("bpm master", n, 1, 8)?,
             SpeedSource::Rate(n) => int("rate master", n, 1, 4)?,
+        }
+        if let SizeSource::Size(n) = self.size_source {
+            int("size master", n, 1, 4)?;
         }
         float("spread", self.spread, 0.0, 1440.0)?;
         float("phase", self.phase, 0.0, 360.0)?;
@@ -605,6 +626,7 @@ pub enum EffectSet {
     Width(f32),
     Crossfade(f32),
     SpeedSource(SpeedSource),
+    SizeSource(SizeSource),
     Direction(Direction),
     Mode(Mode),
     Wings(u8),
@@ -632,6 +654,7 @@ impl EffectSet {
             EffectSet::Width(_) => "width",
             EffectSet::Crossfade(_) => "crossfade",
             EffectSet::SpeedSource(_) => "speed_source",
+            EffectSet::SizeSource(_) => "size_source",
             EffectSet::Direction(_) => "direction",
             EffectSet::Mode(_) => "mode",
             EffectSet::Wings(_) => "wings",

@@ -196,7 +196,7 @@ final class UIState: ObservableObject {
     @Published var optionsTab = PlaybackOptionsTab.fader
     /// Cue lists (CUE-43..45, 54): the row a right-click opened the Cue softkeys on, Delete waiting
     /// for its confirmation on softkey A, the row tapped while Record is armed, this record's update
-    /// mode (nil = the setting) and a master record armed ("Bpm" / "Rate").
+    /// mode (nil = the setting) and a master record armed ("Bpm" / "Rate" / "Size" / "Group").
     @Published var cueMenu: CueRef?
     @Published var cueDelete = false
     /// CUE-69: the list or chase a Copy or Move of picked cues goes to; nil = the list they are in.
