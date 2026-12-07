@@ -484,6 +484,21 @@ fn fx_16_setting_a_parameter_of_a_pointer_copies_the_palette_parameters() {
     assert_eq!(fx.params.bpm, entry.params.bpm);
 }
 
+#[test]
+fn fx_16_fx_53_a_shape_swap_on_a_pointer_copies_the_palette_and_lets_go() {
+    use cmdmx_core::effect::{Path, Shape};
+    let mut e = rig();
+    let (number, entry) = circle_palette(&mut e);
+    select(&mut e, &[101]);
+    e.apply_palette(number, Timing::default()).unwrap();
+    e.effect_set(EffectSet::Shape(Shape::Path(Path::Star)))
+        .unwrap();
+    let fx = &e.effects()[0];
+    assert_eq!(fx.shape, Shape::Path(Path::Star));
+    assert_eq!(fx.palette, None);
+    assert_eq!(fx.params.bpm, entry.params.bpm);
+}
+
 // ---------- FX-24: playback ----------
 
 /// A memory on 1.1 with a ramp on par 201 (DMX 21).

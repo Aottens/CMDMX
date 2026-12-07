@@ -900,6 +900,24 @@ fn fx_53_effect_set_shape_takes_a_form_of_the_same_kind() {
         .is_err());
 }
 
+#[test]
+fn fx_53_fx_14_a_swap_into_colour_mix_fills_the_list_and_out_clears_it() {
+    use cmdmx_core::effect::{hue_shift, ColourShape};
+    let mut e = rig();
+    let id = apply(&mut e, &[251], "Rainbow");
+    assert!(entry(&e, id).colours.is_empty());
+    e.effect_set(EffectSet::Shape(Shape::Colour(ColourShape::ColourMix)))
+        .unwrap();
+    // FX-14: the first member's colour and its complement, as a new ColourMix gets.
+    let list = entry(&e, id).colours.clone();
+    assert_eq!(list.len(), 2, "a ColourMix with no colours shows nothing");
+    assert!(colour_close(list[1], hue_shift(list[0], 0.5)));
+    // Out of ColourMix the list goes: it is empty for the other shapes.
+    e.effect_set(EffectSet::Shape(Shape::Colour(ColourShape::Fire)))
+        .unwrap();
+    assert!(entry(&e, id).colours.is_empty());
+}
+
 // ---------- PRG-105: an effect in Blind ----------
 
 #[test]
