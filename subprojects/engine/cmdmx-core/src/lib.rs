@@ -64,6 +64,9 @@ pub enum CoreError {
     /// PAL-36: Edit is busy or has nothing to edit; the sentence says what.
     #[error("{0}")]
     EditRefused(String),
+    /// PRG-115: Align is refused; the sentence says why.
+    #[error("{0}")]
+    AlignRefused(String),
     #[error("unknown fixture id {0}")]
     UnknownFixture(u32),
     #[error("fixture {fixture} has no cell {cell}")]

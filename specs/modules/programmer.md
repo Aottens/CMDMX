@@ -708,7 +708,8 @@ Titan reference: *Controlling Fixtures*, Changing Fixture Attributes, Align Fixt
 fixture or group onto the selection: a mover left out of a look takes its neighbour's position and colour with one
 touch. Titan's Align is a copy; grandMA3's Align is a spread over the selection, which CMDMX does with Fan (PRG-56..62).
 - **PRG-111** **Align** (`programmer.align {source, groups?, attributes?, count?, palettes?}`) acts on the current
-  targets. `source` is a fixture's user number or a group id (its fixtures in the group's stored order, PRG-02).
+  targets. `source` is a fixture's user number or a group id (its fixtures in the group's stored order, PRG-02); on the
+  wire `{"fixture": n}` or `{"group": id}`, the other keys optional with the defaults below.
   For each target and each attribute the target has (by attribute name, the colour model's attributes as one Colour,
   PRG-31) in the mask, the target gets the source's value as a touched programmer value: the source's programmer value
   where it has one, else, with `attributes: All`, the value it gives at the last tick before behaviour (as Flip,

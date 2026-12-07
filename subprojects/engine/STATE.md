@@ -1,8 +1,17 @@
 # engine — State
 
-_Last updated: 2026-12-06 (PLB-04)_
+_Last updated: 2026-12-07 (ALN-01)_
 
 ## Current step
+ALN-01 (2026-12-07, PRG-111..115): `programmer::Align {source, groups, attributes, count, palettes}` (`Align::new` gives
+all seven groups, Programmer, Repeat, Keep; serde with those defaults) and `Engine::align` on `target_items()`. Sources:
+`fixture_by_number`, or `group_members`. Every masked source value is read first (`stored_item`, with `All` else the
+`explain()` entry of that cell and name; `Values` resolves a reference with `resolve_stored`), then written with
+`programmer.set_value` (references stay references) where the target has the attribute in the same kind; Repeat i mod m,
+Spread ⌊i·m/n⌋, a target that is its own source skipped. Refusals are `CoreError::AlignRefused` before any write; targets
+that take nothing are counted in one warning. Daemon `programmer.align` is `Command::Align`, class Edit, label "Align".
+Tests `cmdmx-core/tests/align.rs`, `prg_111_…` in `ipc.rs` and `main.rs`.
+
 PLB-04 (2026-12-06, PLN-19, IPC-71): `Mode::kind()` derives a `FixtureKind` (mover: Pan and Tilt; bar: two cells or
 more; wash: colour, an emitter or a colour wheel; dimmer: intensity only; other), never stored. The daemon puts `kind`
 on every snapshot fixture (`other` without a mode) and sends a patch delta when a profile update changes a kind.

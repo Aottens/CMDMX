@@ -1163,6 +1163,7 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         }
         RemDim => engine.rem_dim(),
         Flip => engine.flip(),
+        Align(a) => engine.align(&a),
         SettingsProgrammer(change) => engine.set_programmer_settings(change),
         AttributeGroup { group } => {
             engine.set_active_group(group);
@@ -1656,6 +1657,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | Off { .. }
         | RemDim
         | Flip
+        | Align(_)
         | SettingsProgrammer(_)
         | Wheel { .. }
         | EffectApply(_)
@@ -1806,6 +1808,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         Off { .. } => ("Off".into(), None),
         RemDim => ("Rem Dim".into(), None),
         Flip => ("Flip".into(), None),
+        Align(_) => ("Align".into(), None),
         SettingsProgrammer(_) => ("Settings".into(), None),
         Select { .. }
         | SelectGroup { .. }
@@ -3028,6 +3031,45 @@ mod tests {
             "so IPC-50 refuses it"
         );
         assert_eq!(label(&ipc::Command::Flip).0, "Flip");
+    }
+
+    #[test]
+    fn prg_115_align_is_an_edit_with_its_undo_label() {
+        use cmdmx_core::programmer::{Align, AlignSource};
+        let cmd = ipc::Command::Align(Align::new(AlignSource::Fixture(101)));
+        assert_eq!(class(&cmd), Class::Edit, "so IPC-50 refuses it");
+        assert_eq!(label(&cmd).0, "Align");
+    }
+
+    #[test]
+    fn prg_111_align_reaches_the_engine_and_is_one_undo_step() {
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        e.set_programmer_value(101, "Dimmer", 0.5).unwrap();
+        for id in [102, 103] {
+            let select = format!(r#"{{"v":1,"cmd":"programmer.select","fixture":{id}}}"#);
+            json_run(&mut e, &mut h, &select).unwrap();
+        }
+        json_run(
+            &mut e,
+            &mut h,
+            r#"{"v":1,"cmd":"programmer.align","source":{"fixture":101}}"#,
+        )
+        .unwrap();
+        for id in [102, 103] {
+            assert_eq!(
+                e.programmer().value(id, "Dimmer"),
+                Some(cmdmx_core::value::Value::Level(0.5))
+            );
+        }
+        assert_eq!(h.undo_label(), Some("Align"));
+        let refusal = json_run(
+            &mut e,
+            &mut h,
+            r#"{"v":1,"cmd":"programmer.align","source":{"group":999}}"#,
+        )
+        .unwrap_err();
+        assert_eq!(refusal.to_string(), "Align: group 999 is empty");
     }
 
     #[test]

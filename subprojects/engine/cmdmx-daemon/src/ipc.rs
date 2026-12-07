@@ -215,6 +215,7 @@ pub enum Command {
     },
     RemDim,
     Flip,
+    Align(cmdmx_core::programmer::Align),
     SettingsProgrammer(ProgrammerSettingsChange),
     AttributeGroup {
         group: AttributeGroup,
@@ -1743,6 +1744,9 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
         }
         Some("programmer.rem_dim") => Ok(Command::RemDim),
         Some("programmer.flip") => Ok(Command::Flip),
+        Some("programmer.align") => serde_json::from_value(v.clone())
+            .map(Command::Align)
+            .map_err(|e| format!("bad align: {e}")),
         Some("settings.programmer") => Ok(Command::SettingsProgrammer(ProgrammerSettingsChange {
             clear_precedence: opt_field(
                 &v,
@@ -5217,6 +5221,40 @@ fn serve_client(
 )]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prg_111_programmer_align_parses_with_defaults_and_options() {
+        use cmdmx_core::attribute::AttributeGroup::{C, P};
+        use cmdmx_core::programmer::{
+            Align, AlignAttributes, AlignCount, AlignPalettes, AlignSource,
+        };
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"programmer.align","source":{"fixture":101}}"#).unwrap(),
+            Command::Align(Align::new(AlignSource::Fixture(101)))
+        );
+        assert_eq!(
+            parse_command(
+                r#"{"v":1,"cmd":"programmer.align","source":{"group":3},"groups":["P","C"],
+                   "attributes":"All","count":"Spread","palettes":"Values"}"#
+            )
+            .unwrap(),
+            Command::Align(Align {
+                groups: vec![P, C],
+                attributes: AlignAttributes::All,
+                count: AlignCount::Spread,
+                palettes: AlignPalettes::Values,
+                ..Align::new(AlignSource::Group(3))
+            })
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"programmer.align"}"#,
+            r#"{"v":1,"cmd":"programmer.align","source":101}"#,
+            r#"{"v":1,"cmd":"programmer.align","source":{"fixture":101},"groups":["X"]}"#,
+            r#"{"v":1,"cmd":"programmer.align","source":{"fixture":101},"count":"Both"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn ipc_69_programmer_flip_parses() {
