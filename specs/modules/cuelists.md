@@ -739,7 +739,7 @@ values started early, so when that cue runs those attributes are already there a
   the Times tab of a cue gains **No move in dark** (`mid: Never`). The manual's cue list page gains a *Move in dark*
   section. A step in `tests/manual/move-in-dark.md` checks it on Art-Net (Claude listens to the frames).
 
-### Chases that run once, and effects on steps (IDEA-33 part 3, P2-06; proposed 2026-12-07, awaiting the owner)
+### Chases that run once, and effects on steps (IDEA-33 part 3, P2-06; approved by owner 2026-12-07)
 Effects' cycle counts are `effects.md` FX-58..61; these two are their chase side. Titan's chase options have *Loop* and
 *Stop on Final Cue*; a one-shot chase that goes when its round is done is CMDMX's own.
 - **CUE-80** **A chase that runs once.** `loop` gains `Release`: the chase runs one round as `StopOnFinal` does

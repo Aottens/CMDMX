@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-54..61 proposed 2026-12-07 (P2-06), awaiting the owner**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
@@ -409,7 +409,7 @@ is left out, as no console's manual names it as a form and `LineTilt` covers a t
   in `tests/manual/effects.md` runs Candle, Lightning, Ballyhoo and Fire on Art-Net (Claude listens). Tests `fx_53_…`
   (IPC) and `shw_34_…`.
 
-### Masters and cycles (IDEA-33 parts 2 and 3, P2-06; proposed 2026-12-07, awaiting the owner)
+### Masters and cycles (IDEA-33 parts 2 and 3, P2-06; approved by owner 2026-12-07)
 Titan puts a shape's speed and size on the playback. Its Effects tab has *Shape Size* (FX-46), *Shape & Effect Speed*
 on the fader, and a *Speed Source* and *Size Source* that tie the playback's shapes to a speed master or to one of
 four *Size Masters*; its Shape Generator stops a shape after a number of *Cycles*, part cycles allowed. grandMA3 has
@@ -518,6 +518,13 @@ FX-54..61 above and `cuelists.md` CUE-80/81. Each has a recommendation.
    *Recommended: keep it as it works.*
 9. **Builds**, masters first: FXM-01 + FXM-02 + FXM-03, then CYC-01 + CYC-02 + CYC-03; the schema numbers (SHW-36 20,
    SHW-37 21) follow that order. *Recommended: this order*, as masters are what a service uses every week.
+
+## Owner decisions (P2-06, approved 2026-12-07: "Akkoord, alles")
+All nine questions as recommended: size masters 1–4 as a new master kind; a size source on each entry and the playback
+choosing both sources for its cues; a new size master starts full and keeps its level in the show; speed on the fader
+off, up to the recorded speed or up to twice it; cycles roll through the members in turn and a one-shot ends at its
+base; a chase may release after one round and Go restarts an ended *Stop on final step* chase; effects on chase steps
+as they work; the builds masters first, then cycles.
 
 ## Questions for the owner (P2-05: Align, more forms, Move In Dark)
 The three features of P2-05 share these questions; Align is `programmer.md` PRG-111..116, Move In Dark `cuelists.md`

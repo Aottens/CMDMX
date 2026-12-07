@@ -682,13 +682,13 @@ stills; FXF-01 is the one M); MID-01 alone (L); MID-02 alone (M, needs MID-01). 
 
 ### FX masters and cycles (IDEA-33 parts 2 and 3; spec P2-06)
 The owner picked IDEA-33's parts 2 and 3 as the next phase-2 batch (2026-12-07). Spec `effects.md` FX-54..61, `cuelists.md`
-CUE-80/81, SHW-36/37; proposed, awaiting the owner.
+CUE-80/81, SHW-36/37. Approved by the owner 2026-12-07, every recommendation accepted.
 Builds: FXM-01 + FXM-02 + FXM-03 (size masters, sources and speed on the fader across the layers; FXM-01 is the one M);
 CYC-01 + CYC-02 + CYC-03 (cycles and one-shot chases across the layers; CYC-01 is the one M). Masters first (question 9).
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
-| P2-06 | Spec FX masters and cycles (owner 2026-12-07): research Titan, FX-54..61, CUE-80/81, SHW-36/37, build rows; owner approves. | FX, CUE, SHW | S | doing |
+| P2-06 | Spec FX masters and cycles (owner 2026-12-07): research Titan, FX-54..61, CUE-80/81, SHW-36/37, build rows; owner approves. | FX, CUE, SHW | S | done (2026-12-07, #388; every recommendation accepted) |
 | FXM-01 | Core, show and daemon: size masters 1–4 (record, `size_scale`, saved level, Flash), `size_source` on entries, schema 20, the IPC keys; tests `fx_54_…`, `fx_55_…`, `shw_36_…`, `fx_60_…`. Needs P2-06. | FX-54, 55, 60, SHW-36 | M | todo |
 | FXM-02 | Core and daemon: the playback options `shape_speed_source`, `shape_size_source` and `shape_speed`; tests `fx_56_…`, `fx_57_…`. Needs FXM-01. | FX-56, 57, 60 | S | todo |
 | FXM-03 | App: the Size Master softkey and strip, the three playback options, the size source chips; the manual's lines; `tests/manual/fx-masters.md` on Art-Net. Needs FXM-02. | FX-60 | S | todo |
