@@ -680,6 +680,22 @@ stills; FXF-01 is the one M); MID-01 alone (L); MID-02 alone (M, needs MID-01). 
 | MID-01 | Core and show: Move In Dark (Off/Early/Late, delay, fade, `mid: Never`), the dark and target-cue rules, schema 19; tests `cue_75_…` to `cue_78_…`, scenarios `CUE-76-*.json`, `shw_35_…`. Needs P2-05. | CUE-75..78, SHW-35 | L | done (2026-12-07, #386) |
 | MID-02 | Daemon and app: the options and `cue.times {mid}` over IPC, `mid_moving` in the live cue, Move in dark in Playback Options and the Times tab, the MID mark; the manual's section; `tests/manual/move-in-dark.md` on Art-Net. Needs MID-01. | CUE-79 | M | done (2026-12-07, #387) |
 
+### FX masters and cycles (IDEA-33 parts 2 and 3; spec P2-06)
+The owner picked IDEA-33's parts 2 and 3 as the next phase-2 batch (2026-12-07). Spec `effects.md` FX-54..61, `cuelists.md`
+CUE-80/81, SHW-36/37; proposed, awaiting the owner.
+Builds: FXM-01 + FXM-02 + FXM-03 (size masters, sources and speed on the fader across the layers; FXM-01 is the one M);
+CYC-01 + CYC-02 + CYC-03 (cycles and one-shot chases across the layers; CYC-01 is the one M). Masters first (question 9).
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| P2-06 | Spec FX masters and cycles (owner 2026-12-07): research Titan, FX-54..61, CUE-80/81, SHW-36/37, build rows; owner approves. | FX, CUE, SHW | S | doing |
+| FXM-01 | Core, show and daemon: size masters 1–4 (record, `size_scale`, saved level, Flash), `size_source` on entries, schema 20, the IPC keys; tests `fx_54_…`, `fx_55_…`, `shw_36_…`, `fx_60_…`. Needs P2-06. | FX-54, 55, 60, SHW-36 | M | todo |
+| FXM-02 | Core and daemon: the playback options `shape_speed_source`, `shape_size_source` and `shape_speed`; tests `fx_56_…`, `fx_57_…`. Needs FXM-01. | FX-56, 57, 60 | S | todo |
+| FXM-03 | App: the Size Master softkey and strip, the three playback options, the size source chips; the manual's lines; `tests/manual/fx-masters.md` on Art-Net. Needs FXM-02. | FX-60 | S | todo |
+| CYC-01 | Core, show and daemon: `cycles` on entries, the members in turn, `finished`, Restart and cue fire, schema 21, the IPC keys; tests `fx_58_…`, `fx_59_…`, scenario `FX-59-*.json`, `shw_37_…`, `fx_61_…`. Needs P2-06. | FX-58, 59, 61, SHW-37 | M | todo |
+| CYC-02 | Core and daemon: a chase's `loop: Release`, Go after a `StopOnFinal` round, effects on chase steps over the step crossfade; tests `cue_80_…`, `cue_81_…`. Needs CYC-01. | CUE-80, 81 | S | todo |
+| CYC-03 | App: Cycles in the Effect editor, a finished entry dimmed, *Release after one round*; the manual's lines; `tests/manual/fx-cycles.md` on Art-Net. Needs CYC-02. | FX-61 | S | todo |
+
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.
 
