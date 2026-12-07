@@ -270,12 +270,19 @@ Switching back to Cues turns it into a cue list again, with the same cues. The *
   fades for half its time and holds for the other half; 100 % fades all the way.
 - **Direction**: Forward, Backward, Bounce (1 2 3 2 1 …) or Random (never the same step twice in a
   row).
-- **Loop**: *Loop* (the default) goes round and round; *Stop on final* runs once and stays on its
-  last step.
+- **Loop**: *Loop* (the default) goes round and round; *Stop on final step* runs once and stays on its
+  last step (**Go** then starts a new round from the first step, the last for Backward); *Release after one
+  round* runs once and then releases the chase over its release time, so a chase fired by **Go** runs once and
+  goes.
 - **Speed source**: *Free* uses the BPM above. *BPM master* or *Rate master* lets a master
   handle set the tempo (see [Running a show](running.md#speed-masters)).
 
 The steps' own times are not used.
+
+A step may hold effects, as any cue does (record a circle into a step). They start with their step and stop when
+the next step starts. When the next step holds the same effect on the same fixtures, it carries on and its size and
+speed fade over the step's crossfade; another effect crossfades with it over that time. An effect with a number of
+cycles counts from its step's start.
 
 The fader of a chase is its intensity. Raising it starts the chase from its first step; pulling it
 to 0 stops it, and next time it starts from the top again. The strip shows the step and the tempo,

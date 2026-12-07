@@ -1,0 +1,36 @@
+{
+  "spec": "CUE-81",
+  "profiles": { "dimmer": { "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 } ] } },
+  "patch": [ { "id": 201, "profile": "dimmer", "universe": 1, "address": 1 } ],
+  "playbacks": [
+    {
+      "id": 1,
+      "kind": "Chase",
+      "cues": [
+        {
+          "values": {},
+          "effects": [
+            { "shape": { "Wave": "RampUp" }, "attributes": ["Dimmer"], "members": ["201"],
+              "params": { "size": 1.0, "bpm": 90.0, "mode": "Absolute" } }
+          ]
+        },
+        {
+          "values": {},
+          "effects": [
+            { "shape": { "Wave": "RampUp" }, "attributes": ["Dimmer"], "members": ["201"],
+              "params": { "size": 0.5, "bpm": 90.0, "mode": "Absolute" } }
+          ]
+        }
+      ],
+      "chase": { "bpm": 60, "crossfade": 50.0, "direction": "Forward", "loop": "StopOnFinal", "speed_source": "Free" }
+    }
+  ],
+  "actions": [
+    { "t": 0.0, "fader": { "playback": 1, "level": 1.0 } }
+  ],
+  "expect": [
+    { "t": 0.5, "universe": 1, "channels": { "1": 191 } },
+    { "t": 1.25, "universe": 1, "channels": { "1": 231 } },
+    { "t": 1.75, "universe": 1, "channels": { "1": 207 } }
+  ]
+}

@@ -44,11 +44,11 @@ use crate::playback::{
     check_bpm, fade_progress, merge_order, stagger_ranks, AddCue, BlockTo, BpmFader, BpmMaster,
     Button, ButtonKind, ChaseOptions, Cue, CueChange, CueEffect, CueNumber, CueValue, CueView,
     Direction, FaderMode, GroupMaster, GroupMode, GroupTime, HandleButton, HandleButtons,
-    KillPoint, Kind as PlaybackKind, Layout, Link, ListAction, ListFader, ListLive, Master,
-    MasterKind, Origin, Origins, Paging, Playback, PlaybackChange, PlaybackId, PlaybackRecord,
-    PlaybackState, Priority, Release, ShapeSize, ShapeSizeSource, ShapeSpeed, ShapeSpeedSource,
-    SizeMaster, SpeedSource, SwopShapes, Track, Unfold, UnfoldSlot, UpdateMode, UpdateTarget,
-    UpdateTargets, Values, GROUP_SCALES, PAGES,
+    KillPoint, Kind as PlaybackKind, Layout, Link, ListAction, ListFader, ListLive, LoopAction,
+    Master, MasterKind, Origin, Origins, Paging, Playback, PlaybackChange, PlaybackId,
+    PlaybackRecord, PlaybackState, Priority, Release, ShapeSize, ShapeSizeSource, ShapeSpeed,
+    ShapeSpeedSource, SizeMaster, SpeedSource, SwopShapes, Track, Unfold, UnfoldSlot, UpdateMode,
+    UpdateTarget, UpdateTargets, Values, GROUP_SCALES, PAGES,
 };
 use crate::profile::{
     ColourMixing, ColourSystem, LogicalAttribute, Macro, Mode, Profile, COLOUR, DIMMER,
@@ -537,12 +537,14 @@ impl CueFx {
         cue: &Cue,
         palettes: &BTreeMap<PaletteId, Palette>,
         now: Timestamp,
+        chase_fade: Option<f32>,
     ) {
         let fresh = self.cue.is_none();
-        // CUE-56: delay, fade in, delay out, fade out.
-        let times = |group: AttributeGroup| match cue.group_times.get(&group) {
-            Some(g) => (g.delay, g.fade, g.delay, g.fade),
-            None => (
+        // CUE-56: delay, fade in, delay out, fade out. CUE-81: a chase step takes its crossfade.
+        let times = |group: AttributeGroup| match (chase_fade, cue.group_times.get(&group)) {
+            (Some(f), _) => (0.0, f, 0.0, f),
+            (None, Some(g)) => (g.delay, g.fade, g.delay, g.fade),
+            (None, None) => (
                 cue.delay,
                 cue.fade_in,
                 cue.delay_out_in_force(),
@@ -3976,6 +3978,8 @@ impl Engine {
             }
             && !run.paused()
             && run.current.is_some()
+            // CUE-80: Go on an ended round starts a new one instead of turning the chase.
+            && run.next.is_some()
             && self.states.get(&id).is_some_and(|s| s.is_active());
         let turn_to = turns.then(|| run.step_by(playback, forward));
         match action {
@@ -3986,7 +3990,10 @@ impl Engine {
                 return Err(CoreError::ListRefused(msg));
             }
             ListAction::Go
-                if turn_to.is_none() && !run.paused() && run.next_cue(playback).is_none() =>
+                if turn_to.is_none()
+                    && !run.paused()
+                    && playback.kind != PlaybackKind::Chase
+                    && run.next_cue(playback).is_none() =>
             {
                 let last = format!("{} is the last cue", name(run.current));
                 return Err(CoreError::ListRefused(last));
@@ -4558,6 +4565,7 @@ impl Engine {
     fn update_playbacks(&mut self, now: Timestamp) {
         let mut kills: Vec<PlaybackId> = Vec::new();
         let mut swop: Option<(u64, PlaybackId)> = None;
+        let mut releases: Vec<PlaybackId> = Vec::new();
         // The tempo of every chase, before the states are borrowed (CUE-29).
         let tempos: BTreeMap<PlaybackId, f32> = (self.playbacks.values())
             .filter(|p| p.kind == PlaybackKind::Chase)
@@ -4597,6 +4605,9 @@ impl Engine {
                 };
                 state.run.tick(&mut cx);
                 state.master = state.effective_level();
+                if std::mem::take(&mut state.run.done) {
+                    releases.push(*id);
+                }
                 continue;
             }
             let times = playback.times();
@@ -4653,6 +4664,10 @@ impl Engine {
         self.swop_owner = swop.map(|(_, id)| id);
         for id in kills {
             self.kill_playback(id, false, Some(now));
+        }
+        // CUE-80: a `Release` chase whose last step is over goes as a Release (CUE-17, 32).
+        for id in releases {
+            let _ = self.release_playback(id, now);
         }
     }
 
@@ -6544,6 +6559,12 @@ impl Engine {
         }
         // CUE-75: the Move In Dark delay and fade run from 0 to 60 s.
         if let Some(list) = &change.list {
+            // CUE-80: Release is a chase's loop only.
+            if list.looping == LoopAction::Release {
+                return Err(CoreError::InvalidOption(
+                    "loop (Release is for chases only)".into(),
+                ));
+            }
             for time in [list.mid_delay, list.mid_fade] {
                 if !(0.0..=60.0).contains(&time) {
                     return Err(CoreError::InvalidMidTime(time));
@@ -8488,6 +8509,8 @@ impl Engine {
             EffectSet::Groups(v) => p.groups = v,
             EffectSet::Blocks(v) => p.blocks = v,
             EffectSet::Flip(v) => p.flip = v,
+            // FX-58: two decimals; NaN stays NaN and validate refuses it.
+            EffectSet::Cycles(v) => p.cycles = (v * 100.0).round() / 100.0,
             EffectSet::Order(tool) => {
                 // FX-45: reorder the members; the parameters, palette and clock stay.
                 let mut members = entry.members.clone();
@@ -8750,7 +8773,13 @@ impl Engine {
             }
             let incoming = playback.effect_state(at.unwrap_or(0));
             // The first cue of a non-list is the cue; its delay holds the start (FX-24).
-            current.start(incoming, cue, &self.palettes, now);
+            // CUE-81: a chase step's shapes fade over the crossfade of its step time (CUE-29).
+            let chase_fade = (playback.kind == PlaybackKind::Chase).then(|| {
+                let bpm = self.chase_bpm(&playback.chase);
+                let step = if bpm > 0.0 { 60.0 / bpm } else { 0.0 };
+                step * playback.chase.crossfade / 100.0
+            });
+            current.start(incoming, cue, &self.palettes, now, chase_fade);
             current.activated = activated;
         }
         for (id, f) in fx.iter_mut() {
@@ -9398,6 +9427,10 @@ impl Engine {
                     colours: e.colours.clone(),
                     white_base: self.white_base(e),
                     dark: self.dark(e),
+                    finished: e.finished(
+                        &pointed(&self.palettes, e),
+                        self.effect_live.get(&e.id).map_or(0.0, |l| l.clock.theta()),
+                    ),
                 })
                 .collect(),
             effect_wheels: self.effect_wheels,

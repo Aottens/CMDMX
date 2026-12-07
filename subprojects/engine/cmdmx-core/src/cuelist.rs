@@ -161,6 +161,8 @@ pub(crate) struct ListRun {
     pub(crate) pending: Vec<ListAction>,
     /// CUE-16: fired by its fader; the first tick starts the next cue unless Go does.
     pub(crate) fire_first: bool,
+    /// CUE-80: a `Release` chase's last step is over; the engine releases the playback.
+    pub(crate) done: bool,
     /// CUE-53: stored cues changed; the next tick puts the current state on stage.
     pub(crate) edited: bool,
     ticks: u64,
@@ -450,6 +452,13 @@ impl ListRun {
                     self.held = false;
                 }
                 ListAction::Go => {
+                    // CUE-80: Go on an ended round starts a new one, as a fire does (CUE-28).
+                    if self.next.is_none() && self.current.is_some() {
+                        self.current = None;
+                        self.shown = 0;
+                        self.down = false;
+                        self.prev = None;
+                    }
                     if let Some(next) = self.next_cue(cx.playback) {
                         self.start_step(cx, next);
                     }
@@ -480,11 +489,17 @@ impl ListRun {
             synced = true;
         }
         let moving = !(acted || synced || self.held) && self.current.is_some() && bpm > 0.0;
-        if moving && self.next.is_some() {
+        // CUE-80: a `Release` chase times its last step out too, then asks to be released.
+        let once = cx.playback.chase.looping == LoopAction::Release;
+        if moving && (self.next.is_some() || once) {
             self.phase += dt * bpm / 60.0;
             if self.phase >= 1.0 - EPSILON {
                 let rest = (self.phase - 1.0).max(0.0) % 1.0;
-                self.step_next(cx);
+                if self.next.is_some() {
+                    self.step_next(cx);
+                } else {
+                    self.done = true;
+                }
                 self.phase = rest;
             }
         }

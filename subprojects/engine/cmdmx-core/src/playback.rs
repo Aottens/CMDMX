@@ -464,6 +464,8 @@ pub enum ListFader {
 pub enum LoopAction {
     StopOnFinal,
     Loop,
+    /// CUE-80: a chase runs one round and is then released; a cue list refuses it.
+    Release,
 }
 
 /// CUE-38: the options of a cue list.

@@ -443,6 +443,8 @@ pub struct EffectView {
     pub white_base: bool,
     /// FX-42: a colour effect on a base with intensity 0 shows nothing.
     pub dark: bool,
+    /// FX-58: the entry ran its cycles and rests at its base.
+    pub finished: bool,
 }
 
 /// PRG-97: what Record does over a used group.

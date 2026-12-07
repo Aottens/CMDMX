@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-07 (FXM-03)_
+_Last updated: 2026-12-07 (CYC-03)_
 
 ## Current step
+CYC-03 (2026-12-07, FX-61, CUE-80): `EffectParams.cycles` (0 when left out) and `EffectEntry.finished`; the Effect
+editor's **More** has a *Cycles* row (an **∞** chip lit at 0 and a number field 0.1–1000); the Effects window shows
+a count `n×` and dims a finished entry. `NumberField` now shows the value it sent on Return instead of the old one. The
+chase's *Loop* choice adds *Release after one round* (`Release`). Run `tests/manual/runs/2026-12-07-CYC-03.md`.
+
 FXM-03 (2026-12-07, FX-60): Record's softkeys add **Size Master** (`master.record {kind: "Size"}`); `MasterInfo.sizeScale`,
 `StoredPlayback.isSizeMaster`; a size master's strip has the live label `SIZE n · X%` (fader · scale, UI-71) and no cue
 summary; Playback Options' Master tab shows *Size n* and *Size scale* 100/200 %. `ShapeSourceRows` adds *Speed source*,

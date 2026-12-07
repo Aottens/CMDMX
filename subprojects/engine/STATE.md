@@ -1,8 +1,22 @@
 # engine — State
 
-_Last updated: 2026-12-07 (FXM-02)_
+_Last updated: 2026-12-07 (CYC-02)_
 
 ## Current step
+CYC-02 (2026-12-07, CUE-80, 81): `LoopAction::Release` (chases only; `change_playback` refuses it on a list). A Release
+chase's step clock also runs on its last step; at 1 `ListRun.done` is set and `update_playbacks` releases the playback
+(`release_playback`, its release time). Go on a chase with no next step starts a new round (first step, last for
+Backward) instead of the "last cue" refusal or CUE-66's turn. `CueFx::start` takes `chase_fade`: a chase step's runs
+use 0 delay and `crossfade/100 · 60/chase_bpm` instead of the step cue's times. Tests `cmdmx-core/tests/chase_once.rs`,
+scenarios `CUE-81-*.json`, `cue_80_…` in `ipc.rs`.
+
+CYC-01 (2026-12-07, FX-58, 59, 61, SHW-37): `Params.cycles` (0 endless, 0.1–1000, left out while 0), `EffectSet::Cycles`
+(rounded to two decimals in `effect_set`). `Entry::at` with cycles: member delay `phase_offset(spread, k′, N)` (k′ =
+N−1−k for Backward), shows only while 0 ≤ θ − d < n on `member_theta(…, θ − d, phase, 0)`, else `base`.
+`Entry::finished`; `EffectView.finished` from the live clock. Cue runs needed nothing (their clock starts at the fire
+and continues for FX-26). Schema 21, "20 -> 21" raises the number only. Tests `cmdmx-core/tests/fx_cycles.rs`,
+scenarios `FX-59-*.json`, `fx_61_…` in `ipc.rs`.
+
 FXM-02 (2026-12-07, FX-56, 57, 60): `Playback.shape_speed_source: ShapeSpeedSource {Entry, Free, Bpm(n), Rate(n)}`,
 `shape_size_source: ShapeSizeSource {Entry, Size(n)}`, `shape_speed: ShapeSpeed {Fixed, Fader, Fader200}`, left out at
 their defaults and refused on masters (`change_playback`, before any change). `tick_cue_effects` picks the playback's

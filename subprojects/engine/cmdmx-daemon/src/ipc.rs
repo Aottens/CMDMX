@@ -11872,6 +11872,61 @@ mod tests {
         );
     }
 
+    // ---- CYC-01: cycles over IPC (FX-61) -------------------------------------------------------
+
+    #[test]
+    fn fx_61_effect_set_takes_cycles_and_the_entries_carry_cycles_and_finished() {
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"effect.set","param":"cycles","value":1.5}"#).unwrap(),
+            Command::EffectSet(effect::EffectSet::Cycles(1.5))
+        );
+        assert!(
+            parse_command(r#"{"v":1,"cmd":"effect.set","param":"cycles","value":"x"}"#).is_err()
+        );
+        let mut e = engine();
+        e.select_fixture(1).unwrap();
+        e.effect_apply(&effect::EffectApply::Shape {
+            shape: Shape::Wave(Wave::Sine),
+            attribute: None,
+        })
+        .unwrap();
+        let cmd = parse_command(r#"{"v":1,"cmd":"effect.set","param":"cycles","value":1}"#);
+        crate::apply(&mut e, cmd.unwrap(), 0.0).unwrap();
+        let bad = parse_command(r#"{"v":1,"cmd":"effect.set","param":"cycles","value":0.05}"#);
+        assert!(crate::apply(&mut e, bad.unwrap(), 0.0).is_err());
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        assert_eq!(view["effects"][0]["params"]["cycles"], json!(1.0));
+        assert_eq!(view["effects"][0]["finished"], json!(false));
+        e.tick(0.0);
+        e.tick(0.25); // θ ½ at the default 120 BPM: still running
+        let mut published = Published::new(&e, &[], &show_state());
+        e.tick(30.0);
+        let d = published.diff(&e, &[], &show_state());
+        let programmer = deltas(&d, "programmer");
+        assert_eq!(
+            programmer.len(),
+            1,
+            "finishing sends a programmer delta: {d:?}"
+        );
+        assert_eq!(programmer[0]["effects"][0]["finished"], json!(true));
+    }
+
+    // ---- CYC-02: a chase that runs once (CUE-80) ----------------------------------------------
+
+    #[test]
+    fn cue_80_playback_options_take_loop_release_on_a_chase() {
+        let cmd =
+            parse_command(r#"{"v":1,"cmd":"playback.options","id":3,"chase":{"loop":"Release"}}"#);
+        assert!(cmd.is_ok(), "{cmd:?}");
+        let Ok(Command::PlaybackOptions { chase, .. }) = cmd else {
+            panic!("not playback.options");
+        };
+        let over = chase
+            .unwrap()
+            .over(cmdmx_core::playback::ChaseOptions::default());
+        assert_eq!(over.looping, LoopAction::Release);
+    }
+
     // ---- FXM-02: the playback chooses (FX-56, 57, 60) -----------------------------------------
 
     #[test]

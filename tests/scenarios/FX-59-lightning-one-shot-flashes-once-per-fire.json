@@ -1,0 +1,37 @@
+{
+  "spec": "FX-59",
+  "profiles": { "dimmer": { "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 } ] } },
+  "patch": [ { "id": 201, "profile": "dimmer", "universe": 1, "address": 1 } ],
+  "playbacks": [
+    {
+      "id": 1,
+      "cues": [
+        { "number": 1, "values": { "201": { "Dimmer": 0.0 } } },
+        {
+          "number": 2,
+          "values": {},
+          "effects": [
+            { "shape": { "Wave": "Lightning" }, "attributes": ["Dimmer"], "members": ["201"], "seed": 3,
+              "params": { "size": 1.0, "bpm": 60.0, "mode": "Absolute", "cycles": 1.0 } }
+          ]
+        }
+      ],
+      "list": { "tracking": true, "fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal" }
+    }
+  ],
+  "actions": [
+    { "t": 0.0, "fader": { "playback": 1, "level": 1.0 } },
+    { "t": 1.0, "goto": { "playback": 1, "cue": 2 } },
+    { "t": 4.0, "goto": { "playback": 1, "cue": 1 } },
+    { "t": 5.0, "goto": { "playback": 1, "cue": 2 } }
+  ],
+  "expect": [
+    { "t": 0.5, "universe": 1, "channels": { "1": 0 } },
+    { "t": 1.2, "universe": 1, "channels": { "1": 255 } },
+    { "t": 1.5, "universe": 1, "channels": { "1": 0 } },
+    { "t": 3.025, "universe": 1, "channels": { "1": 0 } },
+    { "t": 5.2, "universe": 1, "channels": { "1": 255 } },
+    { "t": 5.5, "universe": 1, "channels": { "1": 0 } },
+    { "t": 7.025, "universe": 1, "channels": { "1": 0 } }
+  ]
+}

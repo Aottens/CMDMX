@@ -108,6 +108,10 @@ in the cycle, so you see what spread, wings and groups do before you look up at 
   pulse or the burst takes.
 - **Crossfade** and the **colour list** (colour mix only): the colours it steps through, and how
   much it fades between them. Add the current colour, move colours left or right, or remove them.
+- **Cycles**: **∞** (the default) runs the effect on and on; a number from 0.1 to 1000 runs it that many
+  cycles and then leaves the fixtures at their base. With a spread, each fixture starts its cycles in turn, so a
+  dimmer wave with 1 cycle rolls once through the rig. A part cycle stops mid-shape: 0.5 on a pan sweep swings
+  out and back once. **Restart** runs a finished one-shot again.
 
 Only the controls the shape uses are shown. A hue shift on a white base shows nothing, and the
 window says so under Size. So does a colour or position effect on fixtures at intensity 0
@@ -129,7 +133,8 @@ The wheel shows the value in its own unit: % for size, BPM for speed, degrees fo
 ## The Effects window and the softkeys
 
 The **Effects** window lists every effect in the programmer: its look, the attribute group colour,
-how many fixtures and its tempo. Tap a row to make it the current effect. The **Palettes** tab
+how many fixtures and its tempo. An effect with a number of cycles shows it (`1×`), and its row dims once it has
+run them all; it stays in the programmer until you clear or stop it. Tap a row to make it the current effect. The **Palettes** tab
 shows the effect palettes (see below); tap one to run it on the selected fixtures.
 
 In the Shapes workspace the softkeys are:
@@ -150,7 +155,9 @@ Recording a cue stores the effects in the programmer together with the values (o
 recorded fixtures and the attribute groups in the mask). When the cue runs, the effect starts with
 it. On a cue list, a timed Go from a circle to another circle carries on smoothly with the new
 size and speed; from one effect to another, or to no effect, it crossfades. The playback fader
-scales the effect: pulling it down makes a circle smaller and a chase dimmer.
+scales the effect: pulling it down makes a circle smaller and a chase dimmer. An effect with a number of cycles
+counts from the moment its cue fires, so a *Lightning* with 1 cycle in a cue flashes once each time you Go to that
+cue; a later cue that carries the same effect on goes on counting and does not run it a second time.
 
 The playback option *Shape size* (Playback Options, Handle tab) changes this. *Fader* is the
 default. *Fixed* keeps every shape at the size it was recorded with, whatever the fader does.
