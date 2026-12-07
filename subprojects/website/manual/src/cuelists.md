@@ -176,6 +176,7 @@ cue. To set one time on many cues at once, use the [Times view](#the-cue-list-wi
   Back has no delay at all, out included. Group times replace all four, and a chase has neither.
 - **Link** (next part).
 - **Track** (see [Tracking](#tracking)).
+- **No move in dark** (see [Move in dark](#move-in-dark)).
 - **Group times**: a delay and fade of its own for any attribute group. Tap **—** under a group
   to give it its own times; **×** gives it back the cue's times. A cue with a fade of 2 s and
   position at delay 1 s, fade 5 s brings up the colour in 2 s and starts the movement after 1 s,
@@ -233,6 +234,7 @@ list** tab of Playback Options sets:
   Off: the list comes alive with nothing on stage until you press Go.
 - **Loop**: *Stop on final* (the default) or *Loop*.
 - **Tracking**: on or off (next part).
+- **Move in dark**: Off, Early or Late (see [Move in dark](#move-in-dark)).
 
 The handle's **Flash** works as on a single look; on a list that is off, it starts the list.
 
@@ -297,6 +299,35 @@ a value the cue holds itself, or a fixture number for all of it, and press **Off
 through and dim. Right-click it and press **On** to bring it back (a fixture number brings back all of that fixture's).
 Recording or merging that attribute into the cue stores the new value and forgets the old one; Replace forgets all of
 the cue's values that are off; Update and Include do not read them.
+
+## Move in dark
+
+**Move in dark** gets moving lights ready while nobody sees them. When a cue leaves a fixture dark, and a later cue
+lights it at another position, colour or beam, the fixture moves there while it is still dark. When the later cue comes,
+only its intensity fades up: no one sees the spots swing across the stage.
+
+Turn it on per list on the **Cue list** tab of Playback Options, **Move in dark**:
+
+- **Off** (the default): nothing moves before its cue.
+- **Early**: a dark fixture moves as soon as a cue that leaves it dark is complete: every fade and delay of it done.
+- **Late**: it moves only in the cue right before the one that lights it, so it can stay where it is through a few
+  cues in between.
+
+With Early or Late on, **MID delay** (1 s by default) is the wait after the cue is complete, and **MID fade** (2 s) the
+time the move takes; both run from 0 to 60 s.
+
+A fixture counts as dark when the list holds its intensity at 0 in the current cue and nothing else lights it. One lit by
+another playback or the programmer does not move; it is looked at again when it goes dark, and a move that has started
+runs on. It moves to the values of the first later cue that lights
+it, past the last cue to the first when the list loops. Only fixtures with an intensity, such as a dimmer, take part:
+an RGB par without one never moves in the dark. Effects of the later cue do not start early; only their base values
+move. Once moved, the fixture stays there until that later cue comes, even when cues in between hold another position.
+
+On the **Times** tab of a cue, **No move in dark** keeps everything where it is while that cue is current, for a cue
+where the audience can still see the fixtures (a blackout that is not quite black). With Early, the move then waits for
+the next cue that allows it.
+
+While fixtures are moving in the dark, the list's strip and the Cue list window show a small **MID**.
 
 ## The connected list
 

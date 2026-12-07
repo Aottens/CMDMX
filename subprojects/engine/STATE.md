@@ -1,8 +1,13 @@
 # engine — State
 
-_Last updated: 2026-12-07 (MID-01)_
+_Last updated: 2026-12-07 (MID-02)_
 
 ## Current step
+MID-02 (2026-12-07, CUE-79): daemon `ListPatch` takes `move_in_dark`, `mid_delay`, `mid_fade`; `times_change` takes
+`mid`; the snapshot's `CueInfo` carries `mid` and `CueLive` `mid_moving` (both always); `list` is the core
+`ListOptions`, so the three MID keys are left out at Off/1/2. A refused MID time is `CoreError::InvalidMidTime`
+("expected 0 to 60 s"). Tests `cue_79_…` in `ipc.rs`, `main.rs` and `move_in_dark.rs`.
+
 MID-01 (2026-12-07, CUE-75..78, SHW-35): `playback::MoveInDark {Off, Early, Late}` with `ListOptions.mid_delay` (1 s)
 and `mid_fade` (2 s), `Cue.mid: Mid {List, Never}`, `CueChange.mid`, `ListLive.mid_moving`; all left out of the show at
 their defaults; `change_playback` refuses times outside 0–60 s. After the merge `Engine::tick` calls
@@ -13,7 +18,7 @@ cue m (`cue_state`, wrapping only on Loop; Late: m must be `cue_after(n)`) and a
 otherwise; pending until decision + delay, dropped if lit before, then `ListFade`s with PBK-20 origins. The move's
 (n, m) hold makes `transition` skip its pairs while a cue between n and m starts; `start` drops it on m or a cue
 outside. `running()` counts pending moves (Stop pauses them). Schema 19, migration "18 -> 19" raises the number only.
-No IPC yet (MID-02). Tests `cmdmx-core/tests/move_in_dark.rs`, scenarios `tests/scenarios/CUE-76-*.json`.
+Tests `cmdmx-core/tests/move_in_dark.rs`, scenarios `tests/scenarios/CUE-76-*.json`.
 
 FXF-01 (2026-12-07, FX-49..53, SHW-34): `effect::Wave` gains Pulse, HalfSine, Flicker, Lightning, Burst, `Path` Ballyhoo,
 Spiral, Star, RandomPosition, `ColourShape` Fire, Water. `unit(seed, k, n)` is FX-01's hash in 0..=1 (Random uses it);

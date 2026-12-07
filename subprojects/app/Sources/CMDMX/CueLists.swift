@@ -265,6 +265,10 @@ private struct CueListWindow: View {
                     info: memory.map(\.shownLegend) ?? list.map { "\($0.homeHandle) · \($0.stored.cues.count) cues" } ?? "No cue list connected",
                     accessory: {
                         if list != nil {
+                            if (list?.live.cue?.midMoving ?? 0) > 0 {   // CUE-78
+                                Text("MID").font(Typo.mono(Typo.small)).foregroundStyle(t.cyan)
+                                    .help("Fixtures are moving in the dark (Move in dark)")
+                            }
                             Button("Follow") { follow.toggle() }   // CUE-67
                                 .buttonStyle(FlatButton(fill: follow ? .blue : nil, compact: true))
                                 .help("Follow: the window scrolls to the current cue on every change · a hand scroll does not turn it off")

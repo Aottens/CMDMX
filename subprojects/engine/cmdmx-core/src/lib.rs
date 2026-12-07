@@ -256,6 +256,8 @@ pub enum CoreError {
     NothingToOff,
     #[error("invalid time {0} (expected 0 to 600 s)")]
     InvalidTime(f32),
+    #[error("invalid Move in dark time {0} (expected 0 to 60 s)")]
+    InvalidMidTime(f32),
     #[error("invalid overlap {0} (expected 0 to 100 %)")]
     InvalidOverlap(f32),
     #[error("invalid playback group {0} (expected 1 to 99)")]

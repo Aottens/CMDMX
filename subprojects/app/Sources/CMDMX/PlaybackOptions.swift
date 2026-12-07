@@ -275,6 +275,13 @@ private struct TimesTab: View {
                     engine.setCueTrack(id, cue: cue.number, track: $0)
                 }
             }
+            if playback.stored.cues.count >= 2 {
+                OptionRow(label: "No move in dark", note: "On: nothing moves in the dark while this cue is current.") {
+                    Choice(options: [("On", "Never"), ("Off", "List")], selected: cue.mid) {
+                        engine.setCueTimes(id, cue: cue.number, ["mid": $0])
+                    }
+                }
+            }
         }
     }
 
@@ -552,6 +559,19 @@ private struct CueListTab: View {
             OptionRow(label: "Loop") {
                 Choice(options: [("Stop on final", "StopOnFinal"), ("Loop", "Loop")], selected: list.loop) {
                     engine.setPlaybackOptions(id, ["list": ["loop": $0]])
+                }
+            }
+            OptionRow(label: "Move in dark", note: "A fixture that is dark moves to where its next lit cue wants it. Early: as soon as the cue is complete. Late: only in the cue right before.") {
+                Choice(options: [("Off", "Off"), ("Early", "Early"), ("Late", "Late")], selected: list.moveInDark) {
+                    engine.setPlaybackOptions(id, ["list": ["move_in_dark": $0]])
+                }
+            }
+            if list.moveInDark != "Off" {
+                OptionRow(label: "MID delay", note: "The wait after the cue is complete, 0 to 60 s.") {
+                    NumberField(value: list.midDelay, unit: "s") { engine.setPlaybackOptions(id, ["list": ["mid_delay": $0]]) }
+                }
+                OptionRow(label: "MID fade", note: "The time the move takes, 0 to 60 s.") {
+                    NumberField(value: list.midFade, unit: "s") { engine.setPlaybackOptions(id, ["list": ["mid_fade": $0]]) }
                 }
             }
         }

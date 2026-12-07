@@ -348,6 +348,7 @@ private struct StripLegend: View {
                           size: 9, color: t.fg2, sample: "RATE 99 · ×99.9")
             } else if let summary = cueSummary(info) {
                 Text(summary).foregroundStyle(info.isLocked ? t.amber : t.fg2)
+                if (info.live.cue?.midMoving ?? 0) > 0 { Text("MID").foregroundStyle(t.cyan) }   // CUE-78
             } else if !info.stored.legend.isEmpty {
                 Text(info.homeHandle)
             }

@@ -40,8 +40,10 @@ struct CueLive: Decodable, Equatable {
     var next: Double?
     var progress = 0.0
     var paused = false
+    /// CUE-78: fixtures moving in the dark now.
+    var midMoving = 0
 
-    private enum CodingKeys: String, CodingKey { case current, next, progress, paused }
+    private enum CodingKeys: String, CodingKey { case current, next, progress, paused, midMoving = "mid_moving" }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -49,6 +51,7 @@ struct CueLive: Decodable, Equatable {
         next = try? c.decode(Double.self, forKey: .next)
         progress = ((try? c.decode(Double.self, forKey: .progress)) ?? 0).clamped01
         paused = (try? c.decode(Bool.self, forKey: .paused)) ?? false
+        midMoving = (try? c.decode(Int.self, forKey: .midMoving)) ?? 0
     }
 }
 
@@ -136,10 +139,12 @@ struct StoredCue: Decodable, Identifiable, Equatable {
     var track = "Track"
     var groupTimes: [String: GroupTime] = [:]
     var groups: [String] = []
+    /// CUE-75, 79: `List` follows the list's Move in dark, `Never` holds it off for this cue.
+    var mid = "List"
     var id: Double { number }
 
     private enum CodingKeys: String, CodingKey {
-        case number, legend, delay, overlap, link, track, groups
+        case number, legend, delay, overlap, link, track, groups, mid
         case fadeIn = "fade_in", fadeOut = "fade_out", groupTimes = "group_times"
         case delayOut = "delay_out", fadeOutAsIn = "fade_out_as_in", delayOutAsIn = "delay_out_as_in"
     }
@@ -159,6 +164,7 @@ struct StoredCue: Decodable, Identifiable, Equatable {
         track = (try? c.decode(String.self, forKey: .track)) ?? "Track"
         groupTimes = (try? c.decode([String: GroupTime].self, forKey: .groupTimes)) ?? [:]
         groups = (try? c.decode([String].self, forKey: .groups)) ?? []
+        mid = (try? c.decode(String.self, forKey: .mid)) ?? "List"
     }
 }
 
@@ -170,11 +176,16 @@ struct ListOptions: Decodable, Equatable {
     var fireFirstCue = true
     /// `StopOnFinal` or `Loop`.
     var loop = "StopOnFinal"
+    /// CUE-75: `Off`, `Early` or `Late`, and its delay and fade in seconds.
+    var moveInDark = "Off"
+    var midDelay = 1.0
+    var midFade = 2.0
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
         case tracking, fader, loop
+        case moveInDark = "move_in_dark", midDelay = "mid_delay", midFade = "mid_fade"
         case fireFirstCue = "fire_first_cue"
     }
 
@@ -184,6 +195,9 @@ struct ListOptions: Decodable, Equatable {
         fader = (try? c.decode(String.self, forKey: .fader)) ?? "KillWithOff"
         fireFirstCue = (try? c.decode(Bool.self, forKey: .fireFirstCue)) ?? true
         loop = (try? c.decode(String.self, forKey: .loop)) ?? "StopOnFinal"
+        moveInDark = (try? c.decode(String.self, forKey: .moveInDark)) ?? "Off"
+        midDelay = (try? c.decode(Double.self, forKey: .midDelay)) ?? 1
+        midFade = (try? c.decode(Double.self, forKey: .midFade)) ?? 2
     }
 }
 
@@ -2625,7 +2639,7 @@ final class EngineClient: ObservableObject {
     }
     func tapPlayback(_ id: Int) { sendJSON("playback.tap", ["id": id]) }
     func setBPM(_ id: Int, _ bpm: Double) { patch("playback.bpm", ["id": id, "bpm": bpm]) }
-    /// `fields` as `cue.times`: delay, delay_out, fade_in, fade_out (the out times also NSNull for As In, CUE-56), overlap, link, group_times (CUE-07, 14, 20).
+    /// `fields` as `cue.times`: delay, delay_out, fade_in, fade_out (the out times also NSNull for As In, CUE-56), overlap, link, group_times (CUE-07, 14, 20), mid ("List" or "Never", CUE-79).
     func setCueTimes(_ id: Int, cue: Double, _ fields: [String: Any]) {
         patch("cue.times", fields.merging(["id": id, "cue": cue]) { a, _ in a })
     }

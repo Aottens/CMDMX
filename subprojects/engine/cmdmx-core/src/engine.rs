@@ -6522,7 +6522,7 @@ impl Engine {
         if let Some(list) = &change.list {
             for time in [list.mid_delay, list.mid_fade] {
                 if !(0.0..=60.0).contains(&time) {
-                    return Err(CoreError::InvalidTime(time));
+                    return Err(CoreError::InvalidMidTime(time));
                 }
             }
         }
