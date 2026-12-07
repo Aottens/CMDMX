@@ -40,9 +40,9 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun:
-the rig plan, Align, and eleven more effect shapes with twelve looks (candle, lightning, fire, water, ballyhoo …);
-MID-01 and MID-02 (Move In Dark) follow. The open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs
-beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
+the rig plan, Align, more effect shapes and looks, and Move In Dark in the engine; MID-02 brings it into the app. The
+open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress:
+[`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
 [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -234,6 +234,10 @@ beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md
   live cue, with a Follow toggle; a hand scroll lasts until the next Go.
 - A new playback or cue names itself after what it holds ("Front · Blauw": the group with exactly its fixtures and the
   palettes it uses, else the fixture numbers), with a Legend softkey right after the store (*Automatic legends*).
+- Move In Dark (in the engine; its switch in Playback Options comes with MID-02): a cue list set to Early or Late
+  moves a dark mover to the position, colour and beam of the cue that lights it next, a second after the cue
+  completes and over two, so it never swings into place in view; a cue in between leaves it there, and *No move in
+  dark* on a cue keeps a quiet moment still.
 - Move or Copy a block of cues, a song of four for instance, to a number, after the last cue or into another list; a
   cue in the way refuses the block instead of renumbering, and one Undo takes it back.
 - Chases at a BPM with crossfade and direction, Tap tempo, and BPM and Rate masters that drive

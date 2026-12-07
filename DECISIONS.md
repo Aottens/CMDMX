@@ -5,6 +5,20 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-07 — Move In Dark reads the tick's own output (MID-01)
+
+**Decision:** the dark check of CUE-76 reads the output of the tick in which it runs, after the merge and before the
+Grand Master and DBO, at fixture level (a cell's own dimmer is not looked at). A fixture is looked at only when the list
+holds an I attribute for it. `mid_moving` counts a fixture from the decision to the end of its move, the delay included.
+
+**Alternatives considered:** the previous tick's output (a zero-time cue would decide one tick late); counting only
+from the start of the fade.
+
+**Why:** a cue that blacks a spot out at once should start its delay in that tick; the MID mark should show as soon as
+a move is coming.
+
+**Reversal trigger:** a rig with cell dimmers (pixel bars) where Move In Dark should act.
+
 ## 2026-12-07 — Move In Dark holds through dark cues; Align reads its sources first (review of #382, owner)
 
 **Decision:** amends the entry below. A Move In Dark move holds while the fixture stays dark: a cue between the one it

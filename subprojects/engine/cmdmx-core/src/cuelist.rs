@@ -8,7 +8,7 @@
 //! merge reads the fades through [`ListRun::fade_value`]. A chase is a list whose steps are
 //! started by a step clock instead of links. Nothing here reads a clock.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::attribute::{AttributeGroup, AttributeKind};
 use crate::engine::{resolve_mode, resolve_stored};
@@ -16,7 +16,7 @@ use crate::palette::{Palette, PaletteId};
 use crate::patch::{Fixture, FixtureId};
 use crate::playback::{
     fade_progress, stagger_ranks, Cue, CueNumber, Direction, Kind, Link, ListAction, ListLive,
-    LoopAction, Origin, Origins, Playback,
+    LoopAction, Mid, MoveInDark, Origin, Origins, Playback,
 };
 use crate::profile::{Mode, Profile, DIMMER};
 use crate::programmer::Item;
@@ -48,6 +48,40 @@ impl ListFade {
     fn value(&self, clock: f64, resolve: impl Fn(Stored) -> Value) -> Value {
         let k = fade_progress((clock - self.start) as f32, self.fade);
         self.from.lerp(resolve(self.to), k)
+    }
+}
+
+/// CUE-76: one fixture's move in the dark: the attributes it moves to the values of cue `m`.
+#[derive(Debug, Clone, PartialEq)]
+struct Move {
+    fixture: FixtureId,
+    pairs: Vec<(Item, String, Stored)>,
+    /// List time the fade starts: the decision plus the delay.
+    start: f64,
+    fade: f32,
+    /// The fade is in `fades`; before that the move is pending.
+    started: bool,
+    /// The cues n and m: while a cue in between starts, the pairs keep their values.
+    hold: Option<(CueNumber, CueNumber)>,
+}
+
+impl Move {
+    /// Pending, or its fade not yet finished.
+    fn live(&self, clock: f64) -> bool {
+        !self.started || clock < self.start + f64::from(self.fade) - EPSILON
+    }
+}
+
+/// CUE-76: does cue `c` lie strictly after `n` and strictly before `m` in list order (wrapping)?
+fn between(cues: &[Cue], n: CueNumber, m: CueNumber, c: CueNumber) -> bool {
+    let at = |x: CueNumber| cues.iter().position(|q| q.number == x);
+    let (Some(n), Some(m), Some(c)) = (at(n), at(m), at(c)) else {
+        return false;
+    };
+    if n < m {
+        n < c && c < m
+    } else {
+        c > n || c < m
     }
 }
 
@@ -155,6 +189,12 @@ pub(crate) struct ListRun {
     progress: f32,
     fades: Fades,
     link: Option<Due>,
+    /// CUE-75: the mode in force for the current cue, taken when its transition completed.
+    mid_mode: Option<MoveInDark>,
+    /// CUE-76: fixtures looked at since the current cue started.
+    mid_seen: BTreeSet<FixtureId>,
+    mids: Vec<Move>,
+    mid_moving: u32,
 }
 
 impl ListRun {
@@ -225,6 +265,7 @@ impl ListRun {
             next: self.next_cue(playback),
             paused: self.paused(),
             progress: self.progress,
+            mid_moving: self.mid_moving,
         }
     }
 
@@ -308,7 +349,9 @@ impl ListRun {
     /// CUE-12: is a fade, delay, stagger or link timer unfinished?
     fn running(&self, clock: f64) -> bool {
         let unfinished = |f: &ListFade| clock < f.start + f64::from(f.fade) - EPSILON;
-        self.link.is_some() || self.fades.values().flatten().any(|(_, f)| unfinished(f))
+        self.link.is_some()
+            || self.mids.iter().any(|m| !m.started)
+            || self.fades.values().flatten().any(|(_, f)| unfinished(f))
     }
 
     /// CUE-13: a released cell value that has arrived is let go.
@@ -547,6 +590,7 @@ impl ListRun {
             return;
         };
         let clock = self.clock(cx.now);
+        self.mid_cue_start(cx.playback, cue);
         self.current = Some(cue);
         self.next = cx.playback.cue_after(cue);
         self.started = clock;
@@ -570,6 +614,216 @@ impl ListRun {
                 armed: self.ticks,
             })
         });
+    }
+
+    /// CUE-76: does a move hold this attribute while the cues in between play?
+    fn mid_held(&self, item: Item, name: &str) -> bool {
+        let pair = |(i, n, _): &(Item, String, Stored)| *i == item && n == name;
+        (self.mids.iter()).any(|m| m.hold.is_some() && m.pairs.iter().any(pair))
+    }
+
+    /// CUE-76: a cue starts. A hold ends when it is m or lies outside the cues between n and m;
+    /// the move goes with it (the new cue's transition takes the attributes, CUE-13). The mode
+    /// and the fixtures looked at begin again.
+    fn mid_cue_start(&mut self, playback: &Playback, cue: CueNumber) {
+        for m in &mut self.mids {
+            if let Some((n, to)) = m.hold {
+                if !between(&playback.cues, n, to, cue) {
+                    m.hold = None;
+                }
+            }
+        }
+        self.mids.retain(|m| m.hold.is_some());
+        self.mid_mode = None;
+        self.mid_seen.clear();
+    }
+
+    /// CUE-75..77: after the merge. `lit` are the fixtures (sorted) an intensity attribute lights
+    /// in this tick's output. A move lit before it starts is dropped; due moves start; a cue whose
+    /// transition has completed looks at its dark fixtures; the live count is kept.
+    pub(crate) fn move_in_dark(&mut self, cx: &mut Ctx, lit: &[FixtureId]) {
+        let clock = self.clock(cx.now);
+        let seen = &mut self.mid_seen;
+        self.mids.retain(|m| {
+            let lit = !m.started && lit.binary_search(&m.fixture).is_ok();
+            if lit {
+                seen.remove(&m.fixture);
+            }
+            !lit
+        });
+        self.start_moves(cx, clock);
+        self.decide_moves(cx, clock, lit);
+        let live = |m: &Move| m.live(clock);
+        let count = (self.mids.iter().enumerate())
+            .filter(|&(i, m)| {
+                live(m)
+                    && !self
+                        .mids
+                        .iter()
+                        .take(i)
+                        .any(|o| o.fixture == m.fixture && live(o))
+            })
+            .count();
+        self.mid_moving = u32::try_from(count).unwrap_or(u32::MAX);
+    }
+
+    /// CUE-76: a pending move that is due fades from where the attribute is to the values of m.
+    fn start_moves(&mut self, cx: &mut Ctx, clock: f64) {
+        let mut mids = std::mem::take(&mut self.mids);
+        let env = &cx.env;
+        for mv in mids
+            .iter_mut()
+            .filter(|m| !m.started && clock >= m.start - EPSILON)
+        {
+            mv.started = true;
+            let Some((fx, mode)) = env.lookup(mv.fixture) else {
+                continue;
+            };
+            *cx.seq = cx.seq.saturating_add(1);
+            for (item, name, to) in &mv.pairs {
+                let Some(l) = mode.item_logical(item.cell, name) else {
+                    continue;
+                };
+                let resolve = |s: Stored| resolve_stored(env.palettes, *item, fx, mode, name, s);
+                let old = self.fades.get(item).and_then(|a| a.get(name));
+                let ltp = l.kind == AttributeKind::Ltp;
+                let from = match old {
+                    _ if ltp => env.held(*item, name).unwrap_or(l.default),
+                    Some(o) => o.value(clock, resolve),
+                    None => Value::Level(0.0),
+                };
+                if ltp {
+                    // PBK-20, as `transition`.
+                    (cx.from.entry(*item).or_default())
+                        .entry(name.clone())
+                        .or_insert(Origin {
+                            value: from,
+                            lag: 0.0,
+                        });
+                }
+                let fade = ListFade {
+                    from,
+                    to: *to,
+                    start: mv.start,
+                    fade: mv.fade,
+                    order: *cx.seq,
+                    released: false,
+                };
+                self.fades
+                    .entry(*item)
+                    .or_default()
+                    .insert(name.clone(), fade);
+            }
+        }
+        self.mids = mids;
+    }
+
+    /// CUE-75, 76: once the current cue has completed, decide the moves of its dark fixtures.
+    fn decide_moves(&mut self, cx: &Ctx, clock: f64, lit: &[FixtureId]) {
+        let pb = cx.playback;
+        let Some(n) = self.current else { return };
+        let Some(at) = pb.cues.iter().position(|c| c.number == n) else {
+            return;
+        };
+        if self.paused() {
+            return;
+        }
+        if self.mid_mode.is_none() && clock >= self.started + f64::from(self.duration) - EPSILON {
+            let never = pb.cues.get(at).is_some_and(|c| c.mid == Mid::Never);
+            self.mid_mode = Some(if never {
+                MoveInDark::Off
+            } else {
+                pb.list.move_in_dark
+            });
+        }
+        let mode_in_force = self.mid_mode.unwrap_or_default();
+        if mode_in_force == MoveInDark::Off {
+            return;
+        }
+        let env = &cx.env;
+        let looping = pb.list.looping == LoopAction::Loop;
+        let is_i = |mode: &Mode, item: Item, name: &str| {
+            (mode.item_logical(item.cell, name)).is_some_and(|l| l.group == AttributeGroup::I)
+        };
+        let (mut looked, mut moves) = (Vec::new(), Vec::new());
+        let mut last = None;
+        for &Item { fixture: f, .. } in self.fades.keys() {
+            if last.replace(f) == Some(f) || self.mid_seen.contains(&f) {
+                continue;
+            }
+            let pending = self.mids.iter().any(|m| m.fixture == f && !m.started);
+            let own = Item::fixture(f);
+            let (Some((fx, mode)), Some(own_fades)) = (env.lookup(f), self.fades.get(&own)) else {
+                continue;
+            };
+            if pending || lit.binary_search(&f).is_ok() {
+                continue;
+            }
+            // CUE-76: dark = every intensity fade of the fixture is at 0 and goes to 0.
+            // ponytail: cells are not looked at; a cell with its own dimmer needs a need.
+            let mut intensity = false;
+            let mut dark = true;
+            for (name, fade) in own_fades.iter().filter(|(n, _)| is_i(mode, own, n)) {
+                let resolve = |s: Stored| resolve_stored(env.palettes, own, fx, mode, name, s);
+                intensity = true;
+                let target = resolve(fade.to).level();
+                dark &= target <= 0.0 && fade.value(clock, resolve).level() <= 0.0;
+            }
+            if !(intensity && dark) {
+                continue;
+            }
+            looked.push(f);
+            // The first cue after n (wrapping on a loop, never n) that lights the fixture.
+            // ponytail: a cue state per candidate and fixture, once per cue; cache if lists grow.
+            let wrap = if looping { 0..at } else { 0..0 };
+            let target = (at + 1..pb.cues.len()).chain(wrap).find_map(|k| {
+                let state = pb.cue_state(k);
+                let lights = (state.get(&own)).is_some_and(|a| {
+                    let on = |(name, &(s, _)): (&String, &(Stored, usize))| {
+                        is_i(mode, own, name)
+                            && resolve_stored(env.palettes, own, fx, mode, name, s).level() > 0.0
+                    };
+                    a.iter().any(on)
+                });
+                lights.then_some((k, state))
+            });
+            let Some((k, state)) = target else {
+                continue;
+            };
+            let Some(m) = pb.cues.get(k).map(|c| c.number) else {
+                continue;
+            };
+            if mode_in_force == MoveInDark::Late && pb.cue_after(n) != Some(m) {
+                continue;
+            }
+            let mut pairs = Vec::new();
+            let items = state.range(own..=Item::cell(f, u16::MAX));
+            for (&item, attributes) in items {
+                for (name, &(stored, _)) in attributes {
+                    let Some(l) = mode.item_logical(item.cell, name) else {
+                        continue;
+                    };
+                    let to = resolve_stored(env.palettes, item, fx, mode, name, stored);
+                    let old = self.fades.get(&item).and_then(|a| a.get(name));
+                    let same = old.is_some_and(|o| !o.released && o.to == stored);
+                    if l.group != AttributeGroup::I && !same && to.same_kind(&l.default) {
+                        pairs.push((item, name.clone(), stored));
+                    }
+                }
+            }
+            if !pairs.is_empty() {
+                moves.push(Move {
+                    fixture: f,
+                    pairs,
+                    start: clock + f64::from(pb.list.mid_delay),
+                    fade: pb.list.mid_fade,
+                    started: false,
+                    hold: Some((n, m)),
+                });
+            }
+        }
+        self.mid_seen.extend(looked);
+        self.mids.extend(moves);
     }
 
     /// CUE-53: the current cue's state as it is now, at once; the cue deleted leaves the output.
@@ -626,6 +880,9 @@ impl ListRun {
                 let Some(l) = mode.item_logical(item.cell, name) else {
                     continue;
                 };
+                if self.mid_held(item, name) {
+                    continue;
+                }
                 let old = self.fades.get(&item).and_then(|a| a.get(name));
                 let ltp = l.kind == AttributeKind::Ltp;
                 // CUE-13 amendment (VS2-40): a cell HTP the list does not hold comes in from where
@@ -681,7 +938,8 @@ impl ListRun {
             };
             let held_in_state = state.get(&item);
             for (name, old) in attributes {
-                if held_in_state.is_some_and(|a| a.contains_key(name)) {
+                if held_in_state.is_some_and(|a| a.contains_key(name)) || self.mid_held(item, name)
+                {
                     continue;
                 }
                 let Some(l) = mode.item_logical(item.cell, name) else {

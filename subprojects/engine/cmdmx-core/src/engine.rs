@@ -324,6 +324,8 @@ pub struct Engine {
     /// Current page of playbacks, 1..=PAGES (PBK-02). Live state, not in the show.
     page: u16,
     activation_seq: u64,
+    /// CUE-76: the fixtures an intensity attribute lights in this tick's output, in id order.
+    mid_lit: Vec<FixtureId>,
     /// PRG-72: seeds the next Shuffle. Live state: not saved, not undone.
     shuffle_seq: u64,
     frames: BTreeMap<UniverseId, Frame>,
@@ -850,6 +852,7 @@ impl Engine {
             swop_owner: None,
             page: 1,
             activation_seq: 0,
+            mid_lit: Vec::new(),
             shuffle_seq: 1,
             frames: BTreeMap::new(),
             warnings: Vec::new(),
@@ -6158,6 +6161,9 @@ impl Engine {
         if let Some(v) = &change.group_times {
             cue.group_times = v.clone();
         }
+        if let Some(v) = change.mid {
+            cue.mid = v;
+        }
         if let Some(state) = self.states.get_mut(&id) {
             state.run.edited = true; // CUE-53: a track change shows on the next tick
         }
@@ -6511,6 +6517,14 @@ impl Engine {
         }
         if let Some(chase) = &change.chase {
             chase.check()?;
+        }
+        // CUE-75: the Move In Dark delay and fade run from 0 to 60 s.
+        if let Some(list) = &change.list {
+            for time in [list.mid_delay, list.mid_fade] {
+                if !(0.0..=60.0).contains(&time) {
+                    return Err(CoreError::InvalidTime(time));
+                }
+            }
         }
         if let Some(master) = &change.master {
             master.check()?;
@@ -10720,6 +10734,7 @@ impl Engine {
             dbo: self.dbo,
             now,
         };
+        self.mid_lit.clear();
         // GRM-10: (Take Over master, fixture, level) of the passes this tick.
         let mut pickups: Vec<(PlaybackId, FixtureId, f32)> = Vec::new();
         for (fixture_id, fixture) in &self.fixtures {
@@ -10755,6 +10770,12 @@ impl Engine {
                             held.insert(l.name.to_string(), v);
                         }
                     }
+                }
+                if l.group == AttributeGroup::I
+                    && out.after_masters.is_some_and(|v| v > 0.0)
+                    && self.mid_lit.last() != Some(fixture_id)
+                {
+                    self.mid_lit.push(*fixture_id);
                 }
                 if let Some(level) = out.after_masters.filter(|_| l.name == DIMMER) {
                     masters.pickups(*fixture_id, level, &mut pickups);
@@ -10869,6 +10890,7 @@ impl Engine {
             }
         }
         self.follow_take_over(&pickups);
+        self.move_in_dark(now);
         self.programmer.drop_finished_fades(now);
         if let Some(b) = &mut self.blind {
             b.drop_finished_fades(now);
@@ -10880,6 +10902,32 @@ impl Engine {
             state.falls.retain(|f| !f.finished(now)); // PBK-47
         }
         self.drop_idle_sources();
+    }
+
+    /// CUE-75..77: after the merge, the active cue lists move their dark fixtures.
+    fn move_in_dark(&mut self, now: Timestamp) {
+        for (id, state) in &mut self.states {
+            let (true, Some(playback)) = (state.is_active(), self.playbacks.get(id)) else {
+                continue;
+            };
+            if playback.kind != PlaybackKind::Cues {
+                continue;
+            }
+            let mut cx = Ctx {
+                playback,
+                from: &mut state.from,
+                env: Env {
+                    fixtures: &self.fixtures,
+                    profiles: &self.profiles,
+                    palettes: &self.palettes,
+                    held: &self.held,
+                },
+                seq: &mut self.activation_seq,
+                now,
+                bpm: 0.0,
+            };
+            state.run.move_in_dark(&mut cx, &self.mid_lit);
+        }
     }
 
     /// PRG-51, 52: the cell items some source speaks for: the programmer (a value, a located

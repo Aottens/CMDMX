@@ -1,8 +1,20 @@
 # engine — State
 
-_Last updated: 2026-12-07 (FXF-01)_
+_Last updated: 2026-12-07 (MID-01)_
 
 ## Current step
+MID-01 (2026-12-07, CUE-75..78, SHW-35): `playback::MoveInDark {Off, Early, Late}` with `ListOptions.mid_delay` (1 s)
+and `mid_fade` (2 s), `Cue.mid: Mid {List, Never}`, `CueChange.mid`, `ListLive.mid_moving`; all left out of the show at
+their defaults; `change_playback` refuses times outside 0–60 s. After the merge `Engine::tick` calls
+`Engine::move_in_dark`, which hands each active cue list the fixtures an I attribute lights this tick (`mid_lit`,
+fixture level only, before the Grand Master) and runs `ListRun::move_in_dark`: the mode is taken when the current cue's
+transition completes (Off for `mid: Never`); a dark fixture (every I fade at 0 and going to 0, not lit) gets its target
+cue m (`cue_state`, wrapping only on Loop; Late: m must be `cue_after(n)`) and a `Move` of the non-I attributes m holds
+otherwise; pending until decision + delay, dropped if lit before, then `ListFade`s with PBK-20 origins. The move's
+(n, m) hold makes `transition` skip its pairs while a cue between n and m starts; `start` drops it on m or a cue
+outside. `running()` counts pending moves (Stop pauses them). Schema 19, migration "18 -> 19" raises the number only.
+No IPC yet (MID-02). Tests `cmdmx-core/tests/move_in_dark.rs`, scenarios `tests/scenarios/CUE-76-*.json`.
+
 FXF-01 (2026-12-07, FX-49..53, SHW-34): `effect::Wave` gains Pulse, HalfSine, Flicker, Lightning, Burst, `Path` Ballyhoo,
 Spiral, Star, RandomPosition, `ColourShape` Fire, Water. `unit(seed, k, n)` is FX-01's hash in 0..=1 (Random uses it);
 `noise(θ, seed, k, points)` eases between hashed points (Flicker 8, Fire 8, Water 2); `path_seeded(p, θ, seed, k)` (`path`
