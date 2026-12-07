@@ -678,7 +678,7 @@ stills; FXF-01 is the one M); MID-01 alone (L); MID-02 alone (M, needs MID-01). 
 | FXF-01 | Core, show and daemon: the forms Pulse, HalfSine, Flicker, Lightning, Burst, Ballyhoo, Spiral, Star, RandomPosition, Fire, Water, the twelve looks, schema 18, `shapes` in the snapshot; tests `fx_49_…` to `fx_53_…`, `shw_34_…`. Needs P2-05. | FX-49..53, SHW-34 | M | todo |
 | FXF-02 | App: a still of each new form in the picker and the Looks tiles; the manual's lines; a step in `tests/manual/effects.md` on Art-Net. Needs FXF-01. | FX-53 | S | todo |
 | MID-01 | Core and show: Move In Dark (Off/Early/Late, delay, fade, `mid: Never`), the dark and target-cue rules, schema 19; tests `cue_75_…` to `cue_78_…`, scenarios `CUE-76-*.json`, `shw_35_…`. Needs P2-05. | CUE-75..78, SHW-35 | L | todo |
-| MID-02 | Daemon and app: the options and `cue.times {mid}` over IPC, `mid` in the live cue, Move in dark in Playback Options and the Times tab, the MID tag; the manual's section; `tests/manual/move-in-dark.md` on Art-Net. Needs MID-01. | CUE-79 | M | todo |
+| MID-02 | Daemon and app: the options and `cue.times {mid}` over IPC, `mid_moving` in the live cue, Move in dark in Playback Options and the Times tab, the MID mark; the manual's section; `tests/manual/move-in-dark.md` on Art-Net. Needs MID-01. | CUE-79 | M | todo |
 
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.

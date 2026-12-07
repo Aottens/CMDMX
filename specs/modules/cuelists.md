@@ -711,17 +711,28 @@ values started early, so when that cue runs those attributes are already there a
   live). These are the list's values from then on (they are what *m* will hold), so Back, a kill or a release treat
   them as the list's own. A fixture without an I attribute, or with none the list holds, never moves in the dark.
   Effects in *m* are not started early; only their base values move (FX-21).
+  *Amended (review of #382, owner 2026-12-07):* **the move holds until *m*.** While the fixture stays dark, a cue
+  after *n* and before *m* in list order (wrapping past the last to the first as *m* does) that starts (by Go, a link,
+  Go to cue or Back) leaves the attributes Move In Dark moved at their moved value: its state's value for them, tracked or
+  hard, gives way (CUE-13 does not fade them), so the fixture never fades back in the dark; a move still fading goes
+  on to *m*'s value. The hold ends when *m* starts, when a cue outside that range starts (Back to before *n*, Go to a
+  cue past *m*: CUE-13 as always), and on a kill or release.
 - **CUE-77** **When it is lit again before *m*.** A fixture lit by anything while its move runs keeps moving (nothing
-  is undone); one lit before its move starts does not move, and is looked at again when it is dark. Go to a cue,
-  Back and a Go during the move work as CUE-13 always does: from the current value to the new cue's state, so a move
-  that was not finished fades on to where the new cue wants it. Stop pauses a move with the list (CUE-12).
+  is undone); one lit before its move starts does not move, and is looked at again when it is dark. Apart from
+  CUE-76's hold (a cue between *n* and *m* while the fixture is dark), Go to a cue, Back and a Go during the move work
+  as CUE-13 always does: from the current value to the new cue's state, so a move that was not finished fades on to
+  where the new cue wants it. Stop pauses a move with the list (CUE-12).
 - **CUE-78** **Tracking off and the cue view.** With tracking off a cue's state is its own values (CUE-50); MID works
-  the same on it. The live `cue` of the playback (CUE-40) gains `mid` (the number of fixtures moving in the dark now);
-  the Cue view (CUE-54) and the cue list window mark a cue whose fixtures were moved early with a small **MID** tag
-  while it is next. Tests `cue_75_…` to `cue_78_…` and scenarios `CUE-76-*.json`: the church list (Q2 spots dark, Q3
-  spots lit at another position) with `Early` moves them after Q2 completes plus 1 s, over 2 s, and Q3 then fades only
-  their intensity; with `Late` and Q2, Q2.5, Q3 they move only in Q2.5; `mid: Never` on Q2 moves them in Q2.5; a spot
-  lit by the programmer is not moved; an RGB par without a dimmer is not moved.
+  the same on it. The live `cue` of the playback (CUE-40) gains `mid_moving` (the number of fixtures moving in the
+  dark now); the playback's strip and the cue list window show a small **MID** mark while it is above 0 (*amended,
+  review of #382, owner 2026-12-07*: a mark per cue would need the dark and target-cue rules in the app). Tests
+  `cue_75_…` to `cue_78_…` and scenarios `CUE-76-*.json`: the church list (Q2 spots dark, Q3 spots lit at another
+  position) with `Early` moves them after Q2 completes plus 1 s, over 2 s, and Q3 then fades only their intensity;
+  with `Late` and Q2, Q2.5, Q3 they move only in Q2.5; `mid: Never` on Q2 moves them in Q2.5; a spot lit by the
+  programmer is not moved; an RGB par without a dimmer is not moved; with `Early` and Q2, Q2.5 (spots still dark,
+  their Pan tracked from Q2 in one scenario and hard at another value in a second), Q3, Go Q2.5 after the move and Go
+  Q2.5 during it both leave them going where Move In Dark sends them and Q3 fades only their intensity; a looping list
+  Q1 (lit), Q2, Q3 (dark) holds the move through Q3 and Q1 fades only their intensity.
 - **CUE-79** **IPC, show and app.** `playback.options {list: {move_in_dark, mid_delay, mid_fade}}` and
   `cue.times {mid}` set them; the snapshot's `list` and `cues` carry them (CUE-40). They are saved in the show (schema
   19, SHW-35). The Playback Options *Cue list* tab gains **Move in dark** (Off / Early / Late) with its delay and fade;

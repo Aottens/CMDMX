@@ -712,8 +712,10 @@ touch. Titan's Align is a copy; grandMA3's Align is a spread over the selection,
   For each target and each attribute the target has (by attribute name, the colour model's attributes as one Colour,
   PRG-31) in the mask, the target gets the source's value as a touched programmer value: the source's programmer value
   where it has one, else, with `attributes: All`, the value it gives at the last tick before behaviour (as Flip,
-  PRG-110). With `attributes: Programmer` (default) only what the source holds in the programmer is copied. A target
-  that is itself the source is left as it is. Washes 101–104, 101 at Pan 0.3, Tilt 0.6, red in the programmer: Align
+  PRG-110). With `attributes: Programmer` (default) only what the source holds in the programmer is copied. All source
+  values are read before any target is written; a target is left as it is only when it is the source fixture it maps
+  to (PRG-113), so a target that is in a source group otherwise takes the value it maps to (*amended, review of #382,
+  owner 2026-12-07*). Washes 101–104, 101 at Pan 0.3, Tilt 0.6, red in the programmer: Align
   from 101 on 102–104 → all four at Pan 0.3, Tilt 0.6, red.
 - **PRG-112** **Mask** (`groups`): the attribute groups I P C G B E S copied (default all seven; FX is out of scope).
   An attribute outside the mask, or that the source does not have, keeps the target's value. Align from 101 with
@@ -721,7 +723,9 @@ touch. Titan's Align is a copy; grandMA3's Align is a spread over the selection,
 - **PRG-113** **More than one source fixture** (`count`, the targets in selection order, PRG-57's list; the source's
   *m* fixtures in their order): `Repeat` (default) gives target *i* source *i* mod *m*; `Spread` gives target *i* source
   ⌊*i*·*m*/*n*⌋ (*n* targets), so each source fixture covers a run of neighbours. Group of 2 (Pan 0.2, 0.8) onto 6
-  targets: Repeat → 0.2 0.8 0.2 0.8 0.2 0.8; Spread → 0.2 0.2 0.2 0.8 0.8 0.8. Cells are items on both sides (PRG-46).
+  targets: Repeat → 0.2 0.8 0.2 0.8 0.2 0.8; Spread → 0.2 0.2 0.2 0.8 0.8 0.8. Source 101–103 (Pan 0.1, 0.2, 0.3) onto
+  targets 102–104, Repeat → 102 takes 0.1, 103 takes 0.2, 104 takes 0.3 (the values before the Align, never chained).
+  Cells are items on both sides (PRG-46).
 - **PRG-114** **Palettes** (`palettes`): `Keep` (default, Titan's *Palette References Maintained*) copies a palette
   reference as a reference, so the target follows the palette; `Values` copies the value it resolves to for the
   source (PRG-22's manual value). Effects are not copied (Out of scope).
