@@ -8,10 +8,10 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 ## 2026-12-07 — Move In Dark holds through dark cues; Align reads its sources first (review of #382, owner)
 
 **Decision:** amends the entry below. A Move In Dark move holds while the fixture stays dark: a cue between the one it
-went dark in and the one that lights it leaves the moved attributes where they are, tracked or hard (`cuelists.md`
-CUE-76). The MID mark shows on the playback while fixtures move in the dark (`mid_moving`), not on a cue (CUE-78).
-Align reads every source value before writing any target, and leaves a target alone only when it is the source
-fixture it maps to (`programmer.md` PRG-111, PRG-113).
+went dark in and the one that lights it leaves the moved attributes where they are, tracked or hard, also while the
+move still runs and across a loop's end (`cuelists.md` CUE-76, CUE-77). The MID mark shows on the playback while
+fixtures move in the dark (`mid_moving`), not on a cue (CUE-78). Align reads every source value before writing any
+target, and leaves a target alone only when it is the source fixture it maps to (`programmer.md` PRG-111, PRG-113).
 
 **Alternatives considered:** move with `Early` only attributes no cue in between changes; a per-cue `mid_moved` flag
 from the engine; skipping every target that is in the source group.
