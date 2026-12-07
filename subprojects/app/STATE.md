@@ -1,8 +1,14 @@
 # app — State
 
-_Last updated: 2026-12-07 (MID-02)_
+_Last updated: 2026-12-07 (FXM-03)_
 
 ## Current step
+FXM-03 (2026-12-07, FX-60): Record's softkeys add **Size Master** (`master.record {kind: "Size"}`); `MasterInfo.sizeScale`,
+`StoredPlayback.isSizeMaster`; a size master's strip has the live label `SIZE n · X%` (fader · scale, UI-71) and no cue
+summary; Playback Options' Master tab shows *Size n* and *Size scale* 100/200 %. `ShapeSourceRows` adds *Speed source*,
+*Size source* (each with a master picker) and *Speed on fader* under *Shape size* in the Handle tab; the Effect window has
+the size source chips (`EffectSizeSource`). Run `tests/manual/runs/2026-12-07-FXM-03.md`.
+
 MID-02 (2026-12-07, CUE-79): `ListOptions` decodes `move_in_dark`, `mid_delay`, `mid_fade` (Off, 1, 2 when left out),
 `StoredCue.mid` and `CueLive.midMoving`. Playback Options › Cue list has *Move in dark* (Off / Early / Late) with *MID
 delay* and *MID fade* while not Off; the Times tab has *No move in dark* (`cue.times {mid}`) on a list. A cyan **MID**

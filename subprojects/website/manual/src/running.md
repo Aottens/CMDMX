@@ -128,7 +128,8 @@ released or stopped, and have no priority or release options.
 ## Speed masters
 
 A speed master sets the tempo of the chases that follow it. Press **Record**, then the **BPM
-Master** or **Rate Master** softkey: the master goes on the first empty handle of the current page.
+Master** or **Rate Master** softkey: the master goes on the first empty handle of the current page
+(**Size Master** makes a size master the same way).
 When the page is full, the app says which page has room; change page and press the softkey again. Masters are numbered: BPM 1 to 8
 and Rate 1 to 4. A chase follows one through its **Speed source** on the Chase tab (see
 [Chases](playbacks.md#chases)).
@@ -146,6 +147,9 @@ and Rate 1 to 4. A chase follows one through its **Speed source** on the Chase t
 
 If a chase follows a master that does not exist, it runs at its own BPM until you make one with
 that number.
+
+Effects follow speed masters too, through their speed chips or a playback's *Speed source*, and a **Size
+master** sets the size of the shapes that follow it (see [Size masters](effects.md#size-masters)).
 
 ## The keyboard
 

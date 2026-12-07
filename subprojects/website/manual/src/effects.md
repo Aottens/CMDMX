@@ -78,6 +78,8 @@ the Effects window. From top to bottom:
 
 - **Size**: how big the effect is. For a dimmer chase it is how far the dimmer goes; for a circle,
   how wide the circle is.
+  Under it the chips **Own** (its own size) and **Size 1** to **Size 4**: the effect follows a size
+  master, so pulling the master down shrinks it (see [Size masters](#size-masters)).
 - **Speed**: the tempo in BPM (cycles per minute), a **Tap** button to tap it in, and where the
   tempo comes from: **Free** (its own BPM), **BPM 1** to **BPM 8** (follow a BPM master) or
   **Rate 1** to **Rate 4** (its own BPM times a rate master). The **beats** chips make one cycle
@@ -155,6 +157,19 @@ default. *Fixed* keeps every shape at the size it was recorded with, whatever th
 *Dimmer shapes on fader* lets only the shapes on intensity follow the fader; the others stay fixed.
 The playback still ends its shapes when the fader is down and the playback is released.
 
+Next to *Shape size* three more options set how the playback's shapes run:
+
+- **Speed source**: *Entry* (the default: each shape keeps its own tempo source), *Free* (each shape its own BPM,
+  whatever master it follows), or a **BPM master** or **Rate master** that every shape of the playback follows
+  while it runs. Put the service list on *Rate 1* and one fader slows every shape in it.
+- **Size source**: *Entry* (each shape its own) or a **Size master** that every shape of the playback follows.
+- **Speed on fader**: *Off* (the default), *Up to recorded speed* (the fader sets the speed: half way is half
+  speed, full is the recorded speed) or *Up to twice* (half way is the recorded speed, full twice it). A fader
+  move never makes the shapes jump; at 0 the playback is released as before. The steps of a chase are not
+  affected, only its shapes.
+
+The shapes keep their own sources; set the option back to *Entry* and they use them again.
+
 While you hold the Swop of another playback, the shapes of the playbacks you do not hold stop and
 their attributes show their base. The playback setting *Swop stops* (Playback Options) chooses
 *All shapes* (the default, as Titan) or *Dimmer shapes*, which stops only the shapes on intensity.
@@ -165,6 +180,20 @@ circle on the same fixtures. Switch on the groups (I P C G B E S) the playback h
 is active, the shapes of playbacks fired before it, at its priority or lower, stop on those groups
 of the fixtures its current cue holds values or shapes for. Its own shapes, the programmer's and
 those of a playback fired later keep running. Fire the other playback again and it runs again.
+
+## Size masters
+
+A size master shrinks or grows every shape that follows it with one fader. Press **Record**, then **Size
+Master**: the master goes on the first empty handle of the page, numbered Size 1 to 4. Its strip shows its level,
+for example `SIZE 1 · 50%`. A shape follows it through its size chips in the Effect window (busked or recorded
+into a cue or palette), or all shapes of a playback through that playback's *Size source*.
+
+At full the shapes have the size they were recorded with, at half half of it, at 0 they stand still at their base.
+**Size scale** on its Master tab (100 % or 200 %) lets full go to twice the size. **Flash** on the master lifts it
+to full while you hold it. A new size master starts at the level that changes nothing, and the show saves its
+level, so opening a show never shrinks the rig's shapes. A shape that follows a size master that does not exist
+keeps its own size until you make one with that number. A playback's *Shape size* still applies after the master:
+a cue at half on its fader with the master at half runs its circle at a quarter.
 
 ## Effect palettes
 

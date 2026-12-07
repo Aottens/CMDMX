@@ -601,7 +601,7 @@ private struct Softkeys: View {
                 ui.recordArmed = false
             }
         }
-        // UI-18, FXB-10, GRM-15: with nothing tapped yet, A and B record a speed master on the lowest empty
+        // UI-18, FXB-10, GRM-15: with nothing tapped yet, A and B (and Size Master) record a speed or size master on the lowest empty
         // handle of this page at once (and end Record); C arms a group master (a group, then a handle).
         let master = { (name: String, kind: String) -> Softkey in
             let group = kind == "Group"
@@ -636,6 +636,7 @@ private struct Softkeys: View {
             used == nil ? master("BPM Master", "Bpm") : mode("Replace", "new contents", "Replace"),
             used == nil ? master("Rate Master", "Rate") : mode("Merge", "add and overwrite", "Merge"),
             used == nil ? master("Group Master", "Group") : mode("Quick Merge", "held attributes", "QuickMerge"),
+            used == nil ? master("Size Master", "Size") : nil,   // FX-60
             used == nil ? building("Create List", "Cues") : nil,
             used == nil ? building("Create Chase", "Chase") : nil,
             maskKey,

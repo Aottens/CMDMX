@@ -509,6 +509,7 @@ private struct HandleTab: View {
                 Choice(options: [("Fader", "Fader"), ("Fixed", "Fixed"), ("Dimmer shapes on fader", "HtpFader")],
                        selected: playback.stored.options.shapeSize) { engine.setPlaybackOptions(playback.id, ["shape_size": $0]) }
             }
+            ShapeSourceRows(playback: playback)
             OptionRow(label: "Mask shapes", note: "Holds the shapes of earlier playbacks still on its fixtures, in these groups.") {
                 HStack(spacing: 2) {
                     ForEach(Array(attributeGroupOrder.prefix(7)), id: \.self) { group in
@@ -632,6 +633,51 @@ private struct ChaseTab: View {
     }
 }
 
+/// FX-60: where a playback's shapes take their speed and size from, and whether the fader sets the speed.
+private struct ShapeSourceRows: View {
+    @EnvironmentObject private var engine: EngineClient
+    let playback: PlaybackInfo
+
+    var body: some View {
+        let id = playback.id
+        let o = playback.stored.options
+        OptionRow(label: "Speed source", note: "Entry: each shape's own source. Free: each shape at its own BPM, no master. A BPM or Rate master drives every shape of the playback.") {
+            source(o.shapeSpeedSource, [("Entry", "Entry"), ("Free", "Free"), ("BPM master", "Bpm"), ("Rate master", "Rate")], "shape_speed_source")
+        }
+        OptionRow(label: "Size source", note: "Entry: each shape's own size. A Size master scales it.") {
+            source(o.shapeSizeSource, [("Entry", "Entry"), ("Size master", "Size")], "shape_size_source")
+        }
+        OptionRow(label: "Speed on fader", note: [
+            "Fixed": "The fader does not change the shape speed.",
+            "Fader": "The fader runs the speed from 0 up to the recorded speed.",
+            "Fader200": "The fader runs the speed from 0 up to twice the recorded speed.",
+        ][o.shapeSpeed] ?? "") {
+            Choice(options: [("Off", "Fixed"), ("Up to recorded", "Fader"), ("Up to twice", "Fader200")], selected: o.shapeSpeed) {
+                engine.setPlaybackOptions(id, ["shape_speed": $0])
+            }
+        }
+    }
+
+    @ViewBuilder private func source(_ current: SpeedSource, _ options: [(String, String)], _ key: String) -> some View {
+        let id = playback.id
+        Choice(options: options, selected: current.kind) { kind in
+            var next = SpeedSource(kind: kind)
+            next.number = kind == current.kind ? current.number : 1
+            engine.setPlaybackOptions(id, [key: next.wire])
+        }
+        if !["Entry", "Free"].contains(current.kind) {
+            Picker("Master", selection: Binding(get: { current.number }, set: {
+                var next = current
+                next.number = $0
+                engine.setPlaybackOptions(id, [key: next.wire])
+            })) {
+                ForEach(1...(current.kind == "Bpm" ? 8 : 4), id: \.self) { Text("\(current.kind == "Bpm" ? "BPM" : current.kind) \($0)").tag($0) }
+            }
+            .labelsHidden().pickerStyle(.menu).frame(width: 110)
+        }
+    }
+}
+
 /// A master's settings: multiplier and fader for a BPM master, scale for a Rate master (CUE-35, 36),
 /// mode, scale and Disabled for a group master (GRM-17).
 private struct MasterTab: View {
@@ -665,9 +711,15 @@ private struct MasterTab: View {
             }
         } else if let m = playback.stored.master {
             OptionRow(label: "Master") {
-                Text(verbatim: "\(m.rateScale == nil ? "BPM" : "Rate") \(m.number)").font(Typo.mono())
+                Text(verbatim: "\(playback.stored.isSizeMaster ? "Size" : m.rateScale == nil ? "BPM" : "Rate") \(m.number)").font(Typo.mono())
             }
-            if let rate = m.rateScale {
+            if playback.stored.isSizeMaster {
+                OptionRow(label: "Size scale", note: "Full on the fader is this many % of the recorded size.") {   // FX-60
+                    Choice(options: [("100 %", 100), ("200 %", 200)], selected: m.sizeScale ?? 100) {
+                        engine.setPlaybackOptions(id, ["master": ["size_scale": $0]])
+                    }
+                }
+            } else if let rate = m.rateScale {
                 OptionRow(label: "Rate scale", note: "The fader runs a chase at 0 to this many % of its speed.") {
                     Choice(options: [("100 %", 100), ("200 %", 200)], selected: rate) {
                         engine.setPlaybackOptions(id, ["master": ["rate_scale": $0]])
@@ -697,12 +749,12 @@ private struct SettingsTab: View {
     @Environment(\.theme) private var t
     @EnvironmentObject private var engine: EngineClient
 
-    private static let kinds = [("Memory", "Memory"), ("CueList", "Cue list"), ("Chase", "Chase"), ("BpmMaster", "BPM master"), ("GroupMaster", "Group master")]
+    private static let kinds = [("Memory", "Memory"), ("CueList", "Cue list"), ("Chase", "Chase"), ("BpmMaster", "BPM master"), ("SizeMaster", "Size master"), ("GroupMaster", "Group master")]
     // ponytail: display copy of CUE-25's BestPractice pairs and of what each kind may have; it only
     // seeds the Custom editor, the engine decides what a handle's buttons do.
-    private static let best = ["Memory": ["Swop", "Flash"], "CueList": ["Go", "Flash"], "Chase": ["Tap", "Flash"], "BpmMaster": ["None", "Tap"], "GroupMaster": ["None", "Flash"]]
+    private static let best = ["Memory": ["Swop", "Flash"], "CueList": ["Go", "Flash"], "Chase": ["Tap", "Flash"], "BpmMaster": ["None", "Tap"], "SizeMaster": ["None", "Flash"], "GroupMaster": ["None", "Flash"]]
     private static let allowed = ["Memory": ["Flash", "Swop", "Release"], "CueList": ["Go", "Back", "Stop", "Flash", "Swop", "Release"],
-                                  "Chase": ["Tap", "Flash", "Swop", "Release"], "BpmMaster": ["Tap"], "GroupMaster": ["Flash", "Swop"]]
+                                  "Chase": ["Tap", "Flash", "Swop", "Release"], "BpmMaster": ["Tap"], "SizeMaster": ["Flash"], "GroupMaster": ["Flash", "Swop"]]
 
     var body: some View {
         if let s = engine.playbackSettings {

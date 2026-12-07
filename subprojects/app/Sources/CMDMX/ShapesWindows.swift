@@ -380,6 +380,9 @@ struct EffectWindow: View {
                 }
             }
             FxSlider(title: "Size", value: p.size, range: 0...1, readout: percent) { engine.setEffect("size", $0) }
+            FlowChips(items: [("Own", EffectSizeSource.own)] + (1...4).map { ("Size \($0)", .size($0)) }, selected: p.sizeSource) {   // FX-60
+                engine.setEffect("size_source", $0.json)
+            }
             if e.whiteBase {   // FX-42
                 Text("The base colour is white: Hue shift shows nothing").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
             }

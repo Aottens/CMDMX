@@ -342,6 +342,10 @@ private struct StripLegend: View {
             if paging != "Unlocked" && info.stored.page != page {
                 Image(systemName: paging == "Locked" ? "lock.fill" : "lock").font(.system(size: 8))
                 Text(verbatim: "page \(info.stored.page)")
+            } else if let m = info.stored.master, info.stored.isSizeMaster, let scale = m.sizeScale {
+                // FX-60, UI-71: the fader level times the scale, live.
+                LiveLabel(tick: engine.livePlaybacks.tick(info.id), text: { "SIZE \(m.number) · \(Int(($0.level * Double(scale)).rounded()))%" },
+                          size: 9, color: t.fg2, sample: "SIZE 9 · 200%")
             } else if let m = info.stored.master, !info.stored.isGroupMaster, let scale = m.rateScale {
                 // UI-71: the level moves, so the number is a live label.
                 LiveLabel(tick: engine.livePlaybacks.tick(info.id), text: { "RATE \(m.number) · ×" + String(format: "%.1f", $0.level * Double(scale) / 100) },
@@ -361,6 +365,7 @@ private struct StripLegend: View {
 /// ("BPM 1 · 120 ×1", "GRP·SCALE 100%"); nil for a memory. A rate master's "RATE 2 · ×1.0" is a live label (UI-71).
 private func cueSummary(_ info: PlaybackInfo) -> String? {
     if let m = info.stored.master {
+        if info.stored.isSizeMaster { return nil }   // FX-60: its live label is in `meta`
         if info.stored.isGroupMaster {
             // Short enough for a 92 pt strip; disabled shows the level it is locked at (VS3-07 run).
             if info.isLocked { return "LOCKED \(Int(((m.level ?? 0) * 100).rounded()))%" }
