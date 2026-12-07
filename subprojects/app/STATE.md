@@ -1,8 +1,15 @@
 # app — State
 
-_Last updated: 2026-12-06 (PLB-05)_
+_Last updated: 2026-12-07 (ALN-02)_
 
 ## Current step
+ALN-02 (2026-12-07, PRG-116): the Selection softkey **Align** opens `AlignPanel` (`AlignPanel.swift`), a non-modal
+overlay bottom left above the attribute bar. `UIState.alignOpen`/`alignFrom` hold the panel and its source; the
+chips and the three two-way choices are plain `UIState` fields kept until the app quits; `cancelModes()` closes the
+panel and `modesOpen` counts it, so Esc and Exit close it. While open, `FixturesWindow.tapFixture` (tiles and plan
+symbols) and `GroupTaps.tap` pick the source (a fixture's user number, a recorded group) and do not select.
+`EngineClient.align` sends `programmer.align`; the engine does all copying. Run `tests/manual/runs/2026-12-07-ALN-02.md`.
+
 PLB-05 (2026-12-06, PLN-20..26): `PlanLook` (pure, check `checks/pln_20_look.swift`) sizes a symbol from the zoom
 (22–72 pt, a bar its cells wide), its number font (8–20 pt, always drawn, never wider than the symbol), the fill (none
 at 0) and the rim (the colour at full at 0), the marks' places and Fit over the symbols' boxes. `PlanNode` draws one

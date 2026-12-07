@@ -673,8 +673,8 @@ stills; FXF-01 is the one M); MID-01 alone (L); MID-02 alone (M, needs MID-01). 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
 | P2-05 | Spec Align, more forms and Move In Dark (owner 2026-12-06): research Titan, grandMA3, Eos and Onyx, PRG-111..116, FX-49..53, CUE-75..79, SHW-34/35, build rows; owner approves. | PRG, FX, CUE, SHW | S | done (2026-12-07, #382; every recommendation accepted) |
-| ALN-01 | Core and daemon: `programmer.align` with source, mask, Programmer/All, Repeat/Spread, Keep/Values, one undo step and its warnings; tests `prg_111_…` to `prg_115_…`. Needs P2-05. | PRG-111..115 | M | todo |
-| ALN-02 | App: Align on the Selection softkeys, the panel and the source tap (fixture tile, plan symbol, group tile); the manual's Align lines; `tests/manual/align.md` on Art-Net. Needs ALN-01. | PRG-116 | S | todo |
+| ALN-01 | Core and daemon: `programmer.align` with source, mask, Programmer/All, Repeat/Spread, Keep/Values, one undo step and its warnings; tests `prg_111_…` to `prg_115_…`. Needs P2-05. | PRG-111..115 | M | done (2026-12-07, #384) |
+| ALN-02 | App: Align on the Selection softkeys, the panel and the source tap (fixture tile, plan symbol, group tile); the manual's Align lines; `tests/manual/align.md` on Art-Net. Needs ALN-01. | PRG-116 | S | done (2026-12-07, #384) |
 | FXF-01 | Core, show and daemon: the forms Pulse, HalfSine, Flicker, Lightning, Burst, Ballyhoo, Spiral, Star, RandomPosition, Fire, Water, the twelve looks, schema 18, `shapes` in the snapshot; tests `fx_49_…` to `fx_53_…`, `shw_34_…`. Needs P2-05. | FX-49..53, SHW-34 | M | todo |
 | FXF-02 | App: a still of each new form in the picker and the Looks tiles; the manual's lines; a step in `tests/manual/effects.md` on Art-Net. Needs FXF-01. | FX-53 | S | todo |
 | MID-01 | Core and show: Move In Dark (Off/Early/Late, delay, fade, `mid: Never`), the dark and target-cue rules, schema 19; tests `cue_75_…` to `cue_78_…`, scenarios `CUE-76-*.json`, `shw_35_…`. Needs P2-05. | CUE-75..78, SHW-35 | L | todo |

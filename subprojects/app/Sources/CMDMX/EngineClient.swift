@@ -2188,6 +2188,10 @@ final class EngineClient: ObservableObject {
     func remDim() { sendJSON("programmer.rem_dim") }
     /// XTR-03, UI-96: the other yoke side; the engine does the maths.
     func flip() { sendJSON("programmer.flip") }
+    /// PRG-116: Align; `source` is `["fixture": number]` or `["group": id]`, the engine does the copying.
+    func align(source: [String: Int], groups: [String], attributes: String, count: String, palettes: String) {
+        sendJSON("programmer.align", ["source": source, "groups": groups, "attributes": attributes, "count": count, "palettes": palettes])
+    }
     /// UI-96: Flip is offered while a selected fixture has both Pan and Tilt.
     var canFlip: Bool {
         let ids = Set(programmer.selection.map(\.fixture))
