@@ -8488,6 +8488,8 @@ impl Engine {
             EffectSet::Groups(v) => p.groups = v,
             EffectSet::Blocks(v) => p.blocks = v,
             EffectSet::Flip(v) => p.flip = v,
+            // FX-58: two decimals; NaN stays NaN and validate refuses it.
+            EffectSet::Cycles(v) => p.cycles = (v * 100.0).round() / 100.0,
             EffectSet::Order(tool) => {
                 // FX-45: reorder the members; the parameters, palette and clock stay.
                 let mut members = entry.members.clone();
@@ -9398,6 +9400,10 @@ impl Engine {
                     colours: e.colours.clone(),
                     white_base: self.white_base(e),
                     dark: self.dark(e),
+                    finished: e.finished(
+                        &pointed(&self.palettes, e),
+                        self.effect_live.get(&e.id).map_or(0.0, |l| l.clock.theta()),
+                    ),
                 })
                 .collect(),
             effect_wheels: self.effect_wheels,

@@ -376,7 +376,14 @@ pub struct Params {
     /// FX-06, FX-07 step 4: *k* ← *N* − 1 − *k*; absent from a saved show while false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flip: bool,
+    /// FX-58, SHW-37: 0 = endless, else 0.1..=1000 cycles; absent from a saved show while 0.
+    #[serde(skip_serializing_if = "is_endless")]
+    pub cycles: f32,
     pub mode: Mode,
+}
+
+fn is_endless(c: &f32) -> bool {
+    *c == 0.0
 }
 
 impl Params {
@@ -396,6 +403,7 @@ impl Params {
         groups: 0,
         blocks: 1,
         flip: false,
+        cycles: 0.0,
         mode: Mode::Relative,
     };
 
@@ -436,6 +444,9 @@ impl Params {
         float("phase", self.phase, 0.0, 360.0)?;
         float("width", self.width, 0.01, 1.0)?;
         float("crossfade", self.crossfade, 0.0, 1.0)?;
+        if self.cycles != 0.0 {
+            float("cycles", self.cycles, 0.1, 1000.0)?;
+        }
         int("wings", self.wings, 1, 8)?;
         if self.groups != 0 {
             int("groups", self.groups, 2, 32)?;
@@ -634,6 +645,8 @@ pub enum EffectSet {
     Blocks(u8),
     /// FX-06: flip the positions.
     Flip(bool),
+    /// FX-58: 0 endless, else 0.1..=1000 (two decimals).
+    Cycles(f32),
     /// FX-45: reorder the members.
     Order(crate::programmer::Order),
     Colours(Vec<TargetColour>),
@@ -661,6 +674,7 @@ impl EffectSet {
             EffectSet::Groups(_) => "groups",
             EffectSet::Blocks(_) => "blocks",
             EffectSet::Flip(_) => "flip",
+            EffectSet::Cycles(_) => "cycles",
             EffectSet::Order(_) => "order",
             EffectSet::Colours(_) => "colours",
             EffectSet::Shape(_) => "shape",
@@ -730,6 +744,12 @@ impl Entry {
         });
     }
 
+    /// FX-58: every member is past the entry's cycles at clock `theta`; never while endless.
+    pub fn finished(&self, p: &Params, theta: f64) -> bool {
+        let last = self.count.saturating_sub(1);
+        p.cycles > 0.0 && theta - phase_offset(p.spread, last, self.count) >= f64::from(p.cycles)
+    }
+
     /// ENG-14..16: `base` with member `i`'s effect on `attribute` at clock `theta`, clamped;
     /// `base` itself for an attribute the entry does not drive. `p` is the entry's parameters as
     /// they are now (a palette's, FX-23; faded, FX-26; scaled, FX-25). `round` is FX-02's factor
@@ -747,12 +767,25 @@ impl Entry {
             return base;
         }
         let k = self.positions.get(i).copied().unwrap_or(0);
-        let t = member_theta(
-            p.direction,
-            theta,
-            p.phase,
-            phase_offset(p.spread, k, self.count),
-        );
+        let t = if p.cycles > 0.0 {
+            // FX-58: member starts after its delay, runs `cycles`, then rests at its base.
+            let k = match p.direction {
+                Direction::Backward => self.count.saturating_sub(1 + k),
+                _ => k,
+            };
+            let e = theta - phase_offset(p.spread, k, self.count);
+            if !(0.0..f64::from(p.cycles)).contains(&e) {
+                return base;
+            }
+            member_theta(p.direction, e, p.phase, 0.0)
+        } else {
+            member_theta(
+                p.direction,
+                theta,
+                p.phase,
+                phase_offset(p.spread, k, self.count),
+            )
+        };
         let v = match (self.shape, base) {
             (Shape::Wave(w), Value::Level(b)) => Value::Level(scalar(
                 p.mode,
