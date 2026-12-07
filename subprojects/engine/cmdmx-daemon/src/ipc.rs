@@ -11911,6 +11911,22 @@ mod tests {
         assert_eq!(programmer[0]["effects"][0]["finished"], json!(true));
     }
 
+    // ---- CYC-02: a chase that runs once (CUE-80) ----------------------------------------------
+
+    #[test]
+    fn cue_80_playback_options_take_loop_release_on_a_chase() {
+        let cmd =
+            parse_command(r#"{"v":1,"cmd":"playback.options","id":3,"chase":{"loop":"Release"}}"#);
+        assert!(cmd.is_ok(), "{cmd:?}");
+        let Ok(Command::PlaybackOptions { chase, .. }) = cmd else {
+            panic!("not playback.options");
+        };
+        let over = chase
+            .unwrap()
+            .over(cmdmx_core::playback::ChaseOptions::default());
+        assert_eq!(over.looping, LoopAction::Release);
+    }
+
     // ---- FXM-02: the playback chooses (FX-56, 57, 60) -----------------------------------------
 
     #[test]
