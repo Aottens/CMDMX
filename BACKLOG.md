@@ -664,6 +664,22 @@ Builds: PLB-01 alone (M; core, show and daemon); PLB-02 alone (L; the Plan view)
 | PLB-04 | Core and daemon: a fixture's `kind` (mover, bar, wash, dimmer, other) from its profile, in the snapshot; tests `pln_19_…`. Needs P2-04. | PLN-19, IPC-71 | S | done (2026-12-06, #381) |
 | PLB-05 | App: symbols to scale between 22 and 72 pt, a shape per kind, colour kept at 0 %, marks inside without overlap, Fit with nothing cut off, Expand on the Fixtures window; the manual's screenshot and lines; the hand check; `scripts/app-cpu.sh --plan`. Needs PLB-04. | PLN-20..26 | M | done (2026-12-06, #381) |
 
+### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
+The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
+`effects.md` FX-49..53 (forms and looks), `cuelists.md` CUE-75..79 (Move In Dark), SHW-34/35. Approved by the owner 2026-12-07, every recommendation accepted.
+Builds: ALN-01 + ALN-02 (one behaviour across the layers; ALN-01 is the one M); FXF-01 + FXF-02 (the forms and their
+stills; FXF-01 is the one M); MID-01 alone (L); MID-02 alone (M, needs MID-01). In this order (question 9).
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| P2-05 | Spec Align, more forms and Move In Dark (owner 2026-12-06): research Titan, grandMA3, Eos and Onyx, PRG-111..116, FX-49..53, CUE-75..79, SHW-34/35, build rows; owner approves. | PRG, FX, CUE, SHW | S | done (2026-12-07, #382; every recommendation accepted) |
+| ALN-01 | Core and daemon: `programmer.align` with source, mask, Programmer/All, Repeat/Spread, Keep/Values, one undo step and its warnings; tests `prg_111_…` to `prg_115_…`. Needs P2-05. | PRG-111..115 | M | todo |
+| ALN-02 | App: Align on the Selection softkeys, the panel and the source tap (fixture tile, plan symbol, group tile); the manual's Align lines; `tests/manual/align.md` on Art-Net. Needs ALN-01. | PRG-116 | S | todo |
+| FXF-01 | Core, show and daemon: the forms Pulse, HalfSine, Flicker, Lightning, Burst, Ballyhoo, Spiral, Star, RandomPosition, Fire, Water, the twelve looks, schema 18, `shapes` in the snapshot; tests `fx_49_…` to `fx_53_…`, `shw_34_…`. Needs P2-05. | FX-49..53, SHW-34 | M | todo |
+| FXF-02 | App: a still of each new form in the picker and the Looks tiles; the manual's lines; a step in `tests/manual/effects.md` on Art-Net. Needs FXF-01. | FX-53 | S | todo |
+| MID-01 | Core and show: Move In Dark (Off/Early/Late, delay, fade, `mid: Never`), the dark and target-cue rules, schema 19; tests `cue_75_…` to `cue_78_…`, scenarios `CUE-76-*.json`, `shw_35_…`. Needs P2-05. | CUE-75..78, SHW-35 | L | todo |
+| MID-02 | Daemon and app: the options and `cue.times {mid}` over IPC, `mid` in the live cue, Move in dark in Playback Options and the Times tab, the MID tag; the manual's section; `tests/manual/move-in-dark.md` on Art-Net. Needs MID-01. | CUE-79 | M | todo |
+
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.
 
