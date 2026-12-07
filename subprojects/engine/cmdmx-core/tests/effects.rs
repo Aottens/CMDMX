@@ -16,7 +16,13 @@
 //!   (FX-07); `member_theta(direction, theta_total, phase_deg, offset) -> f64` (FX-08).
 //! - `rate(bpm, beats) -> f64`, `Clock` with `new`, `theta`, `advance(dt, rate)`,
 //!   `beat_sync(beats)`, `restart` (FX-09..11).
-//! - `LOOKS: &[Look]` (FX-30).
+//! - `LOOKS: &[Look]` (FX-30; FX-52 appends twelve rows after *Zoom pulse*).
+//! - FX-49..51 (P2-05): `Wave::{Pulse, HalfSine, Flicker, Lightning, Burst}` through `wave`;
+//!   `Path::{Ballyhoo, Spiral, Star, RandomPosition}` through `path_seeded(p, theta, seed, k)`
+//!   (`path(p, theta)` is `path_seeded(p, theta, 0, 0)`); `ColourShape::{Fire, Water}`;
+//!   `noise(theta, seed, k, points) -> f32` (FX-49's smooth noise, `points` per cycle: 8 for
+//!   `Flicker` and `Fire`, 2 for `Water`); `fire(n)`, `water(n) -> TargetColour` (FX-51).
+//!   FX-01's hash *h*(n) of (seed, k, n) is what `Random` holds over cycle n.
 
 #![allow(
     clippy::panic,
@@ -28,9 +34,9 @@
 use cmdmx_core::attribute::AttributeGroup;
 use cmdmx_core::colour::TargetColour;
 use cmdmx_core::effect::{
-    colour_absolute, colour_mix, default_mode, hue_shift, member_theta, path, phase_offset,
-    positions, rainbow, rate, round_factor, scalar, wave, Clock, ColourShape, Direction, Mode,
-    Params, Path, Shape, Wave, LOOKS,
+    colour_absolute, colour_mix, default_mode, fire, hue_shift, member_theta, noise, path,
+    path_seeded, phase_offset, positions, rainbow, rate, round_factor, scalar, water, wave, Clock,
+    ColourShape, Direction, Mode, Params, Path, Shape, Wave, LOOKS,
 };
 
 const E: f32 = 1e-5;
@@ -519,7 +525,7 @@ fn fx_13_five_hundred_members_fit_a_tick() {
 fn fx_30_the_gallery() {
     let names: Vec<&str> = LOOKS.iter().map(|l| l.name).collect();
     assert_eq!(
-        names,
+        names[..14],
         [
             "Dimmer chase",
             "Dimmer wave",
@@ -581,4 +587,429 @@ fn fx_30_the_gallery() {
         assert!(l.params.validate().is_ok(), "{} validates", l.name);
         assert!(!l.width_one_per_position || l.name == "Dimmer chase");
     }
+}
+
+// ---------- FX-49 more waves ----------
+
+/// FX-01's hash *h*(n) for (seed, k): the value `Random` holds over cycle n.
+fn h(seed: u64, k: u32, n: i64) -> f32 {
+    wave(Wave::Random, n as f64 + 0.5, 0.5, seed, k)
+}
+
+fn ease(t: f64) -> f32 {
+    (0.5 - 0.5 * (std::f64::consts::PI * t).cos()) as f32
+}
+
+/// FX-49's smooth noise with `points` per cycle, written out from the spec.
+fn noise_ref(theta: f64, seed: u64, k: u32, points: u32) -> f32 {
+    let c = theta.floor();
+    let p = (theta - c) * f64::from(points);
+    let j = p.floor();
+    let n = c as i64 * i64::from(points) + j as i64;
+    let (a, b) = (h(seed, k, n), h(seed, k, n + 1));
+    a + (b - a) * ease(p - j)
+}
+
+fn lightning_ref(theta: f64, seed: u64, k: u32) -> f32 {
+    let c = theta.floor();
+    let f = theta - c;
+    let u = f64::from(h(seed, k, c as i64));
+    if u >= 0.5 {
+        return 0.0;
+    }
+    let s = 1.6 * u;
+    if (s..s + 0.03).contains(&f) || (s + 0.07..s + 0.10).contains(&f) {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+const QUARTERS: [f64; 4] = [0.0, 0.25, 0.5, 0.75];
+
+#[test]
+fn fx_49_pulse_is_a_sine_in_its_width_and_dark_after() {
+    let pulse = |theta, width| wave(Wave::Pulse, theta, width, 0, 0);
+    for (t, v) in [(0.0, 0.0), (0.25, 0.25), (0.5, 0.0), (0.75, 0.0)] {
+        assert!(close(pulse(t, 0.3), v), "Pulse({t}) at 30 %");
+    }
+    assert!(
+        close(pulse(0.15, 0.3), 1.0),
+        "the top in the middle of its width"
+    );
+    for i in 0..200 {
+        let t = f64::from(i) * 0.005;
+        assert!(
+            close(pulse(t, 1.0), w(Wave::Sine, t)),
+            "width 100 % is Sine at {t}"
+        );
+    }
+}
+
+#[test]
+fn fx_49_half_sine_bounces() {
+    let half = std::f32::consts::FRAC_1_SQRT_2;
+    for (t, v) in [(0.0, 0.0), (0.25, half), (0.5, 1.0), (0.75, half)] {
+        assert!(close(w(Wave::HalfSine, t), v), "HalfSine({t})");
+    }
+}
+
+#[test]
+fn fx_49_flicker_is_smooth_noise_through_eight_hashed_points() {
+    for seed in [1, 7, 42] {
+        for k in 0..3 {
+            for c in 0..6 {
+                for q in QUARTERS {
+                    let t = f64::from(c) + q;
+                    let got = wave(Wave::Flicker, t, 0.5, seed, k);
+                    assert!(
+                        close(got, noise_ref(t, seed, k, 8)),
+                        "Flicker({t}) seed {seed} k {k}"
+                    );
+                    assert!(close(got, noise(t, seed, k, 8)), "noise(…, 8) is Flicker");
+                }
+            }
+        }
+    }
+    // At θ = j/8 it is the point itself: h(8c + j).
+    assert!(close(wave(Wave::Flicker, 2.25, 0.5, 3, 1), h(3, 1, 18)));
+    // It never jumps, not even over a cycle's turn.
+    for i in 0..3000 {
+        let t = f64::from(i) * 0.00731 - 4.0;
+        let (a, b) = (
+            wave(Wave::Flicker, t, 0.5, 5, 2),
+            wave(Wave::Flicker, t + 0.01, 0.5, 5, 2),
+        );
+        assert!((a - b).abs() < 0.2, "step at {t}: {a} -> {b}");
+    }
+    let values: Vec<u32> = (0..40)
+        .map(|i| wave(Wave::Flicker, f64::from(i) * 0.125, 0.5, 5, 0).to_bits())
+        .collect();
+    assert!(values.windows(2).any(|p| p[0] != p[1]), "it flickers");
+}
+
+#[test]
+fn fx_49_lightning_flashes_twice_in_about_half_the_cycles() {
+    let (mut flashing, mut dark) = (0, 0);
+    for c in 0..40 {
+        let u = h(9, 0, c);
+        let at = |f: f64| wave(Wave::Lightning, c as f64 + f, 0.5, 9, 0);
+        for q in QUARTERS {
+            let t = c as f64 + q;
+            assert!(close(at(q), lightning_ref(t, 9, 0)), "Lightning({t})");
+        }
+        if u < 0.5 {
+            flashing += 1;
+            let s = 1.6 * f64::from(u);
+            assert!(close(at(s + 0.01), 1.0), "first flash in cycle {c}");
+            assert!(close(at(s + 0.05), 0.0), "the gap in cycle {c}");
+            assert!(close(at(s + 0.08), 1.0), "second flash in cycle {c}");
+            assert!(close(at(s + 0.2), 0.0), "dark after in cycle {c}");
+        } else {
+            dark += 1;
+            for i in 0..100 {
+                assert!(close(at(f64::from(i) * 0.01), 0.0), "cycle {c} stays dark");
+            }
+        }
+    }
+    assert!(flashing > 5 && dark > 5, "{flashing} flashing, {dark} dark");
+}
+
+#[test]
+fn fx_49_burst_flashes_six_times_in_its_width() {
+    let burst = |theta| wave(Wave::Burst, theta, 0.25, 0, 0);
+    for (t, v) in [(0.0, 1.0), (0.25, 0.0), (0.5, 0.0), (0.75, 0.0)] {
+        assert!(close(burst(t), v), "Burst({t}) at 25 %");
+    }
+    assert!(close(burst(0.01), 1.0));
+    assert!(close(burst(0.03), 0.0), "6 · 0.03 / 0.25 = 0.72: off");
+    let mut rises = 0;
+    let mut last = 0.0;
+    for i in 0..2000 {
+        let v = burst(f64::from(i) / 2000.0);
+        if v > 0.5 && last < 0.5 {
+            rises += 1;
+        }
+        last = v;
+    }
+    assert_eq!(rises, 6);
+}
+
+#[test]
+fn fx_49_fx_04_new_waves_are_total() {
+    let new = [
+        Wave::Pulse,
+        Wave::HalfSine,
+        Wave::Flicker,
+        Wave::Lightning,
+        Wave::Burst,
+    ];
+    for s in new {
+        for t in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                wave(s, t, 0.3, 4, 1).to_bits(),
+                wave(s, 0.0, 0.3, 4, 1).to_bits(),
+                "{s:?} at {t}"
+            );
+        }
+        for i in 0..2000 {
+            let v = wave(s, f64::from(i) * 0.0137 - 9.0, 0.3, 4, 1);
+            assert!(v.is_finite() && (0.0..=1.0).contains(&v), "{s:?}: {v}");
+        }
+    }
+}
+
+// ---------- FX-50 more paths ----------
+
+fn star_corner(j: u32) -> (f32, f32) {
+    let a = (144.0 * f64::from(j)).to_radians();
+    ((0.5 * a.sin()) as f32, (0.5 * a.cos()) as f32)
+}
+
+fn lerp_xy(a: (f32, f32), b: (f32, f32), t: f32) -> (f32, f32) {
+    (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+}
+
+#[test]
+fn fx_50_ballyhoo_sweeps_pan_with_three_tilt_swings() {
+    for (t, xy) in [
+        (0.0, (0.0, 0.0)),
+        (0.25, (0.5, -0.5)),
+        (0.5, (0.0, 0.0)),
+        (0.75, (-0.5, 0.5)),
+    ] {
+        assert!(close_xy(path(Path::Ballyhoo, t), xy), "Ballyhoo({t})");
+    }
+}
+
+#[test]
+fn fx_50_spiral_runs_out_from_the_centre_and_back() {
+    for (t, xy) in [
+        (0.0, (0.0, 0.0)),
+        (0.25, (0.0, 0.25)),
+        (0.5, (0.0, 0.5)),
+        (0.75, (0.0, 0.25)),
+    ] {
+        assert!(close_xy(path(Path::Spiral, t), xy), "Spiral({t})");
+    }
+    let r = |t: f64| {
+        let (x, y) = path(Path::Spiral, t);
+        (x * x + y * y).sqrt()
+    };
+    assert!(
+        close(r(0.1), 0.1) && close(r(0.9), 0.1),
+        "radius ½(1 − |2θ − 1|)"
+    );
+}
+
+#[test]
+fn fx_50_star_runs_through_its_five_corners() {
+    for j in 0..5 {
+        let t = f64::from(j) / 5.0;
+        assert!(close_xy(path(Path::Star, t), star_corner(j)), "corner {j}");
+    }
+    assert!(
+        close_xy(path(Path::Star, 0.0), (0.0, 0.5)),
+        "starts at the top"
+    );
+    // Between the corners, at constant speed.
+    for (t, from, part) in [(0.25, 1, 0.25), (0.5, 2, 0.5), (0.75, 3, 0.75)] {
+        let want = lerp_xy(star_corner(from), star_corner((from + 1) % 5), part);
+        assert!(close_xy(path(Path::Star, t), want), "Star({t})");
+    }
+}
+
+#[test]
+fn fx_50_random_position_eases_from_point_to_point() {
+    let point = |seed, k, c: i64| (h(seed, k, 2 * c) - 0.5, h(seed, k, 2 * c + 1) - 0.5);
+    for seed in [2, 11] {
+        for k in 0..3 {
+            for c in 0..5i64 {
+                for q in QUARTERS {
+                    let t = c as f64 + q;
+                    let want = lerp_xy(point(seed, k, c - 1), point(seed, k, c), ease(q));
+                    let got = path_seeded(Path::RandomPosition, t, seed, k);
+                    assert!(
+                        close_xy(got, want),
+                        "RandomPosition({t}) {got:?} vs {want:?}"
+                    );
+                }
+                // Continuous at the cycle's turn: it arrives where the next cycle starts.
+                let (a, b) = (
+                    path_seeded(Path::RandomPosition, c as f64 - 1e-7, seed, k),
+                    path_seeded(Path::RandomPosition, c as f64 + 1e-7, seed, k),
+                );
+                assert!(
+                    (a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3,
+                    "jump at {c}"
+                );
+            }
+        }
+    }
+    assert_eq!(
+        path_seeded(Path::RandomPosition, 3.3, 5, 1),
+        path_seeded(Path::RandomPosition, 3.3, 5, 1),
+        "one position and seed, one path"
+    );
+    assert_ne!(
+        path_seeded(Path::RandomPosition, 3.3, 5, 1),
+        path_seeded(Path::RandomPosition, 3.3, 5, 2),
+        "another position goes elsewhere"
+    );
+}
+
+#[test]
+fn fx_50_fx_04_new_paths_are_total() {
+    let new = [
+        Path::Ballyhoo,
+        Path::Spiral,
+        Path::Star,
+        Path::RandomPosition,
+    ];
+    for p in new {
+        for t in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(path_seeded(p, t, 3, 1), path_seeded(p, 0.0, 3, 1), "{p:?}");
+        }
+        for i in 0..2000 {
+            let (x, y) = path_seeded(p, f64::from(i) * 0.0137 - 9.0, 3, 1);
+            assert!(
+                x.is_finite() && y.is_finite() && x.abs() <= 0.5 + E && y.abs() <= 0.5 + E,
+                "{p:?}: ({x}, {y})"
+            );
+        }
+    }
+    // The old paths ignore the seed.
+    assert_eq!(
+        path_seeded(Path::Circle, 0.3, 9, 4),
+        path(Path::Circle, 0.3)
+    );
+}
+
+// ---------- FX-51 more colours ----------
+
+#[test]
+fn fx_51_fire_runs_deep_red_to_orange_yellow() {
+    let deep = fire(0.0);
+    assert!(close_colour(
+        deep,
+        TargetColour::from_hsv(5.0 / 360.0, 1.0, 0.5)
+    ));
+    assert!(
+        deep.r > 0.45 && deep.g < 0.1 && close(deep.b, 0.0),
+        "{deep:?}"
+    );
+    let bright = fire(1.0);
+    assert!(close_colour(
+        bright,
+        TargetColour::from_hsv(45.0 / 360.0, 1.0, 1.0)
+    ));
+    assert!(close_colour(bright, rgb(1.0, 0.75, 0.0)), "{bright:?}");
+}
+
+#[test]
+fn fx_51_water_runs_cyan_to_blue_lighter_on_the_crest() {
+    assert!(close_colour(
+        water(0.0),
+        TargetColour::from_hsv(185.0 / 360.0, 1.0, 0.7)
+    ));
+    assert!(close_colour(
+        water(1.0),
+        TargetColour::from_hsv(230.0 / 360.0, 0.7, 1.0)
+    ));
+}
+
+#[test]
+fn fx_51_fire_and_water_noise_is_continuous_over_a_cycle_s_turn() {
+    // Water's noise has two points per cycle: h(2c) at θ = c, h(2c + 1) at c + ½.
+    assert!(close(noise(3.0, 4, 0, 2), h(4, 0, 6)));
+    assert!(close(noise(3.5, 4, 0, 2), h(4, 0, 7)));
+    for (points, colour) in [(8, fire as fn(f32) -> TargetColour), (2, water)] {
+        for c in 0..10 {
+            let t = f64::from(c);
+            assert!(close(
+                noise(t + 0.3, 6, 1, points),
+                noise_ref(t + 0.3, 6, 1, points)
+            ));
+            let a = colour(noise(t - 1e-7, 6, 1, points));
+            let b = colour(noise(t + 1e-7, 6, 1, points));
+            assert!(
+                (a.r - b.r).abs() < 1e-3 && (a.g - b.g).abs() < 1e-3 && (a.b - b.b).abs() < 1e-3,
+                "{points} points: jump at {c}"
+            );
+        }
+    }
+    for t in [f64::NAN, f64::INFINITY] {
+        assert_eq!(noise(t, 6, 1, 8).to_bits(), noise(0.0, 6, 1, 8).to_bits());
+    }
+}
+
+// ---------- FX-52 more looks ----------
+
+#[test]
+fn fx_52_twelve_new_looks_after_zoom_pulse() {
+    use AttributeGroup::{C, I, P};
+    let names: Vec<&str> = LOOKS.iter().map(|l| l.name).collect();
+    assert_eq!(names[13], "Zoom pulse", "the old ids stay");
+    assert_eq!(
+        names[14..],
+        [
+            "Candle",
+            "Lightning",
+            "Strobe burst",
+            "Pulse chase",
+            "Bounce",
+            "Ballyhoo",
+            "Spiral",
+            "Star",
+            "Random position",
+            "Fire",
+            "Water",
+            "Two-colour bounce",
+        ]
+    );
+    type Row<'a> = (
+        &'a str,
+        AttributeGroup,
+        (Option<&'a str>, Shape),
+        Mode,
+        f32,
+        f32,
+        f32,
+    );
+    let wave_look = |name| (Some("Dimmer"), Shape::Wave(name));
+    #[rustfmt::skip]
+    let rows: [Row; 12] = [
+        ("Candle", I, wave_look(Wave::Flicker), Mode::Absolute, 0.3, 30.0, 360.0),
+        ("Lightning", I, wave_look(Wave::Lightning), Mode::Absolute, 1.0, 12.0, 360.0),
+        ("Strobe burst", I, wave_look(Wave::Burst), Mode::Absolute, 1.0, 15.0, 0.0),
+        ("Pulse chase", I, wave_look(Wave::Pulse), Mode::Absolute, 1.0, 60.0, 360.0),
+        ("Bounce", I, wave_look(Wave::HalfSine), Mode::Absolute, 1.0, 60.0, 360.0),
+        ("Ballyhoo", P, (None, Shape::Path(Path::Ballyhoo)), Mode::Relative, 0.4, 8.0, 90.0),
+        ("Spiral", P, (None, Shape::Path(Path::Spiral)), Mode::Relative, 0.3, 6.0, 0.0),
+        ("Star", P, (None, Shape::Path(Path::Star)), Mode::Relative, 0.25, 10.0, 0.0),
+        ("Random position", P, (None, Shape::Path(Path::RandomPosition)), Mode::Relative, 0.4, 15.0, 360.0),
+        ("Fire", C, (None, Shape::Colour(ColourShape::Fire)), Mode::Absolute, 1.0, 30.0, 360.0),
+        ("Water", C, (None, Shape::Colour(ColourShape::Water)), Mode::Absolute, 1.0, 8.0, 360.0),
+        ("Two-colour bounce", C, (None, Shape::Colour(ColourShape::ColourMix)), Mode::Absolute, 1.0, 20.0, 360.0),
+    ];
+    for (name, group, (attribute, shape), mode, size, bpm, spread) in rows {
+        let l = LOOKS.iter().find(|l| l.name == name).unwrap();
+        assert_eq!(
+            (l.group, l.shape, l.attribute),
+            (group, shape, attribute),
+            "{name}"
+        );
+        assert_eq!(l.params.mode, mode, "{name}");
+        assert!(close(l.params.size, size), "{name} size");
+        assert!(close(l.params.bpm, bpm), "{name} bpm");
+        assert!(close(l.params.spread, spread), "{name} spread");
+        assert!(!l.width_one_per_position, "{name}");
+        assert!(l.params.validate().is_ok(), "{name} validates");
+    }
+    let look = |name: &str| LOOKS.iter().find(|l| l.name == name).unwrap();
+    assert!(close(look("Strobe burst").params.width, 0.25));
+    assert!(close(look("Pulse chase").params.width, 0.3));
+    let bounce = look("Two-colour bounce");
+    assert!(close(bounce.params.crossfade, 1.0));
+    assert_eq!(bounce.params.direction, Direction::Bounce);
 }

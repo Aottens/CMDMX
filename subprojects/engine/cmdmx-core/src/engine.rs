@@ -8376,6 +8376,27 @@ impl Engine {
             .programmer
             .current
             .ok_or_else(Self::no_current_effect)?;
+        // FX-14: a swap into ColourMix on an empty list fills it like effect_make does.
+        let mix_fill = match set {
+            EffectSet::Shape(effect::Shape::Colour(effect::ColourShape::ColourMix)) => (|| {
+                let e = self.programmer.effects.iter().find(|e| e.id == id)?;
+                if !e.colours.is_empty() {
+                    return None;
+                }
+                let item = *e.members.first()?;
+                let mode = self.mode_of(item.fixture)?;
+                let l = e
+                    .attributes
+                    .iter()
+                    .find_map(|a| mode.item_logical(item.cell, a))?;
+                Some(match self.start_value(item, &l) {
+                    Value::Colour(c) => c,
+                    Value::Level(_) => TargetColour::WHITE,
+                })
+            })(
+            ),
+            _ => None,
+        };
         let entry = (self.programmer.effects.iter_mut().find(|e| e.id == id))
             .ok_or_else(Self::no_current_effect)?;
         // FX-16: a pointer copies the palette's parameters first, then lets go of it.
@@ -8420,6 +8441,32 @@ impl Engine {
                     entry.refresh();
                 }
                 return Ok(());
+            }
+            EffectSet::Shape(new) => {
+                // FX-53: another form of the same kind, nothing else changes.
+                let kind = |s: &effect::Shape| match s {
+                    effect::Shape::Wave(_) => "wave",
+                    effect::Shape::Path(_) => "path",
+                    effect::Shape::Colour(_) => "colour",
+                };
+                if kind(&new) != kind(&entry.shape) {
+                    return Err(CoreError::InvalidOption(format!(
+                        "shape (expected a {}, got a {})",
+                        kind(&entry.shape),
+                        kind(&new)
+                    )));
+                }
+                entry.colours = match (new, mix_fill) {
+                    (effect::Shape::Colour(effect::ColourShape::ColourMix), Some(base)) => {
+                        vec![base, effect::hue_shift(base, 0.5)]
+                    }
+                    (effect::Shape::Colour(effect::ColourShape::ColourMix), None) => {
+                        std::mem::take(&mut entry.colours)
+                    }
+                    _ => Vec::new(),
+                };
+                entry.shape = new;
+                entry.look = None;
             }
             EffectSet::Colours(list) => {
                 let mix = entry.shape == effect::Shape::Colour(effect::ColourShape::ColourMix);

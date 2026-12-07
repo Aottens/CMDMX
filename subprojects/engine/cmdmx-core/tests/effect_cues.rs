@@ -484,6 +484,21 @@ fn fx_16_setting_a_parameter_of_a_pointer_copies_the_palette_parameters() {
     assert_eq!(fx.params.bpm, entry.params.bpm);
 }
 
+#[test]
+fn fx_16_fx_53_a_shape_swap_on_a_pointer_copies_the_palette_and_lets_go() {
+    use cmdmx_core::effect::{Path, Shape};
+    let mut e = rig();
+    let (number, entry) = circle_palette(&mut e);
+    select(&mut e, &[101]);
+    e.apply_palette(number, Timing::default()).unwrap();
+    e.effect_set(EffectSet::Shape(Shape::Path(Path::Star)))
+        .unwrap();
+    let fx = &e.effects()[0];
+    assert_eq!(fx.shape, Shape::Path(Path::Star));
+    assert_eq!(fx.palette, None);
+    assert_eq!(fx.params.bpm, entry.params.bpm);
+}
+
 // ---------- FX-24: playback ----------
 
 /// A memory on 1.1 with a ramp on par 201 (DMX 21).
@@ -864,7 +879,7 @@ fn fx_28_a_malformed_entry_is_refused_at_load_and_the_rest_loads() {
 
 #[test]
 fn fx_29_schema_8_and_a_show_without_effects_has_no_effects_key() {
-    assert_eq!(SCHEMA_VERSION, 17);
+    assert_eq!(SCHEMA_VERSION, 18);
     let mut e = rig();
     select(&mut e, &[201]);
     e.set_programmer_value(201, "Dimmer", 0.7).unwrap();
@@ -872,12 +887,12 @@ fn fx_29_schema_8_and_a_show_without_effects_has_no_effects_key() {
     e.record_palette(&Record::at(Cell::new(Window::Beams, 1)))
         .unwrap();
     let json = e.to_show(meta()).to_json();
-    assert!(json.contains("\"schema_version\": 17"));
+    assert!(json.contains("\"schema_version\": 18"));
     assert!(!json.contains("\"effects\""), "{json}");
     assert!(!json.contains("\"palette\": null"));
 
     // The same show as schema 7 loads unchanged and saves byte-identical apart from the version.
-    let seven = json.replace("\"schema_version\": 17", "\"schema_version\": 7");
+    let seven = json.replace("\"schema_version\": 18", "\"schema_version\": 7");
     let (show, migrations) = Show::from_json(&seven).unwrap();
     assert!(
         migrations.iter().any(|m| m.starts_with("7 -> 8")),
@@ -885,6 +900,65 @@ fn fx_29_schema_8_and_a_show_without_effects_has_no_effects_key() {
     );
     let (loaded, _) = Engine::from_show(&show);
     assert_eq!(loaded.to_show(show.meta.clone()).to_json(), json);
+}
+
+/// SHW-34: a cue holding one form of each new kind (FX-49..51) and a look of FX-52.
+fn new_forms_show() -> (Engine, u32) {
+    let mut e = rig();
+    look(&mut e, &[201, 202, 203, 204], "Candle");
+    look(&mut e, &[311], "Spiral");
+    look(&mut e, &[251, 252], "Fire");
+    let pb = record(&mut e, 1, 1);
+    clear(&mut e);
+    (e, pb)
+}
+
+#[test]
+fn shw_34_new_forms_save_as_schema_18_and_round_trip() {
+    assert_eq!(SCHEMA_VERSION, 18);
+    let (e, pb) = new_forms_show();
+    let json = e.to_show(meta()).to_json();
+    assert!(json.contains("\"schema_version\": 18"));
+    for form in ["Flicker", "Spiral", "Fire", "Candle"] {
+        assert!(
+            json.contains(&format!("\"{form}\"")),
+            "{form} saved: {json}"
+        );
+    }
+    let (show, migrations) = Show::from_json(&json).unwrap();
+    assert!(migrations.is_empty(), "{migrations:?}");
+    let (loaded, warnings) = Engine::from_show(&show);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(
+        loaded.playback(pb).unwrap().cues,
+        e.playback(pb).unwrap().cues
+    );
+    assert_eq!(loaded.to_show(meta()).to_json(), json);
+}
+
+#[test]
+fn shw_34_a_schema_17_show_loads_with_one_step_that_only_raises_the_number() {
+    let (e, pb) = new_forms_show();
+    let json = e.to_show(meta()).to_json();
+    let seventeen = json.replace("\"schema_version\": 18", "\"schema_version\": 17");
+    let (show, migrations) = Show::from_json(&seventeen).unwrap();
+    assert_eq!(migrations.len(), 1, "{migrations:?}");
+    assert!(migrations[0].starts_with("17 -> 18"), "{migrations:?}");
+    let (loaded, warnings) = Engine::from_show(&show);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(
+        loaded.playback(pb).unwrap().cues,
+        e.playback(pb).unwrap().cues
+    );
+    assert_eq!(loaded.to_show(meta()).to_json(), json);
+}
+
+#[test]
+fn shw_34_a_newer_schema_is_refused() {
+    let (e, _) = new_forms_show();
+    let json = e.to_show(meta()).to_json();
+    let nineteen = json.replace("\"schema_version\": 18", "\"schema_version\": 19");
+    assert!(Show::from_json(&nineteen).is_err());
 }
 
 #[test]

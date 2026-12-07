@@ -3726,9 +3726,9 @@ struct LookInfo {
 
 #[derive(Serialize)]
 struct EffectShapes {
-    wave: [effect::Wave; 6],
-    path: [effect::Path; 6],
-    colour: [effect::ColourShape; 3],
+    wave: [effect::Wave; 11],
+    path: [effect::Path; 10],
+    colour: [effect::ColourShape; 5],
 }
 
 #[derive(Serialize)]
@@ -3757,6 +3757,11 @@ fn effect_catalogue() -> EffectCatalogue {
                 W::RampDown,
                 W::Square,
                 W::Random,
+                W::Pulse,
+                W::HalfSine,
+                W::Flicker,
+                W::Lightning,
+                W::Burst,
             ],
             path: [
                 P::Circle,
@@ -3765,8 +3770,12 @@ fn effect_catalogue() -> EffectCatalogue {
                 P::Triangle,
                 P::LinePan,
                 P::LineTilt,
+                P::Ballyhoo,
+                P::Spiral,
+                P::Star,
+                P::RandomPosition,
             ],
-            colour: [C::Rainbow, C::HueShift, C::ColourMix],
+            colour: [C::Rainbow, C::HueShift, C::ColourMix, C::Fire, C::Water],
         },
     }
 }
@@ -6449,13 +6458,66 @@ mod tests {
         );
         assert_eq!(looks[13]["name"], "Zoom pulse");
         assert_eq!(looks[13]["attribute"], "Zoom");
+        assert_eq!(c["shapes"]["colour"][0], "Rainbow");
+    }
+
+    #[test]
+    fn fx_53_the_snapshot_lists_the_new_forms_and_looks() {
+        let v = parse(&snapshot(
+            &engine(),
+            &[],
+            &show_state(),
+            &UndoInfo::default(),
+            &serde_json::Value::Null,
+            &[],
+            false,
+            &serde_json::Value::Null,
+            false,
+        ));
+        let c = &v["effect_catalogue"];
         assert_eq!(
             c["shapes"],
             json!({
-                "wave":["Sine","Triangle","RampUp","RampDown","Square","Random"],
-                "path":["Circle","Eight","Square","Triangle","LinePan","LineTilt"],
-                "colour":["Rainbow","HueShift","ColourMix"]
+                "wave":["Sine","Triangle","RampUp","RampDown","Square","Random",
+                        "Pulse","HalfSine","Flicker","Lightning","Burst"],
+                "path":["Circle","Eight","Square","Triangle","LinePan","LineTilt",
+                        "Ballyhoo","Spiral","Star","RandomPosition"],
+                "colour":["Rainbow","HueShift","ColourMix","Fire","Water"]
             })
+        );
+        let looks = c["looks"].as_array().unwrap();
+        assert_eq!(looks.len(), 26);
+        assert_eq!(looks[13]["name"], "Zoom pulse", "the old ids stay");
+        assert_eq!(
+            looks[14],
+            json!({"id":15,"name":"Candle","group":"I","shape":{"Wave":"Flicker"},"attribute":"Dimmer"})
+        );
+        assert_eq!(
+            looks[25],
+            json!({"id":26,"name":"Two-colour bounce","group":"C","shape":{"Colour":"ColourMix"},"attribute":null})
+        );
+    }
+
+    #[test]
+    fn fx_53_effect_set_shape_parses() {
+        use cmdmx_core::effect::{ColourShape, EffectSet, Path, Shape, Wave};
+        let ok = |s: &str| parse_command(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"shape","value":{"Wave":"Flicker"}}"#),
+            Command::EffectSet(EffectSet::Shape(Shape::Wave(Wave::Flicker)))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"shape","value":{"Path":"RandomPosition"}}"#),
+            Command::EffectSet(EffectSet::Shape(Shape::Path(Path::RandomPosition)))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"shape","value":{"Colour":"Water"}}"#),
+            Command::EffectSet(EffectSet::Shape(Shape::Colour(ColourShape::Water)))
+        );
+        assert!(
+            parse_command(r#"{"v":1,"cmd":"effect.set","param":"shape","value":{"Wave":"Saw"}}"#)
+                .is_err(),
+            "Saw is RampUp (owner, 2026-12-07)"
         );
     }
 
@@ -6541,7 +6603,7 @@ mod tests {
                    "palettes":{"in_use":[],"relevant":[]},
                    "located":{},"highlight":false,"fan":null,"fan_curve":"Line",
                    "grid":null,"stage":null,"positions":[0],"position_count":1,
-                   "effects":[],"effect_wheels":false,"runnable_looks":[1,2,3,4,5]})
+                   "effects":[],"effect_wheels":false,"runnable_looks":[1,2,3,4,5,15,16,17,18,19]})
         );
         e.turn_wheel("Dimmer", 255, Resolution::Normal).unwrap();
         let v = parse(&snapshot(

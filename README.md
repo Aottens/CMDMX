@@ -40,9 +40,9 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun:
-the rig plan, and Align copies a fixture's or group's look onto the selection; FXF-01 (more effect forms) and MID-01
-(Move In Dark) follow. The open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10,
-HWB-11). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
+the rig plan, Align, and eleven more effect shapes with twelve looks (candle, lightning, fire, water, ballyhoo …);
+MID-01 and MID-02 (Move In Dark) follow. The open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs
+beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
 [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -195,6 +195,9 @@ HWB-11). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); sit
   and Spread on the screen and the encoders, a strip with a dot per fixture, wings, groups,
   blocks, direction and a colour list under More. The attribute tabs take the encoders back (I for
   the Dimmer), FX brings the effect wheels; an effect on dark fixtures says so.
+- Shapes beyond the basics: pulse, half sine, flicker, lightning and burst; ballyhoo, spiral, star and random position;
+  fire and water, with looks such as Candle, Lightning, Strobe burst, Fire and Two-colour bounce. The Effect window's
+  shape row swaps an effect's shape and keeps the rest.
 - Effects record into cues (a timed Go carries a circle on or crossfades to the next effect, the
   fader scales them) and into palettes ("circle around the pulpit" on any selection).
 - Per playback, *Shape size* keeps shapes at their recorded size or lets only dimmer shapes follow the fader, and *Mask

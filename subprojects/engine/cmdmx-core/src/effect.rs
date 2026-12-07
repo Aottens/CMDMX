@@ -22,6 +22,12 @@ pub enum Wave {
     RampDown,
     Square,
     Random,
+    /// FX-49.
+    Pulse,
+    HalfSine,
+    Flicker,
+    Lightning,
+    Burst,
 }
 
 /// FX-02: position paths.
@@ -33,6 +39,11 @@ pub enum Path {
     Triangle,
     LinePan,
     LineTilt,
+    /// FX-50.
+    Ballyhoo,
+    Spiral,
+    Star,
+    RandomPosition,
 }
 
 /// FX-03: colour shapes.
@@ -41,6 +52,9 @@ pub enum ColourShape {
     Rainbow,
     HueShift,
     ColourMix,
+    /// FX-51.
+    Fire,
+    Water,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,6 +111,27 @@ fn hash(seed: u64, k: u32, cycle: i64) -> u64 {
     z ^ (z >> 31)
 }
 
+/// FX-01: `hash` as a value in 0..=1.
+fn unit(seed: u64, k: u32, n: i64) -> f32 {
+    (hash(seed, k, n) >> 40) as f32 / 16_777_215.0
+}
+
+/// FX-49: smooth noise in 0..=1, `points` random points per cycle (0 reads as 1), eased
+/// between them by ½ − ½cos πt; the last segment runs into the next cycle's first point.
+pub fn noise(theta: f64, seed: u64, k: u32, points: u32) -> f32 {
+    let n = i64::from(points.max(1));
+    let c = sane(theta).floor() as i64;
+    let p = frac(theta) * n as f64;
+    let j = (p.floor() as i64).min(n - 1);
+    let t = (p - j as f64).clamp(0.0, 1.0);
+    let (a, b) = (
+        unit(seed, k, n.wrapping_mul(c).wrapping_add(j)),
+        unit(seed, k, n.wrapping_mul(c).wrapping_add(j + 1)),
+    );
+    let e = 0.5 - 0.5 * (std::f64::consts::PI * t).cos() as f32;
+    (a + (b - a) * e).clamp(0.0, 1.0)
+}
+
 /// FX-01 / FX-04: a wave value in 0..=1. `theta` is unwrapped (cycles); `width` is the
 /// fraction a `Square` stays high; `Random` holds one value per whole cycle per position `k`.
 pub fn wave(w: Wave, theta: f64, width: f32, seed: u64, k: u32) -> f32 {
@@ -115,7 +150,34 @@ pub fn wave(w: Wave, theta: f64, width: f32, seed: u64, k: u32) -> f32 {
         }
         Wave::Random => {
             let cycle = sane(theta).floor() as i64;
-            (hash(seed, k, cycle) >> 40) as f32 / 16_777_215.0
+            unit(seed, k, cycle)
+        }
+        Wave::Pulse => {
+            if f < width {
+                0.5 - 0.5 * (TAU * f64::from(f / width)).cos() as f32
+            } else {
+                0.0
+            }
+        }
+        Wave::HalfSine => (std::f64::consts::PI * f64::from(f)).sin().abs() as f32,
+        Wave::Flicker => noise(theta, seed, k, 8),
+        Wave::Lightning => {
+            let u = unit(seed, k, sane(theta).floor() as i64);
+            let s = 1.6 * u;
+            let on = |a: f32, b: f32| f >= s + a && f < s + b;
+            if u < 0.5 && (on(0.0, 0.03) || on(0.07, 0.10)) {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        Wave::Burst => {
+            let x = 6.0 * f / width;
+            if f < width && x - x.floor() < 0.5 {
+                1.0
+            } else {
+                0.0
+            }
         }
     };
     v.clamp(0.0, 1.0)
@@ -134,6 +196,11 @@ fn outline(corners: &[(f32, f32)], f: f64) -> (f32, f32) {
 
 /// FX-02 / FX-04: (x, y) of a path, each in -0.5..=0.5.
 pub fn path(p: Path, theta: f64) -> (f32, f32) {
+    path_seeded(p, theta, 0, 0)
+}
+
+/// FX-02 / FX-50: as [`path`]; `RandomPosition` draws its points from `seed` and position `k`.
+pub fn path_seeded(p: Path, theta: f64, seed: u64, k: u32) -> (f32, f32) {
     let f = frac(theta);
     let (s, c) = (TAU * f).sin_cos();
     match p {
@@ -143,6 +210,31 @@ pub fn path(p: Path, theta: f64) -> (f32, f32) {
         Path::Triangle => outline(&[(0.0, 0.5), (0.5, -0.5), (-0.5, -0.5)], f),
         Path::LinePan => (0.5 * s as f32, 0.0),
         Path::LineTilt => (0.0, 0.5 * s as f32),
+        Path::Ballyhoo => (0.5 * s as f32, 0.5 * (3.0 * TAU * f).sin() as f32),
+        Path::Spiral => {
+            let r = 0.5 * (1.0 - (2.0 * f - 1.0).abs());
+            let (s, c) = (4.0 * TAU * f).sin_cos();
+            ((r * s) as f32, (r * c) as f32)
+        }
+        Path::Star => {
+            let corners: [(f32, f32); 5] = std::array::from_fn(|j| {
+                let (s, c) = (144.0_f64 * j as f64).to_radians().sin_cos();
+                (0.5 * s as f32, 0.5 * c as f32)
+            });
+            outline(&corners, f)
+        }
+        Path::RandomPosition => {
+            let c = sane(theta).floor() as i64;
+            let point = |c: i64| {
+                (
+                    unit(seed, k, c.wrapping_mul(2)) - 0.5,
+                    unit(seed, k, c.wrapping_mul(2).wrapping_add(1)) - 0.5,
+                )
+            };
+            let (a, b) = (point(c.wrapping_sub(1)), point(c));
+            let e = (0.5 - 0.5 * (std::f64::consts::PI * f).cos()) as f32;
+            (a.0 + (b.0 - a.0) * e, a.1 + (b.1 - a.1) * e)
+        }
     }
 }
 
@@ -166,6 +258,26 @@ pub fn hue_shift(base: TargetColour, turn: f32) -> TargetColour {
     let (h, s, v) = base.to_hsv();
     let turn = if turn.is_finite() { turn } else { 0.0 };
     TargetColour::from_hsv(h + turn, s, v)
+}
+
+/// FX-51: the fire colour for noise `n` in 0..=1.
+pub fn fire(n: f32) -> TargetColour {
+    let n = if n.is_finite() {
+        n.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    TargetColour::from_hsv((5.0 + 40.0 * n) / 360.0, 1.0, 0.5 + 0.5 * n)
+}
+
+/// FX-51: the water colour for noise `n` in 0..=1.
+pub fn water(n: f32) -> TargetColour {
+    let n = if n.is_finite() {
+        n.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    TargetColour::from_hsv((185.0 + 45.0 * n) / 360.0, 1.0 - 0.3 * n, 0.7 + 0.3 * n)
 }
 
 fn lerp_colour(a: TargetColour, b: TargetColour, t: f32) -> TargetColour {
@@ -202,7 +314,9 @@ pub fn colour_mix(colours: &[TargetColour], theta: f64, crossfade: f32) -> Optio
 pub fn default_mode(shape: Shape, htp: bool) -> Mode {
     match shape {
         Shape::Wave(_) if htp => Mode::Absolute,
-        Shape::Colour(ColourShape::Rainbow | ColourShape::ColourMix) => Mode::Absolute,
+        Shape::Colour(
+            ColourShape::Rainbow | ColourShape::ColourMix | ColourShape::Fire | ColourShape::Water,
+        ) => Mode::Absolute,
         _ => Mode::Relative,
     }
 }
@@ -501,6 +615,8 @@ pub enum EffectSet {
     /// FX-45: reorder the members.
     Order(crate::programmer::Order),
     Colours(Vec<TargetColour>),
+    /// FX-53: another form of the same kind.
+    Shape(Shape),
 }
 
 impl EffectSet {
@@ -524,6 +640,7 @@ impl EffectSet {
             EffectSet::Flip(_) => "flip",
             EffectSet::Order(_) => "order",
             EffectSet::Colours(_) => "colours",
+            EffectSet::Shape(_) => "shape",
         }
     }
 }
@@ -623,7 +740,7 @@ impl Entry {
             )),
             // ponytail: an Absolute path acts as Relative; absolute positions come with a need.
             (Shape::Path(shape), Value::Level(b)) => {
-                let (x, y) = path(shape, t);
+                let (x, y) = path_seeded(shape, t, self.seed, k);
                 if attribute == "Pan" {
                     Value::Level(b + p.size * x)
                 } else {
@@ -634,6 +751,8 @@ impl Entry {
                 ColourShape::Rainbow => colour_absolute(b, rainbow(t), p.size),
                 ColourShape::ColourMix => colour_mix(&self.colours, t, p.crossfade)
                     .map_or(b, |m| colour_absolute(b, m, p.size)),
+                ColourShape::Fire => colour_absolute(b, fire(noise(t, self.seed, k, 8)), p.size),
+                ColourShape::Water => colour_absolute(b, water(noise(t, self.seed, k, 2)), p.size),
                 ColourShape::HueShift => {
                     hue_shift(b, p.size * (wave(Wave::Sine, t, 0.5, 0, 0) - 0.5))
                 }
@@ -795,5 +914,99 @@ pub static LOOKS: &[Look] = &[
         Shape::Wave(Wave::Sine),
         Some("Zoom"),
         p(0.3, 30.0, 0.0, Rel),
+    ),
+    look(
+        "Candle",
+        I,
+        Shape::Wave(Wave::Flicker),
+        Some("Dimmer"),
+        p(0.3, 30.0, 360.0, Abs),
+    ),
+    look(
+        "Lightning",
+        I,
+        Shape::Wave(Wave::Lightning),
+        Some("Dimmer"),
+        p(1.0, 12.0, 360.0, Abs),
+    ),
+    look(
+        "Strobe burst",
+        I,
+        Shape::Wave(Wave::Burst),
+        Some("Dimmer"),
+        Params {
+            width: 0.25,
+            ..p(1.0, 15.0, 0.0, Abs)
+        },
+    ),
+    look(
+        "Pulse chase",
+        I,
+        Shape::Wave(Wave::Pulse),
+        Some("Dimmer"),
+        Params {
+            width: 0.3,
+            ..p(1.0, 60.0, 360.0, Abs)
+        },
+    ),
+    look(
+        "Bounce",
+        I,
+        Shape::Wave(Wave::HalfSine),
+        Some("Dimmer"),
+        p(1.0, 60.0, 360.0, Abs),
+    ),
+    look(
+        "Ballyhoo",
+        P,
+        Shape::Path(Path::Ballyhoo),
+        None,
+        p(0.4, 8.0, 90.0, Rel),
+    ),
+    look(
+        "Spiral",
+        P,
+        Shape::Path(Path::Spiral),
+        None,
+        p(0.3, 6.0, 0.0, Rel),
+    ),
+    look(
+        "Star",
+        P,
+        Shape::Path(Path::Star),
+        None,
+        p(0.25, 10.0, 0.0, Rel),
+    ),
+    look(
+        "Random position",
+        P,
+        Shape::Path(Path::RandomPosition),
+        None,
+        p(0.4, 15.0, 360.0, Rel),
+    ),
+    look(
+        "Fire",
+        C,
+        Shape::Colour(ColourShape::Fire),
+        None,
+        p(1.0, 30.0, 360.0, Abs),
+    ),
+    look(
+        "Water",
+        C,
+        Shape::Colour(ColourShape::Water),
+        None,
+        p(1.0, 8.0, 360.0, Abs),
+    ),
+    look(
+        "Two-colour bounce",
+        C,
+        Shape::Colour(ColourShape::ColourMix),
+        None,
+        Params {
+            crossfade: 1.0,
+            direction: Direction::Bounce,
+            ..p(1.0, 20.0, 360.0, Abs)
+        },
     ),
 ];

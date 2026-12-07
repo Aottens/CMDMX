@@ -22,6 +22,9 @@
 //!   (the clock, θ_total in cycles; live state, not in the edit state, FX-20).
 //! - A new entry's clock is 0 and its first tick does not advance it; each later tick advances it
 //!   by Δt · rate (FX-09).
+//! - FX-53 (P2-05): `EffectSet::Shape(Shape)` (`{"shape": {"Wave": "Flicker"}}`, name "shape")
+//!   gives the current entry another form of the same kind (a wave for a wave, a path for a path,
+//!   a colour for a colour) and lets go of its look; another kind is refused and changes nothing.
 
 #![allow(
     clippy::panic,
@@ -772,6 +775,147 @@ fn fx_06_a_colour_list_holds_two_to_eight_colours() {
     // Not a ColourMix: refused.
     apply(&mut e, &[201], "Breathe");
     assert!(e.effect_set(EffectSet::Colours(three)).is_err());
+}
+
+// ---------- FX-49..53: more forms (P2-05) ----------
+
+#[test]
+fn fx_49_flicker_and_lightning_are_alike_for_members_at_one_position() {
+    for name in ["Candle", "Lightning"] {
+        let mut e = rig();
+        let id = apply(&mut e, &[201, 202, 203, 204], name);
+        e.effect_set(EffectSet::Wings(2)).unwrap();
+        assert_eq!(entry(&e, id).positions, [0, 1, 1, 0], "{name}");
+        let mut differs = false;
+        for tick in 0..4000u32 {
+            e.tick(f64::from(tick) * 0.025);
+            let [a, b, c, d] = [dmx(&e, 21), dmx(&e, 22), dmx(&e, 23), dmx(&e, 24)];
+            assert_eq!((a, b), (d, c), "{name} at tick {tick}");
+            differs |= a != b;
+        }
+        assert!(differs, "{name}: the two positions differ somewhere");
+    }
+}
+
+#[test]
+fn fx_50_the_new_paths_keep_the_pan_tilt_correction() {
+    use cmdmx_core::effect::{path_seeded, Path};
+    // Spot 311, 540°/270°: Tilt runs twice the offset (FX-02). Phase picks θ.
+    for (name, phase, shape) in [
+        ("Ballyhoo", 90.0, Path::Ballyhoo),
+        ("Spiral", 180.0, Path::Spiral),
+        ("Star", 0.0, Path::Star),
+        ("Random position", 0.0, Path::RandomPosition),
+    ] {
+        let mut e = rig();
+        e.set_programmer_value(311, "Pan", 0.5).unwrap();
+        e.set_programmer_value(311, "Tilt", 0.5).unwrap();
+        let id = apply(&mut e, &[311], name);
+        e.effect_set(EffectSet::Phase(phase)).unwrap();
+        e.tick(0.0);
+        let x = entry(&e, id);
+        let (px, py) = path_seeded(shape, f64::from(phase) / 360.0, x.seed, 0);
+        let size = x.params.size;
+        let pan = (0.5 + size * px).clamp(0.0, 1.0);
+        let tilt = (0.5 + size * py * 2.0).clamp(0.0, 1.0);
+        assert_dmx(&e, 49, (pan * 255.0).round() as u8);
+        assert_dmx(&e, 50, (tilt * 255.0).round() as u8);
+    }
+}
+
+#[test]
+fn fx_51_fire_and_water_run_on_an_rgb_par() {
+    use cmdmx_core::effect::{fire, noise, water};
+    for (name, points, colour) in [
+        ("Fire", 8, fire as fn(f32) -> TargetColour),
+        ("Water", 2, water),
+    ] {
+        let mut e = rig();
+        e.set_programmer_value(251, "Dimmer", 1.0).unwrap();
+        let id = apply(&mut e, &[251], name);
+        let seed = entry(&e, id).seed;
+        let mut t = 0.0;
+        while t < 4.0 {
+            e.tick(t);
+            let th = theta(&e, id);
+            let c = colour(noise(th, seed, 0, points));
+            assert_dmx(&e, 42, (c.r * 255.0).round() as u8);
+            assert_dmx(&e, 43, (c.g * 255.0).round() as u8);
+            assert_dmx(&e, 44, (c.b * 255.0).round() as u8);
+            t += 0.1;
+        }
+    }
+}
+
+#[test]
+fn fx_52_two_colour_bounce_takes_the_base_and_its_complement() {
+    let mut e = rig();
+    e.set_programmer_value(251, "Colour", Value::Colour(rgb(1.0, 0.0, 0.0)))
+        .unwrap();
+    let id = apply(&mut e, &[251], "Two-colour bounce");
+    let x = entry(&e, id);
+    assert_eq!(x.colours.len(), 2);
+    assert!(colour_close(x.colours[0], rgb(1.0, 0.0, 0.0)));
+    assert!(colour_close(x.colours[1], rgb(0.0, 1.0, 1.0)));
+    assert_eq!(x.params.direction, Direction::Bounce);
+    assert!((x.params.crossfade - 1.0).abs() < 1e-6);
+    // FX-31: a dimmer look on a spot without a dimmer is refused.
+    select(&mut e, &[311]);
+    assert!(e.effect_apply(&look("Candle")).is_err());
+}
+
+#[test]
+fn fx_53_effect_set_shape_takes_a_form_of_the_same_kind() {
+    use cmdmx_core::effect::{ColourShape, Path};
+    let mut e = rig();
+    let id = apply(&mut e, &[201, 202], "Dimmer wave");
+    e.effect_set(EffectSet::Shape(Shape::Wave(Wave::Flicker)))
+        .unwrap();
+    let x = entry(&e, id);
+    assert_eq!(x.shape, Shape::Wave(Wave::Flicker));
+    assert_eq!(x.look, None, "the entry is no longer the look");
+    assert_eq!(x.attributes, ["Dimmer"]);
+    assert_eq!(EffectSet::Shape(Shape::Wave(Wave::Pulse)).name(), "shape");
+
+    // Another kind is refused and changes nothing.
+    let before = entry(&e, id).clone();
+    assert!(e
+        .effect_set(EffectSet::Shape(Shape::Path(Path::Spiral)))
+        .is_err());
+    assert!(e
+        .effect_set(EffectSet::Shape(Shape::Colour(ColourShape::Fire)))
+        .is_err());
+    assert_eq!(entry(&e, id), &before);
+
+    let circle = apply(&mut e, &[101], "Circle");
+    e.effect_set(EffectSet::Shape(Shape::Path(Path::Star)))
+        .unwrap();
+    assert_eq!(entry(&e, circle).shape, Shape::Path(Path::Star));
+    let rainbow = apply(&mut e, &[251], "Rainbow");
+    e.effect_set(EffectSet::Shape(Shape::Colour(ColourShape::Water)))
+        .unwrap();
+    assert_eq!(entry(&e, rainbow).shape, Shape::Colour(ColourShape::Water));
+    assert!(e
+        .effect_set(EffectSet::Shape(Shape::Wave(Wave::Burst)))
+        .is_err());
+}
+
+#[test]
+fn fx_53_fx_14_a_swap_into_colour_mix_fills_the_list_and_out_clears_it() {
+    use cmdmx_core::effect::{hue_shift, ColourShape};
+    let mut e = rig();
+    let id = apply(&mut e, &[251], "Rainbow");
+    assert!(entry(&e, id).colours.is_empty());
+    e.effect_set(EffectSet::Shape(Shape::Colour(ColourShape::ColourMix)))
+        .unwrap();
+    // FX-14: the first member's colour and its complement, as a new ColourMix gets.
+    let list = entry(&e, id).colours.clone();
+    assert_eq!(list.len(), 2, "a ColourMix with no colours shows nothing");
+    assert!(colour_close(list[1], hue_shift(list[0], 0.5)));
+    // Out of ColourMix the list goes: it is empty for the other shapes.
+    e.effect_set(EffectSet::Shape(Shape::Colour(ColourShape::Fire)))
+        .unwrap();
+    assert!(entry(&e, id).colours.is_empty());
 }
 
 // ---------- PRG-105: an effect in Blind ----------

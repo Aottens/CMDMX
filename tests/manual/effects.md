@@ -74,6 +74,19 @@ Setup: two terminals and a fresh shows folder so the real one stays untouched.
 - [ ] **Stop FX** on the selected fixtures stops their effect; Undo brings it back.
 - [ ] Clear with a time (`3` then Clear on the keypad): the effects shrink to nothing over 3 s, no jump.
 
+## More forms (FX-49..53)
+- [ ] Looks shows Candle, Lightning, Strobe burst, Pulse chase, Bounce (Intensity), Ballyhoo, Spiral, Star, Random
+      position (Position), Fire, Water, Two-colour bounce (Colour), each with its own drawing; **Shapes** shows the new
+      waves, paths and colours with theirs.
+- [ ] Group 3, **Candle**: the pars flicker between about 70 and 100 %, never jumping (Claude: no step above 0.2 of
+      full between frames). **Lightning**: dark with a double flash in about half the cycles (Claude: 12 BPM, flashes
+      of about 0.15 s, 0.2 s apart).
+- [ ] Group 2 at Pan/Tilt 50 %, **Ballyhoo**: a wide pan sweep with three tilt swings per cycle (Claude: Pan one sine,
+      Tilt three per cycle, 8 BPM).
+- [ ] Group 3 with intensity, **Fire**: deep red to orange-yellow (Claude: red stays high, green follows, blue 0).
+- [ ] The Effect window's shape row: tap a flicker on a dimmer wave, a star on a circle: the shape changes, the rest
+      stays; Pulse and Burst show Width under More.
+
 ## Shapes on playbacks (FX-46..48)
 - [ ] [Jij] A playback with a circle at 50 %, Handle tab *Shape size*: Fader shows half the circle, Fixed the whole circle, Dimmer shapes on fader the whole circle and a dimmer chase at half.
 - [ ] [Jij] Another playback's Swop held: every other playback's shape stops at its base; with *Swop stops* Dimmer shapes only the dimmer shapes stop. Released, they carry on.
