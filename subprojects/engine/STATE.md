@@ -1,8 +1,15 @@
 # engine — State
 
-_Last updated: 2026-12-07 (ALN-01)_
+_Last updated: 2026-12-07 (FXF-01)_
 
 ## Current step
+FXF-01 (2026-12-07, FX-49..53, SHW-34): `effect::Wave` gains Pulse, HalfSine, Flicker, Lightning, Burst, `Path` Ballyhoo,
+Spiral, Star, RandomPosition, `ColourShape` Fire, Water. `unit(seed, k, n)` is FX-01's hash in 0..=1 (Random uses it);
+`noise(θ, seed, k, points)` eases between hashed points (Flicker 8, Fire 8, Water 2); `path_seeded(p, θ, seed, k)` (`path`
+is it with 0, 0) feeds RandomPosition; `fire(n)`, `water(n)` give the colour. `Entry::at` passes the entry seed and
+position. Twelve `LOOKS` rows after Zoom pulse (ids 15–26). `EffectSet::Shape` swaps the current entry's shape within its
+kind and drops its look. Schema 18, migration "17 -> 18" raises the number only. Daemon: `EffectShapes` lists the forms.
+
 ALN-01 (2026-12-07, PRG-111..115): `programmer::Align {source, groups, attributes, count, palettes}` (`Align::new` gives
 all seven groups, Programmer, Repeat, Keep; serde with those defaults) and `Engine::align` on `target_items()`. Sources:
 `fixture_by_number`, or `group_members`. Every masked source value is read first (`stored_item`, with `All` else the

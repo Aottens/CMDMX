@@ -40,13 +40,27 @@ are grouped as Intensity, Position, Colour and Beam, each with a small drawing o
 | Rainbow wave | the rainbow runs across the fixtures |
 | Colour chase, Colour fade | steps or fades between the current colour and its opposite |
 | Zoom pulse | the zoom opens and closes |
+| Candle | a soft, uneven flicker, as a candle or an oil lamp |
+| Lightning | dark, with a quick double flash in about half the cycles |
+| Strobe burst | six quick flashes, then a pause |
+| Pulse chase | a short swell running across the fixtures, dark in between |
+| Bounce | a quick rise and a round top, like a bouncing ball |
+| Ballyhoo | a wide pan sweep there and back with three tilt swings on the way |
+| Spiral | the beams spiral out from their position and back in |
+| Star | the beams draw a five-pointed star |
+| Random position | each fixture glides from one random point to the next |
+| Fire | deep red to bright orange-yellow, flickering |
+| Water | slow swells of cyan and blue, lighter on the crest |
+| Two-colour bounce | fades from the current colour to its opposite and back |
 
 A **dimmed** look does not fit the selection: none of the fixtures has the attribute it moves (a
 circle needs Pan and Tilt). Tapping it does nothing but show a message.
 
 The **Looks | Shapes** switch at the top shows the plain shapes instead (sine, triangle, ramps,
-square, random; circle, eight, square, triangle and lines for position; rainbow, hue shift and
-colour mix). A wave started from there runs on the dimmer.
+square, random, pulse, half sine, flicker, lightning and burst; circle, eight, square, triangle,
+lines, ballyhoo, spiral, star and random position for position; rainbow, hue shift, colour mix,
+fire and water). A wave started from there runs on the dimmer. A saw is the ramp up or down.
+Shows that use the newer shapes or looks do not open in releases from before them.
 
 Position and colour effects move *around* the current value: a circle on spots that a cue points
 at the pulpit circles the pulpit. Dimmer waves and the colour looks set the value themselves.
@@ -58,6 +72,9 @@ attribute replaces it for those fixtures.
 
 The Effect window edits the **current** effect: the one you started last, or the one you tapped in
 the Effects window. From top to bottom:
+
+- **Shape**: a row of small drawings of the shapes of the same kind; tap one to change the effect's
+  shape and keep everything else (a dimmer wave becomes a flicker, a circle a star).
 
 - **Size**: how big the effect is. For a dimmer chase it is how far the dimmer goes; for a circle,
   how wide the circle is.
@@ -85,7 +102,8 @@ in the cycle, so you see what spread, wings and groups do before you look up at 
   a cue.
 - **Mode**: **Rel** moves around the current value, **Abs** sets the value itself; with Abs,
   **Top** is the highest value.
-- **Width** (square waves only): how long each fixture is on.
+- **Width** (square, pulse and burst): how long each fixture is on, or how much of the cycle the
+  pulse or the burst takes.
 - **Crossfade** and the **colour list** (colour mix only): the colours it steps through, and how
   much it fades between them. Add the current colour, move colours left or right, or remove them.
 

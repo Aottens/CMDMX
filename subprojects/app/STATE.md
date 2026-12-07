@@ -1,8 +1,12 @@
 # app — State
 
-_Last updated: 2026-12-07 (ALN-02)_
+_Last updated: 2026-12-07 (FXF-02)_
 
 ## Current step
+FXF-02 (2026-12-07, FX-53): `ShapePicture` draws stills of the new waves, paths and colours (pictures only); the Effect
+window has a shape row (a wrapping grid of `ShapeIcon` buttons of the entry's kind) that sends `effect.set {shape}`, and
+Width shows for Square, Pulse and Burst. Run `tests/manual/runs/2026-12-07-FXF-02.md`.
+
 ALN-02 (2026-12-07, PRG-116): the Selection softkey **Align** opens `AlignPanel` (`AlignPanel.swift`), a non-modal
 overlay bottom left above the attribute bar. `UIState.alignOpen`/`alignFrom` hold the panel and its source; the
 chips and the three two-way choices are plain `UIState` fields kept until the app quits; `cancelModes()` closes the

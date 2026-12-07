@@ -16,6 +16,15 @@ enum ShapePicture {
         case "RampUp": return x
         case "RampDown": return 1 - x
         case "Square": return x < width ? 1 : 0
+        case "Pulse": return x < width ? 0.5 - 0.5 * cos(2 * .pi * x / width) : 0
+        case "HalfSine": return abs(sin(.pi * x))
+        case "Flicker":   // a fixed smooth wobble, cosine-eased between fixed points
+            let pts = [0.8, 0.45, 0.95, 0.6, 1.0, 0.4, 0.85, 0.8]
+            let f = x * Double(pts.count - 1)
+            let i = min(pts.count - 2, max(0, Int(f)))
+            return pts[i] + (pts[i + 1] - pts[i]) * (0.5 - 0.5 * cos(.pi * (f - Double(i))))
+        case "Lightning": return (0.30..<0.33).contains(x) || (0.37..<0.40).contains(x) ? 1 : 0
+        case "Burst": return x < width && (6 * x / width).truncatingRemainder(dividingBy: 1) < 0.5 ? 1 : 0
         default:   // Random: a fixed scatter
             let steps = [0.3, 0.8, 0.1, 0.6, 0.95, 0.4, 0.2, 0.7]
             return steps[min(steps.count - 1, max(0, Int(x * Double(steps.count))))]
@@ -43,6 +52,14 @@ enum ShapePicture {
         case "Square": return [CGPoint(x: -1, y: -1), CGPoint(x: 1, y: -1), CGPoint(x: 1, y: 1), CGPoint(x: -1, y: 1), CGPoint(x: -1, y: -1)]
         case "Triangle": return [CGPoint(x: -1, y: 1), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: -1), CGPoint(x: -1, y: 1)]
         case "LinePan": return [CGPoint(x: -1, y: 0), CGPoint(x: 1, y: 0)]
+        case "Ballyhoo":
+            return (0...96).map { let t = Double($0) / 96; return CGPoint(x: sin(2 * .pi * t), y: sin(6 * .pi * t)) }
+        case "Spiral":
+            return (0...160).map { let t = Double($0) / 160; let r = 1 - abs(2 * t - 1); return CGPoint(x: r * sin(8 * .pi * t), y: r * cos(8 * .pi * t)) }
+        case "Star":   // y is screen-down, so the first corner is at the top
+            return (0...5).map { let a = 4 * Double.pi / 5 * Double($0); return CGPoint(x: sin(a), y: -cos(a)) }
+        case "RandomPosition":
+            return [(-0.8, 0.3), (0.2, -0.7), (0.7, 0.6), (-0.4, -0.5), (0.9, -0.1), (-0.6, 0.8)].map { CGPoint(x: $0.0, y: $0.1) }
         default: return [CGPoint(x: 0, y: -1), CGPoint(x: 0, y: 1)]   // LineTilt
         }
     }
@@ -68,6 +85,8 @@ enum ShapePicture {
             let own = list.map { Color(red: $0.r, green: $0.g, blue: $0.b) }
             return own.isEmpty ? [Color(hue: 0, saturation: 0.7, brightness: 0.9), Color(hue: 0.55, saturation: 0.7, brightness: 0.9)] : own
         case "HueShift": return (0...3).map { Color(hue: 0.55 + Double($0) * 0.08, saturation: 0.7, brightness: 0.9) }
+        case "Fire": return [Color(hue: 0.014, saturation: 1, brightness: 0.5), Color(hue: 0.05, saturation: 1, brightness: 0.8), Color(hue: 0.125, saturation: 1, brightness: 1)]
+        case "Water": return [Color(hue: 0.64, saturation: 0.9, brightness: 0.6), Color(hue: 0.57, saturation: 0.8, brightness: 0.85), Color(hue: 0.51, saturation: 0.5, brightness: 1)]
         default: return rainbow()
         }
     }
@@ -348,8 +367,18 @@ struct EffectWindow: View {
     private func editor(_ e: EffectEntry) -> some View {
         let p = e.params
         let mix = e.shape == EffectShape(.colour, "ColourMix")
-        let square = e.shape == EffectShape(.wave, "Square")
+        let square = e.shape.kind == .wave && ["Square", "Pulse", "Burst"].contains(e.shape.name)   // the shapes with a width
+        let cat = engine.effectCatalogue
+        let kindShapes = (e.shape.kind == .wave ? cat.wave : e.shape.kind == .path ? cat.path : cat.colour).map { EffectShape(e.shape.kind, $0) }
         return VStack(alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 2)], spacing: 2) {   // FX-53: another form of the same kind
+                ForEach(kindShapes, id: \.self) { s in
+                    Button { engine.setEffect("shape", s.json) } label: {
+                        ShapeIcon(shape: s, tint: Theme.groupHue(cat.group(look: nil, shape: s)), colours: e.colours).frame(width: 28, height: 16)
+                    }
+                    .buttonStyle(ChipStyle(on: s == e.shape)).help(s.title)
+                }
+            }
             FxSlider(title: "Size", value: p.size, range: 0...1, readout: percent) { engine.setEffect("size", $0) }
             if e.whiteBase {   // FX-42
                 Text("The base colour is white: Hue shift shows nothing").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
