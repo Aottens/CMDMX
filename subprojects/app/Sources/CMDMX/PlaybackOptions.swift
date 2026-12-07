@@ -607,7 +607,7 @@ private struct ChaseTab: View {
             }
         }
         OptionRow(label: "Loop") {
-            Choice(options: [("Loop", "Loop"), ("Stop on final", "StopOnFinal")], selected: chase.loop) {
+            Choice(options: [("Loop", "Loop"), ("Stop on final step", "StopOnFinal"), ("Release after one round", "Release")], selected: chase.loop) {
                 engine.setPlaybackOptions(id, ["chase": ["loop": $0]])
             }
         }

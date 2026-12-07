@@ -286,6 +286,11 @@ private struct FxSlider: View {
     }
 }
 
+/// Up to two decimals, trailing zeros trimmed (FX-61).
+private func numberText(_ v: Double) -> String {
+    v.rounded() == v ? String(Int(v)) : String(format: "%.2f", v).replacingOccurrences(of: #"0+$"#, with: "", options: .regularExpression)
+}
+
 /// A typed number, committed with Return, clamped to `range`.
 private struct NumberField: View {
     @Environment(\.theme) private var t
@@ -296,7 +301,7 @@ private struct NumberField: View {
     @State private var text = ""
     @FocusState private var focused: Bool
 
-    private func format(_ v: Double) -> String { v.rounded() == v ? String(Int(v)) : String(format: "%.1f", v) }
+    private func format(_ v: Double) -> String { numberText(v) }
 
     var body: some View {
         TextField("", text: $text)
@@ -309,8 +314,11 @@ private struct NumberField: View {
             .onChange(of: value) { _, v in if !focused { text = format(v) } }
             .onChange(of: focused) { _, now in if !now, ui.fieldEscaped { text = format(value) } }   // UI-44
             .onSubmit {
-                if let v = Double(text.replacingOccurrences(of: ",", with: ".")) { set(min(range.upperBound, max(range.lowerBound, v))) }
-                text = format(value)
+                // The engine answers later, so show what was sent, not the old value.
+                guard let v = Double(text.replacingOccurrences(of: ",", with: ".")) else { text = format(value); return }
+                let sent = min(range.upperBound, max(range.lowerBound, v))
+                set(sent)
+                text = format(sent)
             }
     }
 }
@@ -444,6 +452,12 @@ struct EffectWindow: View {
                 Text("Direction").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
                 Spacer()
                 Chips(items: [("→", "Forward"), ("←", "Backward"), ("↔", "Bounce")], selected: p.direction) { engine.setEffect("direction", $0) }
+            }
+            HStack(spacing: 8) {   // FX-61
+                Text("Cycles").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+                Spacer()
+                Button("∞") { engine.setEffect("cycles", 0.0) }.buttonStyle(ChipStyle(on: p.cycles == 0))
+                NumberField(value: p.cycles, range: 0.1...1000) { engine.setEffect("cycles", $0) }
             }
             FxSlider(title: "Phase", value: p.phase, range: 0...360, readout: { "\(Int($0.rounded()))°" }) { engine.setEffect("phase", $0) }
             StepRow(title: "Wings", text: String(p.wings), dec: { engine.setEffect("wings", max(1, p.wings - 1)) },
@@ -635,12 +649,16 @@ struct EffectsWindow: View {
             Spacer(minLength: 4)
             Text("\(e.members.count)").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
             Text(speedLabel(e.params)).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).frame(minWidth: 56, alignment: .trailing)
+            if e.params.cycles > 0 {   // FX-61
+                Text("\(numberText(e.params.cycles))×").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
+            }
             // Stop (FX-19) removes the current targets from their entries, so it is offered on the
             // current row only: that entry is what the selection runs.
             if e.current {
                 Button("Stop") { ui.learnOrRun("effect stop", engine) { engine.stopEffects() } }.buttonStyle(FlatButton(fill: .red, compact: true))
             }
         }
+        .opacity(e.finished ? 0.45 : 1)   // FX-61
         .padding(.trailing, 6).frame(height: 34)
         .background(t.surf)
         .overlay(Rectangle().strokeBorder(e.current ? t.blue : t.line, lineWidth: e.current ? 2 : 1))

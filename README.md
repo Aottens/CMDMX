@@ -40,10 +40,10 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun:
-the rig plan, Align, more effect shapes and looks, Move In Dark and FX masters are in; next is CYC-01 (cycles). The
-open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress:
-[`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
-[aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+the rig plan, Align, more effect shapes and looks, Move In Dark, FX masters and cycles are in; FXM-04, CYC-04 and
+CYC-05 are open and the owner picks the next phase-2 batch. The open-hardware desk
+([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
+[`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
 
@@ -206,6 +206,9 @@ open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (
 - Size masters 1–4 shrink or grow every shape that follows them with one fader; their level is saved with the show.
   A playback can put all its shapes on a speed or size master (the service list on Rate 1 slows every shape in it)
   and let its fader set their speed, up to the recorded speed or twice it.
+- An effect can run a number of cycles and stop at its base: a lightning that flashes once on Go, a wave rolled once
+  through the pars (each fixture starts in turn). A chase can run one round and release itself, and Go starts an
+  ended chase again; effects on chase steps carry on or crossfade over the step's crossfade.
 
 **Playbacks, cue lists and chases**
 - Record the programmer onto a handle; Replace/Merge/Update, Copy/Move/Delete, Titan paging

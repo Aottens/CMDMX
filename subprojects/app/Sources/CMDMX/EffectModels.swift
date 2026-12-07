@@ -118,6 +118,8 @@ struct EffectParams: Decodable, Equatable {
     var speedSource = EffectSpeedSource.free
     var sizeSource = EffectSizeSource.own   // FX-60: absent when Own
     var spread = 0.0, phase = 0.0, width = 0.5, crossfade = 0.0
+    /// FX-61: 0 is endless.
+    var cycles = 0.0
     /// `Forward`, `Backward` or `Bounce`.
     var direction = "Forward"
     var wings = 1, groups = 0, blocks = 1
@@ -128,7 +130,7 @@ struct EffectParams: Decodable, Equatable {
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case size, top, bpm, beats, spread, phase, width, crossfade, direction, wings, groups, blocks, mode, flip
+        case size, top, bpm, beats, cycles, spread, phase, width, crossfade, direction, wings, groups, blocks, mode, flip
         case speedSource = "speed_source", sizeSource = "size_source"
     }
 
@@ -138,7 +140,7 @@ struct EffectParams: Decodable, Equatable {
         func int(_ k: CodingKeys, _ d: Int) -> Int { (try? c.decode(Int.self, forKey: k)) ?? d }
         size = num(.size, size); top = num(.top, top); bpm = num(.bpm, bpm); beats = num(.beats, beats)
         spread = num(.spread, spread); phase = num(.phase, phase); width = num(.width, width)
-        crossfade = num(.crossfade, crossfade)
+        crossfade = num(.crossfade, crossfade); cycles = num(.cycles, cycles)
         direction = (try? c.decode(String.self, forKey: .direction)) ?? direction
         mode = (try? c.decode(String.self, forKey: .mode)) ?? mode
         flip = (try? c.decode(Bool.self, forKey: .flip)) ?? false
@@ -170,9 +172,11 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
     let whiteBase: Bool
     /// FX-42: a colour effect on a base with intensity 0 shows nothing.
     let dark: Bool
+    /// FX-61: ran all its cycles and rests at its base.
+    let finished: Bool
 
     private enum CodingKeys: String, CodingKey {
-        case id, look, shape, attributes, members, positions, params, palette, current, colours, dark
+        case id, look, finished, shape, attributes, members, positions, params, palette, current, colours, dark
         case whiteBase = "white_base"
     }
 
@@ -190,6 +194,7 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
         colours = (try? c.decode([EffectColour].self, forKey: .colours)) ?? []
         whiteBase = (try? c.decode(Bool.self, forKey: .whiteBase)) ?? false
         dark = (try? c.decode(Bool.self, forKey: .dark)) ?? false
+        finished = (try? c.decode(Bool.self, forKey: .finished)) ?? false
     }
 }
 
