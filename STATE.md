@@ -16,7 +16,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 2. Phase 2: FX masters and cycles are in; the owner picks the next phase-2 batch; FXM-04, CYC-04 and CYC-05 are open.
    Main saves schema 21, so *Kerk* is placed after the service.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
+4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. FIX-19 is open
+   (review of #390), a fix block the harness may build.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):
