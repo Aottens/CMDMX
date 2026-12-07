@@ -249,6 +249,13 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
 - **SHW-35** **Schema 19** (SHW-04 migration from 18; P2-05, approved by owner 2026-12-07). A cue list's options gain `move_in_dark` (`Off`),
   `mid_delay` (1) and `mid_fade` (2), a cue gains `mid` (`List`), as `cuelists.md` CUE-75 says; an older show loads
   with every list `Off`. If the Move In Dark build lands before the forms build, the two swap numbers. Tests `shw_35_…`.
+- **SHW-36** **Schema 20** (SHW-04 migration from 19; P2-06, approved by owner 2026-12-07). Masters may be of kind `Size` with
+  `size_scale` (100) and a saved level; an effect entry gains `size_source` (`Own`); a playback's options gain
+  `shape_speed_source` (`Entry`), `shape_size_source` (`Entry`) and `shape_speed` (`Fixed`), as `effects.md` FX-54..57
+  say; an older show loads with these defaults. Tests `shw_36_…`.
+- **SHW-37** **Schema 21** (SHW-04 migration from 20; P2-06, approved by owner 2026-12-07). An effect entry gains `cycles` (0),
+  and a chase's `loop` may be `Release`, as `effects.md` FX-58 and `cuelists.md` CUE-80 say; an older show loads with
+  every entry endless. If the cycles build lands before the masters build, the two swap numbers. Tests `shw_37_…`.
 
 ## Schema sketch (v1)
 

@@ -739,6 +739,23 @@ values started early, so when that cue runs those attributes are already there a
   the Times tab of a cue gains **No move in dark** (`mid: Never`). The manual's cue list page gains a *Move in dark*
   section. A step in `tests/manual/move-in-dark.md` checks it on Art-Net (Claude listens to the frames).
 
+### Chases that run once, and effects on steps (IDEA-33 part 3, P2-06; approved by owner 2026-12-07)
+Effects' cycle counts are `effects.md` FX-58..61; these two are their chase side. Titan's chase options have *Loop* and
+*Stop on Final Cue*; a one-shot chase that goes when its round is done is CMDMX's own.
+- **CUE-80** **A chase that runs once.** `loop` gains `Release`: the chase runs one round as `StopOnFinal` does
+  (CUE-30) and is then released as a Release would release it (CUE-17, 32), so a chase fired by Go runs once and goes.
+  On a `StopOnFinal` chase that has ended its round, Go starts a new round from its first step (the last for
+  `Backward`), as a fire does (CUE-28). Playback Options' chase tab shows *Loop:
+  loop / stop on final step / release after one round*. Tests `cue_80_…`: a four-step `Release` chase fired by Go is
+  off after its fourth step; a `StopOnFinal` chase at its end starts again on Go.
+- **CUE-81** **Effects on chase steps** (writes down what the engine does since FX-24, and tests it). A chase step
+  holds effect entries as any cue does (FX-21). They start when their step starts and stop when the next step starts;
+  when the next step holds the same shape on the same member and attribute, the clock continues and size, top and BPM
+  fade over the step's crossfade (`crossfade` · *T*, CUE-29) as FX-26 fades them over a cue's fade; otherwise the
+  effect crossfades out over that time while the next one crossfades in. A step's entry with `cycles` counts from its
+  step's start (FX-59). Tests `cue_81_…`: a two-step chase with a `Circle` on step 1 and an `Eight` on step 2 at
+  crossfade 50 %, and a chase whose steps hold one `Circle` at sizes 0.1 and 0.3.
+
 ## Out of scope (phase 1 unless noted)
 Editing in a tracking view (turning hard values into tracked ones and back), Update on several
 cues at once, shape tracking (with shapes, phase 2); the manual crossfader fader mode (with fader
@@ -747,7 +764,7 @@ Dark beyond CUE-75..79 (Titan's per-cue Cue Number and Cue Offset, MA3's prefere
 chases); Cue Release; disabling a cue; Cue Links Disabled; link offsets in %;
 per-attribute or per-fixture times; per-step times, fixture overlap and speed multipliers (×/÷)
 on chases; LocalClock and Edge Sync; Ableton or MIDI-clock sync (IDEA-16, phase 2); the Rate
-Grand Master; Size masters and shapes following masters (phase 2); key profiles per user and
+Grand Master; cycle counts on a chase (`effects.md` FX-58 counts an effect's cycles); key profiles per user and
 beyond the two handle buttons (CUE-25); a Cue / Connect key on the keypad; Quick Build and Record Stage; autoloads, macros and timecode / MIDI triggers in cues
 (phase 3 for timecode); Blind editing; the set list. With Unfold (P1-46): opening on the cue page of the live cue, two lists unfolded at once,
 Unfold on the phone remote, and Titan's chase Insert Step by a typed number (Record to a cue number, CUE-04, does that).

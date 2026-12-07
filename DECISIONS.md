@@ -5,6 +5,24 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-07 — FX masters and cycles (P2-06, every recommendation accepted)
+
+**Decision:** size masters 1–4 as a new master kind; each effect entry gets a size source next to its speed source,
+and a playback may choose both sources for all its cues (Titan's Effects tab); a new size master starts full and its
+level is saved; speed on the fader is off, up to the recorded speed or up to twice it. An entry may stop after a number
+of cycles: the members start in turn by their spread, so one wave runs through the rig, and a finished one-shot leaves
+its base; Restart and a cue fire run it again. A chase may release after one round, Go restarts an ended *Stop on final
+step* chase, and effects on chase steps keep working per step over the step's crossfade (`effects.md` FX-54..61,
+`cuelists.md` CUE-80/81, SHW-36/37).
+
+**Alternatives considered:** sources only per playback (as Titan) or only per entry (as speed today); a size master's
+level as live as a Rate master's; all members stopping at the same moment; holding the last value after a one-shot.
+
+**Why:** a busked effect needs a master as much as a recorded one; opening a show must never shrink the shapes; a wave
+cut mid-way through most fixtures does not look like one wave; ending at the base is what stopping an effect does now.
+
+**Reversal trigger:** an operator who needs a one-shot to stay at its last value, or members to stop together.
+
 ## 2026-12-07 — Move In Dark reads the tick's own output (MID-01)
 
 **Decision:** the dark check of CUE-76 reads the output of the tick in which it runs, after the merge and before the

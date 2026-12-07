@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
@@ -409,6 +409,77 @@ is left out, as no console's manual names it as a form and `LineTilt` covers a t
   in `tests/manual/effects.md` runs Candle, Lightning, Ballyhoo and Fire on Art-Net (Claude listens). Tests `fx_53_…`
   (IPC) and `shw_34_…`.
 
+### Masters and cycles (IDEA-33 parts 2 and 3, P2-06; approved by owner 2026-12-07)
+Titan puts a shape's speed and size on the playback. Its Effects tab has *Shape Size* (FX-46), *Shape & Effect Speed*
+on the fader, and a *Speed Source* and *Size Source* that tie the playback's shapes to a speed master or to one of
+four *Size Masters*; its Shape Generator stops a shape after a number of *Cycles*, part cycles allowed. grandMA3 has
+speed and size masters on executors and runs phasers single-shot. The criteria below add these without changing
+FX-01..53: a size master is a master like the speed masters (CUE-35..37), an entry gains a size source next to its
+speed source, a playback can choose both for its cues, and an entry can stop after a number of cycles. Chases:
+`cuelists.md` CUE-80/81.
+- **FX-54** **Size masters 1–4** (Titan *Size Masters*). `master.record {page, slot, kind: "Size", number}` puts one
+  on an empty handle, refused as CUE-35 (a used handle, a number in use or outside 1–4). Its factor is the master
+  level · `size_scale` (option 100 or 200 %, default 100 %): at 0 the shapes that follow it have size 0, at full their
+  recorded size (twice it at 200 %). CUE-37 applies: never in the merge, never killed or released, it pages, locks,
+  copies, moves and deletes as a playback, and recording onto its handle is refused. As a group master (GRM-05), a new
+  size master starts at the level that changes nothing (full at 100 %, half at 200 %) and its level is saved with the
+  show, so opening a show never shrinks the rig's shapes; Flash lifts it to full while held (PBK-26). Deleting it
+  makes the entries that follow it run as FX-55 says for a missing master. Tests `fx_54_…`.
+- **FX-55** **Size source.** An entry gains the parameter `size_source`: `Own` (default) or `Size n` (1–4), set by
+  `effect.set` and recorded into cues and palettes as `speed_source` is (FX-06, 21, 22). Every tick an entry on `Size
+  n` has its size multiplied by master *n*'s factor, before FX-25 and FX-46 apply the playback's *m*; a master that
+  does not exist counts as 1 and the source is kept, so a master recorded later with that number takes over (as
+  CUE-29). Programmer entries follow it too, so a busked circle shrinks on the master. Spots 301–306 on a `Circle` of
+  size 0.2 with `Size 1`, master 1 at 50 % → size 0.1; in a cue whose fader is at 50 % with *Shape size: fader* →
+  0.05. Tests `fx_55_…`.
+- **FX-56** **The playback chooses the sources** (Titan's Effects tab, *Speed Source* and *Size Source*). Playback
+  options `shape_speed_source`: `Entry` (default: each entry its own `speed_source`), `Free`, `Bpm n` or `Rate n`; and
+  `shape_size_source`: `Entry` (default) or `Size n`. Anything but `Entry` takes the place of the source of every
+  entry of the playback's cues while it runs; the entries keep their own, so `Entry` brings them back. Memories, cue
+  lists and chases have both options; masters do not. The service list on `Rate 1` slows every shape in it with one
+  fader. Tests `fx_56_…`.
+- **FX-57** **Speed on the fader** (Titan *Shape & Effect Speed: On Fader*). Playback option `shape_speed`: `Fixed`
+  (default, as now), `Fader` (the rate of the playback's entries is multiplied by the handle's effective level *f*: 0
+  stops them, full is the recorded speed) or `Fader200` (multiplied by 2*f*: half is the recorded speed, full twice
+  it). It multiplies after FX-09's sources and FX-56, and a change never jumps a clock (FX-09). It acts on the
+  playback's effects, not on a chase's steps (CUE-28). At *f* = 0 the playback is killed as before (PBK-19), so no
+  frozen effect is left on stage. Tests `fx_57_…`.
+- **FX-58** **Cycles** (Titan *Cycles*, grandMA3's single-shot phasers). An entry gains the parameter `cycles`: 0
+  (default: endless, as now) or a number from 0.1 to 1000, kept to two decimals. Each member runs *n* cycles of the
+  shape, one after another: member *i* starts after *d*ᵢ = (`spread` / 360°) · *k*′/*N* cycles (FX-07's *k* and *N*;
+  *k*′ = *N* − 1 − *k* for `Backward`, else *k*), so a spread of 360° rolls one wave through the members instead of
+  starting each mid-wave. With *e*ᵢ = θ_total − *d*ᵢ the member shows the effect while 0 ≤ *e*ᵢ < *n*, its phase from
+  FX-08 with *e*ᵢ in place of θ_total and φᵢ = 0; before and after, the effect leaves the attribute at its base. The
+  entry is *finished* when every member is past *n*. A part cycle stops mid-shape: a `LinePan` with 0.5 sweeps out and
+  back to the base once. Dimmer chase on 201–204 (spread 360°, width 25 %) with cycles 1 → 201, 202, 203 and 204 flash
+  once in turn and the entry is finished at θ_total 1¾; a Dimmer wave with cycles 1 runs one wave through the pars.
+  Tests `fx_58_…`.
+- **FX-59** **When a cycle count runs.** The count starts with the entry's clock (FX-09): in the programmer when the
+  entry is made and when `effect.restart` sets the clocks to 0, so Restart runs a finished one-shot again; in a cue
+  when the cue fires. A finished entry stays where it is (the programmer lists it, the cue keeps it) and acts on
+  nothing until its clock starts again. A cue that continues the entry (FX-26: the same shape on the same member and
+  attribute) continues its count, so a tracked one-shot does not run twice. A change of `cycles` on a running entry
+  counts against the clock as it stands; a tap and its beat sync (FX-10) never restart a count. Tests `fx_59_…` and a
+  scenario `FX-59-*.json`: *Lightning* with cycles 1 in cue 2 of a list, fired twice by Go to cue, flashes once per
+  fire.
+- **FX-60** **Masters everywhere** (IPC, app, show, manual, run). The snapshot and deltas carry size masters as
+  masters of kind `Size` with `size_scale` and their level; `playback.options {master {size_scale}}` sets it as it
+  sets `rate_scale` (CUE-41); `playback.options` carries `shape_speed_source`, `shape_size_source` and `shape_speed`;
+  `effect.set` takes `size_source` and the entries (FX-33) carry it. In the app: a *Size Master* softkey in the Record
+  context next to *BPM* and *Rate Master*; a size master's strip shows its level as a percentage; Playback Options
+  show *Speed source*, *Size source* and *Speed on fader* next to *Shape size* (FX-46); the Effect editor shows the
+  size source chips `Own`, `Size 1–4` under Size, as Speed has its chips. Show schema 20 (SHW-36). The manual's
+  *Shapes and effects* page and its playback options section say how; `tests/manual/fx-masters.md` on Art-Net (Claude
+  listens): a size master shrinking a busked circle and a cue's circle, a list on `Rate 1`, speed on the fader. Tests
+  `fx_60_…` and `shw_36_…`.
+- **FX-61** **Cycles everywhere** (IPC, app, show, manual, run). `effect.set` takes `cycles`; the entries (FX-33)
+  carry `cycles` and `finished`. In the app the Effect editor's *More* gains *Cycles* (∞ or a number), the Effects
+  window dims a finished entry and shows its count, and a chase's Playback Options show CUE-80's *Release after one
+  round*. Show schema 21 (SHW-37). The manual's *Shapes and effects* page and its chase section say how;
+  `tests/manual/fx-cycles.md` on Art-Net (Claude listens): a lightning one-shot on Go, Restart of a finished
+  programmer one-shot, a wave rolled through the pars once, a chase that runs once and releases, a chase with a circle
+  and an eight on its steps. Tests `fx_61_…` and `shw_37_…`.
+
 ## Scenario test format
 Scenario files `tests/scenarios/FX-nn-*.json` (format of `engine-merge.md`) gain an `effect`
 action (`apply`, `set`, `stop`, `restart`, `tap` with the IPC arguments) and sample frames at
@@ -418,13 +489,42 @@ given tick timestamps. Shape functions and positions (FX-01..08) are unit tests 
 ## Out of scope (later ideas)
 - User key-frame shapes (Titan Key Frame Shapes, grandMA3 phaser steps) and user shape files.
 - Several effects adding up on one attribute (ENG-15), Titan's Overlay/LTP shape behaviour choice.
-- Size masters, *Speed on fader*, effects on chase steps.
+- Size masters per group (a master that scales the shapes of one group's fixtures, IDEA-33 part 2), Titan's Rate Grand
+  Master and *LocalClock* speed source.
 - Effect direction from a 2D layout (needs IDEA-25), the pixel mapper over cells (phase 2, own
   spec). Random member order is FX-45 and PRG-72 (IDEA-15). The FX engine's next steps: IDEA-33.
 - Ableton Link / MIDI clock as tempo source (IDEA-16); it plugs in as a BPM master source.
 - Gobo / prism / shutter "effects": these are fixture macros on FX-group channels (ordinary values).
-- Cycle counts (Titan *Cycles*) and one-shot effects.
+- Cycle counts on a chase (a chase stopping after *n* rounds); a one-shot fading out instead of ending at its base.
 - Forms beyond FX-49..52 (IDEA-33 part 1): user curves and key frames are IDEA-33 part 5.
+
+## Questions for the owner (P2-06: FX masters and cycles)
+FX-54..61 above and `cuelists.md` CUE-80/81. Each has a recommendation.
+1. **Size masters 1–4** as Titan, as a new master kind beside BPM 1–8 and Rate 1–4. *Recommended: yes.*
+2. **Where the masters are chosen**: each entry gets a size source next to its speed source (as speed works now, so a
+   busked effect can follow a master too), and a playback can choose both for all its cues (Titan's Effects tab).
+   *Recommended: both.*
+3. **A new size master starts full and keeps its level in the show**, as group masters do, so opening a show never
+   shrinks the shapes (a Rate master's level is live, as every fader's is). *Recommended: as group masters.*
+4. **Speed on the fader**: off, up to the recorded speed, or up to twice it (Titan's multiplier above the programmed
+   speed). *Recommended: these three.*
+5. **Cycles roll through the members**: with a spread, each fixture starts its cycles in turn, so one wave runs through
+   the rig once; the other way stops all of them at the same moment, cutting into most mid-wave. *Recommended: in turn.*
+6. **The end of a one-shot**: the attribute goes back to its base at once, as when an effect stops; the other way holds
+   the last value. *Recommended: back to the base.*
+7. **One-shot chase**: a new loop choice *Release after one round*, and Go on a *Stop on final step* chase that has
+   ended starts it again. *Recommended: both.*
+8. **Effects on chase steps** run per step already; CUE-81 writes that down with the step's crossfade and tests it.
+   *Recommended: keep it as it works.*
+9. **Builds**, masters first: FXM-01 + FXM-02 + FXM-03, then CYC-01 + CYC-02 + CYC-03; the schema numbers (SHW-36 20,
+   SHW-37 21) follow that order. *Recommended: this order*, as masters are what a service uses every week.
+
+## Owner decisions (P2-06, approved 2026-12-07: "Akkoord, alles")
+All nine questions as recommended: size masters 1–4 as a new master kind; a size source on each entry and the playback
+choosing both sources for its cues; a new size master starts full and keeps its level in the show; speed on the fader
+off, up to the recorded speed or up to twice it; cycles roll through the members in turn and a one-shot ends at its
+base; a chase may release after one round and Go restarts an ended *Stop on final step* chase; effects on chase steps
+as they work; the builds masters first, then cycles.
 
 ## Questions for the owner (P2-05: Align, more forms, Move In Dark)
 The three features of P2-05 share these questions; Align is `programmer.md` PRG-111..116, Move In Dark `cuelists.md`
