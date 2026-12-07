@@ -712,8 +712,8 @@ values started early, so when that cue runs those attributes are already there a
   them as the list's own. A fixture without an I attribute, or with none the list holds, never moves in the dark.
   Effects in *m* are not started early; only their base values move (FX-21).
   *Amended (review of #382, owner 2026-12-07):* **the move holds until *m*.** While the fixture stays dark, a cue
-  after *n* and before *m* in list order (wrapping past the last to the first as *m* does) that starts (by Go, a link
-  or Go to cue) leaves the attributes Move In Dark moved at their moved value: its state's value for them, tracked or
+  after *n* and before *m* in list order (wrapping past the last to the first as *m* does) that starts (by Go, a link,
+  Go to cue or Back) leaves the attributes Move In Dark moved at their moved value: its state's value for them, tracked or
   hard, gives way (CUE-13 does not fade them), so the fixture never fades back in the dark; a move still fading goes
   on to *m*'s value. The hold ends when *m* starts, when a cue outside that range starts (Back to before *n*, Go to a
   cue past *m*: CUE-13 as always), and on a kill or release.
