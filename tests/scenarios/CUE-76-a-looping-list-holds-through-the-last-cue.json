@@ -1,0 +1,198 @@
+{
+  "spec": "CUE-76",
+  "profiles": {
+    "spot": {
+      "attributes": [
+        {
+          "name": "Dimmer",
+          "group": "I",
+          "kind": "Htp",
+          "channel": 1
+        },
+        {
+          "name": "Pan",
+          "group": "P",
+          "kind": "Ltp",
+          "channel": 2
+        },
+        {
+          "name": "Tilt",
+          "group": "P",
+          "kind": "Ltp",
+          "channel": 3
+        }
+      ]
+    },
+    "par": {
+      "attributes": [
+        {
+          "name": "Dimmer",
+          "group": "I",
+          "kind": "Htp",
+          "channel": 1
+        }
+      ]
+    }
+  },
+  "patch": [
+    {
+      "id": 1,
+      "profile": "spot",
+      "universe": 1,
+      "address": 1
+    },
+    {
+      "id": 2,
+      "profile": "spot",
+      "universe": 1,
+      "address": 4
+    },
+    {
+      "id": 3,
+      "profile": "par",
+      "universe": 1,
+      "address": 7
+    }
+  ],
+  "playbacks": [
+    {
+      "id": 1,
+      "cues": [
+        {
+          "number": 1.0,
+          "values": {
+            "1": {
+              "Dimmer": 1.0,
+              "Pan": 0.0
+            },
+            "2": {
+              "Dimmer": 1.0,
+              "Pan": 0.0
+            }
+          },
+          "fade_in": 2.0
+        },
+        {
+          "number": 2.0,
+          "values": {
+            "1": {
+              "Dimmer": 0.0,
+              "Pan": 1.0
+            },
+            "2": {
+              "Dimmer": 0.0,
+              "Pan": 1.0
+            }
+          }
+        },
+        {
+          "number": 3.0,
+          "values": {
+            "3": {
+              "Dimmer": 1.0
+            }
+          },
+          "fade_in": 2.0
+        }
+      ],
+      "list": {
+        "tracking": true,
+        "fader": "KillWithOff",
+        "fire_first_cue": true,
+        "loop": "Loop",
+        "move_in_dark": "Early"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "t": 0.0,
+      "fader": {
+        "playback": 1,
+        "level": 1.0
+      }
+    },
+    {
+      "t": 3.0,
+      "go": {
+        "playback": 1
+      }
+    },
+    {
+      "t": 7.0,
+      "go": {
+        "playback": 1
+      }
+    },
+    {
+      "t": 10.0,
+      "go": {
+        "playback": 1
+      }
+    }
+  ],
+  "expect": [
+    {
+      "t": 2.0,
+      "universe": 1,
+      "channels": {
+        "1": 255,
+        "2": 0
+      }
+    },
+    {
+      "t": 3.5,
+      "universe": 1,
+      "channels": {
+        "1": 0,
+        "2": 255
+      }
+    },
+    {
+      "t": 5.0,
+      "universe": 1,
+      "channels": {
+        "2": 128
+      }
+    },
+    {
+      "t": 6.0,
+      "universe": 1,
+      "channels": {
+        "2": 0
+      }
+    },
+    {
+      "t": 8.0,
+      "universe": 1,
+      "channels": {
+        "2": 0,
+        "7": 128
+      }
+    },
+    {
+      "t": 9.5,
+      "universe": 1,
+      "channels": {
+        "2": 0,
+        "1": 0
+      }
+    },
+    {
+      "t": 11.0,
+      "universe": 1,
+      "channels": {
+        "1": 128,
+        "2": 0
+      }
+    },
+    {
+      "t": 12.0,
+      "universe": 1,
+      "channels": {
+        "1": 255,
+        "2": 0
+      }
+    }
+  ]
+}

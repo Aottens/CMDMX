@@ -294,6 +294,9 @@ pub struct Cue {
     /// CUE-61: the hard values that are off; nothing that plays reads them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dormant: Values,
+    /// CUE-75: `Never` keeps Move In Dark from running while this cue is current.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub mid: Mid,
 }
 
 fn full_overlap() -> f32 {
@@ -333,6 +336,7 @@ impl Cue {
             effects: Vec::new(),
             order: BTreeMap::new(),
             dormant: BTreeMap::new(),
+            mid: Mid::List,
         }
     }
 }
@@ -430,6 +434,55 @@ pub struct ListOptions {
     pub fire_first_cue: bool,
     #[serde(rename = "loop")]
     pub looping: LoopAction,
+    /// CUE-75: when a dark fixture moves to its next lit cue's values.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub move_in_dark: MoveInDark,
+    /// CUE-75: seconds from the cue's completion to the move, 0–60.
+    #[serde(default = "mid_delay", skip_serializing_if = "is_mid_delay")]
+    pub mid_delay: f32,
+    /// CUE-75: seconds the move takes, 0–60.
+    #[serde(default = "mid_fade", skip_serializing_if = "is_mid_fade")]
+    pub mid_fade: f32,
+}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
+fn mid_delay() -> f32 {
+    1.0
+}
+
+fn mid_fade() -> f32 {
+    2.0
+}
+
+fn is_mid_delay(v: &f32) -> bool {
+    *v == mid_delay()
+}
+
+fn is_mid_fade(v: &f32) -> bool {
+    *v == mid_fade()
+}
+
+/// CUE-75: Move In Dark of a list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MoveInDark {
+    #[default]
+    Off,
+    /// As soon as the cue is complete.
+    Early,
+    /// Only in the cue right before the one that lights the fixture.
+    Late,
+}
+
+/// CUE-75: whether a cue takes part in Move In Dark.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mid {
+    #[default]
+    List,
+    /// Nothing moves in the dark while this cue is current.
+    Never,
 }
 
 impl Default for ListOptions {
@@ -439,6 +492,9 @@ impl Default for ListOptions {
             fader: ListFader::KillWithOff,
             fire_first_cue: true,
             looping: LoopAction::StopOnFinal,
+            move_in_dark: MoveInDark::Off,
+            mid_delay: mid_delay(),
+            mid_fade: mid_fade(),
         }
     }
 }
@@ -1096,6 +1152,7 @@ pub struct CueChange {
     pub track: Option<Track>,
     /// Replaces the cue's group times.
     pub group_times: Option<BTreeMap<AttributeGroup, GroupTime>>,
+    pub mid: Option<Mid>,
 }
 
 /// CUE-03, CUE-05: add a cue instead of recording to a held one.
@@ -1139,6 +1196,8 @@ pub struct ListLive {
     pub paused: bool,
     /// Progress of the current transition, 0.0–1.0 (0 while off).
     pub progress: f32,
+    /// CUE-76: fixtures whose move in the dark is decided and not finished (the delay counts).
+    pub mid_moving: u32,
 }
 
 /// `playback.record` (PBK-36): the handle, the rest optional.
