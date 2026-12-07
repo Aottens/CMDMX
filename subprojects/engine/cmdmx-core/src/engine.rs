@@ -8421,6 +8421,25 @@ impl Engine {
                 }
                 return Ok(());
             }
+            EffectSet::Shape(new) => {
+                // FX-53: another form of the same kind, nothing else changes.
+                let kind = |s: &effect::Shape| match s {
+                    effect::Shape::Wave(_) => "wave",
+                    effect::Shape::Path(_) => "path",
+                    effect::Shape::Colour(_) => "colour",
+                };
+                if kind(&new) != kind(&entry.shape) {
+                    return Err(CoreError::InvalidOption(format!(
+                        "shape (expected a {}, got a {})",
+                        kind(&entry.shape),
+                        kind(&new)
+                    )));
+                }
+                entry.shape = new;
+                entry.look = None;
+                entry.refresh();
+                return Ok(());
+            }
             EffectSet::Colours(list) => {
                 let mix = entry.shape == effect::Shape::Colour(effect::ColourShape::ColourMix);
                 let ok = |c: &TargetColour| [c.r, c.g, c.b].iter().all(|v| (0.0..=1.0).contains(v));
