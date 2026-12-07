@@ -703,7 +703,7 @@ PAL-36 and PAL-37 (`palettes.md`); IPC-67 (`ipc.md`), UI-90..92 (`ui.md`) and CT
   pan 0.9 on 540° goes down; 270° at 0.5 is left and named; Flip twice is where it began for 540° at 0.25 and 360° at 0.2
   (from a pan more than 180° from the middle of a range over 360°, no two-step rule can go back: the second Flip goes on).
 
-### Align (P2-05; proposed, waits for the owner: questions in `effects.md`)
+### Align (P2-05; approved by owner 2026-12-07; decisions in `effects.md`)
 Titan reference: *Controlling Fixtures*, Changing Fixture Attributes, Align Fixtures. Align copies values from a source
 fixture or group onto the selection: a mover left out of a look takes its neighbour's position and colour with one
 touch. Titan's Align is a copy; grandMA3's Align is a spread over the selection, which CMDMX does with Fan (PRG-56..62).

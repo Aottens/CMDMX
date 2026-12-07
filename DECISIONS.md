@@ -5,6 +5,23 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-07 — Align, more effect forms and Move In Dark (P2-05, every recommendation accepted)
+
+**Decision:** Align copies from a fixture or group the operator touches, as Titan's *Align Fixtures*: only what the
+source holds in the programmer by default, palette references kept (`programmer.md` PRG-111..116). The shape library
+gains five waves, four paths, Fire and Water and twelve looks; Saw stays RampUp and Fly in/out is left out
+(`effects.md` FX-49..53). Move In Dark is Titan's subset: Off / Early / Late per list, off by default, 1 s delay and
+2 s fade, *No move in dark* per cue; the move is the target cue's values started early (`cuelists.md` CUE-75..79).
+Schema 18 for the forms, 19 for Move In Dark (SHW-34/35). Builds: Align, then the forms, then Move In Dark.
+
+**Alternatives considered:** grandMA3's Align as a spread (Fan does that); Move In Dark on by default for new lists;
+MA3's per-cue preference and Titan's Cue Number / Cue Offset; Eos's referenced marks.
+
+**Why:** Titan is the behavioural reference; off by default changes no show without asking; the subset covers a
+church service's movers without a mark model.
+
+**Reversal trigger:** a show where a fixture visibly moves in the dark too late or too early with Early and Late.
+
 ## 2026-12-06 — The plan's number is always drawn; the title row never shrinks (PLB-05's hand check, owner)
 
 **Decision:** amends the entry below and the review of #380, decision 1. A symbol's number is always drawn inside it,

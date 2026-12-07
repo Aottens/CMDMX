@@ -13,8 +13,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Phase 2's next batch, P2-05: Align, more effect forms and Move In Dark, spec waiting for the owner, then ALN-01,
-   FXF-01 and MID-01. Main saves schema 17, so *Kerk* is placed after the service.
+2. Phase 2's next batch: Align, more effect forms and Move In Dark, approved; builds ALN-01, then FXF-01, then
+   MID-01. Main saves schema 17, so *Kerk* is placed after the service.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 

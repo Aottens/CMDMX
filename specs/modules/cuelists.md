@@ -687,7 +687,7 @@ tests on `cmdmx-core` (`tests/cuelists.rs`, `tests/showfile.rs`); everything tha
 4. **VS3-05** IPC and the app: Go block, Cue list window, strips, Record softkeys, Options tabs,
    Space, the Cue view, `tests/manual/app-cuelists.md` (CUE-40..48, 54); the owner's run is VS3-01's demo.
 
-### Move In Dark (P2-05; proposed, waits for the owner: questions in `effects.md`)
+### Move In Dark (P2-05; approved by owner 2026-12-07; decisions in `effects.md`)
 Titan reference: *Cue List Playback*, Move In Dark (MID); grandMA3 *Move In Black* and Eos *AutoMark* do the same.
 A mover that is dark in this cue and lit in a later one takes that later cue's position, colour and beam while it is
 dark, so it never visibly swings into place when it comes on. It needs no new cue state: the move is the later cue's

@@ -666,13 +666,13 @@ Builds: PLB-01 alone (M; core, show and daemon); PLB-02 alone (L; the Plan view)
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
-`effects.md` FX-49..53 (forms and looks), `cuelists.md` CUE-75..79 (Move In Dark), SHW-34/35; questions in `effects.md`.
+`effects.md` FX-49..53 (forms and looks), `cuelists.md` CUE-75..79 (Move In Dark), SHW-34/35. Approved by the owner 2026-12-07, every recommendation accepted.
 Builds: ALN-01 + ALN-02 (one behaviour across the layers; ALN-01 is the one M); FXF-01 + FXF-02 (the forms and their
 stills; FXF-01 is the one M); MID-01 alone (L); MID-02 alone (M, needs MID-01). In this order (question 9).
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
-| P2-05 | Spec Align, more forms and Move In Dark (owner 2026-12-06): research Titan, grandMA3, Eos and Onyx, PRG-111..116, FX-49..53, CUE-75..79, SHW-34/35, build rows; owner approves. | PRG, FX, CUE, SHW | S | doing |
+| P2-05 | Spec Align, more forms and Move In Dark (owner 2026-12-06): research Titan, grandMA3, Eos and Onyx, PRG-111..116, FX-49..53, CUE-75..79, SHW-34/35, build rows; owner approves. | PRG, FX, CUE, SHW | S | done (2026-12-07, #382; every recommendation accepted) |
 | ALN-01 | Core and daemon: `programmer.align` with source, mask, Programmer/All, Repeat/Spread, Keep/Values, one undo step and its warnings; tests `prg_111_…` to `prg_115_…`. Needs P2-05. | PRG-111..115 | M | todo |
 | ALN-02 | App: Align on the Selection softkeys, the panel and the source tap (fixture tile, plan symbol, group tile); the manual's Align lines; `tests/manual/align.md` on Art-Net. Needs ALN-01. | PRG-116 | S | todo |
 | FXF-01 | Core, show and daemon: the forms Pulse, HalfSine, Flicker, Lightning, Burst, Ballyhoo, Spiral, Star, RandomPosition, Fire, Water, the twelve looks, schema 18, `shapes` in the snapshot; tests `fx_49_…` to `fx_53_…`, `shw_34_…`. Needs P2-05. | FX-49..53, SHW-34 | M | todo |

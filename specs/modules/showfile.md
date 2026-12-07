@@ -243,10 +243,10 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   SHW-26 did), else under a new step. Tests `shw_32_…`.
 - **SHW-33** **Schema 17** (SHW-04 migration from 16; P2-03, approved by owner 2026-12-06). A patched fixture gains `place` and the settings
   gain `plan_grid`, as `plan.md` PLN-02 says; a schema 16 show loads with every fixture unplaced. Tests `shw_33_…`.
-- **SHW-34** **Schema 18** (SHW-04 migration from 17; P2-05, proposed). An effect entry may name the forms of `effects.md`
+- **SHW-34** **Schema 18** (SHW-04 migration from 17; P2-05, approved by owner 2026-12-07). An effect entry may name the forms of `effects.md`
   FX-49..51 and the looks of FX-52; nothing else changes, so the migration only raises the number and an older release
   refuses the show with SHW-04's message instead of failing on an unknown form. Tests `shw_34_…`.
-- **SHW-35** **Schema 19** (SHW-04 migration from 18; P2-05, proposed). A cue list's options gain `move_in_dark` (`Off`),
+- **SHW-35** **Schema 19** (SHW-04 migration from 18; P2-05, approved by owner 2026-12-07). A cue list's options gain `move_in_dark` (`Off`),
   `mid_delay` (1) and `mid_fade` (2), a cue gains `mid` (`List`), as `cuelists.md` CUE-75 says; an older show loads
   with every list `Off`. If the Move In Dark build lands before the forms build, the two swap numbers. Tests `shw_35_…`.
 

@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: FX-49..53 proposed (P2-05, waits for the owner). **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
@@ -340,7 +340,7 @@ Checks: `tests/manual/runs/2026-11-14-I-checks.md`. Titan: *Playback Options* (E
   *Mask shapes*. Tests `fx_48_…`: a position shape on 1.1 masked by a static position cue on 1.2 for P, the dimmer shape of 1.1
   untouched, 1.1 fired again after 1.2 runs its shape again.
 
-### More forms (IDEA-33 part 1, P2-05; proposed, waits for the owner: questions at the end)
+### More forms (IDEA-33 part 1, P2-05; approved by owner 2026-12-07)
 Titan's Shape Generator and grandMA3's phaser forms reach further than FX-01..03. The forms below fill the gaps an
 operator reaches for first: a candle, fire, water and lightning for a service or a passion play, a ballyhoo or a
 spiral for movers. Each is one more pure function in the shape library (ADR-011): a variant, a still in the app and
@@ -445,6 +445,11 @@ CUE-75..79, the forms FX-49..53 above. Each has a recommendation.
 9. **Builds**, one per feature, in this order: Align (ALN-01 + ALN-02), the forms (FXF-01 + FXF-02), Move In Dark
    (MID-01 alone, as it is L; then MID-02). *Recommended: this order*, the smallest and most everyday first; the
    schema numbers (SHW-34 18, SHW-35 19) follow it.
+
+## Owner decisions (P2-05, approved 2026-12-07: "Akkoord, alles")
+All nine questions as recommended: Align as Titan, copying what the source holds in the programmer and keeping palette
+references; the forms and looks as listed, Fly in/out left out; Move In Dark off by default, 1 s and 2 s, the subset
+Off / Early / Late with *No move in dark* per cue; the builds Align, forms, Move In Dark in that order.
 
 ## Owner decisions (approved 2026-10-29, as proposed; the owner: not like ONYX, which is not user-friendly)
 1. Relative by default; absolute for dimmer waves and colour shapes (FX-05).
