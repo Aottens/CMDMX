@@ -124,6 +124,74 @@ impl Item {
     }
 }
 
+/// PRG-111: where Align copies from: a fixture's user number or a group id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AlignSource {
+    Fixture(u32),
+    Group(GroupId),
+}
+
+/// PRG-111: only the source's programmer values, or also what it shows at the last tick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AlignAttributes {
+    Programmer,
+    All,
+}
+
+/// PRG-113: how several source items map onto the targets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AlignCount {
+    Repeat,
+    Spread,
+}
+
+/// PRG-114: palette references kept as references, or copied as the values they resolve to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AlignPalettes {
+    Keep,
+    Values,
+}
+
+/// PRG-111..115: copy a source's values onto the current targets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Align {
+    pub source: AlignSource,
+    #[serde(default = "Align::all_groups")]
+    pub groups: Vec<AttributeGroup>,
+    #[serde(default = "Align::default_attributes")]
+    pub attributes: AlignAttributes,
+    #[serde(default = "Align::default_count")]
+    pub count: AlignCount,
+    #[serde(default = "Align::default_palettes")]
+    pub palettes: AlignPalettes,
+}
+
+impl Align {
+    pub fn new(source: AlignSource) -> Self {
+        Align {
+            source,
+            groups: Self::all_groups(),
+            attributes: Self::default_attributes(),
+            count: Self::default_count(),
+            palettes: Self::default_palettes(),
+        }
+    }
+    fn all_groups() -> Vec<AttributeGroup> {
+        use AttributeGroup::*;
+        vec![I, P, C, G, B, E, S]
+    }
+    fn default_attributes() -> AlignAttributes {
+        AlignAttributes::Programmer
+    }
+    fn default_count() -> AlignCount {
+        AlignCount::Repeat
+    }
+    fn default_palettes() -> AlignPalettes {
+        AlignPalettes::Keep
+    }
+}
+
 type Attrs<V> = BTreeMap<String, V>;
 
 /// Remove one attribute of an item; an emptied map goes too.

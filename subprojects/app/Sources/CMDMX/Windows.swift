@@ -554,6 +554,10 @@ extension FixturesWindow {
 
     /// The tile tap of a whole fixture without Move (the Plan view's tap shares it, PLN-12).
     static func tapFixture(_ id: Int, cells: Int, ui: UIState, engine: EngineClient) {
+        if ui.alignOpen {   // PRG-116: the tap picks the source and does not select
+            if let f = engine.fixtures.first(where: { $0.id == id }) { ui.alignFrom = AlignSource(fixture: f.number, group: nil, label: "\(f.number)") }
+            return
+        }
         guard ui.armedAllows(.fixture, engine) else { return }   // UI-42
         guard ui.function == .unfold else { return engine.selectFixture(id) }
         if cells == 0 {
@@ -609,7 +613,10 @@ struct GroupsWindow: View {
 enum GroupTaps {
     /// While armed, the next group tap records instead of selecting.
     static func tap(_ id: Int, _ group: GroupInfo?, engine: EngineClient, ui: UIState) {
-        if ui.recordTargets, ui.recordMaster == "Group" {
+        if ui.alignOpen {   // PRG-116
+            guard group != nil else { return engine.say("Align: tap a recorded group.") }
+            ui.alignFrom = AlignSource(fixture: nil, group: id, label: "group \(id)")
+        } else if ui.recordTargets, ui.recordMaster == "Group" {
             // GRM-15: this tap picks the group of a group master; the handle tap records it.
             guard group != nil else { return engine.say("Group Master: tap an existing group.") }
             ui.recordMasterGroup = id

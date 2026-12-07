@@ -142,7 +142,7 @@ final class UIState: ObservableObject {
     /// UI-75: the first range of an armed Swap addresses; a new selection and Confirm send it.
     @Published var patchSwapFrom: [Int]?
     /// UI-44: any armed mode or open menu that Esc cancels first.
-    var modesOpen: Bool { patchSwapFrom != nil || recordArmed || function != nil || cueMenu != nil || cueRemoveConfirm || paletteMenu || selectionMenu != nil }
+    var modesOpen: Bool { patchSwapFrom != nil || recordArmed || function != nil || cueMenu != nil || cueRemoveConfirm || paletteMenu || selectionMenu != nil || alignOpen }   // PRG-116: Esc closes Align
     /// UI-44: Esc just left a text field, so a field that commits on losing focus restores instead.
     var fieldEscaped = false
     /// Record armed with the Record function button (UI-16); the next group or palette tap records.
@@ -244,6 +244,15 @@ final class UIState: ObservableObject {
     @Published var paletteMenu = false
     /// UI-33: the Selection sub-context on show, "Order" or "Pattern"; nil = Selection itself.
     @Published var selectionMenu: String?
+    /// PRG-116: the Align panel is open while `alignOpen`; `alignFrom` is the tapped source (nil until tapped).
+    /// The choices below outlive the panel until the app quits.
+    @Published var alignOpen = false
+    @Published var alignFrom: AlignSource?
+    @Published var alignGroups: Set<String> = ["I", "P", "C", "G", "B", "E", "S"]
+    @Published var alignAll = false
+    @Published var alignSpread = false
+    @Published var alignValues = false
+    func openAlign() { cancelModes(); alignOpen = true }
 
     /// Wraps a control's click: in Learn mode it arms Learn for `action` (nil: this control has none, so
     /// it runs), else it runs. The mode stays on after `Learned: …`.
@@ -456,6 +465,7 @@ final class UIState: ObservableObject {
         cueMenu = nil; cueDelete = false; cueBlockTarget = nil; cueRemoveConfirm = false
         paletteMenu = false
         selectionMenu = nil
+        alignOpen = false; alignFrom = nil
         recordMask = nil; maskMenu = false
         updateOff = []; updateOn = []; updatePage = 0
     }
@@ -569,6 +579,7 @@ private struct Frame: View {
                 .disabled(engine.locked)   // UI-38: workspaces and shortcuts stop under the cover
                 .accessibilityHidden(engine.locked)
             }
+            .overlay(alignment: .bottomLeading) { if ui.alignOpen { AlignPanel().padding(.leading, 86).padding(.bottom, 336) } }   // PRG-116: non-modal, above the attribute bar, clear of softkeys and Undo
             .overlay { if engine.blind { Rectangle().strokeBorder(t.violet, lineWidth: 3).allowsHitTesting(false) } }   // UI-90
             .overlay { if engine.locked { LockCover().padding(.top, 27) } }   // status bar + hairline stay visible
         }

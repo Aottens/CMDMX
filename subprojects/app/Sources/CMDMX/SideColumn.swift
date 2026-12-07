@@ -326,6 +326,7 @@ private struct Softkeys: View {
                 Softkey(name: "Rem Dim", sub: "the rest to 0", action: { ui.learnOrRun("key rem_dim", engine) { engine.remDim() } }),   // UI-26
                 optionsKey,
                 undoKey,
+                Softkey(name: "Align", sub: "copy from a fixture", action: { ui.openAlign() }),   // PRG-116
             ] + (engine.canFlip ? [Softkey(name: "Flip", sub: "other yoke side", action: { engine.flip() })] : [])   // UI-96
               + (engine.canMacro ? [Softkey(name: "Macros", sub: "lamp on, off, reset", action: { ui.selectionMenu = "Macros" })] : []))   // XTR-05
         }

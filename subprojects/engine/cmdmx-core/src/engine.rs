@@ -53,10 +53,11 @@ use crate::profile::{
     ColourMixing, ColourSystem, LogicalAttribute, Macro, Mode, Profile, COLOUR, DIMMER,
 };
 use crate::programmer::{
-    default_lowlight, fan_factors, AttributeGroupState, ChannelLevels, ClearLtp, ClearPrecedence,
-    ColourView, EditPart, EffectView, Fade, FanCurve, FixtureValues, Grid, GridShortcut, GroupId,
-    GroupRecordMode, Item, Order, PaletteUse, Programmer, ProgrammerSettingsChange, ProgrammerView,
-    Resolution, WheelState,
+    default_lowlight, fan_factors, Align, AlignAttributes, AlignCount, AlignPalettes, AlignSource,
+    AttributeGroupState, ChannelLevels, ClearLtp, ClearPrecedence, ColourView, EditPart,
+    EffectView, Fade, FanCurve, FixtureValues, Grid, GridShortcut, GroupId, GroupRecordMode, Item,
+    Order, PaletteUse, Programmer, ProgrammerSettingsChange, ProgrammerView, Resolution,
+    WheelState,
 };
 use crate::show::{
     Meta, Show, ShowGroup, ShowNode, ShowOutput, ShowPage, ShowPalette, ShowPalettes, ShowPatch,
@@ -7466,6 +7467,124 @@ impl Engine {
             });
         }
         if flipped {
+            self.programmer.mark_changed();
+        }
+        Ok(())
+    }
+
+    /// PRG-111..115: Align. Copies the masked values of the source item(s) onto the target items.
+    /// Everything is checked and read before anything is written.
+    pub fn align(&mut self, align: &Align) -> Result<(), CoreError> {
+        let refuse = |m: String| Err(CoreError::AlignRefused(m));
+        let targets = self.programmer.target_items();
+        if targets.is_empty() {
+            return Err(CoreError::EmptySelection);
+        }
+        let (sources, who) = match align.source {
+            AlignSource::Fixture(n) => match self.fixture_by_number(n) {
+                Some(f) => (vec![Item::fixture(f.id)], n.to_string()),
+                None => return refuse(format!("Align: fixture {n} is not patched")),
+            },
+            AlignSource::Group(id) => {
+                let items = self.group_members(id).unwrap_or_default();
+                if items.is_empty() {
+                    return refuse(format!("Align: group {id} is empty"));
+                }
+                (items, format!("group {id}"))
+            }
+        };
+        // Read every source item first.
+        let mut held: Vec<Vec<(String, Stored)>> = Vec::new();
+        for &item in &sources {
+            let mut attrs = Vec::new();
+            let mode = self.mode_of(item.fixture);
+            let names: Vec<String> = match (mode, item.cell) {
+                (Some(m), None) => m.logical_attributes().map(|l| (l.name, l.group)).collect(),
+                (Some(m), Some(c)) => m.cell_attributes(c).map(|l| (l.name, l.group)).collect(),
+                _ => Vec::new(),
+            }
+            .into_iter()
+            .filter(|(_, g)| align.groups.contains(g))
+            .map(|(n, _)| n.to_string())
+            .collect();
+            let explained = (align.attributes == AlignAttributes::All)
+                .then(|| self.explain(item.fixture))
+                .flatten();
+            for name in names {
+                let stored = self
+                    .programmer
+                    .stored_item(item, &name)
+                    .or_else(|| {
+                        let e = explained
+                            .as_ref()?
+                            .iter()
+                            .find(|e| e.cell == item.cell && e.name == name)?;
+                        Some(Stored::Value(e.value))
+                    })
+                    .map(|s| match (s, align.palettes) {
+                        (Stored::Reference(_), AlignPalettes::Values) => {
+                            Stored::Value(self.resolve_stored(item, &name, s))
+                        }
+                        _ => s,
+                    });
+                if let Some(s) = stored {
+                    attrs.push((name, s));
+                }
+            }
+            held.push(attrs);
+        }
+        if held.iter().all(Vec::is_empty) {
+            let mask: String = [
+                AttributeGroup::I,
+                AttributeGroup::P,
+                AttributeGroup::C,
+                AttributeGroup::G,
+                AttributeGroup::B,
+                AttributeGroup::E,
+                AttributeGroup::S,
+            ]
+            .into_iter()
+            .filter(|g| align.groups.contains(g))
+            .map(|g| format!("{g:?}"))
+            .collect();
+            return refuse(format!("Align: {who} holds nothing in {mask}"));
+        }
+        let (n, m) = (targets.len(), sources.len());
+        let (mut written, mut empty) = (false, 0usize);
+        for (i, &target) in targets.iter().enumerate() {
+            let k = match align.count {
+                AlignCount::Repeat => i % m,
+                AlignCount::Spread => i * m / n,
+            };
+            if sources.get(k) == Some(&target) {
+                continue;
+            }
+            let mut took = false;
+            for (name, stored) in held.get(k).map(Vec::as_slice).unwrap_or_default() {
+                let fits = self
+                    .mode_of(target.fixture)
+                    .and_then(|m| m.item_logical(target.cell, name))
+                    .is_some_and(|l| l.default.same_kind(&stored.value()));
+                if fits {
+                    self.activation_seq = self.activation_seq.saturating_add(1);
+                    self.programmer
+                        .set_value(target, name, *stored, self.activation_seq);
+                    took = true;
+                }
+            }
+            written |= took;
+            if !took {
+                empty += 1;
+            }
+        }
+        if empty > 0 {
+            let s = if empty == 1 { "" } else { "s" };
+            self.warnings.push(Warning {
+                at: self.last_tick.unwrap_or(0.0),
+                message: format!("Align: nothing to copy onto {empty} fixture{s}"),
+            });
+        }
+        if written {
             self.programmer.mark_changed();
         }
         Ok(())

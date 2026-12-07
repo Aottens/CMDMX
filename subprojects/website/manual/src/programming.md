@@ -281,6 +281,30 @@ back, except on a pan range over 360° from a pan near an end. A head without a 
 profile, or where the half turn does not fit, is left alone and counted in one warning ("No pan and tilt
 range: 2 fixtures"). One **Undo** takes the Flip back.
 
+## Align
+
+Align copies values from one fixture or group onto the selection, so a mover left out of a look takes
+its neighbour's position and colour with one touch. Select the fixtures to change and press **Align** (a
+*Selection* softkey). A small panel opens with the line "Touch the fixture or group to align from"; the
+next tap on a fixture button, a symbol on the rig plan or a group button is the source, and does not change
+the selection. The panel then reads "Align 3 fixtures from 101": press **Align** to copy, or **Cancel** (or
+Esc) to leave everything as it was.
+
+The panel's choices:
+- **I P C G B E S**: the attribute groups copied, all on at first. Outside them a fixture keeps its own values.
+- **Programmer** copies only what the source holds in the programmer; **All** also copies what it shows on
+  stage now, from a playback or its defaults.
+- With a group (or more than one source fixture), **Repeat** gives the selection the sources in turn (A B A
+  B …); **Spread** gives each source a run of neighbours (A A A B B B). The selection order counts, and the
+  sources are read before anything is written, so overlapping sources never chain.
+- **Keep palettes** copies a palette as a palette, so the fixtures follow it when it changes; **Values**
+  copies the value the palette gives the source.
+
+The values go into the programmer, so you can record them, and one **Undo** takes the Align back. The
+choices stay until you quit the app. A source that holds nothing in the chosen groups is refused ("Align:
+101 holds nothing in P"), and selected fixtures that have none of the copied attributes are counted in one
+warning. Effects are not copied.
+
 ## Lamp macros
 
 Discharge lamps and many moving heads are struck, doused and reset by holding a value on a control
