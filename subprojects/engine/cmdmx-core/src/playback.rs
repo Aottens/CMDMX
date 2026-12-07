@@ -119,6 +119,41 @@ fn is_default_shape_size(v: &ShapeSize) -> bool {
     *v == ShapeSize::default()
 }
 
+/// FX-56: where a playback's shapes take their speed from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShapeSpeedSource {
+    /// Each shape's own source.
+    #[default]
+    Entry,
+    /// No master: each shape's own BPM.
+    Free,
+    /// BPM master 1-8.
+    Bpm(u8),
+    /// Rate master 1-4.
+    Rate(u8),
+}
+
+/// FX-56: where a playback's shapes take their size from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShapeSizeSource {
+    /// Each shape's own source.
+    #[default]
+    Entry,
+    /// Size master 1-4.
+    Size(u8),
+}
+
+/// FX-57: whether the playback's fader sets the speed of its shapes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShapeSpeed {
+    #[default]
+    Fixed,
+    /// Speed × *f*.
+    Fader,
+    /// Speed × 2*f*.
+    Fader200,
+}
+
 /// PBK-50: how a list of playbacks lands on its target handles.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -928,6 +963,13 @@ pub struct Playback {
     pub kill_point: KillPoint,
     #[serde(default, skip_serializing_if = "is_default_shape_size")]
     pub shape_size: ShapeSize,
+    /// FX-56, 57.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub shape_speed_source: ShapeSpeedSource,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub shape_size_source: ShapeSizeSource,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub shape_speed: ShapeSpeed,
     /// FX-48: the groups whose earlier, same-or-lower priority shapes this playback holds still.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mask_shapes: Vec<AttributeGroup>,
@@ -964,6 +1006,9 @@ impl Playback {
             fader_mode: FaderMode::Mode0,
             kill_point: KillPoint::default(),
             shape_size: ShapeSize::default(),
+            shape_speed_source: ShapeSpeedSource::default(),
+            shape_size_source: ShapeSizeSource::default(),
+            shape_speed: ShapeSpeed::default(),
             mask_shapes: Vec::new(),
             release_mask: None,
             release_time: None,
@@ -1164,6 +1209,9 @@ pub struct PlaybackChange {
     pub fader_mode: Option<FaderMode>,
     pub kill_point: Option<KillPoint>,
     pub shape_size: Option<ShapeSize>,
+    pub shape_speed_source: Option<ShapeSpeedSource>,
+    pub shape_size_source: Option<ShapeSizeSource>,
+    pub shape_speed: Option<ShapeSpeed>,
     pub mask_shapes: Option<Vec<AttributeGroup>>,
     pub release_mask: Option<Option<Vec<AttributeGroup>>>,
     pub release_time: Option<Option<f32>>,

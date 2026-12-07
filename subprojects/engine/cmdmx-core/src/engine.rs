@@ -46,8 +46,9 @@ use crate::playback::{
     Direction, FaderMode, GroupMaster, GroupMode, GroupTime, HandleButton, HandleButtons,
     KillPoint, Kind as PlaybackKind, Layout, Link, ListAction, ListFader, ListLive, Master,
     MasterKind, Origin, Origins, Paging, Playback, PlaybackChange, PlaybackId, PlaybackRecord,
-    PlaybackState, Priority, Release, ShapeSize, SizeMaster, SpeedSource, SwopShapes, Track,
-    Unfold, UnfoldSlot, UpdateMode, UpdateTarget, UpdateTargets, Values, GROUP_SCALES, PAGES,
+    PlaybackState, Priority, Release, ShapeSize, ShapeSizeSource, ShapeSpeed, ShapeSpeedSource,
+    SizeMaster, SpeedSource, SwopShapes, Track, Unfold, UnfoldSlot, UpdateMode, UpdateTarget,
+    UpdateTargets, Values, GROUP_SCALES, PAGES,
 };
 use crate::profile::{
     ColourMixing, ColourSystem, LogicalAttribute, Macro, Mode, Profile, COLOUR, DIMMER,
@@ -6590,9 +6591,36 @@ impl Engine {
         {
             return Err(CoreError::SlotAlreadyLocked { slot });
         }
+        // FX-56, 57: not on a master; the numbers are those of the masters they name.
+        if playback.kind.is_master()
+            && (change.shape_speed_source.is_some()
+                || change.shape_size_source.is_some()
+                || change.shape_speed.is_some())
+        {
+            return Err(CoreError::InvalidOption(
+                "shape speed and size (a master has no shapes)".into(),
+            ));
+        }
+        match change.shape_speed_source {
+            Some(ShapeSpeedSource::Bpm(n)) => MasterKind::Bpm.check_number(n)?,
+            Some(ShapeSpeedSource::Rate(n)) => MasterKind::Rate.check_number(n)?,
+            _ => {}
+        }
+        if let Some(ShapeSizeSource::Size(n)) = change.shape_size_source {
+            MasterKind::Size.check_number(n)?;
+        }
         let Some(playback) = self.playbacks.get_mut(&id) else {
             return Ok(());
         };
+        if let Some(v) = change.shape_speed_source {
+            playback.shape_speed_source = v;
+        }
+        if let Some(v) = change.shape_size_source {
+            playback.shape_size_source = v;
+        }
+        if let Some(v) = change.shape_speed {
+            playback.shape_speed = v;
+        }
         if let Some(v) = change.priority {
             playback.priority = v;
         }
@@ -8725,10 +8753,28 @@ impl Engine {
             current.start(incoming, cue, &self.palettes, now);
             current.activated = activated;
         }
-        for f in fx.values_mut() {
+        for (id, f) in fx.iter_mut() {
+            let owner = self.playbacks.get(id);
+            let level = self
+                .states
+                .get(id)
+                .map_or(0.0, PlaybackState::effective_level);
             for r in &mut f.runs {
                 let p = r.params(&self.palettes, now);
-                let rate = effect::rate(self.speed(p.bpm, speed_source(p.speed_source)), p.beats);
+                // FX-56: the playback's source takes the place of the entry's.
+                let source = match owner.map(|o| o.shape_speed_source) {
+                    Some(ShapeSpeedSource::Free) => None,
+                    Some(ShapeSpeedSource::Bpm(n)) => Some((MasterKind::Bpm, n)),
+                    Some(ShapeSpeedSource::Rate(n)) => Some((MasterKind::Rate, n)),
+                    _ => speed_source(p.speed_source),
+                };
+                let mut rate = effect::rate(self.speed(p.bpm, source), p.beats);
+                // FX-57: the fader sets the speed; the clock only advances, never jumps (FX-09).
+                rate *= match owner.map(|o| o.shape_speed) {
+                    Some(ShapeSpeed::Fader) => f64::from(level),
+                    Some(ShapeSpeed::Fader200) => 2.0 * f64::from(level),
+                    _ => 1.0,
+                };
                 let from = r.last.max(r.start);
                 if now > from {
                     r.clock.advance(now - from, rate);
@@ -12100,7 +12146,7 @@ fn with_effect(
     round: f32,
     now: Timestamp,
 ) -> Option<Value> {
-    let mut best: Option<((Priority, u64), &CueFx, f32)> = None;
+    let mut best: Option<((Priority, u64), &CueFx, f32, ShapeSizeSource)> = None;
     for (id, fx) in src.cue_fx {
         let (Some(playback), Some(state)) = (src.playbacks.get(id), src.states.get(id)) else {
             continue;
@@ -12134,14 +12180,14 @@ fn with_effect(
                 ShapeSize::HtpFader if htp => state.master,
                 _ => 1.0,
             };
-            best = Some((key, fx, m));
+            best = Some((key, fx, m, playback.shape_size_source));
         }
     }
     let found = src.programmer.iter().find_map(|e| {
         e.attributes.iter().any(|a| a == attribute).then_some(())?;
         Some((e, e.members.iter().position(|m| *m == item)?))
     });
-    if let Some(((priority, activated), fx, m)) = best {
+    if let Some(((priority, activated), fx, m, size)) = best {
         let programmer_wins = found.is_some()
             && (priority < Priority::Programmer
                 || (priority == Priority::Programmer && activated <= src.programmer_activated));
@@ -12149,7 +12195,7 @@ fn with_effect(
             return Some(playback_effect(
                 src,
                 fx,
-                m,
+                (m, size),
                 (item, attribute, htp),
                 base,
                 round,
@@ -12174,7 +12220,7 @@ fn with_effect(
 fn playback_effect(
     src: &EffectSources,
     fx: &CueFx,
-    m: f32,
+    (m, size): (f32, ShapeSizeSource),
     (item, attribute, htp): (Item, &str, bool),
     base: Value,
     round: f32,
@@ -12186,7 +12232,11 @@ fn playback_effect(
             continue;
         };
         let mut p = r.params(src.palettes, now);
-        p.size *= src.size_factor(p.size_source); // FX-55, before FX-25's m
+        // FX-55, 56: the playback's size source takes the place of the entry's; before FX-25's m.
+        p.size *= src.size_factor(match size {
+            ShapeSizeSource::Size(n) => effect::SizeSource::Size(n),
+            ShapeSizeSource::Entry => p.size_source,
+        });
         let absolute = htp && p.mode == effect::Mode::Absolute;
         if !absolute {
             p.size *= m;

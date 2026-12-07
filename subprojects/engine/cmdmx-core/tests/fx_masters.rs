@@ -454,3 +454,266 @@ fn shw_36_a_newer_schema_is_refused() {
     assert_ne!(newer, json);
     assert!(Show::from_json(&newer).is_err());
 }
+
+// ---------- FX-56, FX-57: the playback chooses (FXM-02) ----------
+//
+// API under test (FXM-02):
+// - `Playback.shape_speed_source: ShapeSpeedSource` (`Entry` default, `Free`, `Bpm(u8)`,
+//   `Rate(u8)`; serde `"Entry"`, `{"Rate":1}`), `Playback.shape_size_source: ShapeSizeSource`
+//   (`Entry` default, `Size(u8)`) and `Playback.shape_speed: ShapeSpeed` (`Fixed` default,
+//   `Fader`, `Fader200`), each in `PlaybackChange` and left out of the show at its default.
+//   `change_playback` refuses them on a master and refuses a number out of range.
+// - Anything but `Entry` takes the place of each run's own source while the playback runs;
+//   `shape_speed` multiplies the rate of its runs by *f* (or 2*f*), the handle's effective level,
+//   after the sources; a clock never jumps (FX-09).
+
+use cmdmx_core::effect::SpeedSource;
+use cmdmx_core::playback::{ShapeSizeSource, ShapeSpeed, ShapeSpeedSource};
+
+/// A memory on 1.1 holding `line(source)` with the entry's speed source `speed`.
+fn line_cue(e: &mut Engine, size: SizeSource, speed: SpeedSource) -> u32 {
+    line(e, size);
+    e.effect_set(EffectSet::SpeedSource(speed)).unwrap();
+    let pb = e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    clear(e);
+    pb
+}
+
+fn change(e: &mut Engine, id: u32, c: PlaybackChange) {
+    e.change_playback(id, &c).unwrap();
+}
+
+#[test]
+fn fx_56_57_the_defaults_change_nothing() {
+    let p = cmdmx_core::playback::Playback::new(9, 1, 9, Default::default());
+    assert_eq!(p.shape_speed_source, ShapeSpeedSource::Entry);
+    assert_eq!(p.shape_size_source, ShapeSizeSource::Entry);
+    assert_eq!(p.shape_speed, ShapeSpeed::Fixed);
+    let mut e = rig();
+    let pb = line_cue(&mut e, SizeSource::Own, SpeedSource::Free);
+    e.set_fader(pb, 1.0, 0.0).unwrap();
+    assert_near(pan_at_peak(&mut e), 153);
+}
+
+/// `line_cue` (Free, 60 BPM) with rate master 1 at ×0.5 and the playback on `source`: Pan at 2.5 s.
+fn rate_run(source: Option<ShapeSpeedSource>) -> u8 {
+    let mut e = rig();
+    let pb = line_cue(&mut e, SizeSource::Own, SpeedSource::Free);
+    let rate = e.record_master(1, 6, MasterKind::Rate, 1).unwrap();
+    e.set_fader(rate, 0.25, 0.0).unwrap(); // 0.25 · 200 % = ×0.5
+    if let Some(s) = source {
+        change(
+            &mut e,
+            pb,
+            PlaybackChange {
+                shape_speed_source: Some(s),
+                ..PlaybackChange::default()
+            },
+        );
+        assert_eq!(
+            e.playback(pb).unwrap().cues[0].effects[0]
+                .params
+                .speed_source,
+            SpeedSource::Free,
+            "the entries keep their own"
+        );
+    }
+    e.set_fader(pb, 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    tick_to(&mut e, 0.0, 2.5);
+    dmx(&e, PAN)
+}
+
+#[test]
+fn fx_56_a_rate_master_slows_every_shape_of_the_playback() {
+    assert_near(rate_run(None), 128); // Entry: 60 BPM, θ = 2.5
+    assert_near(rate_run(Some(ShapeSpeedSource::Rate(1))), 153); // ×0.5: θ = 1.25
+    assert_near(rate_run(Some(ShapeSpeedSource::Entry)), 128);
+}
+
+#[test]
+fn fx_56_free_ignores_the_entries_master() {
+    let mut e = rig();
+    let pb = line_cue(&mut e, SizeSource::Own, SpeedSource::Bpm(1));
+    e.record_master(1, 6, MasterKind::Bpm, 1).unwrap(); // 120 BPM
+    change(
+        &mut e,
+        pb,
+        PlaybackChange {
+            shape_speed_source: Some(ShapeSpeedSource::Free),
+            ..PlaybackChange::default()
+        },
+    );
+    e.set_fader(pb, 1.0, 0.0).unwrap();
+    assert_near(pan_at_peak(&mut e), 153); // its own 60 BPM: θ = 1.25
+}
+
+#[test]
+fn fx_56_the_size_source_takes_the_place_of_the_entries() {
+    let mut e = rig();
+    let pb = line_cue(&mut e, SizeSource::Own, SpeedSource::Free);
+    let size = e.record_master(1, 5, MasterKind::Size, 1).unwrap();
+    e.set_fader(size, 0.5, 0.0).unwrap();
+    change(
+        &mut e,
+        pb,
+        PlaybackChange {
+            shape_size_source: Some(ShapeSizeSource::Size(1)),
+            ..PlaybackChange::default()
+        },
+    );
+    e.set_fader(pb, 1.0, 0.0).unwrap();
+    assert_near(pan_at_peak(&mut e), 140);
+    change(
+        &mut e,
+        pb,
+        PlaybackChange {
+            shape_size_source: Some(ShapeSizeSource::Entry),
+            ..PlaybackChange::default()
+        },
+    );
+    e.tick(1.25);
+    assert_near(dmx(&e, PAN), 153);
+}
+
+#[test]
+fn fx_56_57_masters_refuse_the_options_and_numbers_are_checked() {
+    let mut e = rig();
+    let pb = line_cue(&mut e, SizeSource::Own, SpeedSource::Free);
+    let rate = e.record_master(1, 6, MasterKind::Rate, 1).unwrap();
+    for c in [
+        PlaybackChange {
+            shape_speed_source: Some(ShapeSpeedSource::Free),
+            ..PlaybackChange::default()
+        },
+        PlaybackChange {
+            shape_size_source: Some(ShapeSizeSource::Size(1)),
+            ..PlaybackChange::default()
+        },
+        PlaybackChange {
+            shape_speed: Some(ShapeSpeed::Fader),
+            ..PlaybackChange::default()
+        },
+    ] {
+        assert!(e.change_playback(rate, &c).is_err(), "{c:?}");
+    }
+    for bad in [
+        ShapeSpeedSource::Bpm(0),
+        ShapeSpeedSource::Bpm(9),
+        ShapeSpeedSource::Rate(5),
+    ] {
+        let c = PlaybackChange {
+            shape_speed_source: Some(bad),
+            ..PlaybackChange::default()
+        };
+        assert!(e.change_playback(pb, &c).is_err(), "{bad:?}");
+    }
+    let c = PlaybackChange {
+        shape_size_source: Some(ShapeSizeSource::Size(5)),
+        ..PlaybackChange::default()
+    };
+    assert!(e.change_playback(pb, &c).is_err());
+}
+
+/// `line_cue` with `speed` and a fixed shape size, the fader at `level`: Pan at `t`.
+fn on_fader(speed: ShapeSpeed, level: f32, t: f64) -> u8 {
+    let mut e = rig();
+    let pb = line_cue(&mut e, SizeSource::Own, SpeedSource::Free);
+    change(
+        &mut e,
+        pb,
+        PlaybackChange {
+            shape_speed: Some(speed),
+            shape_size: Some(ShapeSize::Fixed),
+            ..PlaybackChange::default()
+        },
+    );
+    e.set_fader(pb, level, 0.0).unwrap();
+    e.tick(0.0);
+    tick_to(&mut e, 0.0, t);
+    dmx(&e, PAN)
+}
+
+#[test]
+fn fx_57_speed_on_the_fader() {
+    assert_near(on_fader(ShapeSpeed::Fixed, 0.5, 1.25), 153); // as recorded
+    assert_near(on_fader(ShapeSpeed::Fader, 0.5, 2.5), 153); // ×0.5
+    assert_near(on_fader(ShapeSpeed::Fader, 1.0, 1.25), 153); // full: as recorded
+    assert_near(on_fader(ShapeSpeed::Fader200, 0.5, 1.25), 153); // half: as recorded
+    assert_near(on_fader(ShapeSpeed::Fader200, 1.0, 0.625), 153); // full: ×2
+}
+
+#[test]
+fn fx_57_a_fader_move_never_jumps_the_clock() {
+    let mut e = rig();
+    let pb = line_cue(&mut e, SizeSource::Own, SpeedSource::Free);
+    change(
+        &mut e,
+        pb,
+        PlaybackChange {
+            shape_speed: Some(ShapeSpeed::Fader),
+            shape_size: Some(ShapeSize::Fixed),
+            ..PlaybackChange::default()
+        },
+    );
+    e.set_fader(pb, 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    tick_to(&mut e, 0.0, 1.0); // θ = 1
+    e.set_fader(pb, 0.5, 1.0).unwrap();
+    tick_to(&mut e, 1.0, 1.5); // θ = 1 + 0.5 · 0.5 = 1.25
+    assert_near(dmx(&e, PAN), 153);
+}
+
+#[test]
+fn fx_57_zero_kills_the_playback_as_before() {
+    let mut e = rig();
+    let pb = line_cue(&mut e, SizeSource::Own, SpeedSource::Free);
+    change(
+        &mut e,
+        pb,
+        PlaybackChange {
+            shape_speed: Some(ShapeSpeed::Fader),
+            ..PlaybackChange::default()
+        },
+    );
+    e.set_fader(pb, 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    tick_to(&mut e, 0.0, 1.0);
+    e.set_fader(pb, 0.0, 1.0).unwrap();
+    tick_to(&mut e, 1.0, 1.5);
+    assert!(
+        !e.playback_state(pb).unwrap().is_active(),
+        "killed (PBK-19)"
+    );
+}
+
+#[test]
+fn shw_36_playback_options_save_and_load_with_their_defaults() {
+    let mut e = rig();
+    let pb = line_cue(&mut e, SizeSource::Own, SpeedSource::Free);
+    let v = as_json(&e);
+    let saved = &v["playbacks"]["playbacks"][0];
+    for key in ["shape_speed_source", "shape_size_source", "shape_speed"] {
+        assert!(saved.get(key).is_none(), "{key} at its default is left out");
+    }
+    change(
+        &mut e,
+        pb,
+        PlaybackChange {
+            shape_speed_source: Some(ShapeSpeedSource::Rate(1)),
+            shape_size_source: Some(ShapeSizeSource::Size(2)),
+            shape_speed: Some(ShapeSpeed::Fader200),
+            ..PlaybackChange::default()
+        },
+    );
+    let v = as_json(&e);
+    let saved = &v["playbacks"]["playbacks"][0];
+    assert_eq!(saved["shape_speed_source"], json!({"Rate": 1}));
+    assert_eq!(saved["shape_size_source"], json!({"Size": 2}));
+    assert_eq!(saved["shape_speed"], json!("Fader200"));
+    let json = e.to_show(meta()).to_json();
+    let (show, _) = Show::from_json(&json).unwrap();
+    let (loaded, warnings) = Engine::from_show(&show);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(loaded.playback(pb), e.playback(pb));
+}

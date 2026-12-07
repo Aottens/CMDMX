@@ -1345,6 +1345,13 @@ fn playback_change(v: &serde_json::Value) -> Result<PlaybackChange, String> {
         },
         kill_point: opt_field::<KillPoint>(v, "kill_point", "FadeOutComplete or FaderAtZero")?,
         shape_size: opt_field::<ShapeSize>(v, "shape_size", "Fader, Fixed or HtpFader")?,
+        shape_speed_source: opt_field(
+            v,
+            "shape_speed_source",
+            "Entry, Free, {\"Bpm\":n} or {\"Rate\":n}",
+        )?,
+        shape_size_source: opt_field(v, "shape_size_source", "Entry or {\"Size\":n}")?,
+        shape_speed: opt_field(v, "shape_speed", "Fixed, Fader or Fader200")?,
         mask_shapes: opt_field::<Vec<AttributeGroup>>(
             v,
             "mask_shapes",
@@ -2778,6 +2785,9 @@ struct OptionsInfo {
     fader_mode: FaderMode,
     kill_point: KillPoint,
     shape_size: ShapeSize,
+    shape_speed_source: cmdmx_core::playback::ShapeSpeedSource,
+    shape_size_source: cmdmx_core::playback::ShapeSizeSource,
+    shape_speed: cmdmx_core::playback::ShapeSpeed,
     mask_shapes: Vec<AttributeGroup>,
     release_mask: Option<Vec<AttributeGroup>>,
     release_time: Option<f32>,
@@ -2937,6 +2947,9 @@ fn stored_infos(engine: &Engine) -> Vec<StoredInfo> {
                     fader_mode: p.fader_mode,
                     kill_point: p.kill_point,
                     shape_size: p.shape_size,
+                    shape_speed_source: p.shape_speed_source,
+                    shape_size_source: p.shape_size_source,
+                    shape_speed: p.shape_speed,
                     mask_shapes: p.mask_shapes.clone(),
                     release_mask: p.release_mask.clone(),
                     release_time: p.release_time,
@@ -8652,7 +8665,8 @@ mod tests {
                "auto_icon":{"value":{"attribute":"Dimmer","value":1.0}},"halo":null,
                "level":0.0,"state":"off","flash":false,"latched":false,"fired":null,
                "groups":["I"],
-               "options":{"priority":"Normal","fader_mode":0,"kill_point":"FadeOutComplete","shape_size":"Fader","mask_shapes":[],
+               "options":{"priority":"Normal","fader_mode":0,"kill_point":"FadeOutComplete","shape_size":"Fader",
+                          "shape_speed_source":"Entry","shape_size_source":"Entry","shape_speed":"Fixed","mask_shapes":[],
                           "release_mask":null,"release_time":null,"paging":"Unlocked","group":null},
                "times":{"delay":0.0,"fade_in":0.0,"fade_out":0.0,"delay_out":0.0,
                           "fade_out_as_in":true,"delay_out_as_in":true,"overlap":100.0},
@@ -11856,5 +11870,65 @@ mod tests {
             view["effects"][0]["params"]["size_source"],
             json!({"Size": 2})
         );
+    }
+
+    // ---- FXM-02: the playback chooses (FX-56, 57, 60) -----------------------------------------
+
+    #[test]
+    fn fx_60_shape_sources_and_speed_on_the_fader_parse() {
+        use cmdmx_core::playback::{ShapeSizeSource, ShapeSpeed, ShapeSpeedSource};
+        let c = parse_command(
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed_source":{"Rate":1},
+                "shape_size_source":{"Size":2},"shape_speed":"Fader200"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            c,
+            Command::PlaybackChange {
+                id: 3,
+                change: PlaybackChange {
+                    shape_speed_source: Some(ShapeSpeedSource::Rate(1)),
+                    shape_size_source: Some(ShapeSizeSource::Size(2)),
+                    shape_speed: Some(ShapeSpeed::Fader200),
+                    ..PlaybackChange::default()
+                }
+            }
+        );
+        for good in [
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed_source":"Entry"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed_source":"Free"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed_source":{"Bpm":8}}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_size_source":"Entry"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed":"Fader"}"#,
+        ] {
+            assert!(parse_command(good).is_ok(), "{good}");
+        }
+        for bad in [
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed_source":"Own"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_size_source":"Free"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":3,"shape_speed":"Fast"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn fx_60_the_snapshot_carries_the_playback_shape_options() {
+        use cmdmx_core::playback::{ShapeSizeSource, ShapeSpeed, ShapeSpeedSource};
+        let mut e = engine();
+        e.change_playback(
+            1,
+            &PlaybackChange {
+                shape_speed_source: Some(ShapeSpeedSource::Bpm(2)),
+                shape_size_source: Some(ShapeSizeSource::Size(1)),
+                shape_speed: Some(ShapeSpeed::Fader),
+                ..PlaybackChange::default()
+            },
+        )
+        .unwrap();
+        let options = &entry(&snapshot_of(&e), 1)["options"];
+        assert_eq!(options["shape_speed_source"], json!({"Bpm": 2}));
+        assert_eq!(options["shape_size_source"], json!({"Size": 1}));
+        assert_eq!(options["shape_speed"], json!("Fader"));
     }
 }
