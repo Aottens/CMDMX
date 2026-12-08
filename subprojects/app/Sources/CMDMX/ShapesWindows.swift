@@ -116,10 +116,10 @@ struct ShapeIcon: View {
         case .steps:   // FX-75: four stepped bars
             Canvas { ctx, size in
                 let r = CGRect(origin: .zero, size: size).insetBy(dx: 4, dy: 4)
-                let heights = [0.4, 0.8, 0.55, 1.0]
-                let w = r.width / Double(heights.count)
+                let heights: [CGFloat] = [0.4, 0.8, 0.55, 1.0]
+                let w = r.width / CGFloat(heights.count)
                 for (i, h) in heights.enumerated() {
-                    ctx.fill(Path(CGRect(x: r.minX + Double(i) * w + 1, y: r.maxY - h * r.height, width: w - 2, height: h * r.height)), with: .color(ink))
+                    ctx.fill(Path(CGRect(x: r.minX + CGFloat(i) * w + 1, y: r.maxY - h * r.height, width: w - 2, height: h * r.height)), with: .color(ink))
                 }
             }
         case .colour:
@@ -678,15 +678,15 @@ private struct SpreadStrip: View {
                 ctx.stroke(ShapePicture.wavePath("Sine", in: r), with: .color(line), lineWidth: 1.5)
             case .steps:   // FX-75: a block per step, as wide as its time share
                 curve = { _ in 0.5 }
-                let total = Double(max(1, entry.steps.reduce(0) { $0 + $1.time }))
+                let total = CGFloat(max(1, entry.steps.reduce(0) { $0 + $1.time }))
                 var x = r.minX
                 for s in entry.steps {
-                    let w = r.width * Double(s.time) / total
+                    let w = r.width * CGFloat(s.time) / total
                     let block = CGRect(x: x, y: r.minY, width: max(1, w - 1), height: r.height)
                     let v = s.values.keys.sorted().first.flatMap { s.values[$0] }
                     switch v {
                     case .colour(let c)?: ctx.fill(Path(block), with: .color(Color(red: c.r, green: c.g, blue: c.b)))
-                    case .level(let n)?: ctx.fill(Path(CGRect(x: block.minX, y: block.maxY - n * block.height, width: block.width, height: n * block.height)), with: .color(line))
+                    case .level(let n)?: ctx.fill(Path(CGRect(x: block.minX, y: block.maxY - CGFloat(n) * block.height, width: block.width, height: CGFloat(n) * block.height)), with: .color(line))
                     default: ctx.fill(Path(CGRect(x: block.minX, y: block.midY - 1, width: block.width, height: 2)), with: .color(line))
                     }
                     x += w
