@@ -434,6 +434,51 @@ pub fn colour_absolute(base: TargetColour, effect: TargetColour, size: f32) -> T
 /// FX-06: the values `beats` takes.
 pub const BEATS: [f32; 7] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0];
 
+/// FX-78: what a cycle of an effect lasts in beats: a count (FX-06), the spread's or the steps'.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Beats {
+    Count(f32),
+    /// One beat per position: `N · 360 / spread`.
+    Spread,
+    /// The sum of the step times (a `Steps` entry only).
+    Steps,
+}
+
+impl Default for Beats {
+    fn default() -> Self {
+        Beats::Count(1.0)
+    }
+}
+
+impl Serialize for Beats {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Beats::Count(b) => s.serialize_f32(*b),
+            Beats::Spread => s.serialize_str("Spread"),
+            Beats::Steps => s.serialize_str("Steps"),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Beats {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Count(f32),
+            Name(String),
+        }
+        match Raw::deserialize(d)? {
+            Raw::Count(b) => Ok(Beats::Count(b)),
+            Raw::Name(n) if n == "Spread" => Ok(Beats::Spread),
+            Raw::Name(n) if n == "Steps" => Ok(Beats::Steps),
+            Raw::Name(n) => Err(serde::de::Error::custom(format!(
+                "beats {n} (expected a number, \"Spread\" or \"Steps\")"
+            ))),
+        }
+    }
+}
+
 /// FX-06: the parameters of an effect entry. A saved entry may leave any out (FX-29).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -441,7 +486,7 @@ pub struct Params {
     pub size: f32,
     pub top: f32,
     pub bpm: f32,
-    pub beats: f32,
+    pub beats: Beats,
     pub speed_source: SpeedSource,
     /// FX-55, SHW-36: absent from a saved show while `Own`.
     #[serde(skip_serializing_if = "SizeSource::is_own")]
@@ -462,6 +507,12 @@ pub struct Params {
     /// FX-58, SHW-37: 0 = endless, else 0.1..=1000 cycles; absent from a saved show while 0.
     #[serde(skip_serializing_if = "is_endless")]
     pub cycles: f32,
+    /// FX-76, SHW-40: the size factor at the last position (0..=2); absent from a saved show at 1.
+    #[serde(skip_serializing_if = "is_unit")]
+    pub size_to: f32,
+    /// FX-76, SHW-40: the speed factor of the last position (0.25..=4); absent at 1.
+    #[serde(skip_serializing_if = "is_unit")]
+    pub speed_to: f32,
     pub mode: Mode,
 }
 
@@ -469,12 +520,16 @@ fn is_endless(c: &f32) -> bool {
     *c == 0.0
 }
 
+fn is_unit(c: &f32) -> bool {
+    *c == 1.0
+}
+
 impl Params {
     pub const DEFAULT: Params = Params {
         size: 0.5,
         top: 1.0,
         bpm: 120.0,
-        beats: 1.0,
+        beats: Beats::Count(1.0),
         speed_source: SpeedSource::Free,
         size_source: SizeSource::Own,
         spread: 0.0,
@@ -487,6 +542,8 @@ impl Params {
         blocks: 1,
         flip: false,
         cycles: 0.0,
+        size_to: 1.0,
+        speed_to: 1.0,
         mode: Mode::Relative,
     };
 
@@ -512,9 +569,13 @@ impl Params {
         float("size", self.size, 0.0, 1.0)?;
         float("top", self.top, 0.0, 1.0)?;
         float("bpm", self.bpm, 0.0, 600.0)?;
-        if !BEATS.contains(&self.beats) {
-            return Err(bad("beats", self.beats, "1/4, 1/2, 1, 2, 4, 8 or 16"));
+        if let Beats::Count(b) = self.beats {
+            if !BEATS.contains(&b) {
+                return Err(bad("beats", b, "1/4, 1/2, 1, 2, 4, 8 or 16"));
+            }
         }
+        float("size_to", self.size_to, 0.0, 2.0)?;
+        float("speed_to", self.speed_to, 0.25, 4.0)?;
         match self.speed_source {
             SpeedSource::Free => {}
             SpeedSource::Bpm(n) => int("bpm master", n, 1, 8)?,
@@ -696,6 +757,9 @@ pub struct Entry {
     /// FX-70: cumulative step starts as fractions of the cycle, `[0, .., 1]`; edit time only.
     #[serde(skip)]
     pub(crate) bounds: Vec<f64>,
+    /// FX-78: the sum of the step times, for `Beats::Steps`; edit time only.
+    #[serde(skip)]
+    pub(crate) step_beats: f32,
     /// The attribute group of `attributes`, for FX-19 and FX-21.
     #[serde(skip, default = "no_group")]
     pub(crate) group: AttributeGroup,
@@ -734,7 +798,7 @@ pub enum EffectSet {
     Size(f32),
     Top(f32),
     Bpm(f32),
-    Beats(f32),
+    Beats(Beats),
     Spread(f32),
     Phase(f32),
     Width(f32),
@@ -750,6 +814,10 @@ pub enum EffectSet {
     Flip(bool),
     /// FX-58: 0 endless, else 0.1..=1000 (two decimals).
     Cycles(f32),
+    /// FX-76: the size factor at the last position.
+    SizeTo(f32),
+    /// FX-76: the speed factor of the last position.
+    SpeedTo(f32),
     /// FX-45: reorder the members.
     Order(crate::programmer::Order),
     Colours(Vec<TargetColour>),
@@ -780,6 +848,8 @@ impl EffectSet {
             EffectSet::Blocks(_) => "blocks",
             EffectSet::Flip(_) => "flip",
             EffectSet::Cycles(_) => "cycles",
+            EffectSet::SizeTo(_) => "size_to",
+            EffectSet::SpeedTo(_) => "speed_to",
             EffectSet::Order(_) => "order",
             EffectSet::Colours(_) => "colours",
             EffectSet::Shape(_) => "shape",
@@ -825,6 +895,7 @@ impl Entry {
             .collect();
         self.count = count;
         // FX-70: step boundaries, at edit time.
+        self.step_beats = self.steps.iter().map(|s| f32::from(s.time)).sum();
         self.bounds.clear();
         let total: f64 = self.steps.iter().map(|s| f64::from(s.time)).sum();
         if total > 0.0 {
@@ -901,10 +972,36 @@ impl Entry {
         });
     }
 
-    /// FX-58: every member is past the entry's cycles at clock `theta`; never while endless.
-    pub fn finished(&self, p: &Params, theta: f64) -> bool {
-        let last = self.count.saturating_sub(1);
-        p.cycles > 0.0 && theta - phase_offset(p.spread, last, self.count) >= f64::from(p.cycles)
+    /// FX-58: every member is past the entry's cycles on its own clock (FX-77: `members`, one per
+    /// position; none = all on `theta`); never while endless.
+    pub fn finished(&self, p: &Params, theta: f64, members: &[Clock]) -> bool {
+        let done =
+            |k: u32, t: f64| t - phase_offset(p.spread, k, self.count) >= f64::from(p.cycles);
+        if p.cycles <= 0.0 {
+            return false;
+        }
+        if members.is_empty() {
+            return done(self.count.saturating_sub(1), theta);
+        }
+        members.iter().zip(0_u32..).all(|(c, k)| {
+            let k = match p.direction {
+                Direction::Backward => self.count.saturating_sub(1 + k),
+                _ => k,
+            };
+            done(k, c.theta())
+        })
+    }
+
+    /// FX-78: the beats a cycle lasts with `p` on this entry's positions and steps.
+    pub fn cycle_beats(&self, p: &Params) -> f32 {
+        match p.beats {
+            Beats::Count(b) => b,
+            Beats::Spread if p.spread > 0.0 && self.count > 0 => {
+                self.count as f32 * 360.0 / p.spread
+            }
+            Beats::Steps if self.step_beats > 0.0 => self.step_beats,
+            Beats::Spread | Beats::Steps => 1.0,
+        }
     }
 
     /// FX-69: the value step `k` gives `attribute`: its own, else the nearest step before it
@@ -1020,6 +1117,18 @@ impl Entry {
             return base;
         }
         let k = self.positions.get(i).copied().unwrap_or(0);
+        // FX-76: the size runs from the entry's at the first position to `size_to` times it.
+        let scaled;
+        let p = if p.size_to != 1.0 && self.count > 1 {
+            let f = k as f32 / (self.count - 1) as f32;
+            scaled = Params {
+                size: p.size * (1.0 + (p.size_to - 1.0) * f),
+                ..*p
+            };
+            &scaled
+        } else {
+            p
+        };
         let t = if p.cycles > 0.0 {
             // FX-58: member starts after its delay, runs `cycles`, then rests at its base.
             let k = match p.direction {

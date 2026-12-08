@@ -741,7 +741,7 @@ keys, and with it one build would hold an M and an app run that could keep the c
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
 | P2-09 | Spec spreads (owner 2026-12-08): research Titan and grandMA3, FX-76..81, SHW-40, build rows; owner approves. | FX, SHW | S | done (2026-12-08, #405; every recommendation accepted) |
-| SPR-01 | Core, show and daemon: `size_to` and `speed_to` over the positions, a clock per member, `beats` Spread and Steps, an added layer on the clock below it, schema 24, the IPC keys; tests `fx_76_…` to `fx_80_…`, `fx_81_…` for the keys, `shw_40_…`. Needs P2-09. | FX-76..81, SHW-40 | M | todo |
+| SPR-01 | Core, show and daemon: `size_to` and `speed_to` over the positions, a clock per member, `beats` Spread and Steps, an added layer on the clock below it, schema 24, the IPC keys; tests `fx_76_…` to `fx_80_…`, `fx_81_…` for the keys, `shw_40_…`. Needs P2-09. | FX-76..81, SHW-40 | M | done (2026-12-08, #406) |
 | SPR-02 | App: the wheels' third page, the **→** fields under Size and Speed, the *Spread* and *Steps* beats chips, the dots at their size; the manual's *Spreads*; `tests/manual/fx-spreads.md` on Art-Net. Needs SPR-01. | FX-81 | S | todo |
 
 ## Later phases

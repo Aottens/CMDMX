@@ -25,7 +25,7 @@ use crate::programmer::{
 use crate::{CoreError, UniverseId};
 
 /// SHW-04: every change to the schema raises this and comes with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 23;
+pub const SCHEMA_VERSION: u32 = 24;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -435,6 +435,15 @@ fn migrate(value: &mut serde_json::Value, version: u64) -> Vec<String> {
         migrations
             .push("22 -> 23: effect entries may be step effects, nothing else changes".into());
     }
+    if version < 24 {
+        if let Some(show) = value.as_object_mut() {
+            show.insert("schema_version".into(), 24.into());
+        }
+        migrations.push(
+            "23 -> 24: effect entries gain size_to and speed_to (100 %) and beats from the spread or the steps, nothing else changes"
+                .into(),
+        );
+    }
     migrations
 }
 
@@ -483,8 +492,33 @@ fn lenient_effects(value: &mut serde_json::Value) -> Vec<String> {
             return;
         };
         let mut n = 0;
-        list.retain(|raw| {
+        list.retain_mut(|raw| {
             n += 1;
+            // FX-80: a spread out of range loads at its default, the entry stays.
+            let steps = raw.get("shape") == Some(&Value::String("Steps".into()));
+            if let Some(params) = raw.get_mut("params").and_then(Value::as_object_mut) {
+                for (key, lo, hi) in [("size_to", 0.0, 2.0), ("speed_to", 0.25, 4.0)] {
+                    let bad = params
+                        .get(key)
+                        .filter(|v| !v.as_f64().is_some_and(|x| (lo..=hi).contains(&x)));
+                    if let Some(bad) = bad.map(Value::to_string) {
+                        params.remove(key);
+                        lines.push(format!(
+                            "effect {n} of {owner}: {key} {bad} out of range, loaded at 100 %"
+                        ));
+                    }
+                }
+                let bad = params.get("beats").filter(|v| match v.as_str() {
+                    Some(name) => name != "Spread" && (name != "Steps" || !steps),
+                    None => v.as_f64().is_none(),
+                });
+                if let Some(bad) = bad.map(Value::to_string) {
+                    params.remove("beats");
+                    lines.push(format!(
+                        "effect {n} of {owner}: beats {bad} is not valid here, loaded at 1"
+                    ));
+                }
+            }
             let read = serde_json::from_value::<Entry>(raw.clone()).map_err(|e| e.to_string());
             let read = read.and_then(|e| match e.attributes.is_empty() {
                 true => Err("no attributes".into()),

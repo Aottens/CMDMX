@@ -300,7 +300,7 @@ fn fx_06_defaults_are_valid() {
     let p = Params::default();
     assert!(p.validate().is_ok());
     assert!(close(p.top, 1.0));
-    assert!(close(p.beats, 1.0));
+    assert_eq!(p.beats, cmdmx_core::effect::Beats::Count(1.0));
     assert_eq!(p.direction, Direction::Forward);
     assert_eq!((p.wings, p.groups, p.blocks), (1, 0, 1));
 }
@@ -315,7 +315,7 @@ fn fx_06_out_of_range_is_refused() {
         ("size", |p| p.size = f32::NAN),
         ("bpm", |p| p.bpm = 601.0),
         ("bpm", |p| p.bpm = -1.0),
-        ("beats", |p| p.beats = 3.0),
+        ("beats", |p| p.beats = cmdmx_core::effect::Beats::Count(3.0)),
         ("spread", |p| p.spread = 1441.0),
         ("phase", |p| p.phase = 361.0),
         ("width", |p| p.width = 0.0),
@@ -336,7 +336,7 @@ fn fx_06_out_of_range_is_refused() {
     }
     let mut ok = Params::default();
     for beats in [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0] {
-        ok.beats = beats;
+        ok.beats = cmdmx_core::effect::Beats::Count(beats);
         assert!(ok.validate().is_ok(), "beats {beats}");
     }
     ok.groups = 2;

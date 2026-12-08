@@ -5,6 +5,28 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-08 — Spreads: what the build chose where the criteria were silent (SPR-01)
+
+**Decision:** `size_to` and `speed_to` are fractions (0–2, 0.25–4) like `width`, saved and sent only when not 1.0, so
+an older show saves the bytes it saved before. The member clocks of FX-77 are kept per position, not per fixture:
+members at one position always share rate and start, so they are the same clock, and it survives members leaving or
+joining; they appear the first time an entry runs with `speed_to` ≠ 100 % (started from the entry's clock) and stay
+until the entry goes, so a later return to 100 % does not jump. The member factors are evaluated from the position and
+count kept with the entry (no allocation, no table); `beats` from the spread or the steps is worked out from the kept
+count and the step total, not per member. FX-79's "same beats" compares the beats a cycle lasts, so *Spread* over 8
+meets a plain 8. The layer found under an added entry is the top programmer entry below it holding its first member
+and first attribute, else the run of the latest activated playback holding them. The effect wheels' *Size →* and
+*Speed →* move 1 % a step. A show's malformed `size_to`, `speed_to` or `beats` loads that entry at the default with
+a line; other malformed values still leave the entry out (FX-28).
+
+**Alternatives considered:** a clock per fixture; member clocks that disappear at 100 %; a cached factor per member;
+comparing the stored `beats` value for FX-79.
+
+**Reasoning:** the smallest state that meets FX-76..80 and keeps every older scenario's bytes (`fx_80_golden.txt`).
+
+**Reversal trigger:** SPR-02's run shows an operator expecting members to fall back in step when `speed_to` returns to
+100 %, or a layer to join a playback's clock in another way.
+
 ## 2026-12-08 — Spreads run over the selection positions (P2-09, every recommendation accepted)
 
 **Decision:** an effect entry's size and speed may run from 100 % at the first position to a factor at the last, over
