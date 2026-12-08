@@ -328,13 +328,13 @@ fn fx_61_the_entry_carries_cycles_and_finished() {
 
 #[test]
 fn shw_37_cycles_save_as_schema_21_and_round_trip() {
-    assert_eq!(SCHEMA_VERSION, 22);
+    assert_eq!(SCHEMA_VERSION, 23);
     let mut e = rig();
     one_shot(&mut e);
     e.effect_set(EffectSet::Cycles(2.5)).unwrap();
     e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
     let v = as_json(&e);
-    assert_eq!(v["schema_version"], json!(22));
+    assert_eq!(v["schema_version"], json!(23));
     let params = &v["playbacks"]["playbacks"][0]["cues"][0]["effects"][0]["params"];
     assert_eq!(params["cycles"], json!(2.5));
     let json = e.to_show(meta()).to_json();
@@ -363,12 +363,12 @@ fn shw_37_a_schema_20_show_loads_with_every_entry_endless() {
     let mut v = as_json(&e);
     v["schema_version"] = json!(20);
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 2, "{migrations:?}");
+    assert_eq!(migrations.len(), 3, "{migrations:?}");
     assert!(migrations[0].starts_with("20 -> 21"), "{migrations:?}");
     let (loaded, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");
     let saved = as_json(&loaded);
-    assert_eq!(saved["schema_version"], json!(22));
+    assert_eq!(saved["schema_version"], json!(23));
     let params = &saved["playbacks"]["playbacks"][0]["cues"][0]["effects"][0]["params"];
     assert!(params.get("cycles").is_none(), "{params}");
 }

@@ -432,6 +432,8 @@ struct EntrySpec {
     palette: Option<PaletteId>,
     /// FX-62, 64: `None` takes the palette entry's own.
     stack: Option<effect::Stack>,
+    /// FX-73: a palette's steps, copied.
+    steps: Vec<effect::Step>,
 }
 
 /// FX-24: the index of the cue a playback runs now, if any.
@@ -479,7 +481,8 @@ impl CueFx {
     /// its entry (none: it shows at the next start).
     fn follow(&mut self, incoming: &[effect::Entry]) {
         let same = |a: &effect::Entry, b: &effect::Entry| {
-            a.id == b.id && a.shape == b.shape && a.attributes == b.attributes
+            // FX-73: step entries pair only with the same steps.
+            a.id == b.id && a.shape == b.shape && a.attributes == b.attributes && a.steps == b.steps
         };
         for r in self.runs.iter_mut().filter(|r| !r.leaving) {
             let hold: Vec<&effect::Entry> = incoming.iter().filter(|e| same(&r.entry, e)).collect();
@@ -562,7 +565,9 @@ impl CueFx {
             let start = now + f64::from(delay);
             let mut rest = entry;
             for a in &mut before {
-                let same = a.entry.shape == rest.shape && a.entry.attributes == rest.attributes;
+                let same = a.entry.shape == rest.shape
+                    && a.entry.attributes == rest.attributes
+                    && a.entry.steps == rest.steps; // FX-73
                 if a.leaving || !same || !rest.members.iter().any(|m| a.entry.members.contains(m)) {
                     continue;
                 }
@@ -8289,6 +8294,7 @@ impl Engine {
                     stack: (stack == effect::Stack::Add)
                         .then_some(stack)
                         .or(Some(e.stack)),
+                    steps: e.steps,
                 };
                 made = match (self.effect_make(spec), made) {
                     (Ok(id), _) => Ok(id),
@@ -8310,6 +8316,14 @@ impl Engine {
                     l.width_one_per_position,
                 )
             }
+            EffectApply::Shape {
+                shape: effect::Shape::Steps,
+                ..
+            } => {
+                return Err(CoreError::InvalidOption(
+                    "shape Steps (a step effect is recorded with effect.steps)".into(),
+                ))
+            }
             EffectApply::Shape { shape, attribute } => {
                 (None, *shape, attribute.as_deref(), None, false)
             }
@@ -8325,6 +8339,7 @@ impl Engine {
             colours: Vec::new(),
             palette: None,
             stack: Some(stack),
+            steps: Vec::new(),
         })
     }
 
@@ -8335,6 +8350,7 @@ impl Engine {
             Shape::Path(_) => vec!["Pan".into(), "Tilt".into()],
             Shape::Colour(_) => vec![COLOUR.into()],
             Shape::Wave(_) => vec![attribute.unwrap_or(DIMMER).into()],
+            Shape::Steps => Vec::new(),
         }
     }
 
@@ -8399,6 +8415,7 @@ impl Engine {
             mut colours,
             palette,
             stack,
+            steps,
         } = spec;
         let label = attributes.join("/");
         let targets = self.programmer.target_items();
@@ -8447,6 +8464,9 @@ impl Engine {
             colours,
             palette,
             stack: stack.unwrap_or_default(),
+            steps,
+            recording: false,
+            bounds: Vec::new(),
             group,
         };
         // PRG-77: a look or shape (no effect palette) over a grid spreads by the grid's positions.
@@ -8585,6 +8605,7 @@ impl Engine {
                     effect::Shape::Wave(_) => "wave",
                     effect::Shape::Path(_) => "path",
                     effect::Shape::Colour(_) => "colour",
+                    effect::Shape::Steps => "steps",
                 };
                 if kind(&new) != kind(&entry.shape) {
                     return Err(CoreError::InvalidOption(format!(
@@ -9481,6 +9502,8 @@ impl Engine {
                     params: pointed(&self.palettes, e),
                     palette: e.palette,
                     stack: e.stack,
+                    steps: e.steps.clone(),
+                    recording: e.recording,
                     current: self.programmer.current == Some(e.id),
                     colours: e.colours.clone(),
                     white_base: self.white_base(e),
@@ -12041,17 +12064,21 @@ impl Pass<'_> {
                 (base, merged),
                 round,
                 self.now,
-                &|exclude| {
-                    merge_attribute(
-                        self.sources,
-                        fixture,
-                        mode,
-                        l,
-                        self.now,
-                        (None, exclude),
-                        None,
-                    )
-                },
+                (
+                    &|exclude| {
+                        merge_attribute(
+                            self.sources,
+                            fixture,
+                            mode,
+                            l,
+                            self.now,
+                            (None, exclude),
+                            None,
+                        )
+                    },
+                    // FX-69, PAL-11: a step's palette reference, for this member and attribute.
+                    &|s| resolve_stored(self.effects.palettes, item, fixture, mode, l.name, s),
+                ),
             );
             effected.set(v.is_some());
             v.unwrap_or(base)
@@ -12364,17 +12391,23 @@ impl Layer<'_> {
     }
 }
 
+/// FX-63: the merge without a set of playbacks.
+type Rest<'a> = &'a dyn Fn(&Excluded) -> Option<Candidate>;
+/// FX-69: resolves a stored value for one member and attribute (PAL-11).
+type Resolver<'a> = &'a dyn Fn(Stored) -> Value;
+
 /// FX-62: an entry's value on `base`, clamped as it is only without `Add` entries (`raw`: not).
 fn entry_value(
     raw: bool,
     e: &effect::Entry,
     (p, i, theta): (&effect::Params, usize, f64),
     (attribute, base, round): (&str, Value, f32),
+    resolve: Resolver,
 ) -> Value {
     if raw {
-        e.at_raw(p, i, theta, attribute, base, round)
+        e.at_raw(p, i, theta, attribute, (base, round), resolve)
     } else {
-        e.at(p, i, theta, attribute, base, round)
+        e.at(p, i, theta, attribute, (base, round), resolve)
     }
 }
 
@@ -12384,6 +12417,7 @@ fn programmer_layer(
     src: &EffectSources,
     (item, attribute): (Item, &str),
     (x, round, now, raw): (Value, f32, Timestamp, bool),
+    resolve: &dyn Fn(Stored) -> Value,
 ) -> Option<Value> {
     let from = last_replace(programmer_acting(src, item, attribute).map(|(n, e, _)| (n, e.stack)))
         .unwrap_or(0);
@@ -12399,6 +12433,7 @@ fn programmer_layer(
             entry,
             (&p, i, live.clock.theta()),
             (attribute, y, round),
+            resolve,
         );
         y = y.lerp(v, live.fade.as_ref().map_or(1.0, |f| 1.0 - f.progress(now)));
         acted = true;
@@ -12419,6 +12454,7 @@ fn playback_layer(
     (item, attribute, htp): Acting,
     (x, round, now, raw): (Value, f32, Timestamp, bool),
     (shapes, base): (bool, Value),
+    resolve: &dyn Fn(Stored) -> Value,
 ) -> Option<Value> {
     let run_value = |r: &Run, i: usize, x: Value| {
         let mut p = r.params(src.palettes, now);
@@ -12436,6 +12472,7 @@ fn playback_layer(
             &r.entry,
             (&p, i, r.clock.theta()),
             (attribute, x, round),
+            resolve,
         );
         if intensity {
             v.scaled(l.m)
@@ -12525,7 +12562,7 @@ fn with_effect<'a>(
     (base, merged): (Value, Option<Candidate>),
     round: f32,
     now: Timestamp,
-    rest: &dyn Fn(&Excluded) -> Option<Candidate>,
+    (rest, resolve): (Rest, Resolver),
 ) -> Option<Value> {
     // The playback as a layer, `None` when it takes no part here.
     let layer_of = |id: PlaybackId, fx: &'a CueFx| -> Option<PlaybackLayer<'a>> {
@@ -12607,7 +12644,7 @@ fn with_effect<'a>(
         let fx = src.cue_fx.get(&id)?;
         let l = layer_of(id, fx).filter(|_| htp)?;
         let at = (base, round, now, raw);
-        let v = playback_layer(src, &l, (item, attribute, htp), at, (true, base))?;
+        let v = playback_layer(src, &l, (item, attribute, htp), at, (true, base), resolve)?;
         Some((l.priority, v))
     };
     // Only when a shape acts: the merge without the shape playbacks is a second merge.
@@ -12632,13 +12669,14 @@ fn with_effect<'a>(
         let on = (item, attribute);
         match layer {
             Layer::Programmer => {
-                if let Some(v) = programmer_layer(src, on, at) {
+                if let Some(v) = programmer_layer(src, on, at, resolve) {
                     (value, acted) = (v, true);
                 }
             }
             Layer::Playback(l) => {
-                if let Some(v) = playback_layer(src, &l, (item, attribute, htp), at, (false, base))
-                {
+                let layer =
+                    playback_layer(src, &l, (item, attribute, htp), at, (false, base), resolve);
+                if let Some(v) = layer {
                     (value, acted) = (v, true);
                 }
             }

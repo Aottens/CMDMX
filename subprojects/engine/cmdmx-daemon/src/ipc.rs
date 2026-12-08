@@ -3817,6 +3817,7 @@ struct EffectShapes {
     wave: [effect::Wave; 11],
     path: [effect::Path; 10],
     colour: [effect::ColourShape; 5],
+    steps: [effect::Shape; 1],
 }
 
 #[derive(Serialize)]
@@ -3864,6 +3865,7 @@ fn effect_catalogue() -> EffectCatalogue {
                 P::RandomPosition,
             ],
             colour: [C::Rainbow, C::HueShift, C::ColourMix, C::Fire, C::Water],
+            steps: [effect::Shape::Steps],
         },
     }
 }
@@ -6570,7 +6572,8 @@ mod tests {
                         "Pulse","HalfSine","Flicker","Lightning","Burst"],
                 "path":["Circle","Eight","Square","Triangle","LinePan","LineTilt",
                         "Ballyhoo","Spiral","Star","RandomPosition"],
-                "colour":["Rainbow","HueShift","ColourMix","Fire","Water"]
+                "colour":["Rainbow","HueShift","ColourMix","Fire","Water"],
+                "steps":["Steps"]
             })
         );
         let looks = c["looks"].as_array().unwrap();
@@ -6731,6 +6734,59 @@ mod tests {
             r#"{{"v":1,"cmd":"effect.remove","entry":{first}}}"#
         ));
         assert!(crate::apply(&mut e, gone.unwrap(), 0.0).is_err());
+    }
+
+    #[test]
+    fn fx_75_the_entries_carry_steps_and_recording() {
+        let mut e = engine();
+        let entry: cmdmx_core::effect::Entry = serde_json::from_value(json!({
+            "shape": "Steps", "attributes": ["Dimmer"],
+            "steps": [{"fade": 0.0, "values": {"Dimmer": 0.25}},
+                      {"time": 3, "ease": "Smooth", "values": {"Dimmer": 0.75}}],
+        }))
+        .unwrap();
+        e.add_palette(cmdmx_core::palette::Palette {
+            id: 40,
+            number: 4,
+            window: cmdmx_core::palette::Window::Beams,
+            handle: 4,
+            legend: String::new(),
+            icon: None,
+            global: Default::default(),
+            shared: Default::default(),
+            shared_cells: Default::default(),
+            fixtures: Default::default(),
+            effects: vec![entry],
+        })
+        .unwrap();
+        e.select_fixture(1).unwrap();
+        let cmd = parse_command(r#"{"v":1,"cmd":"effect.apply","palette":4}"#).unwrap();
+        crate::apply(&mut e, cmd, 0.0).unwrap();
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        let x = &view["effects"][0];
+        assert_eq!(x["shape"], json!("Steps"));
+        assert_eq!(x["recording"], json!(false));
+        assert_eq!(
+            x["steps"],
+            json!([{"time": 1, "fade": 0.0, "ease": "Linear", "values": {"Dimmer": 0.25}},
+                   {"time": 3, "fade": 1.0, "ease": "Smooth", "values": {"Dimmer": 0.75}}])
+        );
+    }
+
+    #[test]
+    fn fx_75_the_catalogue_lists_steps_as_a_kind() {
+        let v = parse(&snapshot(
+            &engine(),
+            &[],
+            &show_state(),
+            &UndoInfo::default(),
+            &serde_json::Value::Null,
+            &[],
+            false,
+            &serde_json::Value::Null,
+            false,
+        ));
+        assert_eq!(v["effect_catalogue"]["shapes"]["steps"], json!(["Steps"]));
     }
 
     #[test]

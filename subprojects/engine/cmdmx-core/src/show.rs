@@ -25,7 +25,7 @@ use crate::programmer::{
 use crate::{CoreError, UniverseId};
 
 /// SHW-04: every change to the schema raises this and comes with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 22;
+pub const SCHEMA_VERSION: u32 = 23;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -428,6 +428,13 @@ fn migrate(value: &mut serde_json::Value, version: u64) -> Vec<String> {
                 .into(),
         );
     }
+    if version < 23 {
+        if let Some(show) = value.as_object_mut() {
+            show.insert("schema_version".into(), 23.into());
+        }
+        migrations
+            .push("22 -> 23: effect entries may be step effects, nothing else changes".into());
+    }
     migrations
 }
 
@@ -481,7 +488,9 @@ fn lenient_effects(value: &mut serde_json::Value) -> Vec<String> {
             let read = serde_json::from_value::<Entry>(raw.clone()).map_err(|e| e.to_string());
             let read = read.and_then(|e| match e.attributes.is_empty() {
                 true => Err("no attributes".into()),
-                false => e.params.validate().map_err(|e| e.to_string()),
+                false => {
+                    (e.params.validate().and_then(|()| e.check_steps())).map_err(|e| e.to_string())
+                }
             });
             if let Err(why) = &read {
                 lines.push(format!("effect {n} of {owner} left out: {why}"));

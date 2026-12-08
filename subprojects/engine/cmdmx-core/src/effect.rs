@@ -3,12 +3,13 @@
 //! The programmer, the playbacks and the palettes use these (FXB-02, FXB-03).
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use crate::attribute::AttributeGroup;
 use crate::colour::TargetColour;
 use crate::palette::PaletteId;
 use crate::programmer::Item;
-use crate::value::Value;
+use crate::value::{Stored, Value};
 use crate::CoreError;
 
 use std::f64::consts::TAU;
@@ -62,6 +63,57 @@ pub enum Shape {
     Wave(Wave),
     Path(Path),
     Colour(ColourShape),
+    /// FX-69, ADR-013: a recorded list of steps (`Entry::steps`).
+    Steps,
+}
+
+/// FX-70: how a step's fade eases.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Ease {
+    #[default]
+    Linear,
+    Smooth,
+    In,
+    Out,
+}
+
+/// FX-70: `t` (clamped to 0..=1, non-finite reads 0) through the ease.
+pub fn ease(e: Ease, t: f32) -> f32 {
+    let t = if t.is_finite() {
+        t.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    match e {
+        Ease::Linear => t,
+        Ease::Smooth => 0.5 - 0.5 * (std::f64::consts::PI * f64::from(t)).cos() as f32,
+        Ease::In => t * t,
+        Ease::Out => 1.0 - (1.0 - t) * (1.0 - t),
+    }
+}
+
+/// FX-69: the most steps an entry holds.
+pub const MAX_STEPS: usize = 32;
+
+fn one_time() -> u8 {
+    1
+}
+
+fn full_fade() -> f32 {
+    1.0
+}
+
+/// FX-69: one step: `time` parts of the cycle, the last `fade` of it fading to the next step.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Step {
+    #[serde(default = "one_time")]
+    pub time: u8,
+    #[serde(default = "full_fade")]
+    pub fade: f32,
+    #[serde(default)]
+    pub ease: Ease,
+    #[serde(default)]
+    pub values: BTreeMap<String, Stored>,
 }
 
 /// FX-05: how the effect sits on the base value.
@@ -330,7 +382,8 @@ pub fn default_mode(shape: Shape, htp: bool) -> Mode {
         Shape::Wave(_) if htp => Mode::Absolute,
         Shape::Colour(
             ColourShape::Rainbow | ColourShape::ColourMix | ColourShape::Fire | ColourShape::Water,
-        ) => Mode::Absolute,
+        )
+        | Shape::Steps => Mode::Absolute,
         _ => Mode::Relative,
     }
 }
@@ -604,6 +657,15 @@ pub struct Entry {
     /// FX-62: `Replace` ends the stack at this entry, `Add` lays its result on the entries below.
     #[serde(default)]
     pub stack: Stack,
+    /// FX-69: the steps of a `Steps` entry; empty for other shapes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<Step>,
+    /// FX-72: the entry is being recorded and does not act.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recording: bool,
+    /// FX-70: cumulative step starts as fractions of the cycle, `[0, .., 1]`; edit time only.
+    #[serde(skip)]
+    pub(crate) bounds: Vec<f64>,
     /// The attribute group of `attributes`, for FX-19 and FX-21.
     #[serde(skip, default = "no_group")]
     pub(crate) group: AttributeGroup,
@@ -732,6 +794,57 @@ impl Entry {
             .map(|m| if parked(m) { 0 } else { k.next().unwrap_or(0) })
             .collect();
         self.count = count;
+        // FX-70: step boundaries, at edit time.
+        self.bounds.clear();
+        let total: f64 = self.steps.iter().map(|s| f64::from(s.time)).sum();
+        if total > 0.0 {
+            let mut acc = 0.0;
+            self.bounds.push(0.0);
+            for s in &self.steps {
+                acc += f64::from(s.time);
+                self.bounds.push(acc / total);
+            }
+            if let Some(l) = self.bounds.last_mut() {
+                *l = 1.0;
+            }
+        }
+    }
+
+    /// FX-74: the step list is sound for the entry's shape.
+    pub fn check_steps(&self) -> Result<(), CoreError> {
+        let bad = |what: String| Err(CoreError::InvalidOption(what));
+        if self.shape != Shape::Steps {
+            return if self.steps.is_empty() {
+                Ok(())
+            } else {
+                bad(format!(
+                    "steps {} (only a step effect has steps)",
+                    self.steps.len()
+                ))
+            };
+        }
+        let lo = if self.recording { 0 } else { 2 };
+        if !(lo..=MAX_STEPS).contains(&self.steps.len()) {
+            return bad(format!(
+                "steps {} (expected {lo} to {MAX_STEPS})",
+                self.steps.len()
+            ));
+        }
+        for (n, s) in self.steps.iter().enumerate() {
+            if !(1..=16).contains(&s.time) {
+                return bad(format!("step {} time {} (expected 1 to 16)", n + 1, s.time));
+            }
+            if !(0.0..=1.0).contains(&s.fade) {
+                return bad(format!("step {} fade {} (expected 0 to 1)", n + 1, s.fade));
+            }
+            if let Some(a) = s.values.keys().find(|a| !self.attributes.contains(a)) {
+                return bad(format!(
+                    "step {} holds {a}, which the effect does not drive",
+                    n + 1
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Take the members `gone` accepts out, with their positions (*N* stays: the others keep
@@ -764,6 +877,85 @@ impl Entry {
         p.cycles > 0.0 && theta - phase_offset(p.spread, last, self.count) >= f64::from(p.cycles)
     }
 
+    /// FX-69: the value step `k` gives `attribute`: its own, else the nearest step before it
+    /// (wrapping) that holds one.
+    fn step_held(
+        &self,
+        k: usize,
+        attribute: &str,
+        resolve: &dyn Fn(Stored) -> Value,
+    ) -> Option<Value> {
+        let n = self.steps.len();
+        (0..n)
+            .filter_map(|d| self.steps.get((k + n - d) % n)?.values.get(attribute))
+            .next()
+            .map(|s| resolve(*s))
+    }
+
+    /// FX-70, FX-71: a step effect at member phase `t` (cycles): hold, then fade over the last
+    /// `fade` of the step, then size. Allocation-free.
+    fn step_at(
+        &self,
+        p: &Params,
+        t: f64,
+        attribute: &str,
+        base: Value,
+        resolve: &dyn Fn(Stored) -> Value,
+    ) -> Value {
+        let n = self.steps.len();
+        if n == 0 || self.bounds.len() != n + 1 {
+            return base;
+        }
+        let f = frac(t);
+        let Some(k) = (0..n).find(|&k| {
+            matches!((self.bounds.get(k), self.bounds.get(k + 1)),
+                (Some(&lo), Some(&hi)) if lo <= f && f < hi)
+        }) else {
+            return base;
+        };
+        let (Some(step), Some(&lo), Some(&hi)) = (
+            self.steps.get(k),
+            self.bounds.get(k),
+            self.bounds.get(k + 1),
+        ) else {
+            return base;
+        };
+        let Some(a) = self.step_held(k, attribute, resolve) else {
+            return base;
+        };
+        let q = (f - lo) / (hi - lo);
+        let fade = f64::from(step.fade);
+        let v = if step.fade <= 0.0 || q < 1.0 - fade {
+            a
+        } else {
+            let u = ((q - (1.0 - fade)) / fade) as f32;
+            let e = ease(step.ease, u);
+            match (a, self.step_held((k + 1) % n, attribute, resolve)) {
+                (Value::Level(x), Some(Value::Level(y))) => Value::Level(x + (y - x) * e),
+                (Value::Colour(x), Some(Value::Colour(y))) => Value::Colour(lerp_colour(x, y, e)),
+                _ => a,
+            }
+        };
+        match (base, v) {
+            (Value::Colour(b), Value::Colour(c)) => Value::Colour(colour_absolute(b, c, p.size)),
+            (Value::Level(b), Value::Level(c)) => Value::Level(match p.mode {
+                Mode::Absolute => b + (c - b) * p.size,
+                Mode::Relative => {
+                    // FX-71: around the mean of the steps that hold the attribute.
+                    let (sum, held) = (self.steps.iter())
+                        .filter_map(|s| s.values.get(attribute))
+                        .fold((0.0_f32, 0_u32), |(sum, m), s| match resolve(*s) {
+                            Value::Level(l) => (sum + l, m + 1),
+                            Value::Colour(_) => (sum, m),
+                        });
+                    let mean = if held > 0 { sum / held as f32 } else { c };
+                    b + p.size * (c - mean)
+                }
+            }),
+            _ => base,
+        }
+    }
+
     /// ENG-14..16: `base` with member `i`'s effect on `attribute` at clock `theta`, clamped;
     /// `base` itself for an attribute the entry does not drive. `p` is the entry's parameters as
     /// they are now (a palette's, FX-23; faded, FX-26; scaled, FX-25). `round` is FX-02's factor
@@ -774,11 +966,11 @@ impl Entry {
         i: usize,
         theta: f64,
         attribute: &str,
-        base: Value,
-        round: f32,
+        (base, round): (Value, f32),
+        resolve: &dyn Fn(Stored) -> Value,
     ) -> Value {
         if self.attributes.iter().any(|a| a == attribute) {
-            clamp01(self.at_raw(p, i, theta, attribute, base, round))
+            clamp01(self.at_raw(p, i, theta, attribute, (base, round), resolve))
         } else {
             base
         }
@@ -791,8 +983,8 @@ impl Entry {
         i: usize,
         theta: f64,
         attribute: &str,
-        base: Value,
-        round: f32,
+        (base, round): (Value, f32),
+        resolve: &dyn Fn(Stored) -> Value,
     ) -> Value {
         if !self.attributes.iter().any(|a| a == attribute) {
             return base;
@@ -817,6 +1009,13 @@ impl Entry {
                 phase_offset(p.spread, k, self.count),
             )
         };
+        if self.shape == Shape::Steps {
+            return if self.recording {
+                base
+            } else {
+                self.step_at(p, t, attribute, base, resolve)
+            };
+        }
         match (self.shape, base) {
             (Shape::Wave(w), Value::Level(b)) => Value::Level(scalar(
                 p.mode,

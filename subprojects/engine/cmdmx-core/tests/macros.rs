@@ -284,7 +284,7 @@ fn pat_50_a_parked_fixture_outputs_nothing_and_a_deleted_one_is_dropped() {
 #[test]
 fn shw_32_an_embedded_profile_keeps_its_macro_slots_in_schema_16() {
     assert_eq!(
-        SCHEMA_VERSION, 22,
+        SCHEMA_VERSION, 23,
         "no release shipped 16 yet: the slot keys join it"
     );
     let (e, _, _) = rig();
