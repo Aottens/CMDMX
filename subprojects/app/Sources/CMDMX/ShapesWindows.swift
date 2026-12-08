@@ -296,12 +296,14 @@ private struct NumberField: View {
     @Environment(\.theme) private var t
     let value: Double
     let range: ClosedRange<Double>
+    var zeroEmpty = false
     let set: (Double) -> Void
     @EnvironmentObject private var ui: UIState
     @State private var text = ""
     @FocusState private var focused: Bool
 
-    private func format(_ v: Double) -> String { numberText(v) }
+    // CYC-05 (FX-61): zeroEmpty shows 0 (endless) as an empty field.
+    private func format(_ v: Double) -> String { zeroEmpty && v == 0 ? "" : numberText(v) }
 
     var body: some View {
         TextField("", text: $text)
@@ -311,7 +313,10 @@ private struct NumberField: View {
             .background(RoundedRectangle(cornerRadius: radius).fill(t.field))
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(focused ? t.blue : t.line2, lineWidth: 1))
             .onAppear { text = format(value) }
-            .onChange(of: value) { _, v in if !focused { text = format(v) } }
+            .onChange(of: value) { old, v in
+                // CYC-05 (FX-61): a focused field still follows the engine unless the user typed something.
+                if !focused || text == format(old) { text = format(v) }
+            }
             .onChange(of: focused) { _, now in if !now, ui.fieldEscaped { text = format(value) } }   // UI-44
             .onSubmit {
                 // The engine answers later, so show what was sent, not the old value.
@@ -457,7 +462,7 @@ struct EffectWindow: View {
                 Text("Cycles").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
                 Spacer()
                 Button("∞") { engine.setEffect("cycles", 0.0) }.buttonStyle(ChipStyle(on: p.cycles == 0))
-                NumberField(value: p.cycles, range: 0.1...1000) { engine.setEffect("cycles", $0) }
+                NumberField(value: p.cycles, range: 0.1...1000, zeroEmpty: true) { engine.setEffect("cycles", $0) }
             }
             FxSlider(title: "Phase", value: p.phase, range: 0...360, readout: { "\(Int($0.rounded()))°" }) { engine.setEffect("phase", $0) }
             StepRow(title: "Wings", text: String(p.wings), dec: { engine.setEffect("wings", max(1, p.wings - 1)) },
