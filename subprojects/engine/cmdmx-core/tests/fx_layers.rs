@@ -1,5 +1,6 @@
 //! FX layers (P2-07, ADR-012): `specs/modules/effects.md` FX-62..68 and `showfile.md` SHW-38.
-//! The frame-level run is `tests/scenarios/FX-65-*.json`; FX-67's byte check of every older
+//! The frame-level run is `tests/scenarios/FX-65-*.json`; FX-65 (LAY-02) reads a cue's state with
+//! `Engine::cue_effects`; FX-67's byte check of every older
 //! scenario is `tests/fx_67_golden.rs`, its allocation check `tests/fx_layers_alloc.rs`.
 //!
 //! API under test (`cmdmx_core::effect` unless noted):
@@ -24,13 +25,15 @@
 mod common;
 
 use cmdmx_core::effect::{
-    ColourShape, EffectApply, EffectSet, Entry, EntryId, Mode, Shape, Stack, Wave,
+    ColourShape, EffectApply, EffectSet, Entry, EntryId, Mode, Path, Shape, Stack, Wave,
 };
 use cmdmx_core::engine::Engine;
+use cmdmx_core::palette::{Cell, Record, RecordMode, Timing, Window};
 use cmdmx_core::patch::{Fixture, FixtureId};
-use cmdmx_core::playback::PlaybackRecord;
+use cmdmx_core::playback::{CueNumber, ListAction, PlaybackRecord};
 use cmdmx_core::profile::Profile;
 use cmdmx_core::programmer::Item;
+use cmdmx_core::scenario::{build_engine, Scenario};
 use cmdmx_core::show::{Meta, Show, SCHEMA_VERSION};
 use cmdmx_core::undo::History;
 use common::{church, dmx, select};
@@ -438,4 +441,232 @@ fn shw_38_a_schema_21_show_loads_with_every_entry_replacing() {
     let cue = &loaded.playback(1).unwrap().cues[0];
     assert!(cue.effects.iter().all(|x| x.stack == Stack::Replace));
     assert_eq!(cue.effects.len(), 2);
+}
+
+// ---------- FX-65: layers in cues, palettes and on a Go ----------
+
+fn q(n: f64) -> CueNumber {
+    CueNumber::new(n).unwrap()
+}
+
+fn cue_stacks(e: &Engine, pb: u32, at: usize) -> Vec<(Shape, Stack)> {
+    let cue = &e.playback(pb).unwrap().cues[at];
+    cue.effects.iter().map(|x| (x.shape, x.stack)).collect()
+}
+
+const CIRCLE: Shape = Shape::Path(Path::Circle);
+const LINE_TILT: Shape = Shape::Path(Path::LineTilt);
+const EIGHT: Shape = Shape::Path(Path::Eight);
+
+#[test]
+fn fx_65_recording_and_a_palette_keep_every_entry_with_its_stack() {
+    let mut e = rig();
+    circle_and_wave(&mut e, 0.3, Stack::Add);
+    let pb = e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    assert_eq!(
+        cue_stacks(&e, pb, 0),
+        [(CIRCLE, Stack::Replace), (LINE_TILT, Stack::Add)]
+    );
+    let pid = e
+        .record_palette(&Record::at(Cell::new(Window::Positions, 1)))
+        .unwrap();
+    let palette = e.palettes().find(|p| p.id == pid).unwrap();
+    let stored: Vec<(Shape, Stack)> = palette.effects.iter().map(|x| (x.shape, x.stack)).collect();
+    assert_eq!(stored, [(CIRCLE, Stack::Replace), (LINE_TILT, Stack::Add)]);
+    let number = palette.number;
+    clear(&mut e);
+    // Applying the palette makes its entries with their stacks, in order: both act on 311.
+    select(&mut e, &[311]);
+    e.apply_palette(number, Timing::default()).unwrap();
+    let made: Vec<(Shape, Stack, Vec<Item>)> = (e.effects().iter())
+        .map(|x| (x.shape, x.stack, x.members.clone()))
+        .collect();
+    assert_eq!(
+        made,
+        [
+            (CIRCLE, Stack::Replace, items(&[311])),
+            (LINE_TILT, Stack::Add, items(&[311])),
+        ]
+    );
+}
+
+#[test]
+fn fx_65_merge_replaces_a_cues_entries_on_a_member_as_one_set() {
+    let mut e = rig();
+    circle_and_wave(&mut e, 0.3, Stack::Add);
+    let pb = e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    clear(&mut e);
+    let merge = PlaybackRecord {
+        mode: Some(RecordMode::Merge),
+        ..PlaybackRecord::at(1, 1)
+    };
+    // An Eight merged in takes the place of both layers on 311.
+    select(&mut e, &[311]);
+    e.effect_apply(&look("Eight")).unwrap();
+    e.record_playback(&merge).unwrap();
+    assert_eq!(cue_stacks(&e, pb, 0), [(EIGHT, Stack::Replace)]);
+    clear(&mut e);
+    // And two layers merged in take the place of the Eight, as one set.
+    circle_and_wave(&mut e, 0.3, Stack::Add);
+    e.record_playback(&merge).unwrap();
+    assert_eq!(
+        cue_stacks(&e, pb, 0),
+        [(CIRCLE, Stack::Replace), (LINE_TILT, Stack::Add)]
+    );
+}
+
+#[test]
+fn fx_65_including_a_cue_keeps_its_layers() {
+    let mut e = rig();
+    circle_and_wave(&mut e, 0.3, Stack::Add);
+    let pb = e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    clear(&mut e);
+    e.include_playback(pb, Some(q(1.0)), None).unwrap();
+    let made: Vec<(Shape, Stack, Vec<Item>)> = (e.effects().iter())
+        .map(|x| (x.shape, x.stack, x.members.clone()))
+        .collect();
+    assert_eq!(
+        made,
+        [
+            (CIRCLE, Stack::Replace, items(&[311])),
+            (LINE_TILT, Stack::Add, items(&[311])),
+        ]
+    );
+}
+
+/// A tracking list on 1.1 with spot 311 at Pan 0.5, Tilt 0.3 in Q1. Each cue's entries come from
+/// `cues` (one closure per cue, run on an empty programmer with 311 selected); Q2 on fades in 1 s.
+fn layered_list(e: &mut Engine, cues: &[&dyn Fn(&mut Engine)]) -> u32 {
+    let mut pb = 0;
+    for (i, make) in cues.iter().enumerate() {
+        if i == 0 {
+            e.set_programmer_value(311, "Pan", 0.5).unwrap();
+            e.set_programmer_value(311, "Tilt", 0.3).unwrap();
+        }
+        select(e, &[311]);
+        make(e);
+        let record = PlaybackRecord {
+            cue: Some(q(i as f64 + 1.0)),
+            ..PlaybackRecord::at(1, 1)
+        };
+        pb = e.record_playback(&record).unwrap();
+        clear(e);
+    }
+    let mut p = e.playback(pb).unwrap().clone();
+    for c in p.cues.iter_mut().skip(1) {
+        c.fade_in = 1.0;
+        c.fade_out = Some(1.0);
+    }
+    e.add_playback(p);
+    assert!(e.playback(pb).unwrap().is_cue_list());
+    pb
+}
+
+/// `name` at 60 BPM with `size`, stacked `stack`.
+fn layer(e: &mut Engine, name: &str, size: f32, bpm: f32, stack: Stack) {
+    e.effect_apply_stacked(&look(name), stack).unwrap();
+    e.effect_set(EffectSet::Size(size)).unwrap();
+    e.effect_set(EffectSet::Bpm(bpm)).unwrap();
+}
+
+/// Fader up (Q1 at 0), run to `go` and Go.
+fn up_and_go(e: &mut Engine, pb: u32, go: f64) {
+    e.set_fader(pb, 1.0, 0.0).unwrap();
+    e.cuelist(Some(pb), ListAction::Go, 0.0).unwrap();
+    e.tick(0.0);
+    tick_to(e, 0.0, go);
+    e.cuelist(Some(pb), ListAction::Go, go).unwrap();
+    e.tick(go);
+}
+
+#[test]
+fn fx_65_a_later_cues_add_layer_runs_on_a_tracked_effect() {
+    let mut e = rig();
+    let pb = layered_list(
+        &mut e,
+        &[
+            &|e: &mut Engine| layer(e, "Circle", 0.2, 60.0, Stack::Replace),
+            &|e: &mut Engine| layer(e, "Tilt wave", 0.1, 60.0, Stack::Add),
+        ],
+    );
+    let state: Vec<(Shape, Stack, CueNumber)> = (e.cue_effects(pb, q(2.0)).unwrap().iter())
+        .map(|x| (x.entry.shape, x.entry.stack, x.from))
+        .collect();
+    assert_eq!(
+        state,
+        [
+            (CIRCLE, Stack::Replace, q(1.0)),
+            (LINE_TILT, Stack::Add, q(2.0))
+        ],
+        "the tracked circle below Q2's own wave"
+    );
+    up_and_go(&mut e, pb, 2.0);
+    tick_to(&mut e, 2.0, 3.25); // the wave faded in; circle θ 3.25, wave θ 1.25
+    assert_dmx(&e, 49, 153); // the tracked circle's Pan: 0.5 + 0.1
+    assert_dmx(&e, 50, 102); // 0.3 + 0 + 0.1
+}
+
+#[test]
+fn fx_65_a_later_cues_replace_entry_hides_the_tracked_ones() {
+    let mut e = rig();
+    let pb = layered_list(
+        &mut e,
+        &[
+            &|e: &mut Engine| layer(e, "Circle", 0.2, 60.0, Stack::Replace),
+            &|e: &mut Engine| layer(e, "Tilt wave", 0.1, 60.0, Stack::Add),
+            &|e: &mut Engine| layer(e, "Eight", 0.2, 60.0, Stack::Replace),
+        ],
+    );
+    let state: Vec<(Shape, Stack)> = (e.cue_effects(pb, q(3.0)).unwrap().iter())
+        .map(|x| (x.entry.shape, x.entry.stack))
+        .collect();
+    assert_eq!(state, [(EIGHT, Stack::Replace)]);
+}
+
+#[test]
+fn fx_65_on_a_go_layers_pair_by_shape_in_list_order() {
+    // Both cues hold the same two circles: A (size 0.2, 60 BPM) with B added on it (size 0.1,
+    // 30 BPM). Paired in list order, both clocks run on as if there were no Go.
+    let two_circles = |e: &mut Engine| {
+        layer(e, "Circle", 0.2, 60.0, Stack::Replace);
+        layer(e, "Circle", 0.1, 30.0, Stack::Add);
+    };
+    let mut e = rig();
+    let pb = layered_list(&mut e, &[&two_circles, &two_circles]);
+    up_and_go(&mut e, pb, 2.25);
+    tick_to(&mut e, 2.25, 3.5);
+    // θA 3.5: (0, −½) · 0.2 · 2; θB 1.75: (−½, 0) · 0.1.
+    assert_dmx(&e, 49, 115); // 0.5 + 0 − 0.05
+    assert_dmx(&e, 50, 26); // 0.3 − 0.2 + 0
+}
+
+#[test]
+fn fx_65_cue_81_chase_steps_pair_layers_the_same_way() {
+    // Two steps of 1 s, no crossfade, each a Circle with a Tilt wave added at 45 BPM: paired, the
+    // clocks run on over the step change (θ = 0.75 t); started again they would show θ 0.375.
+    let entries = r#"[
+        { "shape": { "Path": "Circle" }, "attributes": ["Pan", "Tilt"], "members": ["301"],
+          "params": { "size": 0.2, "bpm": 45.0, "mode": "Relative" } },
+        { "shape": { "Path": "LineTilt" }, "attributes": ["Pan", "Tilt"], "members": ["301"],
+          "params": { "size": 0.1, "bpm": 45.0, "mode": "Relative" }, "stack": "Add" } ]"#;
+    let step = format!(
+        r#"{{ "values": {{ "301": {{ "Pan": 0.5, "Tilt": 0.3 }} }}, "effects": {entries} }}"#
+    );
+    let json = format!(
+        r#"{{ "spec": "CUE-81",
+  "profiles": {{ "spot": {{ "attributes": [
+    {{ "name": "Pan", "group": "P", "kind": "Ltp", "channel": 1 }},
+    {{ "name": "Tilt", "group": "P", "kind": "Ltp", "channel": 2 }} ] }} }},
+  "patch": [ {{ "id": 301, "profile": "spot", "universe": 1, "address": 1 }} ],
+  "playbacks": [ {{ "id": 1, "kind": "Chase", "cues": [ {step}, {step} ],
+    "chase": {{ "bpm": 60, "crossfade": 0.0, "direction": "Forward", "loop": "Loop", "speed_source": "Free" }} }} ],
+  "actions": [], "expect": [] }}"#
+    );
+    let scenario: Scenario = serde_json::from_str(&json).unwrap();
+    let mut e = build_engine(&scenario).unwrap();
+    e.set_fader(1, 1.0, 0.0).unwrap();
+    tick_to(&mut e, -TICK, 1.5);
+    // θ 1.125: circle (0.354, 0.354) · 0.2, wave 0.354 · 0.1 → Pan 0.571, Tilt 0.3 + 0.071 + 0.035.
+    assert_dmx(&e, 1, 146);
+    assert_dmx(&e, 2, 103);
 }

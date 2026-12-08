@@ -10418,9 +10418,11 @@ impl Engine {
             self.effect_next_id = id.saturating_add(1);
             e.id = id;
             let (members, names) = (e.members.clone(), e.attributes.clone());
-            self.effects_leave(|o, m| {
-                o.attributes.iter().any(|a| names.contains(a)) && members.contains(m)
-            });
+            if e.stack == effect::Stack::Replace {
+                self.effects_leave(|o, m| {
+                    o.attributes.iter().any(|a| names.contains(a)) && members.contains(m)
+                });
+            }
             self.programmer.effects.push(e);
             self.programmer.current = Some(id);
             self.programmer.mark_changed(); // PRG-03

@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::attribute::AttributeGroup;
 use crate::colour::TargetColour;
 use crate::cuelist::ListRun;
-use crate::effect::Entry;
+use crate::effect::{Entry, Stack};
 use crate::palette::{RecordBy, RecordMode};
 use crate::patch::FixtureId;
 use crate::programmer::{GroupId, Item};
@@ -1092,7 +1092,7 @@ impl Playback {
             for e in &c.effects {
                 for o in &mut out {
                     let shared = o.attributes.iter().any(|a| e.attributes.contains(a));
-                    if shared {
+                    if shared && e.stack == Stack::Replace {
                         o.drop_members(|m| e.members.contains(m));
                     }
                 }
