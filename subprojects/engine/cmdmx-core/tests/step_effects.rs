@@ -820,3 +820,26 @@ fn shw_39_a_schema_22_show_loads_with_one_migration() {
     let (loaded, _) = Engine::from_show(&show);
     assert_eq!(loaded.playback(1).unwrap().cues[0].effects.len(), 1);
 }
+
+#[test]
+fn fx_73_a_palette_entry_still_recording_with_one_step_is_not_applied() {
+    // FIX-22: a palette saved with an unfinished step entry never makes a running one.
+    let mut e = rig();
+    let mut unfinished = steps_entry(
+        &["Colour"],
+        json!([{"values": {"Colour": red()}}]),
+        "Absolute",
+    );
+    unfinished.recording = true;
+    effect_palette(&mut e, 1, unfinished);
+    select(&mut e, &[251]);
+    assert!(e.effect_apply(&EffectApply::Palette(1)).is_err());
+    assert!(e.effects().is_empty(), "{:?}", e.effects());
+    // One with two steps still recording is applied as a running entry.
+    let mut two = three_colours();
+    two.steps.truncate(2);
+    two.recording = true;
+    effect_palette(&mut e, 2, two);
+    e.effect_apply(&EffectApply::Palette(2)).unwrap();
+    assert!(!e.effects()[0].recording);
+}

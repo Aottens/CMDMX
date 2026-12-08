@@ -444,3 +444,26 @@ fn fx_72_refusals() {
     assert!(e.effect_steps(&StepsOp::Insert { index: 0 }, C).is_err());
     assert_eq!(steps_entry(&e).steps.len(), MAX_STEPS);
 }
+
+#[test]
+fn fx_73_an_entry_still_recording_stays_out_of_cues_and_palettes() {
+    use cmdmx_core::palette::{Cell, Record};
+    use cmdmx_core::playback::PlaybackRecord;
+    // FIX-22: one step recorded, not finished.
+    let mut e = recorded(&[RED]);
+    let pb = e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    let cue = &e.playback(pb).unwrap().cues[0];
+    assert!(cue.effects.is_empty(), "{:?}", cue.effects);
+    assert!(!cue.values.is_empty(), "the values are recorded");
+    let pid = e
+        .record_palette(&Record::at(Cell::new(Window::Colours, 7)))
+        .unwrap();
+    let p = e.palettes().find(|p| p.id == pid).unwrap();
+    assert!(p.effects.is_empty(), "{:?}", p.effects);
+    // Finished, it records.
+    colour(&mut e, &[251, 252], BLUE);
+    add(&mut e);
+    e.effect_steps(&StepsOp::Finish, None).unwrap();
+    let pb = e.record_playback(&PlaybackRecord::at(1, 2)).unwrap();
+    assert_eq!(e.playback(pb).unwrap().cues[0].effects.len(), 1);
+}

@@ -3,6 +3,9 @@
 _Last updated: 2026-12-08 (STP-01, STP-02)_
 
 ## Current step
+FIX-22 (2026-12-08, FX-69, 72, 73): `recorded_effects` leaves out entries still recording, so no cue or palette holds
+one; `effect_apply_stacked` with a palette skips a step entry that would run with fewer than two steps.
+
 STP-01 (2026-12-08, FX-69..71, 73..75, SHW-39): `effect::Shape::Steps` with `Entry.steps` (`Step {time, fade, ease,
 values: BTreeMap<String, Stored>}`), `recording`, and `bounds` (step starts, made in `refresh_over`). `Entry::at`/
 `at_raw` take a resolver; `Pass::fixture_value` builds it over `resolve_stored`, so a step's palette reference resolves

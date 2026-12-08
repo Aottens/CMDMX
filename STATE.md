@@ -16,8 +16,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 2. Phase 2: step effects run in core and daemon; next STP-03 (the app and the Art-Net run). Main saves
    schema 23, so *Kerk* is placed after the service.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. FIX-22
-   (a step entry recorded mid-recording into a palette or cue) is an open fix block.
+4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):
