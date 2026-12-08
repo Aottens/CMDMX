@@ -51,7 +51,8 @@ Turn the set of active sources (programmer, playbacks, masters) into one DMX fra
   activated (LTP, for `Htp` attributes too: effects do not add up). This choice is made independently of which
   source owns the base value: a programmer circle on Pan/Tilt runs around the position the cue
   list gives.
-- **ENG-16** A relative effect adds its offset to the base value; an absolute effect replaces it.
+- **ENG-16** A relative effect adds its offset to the base value; an absolute effect replaces it
+  (a playback's absolute effect on an `Htp` attribute replaces only that playback's level, FX-25).
   Either way the result is clamped to 0.0–1.0 (each component for a colour) before the group
   masters, so a Limit master stays a hard limit and the Grand Master scales a dimmer effect like
   any other intensity.

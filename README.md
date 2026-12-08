@@ -40,8 +40,8 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun:
-the rig plan, Align, more effect shapes and looks, Move In Dark, FX masters and cycles are in; FXM-04, CYC-04 and
-CYC-05 are open and the owner picks the next phase-2 batch. The open-hardware desk
+the rig plan, Align, more effect shapes and looks, Move In Dark, FX masters and cycles are in; FXM-04 and CYC-05
+are open and the owner picks the next phase-2 batch. The open-hardware desk
 ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 

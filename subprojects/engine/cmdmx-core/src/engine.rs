@@ -9221,7 +9221,7 @@ impl Engine {
                 mode,
                 l,
                 self.last_tick.unwrap_or_default(),
-                item.cell,
+                (item.cell, None),
                 None,
             )
             .map(|c| c.value)
@@ -11959,7 +11959,15 @@ impl Pass<'_> {
     ) -> Out {
         let item = Item::fixture(fixture.id);
         let others = trace.as_deref_mut().map(|t| &mut t.others);
-        let merged = merge_attribute(self.sources, fixture, mode, l, self.now, None, others);
+        let merged = merge_attribute(
+            self.sources,
+            fixture,
+            mode,
+            l,
+            self.now,
+            (None, None),
+            others,
+        );
         // PRG-26 (ENG-14): Highlight replaces the merged value, never the held one.
         let lit = self.highlight.value(item, mode, l);
         // ENG-14: the programmer effect sits on the base value, before the masters.
@@ -11969,11 +11977,21 @@ impl Pass<'_> {
             let v = with_effect(
                 self.effects,
                 item,
-                (l.name, l.group),
-                htp,
+                (l.name, l.group, htp),
                 base,
                 round,
                 self.now,
+                &|id| {
+                    merge_attribute(
+                        self.sources,
+                        fixture,
+                        mode,
+                        l,
+                        self.now,
+                        (None, Some(id)),
+                        None,
+                    )
+                },
             );
             effected.set(v.is_some());
             v.unwrap_or(base)
@@ -12028,7 +12046,15 @@ impl Pass<'_> {
         let item = Item::cell(fixture.id, c);
         let virtual_dimmer = l.name == DIMMER && mode.virtual_cell_dimmer(c);
         let others = trace.as_deref_mut().map(|t| &mut t.others);
-        let merged = merge_attribute(self.sources, fixture, mode, l, self.now, Some(c), others);
+        let merged = merge_attribute(
+            self.sources,
+            fixture,
+            mode,
+            l,
+            self.now,
+            (Some(c), None),
+            others,
+        );
         // A fixture's highlight counts for every cell but its own virtual Dimmer.
         let lit = self.highlight.value(item, mode, l).or_else(|| {
             let fixture_l = mode.logical(l.name).filter(|_| !virtual_dimmer)?;
@@ -12167,19 +12193,22 @@ impl EffectSources<'_> {
 /// ENG-14..16: `base` with the effect on `item`'s `attribute`, `None` when none acts: at most
 /// one source acts (ENG-15): the highest priority, then the latest activation; the programmer
 /// sits at `Priority::Programmer`. The programmer's fades out while a timed Clear runs (FX-19). A
-/// playback's follows its master *m* (FX-25). ponytail: O(playbacks × runs × members) per
-/// attribute and tick, no allocation; index the members per tick if 500 members ever show it
-/// (FX-13).
+/// playback's follows its master *m* (FX-25); its absolute effect on an `Htp` attribute takes the
+/// place of that playback's own level only and merges with `rest` (the merge without that
+/// playback) as any intensity does: the higher priority, then the higher level (ENG-16, 01..04).
+/// ponytail: O(playbacks × runs × members) per attribute and tick, no allocation; index the
+/// members per tick if 500 members ever show it (FX-13).
 fn with_effect(
     src: &EffectSources,
     item: Item,
-    (attribute, group): (&str, AttributeGroup),
-    htp: bool,
+    (attribute, group, htp): (&str, AttributeGroup, bool),
     base: Value,
     round: f32,
     now: Timestamp,
+    rest: &dyn Fn(PlaybackId) -> Option<Candidate>,
 ) -> Option<Value> {
-    let mut best: Option<((Priority, u64), &CueFx, f32, ShapeSizeSource)> = None;
+    #[allow(clippy::type_complexity)]
+    let mut best: Option<((Priority, u64), PlaybackId, &CueFx, f32, ShapeSizeSource)> = None;
     for (id, fx) in src.cue_fx {
         let (Some(playback), Some(state)) = (src.playbacks.get(id), src.states.get(id)) else {
             continue;
@@ -12213,27 +12242,25 @@ fn with_effect(
                 ShapeSize::HtpFader if htp => state.master,
                 _ => 1.0,
             };
-            best = Some((key, fx, m, playback.shape_size_source));
+            best = Some((key, *id, fx, m, playback.shape_size_source));
         }
     }
     let found = src.programmer.iter().find_map(|e| {
         e.attributes.iter().any(|a| a == attribute).then_some(())?;
         Some((e, e.members.iter().position(|m| *m == item)?))
     });
-    if let Some(((priority, activated), fx, m, size)) = best {
+    if let Some(((priority, activated), id, fx, m, size)) = best {
         let programmer_wins = found.is_some()
             && (priority < Priority::Programmer
                 || (priority == Priority::Programmer && activated <= src.programmer_activated));
         if !programmer_wins {
-            return Some(playback_effect(
-                src,
-                fx,
-                (m, size),
-                (item, attribute, htp),
-                base,
-                round,
-                now,
-            ));
+            let (v, absolute) =
+                playback_effect(src, fx, (m, size), (item, attribute, htp), base, round, now);
+            return Some(match absolute.then(|| rest(id)).flatten() {
+                Some(o) if o.priority > priority => o.value,
+                Some(o) if o.priority == priority && o.value.level() > v.level() => o.value,
+                _ => v,
+            });
         }
     }
     let (entry, i) = found?;
@@ -12249,7 +12276,7 @@ fn with_effect(
 
 /// FX-25, 26: a playback's effect on one attribute: an absolute effect on an `Htp` attribute
 /// scales like an intensity, any other has its size multiplied by *m*; the run of the cue before
-/// fades out as the run of this cue fades in.
+/// fades out as the run of this cue fades in. Also says whether an absolute effect gave the value.
 fn playback_effect(
     src: &EffectSources,
     fx: &CueFx,
@@ -12258,8 +12285,9 @@ fn playback_effect(
     base: Value,
     round: f32,
     now: Timestamp,
-) -> Value {
+) -> (Value, bool) {
     let (mut leaving, mut coming) = (None, None);
+    let mut any_absolute = false;
     for r in &fx.runs {
         let Some(i) = r.index(item, attribute) else {
             continue;
@@ -12271,6 +12299,7 @@ fn playback_effect(
             ShapeSizeSource::Entry => p.size_source,
         });
         let absolute = htp && p.mode == effect::Mode::Absolute;
+        any_absolute |= absolute;
         if !absolute {
             p.size *= m;
         }
@@ -12281,11 +12310,12 @@ fn playback_effect(
         let slot = if r.leaving { &mut leaving } else { &mut coming };
         *slot = Some((v, r.weight(now)));
     }
-    match (leaving, coming) {
+    let v = match (leaving, coming) {
         (None, None) => base,
         (Some((a, w)), None) | (None, Some((a, w))) => base.lerp(a, w),
         (Some((a, _)), Some((b, w))) => a.lerp(b, w),
-    }
+    };
+    (v, any_absolute)
 }
 
 /// PRG-51: the held value of an item's attribute; a cell without an entry of its own for it
@@ -12372,7 +12402,8 @@ fn merge_attribute(
     mode: &Mode,
     attr: &LogicalAttribute,
     now: Timestamp,
-    cell: Option<u16>,
+    // ENG-16: `exclude` leaves a playback out (its own level and release falls).
+    (cell, exclude): (Option<u16>, Option<PlaybackId>),
     // ENG-25: the losing HTP proposals go here when `explain` asks; the tick passes `None`.
     mut others: Option<&mut Vec<Candidate>>,
 ) -> Option<Candidate> {
@@ -12394,7 +12425,7 @@ fn merge_attribute(
         resolve_stored(src.palettes, item, fixture, mode, attr.name, stored)
     };
 
-    for (id, playback) in src.playbacks.iter() {
+    for (id, playback) in src.playbacks.iter().filter(|(id, _)| Some(**id) != exclude) {
         let Some(state) = src.states.get(id) else {
             continue;
         };
@@ -12474,7 +12505,7 @@ fn merge_attribute(
     // PRG-47) over its release time, merging HTP; a Swop silences them (PBK-27).
     if attr.kind == AttributeKind::Htp {
         for (id, state) in src.states {
-            if src.swop_owner.is_some_and(|owner| owner != *id) {
+            if src.swop_owner.is_some_and(|owner| owner != *id) || Some(*id) == exclude {
                 continue;
             }
             for fall in &state.falls {

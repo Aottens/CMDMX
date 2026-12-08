@@ -202,10 +202,14 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
 - **FX-24** A cue's entries start when the cue fires (FX-09) and stop with their source (kill,
   release, the next cue that does not track them). They act through ENG-15 at the playback's
   priority.
-- **FX-25** The playback's *m* (PBK-15..17, CUE-31) scales an entry: for an absolute effect on an
-  `Htp` attribute the effect's value is scaled like any intensity (ENG-05); for every other effect
-  the size is multiplied by *m*. So the fader shrinks a circle, a rising *m* fades an effect in
-  over `fade_in`, and a release time fades it out; with *m* = 0 a relative effect leaves the base.
+- **FX-25** The playback's *m* (PBK-15..17, CUE-31) scales an entry: an absolute effect on an
+  `Htp` attribute takes the place of the playback's own level of that attribute, scaled like any
+  intensity (ENG-05), and that value merges with the other sources as any intensity does
+  (ENG-01..04: the highest priority, then the highest value), so at *m* = 0 the playback adds
+  nothing; for every other effect the size is multiplied by *m*. So the fader shrinks a circle, a
+  rising *m* fades an effect in over `fade_in`, and a release time fades it out; with *m* = 0 a
+  relative effect leaves the base. Amended 2026-12-08 (CYC-04, approved by owner 2026-12-08): an
+  active playback at fader 0 with a dimmer chase no longer holds the other playbacks' fixtures at 0.
 - **FX-26** On a cue list going from cue A to cue B, per member and attribute: if B holds (or
   tracks, CUE-50) an entry with the same shape, the clock continues and size, top and BPM fade
   from A's to B's values over the attribute's fade time (CUE-14), the rest changes at once; if
