@@ -8285,6 +8285,13 @@ impl Engine {
                 "palette {number} holds no effect"
             )));
             for e in stored {
+                // FIX-22 (FX-69): a step entry runs only with 2 to 32 steps.
+                let mut running = e.clone();
+                running.recording = false;
+                if let Err(why) = running.check_steps() {
+                    made = made.or(Err(why));
+                    continue;
+                }
                 let spec = EntrySpec {
                     look: e.look,
                     shape: e.shape,
@@ -10015,7 +10022,8 @@ impl Engine {
             .programmer
             .effects
             .iter()
-            .filter(|e| mask.contains(&e.group));
+            // FIX-22 (FX-72, 73): an entry still recording stays out of cues and palettes.
+            .filter(|e| mask.contains(&e.group) && !e.recording);
         hit.filter_map(|e| {
             let mut e = e.clone();
             e.params = pointed(&self.palettes, &e);
