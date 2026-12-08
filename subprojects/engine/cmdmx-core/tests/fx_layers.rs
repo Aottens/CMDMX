@@ -30,7 +30,7 @@ use cmdmx_core::effect::{
 use cmdmx_core::engine::Engine;
 use cmdmx_core::palette::{Cell, Record, RecordMode, Timing, Window};
 use cmdmx_core::patch::{Fixture, FixtureId};
-use cmdmx_core::playback::{CueNumber, ListAction, PlaybackRecord};
+use cmdmx_core::playback::{CueNumber, ListAction, PlaybackRecord, Priority, ShapeBehaviour};
 use cmdmx_core::profile::Profile;
 use cmdmx_core::programmer::Item;
 use cmdmx_core::scenario::{build_engine, Scenario};
@@ -669,4 +669,153 @@ fn fx_65_cue_81_chase_steps_pair_layers_the_same_way() {
     // θ 1.125: circle (0.354, 0.354) · 0.2, wave 0.354 · 0.1 → Pan 0.571, Tilt 0.3 + 0.071 + 0.035.
     assert_dmx(&e, 1, 146);
     assert_dmx(&e, 2, 103);
+}
+
+// ---------- FX-63: dimmer shapes of several playbacks ----------
+
+/// A wave on the dimmer of par 201 (DMX 21): absolute (FX-05 on Htp), size 1, 60 BPM.
+fn dimmer_wave(e: &mut Engine, w: Wave) {
+    select(e, &[201]);
+    e.effect_apply(&EffectApply::Shape {
+        shape: Shape::Wave(w),
+        attribute: None,
+    })
+    .unwrap();
+    e.effect_set(EffectSet::Size(1.0)).unwrap();
+    e.effect_set(EffectSet::Bpm(60.0)).unwrap();
+}
+
+/// 1.1 ramps par 201 up (θ), 1.2 ramps it down (1 − θ), 1.2 with `priority`; both up at 0.
+fn two_dimmer_shapes(priority: Priority) -> Engine {
+    let mut e = rig();
+    dimmer_wave(&mut e, Wave::RampUp);
+    let up = e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    clear(&mut e);
+    dimmer_wave(&mut e, Wave::RampDown);
+    let down = e.record_playback(&PlaybackRecord::at(1, 2)).unwrap();
+    clear(&mut e);
+    let mut p = e.playback(down).unwrap().clone();
+    p.priority = priority;
+    e.add_playback(p);
+    e.set_fader(up, 1.0, 0.0).unwrap();
+    e.set_fader(down, 1.0, 0.0).unwrap();
+    e
+}
+
+#[test]
+fn fx_63_dimmer_shapes_of_two_playbacks_merge_as_intensities() {
+    let mut e = two_dimmer_shapes(Priority::Normal);
+    tick_to(&mut e, -TICK, 0.25);
+    assert_dmx(&e, 21, 191); // max(0.25, 0.75)
+    tick_to(&mut e, 0.25, 0.75);
+    assert_dmx(&e, 21, 191); // max(0.75, 0.25): the earlier playback's shape acts too
+}
+
+#[test]
+fn fx_63_a_higher_priority_shape_owns_the_intensity() {
+    let mut e = two_dimmer_shapes(Priority::High);
+    tick_to(&mut e, -TICK, 0.75);
+    assert_dmx(&e, 21, 64); // 1.2's 0.25, though 1.1's shape is higher
+}
+
+#[test]
+fn fx_63_a_programmer_layer_adds_on_the_merged_intensity() {
+    let mut e = two_dimmer_shapes(Priority::Normal);
+    // A relative Square added in the programmer: +0.1 for the first half of a cycle, −0.1 after.
+    select(&mut e, &[201]);
+    let square = EffectApply::Shape {
+        shape: Shape::Wave(Wave::Square),
+        attribute: None,
+    };
+    e.effect_apply_stacked(&square, Stack::Add).unwrap();
+    for set in [
+        EffectSet::Mode(Mode::Relative),
+        EffectSet::Size(0.2),
+        EffectSet::Bpm(60.0),
+    ] {
+        e.effect_set(set).unwrap();
+    }
+    tick_to(&mut e, -TICK, 0.75);
+    assert_dmx(&e, 21, 166); // max(0.75, 0.25) − 0.1
+}
+
+// ---------- FX-66: shape behaviour Overlay or LTP ----------
+
+/// A tracking list on 1.1: Q1 holds spot 311 at Pan 0.5, Tilt 0.3 with a Circle (60 BPM, size
+/// 0.2), Q2 its own Circle (it pairs, the clock runs on). Up and Go at 0, `behaviour` set; the
+/// programmer sets Pan 0.2 at 1.0.
+fn list_and_a_programmer_pan(behaviour: ShapeBehaviour) -> (Engine, u32) {
+    let mut e = rig();
+    let circle = |e: &mut Engine| layer(e, "Circle", 0.2, 60.0, Stack::Replace);
+    let pb = layered_list(&mut e, &[&circle, &circle]);
+    let mut p = e.playback(pb).unwrap().clone();
+    p.shape_behaviour = behaviour;
+    e.add_playback(p);
+    e.set_fader(pb, 1.0, 0.0).unwrap();
+    e.cuelist(Some(pb), ListAction::Go, 0.0).unwrap();
+    tick_to(&mut e, -TICK, 1.0);
+    e.set_programmer_value(311, "Pan", 0.2).unwrap();
+    tick_to(&mut e, 1.0, 1.25);
+    (e, pb)
+}
+
+#[test]
+fn fx_66_overlay_keeps_the_shape_on_a_later_base() {
+    let (e, _) = list_and_a_programmer_pan(ShapeBehaviour::Overlay);
+    assert_eq!(ShapeBehaviour::default(), ShapeBehaviour::Overlay);
+    assert_dmx(&e, 49, 77); // 0.2 + 0.1
+}
+
+#[test]
+fn fx_66_ltp_stops_the_shape_until_the_next_cue() {
+    let (mut e, pb) = list_and_a_programmer_pan(ShapeBehaviour::Ltp);
+    assert_dmx(&e, 49, 51); // the programmer's Pan, no circle on it
+    tick_to(&mut e, 1.25, 1.5);
+    assert_dmx(&e, 50, 26); // Tilt still circles: 0.3 − 0.2
+    e.cuelist(Some(pb), ListAction::Go, 2.0).unwrap();
+    tick_to(&mut e, 1.5, 2.25);
+    assert_dmx(&e, 49, 77); // Q2's circle runs around the programmer's Pan: 0.2 + 0.1
+}
+
+#[test]
+fn shw_38_shape_behaviour_saves_and_an_older_show_plays_overlay() {
+    let (e, pb) = list_and_a_programmer_pan(ShapeBehaviour::Ltp);
+    let v = as_json(&e);
+    let saved = &v["playbacks"]["playbacks"][0];
+    assert_eq!(saved["id"], json!(pb));
+    assert_eq!(saved["shape_behaviour"], json!("Ltp"));
+    let mut old = v.clone();
+    old["schema_version"] = json!(21);
+    old["playbacks"]["playbacks"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("shape_behaviour");
+    let (show, _) = Show::from_json(&old.to_string()).unwrap();
+    let (loaded, _) = Engine::from_show(&show);
+    assert_eq!(
+        loaded.playback(pb).unwrap().shape_behaviour,
+        ShapeBehaviour::Overlay
+    );
+}
+
+#[test]
+fn fx_66_ltp_leaves_htp_attributes_alone() {
+    // A relative dimmer wave (±0.2) on a playback on Ltp: a later programmer Dimmer is a new
+    // base for it, it does not stop it (Htp follows FX-63 either way).
+    let mut e = rig();
+    select(&mut e, &[201]);
+    e.set_programmer_value(201, "Dimmer", 0.5).unwrap();
+    dimmer_wave(&mut e, Wave::Sine);
+    e.effect_set(EffectSet::Mode(Mode::Relative)).unwrap();
+    e.effect_set(EffectSet::Size(0.4)).unwrap();
+    let pb = e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    clear(&mut e);
+    let mut p = e.playback(pb).unwrap().clone();
+    p.shape_behaviour = ShapeBehaviour::Ltp;
+    e.add_playback(p);
+    e.set_fader(pb, 1.0, 0.0).unwrap();
+    tick_to(&mut e, -TICK, 0.5);
+    e.set_programmer_value(201, "Dimmer", 0.5).unwrap();
+    tick_to(&mut e, 0.5, 1.0);
+    assert_dmx(&e, 21, 77); // 0.5 + 0.4 · (sine 0 − ½)
 }

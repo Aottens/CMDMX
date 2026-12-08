@@ -451,6 +451,8 @@ struct CueFx {
     activated: u64,
     /// The cue the runs were built for; `None` before the first.
     cue: Option<CueNumber>,
+    /// FX-66: the engine's activation sequence when the current cue's runs were built.
+    started: u64,
     runs: Vec<Run>,
 }
 
@@ -6672,6 +6674,9 @@ impl Engine {
         if let Some(v) = &change.mask_shapes {
             playback.mask_shapes = v.clone();
         }
+        if let Some(v) = change.shape_behaviour {
+            playback.shape_behaviour = v;
+        }
         if let Some(v) = &change.release_mask {
             playback.release_mask = v.clone();
         }
@@ -8832,6 +8837,7 @@ impl Engine {
             });
             current.start(incoming, cue, &self.palettes, now, chase_fade);
             current.activated = activated;
+            current.started = self.activation_seq;
         }
         for (id, f) in fx.iter_mut() {
             let owner = self.playbacks.get(id);
@@ -9272,7 +9278,7 @@ impl Engine {
                 mode,
                 l,
                 self.last_tick.unwrap_or_default(),
-                (item.cell, None),
+                (item.cell, &|_| false),
                 None,
             )
             .map(|c| c.value)
@@ -12019,7 +12025,7 @@ impl Pass<'_> {
             mode,
             l,
             self.now,
-            (None, None),
+            (None, &|_| false),
             others,
         );
         // PRG-26 (ENG-14): Highlight replaces the merged value, never the held one.
@@ -12032,17 +12038,17 @@ impl Pass<'_> {
                 self.effects,
                 item,
                 (l.name, l.group, htp),
-                base,
+                (base, merged),
                 round,
                 self.now,
-                &|id| {
+                &|exclude| {
                     merge_attribute(
                         self.sources,
                         fixture,
                         mode,
                         l,
                         self.now,
-                        (None, Some(id)),
+                        (None, exclude),
                         None,
                     )
                 },
@@ -12106,7 +12112,7 @@ impl Pass<'_> {
             mode,
             l,
             self.now,
-            (Some(c), None),
+            (Some(c), &|_| false),
             others,
         );
         // A fixture's highlight counts for every cell but its own virtual Dimmer.
@@ -12305,6 +12311,17 @@ fn adds_above(acting: impl Iterator<Item = (usize, effect::Stack)>, from: Option
         .count()
 }
 
+/// FX-63: the playbacks a merge leaves out.
+type Excluded<'a> = dyn Fn(PlaybackId) -> bool + 'a;
+
+/// What the stack of one attribute is about: the item, the attribute, whether it is `Htp`.
+type Acting<'a> = (Item, &'a str, bool);
+
+/// FX-63: an absolute run on an `Htp` attribute is a shape of intensity, not a layer of the stack.
+fn is_shape(src: &EffectSources, r: &Run, htp: bool) -> bool {
+    htp && pointed(src.palettes, &r.entry).mode == effect::Mode::Absolute
+}
+
 impl Layer<'_> {
     fn key(&self, src: &EffectSources) -> LayerKey {
         match self {
@@ -12319,7 +12336,7 @@ impl Layer<'_> {
     }
 
     /// Does a `Replace` entry end the stack here, and how many `Add` entries act above it.
-    fn shape(&self, src: &EffectSources, item: Item, attribute: &str) -> (bool, usize) {
+    fn shape(&self, src: &EffectSources, (item, attribute, htp): Acting) -> (bool, usize) {
         match self {
             Layer::Programmer => {
                 let acting =
@@ -12332,7 +12349,7 @@ impl Layer<'_> {
                 for leaving in [true, false] {
                     let acting = || {
                         runs_acting(l.fx, item, attribute)
-                            .filter(move |(_, r, _)| r.leaving == leaving)
+                            .filter(move |(_, r, _)| r.leaving == leaving && !is_shape(src, r, htp))
                             .map(|(n, r, _)| (n, r.entry.stack))
                     };
                     let from = last_replace(acting());
@@ -12389,17 +12406,16 @@ fn programmer_layer(
 
 /// FX-25, 26, 62: a playback's effects on one attribute on `x`: its topmost `Replace` run (of the
 /// cue before and of this one: the first fades out as the second fades in), then the `Add` runs
-/// above it. An absolute `Replace` effect on an `Htp` attribute scales like an intensity and takes
-/// the place of that playback's own level only: it merges with `rest` (the merge without that
-/// playback) as any intensity does. Any other has its size multiplied by *m*.
+/// above it, all multiplied by *m*. On an `Htp` attribute an absolute run is a shape of
+/// intensity (FX-63, see [`is_shape`]): the walk ignores it, and with `shapes` only those runs
+/// count, scaled by *m* like an intensity, without the `Add` runs; `None` when there is none.
 fn playback_layer(
     src: &EffectSources,
     l: &PlaybackLayer,
-    (item, attribute, htp): (Item, &str, bool),
+    (item, attribute, htp): Acting,
     (x, round, now, raw): (Value, f32, Timestamp, bool),
-    rest: &dyn Fn(PlaybackId) -> Option<Candidate>,
-) -> Value {
-    // One run's value on `x`, and whether it was an absolute effect on an Htp attribute.
+    shapes: bool,
+) -> Option<Value> {
     let run_value = |r: &Run, i: usize, x: Value| {
         let mut p = r.params(src.palettes, now);
         // FX-55, 56: the playback's size source takes the place of the entry's; before FX-25's m.
@@ -12407,55 +12423,48 @@ fn playback_layer(
             ShapeSizeSource::Size(n) => effect::SizeSource::Size(n),
             ShapeSizeSource::Entry => p.size_source,
         });
-        let absolute = htp && p.mode == effect::Mode::Absolute;
-        if !absolute {
+        let intensity = shapes && p.mode == effect::Mode::Absolute;
+        if !intensity {
             p.size *= l.m;
         }
-        let mut v = entry_value(
+        let v = entry_value(
             raw,
             &r.entry,
             (&p, i, r.clock.theta()),
             (attribute, x, round),
         );
-        if absolute {
-            v = v.scaled(l.m);
+        if intensity {
+            v.scaled(l.m)
+        } else {
+            v
         }
-        (v, absolute)
     };
     let acting = |leaving: bool| {
-        runs_acting(l.fx, item, attribute).filter(move |(_, r, _)| r.leaving == leaving)
+        runs_acting(l.fx, item, attribute)
+            .filter(move |(_, r, _)| r.leaving == leaving && is_shape(src, r, htp) == shapes)
     };
     let bottom_of =
         |leaving: bool| last_replace(acting(leaving).map(|(n, r, _)| (n, r.entry.stack)));
     let (leaving_bottom, coming_bottom) = (bottom_of(true), bottom_of(false));
     let bottom = |n: Option<usize>| {
         let r = l.fx.runs.get(n?)?;
-        let (v, absolute) = run_value(r, r.index(item, attribute)?, x);
-        Some((v, r.weight(now), absolute))
+        Some((run_value(r, r.index(item, attribute)?, x), r.weight(now)))
     };
-    let (leaving, coming) = (bottom(leaving_bottom), bottom(coming_bottom));
-    let absolute = leaving.is_some_and(|b| b.2) || coming.is_some_and(|b| b.2);
-    let mut y = match (leaving, coming) {
+    let mut y = match (bottom(leaving_bottom), bottom(coming_bottom)) {
+        (None, None) if shapes => return None,
         (None, None) => x,
-        (Some((a, w, _)), None) | (None, Some((a, w, _))) => x.lerp(a, w),
-        (Some((a, ..)), Some((b, w, _))) => a.lerp(b, w),
+        (Some((a, w)), None) | (None, Some((a, w))) => x.lerp(a, w),
+        (Some((a, _)), Some((b, w))) => a.lerp(b, w),
     };
-    if absolute {
-        y = match rest(l.id) {
-            Some(o) if o.priority > l.priority => o.value,
-            Some(o) if o.priority == l.priority && o.value.level() > y.level() => o.value,
-            _ => y,
-        };
-    }
     // The `Add` runs above each group's bottom, the cue before first.
     for (leaving, from) in [(true, leaving_bottom), (false, coming_bottom)] {
-        for (n, r, i) in acting(leaving) {
+        for (n, r, i) in acting(leaving).filter(|_| !shapes) {
             if r.entry.stack == effect::Stack::Add && from.is_none_or(|f| n > f) {
-                y = y.lerp(run_value(r, i, y).0, r.weight(now));
+                y = y.lerp(run_value(r, i, y), r.weight(now));
             }
         }
     }
-    y
+    Some(y)
 }
 
 /// Keep `layer` in `found` when its key lies strictly between `lo` and `hi` and beats the one held
@@ -12483,18 +12492,69 @@ fn offer_layer<'a>(
 /// holds an `Add` entry; without one every effect is clamped as it was before layers (FX-67).
 /// The programmer's fades out while a timed Clear runs (FX-19). A playback's follows its master
 /// *m* (FX-25, see [`playback_layer`]).
+///
+/// FX-63: on an `Htp` attribute the absolute runs of the playbacks are not in the stack. Each such
+/// playback's shape takes the place of its own level and merges with the others as an intensity
+/// does (`rest` is the merge without a set of playbacks); the stack then works on that. FX-66:
+/// on an `Ltp` attribute a playback with Shape behaviour Ltp stands aside while `base`'s source
+/// (`merged`) ranks as high and came after its cue started.
 /// ponytail: O(playbacks² × runs × members) per attribute and tick (each step of a pass looks the
 /// next layer up again), no allocation; sort the layers once per tick if dozens of playbacks ever
 /// show it (FX-13).
-fn with_effect(
-    src: &EffectSources,
+fn with_effect<'a>(
+    src: &'a EffectSources<'a>,
     item: Item,
     (attribute, group, htp): (&str, AttributeGroup, bool),
-    base: Value,
+    (base, merged): (Value, Option<Candidate>),
     round: f32,
     now: Timestamp,
-    rest: &dyn Fn(PlaybackId) -> Option<Candidate>,
+    rest: &dyn Fn(&Excluded) -> Option<Candidate>,
 ) -> Option<Value> {
+    // The playback as a layer, `None` when it takes no part here.
+    let layer_of = |id: PlaybackId, fx: &'a CueFx| -> Option<PlaybackLayer<'a>> {
+        let (playback, state) = (src.playbacks.get(&id)?, src.states.get(&id)?);
+        let activated = state.activated?;
+        // FX-47: a held Swop stops the others' shapes (all, or those on Htp attributes).
+        if src.swop_owner.is_some_and(|o| o != id) && (src.swop_shapes == SwopShapes::All || htp) {
+            return None;
+        }
+        // FX-66: a later source of the same or a higher rank holds this playback's shapes still.
+        if !htp
+            && playback.shape_behaviour == crate::playback::ShapeBehaviour::Ltp
+            && merged.is_some_and(|c| {
+                c.priority >= playback.priority
+                    && c.activated > fx.started
+                    && c.via.playback.map(|(p, _)| p) != Some(id)
+            })
+        {
+            return None;
+        }
+        // FX-48: a later playback of the same or higher priority holds this group still.
+        // ponytail: O(playbacks) per candidate; index the maskers per tick if needed.
+        let masked = src.playbacks.iter().any(|(pid, p)| {
+            *pid != id
+                && p.mask_shapes.contains(&group)
+                && p.priority >= playback.priority
+                && (src.states.get(pid))
+                    .and_then(|s| s.activated)
+                    .is_some_and(|a| a > activated)
+                && src.holds(*pid, item.fixture)
+        });
+        // FX-46: the size the master gives this playback's shapes.
+        let m = match playback.shape_size {
+            ShapeSize::Fader => state.master,
+            ShapeSize::HtpFader if htp => state.master,
+            _ => 1.0,
+        };
+        (!masked).then_some(PlaybackLayer {
+            id,
+            priority: playback.priority,
+            activated,
+            fx,
+            m,
+            size: playback.shape_size_source,
+        })
+    };
     // The layer with the largest key (`top`, else the smallest) strictly between `lo` and `hi`.
     let next = |lo: Option<LayerKey>, hi: Option<LayerKey>, top: bool| {
         let mut found: Option<(LayerKey, Layer)> = None;
@@ -12503,47 +12563,11 @@ fn with_effect(
             consider(Layer::Programmer);
         }
         for (id, fx) in src.cue_fx {
-            let (Some(playback), Some(state)) = (src.playbacks.get(id), src.states.get(id)) else {
-                continue;
-            };
-            let Some(activated) = state.activated else {
-                continue;
-            };
-            // FX-47: a held Swop stops the others' shapes (all, or those on Htp attributes).
-            if src.swop_owner.is_some_and(|o| o != *id)
-                && (src.swop_shapes == SwopShapes::All || htp)
-            {
-                continue;
-            }
-            let drives = fx.runs.iter().any(|r| r.index(item, attribute).is_some());
-            // FX-48: a later playback of the same or higher priority holds this group still.
-            // ponytail: O(playbacks) per candidate; index the maskers per tick if needed.
-            let masked = || {
-                src.playbacks.iter().any(|(pid, p)| {
-                    pid != id
-                        && p.mask_shapes.contains(&group)
-                        && p.priority >= playback.priority
-                        && (src.states.get(pid))
-                            .and_then(|s| s.activated)
-                            .is_some_and(|a| a > activated)
-                        && src.holds(*pid, item.fixture)
-                })
-            };
-            if drives && !masked() {
-                // FX-46: the size the master gives this playback's shapes.
-                let m = match playback.shape_size {
-                    ShapeSize::Fader => state.master,
-                    ShapeSize::HtpFader if htp => state.master,
-                    _ => 1.0,
-                };
-                consider(Layer::Playback(PlaybackLayer {
-                    id: *id,
-                    priority: playback.priority,
-                    activated,
-                    fx,
-                    m,
-                    size: playback.shape_size_source,
-                }));
+            // FX-63: a playback with shapes only drives nothing in the stack.
+            let drives = (fx.runs.iter())
+                .any(|r| r.index(item, attribute).is_some() && !is_shape(src, r, htp));
+            if let Some(l) = layer_of(*id, fx).filter(|_| drives) {
+                consider(Layer::Playback(l));
             }
         }
         found
@@ -12551,7 +12575,7 @@ fn with_effect(
     // Down: from the top to the first layer a `Replace` entry ends; count the `Add` entries taken.
     let (mut bottom, mut hi, mut adds) = (None, None, 0);
     while let Some((key, layer)) = next(None, hi, true) {
-        let (ends, n) = layer.shape(src, item, attribute);
+        let (ends, n) = layer.shape(src, (item, attribute, htp));
         adds += n;
         if ends {
             bottom = Some((key, layer));
@@ -12559,9 +12583,33 @@ fn with_effect(
         }
         hi = Some(key);
     }
-    // Up: from the bottom (or `base`) to the top, one value on the other.
     let raw = adds > 0;
-    let (mut value, mut acted, mut lo) = (base, false, None);
+    // FX-63: the shape of a playback (its priority and value); the intensity is the merge of the
+    // others' levels with the shapes, the higher priority, then the higher level winning.
+    let shape_of = |id: PlaybackId| {
+        let fx = src.cue_fx.get(&id)?;
+        let l = layer_of(id, fx).filter(|_| htp)?;
+        let at = (base, round, now, raw);
+        let v = playback_layer(src, &l, (item, attribute, htp), at, true)?;
+        Some((l.priority, v))
+    };
+    // Only when a shape acts: the merge without the shape playbacks is a second merge.
+    let shaped = htp && src.cue_fx.keys().any(|id| shape_of(*id).is_some());
+    let mut intensity: Option<(Priority, Value)> = None;
+    if shaped {
+        intensity = rest(&|id| shape_of(id).is_some()).map(|c| (c.priority, c.value));
+        for id in src.cue_fx.keys() {
+            let Some((p, v)) = shape_of(*id) else {
+                continue;
+            };
+            if intensity.is_none_or(|(hp, hv)| p > hp || (p == hp && v.level() >= hv.level())) {
+                intensity = Some((p, v));
+            }
+        }
+    }
+    let base = intensity.map_or(base, |(_, v)| v);
+    // Up: from the bottom (or `base`) to the top, one value on the other.
+    let (mut value, mut acted, mut lo) = (base, shaped, None);
     let mut apply = |layer: Layer| {
         let at = (value, round, now, raw);
         let on = (item, attribute);
@@ -12572,8 +12620,9 @@ fn with_effect(
                 }
             }
             Layer::Playback(l) => {
-                value = playback_layer(src, &l, (item, attribute, htp), at, rest);
-                acted = true;
+                if let Some(v) = playback_layer(src, &l, (item, attribute, htp), at, false) {
+                    (value, acted) = (v, true);
+                }
             }
         }
     };
@@ -12673,8 +12722,8 @@ fn merge_attribute(
     mode: &Mode,
     attr: &LogicalAttribute,
     now: Timestamp,
-    // ENG-16: `exclude` leaves a playback out (its own level and release falls).
-    (cell, exclude): (Option<u16>, Option<PlaybackId>),
+    // ENG-16, FX-63: `exclude` leaves playbacks out (their own level and release falls).
+    (cell, exclude): (Option<u16>, &Excluded),
     // ENG-25: the losing HTP proposals go here when `explain` asks; the tick passes `None`.
     mut others: Option<&mut Vec<Candidate>>,
 ) -> Option<Candidate> {
@@ -12696,7 +12745,7 @@ fn merge_attribute(
         resolve_stored(src.palettes, item, fixture, mode, attr.name, stored)
     };
 
-    for (id, playback) in src.playbacks.iter().filter(|(id, _)| Some(**id) != exclude) {
+    for (id, playback) in src.playbacks.iter().filter(|(id, _)| !exclude(**id)) {
         let Some(state) = src.states.get(id) else {
             continue;
         };
@@ -12776,7 +12825,7 @@ fn merge_attribute(
     // PRG-47) over its release time, merging HTP; a Swop silences them (PBK-27).
     if attr.kind == AttributeKind::Htp {
         for (id, state) in src.states {
-            if src.swop_owner.is_some_and(|owner| owner != *id) || Some(*id) == exclude {
+            if src.swop_owner.is_some_and(|owner| owner != *id) || exclude(*id) {
                 continue;
             }
             for fall in &state.falls {

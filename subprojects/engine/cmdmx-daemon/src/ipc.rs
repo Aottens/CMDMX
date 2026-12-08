@@ -1362,6 +1362,11 @@ fn playback_change(v: &serde_json::Value) -> Result<PlaybackChange, String> {
             "mask_shapes",
             "an array of attribute groups",
         )?,
+        shape_behaviour: opt_field::<cmdmx_core::playback::ShapeBehaviour>(
+            v,
+            "shape_behaviour",
+            "Overlay or Ltp",
+        )?,
         release_mask: nullable(v, "release_mask", "an array of attribute groups or null")?,
         release_time: nullable(v, "release_time", "a number or null")?,
         paging: opt_field::<Paging>(v, "paging", "Unlocked, Locked or TransparentLock")?,
@@ -2800,6 +2805,7 @@ struct OptionsInfo {
     shape_size_source: cmdmx_core::playback::ShapeSizeSource,
     shape_speed: cmdmx_core::playback::ShapeSpeed,
     mask_shapes: Vec<AttributeGroup>,
+    shape_behaviour: cmdmx_core::playback::ShapeBehaviour,
     release_mask: Option<Vec<AttributeGroup>>,
     release_time: Option<f32>,
     paging: Paging,
@@ -2965,6 +2971,7 @@ fn stored_infos(engine: &Engine) -> Vec<StoredInfo> {
                     shape_size_source: p.shape_size_source,
                     shape_speed: p.shape_speed,
                     mask_shapes: p.mask_shapes.clone(),
+                    shape_behaviour: p.shape_behaviour,
                     release_mask: p.release_mask.clone(),
                     release_time: p.release_time,
                     paging: p.paging,
@@ -8749,7 +8756,7 @@ mod tests {
                "level":0.0,"state":"off","flash":false,"latched":false,"fired":null,
                "groups":["I"],
                "options":{"priority":"Normal","fader_mode":0,"kill_point":"FadeOutComplete","shape_size":"Fader",
-                          "shape_speed_source":"Entry","shape_size_source":"Entry","shape_speed":"Fixed","mask_shapes":[],
+                          "shape_speed_source":"Entry","shape_size_source":"Entry","shape_speed":"Fixed","mask_shapes":[],"shape_behaviour":"Overlay",
                           "release_mask":null,"release_time":null,"paging":"Unlocked","group":null},
                "times":{"delay":0.0,"fade_in":0.0,"fade_out":0.0,"delay_out":0.0,
                           "fade_out_as_in":true,"delay_out_as_in":true,"overlap":100.0},
@@ -10739,6 +10746,30 @@ mod tests {
         assert_ne!(stamp(button.clone(), 1.5), button);
         let connect = parse_command(r#"{"v":1,"cmd":"cuelist.connect","id":2}"#).unwrap();
         assert_eq!(stamp(connect.clone(), 1.5), connect);
+    }
+
+    #[test]
+    fn fx_68_playback_options_take_shape_behaviour() {
+        use cmdmx_core::playback::ShapeBehaviour;
+        let c = parse_command(r#"{"v":1,"cmd":"playback.options","id":1,"shape_behaviour":"Ltp"}"#)
+            .unwrap();
+        assert_eq!(
+            c,
+            Command::PlaybackChange {
+                id: 1,
+                change: PlaybackChange {
+                    shape_behaviour: Some(ShapeBehaviour::Ltp),
+                    ..PlaybackChange::default()
+                }
+            }
+        );
+        assert!(parse_command(
+            r#"{"v":1,"cmd":"playback.options","id":1,"shape_behaviour":"Global"}"#
+        )
+        .is_err());
+        let mut e = engine();
+        crate::apply(&mut e, c, 0.0).unwrap();
+        assert_eq!(e.playback(1).unwrap().shape_behaviour, ShapeBehaviour::Ltp);
     }
 
     #[test]
