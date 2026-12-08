@@ -13,8 +13,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Phase 2: step effects run in core and daemon; next STP-03 (the app and the Art-Net run). Main saves
-   schema 23, so *Kerk* is placed after the service.
+2. Phase 2: step effects work in the app as well; IDEA-33's parts 1 to 5 are in, and the owner picks the next
+   phase-2 batch. Main saves schema 23, so *Kerk* is placed after the service.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 

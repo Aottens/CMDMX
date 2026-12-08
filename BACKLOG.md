@@ -730,7 +730,7 @@ app, M: with the two core tasks one build would hold two M).
 | P2-08 | Spec step effects (owner 2026-12-08): research Titan and grandMA3, FX-69..75, ADR-013, SHW-39, build rows; owner approves. | FX, SHW | S | done (2026-12-08, #400; every recommendation accepted) |
 | STP-01 | Core, show and daemon: the `Steps` kind with 2–32 steps (values or palette references), step timing (time, fade, ease), absolute and relative size, cues, palettes and pairing, schema 23, the IPC keys; tests `fx_69_…`, `fx_70_…`, `fx_71_…`, `fx_73_…`, `fx_74_…`, `fx_75_…`, `shw_39_…`. Needs P2-08. | FX-69..71, 73..75, SHW-39 | M | done (2026-12-08, #401) |
 | STP-02 | Core and daemon: `effect.steps` add, finish, update, insert, remove, move and set, the silent recording entry, the one-value warning, undo; tests `fx_72_…`. Needs STP-01. | FX-72, 75 | S | done (2026-12-08, #401) |
-| STP-03 | App: the *Step effect* tile, *Add step* / *Update step* / *Finish*, the step strip with Time, Fade, Ease, reorder and remove; the manual's *Step effects*; `tests/manual/fx-steps.md` on Art-Net. Needs STP-02. | FX-75 | M | todo |
+| STP-03 | App: the *Step effect* tile, *Add step* / *Update step* / *Finish*, the step strip with Time, Fade, Ease, reorder and remove; the manual's *Step effects*; `tests/manual/fx-steps.md` on Art-Net. Needs STP-02. | FX-75 | M | done (2026-12-08, #404) |
 
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.

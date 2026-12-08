@@ -1,8 +1,20 @@
 # app — State
 
-_Last updated: 2026-12-08 (LAY-04)_
+_Last updated: 2026-12-08 (STP-03)_
 
 ## Current step
+STP-03 (2026-12-08, FX-72, FX-75): `EffectShape` decodes the bare string `"Steps"` (kind `.steps`; before this a Steps
+entry was dropped by the tolerant decode); `EffectStep` and `EffectStepValue` (level, colour, palette reference with its
+fallback); `EffectEntry.steps` and `.recording`; `EngineClient.effectSteps(op, fields)` sends `effect.steps` with the
+active attribute group (I–S only). `UIState.selectedStep` (the last step when nil, clamped where used). The Looks window
+has a *Steps* section with the **Step effect** tile in both modes; the Shapes softkeys are *Add step*, *Update step*,
+*Finish*, *Undo* while the current entry records, and gain *Update step* while it runs. The Effect editor shows a step
+strip (swatch, short value or palette legend, "+n"; tap selects, a sideways drag moves by whole cells, a vertical
+swipe or *Remove* removes) and, for the
+selected step, ◂ ▸ *Insert* ×, *Time*, *Fade* (`FxSlider(live: false)`: sent once on release, as `set` does not coalesce
+in undo) and *Ease*. `ShapeIcon` and `SpreadStrip` draw steps; the Effects row reads *Steps · n steps* and **REC**.
+Run `tests/manual/runs/2026-12-08-STP-03.md`.
+
 LAY-04 (2026-12-08, FX-68): `EffectEntry.stack` ("Replace" when left out); `applyLook`/`applyShape` take `add` and
 send `stack: "Add"` only then; `removeEffect` sends `effect.remove`. `UIState.addLayer` is the Looks window's *Add
 layer* switch, turned off with the effect wheels when the Shapes workspace closes (`MainScreen` onChange). The Effect

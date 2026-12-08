@@ -40,8 +40,8 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun:
-the rig plan, Align, more effect shapes, Move In Dark, FX masters, cycles and layers are in, and step effects run in
-the engine; next is STP-03, step effects in the app. The open-hardware desk
+the rig plan, Align, more effect shapes, Move In Dark, FX masters, cycles, layers and step effects are in; the owner
+picks the next phase-2 batch. The open-hardware desk
 ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
@@ -215,10 +215,11 @@ the engine; next is STP-03, step effects in the app. The open-hardware desk
   later value stop its shapes until its next cue. In the app: *Add layer* in the Looks window, *Stack* under the
   Effect editor's More, a **+** on an adding row of the Effects window (top layer first, a swipe removes one), and
   *Shape behaviour* in Playback Options.
-- Step effects (engine and IPC; the app follows): record a short list of looks from the programmer, step by step, then
-  play it as an effect. Each step holds a value or a palette per attribute (a position palette points each spot at its
+- Step effects: record a short list of looks from the programmer, step by step, then play it as an effect. Each step holds a value or a palette per attribute (a position palette points each spot at its
   own place), with its own time, fade and curve; size mixes from the base or plays the steps around the cue's
-  position. Steps record into cues and effect palettes, and a Go keeps the clock of the same steps.
+  position. Steps record into cues and effect palettes, and a Go keeps the clock of the same steps. In the app: the
+  *Step effect* tile in the Looks window, *Add step*, *Update step* and *Finish* on the softkeys, and a strip of the
+  steps in the Effect editor with Time, Fade and Ease per step, a drag to reorder and a swipe to remove.
 
 **Playbacks, cue lists and chases**
 - Record the programmer onto a handle; Replace/Merge/Update, Copy/Move/Delete, Titan paging

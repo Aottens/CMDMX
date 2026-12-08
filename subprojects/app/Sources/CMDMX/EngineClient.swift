@@ -2300,6 +2300,12 @@ final class EngineClient: ObservableObject {
     func setEffect(_ param: String, _ value: Any) { sendJSON("effect.set", ["param": param, "value": value]) }
     func selectEffect(_ entry: Int) { sendJSON("effect.select", ["entry": entry]) }
     func removeEffect(_ entry: Int) { sendJSON("effect.remove", ["entry": entry]) }   // FX-68
+    /// FX-72 / FX-75: a step op; `group` is the active attribute group when it is one of I P C G B E S.
+    func effectSteps(_ op: String, _ fields: [String: Any] = [:]) {
+        var m = fields.merging(["op": op]) { a, _ in a }
+        if attributeGroupOrder.prefix(7).contains(programmer.activeGroup) { m["group"] = programmer.activeGroup }
+        sendJSON("effect.steps", m)
+    }
     func stopEffects() { sendJSON("effect.stop") }
     func restartEffects() { sendJSON("effect.restart") }
     func tapEffect() { sendJSON("effect.tap") }
