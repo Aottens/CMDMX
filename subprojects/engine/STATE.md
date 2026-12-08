@@ -1,8 +1,19 @@
 # engine — State
 
-_Last updated: 2026-12-08 (STP-01, STP-02)_
+_Last updated: 2026-12-08 (SPR-01)_
 
 ## Current step
+SPR-01 (2026-12-08, FX-76..81, SHW-40): `Params.size_to`/`speed_to` (fractions, saved only when not 1.0) and
+`effect::Beats {Count, Spread, Steps}` (serde a number or a name). `Entry::cycle_beats` (count, spread or the step
+total `step_beats` kept by `refresh`) drives every rate and beat sync. `at_raw` scales size by the member's position.
+`EffectLive.members` and `Run.members` hold a clock per position, made at tick time the first time `speed_to` ≠ 1
+(`size_member_clocks`, `advance_member_clocks`); the merge reads `clock_of`. Restart, taps, Finish, Go continuation and
+`Entry::finished` cover them; a Go blends `size_to`/`speed_to`. `clocks_below` (in `effect_make`) starts an `Add` entry
+on the clock under it (FX-79). Wheels "Size →", "Speed →". `lenient_effects` loads a bad `size_to`, `speed_to` or
+`beats` at its default with a line. Schema 24. `Engine::effect_member_theta`. Tests `cmdmx-core/tests/fx_spreads.rs`,
+`fx_spreads_alloc.rs`, `fx_80_…` in `fx_67_golden.rs` (`fx_80_golden.txt`), `fx_81_…` in `ipc.rs`.
+
+### Before
 FIX-22 (2026-12-08, FX-69, 72, 73): `recorded_effects` leaves out entries still recording, so no cue or palette holds
 one; `effect_apply_stacked` with a palette skips a step entry that would run with fewer than two steps.
 
@@ -19,7 +30,6 @@ programmer `Stored` per attribute, the first target's, one warning for differing
 entry through `effect_make`, finish restarts its clock. Daemon `effect.steps {op, group}` (edit). Tests
 `cmdmx-core/tests/step_recording.rs`, `fx_72_…` in `ipc.rs`.
 
-### Before
 FIX-20, FIX-21 (2026-12-08, FX-63, FX-26, FX-65): in `playback_layer`'s shapes pass every shape run counts as
 `Replace`, so an absolute `Add` dimmer shape takes the place of the level. In `Layer::shape` only the coming cue's
 `Replace` ends the walk; a leaving bottom alone takes its value on the stack's base and fades out from the value below

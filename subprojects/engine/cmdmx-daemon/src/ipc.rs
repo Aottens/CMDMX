@@ -6783,6 +6783,74 @@ mod tests {
         );
     }
 
+    // ---- SPR-01: spreads over IPC (FX-81) ------------------------------------------------------
+
+    #[test]
+    fn fx_81_effect_set_takes_size_to_speed_to_and_named_beats() {
+        use cmdmx_core::effect::{Beats, EffectSet};
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        let set = |s| Command::EffectSet(s);
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"size_to","value":0.25}"#),
+            set(EffectSet::SizeTo(0.25))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"speed_to","value":2}"#),
+            set(EffectSet::SpeedTo(2.0))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"beats","value":4}"#),
+            set(EffectSet::Beats(Beats::Count(4.0)))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"beats","value":"Spread"}"#),
+            set(EffectSet::Beats(Beats::Spread))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"beats","value":"Steps"}"#),
+            set(EffectSet::Beats(Beats::Steps))
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"effect.set","param":"beats","value":"Sideways"}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"size_to","value":"half"}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"speed_to"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn fx_81_the_entries_carry_size_to_speed_to_and_beats() {
+        let mut e = engine();
+        e.select_fixture(1).unwrap();
+        let run = |e: &mut Engine, json: &str| {
+            crate::apply(e, parse_command(json).unwrap(), 0.0).unwrap();
+        };
+        run(
+            &mut e,
+            r#"{"v":1,"cmd":"effect.apply","shape":{"Wave":"Sine"}}"#,
+        );
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        let p = &view["effects"][0]["params"];
+        assert_eq!(p["beats"], json!(1.0));
+        assert!(p.get("size_to").is_none(), "100 % is left out: {p}");
+        for json in [
+            r#"{"v":1,"cmd":"effect.set","param":"size_to","value":0.25}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"speed_to","value":2}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"spread","value":360}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"beats","value":"Spread"}"#,
+        ] {
+            run(&mut e, json);
+        }
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        let p = &view["effects"][0]["params"];
+        assert_eq!(p["size_to"], json!(0.25));
+        assert_eq!(p["speed_to"], json!(2.0));
+        assert_eq!(p["beats"], json!("Spread"));
+        let bad = parse_command(r#"{"v":1,"cmd":"effect.set","param":"size_to","value":3}"#);
+        assert!(crate::apply(&mut e, bad.unwrap(), 0.0).is_err());
+    }
+
     #[test]
     fn fx_72_effect_steps_takes_every_op() {
         use cmdmx_core::effect::{Ease, StepsOp};

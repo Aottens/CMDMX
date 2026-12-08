@@ -6222,7 +6222,18 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["Size", "Speed", "Spread", "Phase", "Width", "Top", "Beats", "Wings"]
+            [
+                "Size",
+                "Speed",
+                "Spread",
+                "Phase",
+                "Width",
+                "Top",
+                "Beats",
+                "Wings",
+                "Size →",
+                "Speed →"
+            ]
         );
         // Each wheel's value is its parameter as a fraction of the FX-06 range.
         let value = |e: &Engine, name: &str| wheel(e, name)["value"].as_f64().unwrap();
@@ -6294,7 +6305,7 @@ mod tests {
         let p = e.effects()[1].params;
         assert_eq!(
             (p.size, p.bpm, p.beats, p.spread, p.wings),
-            (0.25, 90.0, 2.0, 180.0, 2)
+            (0.25, 90.0, cmdmx_core::effect::Beats::Count(2.0), 180.0, 2)
         );
         assert_eq!(p.direction, cmdmx_core::effect::Direction::Bounce);
         assert_eq!(p.speed_source, cmdmx_core::effect::SpeedSource::Bpm(1));

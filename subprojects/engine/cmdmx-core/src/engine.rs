@@ -29,7 +29,7 @@ use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
 use crate::colour::{self, ColourModel, CtStep, TargetColour};
 use crate::command::{self, Cells, Kind};
 use crate::cuelist::{Ctx, Env, ListRun};
-use crate::effect::{self, Clock, EffectApply, EffectSet, EntryId, StepsOp};
+use crate::effect::{self, Beats, Clock, EffectApply, EffectSet, EntryId, StepsOp};
 use crate::gel::{GelRef, GelTable};
 use crate::output::{self, Node, NodeId, NodeKind};
 use crate::palette::{
@@ -466,6 +466,8 @@ struct Run {
     /// The entry as the cue state gives it, members cut to those this run drives.
     entry: effect::Entry,
     clock: Clock,
+    /// FX-77: a clock per position, empty while every member runs on `clock`.
+    members: Vec<Clock>,
     /// The clock runs from here (the cue's start plus its delay).
     start: Timestamp,
     last: Timestamp,
@@ -577,12 +579,14 @@ impl CueFx {
                 taken.drop_members(|m| !a.entry.members.contains(m));
                 rest.drop_members(|m| a.entry.members.contains(m));
                 let (was, to) = (a.params(palettes, now), pointed(palettes, &taken));
-                let differs = (was.size, was.top, was.bpm) != (to.size, to.top, to.bpm);
+                let differs = (was.size, was.top, was.bpm, was.size_to, was.speed_to)
+                    != (to.size, to.top, to.bpm, to.size_to, to.speed_to);
                 let hold = taken.members.clone();
                 runs.push(Run {
                     blend: (differs && fade > 0.0).then_some((was, start, fade)),
                     entry: taken,
                     clock: a.clock,
+                    members: a.members.clone(),
                     start: a.start,
                     last: a.last,
                     ramp: a.ramp,
@@ -594,6 +598,7 @@ impl CueFx {
                 runs.push(Run {
                     entry: rest,
                     clock: Clock::new(),
+                    members: Vec::new(),
                     start,
                     last: start,
                     blend: None,
@@ -630,6 +635,8 @@ impl Run {
             p.size = from.size + (p.size - from.size) * k;
             p.top = from.top + (p.top - from.top) * k;
             p.bpm = from.bpm + (p.bpm - from.bpm) * k;
+            p.size_to = from.size_to + (p.size_to - from.size_to) * k;
+            p.speed_to = from.speed_to + (p.speed_to - from.speed_to) * k;
         }
         p
     }
@@ -675,10 +682,38 @@ fn pointed(palettes: &BTreeMap<PaletteId, Palette>, e: &effect::Entry) -> effect
         .map_or(e.params, |x| x.params)
 }
 
+/// FX-77: the θ member `i` of `e` runs on: its position's clock, else the entry's.
+fn clock_of(e: &effect::Entry, members: &[Clock], entry: &Clock, i: usize) -> f64 {
+    (e.positions.get(i))
+        .and_then(|&k| members.get(k as usize))
+        .unwrap_or(entry)
+        .theta()
+}
+
+/// FX-77: one clock per position once `speed_to` asks for it (new ones start on the entry's);
+/// allocates only then or when the number of positions changed.
+fn size_member_clocks(members: &mut Vec<Clock>, entry: &Clock, speed_to: f32, count: u32) {
+    let n = count as usize;
+    if (!members.is_empty() || speed_to != 1.0) && members.len() != n {
+        members.resize(n, *entry);
+    }
+}
+
+/// FX-77: every position clock by `dt` at `rate`, the last position at `speed_to` times it.
+fn advance_member_clocks(members: &mut [Clock], dt: f64, rate: f64, speed_to: f32) {
+    let last = members.len().saturating_sub(1).max(1) as f64;
+    for (k, c) in members.iter_mut().enumerate() {
+        let f = k as f64 / last;
+        c.advance(dt, rate * (1.0 + (f64::from(speed_to) - 1.0) * f));
+    }
+}
+
 /// FX-09, 10, 19: what runs for a programmer entry besides its parameters.
 #[derive(Debug, Default)]
 struct EffectLive {
     clock: Clock,
+    /// FX-77: a clock per position, empty while every member runs on `clock`.
+    members: Vec<Clock>,
     /// The tick that last advanced the clock; `None` before the entry's first tick.
     last: Option<Timestamp>,
     /// FX-10: the current tap series.
@@ -4306,7 +4341,9 @@ impl Engine {
                 for e in &self.programmer.effects {
                     if e.params.speed_source == effect::SpeedSource::Bpm(number) {
                         if let Some(live) = self.effect_live.get_mut(&e.id) {
-                            live.clock.beat_sync(e.params.beats);
+                            let beats = e.cycle_beats(&e.params);
+                            live.clock.beat_sync(beats);
+                            live.members.iter_mut().for_each(|c| c.beat_sync(beats));
                         }
                     }
                 }
@@ -8260,6 +8297,69 @@ impl Engine {
         Some(self.effect_live.get(&id).map_or(0.0, |l| l.clock.theta()))
     }
 
+    /// FX-77: the clock member `member` (an index into the entry's members) runs on: its
+    /// position's own, else the entry's.
+    pub fn effect_member_theta(&self, id: EntryId, member: usize) -> Option<f64> {
+        let e = self.programmer.effects.iter().find(|e| e.id == id)?;
+        (member < e.members.len()).then_some(())?;
+        let live = self.effect_live.get(&id);
+        Some(live.map_or(0.0, |l| clock_of(e, &l.members, &l.clock, member)))
+    }
+
+    /// FX-79: the clock (and position clocks) of the entry an `Add` entry `new` is stacked on,
+    /// when that entry's cycle lasts as many beats as the new one's. The entry under it is the top
+    /// programmer entry below with the first member and attribute, else the playback run (of the
+    /// latest activated playback) holding them.
+    fn clocks_below(&self, new: &effect::Entry) -> Option<(Clock, Vec<Clock>)> {
+        let item = *new.members.first()?;
+        let attribute = new.attributes.first()?;
+        let acts =
+            |e: &effect::Entry| e.attributes.contains(attribute) && e.members.contains(&item);
+        let now = self.last_tick.unwrap_or(0.0);
+        let beats = new.cycle_beats(&pointed(&self.palettes, new));
+        let (under, clock, clocks, same) = match self.programmer.effects.iter().rfind(|e| acts(e)) {
+            Some(e) => {
+                let live = self.effect_live.get(&e.id)?;
+                let p = pointed(&self.palettes, e);
+                (e, live.clock, &live.members, e.cycle_beats(&p) == beats)
+            }
+            None => {
+                let f = self.cue_fx.values().filter(|f| {
+                    f.runs
+                        .iter()
+                        .any(|r| !r.leaving && r.index(item, attribute).is_some())
+                });
+                let f = f.max_by_key(|f| f.activated)?;
+                let r =
+                    (f.runs.iter()).rfind(|r| !r.leaving && r.index(item, attribute).is_some())?;
+                let p = r.params(&self.palettes, now);
+                (
+                    &r.entry,
+                    r.clock,
+                    &r.members,
+                    r.entry.cycle_beats(&p) == beats,
+                )
+            }
+        };
+        if !same {
+            return None;
+        }
+        let members = if clocks.is_empty() {
+            Vec::new()
+        } else {
+            let on = |k: u32| {
+                let m = new.positions.iter().position(|&p| p == k)?;
+                let u = under
+                    .members
+                    .iter()
+                    .position(|x| Some(x) == new.members.get(m))?;
+                clocks.get(*under.positions.get(u)? as usize).copied()
+            };
+            (0..new.count).map(|k| on(k).unwrap_or(clock)).collect()
+        };
+        Some((clock, members))
+    }
+
     fn no_current_effect() -> CoreError {
         CoreError::InvalidCommand("no current effect".into())
     }
@@ -8479,6 +8579,7 @@ impl Engine {
             steps,
             recording,
             bounds: Vec::new(),
+            step_beats: 0.0,
             group,
         };
         // PRG-77: a look or shape (no effect palette) over a grid spreads by the grid's positions.
@@ -8503,7 +8604,20 @@ impl Engine {
                 e.attributes.iter().any(|a| names.contains(a)) && members.contains(m)
             });
         }
+        // FX-79: an `Add` layer starts in step with the entry under it.
+        let below = (entry.stack == effect::Stack::Add)
+            .then(|| self.clocks_below(&entry))
+            .flatten();
         self.programmer.effects.push(entry);
+        if let Some((clock, members)) = below {
+            let live = EffectLive {
+                clock,
+                members,
+                last: self.last_tick,
+                ..EffectLive::default()
+            };
+            self.effect_live.insert(id, live);
+        }
         self.programmer.current = Some(id);
         self.programmer.mark_changed(); // PRG-03
         Ok(id)
@@ -8571,7 +8685,14 @@ impl Engine {
             EffectSet::Size(v) => p.size = v,
             EffectSet::Top(v) => p.top = v,
             EffectSet::Bpm(v) => p.bpm = v,
+            EffectSet::Beats(Beats::Steps) if entry.shape != effect::Shape::Steps => {
+                return Err(CoreError::InvalidOption(
+                    "beats Steps (only a step effect has steps)".into(),
+                ))
+            }
             EffectSet::Beats(v) => p.beats = v,
+            EffectSet::SizeTo(v) => p.size_to = v,
+            EffectSet::SpeedTo(v) => p.speed_to = v,
             EffectSet::Spread(v) => p.spread = v,
             EffectSet::Phase(v) => p.phase = v,
             EffectSet::Width(v) => p.width = v,
@@ -8659,6 +8780,15 @@ impl Engine {
         entry.params = p;
         entry.palette = None;
         entry.refresh();
+        // FX-78: Beats from spread with nothing to spread runs as one beat.
+        if matches!(set, EffectSet::Beats(Beats::Spread) | EffectSet::Spread(_))
+            && p.beats == Beats::Spread
+            && p.spread == 0.0
+        {
+            let at = self.last_tick.unwrap_or(0.0);
+            let message = "Spread is 0: Beats from spread runs as 1".to_string();
+            self.warnings.push(Warning { at, message });
+        }
         Ok(())
     }
 
@@ -8850,6 +8980,7 @@ impl Engine {
                 if matches!(op, StepsOp::Finish) {
                     if let Some(l) = self.effect_live.get_mut(&id) {
                         l.clock.restart();
+                        l.members.iter_mut().for_each(Clock::restart);
                     }
                 }
                 self.programmer.mark_changed(); // PRG-03
@@ -8913,6 +9044,7 @@ impl Engine {
     pub fn effect_restart(&mut self) {
         for live in self.effect_live.values_mut() {
             live.clock.restart();
+            live.members.iter_mut().for_each(Clock::restart);
         }
     }
 
@@ -8922,8 +9054,11 @@ impl Engine {
         if !at.is_finite() {
             return Err(CoreError::InvalidCommand(format!("tap time {at}")));
         }
-        let (id, params) = (self.current_entry())
-            .map(|e| (e.id, pointed(&self.palettes, e)))
+        let (id, params, beats) = (self.current_entry())
+            .map(|e| {
+                let p = pointed(&self.palettes, e);
+                (e.id, p, e.cycle_beats(&p))
+            })
             .ok_or_else(Self::no_current_effect)?;
         if let effect::SpeedSource::Bpm(n) = params.speed_source {
             if let Some((master, _)) = self.find_master(MasterKind::Bpm, n) {
@@ -8934,7 +9069,8 @@ impl Engine {
         let Some(bpm) = tap_bpm(&mut live.taps, at) else {
             return Ok(());
         };
-        live.clock.beat_sync(params.beats);
+        live.clock.beat_sync(beats);
+        live.members.iter_mut().for_each(|c| c.beat_sync(beats));
         if let Some(e) = self.programmer.effects.iter_mut().find(|e| e.id == id) {
             e.params = pointed(&self.palettes, e);
             e.params.bpm = bpm;
@@ -8961,13 +9097,20 @@ impl Engine {
             "Phase" => EffectSet::Phase((p.phase + n * 15.0).clamp(0.0, 360.0)),
             "Wings" => EffectSet::Wings((i32::from(p.wings) + steps).clamp(1, 8) as u8),
             "Beats" => {
+                // A named beats steps from 1 (FX-78).
                 let at = effect::BEATS
                     .iter()
-                    .position(|b| *b == p.beats)
+                    .position(|b| Beats::Count(*b) == p.beats)
                     .unwrap_or(2);
                 let to = (at as i64 + i64::from(steps)).clamp(0, effect::BEATS.len() as i64 - 1);
-                EffectSet::Beats(effect::BEATS.get(to as usize).copied().unwrap_or(p.beats))
+                effect::BEATS
+                    .get(to as usize)
+                    .map_or(EffectSet::Beats(p.beats), |b| {
+                        EffectSet::Beats(Beats::Count(*b))
+                    })
             }
+            "Size →" => EffectSet::SizeTo((p.size_to + n * 0.01).clamp(0.0, 2.0)),
+            "Speed →" => EffectSet::SpeedTo((p.speed_to + n * 0.01).clamp(0.25, 4.0)),
             _ => return None,
         };
         Some(self.effect_set(set))
@@ -8991,10 +9134,13 @@ impl Engine {
             };
             let (id, params) = (e.id, pointed(&self.palettes, e));
             let source = speed_source(params.speed_source);
-            let rate = effect::rate(self.speed(params.bpm, source), params.beats);
+            let rate = effect::rate(self.speed(params.bpm, source), e.cycle_beats(&params));
+            let count = e.count;
             let live = self.effect_live.entry(id).or_default();
+            size_member_clocks(&mut live.members, &live.clock, params.speed_to, count);
             if let Some(last) = live.last {
                 live.clock.advance(now - last, rate);
+                advance_member_clocks(&mut live.members, now - last, rate, params.speed_to);
             }
             live.last = Some(now);
             if let Some(fade) = &mut live.fade {
@@ -9088,7 +9234,7 @@ impl Engine {
                     Some(ShapeSpeedSource::Rate(n)) => Some((MasterKind::Rate, n)),
                     _ => speed_source(p.speed_source),
                 };
-                let mut rate = effect::rate(self.speed(p.bpm, source), p.beats);
+                let mut rate = effect::rate(self.speed(p.bpm, source), r.entry.cycle_beats(&p));
                 // FX-57: the fader sets the speed; the clock only advances, never jumps (FX-09).
                 rate *= match owner.map(|o| o.shape_speed) {
                     Some(ShapeSpeed::Fader) => f64::from(level),
@@ -9096,8 +9242,10 @@ impl Engine {
                     _ => 1.0,
                 };
                 let from = r.last.max(r.start);
+                size_member_clocks(&mut r.members, &r.clock, p.speed_to, r.entry.count);
                 if now > from {
                     r.clock.advance(now - from, rate);
+                    advance_member_clocks(&mut r.members, now - from, rate, p.speed_to);
                 }
                 r.last = now;
                 let over = |(start, fade): (Timestamp, f32)| (now - start) as f32 >= fade;
@@ -9165,7 +9313,16 @@ impl Engine {
                 "Width"
             };
             let names = [
-                "Size", "Speed", "Spread", "Phase", width, "Top", "Beats", "Wings",
+                "Size",
+                "Speed",
+                "Spread",
+                "Phase",
+                width,
+                "Top",
+                "Beats",
+                "Wings",
+                "Size →",
+                "Speed →",
             ];
             return names.iter().map(|n| n.to_string()).collect();
         }
@@ -9558,7 +9715,9 @@ impl Engine {
                 // FX-33: an effect wheel shows its parameter as a fraction of the FX-06 range.
                 if let Some(e) = current {
                     let p = pointed(&self.palettes, e);
-                    let beats = effect::BEATS.iter().position(|b| *b == p.beats);
+                    let beats = effect::BEATS
+                        .iter()
+                        .position(|b| Beats::Count(*b) == p.beats);
                     let value = match attribute.as_str() {
                         "Size" => p.size,
                         "Top" => p.top,
@@ -9569,6 +9728,8 @@ impl Engine {
                         "Phase" => p.phase / 360.0,
                         "Beats" => beats.unwrap_or(2) as f32 / 6.0,
                         "Wings" => f32::from(p.wings.saturating_sub(1)) / 7.0,
+                        "Size →" => p.size_to / 2.0,
+                        "Speed →" => (p.speed_to - 0.25) / 3.75,
                         _ => 0.0,
                     };
                     return Some(WheelState {
@@ -9721,10 +9882,14 @@ impl Engine {
                     colours: e.colours.clone(),
                     white_base: self.white_base(e),
                     dark: self.dark(e),
-                    finished: e.finished(
-                        &pointed(&self.palettes, e),
-                        self.effect_live.get(&e.id).map_or(0.0, |l| l.clock.theta()),
-                    ),
+                    finished: {
+                        let live = self.effect_live.get(&e.id);
+                        e.finished(
+                            &pointed(&self.palettes, e),
+                            live.map_or(0.0, |l| l.clock.theta()),
+                            live.map_or(&[][..], |l| &l.members),
+                        )
+                    },
                 })
                 .collect(),
             effect_wheels: self.effect_wheels,
@@ -12645,7 +12810,7 @@ fn programmer_layer(
         let v = entry_value(
             raw,
             entry,
-            (&p, i, live.clock.theta()),
+            (&p, i, clock_of(entry, &live.members, &live.clock, i)),
             (attribute, y, round),
             resolve,
         );
@@ -12684,7 +12849,7 @@ fn playback_layer(
         let v = entry_value(
             raw,
             &r.entry,
-            (&p, i, r.clock.theta()),
+            (&p, i, clock_of(&r.entry, &r.members, &r.clock, i)),
             (attribute, x, round),
             resolve,
         );

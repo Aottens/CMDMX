@@ -442,7 +442,7 @@ fn fx_16_out_of_range_is_refused_and_changes_nothing() {
     for bad in [
         EffectSet::Size(1.5),
         EffectSet::Bpm(601.0),
-        EffectSet::Beats(3.0),
+        EffectSet::Beats(cmdmx_core::effect::Beats::Count(3.0)),
         EffectSet::Wings(9),
         EffectSet::Groups(1),
         EffectSet::Spread(f32::NAN),
@@ -465,7 +465,18 @@ fn fx_17_the_effect_wheels() {
     let id = e.effect_apply(&look("Dimmer chase")).unwrap();
     assert_eq!(
         e.wheel_layout(),
-        ["Size", "Speed", "Spread", "Phase", "Width", "Top", "Beats", "Wings"]
+        [
+            "Size",
+            "Speed",
+            "Spread",
+            "Phase",
+            "Width",
+            "Top",
+            "Beats",
+            "Wings",
+            "Size →",
+            "Speed →"
+        ]
     );
     e.turn_wheel("Size", -10, Coarse).unwrap();
     e.turn_wheel("Speed", 5, Coarse).unwrap();
@@ -480,7 +491,10 @@ fn fx_17_the_effect_wheels() {
     assert!((p.spread - 390.0).abs() < 1e-4, "spread 15° a step");
     assert!((p.phase - 15.0).abs() < 1e-4, "phase 15° a step");
     assert!((p.width - 0.30).abs() < 1e-4, "width 1 % a step");
-    assert!((p.beats - 2.0).abs() < 1e-6, "the next beats value");
+    assert!(
+        p.beats == cmdmx_core::effect::Beats::Count(2.0),
+        "the next beats value"
+    );
     assert_eq!(p.wings, 2);
     assert_eq!(entry(&e, id).count, 2, "positions follow the wheel");
     e.turn_wheel("Size", 50, Coarse).unwrap();
@@ -498,7 +512,9 @@ fn fx_17_the_effect_wheels() {
             "Crossfade",
             "Top",
             "Beats",
-            "Wings"
+            "Wings",
+            "Size →",
+            "Speed →"
         ]
     );
     e.set_effect_wheels(false);
@@ -715,7 +731,8 @@ fn fx_09_speed_sources_resolve_like_chases() {
     e.record_master(2, 1, MasterKind::Bpm, 3).unwrap(); // 120 BPM
     e.tick(3.5);
     assert!(close(theta(&e, id), 2.0), "{}", theta(&e, id));
-    e.effect_set(EffectSet::Beats(2.0)).unwrap(); // a cycle lasts two beats
+    e.effect_set(EffectSet::Beats(cmdmx_core::effect::Beats::Count(2.0)))
+        .unwrap(); // a cycle lasts two beats
     e.tick(4.5);
     assert!(close(theta(&e, id), 3.0), "{}", theta(&e, id));
 }

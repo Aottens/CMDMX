@@ -1,4 +1,6 @@
 //! FX-67 (P2-07): every scenario that existed before FX layers gives the bytes it gave before.
+//! FX-80 (P2-09): the same for every scenario that existed before spreads, from `fx_80_golden.txt`
+//! (taken from `main` at a01e25c, schema 23).
 //!
 //! `fx_67_golden.txt` holds, per scenario file of `tests/scenarios` before P2-07, an FNV-1a hash
 //! of every universe's frame after every tick of its run (`scenario::run_watching`), taken from
@@ -20,8 +22,10 @@ fn scenario_dir() -> PathBuf {
         .expect("tests/scenarios directory exists at the repo root")
 }
 
-fn golden_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fx_67_golden.txt")
+fn golden_path(file: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join(file)
 }
 
 /// FNV-1a over (universe, slots) of every frame after every tick.
@@ -46,6 +50,16 @@ fn digest(scenario: &Scenario) -> String {
 
 #[test]
 fn fx_67_every_older_scenario_gives_its_old_bytes() {
+    check("fx_67_golden.txt");
+}
+
+#[test]
+fn fx_80_every_older_scenario_gives_its_old_bytes() {
+    check("fx_80_golden.txt");
+}
+
+/// Compare every scenario named in `file` with its digest now; `CMDMX_GOLDEN=write` rewrites it.
+fn check(file: &str) {
     let mut files: Vec<PathBuf> = std::fs::read_dir(scenario_dir())
         .unwrap()
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -63,10 +77,10 @@ fn fx_67_every_older_scenario_gives_its_old_bytes() {
         .collect();
     if std::env::var("CMDMX_GOLDEN").as_deref() == Ok("write") {
         let text: String = now.iter().map(|(n, d)| format!("{n} {d}\n")).collect();
-        std::fs::write(golden_path(), text).unwrap();
+        std::fs::write(golden_path(file), text).unwrap();
         return;
     }
-    let golden = std::fs::read_to_string(golden_path()).unwrap();
+    let golden = std::fs::read_to_string(golden_path(file)).unwrap();
     let mut checked = 0;
     let mut differ = Vec::new();
     for line in golden.lines() {
