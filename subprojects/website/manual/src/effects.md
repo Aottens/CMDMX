@@ -147,6 +147,9 @@ In the Shapes workspace the softkeys are:
 - **Tap**: taps the tempo of the current effect. On a BPM master it taps the master.
 - **Record**: as in the Main softkeys.
 
+While a step effect records they are **Add step**, **Update step** and **Finish** instead; while a step effect runs,
+**Update step** joins them (see *Step effects* below).
+
 **Clear** empties the programmer, effects included. A timed Clear (type the time, then Clear:
 `3` Clear) shrinks the effects to nothing over that time instead of
 stopping with a jump. **Undo** takes back every effect change.
@@ -218,6 +221,38 @@ chase** on one playback and a **Sparkle** on another over the same pars show the
 the playback's shapes running whatever later sets their attributes; **LTP** lets a later change of the same or higher
 priority stop them there. Set a list with a circle to LTP and set Pan in the programmer: the fixture stands at that
 Pan while its Tilt still circles. The next Go on the list runs the circle again, around the programmer's Pan.
+
+## Step effects
+
+A step effect plays looks you build yourself, one after the other: red, green, blue on the pars, or four places on
+stage for the moving heads. Each step holds values or palettes; the effect runs through them like a chase, but as an
+effect, so spread, speed, size, layers, cues and effect palettes work on it as on any shape.
+
+1. Select the fixtures and set the first look in the programmer (a colour, a position palette, a level).
+2. Tap **Step effect** in the Looks window. It starts recording: the Effects window marks it **REC** and the softkeys
+   become **Add step**, **Update step** and **Finish**. While it records it does not run, so you see what you set.
+3. Set the next look and press **Add step**. Repeat, up to 32 steps.
+4. Press **Finish**: the effect runs. It needs at least two steps.
+
+A step takes the attributes of the active attribute group (all of them when none is chosen). Where the selected
+fixtures hold different values on an attribute, the step keeps the first fixture's and says so: use a palette for one
+value per fixture, as a position palette that points each head at its own place. A step built from a palette follows
+the palette when you change it. An attribute a step does not hold keeps the value of the step before, so a step can
+change only the colour.
+
+The Effect editor shows the steps as a strip: a swatch for a colour, a short value, or the palette's name. Tap a step
+to select it, then set its:
+
+- **Time**, 1 to 16: how long the step lasts compared with the others. Times 1, 1, 2 give the third step half the cycle.
+- **Fade**, 0 to 100 %: how much of its time it moves towards the next step. 0 % snaps, 100 % is always moving.
+- **Ease**: **Linear**, **Smooth**, **In** (slow start) or **Out** (slow end).
+
+◂ and ▸ move the selected step, a vertical swipe or *Remove* in its menu removes it, and **Update step** replaces it
+with what the programmer holds now. All of this works while the effect runs and is undone step by step.
+
+**Size** works as for any shape: at 100 % the steps play as recorded, less mixes in the fixture's own value. Set
+*Mode* to **Rel** in **More** to play the steps around the fixture's base instead: four positions recorded on stage then
+become a figure around wherever a cue points the heads. Colour steps always play as recorded.
 
 ## Size masters
 

@@ -111,6 +111,8 @@ final class UIState: ObservableObject {
     @Published var planEdit: String?
     /// FX-68: the Looks window's Add layer switch; off when the Shapes workspace closes.
     @Published var addLayer = false
+    /// FX-75: the step the Effect editor's strip and the Update step key act on (clamp where used).
+    @Published var selectedStep: Int?
     /// PLN-25: the name of the workspace whose Plan takes the whole window grid.
     @Published var planExpand: String?
     /// UI-86: what softkeys A...G show now (nil = empty or disabled); set by the Softkeys view, read by the Console menu.

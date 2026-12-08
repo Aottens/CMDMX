@@ -113,6 +113,15 @@ struct ShapeIcon: View {
                 let r = CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3)
                 ctx.stroke(ShapePicture.outline(shape.name, in: r), with: .color(ink), lineWidth: 1.5)
             }
+        case .steps:   // FX-75: four stepped bars
+            Canvas { ctx, size in
+                let r = CGRect(origin: .zero, size: size).insetBy(dx: 4, dy: 4)
+                let heights = [0.4, 0.8, 0.55, 1.0]
+                let w = r.width / Double(heights.count)
+                for (i, h) in heights.enumerated() {
+                    ctx.fill(Path(CGRect(x: r.minX + Double(i) * w + 1, y: r.maxY - h * r.height, width: w - 2, height: h * r.height)), with: .color(ink))
+                }
+            }
         case .colour:
             let list = ShapePicture.colours(shape, colours)
             RoundedRectangle(cornerRadius: 2)
@@ -176,7 +185,7 @@ struct LooksWindow: View {
         ) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    if raw {
+                    if raw {   // (the Steps section below is shown in both modes)
                         rawRow("Wave", catalogue.wave.map { EffectShape(.wave, $0) }, "I")
                         rawRow("Path", catalogue.path.map { EffectShape(.path, $0) }, "P")
                         rawRow("Colour", catalogue.colour.map { EffectShape(.colour, $0) }, "C")
@@ -188,6 +197,12 @@ struct LooksWindow: View {
                                     tile(look.name, look.shape, group, dimmed: !runnable.contains(look.id)) { engine.applyLook(look.name, add: ui.addLayer); engine.setEffectWheels(true) }
                                 }
                             }
+                        }
+                    }
+                    // FX-75: starts recording a step effect, in both modes.
+                    section("Steps", "FX") {
+                        tile("Step effect", EffectShape(.steps, "Steps"), "FX", dimmed: false) {
+                            engine.effectSteps("add"); engine.setEffectWheels(true); ui.selectedStep = nil
                         }
                     }
                 }
@@ -270,6 +285,8 @@ private struct FxSlider: View {
     let value: Double
     let range: ClosedRange<Double>
     let readout: (Double) -> String
+    /// false: send once, when the drag ends (for edits that do not coalesce in undo, FX-72).
+    var live = true
     let set: (Double) -> Void
     @State private var drag: Double?
 
@@ -281,8 +298,8 @@ private struct FxSlider: View {
                 Spacer()
                 Text(readout(v)).font(Typo.mono(Typo.body)).foregroundStyle(t.fg)
             }
-            Slider(value: Binding(get: { v }, set: { drag = $0; set($0) }), in: range) { editing in
-                if !editing { drag = nil }
+            Slider(value: Binding(get: { v }, set: { drag = $0; if live { set($0) } }), in: range) { editing in
+                if !editing { if !live, let d = drag { set(d) }; drag = nil }
             }
         }
     }
@@ -384,8 +401,9 @@ struct EffectWindow: View {
         let mix = e.shape == EffectShape(.colour, "ColourMix")
         let square = e.shape.kind == .wave && ["Square", "Pulse", "Burst"].contains(e.shape.name)   // the shapes with a width
         let cat = engine.effectCatalogue
-        let kindShapes = (e.shape.kind == .wave ? cat.wave : e.shape.kind == .path ? cat.path : cat.colour).map { EffectShape(e.shape.kind, $0) }
+        let kindShapes = (e.shape.kind == .wave ? cat.wave : e.shape.kind == .path ? cat.path : e.shape.kind == .colour ? cat.colour : []).map { EffectShape(e.shape.kind, $0) }
         return VStack(alignment: .leading, spacing: 12) {
+            if e.shape.kind == .steps { stepsEditor(e) }   // FX-75
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 2)], spacing: 2) {   // FX-53: another form of the same kind
                 ForEach(kindShapes, id: \.self) { s in
                     Button { engine.setEffect("shape", s.json) } label: {
@@ -439,6 +457,85 @@ struct EffectWindow: View {
             }
             .buttonStyle(.plain)
             if more { moreControls(e, mix: mix, square: square) }
+        }
+    }
+
+    // MARK: Steps (FX-75)
+
+    /// A short reading of a step: the first attribute's value and "+n" for the others.
+    @ViewBuilder private func stepCell(_ s: EffectStep) -> some View {
+        let keys = s.values.keys.sorted()
+        if let first = keys.first, let v = s.values[first] {
+            HStack(spacing: 2) {
+                switch v {
+                case .colour(let c):
+                    RoundedRectangle(cornerRadius: 2).fill(Color(red: c.r, green: c.g, blue: c.b)).frame(width: 22, height: 14)
+                case .level(let n):
+                    Text(percent(n)).font(Typo.mono(Typo.small)).foregroundStyle(t.fg)
+                case .palette(let id, _):
+                    let p = engine.palettes.first { $0.id == id }
+                    Text(p.map { $0.legend.isEmpty ? "P\($0.number)" : $0.legend } ?? "P?").font(Typo.mono(Typo.small)).foregroundStyle(t.fg).lineLimit(1)
+                }
+                if keys.count > 1 { Text("+\(keys.count - 1)").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2) }
+            }
+        } else {
+            Text("–").font(Typo.mono(Typo.small)).foregroundStyle(t.fg3)
+        }
+    }
+
+    private func stepsEditor(_ e: EffectEntry) -> some View {
+        let n = e.steps.count
+        let sel: Int? = n == 0 ? nil : min(ui.selectedStep ?? n - 1, n - 1)   // the last step by default, as Update step
+        return VStack(alignment: .leading, spacing: 8) {
+            if e.recording {
+                Text("Recording: the effect runs after Finish").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
+            }
+            if n == 0 {
+                Text("No steps yet").font(Typo.ui(Typo.body)).foregroundStyle(t.fg3)
+            }
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(Array(e.steps.enumerated()), id: \.offset) { i, s in
+                        VStack(spacing: 3) {
+                            Text(String(i + 1)).font(Typo.mono(Typo.small, .semibold)).foregroundStyle(t.fg2)
+                            stepCell(s)
+                        }
+                        .frame(minWidth: 52, minHeight: 40).padding(.horizontal, 4)
+                        .background(t.surf)
+                        .overlay(Rectangle().strokeBorder(i == sel ? t.blue : t.line, lineWidth: i == sel ? 2 : 1))
+                        .clipShape(RoundedRectangle(cornerRadius: radius))
+                        .contentShape(Rectangle())
+                        .onTapGesture { ui.selectedStep = i }
+                        .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { g in   // a vertical swipe removes
+                            if abs(g.translation.height) > 40, abs(g.translation.height) > abs(g.translation.width) {
+                                engine.effectSteps("remove", ["index": i])
+                            }
+                        })
+                        .contextMenu { Button("Remove") { engine.effectSteps("remove", ["index": i]) } }
+                    }
+                }
+            }
+            if let i = sel {
+                let s = e.steps[i]
+                HStack(spacing: 4) {   // the accessible path to reorder and remove
+                    Text("Step \(i + 1)").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+                    Spacer()
+                    Button("◂") { ui.selectedStep = i - 1; engine.effectSteps("move", ["index": i, "to": i - 1]) }
+                        .buttonStyle(ChipStyle(on: false)).disabled(i == 0)
+                    Button("▸") { ui.selectedStep = i + 1; engine.effectSteps("move", ["index": i, "to": i + 1]) }
+                        .buttonStyle(ChipStyle(on: false)).disabled(i == n - 1)
+                    Button("Insert") { engine.effectSteps("insert", ["index": i]) }.buttonStyle(ChipStyle(on: false))
+                    Button("×") { engine.effectSteps("remove", ["index": i]) }.buttonStyle(ChipStyle(on: false))
+                }
+                StepRow(title: "Time", text: String(s.time), dec: { engine.effectSteps("set", ["index": i, "time": max(1, s.time - 1)]) },
+                        inc: { engine.effectSteps("set", ["index": i, "time": min(16, s.time + 1)]) })
+                FxSlider(title: "Fade", value: s.fade, range: 0...1, readout: percent, live: false) { engine.effectSteps("set", ["index": i, "fade": $0]) }
+                HStack {
+                    Text("Ease").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+                    Spacer()
+                    Chips(items: ["Linear", "Smooth", "In", "Out"].map { ($0, $0) }, selected: s.ease) { engine.effectSteps("set", ["index": i, "ease": $0]) }
+                }
+            }
         }
     }
 
@@ -579,6 +676,21 @@ private struct SpreadStrip: View {
             case .path:
                 curve = { ShapePicture.wave("Sine", $0) }
                 ctx.stroke(ShapePicture.wavePath("Sine", in: r), with: .color(line), lineWidth: 1.5)
+            case .steps:   // FX-75: a block per step, as wide as its time share
+                curve = { _ in 0.5 }
+                let total = Double(max(1, entry.steps.reduce(0) { $0 + $1.time }))
+                var x = r.minX
+                for s in entry.steps {
+                    let w = r.width * Double(s.time) / total
+                    let block = CGRect(x: x, y: r.minY, width: max(1, w - 1), height: r.height)
+                    let v = s.values.keys.sorted().first.flatMap { s.values[$0] }
+                    switch v {
+                    case .colour(let c)?: ctx.fill(Path(block), with: .color(Color(red: c.r, green: c.g, blue: c.b)))
+                    case .level(let n)?: ctx.fill(Path(CGRect(x: block.minX, y: block.maxY - n * block.height, width: block.width, height: n * block.height)), with: .color(line))
+                    default: ctx.fill(Path(CGRect(x: block.minX, y: block.midY - 1, width: block.width, height: 2)), with: .color(line))
+                    }
+                    x += w
+                }
             case .colour:
                 curve = { _ in 0.5 }
                 let g = Gradient(colors: ShapePicture.colours(shape, entry.colours))
@@ -659,6 +771,10 @@ struct EffectsWindow: View {
             ShapeIcon(shape: e.shape, tint: hue, colours: e.colours).frame(width: 40, height: 24)
             if e.adds { Text("+").font(Typo.mono(Typo.body, .semibold)).foregroundStyle(hue) }   // FX-68
             Text(e.look ?? e.shape.title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg).lineLimit(1)
+            if e.shape.kind == .steps {   // FX-75
+                Text("· \(e.steps.count) \(e.steps.count == 1 ? "step" : "steps")").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
+                if e.recording { Text("REC").font(Typo.mono(Typo.small, .semibold)).foregroundStyle(t.red) }
+            }
             Spacer(minLength: 4)
             Text("\(e.members.count)").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
             Text(speedLabel(e.params)).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).frame(minWidth: 56, alignment: .trailing)

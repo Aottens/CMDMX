@@ -5,6 +5,20 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-08 — Step effects in the app: what the build chose where FX-75 was silent (STP-03)
+
+**Decision:** reorder is ◂ ▸ on the selected step (no drag and drop), with *Insert* and × next to them; a vertical swipe
+or *Remove* in a step's menu removes it. With no step tapped, the strip and *Update step* both act on the last step.
+*Fade* is sent once, when its slider is let go, because `effect.steps set` is an undo step of its own and does not
+coalesce as `effect.set` does. The step keys have no learn action yet. The *Step effect* tile shows in both the Looks
+and the Shapes mode of the Looks window.
+
+**Alternatives considered:** drag to reorder (fragile inside a horizontal scroll, no keyboard path); a live Fade slider
+with coalescing added to the engine (an engine change in an app build).
+
+**Reasoning:** the chips are the accessible path and work with mouse and touch; the last step is the one just recorded;
+one undo step per Fade change keeps Undo useful.
+
 ## 2026-12-08 — Step effects: what the build chose where the criteria were silent (STP-01, STP-02)
 
 **Decision:** a step's attribute is stored as a programmer value is (`Stored`: a value, or a palette reference with

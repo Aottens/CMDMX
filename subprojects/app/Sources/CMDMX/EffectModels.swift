@@ -3,9 +3,9 @@ import Foundation
 // Wire mirrors of the effect state (FX-32, FX-33, FX-39). Decoding is tolerant per field, so an
 // older daemon (no `effects`, no `runnable_looks`) leaves the Shapes workspace empty, not broken.
 
-/// `{"Wave":"Square"}`, `{"Path":"Circle"}` or `{"Colour":"Rainbow"}`.
+/// `{"Wave":"Square"}`, `{"Path":"Circle"}`, `{"Colour":"Rainbow"}` or the bare string `"Steps"` (FX-75).
 struct EffectShape: Codable, Hashable {
-    enum Kind: String { case wave = "Wave", path = "Path", colour = "Colour" }
+    enum Kind: String { case wave = "Wave", path = "Path", colour = "Colour", steps = "Steps" }
     let kind: Kind
     let name: String
 
@@ -13,6 +13,7 @@ struct EffectShape: Codable, Hashable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
+        if let bare = try? c.decode(String.self), bare == Kind.steps.rawValue { self.init(.steps, bare); return }   // FX-75
         let raw = try c.decode([String: String].self)
         guard let (key, name) = raw.first, let kind = Kind(rawValue: key) else {
             throw DecodingError.dataCorruptedError(in: c, debugDescription: "not a shape")
@@ -22,11 +23,11 @@ struct EffectShape: Codable, Hashable {
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.singleValueContainer()
-        try c.encode([kind.rawValue: name])
+        if kind == .steps { try c.encode(name) } else { try c.encode([kind.rawValue: name]) }
     }
 
     /// The command field form.
-    var json: [String: String] { [kind.rawValue: name] }
+    var json: [String: String] { [kind.rawValue: name] }   // not for Steps: that one is made by effect.steps
 
     /// Display name: "RampUp" → "Ramp up".
     var title: String { Self.spaced(name) }
@@ -55,23 +56,56 @@ struct EffectCatalogue: Decodable, Equatable {
     var wave: [String] = []
     var path: [String] = []
     var colour: [String] = []
+    var steps: [String] = []   // FX-75
 
     init() {}
 
     private enum CodingKeys: String, CodingKey { case looks, shapes }
-    private struct Shapes: Decodable { let wave, path, colour: [String] }
+    private struct Shapes: Decodable { let wave, path, colour: [String]; let steps: [String]? }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         looks = ((try? c.decode([Tolerant<EffectLook>].self, forKey: .looks)) ?? []).compactMap(\.value)
-        if let s = try? c.decode(Shapes.self, forKey: .shapes) { wave = s.wave; path = s.path; colour = s.colour }
+        if let s = try? c.decode(Shapes.self, forKey: .shapes) { wave = s.wave; path = s.path; colour = s.colour; steps = s.steps ?? [] }
     }
 
     /// FX-39: the attribute group of an entry: its look's, else a look with the same shape, else by kind.
     func group(look: String?, shape: EffectShape) -> String {
         if let look, let l = looks.first(where: { $0.name == look }) { return l.group }
         if let l = looks.first(where: { $0.shape == shape }) { return l.group }
-        switch shape.kind { case .wave: return "I"; case .path: return "P"; case .colour: return "C" }
+        switch shape.kind { case .wave: return "I"; case .path: return "P"; case .colour: return "C"; case .steps: return "FX" }
+    }
+}
+
+/// FX-75: what one attribute holds in a step: a level, a colour, or a palette reference.
+indirect enum EffectStepValue: Decodable, Equatable {
+    case level(Double)
+    case colour(EffectColour)
+    case palette(id: Int, fallback: EffectStepValue)
+
+    private struct Ref: Decodable { let palette: Int; let value: EffectStepValue }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let n = try? c.decode(Double.self) { self = .level(n) }
+        else if let r = try? c.decode(Ref.self) { self = .palette(id: r.palette, fallback: r.value) }
+        else { self = .colour(try c.decode(EffectColour.self)) }
+    }
+}
+
+/// FX-75: one step of a `Steps` entry.
+struct EffectStep: Decodable, Equatable {
+    var time = 1, fade = 1.0, ease = "Linear"
+    var values: [String: EffectStepValue] = [:]
+
+    private enum CodingKeys: String, CodingKey { case time, fade, ease, values }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        time = (try? c.decode(Int.self, forKey: .time)) ?? 1
+        fade = (try? c.decode(Double.self, forKey: .fade)) ?? 1
+        ease = (try? c.decode(String.self, forKey: .ease)) ?? "Linear"
+        values = ((try? c.decode([String: Tolerant<EffectStepValue>].self, forKey: .values)) ?? [:]).compactMapValues(\.value)
     }
 }
 
@@ -177,9 +211,12 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
     /// FX-62, FX-68: "Replace" (the default) or "Add" (a layer on what acts below it).
     let stack: String
     var adds: Bool { stack == "Add" }
+    /// FX-75: the steps of a `Steps` entry, and whether it is still being recorded (it does not act then).
+    let steps: [EffectStep]
+    let recording: Bool
 
     private enum CodingKeys: String, CodingKey {
-        case id, look, finished, stack, shape, attributes, members, positions, params, palette, current, colours, dark
+        case id, look, finished, stack, steps, recording, shape, attributes, members, positions, params, palette, current, colours, dark
         case whiteBase = "white_base"
     }
 
@@ -199,6 +236,8 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
         dark = (try? c.decode(Bool.self, forKey: .dark)) ?? false
         finished = (try? c.decode(Bool.self, forKey: .finished)) ?? false
         stack = (try? c.decode(String.self, forKey: .stack)) ?? "Replace"
+        steps = ((try? c.decode([Tolerant<EffectStep>].self, forKey: .steps)) ?? []).compactMap(\.value)
+        recording = (try? c.decode(Bool.self, forKey: .recording)) ?? false
     }
 }
 

@@ -450,10 +450,26 @@ private struct Softkeys: View {
     /// FX-39: the Shapes workspace. Record arms as the Record key does (an effect palette is a palette
     /// with entries, FX-22); the next palette tap in a palette window records it.
     private var shapesContext: (name: String, keys: [Softkey?]) {
-        ("Shapes", [
+        // FX-75: a Steps entry that records gets the step keys; one that runs gets Update step too.
+        var update: Softkey?
+        if let e = engine.programmer.currentEffect, e.shape.kind == .steps {
+            let at = e.steps.isEmpty ? nil : min(ui.selectedStep ?? e.steps.count - 1, e.steps.count - 1)
+            update = Softkey(name: "Update step", sub: at.map { "step \($0 + 1)" } ?? "none",
+                             action: at.map { i in { engine.effectSteps("update", ["index": i]) } })   // FX-72
+            if e.recording {
+                return ("Shapes", [
+                    Softkey(name: "Add step", sub: "from the programmer", action: { engine.effectSteps("add") }),
+                    update,
+                    Softkey(name: "Finish", sub: "start the effect", action: { engine.effectSteps("finish") }),
+                    undoKey,
+                ])
+            }
+        }
+        return ("Shapes", [
             Softkey(name: "Stop FX", sub: "the selection", action: { ui.learnOrRun("effect stop", engine) { engine.stopEffects() } }),
             Softkey(name: "Restart", sub: "from the top", action: { ui.learnOrRun("effect restart", engine) { engine.restartEffects() } }),
             Softkey(name: "Tap", sub: "tempo", action: { ui.learnOrRun("effect tap", engine) { engine.tapEffect() } }),
+        ] + (update.map { [$0] } ?? []) + [
             Softkey(name: "Record", sub: "then tap a palette", action: { ui.cancelModes(); engine.endArmedMessage(); ui.recordArmed = true }),
             undoKey,
         ])
