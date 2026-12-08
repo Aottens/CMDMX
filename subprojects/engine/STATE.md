@@ -1,8 +1,13 @@
 # engine — State
 
-_Last updated: 2026-12-08 (CYC-04)_
+_Last updated: 2026-12-08 (FXM-04)_
 
 ## Current step
+FXM-04 (2026-12-08, FX-54, 60): `Engine::effective_size(id)`, a size master's factor now (effective level, Flash
+included, times the scale; `None` for anything else), which `size_factors` reuses; the daemon's `LiveInfo.size` sends
+it (left out for other playbacks). Tests `fx_60_a_size_master_reports_the_factor_flash_gives` (`fx_masters.rs`) and
+`fx_60_a_size_master_sends_the_size_flash_gives` (`ipc.rs`).
+
 CYC-04 (2026-12-08, FX-25, ENG-16): a playback's absolute effect on an `Htp` attribute replaces only its own level.
 `merge_attribute` takes `exclude`, a playback left out (its levels and PBK-47 falls); `with_effect` takes `rest`, that
 merge without the acting playback, and against an absolute Htp shape the higher priority, then the higher level, wins.

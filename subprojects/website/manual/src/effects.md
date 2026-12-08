@@ -108,7 +108,7 @@ in the cycle, so you see what spread, wings and groups do before you look up at 
   pulse or the burst takes.
 - **Crossfade** and the **colour list** (colour mix only): the colours it steps through, and how
   much it fades between them. Add the current colour, move colours left or right, or remove them.
-- **Cycles**: **∞** (the default) runs the effect on and on; a number from 0.1 to 1000 runs it that many
+- **Cycles**: **∞** (the default, the field empty) runs the effect on and on; a number from 0.1 to 1000 runs it that many
   cycles and then leaves the fixtures at their base. With a spread, each fixture starts its cycles in turn, so a
   dimmer wave with 1 cycle rolls once through the rig. A part cycle stops mid-shape: 0.5 on a pan sweep swings
   out and back once. **Restart** runs a finished one-shot again.
@@ -194,9 +194,10 @@ those of a playback fired later keep running. Fire the other playback again and 
 ## Size masters
 
 A size master shrinks or grows every shape that follows it with one fader. Press **Record**, then **Size
-Master**: the master goes on the first empty handle of the page, numbered Size 1 to 4. Its strip shows its level,
-for example `SIZE 1 · 50%`. A shape follows it through its size chips in the Effect window (busked or recorded
-into a cue or palette), or all shapes of a playback through that playback's *Size source*.
+Master**: the master goes on the first empty handle of the page, numbered Size 1 to 4. Its strip shows the size it
+gives now, for example `SIZE 1 · 50%`, and 100 % (200 % at *Size scale* 200 %) while you hold its Flash. A shape
+follows it through its size chips in the Effect window (busked or recorded into a cue or palette), or all shapes of a
+playback through that playback's *Size source*.
 
 At full the shapes have the size they were recorded with, at half half of it, at 0 they stand still at their base.
 **Size scale** on its Master tab (100 % or 200 %) lets full go to twice the size. **Flash** on the master lifts it
