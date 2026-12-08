@@ -174,9 +174,12 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
     let dark: Bool
     /// FX-61: ran all its cycles and rests at its base.
     let finished: Bool
+    /// FX-62, FX-68: "Replace" (the default) or "Add" (a layer on what acts below it).
+    let stack: String
+    var adds: Bool { stack == "Add" }
 
     private enum CodingKeys: String, CodingKey {
-        case id, look, finished, shape, attributes, members, positions, params, palette, current, colours, dark
+        case id, look, finished, stack, shape, attributes, members, positions, params, palette, current, colours, dark
         case whiteBase = "white_base"
     }
 
@@ -195,6 +198,7 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
         whiteBase = (try? c.decode(Bool.self, forKey: .whiteBase)) ?? false
         dark = (try? c.decode(Bool.self, forKey: .dark)) ?? false
         finished = (try? c.decode(Bool.self, forKey: .finished)) ?? false
+        stack = (try? c.decode(String.self, forKey: .stack)) ?? "Replace"
     }
 }
 

@@ -109,6 +109,8 @@ final class UIState: ObservableObject {
     }
     /// PLN-13: the name of the workspace whose Plan is in Edit.
     @Published var planEdit: String?
+    /// FX-68: the Looks window's Add layer switch; off when the Shapes workspace closes.
+    @Published var addLayer = false
     /// PLN-25: the name of the workspace whose Plan takes the whole window grid.
     @Published var planExpand: String?
     /// UI-86: what softkeys A...G show now (nil = empty or disabled); set by the Softkeys view, read by the Console menu.
@@ -588,7 +590,10 @@ private struct Frame: View {
         .onChange(of: ui.workspace) { _, _ in engine.endNotice() }   // UI-80
         .onChange(of: ui.screen) { _, _ in engine.endNotice() }
         // FX-17, FX-36: the effect wheels are on exactly while the Shapes workspace shows.
-        .onChange(of: ui.screen == nil && ui.workspace == Workspace.shapes) { _, on in engine.setEffectWheels(on) }
+        .onChange(of: ui.screen == nil && ui.workspace == Workspace.shapes) { _, on in
+            engine.setEffectWheels(on)
+            if !on { ui.addLayer = false }   // FX-68
+        }
         .overlay { if ui.learnMode { Rectangle().strokeBorder(t.amber, lineWidth: 2).allowsHitTesting(false) } }   // CTL-42
         .sheet(item: $ui.legendEditing, onDismiss: { ui.cancelModes() }) { ref in
             LegendEditor(number: ref.number)

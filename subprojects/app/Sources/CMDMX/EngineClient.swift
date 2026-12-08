@@ -305,6 +305,8 @@ struct PlaybackStored: Decodable, Identifiable, Equatable {
         var shapeSizeSource = SpeedSource(kind: "Entry")
         var shapeSpeed = "Fixed"
         var maskShapes: [String] = []
+        /// FX-66: "Overlay" or "Ltp".
+        var shapeBehaviour = "Overlay"
         /// nil = the global release mask (PBK-20).
         var releaseMask: [String]?
         /// nil = the global release time.
@@ -318,7 +320,7 @@ struct PlaybackStored: Decodable, Identifiable, Equatable {
             case priority, paging, group
             case shapeSpeedSource = "shape_speed_source", shapeSizeSource = "shape_size_source", shapeSpeed = "shape_speed"
             case faderMode = "fader_mode", killPoint = "kill_point", shapeSize = "shape_size"
-            case maskShapes = "mask_shapes"
+            case maskShapes = "mask_shapes", shapeBehaviour = "shape_behaviour"
             case releaseMask = "release_mask", releaseTime = "release_time"
         }
 
@@ -332,6 +334,7 @@ struct PlaybackStored: Decodable, Identifiable, Equatable {
             shapeSizeSource = (try? c.decode(SpeedSource.self, forKey: .shapeSizeSource)) ?? SpeedSource(kind: "Entry")
             shapeSpeed = (try? c.decode(String.self, forKey: .shapeSpeed)) ?? "Fixed"
             maskShapes = (try? c.decode([String].self, forKey: .maskShapes)) ?? []
+            shapeBehaviour = (try? c.decode(String.self, forKey: .shapeBehaviour)) ?? "Overlay"
             releaseMask = try? c.decode([String].self, forKey: .releaseMask)
             releaseTime = try? c.decode(Double.self, forKey: .releaseTime)
             paging = (try? c.decode(String.self, forKey: .paging)) ?? "Unlocked"
@@ -2282,11 +2285,21 @@ final class EngineClient: ObservableObject {
 
     // Effect commands (FX-34). The engine validates ranges and refuses with a warning.
 
-    func applyLook(_ name: String) { sendJSON("effect.apply", ["look": name]) }
-    func applyShape(_ shape: EffectShape) { sendJSON("effect.apply", ["shape": shape.json]) }
+    /// FX-68: `add` stacks the entry as an Add layer; absent = Replace.
+    func applyLook(_ name: String, add: Bool = false) {
+        var m: [String: Any] = ["look": name]
+        if add { m["stack"] = "Add" }
+        sendJSON("effect.apply", m)
+    }
+    func applyShape(_ shape: EffectShape, add: Bool = false) {
+        var m: [String: Any] = ["shape": shape.json]
+        if add { m["stack"] = "Add" }
+        sendJSON("effect.apply", m)
+    }
     func applyEffectPalette(_ number: Int) { sendJSON("effect.apply", ["palette": number]) }
     func setEffect(_ param: String, _ value: Any) { sendJSON("effect.set", ["param": param, "value": value]) }
     func selectEffect(_ entry: Int) { sendJSON("effect.select", ["entry": entry]) }
+    func removeEffect(_ entry: Int) { sendJSON("effect.remove", ["entry": entry]) }   // FX-68
     func stopEffects() { sendJSON("effect.stop") }
     func restartEffects() { sendJSON("effect.restart") }
     func tapEffect() { sendJSON("effect.tap") }

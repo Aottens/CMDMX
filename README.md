@@ -40,8 +40,8 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun:
-the rig plan, Align, more effect shapes and looks, Move In Dark, FX masters and cycles are in; FX layers run in the
-engine, LAY-04 brings them to the app. The open-hardware desk
+the rig plan, Align, more effect shapes and looks, Move In Dark, FX masters, cycles and FX layers are in; the owner
+picks the next phase-2 batch. The open-hardware desk
 ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
@@ -212,7 +212,9 @@ engine, LAY-04 brings them to the app. The open-hardware desk
 - Effects can be layered: an effect added on top (*Add*) works on what runs below it, so a tilt wave rides on a cue's
   circle and a hue shift turns a rainbow, while a plain tap still swaps the look. A later cue can add a layer on a
   tracked effect; dimmer shapes of several playbacks merge as intensities; per playback, *Shape behaviour LTP* lets a
-  later value stop its shapes until its next cue. (Engine and IPC; the app's switches follow.)
+  later value stop its shapes until its next cue. In the app: *Add layer* in the Looks window, *Stack* under the
+  Effect editor's More, a **+** on an adding row of the Effects window (top layer first, a swipe removes one), and
+  *Shape behaviour* in Playback Options.
 
 **Playbacks, cue lists and chases**
 - Record the programmer onto a handle; Replace/Merge/Update, Copy/Move/Delete, Titan paging
