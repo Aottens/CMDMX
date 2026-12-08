@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-76..81 proposed 2026-12-08 (P2-09, spreads), awaiting the owner**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
@@ -606,7 +606,7 @@ it as on any shape. ColourMix (FX-03) stays as the quick colour chase.
   position, a step changed while running, the effect saved as an effect palette and applied to other fixtures. Tests
   `fx_75_…` and `shw_39_…`.
 
-### Spreads over the members (IDEA-33 part 6, P2-09; proposed 2026-12-08, awaiting the owner)
+### Spreads over the members (IDEA-33 part 6, P2-09; approved by owner 2026-12-08)
 Until now only the phase differs between members: `spread` lays it over FX-07's positions, and every member runs the
 same size at the same speed. grandMA3 lets each fixture's phaser have its own speed and phase, and its Phaser Editor
 fans them over the selection (divide the speed by the fixtures, shift phases, align them on a grid). Titan keeps one
@@ -725,6 +725,13 @@ top gives its own value; on a Go layers pair by shape in list order, and a later
 tracked effect; Titan's Shape behaviour per playback, Overlay by default; Offset, From/To layers, other ways to combine
 and a layer limit left out; the builds LAY-01 + LAY-02 + LAY-03, then LAY-04. Owner decision 2 of 2026-10-29 (one
 effect per attribute) is amended by ADR-012.
+
+## Owner decisions (P2-09, approved 2026-12-08: "Akkoord, alles")
+All seven questions as recommended: size and speed run from the first position to a factor at the last over FX-07's
+positions, with no curve of their own; the phase range stays `phase` and `spread`; members with their own speed drift
+apart until a Restart or a new cue; beats from the spread or the steps, kept live; Titan's Offset is `phase`, and an
+added layer joins the clock under it; ranges for fade, width and top, own curves, a phaser editor and 2D alignment left
+out; the builds SPR-01, then SPR-02.
 
 ## Owner decisions (P2-08, approved 2026-12-08: "Akkoord, alles")
 All eight questions as recommended: a step effect is a shape kind whose entry holds its steps; one value or a palette
