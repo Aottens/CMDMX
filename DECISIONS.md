@@ -5,6 +5,19 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-08 — FX layers: what the build chose where the criteria were silent (LAY-01..03)
+
+**Decision:** a palette applied with Add (FX-64) makes each of its entries Add; Include keeps each entry's stack; an
+Add count only counts entries that act this tick; a programmer entry with no live state takes no part; the down pass
+of FX-63 looks only at absolute runs for the topmost Replace. FX-66's Ltp behaviour stands aside on Ltp attributes only.
+
+**Alternatives considered:** keep a palette's own stacks under Add; let FX-66 also step aside on Htp attributes.
+
+**Reasoning:** smallest reading of FX-62..66 that keeps every older scenario byte-identical (FX-67's golden hashes).
+On Htp the shape already merges as an intensity (FX-63), so standing aside there would drop a dimmer shape.
+
+**Reversal trigger:** LAY-04's run shows an operator expecting a palette's own Replace entries to survive an Add.
+
 ## 2026-12-08 — FX layers: each effect replaces or adds (P2-07, ADR-012, every recommendation accepted)
 
 **Decision:** an effect entry replaces what is below it (the default, as before) or adds on top of it. Per member and

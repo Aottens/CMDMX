@@ -711,9 +711,9 @@ LAY-01 is the one M); LAY-04 alone (the app, M: with the three core tasks one bu
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
 | P2-07 | Spec FX layers (owner 2026-12-08): research Titan and grandMA3, FX-62..68, ADR-012, ENG-15 amendment, SHW-38, build rows; owner approves. | FX, ENG, SHW | S | done (2026-12-08, #395; every recommendation accepted) |
-| LAY-01 | Core, show and daemon: `stack` on entries, the stack in the merge, `effect.apply {stack}`, `effect.remove`, schema 22, the IPC keys; every older scenario gives its old bytes; tests `fx_62_…`, `fx_64_…`, `fx_67_…`, `fx_68_…`, `shw_38_…`. Needs P2-07. | FX-62, 64, 67, 68, SHW-38 | M | todo |
-| LAY-02 | Core: layers in cues and palettes, pairing by shape on a Go, tracked entries below a cue's own, chase steps; tests `fx_65_…`, scenario `FX-65-*.json`. Needs LAY-01. | FX-65 | S | todo |
-| LAY-03 | Core and daemon: dimmer shapes of several playbacks merge as intensities, `shape_behaviour` Overlay/LTP; tests `fx_63_…`, `fx_66_…`. Needs LAY-02. | FX-63, 66, 68 | S | todo |
+| LAY-01 | Core, show and daemon: `stack` on entries, the stack in the merge, `effect.apply {stack}`, `effect.remove`, schema 22, the IPC keys; every older scenario gives its old bytes; tests `fx_62_…`, `fx_64_…`, `fx_67_…`, `fx_68_…`, `shw_38_…`. Needs P2-07. | FX-62, 64, 67, 68, SHW-38 | M | done (2026-12-08, #396) |
+| LAY-02 | Core: layers in cues and palettes, pairing by shape on a Go, tracked entries below a cue's own, chase steps; tests `fx_65_…`, scenario `FX-65-*.json`. Needs LAY-01. | FX-65 | S | done (2026-12-08, #396) |
+| LAY-03 | Core and daemon: dimmer shapes of several playbacks merge as intensities, `shape_behaviour` Overlay/LTP; tests `fx_63_…`, `fx_66_…`. Needs LAY-02. | FX-63, 66, 68 | S | done (2026-12-08, #396) |
 | LAY-04 | App: the *Add layer* switch, *Stack* in the editor, layers with **+** and a one-entry swipe in the Effects window, *Shape behaviour* in Playback Options; the manual's *Layers*; `tests/manual/fx-layers.md` on Art-Net. Needs LAY-03. | FX-68 | M | todo |
 
 ## Later phases
