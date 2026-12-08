@@ -259,7 +259,7 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
 - **SHW-38** **Schema 22** (SHW-04 migration from 21; P2-07, approved by owner 2026-12-08). An effect entry gains `stack`
   (`Replace`) and a playback's options gain `shape_behaviour` (`Overlay`), as `effects.md` FX-62 and FX-66 say; an
   older show loads with every entry replacing and every playback on Overlay, so it plays as before. Tests `shw_38_…`.
-- **SHW-39** **Schema 23** (SHW-04 migration from 22; P2-08, proposed 2026-12-08). An effect entry may be of kind
+- **SHW-39** **Schema 23** (SHW-04 migration from 22; P2-08, approved by owner 2026-12-08). An effect entry may be of kind
   `Steps` with its `steps` (per step `time`, `fade`, `ease` and per attribute a value or a palette reference), as
   `effects.md` FX-69..71 say; nothing else changes, so the migration raises the number and an older release refuses
   the show with SHW-04's message. Tests `shw_39_…`.

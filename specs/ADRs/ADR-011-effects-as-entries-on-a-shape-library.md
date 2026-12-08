@@ -4,7 +4,7 @@
 **Date:** 2026-10-29
 **Origin:** IDEA-18 (the FX generator, owner picked it as the next feature 2026-10-29), ADR-007
 **Amended by:** ADR-012 (2026-12-08): decision 3's "at most one effect per attribute" becomes a stack of entries
-that replace or add.
+that replace or add. ADR-013 (2026-12-08): decision 2 gains the `Steps` kind, the operator's own steps.
 **Amends:** ADR-007 decision 2 (where an effect reference lives); `engine-merge.md` ENG-17 (wording)
 
 ## Context

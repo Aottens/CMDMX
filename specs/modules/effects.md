@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-69..75 proposed 2026-12-08 (P2-08), awaiting the owner**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
@@ -549,7 +549,7 @@ whether it **replaces** what is below it (the default, as now) or **adds** on to
   a rainbow, dimmer chases on two playbacks, a list on LTP stopped by a programmer Pan and run again by Go, and an
   existing show giving the same frames as before. Tests `fx_68_…` and `shw_38_…`.
 
-### Step effects (IDEA-33 part 5, P2-08; proposed 2026-12-08, awaiting the owner)
+### Step effects (IDEA-33 part 5, P2-08; approved by owner 2026-12-08)
 The built-in shapes are functions; a step effect is the operator's own: a short list of looks the members run through.
 Titan records *key frames* from the programmer or from palettes, each with a start time, a fade width and a curve, and
 a frame built from a palette follows the palette when it changes. grandMA3 builds a *phaser* step by step from presets
@@ -653,6 +653,13 @@ top gives its own value; on a Go layers pair by shape in list order, and a later
 tracked effect; Titan's Shape behaviour per playback, Overlay by default; Offset, From/To layers, other ways to combine
 and a layer limit left out; the builds LAY-01 + LAY-02 + LAY-03, then LAY-04. Owner decision 2 of 2026-10-29 (one
 effect per attribute) is amended by ADR-012.
+
+## Owner decisions (P2-08, approved 2026-12-08: "Akkoord, alles")
+All eight questions as recommended: a step effect is a shape kind whose entry holds its steps; one value or a palette
+reference per attribute per step, the first fixture's value with a warning where raw values differ; time, fade and four
+curves per step; absolute size by default and relative around the steps' centre for scalar attributes; recording as
+Titan, silent until *Finish*, the values staying in the programmer; at most 32 steps; user shape files, a curve
+editor, a gallery look of its own and steps per fixture left out; the builds STP-01 + STP-02, then STP-03.
 
 ## Questions for the owner (P2-08: step effects)
 FX-69..75 above, ADR-013 and SHW-39. Each has a recommendation.

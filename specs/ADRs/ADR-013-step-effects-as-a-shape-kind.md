@@ -1,6 +1,6 @@
 # ADR-013: Step effects are a shape kind whose entry holds its steps
 
-**Status:** proposed (P2-08, 2026-12-08), awaiting the owner
+**Status:** accepted (owner, 2026-12-08: "Akkoord, alles", every recommendation of P2-08)
 **Date:** 2026-12-08
 **Origin:** IDEA-33 part 5 (step / key-frame FX); ADR-011's reversal trigger ("their own waveforms")
 **Amends:** ADR-011 decision 2 (shapes are built in): one kind, `Steps`, is the operator's own
