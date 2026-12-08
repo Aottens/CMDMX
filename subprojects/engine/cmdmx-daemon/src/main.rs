@@ -1425,6 +1425,7 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         EffectSelect { entry } => engine.effect_select(entry),
         EffectRemove { entry } => engine.effect_remove(entry),
         EffectStop { group } => engine.effect_stop(group),
+        EffectSteps { op, group } => engine.effect_steps(&op, group).map(|_| ()),
         EffectRestart => {
             engine.effect_restart();
             Ok(())
@@ -1666,6 +1667,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | EffectSelect { .. }
         | EffectRemove { .. }
         | EffectStop { .. }
+        | EffectSteps { .. }
         | EffectRestart
         | ProgrammerSet { .. }
         | ProgrammerType { .. }
@@ -1838,6 +1840,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
                         Shape::Wave(w) => format!("Effect {w:?}"),
                         Shape::Path(p) => format!("Effect {p:?}"),
                         Shape::Colour(c) => format!("Effect {c:?}"),
+                        Shape::Steps => "Effect Steps".into(),
                     }
                 }
                 cmdmx_core::effect::EffectApply::Palette(n) => format!("Effect palette {n}"),
@@ -1851,6 +1854,19 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         EffectSelect { .. } => ("Select effect".into(), None),
         EffectRemove { .. } => ("Remove effect".into(), None),
         EffectStop { .. } => ("Stop effect".into(), None),
+        EffectSteps { op, .. } => {
+            use cmdmx_core::effect::StepsOp as S;
+            let what = match op {
+                S::Add => "add".to_string(),
+                S::Finish => "finish".to_string(),
+                S::Update { index } => format!("update step {}", index + 1),
+                S::Insert { index } => format!("insert step {}", index + 1),
+                S::Remove { index } => format!("remove step {}", index + 1),
+                S::Move { index, .. } => format!("move step {}", index + 1),
+                S::Set { index, .. } => format!("set step {}", index + 1),
+            };
+            (format!("Step effect: {what}"), None)
+        }
         EffectRestart => ("Restart effects".into(), None),
         ProfileSave(p) => (format!("Edit profile {}", p.model), None),
         Colour { .. } | CtStep { .. } | Gel { .. } => ("Colour".into(), Some("colour".into())),
@@ -4266,6 +4282,7 @@ mod tests {
         ),
         (r#"{"v":1,"cmd":"effect.select","entry":1}"#, Class::Edit),
         (r#"{"v":1,"cmd":"effect.remove","entry":1}"#, Class::Edit),
+        (r#"{"v":1,"cmd":"effect.steps","op":"add"}"#, Class::Edit),
         (r#"{"v":1,"cmd":"effect.stop"}"#, Class::Edit),
         (r#"{"v":1,"cmd":"effect.restart"}"#, Class::Edit),
         (r#"{"v":1,"cmd":"effect.tap"}"#, Class::Live),

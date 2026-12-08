@@ -5,6 +5,24 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-08 — Step effects: what the build chose where the criteria were silent (STP-01, STP-02)
+
+**Decision:** a step's attribute is stored as a programmer value is (`Stored`: a value, or a palette reference with
+its fallback), so a deleted palette plays the value the step was recorded with (FX-74). Relative size centres on the
+mean of the steps that hold the attribute, not of every step (a colour-only step does not weigh a position twice).
+An entry applied from an effect palette copies its steps; FX-23's pointer keeps reading only the parameters. A new
+recorded entry starts at size 100 %, absolute, the default BPM; recorded steps take FX-70's defaults (time 1, fade
+100 %, Linear). `effect.steps` indices are 0-based; `group` names the attribute group to take (none: all), as
+`effect.stop` does. A recording entry passes the value below it through, so it hides an effect beneath it.
+
+**Alternatives considered:** a step reference resolved to values when its palette is deleted; the mean over all steps
+with held values filled in; steps that follow the effect palette as its parameters do.
+
+**Reasoning:** the smallest reading of FX-69..74 that reuses PAL-11's references and FX-23 as they are; following a
+palette's steps can come if STP-03's run asks for it.
+
+**Reversal trigger:** STP-03's run shows an operator expecting an applied effect palette's steps to follow later edits.
+
 ## 2026-12-08 — Step effects are a shape kind (P2-08, ADR-013, every recommendation accepted)
 
 **Decision:** a step effect is the shape kind `Steps`, whose entry holds 2–32 steps; a step holds one value or one

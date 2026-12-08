@@ -1,8 +1,22 @@
 # engine — State
 
-_Last updated: 2026-12-08 (FIX-20, FIX-21)_
+_Last updated: 2026-12-08 (STP-01, STP-02)_
 
 ## Current step
+STP-01 (2026-12-08, FX-69..71, 73..75, SHW-39): `effect::Shape::Steps` with `Entry.steps` (`Step {time, fade, ease,
+values: BTreeMap<String, Stored>}`), `recording`, and `bounds` (step starts, made in `refresh_over`). `Entry::at`/
+`at_raw` take a resolver; `Pass::fixture_value` builds it over `resolve_stored`, so a step's palette reference resolves
+per member every tick (`step_at`, `step_held`: held from the step before, fade by `ease`, absolute or relative around
+the mean of the steps holding the attribute; colour absolute). Effect palettes copy steps; run pairing on a Go also
+needs equal steps. `check_steps` in `lenient_effects`. Schema 23. Daemon: catalogue `shapes.steps`, entry views carry
+`steps` and `recording`. Tests `cmdmx-core/tests/step_effects.rs`, `step_effects_alloc.rs`, `fx_75_…` in `ipc.rs`.
+
+STP-02 (2026-12-08, FX-72): `effect::StepsOp` and `Engine::effect_steps(op, group)` (`take_step` reads the targets'
+programmer `Stored` per attribute, the first target's, one warning for differing raw values); add makes a recording
+entry through `effect_make`, finish restarts its clock. Daemon `effect.steps {op, group}` (edit). Tests
+`cmdmx-core/tests/step_recording.rs`, `fx_72_…` in `ipc.rs`.
+
+### Before
 FIX-20, FIX-21 (2026-12-08, FX-63, FX-26, FX-65): in `playback_layer`'s shapes pass every shape run counts as
 `Replace`, so an absolute `Add` dimmer shape takes the place of the level. In `Layer::shape` only the coming cue's
 `Replace` ends the walk; a leaving bottom alone takes its value on the stack's base and fades out from the value below

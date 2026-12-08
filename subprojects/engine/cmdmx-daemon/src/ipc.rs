@@ -205,6 +205,11 @@ pub enum Command {
     EffectStop {
         group: Option<AttributeGroup>,
     },
+    /// FX-72: record or edit a step effect.
+    EffectSteps {
+        op: cmdmx_core::effect::StepsOp,
+        group: Option<AttributeGroup>,
+    },
     EffectRestart,
     /// `at` is the receive time, set by `stamp`.
     EffectTap {
@@ -1771,6 +1776,11 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             entry: uint(&v, "entry")?,
         }),
         Some("effect.stop") => Ok(Command::EffectStop {
+            group: opt_field(&v, "group", "an attribute group (I, P, C, G, B, E, S)")?,
+        }),
+        Some("effect.steps") => Ok(Command::EffectSteps {
+            op: serde_json::from_value(v.clone())
+                .map_err(|e| format!("invalid effect.steps: {e}"))?,
             group: opt_field(&v, "group", "an attribute group (I, P, C, G, B, E, S)")?,
         }),
         Some("effect.restart") => Ok(Command::EffectRestart),
@@ -3817,6 +3827,7 @@ struct EffectShapes {
     wave: [effect::Wave; 11],
     path: [effect::Path; 10],
     colour: [effect::ColourShape; 5],
+    steps: [effect::Shape; 1],
 }
 
 #[derive(Serialize)]
@@ -3864,6 +3875,7 @@ fn effect_catalogue() -> EffectCatalogue {
                 P::RandomPosition,
             ],
             colour: [C::Rainbow, C::HueShift, C::ColourMix, C::Fire, C::Water],
+            steps: [effect::Shape::Steps],
         },
     }
 }
@@ -6570,7 +6582,8 @@ mod tests {
                         "Pulse","HalfSine","Flicker","Lightning","Burst"],
                 "path":["Circle","Eight","Square","Triangle","LinePan","LineTilt",
                         "Ballyhoo","Spiral","Star","RandomPosition"],
-                "colour":["Rainbow","HueShift","ColourMix","Fire","Water"]
+                "colour":["Rainbow","HueShift","ColourMix","Fire","Water"],
+                "steps":["Steps"]
             })
         );
         let looks = c["looks"].as_array().unwrap();
@@ -6731,6 +6744,126 @@ mod tests {
             r#"{{"v":1,"cmd":"effect.remove","entry":{first}}}"#
         ));
         assert!(crate::apply(&mut e, gone.unwrap(), 0.0).is_err());
+    }
+
+    #[test]
+    fn fx_75_the_entries_carry_steps_and_recording() {
+        let mut e = engine();
+        let entry: cmdmx_core::effect::Entry = serde_json::from_value(json!({
+            "shape": "Steps", "attributes": ["Dimmer"],
+            "steps": [{"fade": 0.0, "values": {"Dimmer": 0.25}},
+                      {"time": 3, "ease": "Smooth", "values": {"Dimmer": 0.75}}],
+        }))
+        .unwrap();
+        e.add_palette(cmdmx_core::palette::Palette {
+            id: 40,
+            number: 4,
+            window: cmdmx_core::palette::Window::Beams,
+            handle: 4,
+            legend: String::new(),
+            icon: None,
+            global: Default::default(),
+            shared: Default::default(),
+            shared_cells: Default::default(),
+            fixtures: Default::default(),
+            effects: vec![entry],
+        })
+        .unwrap();
+        e.select_fixture(1).unwrap();
+        let cmd = parse_command(r#"{"v":1,"cmd":"effect.apply","palette":4}"#).unwrap();
+        crate::apply(&mut e, cmd, 0.0).unwrap();
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        let x = &view["effects"][0];
+        assert_eq!(x["shape"], json!("Steps"));
+        assert_eq!(x["recording"], json!(false));
+        assert_eq!(
+            x["steps"],
+            json!([{"time": 1, "fade": 0.0, "ease": "Linear", "values": {"Dimmer": 0.25}},
+                   {"time": 3, "fade": 1.0, "ease": "Smooth", "values": {"Dimmer": 0.75}}])
+        );
+    }
+
+    #[test]
+    fn fx_72_effect_steps_takes_every_op() {
+        use cmdmx_core::effect::{Ease, StepsOp};
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        let steps = |op, group| Command::EffectSteps { op, group };
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.steps","op":"add","group":"C"}"#),
+            steps(StepsOp::Add, Some(AttributeGroup::C))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.steps","op":"finish"}"#),
+            steps(StepsOp::Finish, None)
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.steps","op":"update","index":2,"group":"P"}"#),
+            steps(StepsOp::Update { index: 2 }, Some(AttributeGroup::P))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.steps","op":"insert","index":0}"#),
+            steps(StepsOp::Insert { index: 0 }, None)
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.steps","op":"remove","index":1}"#),
+            steps(StepsOp::Remove { index: 1 }, None)
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.steps","op":"move","index":0,"to":3}"#),
+            steps(StepsOp::Move { index: 0, to: 3 }, None)
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.steps","op":"set","index":1,"fade":0.5,"ease":"Smooth"}"#),
+            steps(
+                StepsOp::Set {
+                    index: 1,
+                    time: None,
+                    fade: Some(0.5),
+                    ease: Some(Ease::Smooth)
+                },
+                None
+            )
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"effect.steps"}"#,
+            r#"{"v":1,"cmd":"effect.steps","op":"jump"}"#,
+            r#"{"v":1,"cmd":"effect.steps","op":"move","index":0}"#,
+            r#"{"v":1,"cmd":"effect.steps","op":"add","group":"Q"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+        // It runs on the engine: one step recorded from the programmer.
+        let mut e = engine();
+        e.set_programmer_value(1, "Dimmer", 0.5).unwrap();
+        e.select_fixture(1).unwrap();
+        crate::apply(
+            &mut e,
+            ok(r#"{"v":1,"cmd":"effect.steps","op":"add"}"#),
+            0.0,
+        )
+        .unwrap();
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        assert_eq!(view["effects"][0]["recording"], json!(true));
+        assert_eq!(
+            view["effects"][0]["steps"][0]["values"]["Dimmer"],
+            json!(0.5)
+        );
+    }
+
+    #[test]
+    fn fx_75_the_catalogue_lists_steps_as_a_kind() {
+        let v = parse(&snapshot(
+            &engine(),
+            &[],
+            &show_state(),
+            &UndoInfo::default(),
+            &serde_json::Value::Null,
+            &[],
+            false,
+            &serde_json::Value::Null,
+            false,
+        ));
+        assert_eq!(v["effect_catalogue"]["shapes"]["steps"], json!(["Steps"]));
     }
 
     #[test]
