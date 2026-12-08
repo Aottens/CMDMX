@@ -219,7 +219,7 @@ picks the next phase-2 batch. The open-hardware desk
   own place), with its own time, fade and curve; size mixes from the base or plays the steps around the cue's
   position. Steps record into cues and effect palettes, and a Go keeps the clock of the same steps. In the app: the
   *Step effect* tile in the Looks window, *Add step*, *Update step* and *Finish* on the softkeys, and a strip of the
-  steps in the Effect editor with Time, Fade and Ease per step, ◂ ▸ to reorder and a swipe to remove.
+  steps in the Effect editor with Time, Fade and Ease per step, a drag to reorder and a swipe to remove.
 
 **Playbacks, cue lists and chases**
 - Record the programmer onto a handle; Replace/Merge/Update, Copy/Move/Delete, Titan paging

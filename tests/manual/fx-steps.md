@@ -24,7 +24,7 @@ Setup: a fresh shows folder so the real one stays untouched, Art-Net to 127.0.0.
 
 ## Editing while it runs (FX-72)
 - [ ] Stap 4: select step 2, set the programmer to white, **Update step**: green becomes white from the next tick.
-      Select step 3 and press ◂ twice: it is first, the selection moves with it. Remove a step (swipe or *Remove*):
+      Drag step 3 two cells to the left: it is first, the selection moves with it; ▸ moves it back one. Remove a step (swipe or *Remove*):
       two are left; removing one more is refused with "A step effect needs two steps".
 - [ ] Stap 5: *Ease* **Smooth** and *Fade* 100 % on step 1: the change to step 2 moves instead of snapping.
 

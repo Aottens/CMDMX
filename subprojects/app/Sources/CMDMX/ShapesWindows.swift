@@ -474,7 +474,7 @@ struct EffectWindow: View {
                     Text(percent(n)).font(Typo.mono(Typo.small)).foregroundStyle(t.fg)
                 case .palette(let id, _):
                     let p = engine.palettes.first { $0.id == id }
-                    Text(p.map { $0.legend.isEmpty ? "P\($0.number)" : $0.legend } ?? "P?").font(Typo.mono(Typo.small)).foregroundStyle(t.fg).lineLimit(1)
+                    Text(p.map { $0.legend.isEmpty ? "P\($0.number)" : $0.legend } ?? "P?").font(Typo.mono(Typo.small)).foregroundStyle(t.fg).lineLimit(1).minimumScaleFactor(0.6)
                 }
                 if keys.count > 1 { Text("+\(keys.count - 1)").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2) }
             }
@@ -482,6 +482,9 @@ struct EffectWindow: View {
             Text("–").font(Typo.mono(Typo.small)).foregroundStyle(t.fg3)
         }
     }
+
+    /// The strip's cell width; the drag counts whole cells of it (plus the 4 pt spacing).
+    private let stepWidth: CGFloat = 64
 
     private func stepsEditor(_ e: EffectEntry) -> some View {
         let n = e.steps.count
@@ -500,15 +503,20 @@ struct EffectWindow: View {
                             Text(String(i + 1)).font(Typo.mono(Typo.small, .semibold)).foregroundStyle(t.fg2)
                             stepCell(s)
                         }
-                        .frame(minWidth: 52, minHeight: 40).padding(.horizontal, 4)
+                        .frame(width: stepWidth, height: 40)
                         .background(t.surf)
                         .overlay(Rectangle().strokeBorder(i == sel ? t.blue : t.line, lineWidth: i == sel ? 2 : 1))
                         .clipShape(RoundedRectangle(cornerRadius: radius))
                         .contentShape(Rectangle())
                         .onTapGesture { ui.selectedStep = i }
-                        .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { g in   // a vertical swipe removes
-                            if abs(g.translation.height) > 40, abs(g.translation.height) > abs(g.translation.width) {
+                        // FX-75: a sideways drag reorders by whole cells, a vertical swipe removes.
+                        .highPriorityGesture(DragGesture(minimumDistance: 20).onEnded { g in
+                            let (dx, dy) = (g.translation.width, g.translation.height)
+                            if abs(dy) > 40, abs(dy) > abs(dx) {
                                 engine.effectSteps("remove", ["index": i])
+                            } else if abs(dx) > abs(dy) {
+                                let to = min(n - 1, max(0, i + Int((dx / (stepWidth + 4)).rounded())))
+                                if to != i { ui.selectedStep = to; engine.effectSteps("move", ["index": i, "to": to]) }
                             }
                         })
                         .contextMenu { Button("Remove") { engine.effectSteps("remove", ["index": i]) } }

@@ -247,7 +247,7 @@ to select it, then set its:
 - **Fade**, 0 to 100 %: how much of its time it moves towards the next step. 0 % snaps, 100 % is always moving.
 - **Ease**: **Linear**, **Smooth**, **In** (slow start) or **Out** (slow end).
 
-◂ and ▸ move the selected step, a vertical swipe or *Remove* in its menu removes it, and **Update step** replaces it
+Drag a step sideways (or use ◂ and ▸ on the selected one) to move it, a vertical swipe or *Remove* in its menu removes it, and **Update step** replaces it
 with what the programmer holds now. All of this works while the effect runs and is undone step by step.
 
 **Size** works as for any shape: at 100 % the steps play as recorded, less mixes in the fixture's own value. Set

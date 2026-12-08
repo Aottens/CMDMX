@@ -9,7 +9,8 @@ fallback); `EffectEntry.steps` and `.recording`; `EngineClient.effectSteps(op, f
 active attribute group (I–S only). `UIState.selectedStep` (the last step when nil, clamped where used). The Looks window
 has a *Steps* section with the **Step effect** tile in both modes; the Shapes softkeys are *Add step*, *Update step*,
 *Finish*, *Undo* while the current entry records, and gain *Update step* while it runs. The Effect editor shows a step
-strip (swatch, short value or palette legend, "+n"; tap selects, a vertical swipe or *Remove* removes) and, for the
+strip (swatch, short value or palette legend, "+n"; tap selects, a sideways drag moves by whole cells, a vertical
+swipe or *Remove* removes) and, for the
 selected step, ◂ ▸ *Insert* ×, *Time*, *Fade* (`FxSlider(live: false)`: sent once on release, as `set` does not coalesce
 in undo) and *Ease*. `ShapeIcon` and `SpreadStrip` draw steps; the Effects row reads *Steps · n steps* and **REC**.
 Run `tests/manual/runs/2026-12-08-STP-03.md`.
