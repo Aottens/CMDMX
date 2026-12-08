@@ -3,6 +3,8 @@
 **Status:** accepted (owner, 2026-10-29, the four decisions of `effects.md` as proposed)
 **Date:** 2026-10-29
 **Origin:** IDEA-18 (the FX generator, owner picked it as the next feature 2026-10-29), ADR-007
+**Amended by:** ADR-012 (2026-12-08): decision 3's "at most one effect per attribute" becomes a stack of entries
+that replace or add.
 **Amends:** ADR-007 decision 2 (where an effect reference lives); `engine-merge.md` ENG-17 (wording)
 
 ## Context
