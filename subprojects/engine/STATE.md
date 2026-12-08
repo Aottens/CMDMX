@@ -1,8 +1,12 @@
 # engine — State
 
-_Last updated: 2026-12-07 (CYC-02)_
+_Last updated: 2026-12-07 (FIX-19)_
 
 ## Current step
+FIX-19 (2026-12-07, CUE-66, TTN-03): the CUE-80 guard in `cuelist`'s CUE-66 turn applies to Go only, so Back on
+a one-round chase at its end turns it (or is refused at a Backward chase's first step). Tests `cue_66_…` in
+`cmdmx-core/tests/chase_once.rs`.
+
 CYC-02 (2026-12-07, CUE-80, 81): `LoopAction::Release` (chases only; `change_playback` refuses it on a list). A Release
 chase's step clock also runs on its last step; at 1 `ListRun.done` is set and `update_playbacks` releases the playback
 (`release_playback`, its release time). Go on a chase with no next step starts a new round (first step, last for

@@ -252,3 +252,52 @@ fn shw_37_a_release_chase_round_trips() {
     );
     assert_eq!(loaded.to_show(meta()).to_json(), json);
 }
+
+// ---------- CUE-66 on a chase that has ended its round (FIX-19) ----------
+
+fn direction(e: &Engine) -> Direction {
+    e.playback(1).unwrap().chase.direction
+}
+
+/// A four-step one-round chase at 60 BPM, fired by Go and standing on its end at 3.5 s, where
+/// `next` is `None`: `StopOnFinal` and `Release` (whose last step runs its whole time).
+fn at_the_end(direction: Direction) -> [Engine; 2] {
+    [
+        chase(4, opts(60.0, direction, LoopAction::StopOnFinal)),
+        once(4, direction, 0.0),
+    ]
+    .map(|mut e| {
+        act(&mut e, ListAction::Go, 0.0);
+        run(&mut e, 0.025, 3.5);
+        assert_eq!(
+            e.list_live(1).unwrap().next,
+            None,
+            "the round is at its end"
+        );
+        e
+    })
+}
+
+#[test]
+fn cue_66_back_on_an_ended_forward_chase_steps_back_and_sets_backward() {
+    for mut e in at_the_end(Direction::Forward) {
+        assert_eq!(step(&e), Some(4.0));
+        act(&mut e, ListAction::Back, 3.5);
+        assert_eq!(step(&e), Some(3.0));
+        assert_eq!(direction(&e), Direction::Backward, "Back sets Backward");
+    }
+}
+
+#[test]
+fn cue_66_back_on_a_backward_chase_at_its_end_is_refused() {
+    for e in at_the_end(Direction::Backward).iter_mut() {
+        assert_eq!(step(e), Some(1.0));
+        assert!(
+            e.cuelist(Some(1), ListAction::Back, 3.5).is_err(),
+            "Q1 is the first cue"
+        );
+        e.tick(3.5);
+        assert_eq!(step(e), Some(1.0), "TTN-03: Back never steps up");
+        assert_eq!(direction(e), Direction::Backward);
+    }
+}

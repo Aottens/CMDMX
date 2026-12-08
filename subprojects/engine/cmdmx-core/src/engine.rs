@@ -3978,8 +3978,8 @@ impl Engine {
             }
             && !run.paused()
             && run.current.is_some()
-            // CUE-80: Go on an ended round starts a new one instead of turning the chase.
-            && run.next.is_some()
+            // CUE-80: Go on an ended round starts a new one instead of turning the chase (Go only).
+            && (!forward || run.next.is_some())
             && self.states.get(&id).is_some_and(|s| s.is_active());
         let turn_to = turns.then(|| run.step_by(playback, forward));
         match action {
