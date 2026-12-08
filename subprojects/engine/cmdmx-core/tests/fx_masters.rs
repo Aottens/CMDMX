@@ -408,10 +408,10 @@ fn masters_show() -> Engine {
 
 #[test]
 fn shw_36_size_masters_save_as_schema_20_and_round_trip() {
-    assert_eq!(SCHEMA_VERSION, 21);
+    assert_eq!(SCHEMA_VERSION, 22);
     let e = masters_show();
     let v = as_json(&e);
-    assert_eq!(v["schema_version"], json!(21));
+    assert_eq!(v["schema_version"], json!(22));
     let playbacks = v["playbacks"]["playbacks"].as_array().unwrap();
     let master = playbacks
         .iter()
@@ -465,7 +465,7 @@ fn shw_36_a_schema_19_show_loads_with_the_defaults() {
     let mut v = as_json(&e);
     v["schema_version"] = json!(19);
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 2, "{migrations:?}");
+    assert_eq!(migrations.len(), 3, "{migrations:?}");
     assert!(migrations[0].starts_with("19 -> 20"), "{migrations:?}");
     let (loaded, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -476,7 +476,7 @@ fn shw_36_a_schema_19_show_loads_with_the_defaults() {
 #[test]
 fn shw_36_a_newer_schema_is_refused() {
     let json = masters_show().to_show(meta()).to_json();
-    let newer = json.replace("\"schema_version\": 21", "\"schema_version\": 22");
+    let newer = json.replace("\"schema_version\": 22", "\"schema_version\": 23");
     assert_ne!(newer, json);
     assert!(Show::from_json(&newer).is_err());
 }

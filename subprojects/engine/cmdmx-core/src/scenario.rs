@@ -392,6 +392,14 @@ pub fn build_engine(scenario: &Scenario) -> Result<Engine, CoreError> {
 /// upcoming tick; expectations are checked at the first tick whose time is
 /// `>= expectation.t`. Both are tolerant to the 25 ms tick grid.
 pub fn run(scenario: &Scenario) -> Result<Vec<Mismatch>, CoreError> {
+    run_watching(scenario, |_| {})
+}
+
+/// As [`run`], handing the engine to `watch` after every tick (FX-67: the frames of a run).
+pub fn run_watching(
+    scenario: &Scenario,
+    mut watch: impl FnMut(&Engine),
+) -> Result<Vec<Mismatch>, CoreError> {
     let mut engine = build_engine(scenario)?;
     let mut history = History::default();
 
@@ -589,6 +597,7 @@ pub fn run(scenario: &Scenario) -> Result<Vec<Mismatch>, CoreError> {
         }
 
         engine.tick(now);
+        watch(&engine);
 
         while let Some(expectation) = expectations.get(next_expect) {
             if expectation.t > now + 1e-9 {
