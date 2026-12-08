@@ -156,6 +156,7 @@ private let groupNames = ["I": "Intensity", "P": "Position", "C": "Colour", "G":
 struct LooksWindow: View {
     @Environment(\.theme) private var t
     @EnvironmentObject private var engine: EngineClient
+    @EnvironmentObject private var ui: UIState
     /// The Looks | Shapes switch (as Mix | Gels, UI-32): view state only.
     @State private var raw = false
 
@@ -169,6 +170,7 @@ struct LooksWindow: View {
                 HStack(spacing: 2) {
                     Button("Looks") { raw = false }.buttonStyle(ModeButton(on: !raw))
                     Button("Shapes") { raw = true }.buttonStyle(ModeButton(on: raw))
+                    Button("Add layer") { ui.addLayer.toggle() }.buttonStyle(ModeButton(on: ui.addLayer))   // FX-68
                 }
             }
         ) {
@@ -183,7 +185,7 @@ struct LooksWindow: View {
                         ForEach(attributeGroupOrder.filter { g in catalogue.looks.contains { $0.group == g } }, id: \.self) { group in
                             section(groupNames[group] ?? group, group) {
                                 ForEach(catalogue.looks.filter { $0.group == group }) { look in
-                                    tile(look.name, look.shape, group, dimmed: !runnable.contains(look.id)) { engine.applyLook(look.name); engine.setEffectWheels(true) }
+                                    tile(look.name, look.shape, group, dimmed: !runnable.contains(look.id)) { engine.applyLook(look.name, add: ui.addLayer); engine.setEffectWheels(true) }
                                 }
                             }
                         }
@@ -198,7 +200,7 @@ struct LooksWindow: View {
         section(title, group) {
             // A wave on the raw switch drives Dimmer: no attribute is sent (FX-14).
             ForEach(shapes, id: \.self) { shape in
-                tile(shape.title, shape, group, dimmed: false) { engine.applyShape(shape) }
+                tile(shape.title, shape, group, dimmed: false) { engine.applyShape(shape, add: ui.addLayer) }
             }
         }
     }
@@ -453,6 +455,11 @@ struct EffectWindow: View {
     @ViewBuilder private func moreControls(_ e: EffectEntry, mix: Bool, square: Bool) -> some View {
         let p = e.params
         VStack(alignment: .leading, spacing: 10) {
+            HStack {   // FX-68
+                Text("Stack").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+                Spacer()
+                Chips(items: [("Replace", "Replace"), ("Add", "Add")], selected: e.stack) { engine.setEffect("stack", $0) }
+            }
             HStack {
                 Text("Direction").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
                 Spacer()
@@ -635,7 +642,7 @@ struct EffectsWindow: View {
                 hint("No effects in the programmer")
             } else {
                 ScrollView {
-                    VStack(spacing: 2) { ForEach(entries) { row($0) } }.padding(3)
+                    VStack(spacing: 2) { ForEach(entries.reversed()) { row($0) } }.padding(3)   // FX-68: the top layer first
                 }
             }
         }
@@ -650,6 +657,7 @@ struct EffectsWindow: View {
         return HStack(spacing: 8) {
             Rectangle().fill(hue).frame(width: 3)
             ShapeIcon(shape: e.shape, tint: hue, colours: e.colours).frame(width: 40, height: 24)
+            if e.adds { Text("+").font(Typo.mono(Typo.body, .semibold)).foregroundStyle(hue) }   // FX-68
             Text(e.look ?? e.shape.title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg).lineLimit(1)
             Spacer(minLength: 4)
             Text("\(e.members.count)").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
@@ -670,5 +678,9 @@ struct EffectsWindow: View {
         .clipShape(RoundedRectangle(cornerRadius: radius))
         .contentShape(Rectangle())
         .onTapGesture { engine.selectEffect(e.id); engine.setEffectWheels(true) }   // FX-18, FX-17
+        .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { g in   // FX-68: a swipe removes the entry
+            if abs(g.translation.width) > 60, abs(g.translation.width) > abs(g.translation.height) { engine.removeEffect(e.id) }
+        })
+        .contextMenu { Button("Remove") { engine.removeEffect(e.id) } }
     }
 }

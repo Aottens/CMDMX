@@ -523,6 +523,14 @@ private struct HandleTab: View {
                     }
                 }
             }
+            OptionRow(label: "Shape behaviour", note: [   // FX-66
+                "Overlay": "The shapes keep running whatever later sets their attributes.",
+                "Ltp": "A later change of the same or higher priority stops the shapes on that attribute until the next cue.",
+            ][playback.stored.options.shapeBehaviour] ?? "") {
+                Choice(options: [("Overlay", "Overlay"), ("LTP", "Ltp")], selected: playback.stored.options.shapeBehaviour) {
+                    engine.setPlaybackOptions(playback.id, ["shape_behaviour": $0])
+                }
+            }
         }
         Text("Home handle \(playback.homeHandle).").font(Typo.ui(11)).foregroundStyle(.secondary)
     }

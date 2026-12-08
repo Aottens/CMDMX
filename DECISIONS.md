@@ -5,6 +5,18 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-08 — FX layers in the app: what the build chose where FX-68 was silent (LAY-04)
+
+**Decision:** *Add layer* also covers the raw shapes of the Looks window's Shapes switch, not only the looks; it is
+view state in the app (`UIState`), so no deck key or learn action toggles it yet. A swipe either way removes the row's
+entry, and the row's context menu has *Remove* for a mouse. A plain tap sends no `stack`, so it is byte for byte what
+it sent before.
+
+**Alternatives considered:** the switch on looks only; a learnable action for the switch and for Remove.
+
+**Reasoning:** the raw shapes are taps in the same window, and FX-68 names no surface for either; a learnable action
+can follow when a deck or surface needs it.
+
 ## 2026-12-08 — FX layers: what the build chose where the criteria were silent (LAY-01..03)
 
 **Decision:** a palette applied with Add (FX-64) makes each of its entries Add; Include keeps each entry's stack; an

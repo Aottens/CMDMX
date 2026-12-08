@@ -1,8 +1,16 @@
 # app — State
 
-_Last updated: 2026-12-08 (FXM-04, CYC-05)_
+_Last updated: 2026-12-08 (LAY-04)_
 
 ## Current step
+LAY-04 (2026-12-08, FX-68): `EffectEntry.stack` ("Replace" when left out); `applyLook`/`applyShape` take `add` and
+send `stack: "Add"` only then; `removeEffect` sends `effect.remove`. `UIState.addLayer` is the Looks window's *Add
+layer* switch, turned off with the effect wheels when the Shapes workspace closes (`MainScreen` onChange). The Effect
+editor's **More** starts with *Stack* (Replace | Add, `effect.set {stack}`); the Effects window lists entries top first
+(reversed), marks an adding entry **+**, and a sideways drag or the context menu's *Remove* removes that entry.
+`PlaybackStored.Options.shapeBehaviour`; Playback Options' Handle tab has *Shape behaviour* (Overlay | LTP) under *Mask
+shapes*. Run `tests/manual/runs/2026-12-08-LAY-04.md`.
+
 FXM-04, CYC-05 (2026-12-08, FX-54, 58, 60, 61): `PlaybackLive.size` and `LiveTick.size` carry a size master's live
 factor (Flash included; nil in `withoutTicks`, UI-71); its strip label shows that, not fader · scale. `NumberField`
 gains `zeroEmpty` (the Cycles field is empty while endless) and follows the engine while focused unless the user typed

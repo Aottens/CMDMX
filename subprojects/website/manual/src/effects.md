@@ -134,7 +134,9 @@ The wheel shows the value in its own unit: % for size, BPM for speed, degrees fo
 
 The **Effects** window lists every effect in the programmer: its look, the attribute group colour,
 how many fixtures and its tempo. An effect with a number of cycles shows it (`1×`), and its row dims once it has
-run them all; it stays in the programmer until you clear or stop it. Tap a row to make it the current effect. The **Palettes** tab
+run them all; it stays in the programmer until you clear or stop it. The list runs top first: the effect on top is the
+one that acts, or the top layer (see *Layers* below), and a layer that adds is marked **+**. Tap a row to make it the
+current effect; swipe a row sideways (or right-click it, **Remove**) to take that one effect out. The **Palettes** tab
 shows the effect palettes (see below); tap one to run it on the selected fixtures.
 
 In the Shapes workspace the softkeys are:
@@ -190,6 +192,32 @@ circle on the same fixtures. Switch on the groups (I P C G B E S) the playback h
 is active, the shapes of playbacks fired before it, at its priority or lower, stop on those groups
 of the fixtures its current cue holds values or shapes for. Its own shapes, the programmer's and
 those of a playback fired later keep running. Fire the other playback again and it runs again.
+
+## Layers
+
+Normally a new effect on the same fixtures and attributes takes the place of the old one: tap **Circle**, then
+**Eight**, and the eight runs. An effect can also be a **layer** that adds on top of what runs below it. Switch on
+**Add layer** in the Looks window and tap a look: it runs on top of the effects already there, from the programmer or
+from a playback. The switch stays on while the Shapes workspace is open and turns off when you leave it. The Effect
+editor's **More** has *Stack*: **Replace** (the default) or **Add** switches the current effect between the two.
+
+How layers combine, from the top down: every adding effect counts, down to the first one that replaces, which counts
+too and ends the stack; below that nothing acts. The value is built from the bottom up: a position or colour layer adds
+its movement to the one below it, so a **Tilt wave** added on a cue's **Circle** makes the circle bob up and down, and
+a **Hue shift** added on a **Rainbow** turns the rainbow's colours. A layer in absolute mode gives its own value. A
+show without layers runs exactly as before.
+
+Layers go into cues and palettes with their setting. On a Go, the effects of the old and new cue pair by shape (the
+first circle with the first circle), so a circle carries on and a layer that only one cue holds fades in or out. With
+tracking, a later cue's adding effect runs on top of a tracked effect, and its replacing one hides it.
+
+Dimmer shapes of several playbacks each act on their own playback's level and mix as intensities do: a **Dimmer
+chase** on one playback and a **Sparkle** on another over the same pars show the higher of the two on each par.
+
+**Shape behaviour** (Playback Options, Handle tab, next to *Mask shapes*) is Titan's: **Overlay** (the default) keeps
+the playback's shapes running whatever later sets their attributes; **LTP** lets a later change of the same or higher
+priority stop them there. Set a list with a circle to LTP and set Pan in the programmer: the fixture stands at that
+Pan while its Tilt still circles. The next Go on the list runs the circle again, around the programmer's Pan.
 
 ## Size masters
 
