@@ -12408,7 +12408,8 @@ fn programmer_layer(
 /// cue before and of this one: the first fades out as the second fades in), then the `Add` runs
 /// above it, all multiplied by *m*. On an `Htp` attribute an absolute run is a shape of
 /// intensity (FX-63, see [`is_shape`]): the walk ignores it, and with `shapes` only those runs
-/// count, scaled by *m* like an intensity, without the `Add` runs; `None` when there is none.
+/// count (the topmost, whatever its stack), scaled by *m* like an intensity, without the `Add`
+/// runs; `None` when there is none.
 fn playback_layer(
     src: &EffectSources,
     l: &PlaybackLayer,
@@ -12443,8 +12444,19 @@ fn playback_layer(
         runs_acting(l.fx, item, attribute)
             .filter(move |(_, r, _)| r.leaving == leaving && is_shape(src, r, htp) == shapes)
     };
-    let bottom_of =
-        |leaving: bool| last_replace(acting(leaving).map(|(n, r, _)| (n, r.entry.stack)));
+    // A shape takes the place of the level whatever its stack.
+    let bottom_of = |leaving: bool| {
+        last_replace(acting(leaving).map(|(n, r, _)| {
+            (
+                n,
+                if shapes {
+                    effect::Stack::Replace
+                } else {
+                    r.entry.stack
+                },
+            )
+        }))
+    };
     let (leaving_bottom, coming_bottom) = (bottom_of(true), bottom_of(false));
     let bottom = |n: Option<usize>| {
         let r = l.fx.runs.get(n?)?;

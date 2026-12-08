@@ -739,6 +739,30 @@ fn fx_63_a_programmer_layer_adds_on_the_merged_intensity() {
     assert_dmx(&e, 21, 166); // max(0.75, 0.25) − 0.1
 }
 
+#[test]
+fn fx_63_an_absolute_add_shape_takes_the_place_of_the_level() {
+    // FIX-20: a playback's only dimmer shape, an absolute RampUp recorded as Add, still takes the
+    // place of the playback's level (FX-63 does not stack absolute Htp entries).
+    for stack in [Stack::Replace, Stack::Add] {
+        let mut e = rig();
+        select(&mut e, &[201]);
+        let ramp = EffectApply::Shape {
+            shape: Shape::Wave(Wave::RampUp),
+            attribute: None,
+        };
+        e.effect_apply_stacked(&ramp, stack).unwrap();
+        e.effect_set(EffectSet::Size(1.0)).unwrap();
+        e.effect_set(EffectSet::Bpm(60.0)).unwrap();
+        let pb = e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+        clear(&mut e);
+        e.set_fader(pb, 1.0, 0.0).unwrap();
+        tick_to(&mut e, -TICK, 0.5);
+        assert_dmx(&e, 21, 128);
+        tick_to(&mut e, 0.5, 0.75);
+        assert_dmx(&e, 21, 191);
+    }
+}
+
 // ---------- FX-66: shape behaviour Overlay or LTP ----------
 
 /// A tracking list on 1.1: Q1 holds spot 311 at Pan 0.5, Tilt 0.3 with a Circle (60 BPM, size
