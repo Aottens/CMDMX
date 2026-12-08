@@ -40,8 +40,8 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun:
-the rig plan, Align, more effect shapes, Move In Dark, FX masters, cycles, layers and step effects are in; the owner
-picks the next phase-2 batch. The open-hardware desk
+the rig plan, Align, more effect shapes, Move In Dark, FX masters, cycles, layers and step effects are in; spreads run
+in the engine, their app controls are SPR-02. The open-hardware desk
 ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
@@ -220,6 +220,11 @@ picks the next phase-2 batch. The open-hardware desk
   position. Steps record into cues and effect palettes, and a Go keeps the clock of the same steps. In the app: the
   *Step effect* tile in the Looks window, *Add step*, *Update step* and *Finish* on the softkeys, and a strip of the
   steps in the Effect editor with Time, Fade and Ease per step, a drag to reorder and a swipe to remove.
+- Spreads: an effect's size and speed can run from the first fixture to the last (*Size →*, *Speed →*), shaped by
+  wings, groups, blocks and flip as the phase is: a dimmer wave full at both ends and a quarter in the middle, or
+  spots circling faster towards one side, each on its own clock until a Restart. *Beats* can follow the spread (one
+  fixture per beat, whatever the selection) or a step effect's steps, and an added layer joins the clock under it so
+  two layers at a phase of 180° never peak together. In the engine and over IPC; the app's controls come next.
 
 **Playbacks, cue lists and chases**
 - Record the programmer onto a handle; Replace/Merge/Update, Copy/Move/Delete, Titan paging
