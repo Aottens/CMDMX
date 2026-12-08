@@ -732,6 +732,18 @@ app, M: with the two core tasks one build would hold two M).
 | STP-02 | Core and daemon: `effect.steps` add, finish, update, insert, remove, move and set, the silent recording entry, the one-value warning, undo; tests `fx_72_…`. Needs STP-01. | FX-72, 75 | S | done (2026-12-08, #401) |
 | STP-03 | App: the *Step effect* tile, *Add step* / *Update step* / *Finish*, the step strip with Time, Fade, Ease, reorder and remove; the manual's *Step effects*; `tests/manual/fx-steps.md` on Art-Net. Needs STP-02. | FX-75 | M | done (2026-12-08, #404) |
 
+### Spreads (IDEA-33 part 6; spec P2-09)
+The owner picked IDEA-33's part 6 as the next phase-2 batch (2026-12-08). Spec `effects.md` FX-76..81, SHW-40;
+proposed, awaiting the owner.
+Builds: SPR-01 alone (core, show and daemon, M); SPR-02 alone (the app, the manual and the run, S: it needs SPR-01's IPC
+keys, and with it one build would hold an M and an app run that could keep the core from being done).
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| P2-09 | Spec spreads (owner 2026-12-08): research Titan and grandMA3, FX-76..81, SHW-40, build rows; owner approves. | FX, SHW | S | doing |
+| SPR-01 | Core, show and daemon: `size_to` and `speed_to` over the positions, a clock per member, `beats` Spread and Steps, an added layer on the clock below it, schema 24, the IPC keys; tests `fx_76_…` to `fx_80_…`, `fx_81_…` for the keys, `shw_40_…`. Needs P2-09. | FX-76..81, SHW-40 | M | todo |
+| SPR-02 | App: the wheels' third page, the **→** fields under Size and Speed, the *Spread* and *Steps* beats chips, the dots at their size; the manual's *Spreads*; `tests/manual/fx-spreads.md` on Art-Net. Needs SPR-01. | FX-81 | S | todo |
+
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.
 

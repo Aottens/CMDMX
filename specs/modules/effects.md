@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-76..81 proposed 2026-12-08 (P2-09, spreads), awaiting the owner**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
@@ -606,6 +606,58 @@ it as on any shape. ColourMix (FX-03) stays as the quick colour chase.
   position, a step changed while running, the effect saved as an effect palette and applied to other fixtures. Tests
   `fx_75_…` and `shw_39_…`.
 
+### Spreads over the members (IDEA-33 part 6, P2-09; proposed 2026-12-08, awaiting the owner)
+Until now only the phase differs between members: `spread` lays it over FX-07's positions, and every member runs the
+same size at the same speed. grandMA3 lets each fixture's phaser have its own speed and phase, and its Phaser Editor
+fans them over the selection (divide the speed by the fixtures, shift phases, align them on a grid). Titan keeps one
+size and one speed per shape, but sets its *Beats per Cycle* from the spread (*Match to Spread*) or from the number of
+key frames, and gives a shape an *Offset* so two shapes on the same attributes do not peak together. CMDMX takes the
+part an operator reaches for: a size and a speed that run from the first position to the last, a cycle that matches
+the spread or the steps, and layers that keep their offset. The ranges use FX-07's positions, so wings, groups, blocks
+and flip shape them as they shape the phase, and no new curve is needed.
+- **FX-76** **Size and speed over the members** (grandMA3's per-fixture phaser layers). An entry gains `size_to`
+  (0–200 %, default 100 %) and `speed_to` (25–400 %, default 100 %): the factor at the last position, the first being
+  100 %. With FX-07's position *k* of *N*, *f* = *k* / (*N* − 1) (0 when *N* is 1), the member's size is the entry's
+  size (after its size source, the playback's *m* and its size options, FX-25, 46, 55) times lerp(1, `size_to`, *f*),
+  and its rate is the entry's rate (FX-09) times lerp(1, `speed_to`, *f*). So 8 pars with a Dimmer wave, wings 2 and
+  `size_to` 25 % run full at both ends and a quarter in the middle; with flip the other way round; groups 3 gives
+  every third par the same size. The factors are computed with the positions (FX-07), never per tick (FX-13). A step
+  effect (FX-69..71) takes both as any shape. The phase range stays `phase` and `spread` (FX-06..08): its first member
+  at `phase`, its last at `phase` + `spread` · (*N* − 1) / *N*. Tests `fx_76_…`.
+- **FX-77** **A clock per member** (amends FX-09..11, FX-58, 59). With `speed_to` at 100 % every member runs on the
+  entry's clock as now. Otherwise each member keeps its own clock, made with the positions and advanced every tick by
+  Δt times its own rate, so a change of `speed` or `speed_to` never jumps a member's phase; the members drift apart by
+  design, as grandMA3's per-fixture speeds do. `effect.restart` sets every member's clock to 0; a tap's beat sync
+  (FX-10) sets each to its own nearest whole beat; on a Go that continues the entry (FX-26) the member clocks continue
+  and `size_to` and `speed_to` fade with size. With cycles (FX-58) each member counts against its own clock, and the
+  entry is finished when every member is. Tests `fx_77_…`.
+- **FX-78** **Beats from the spread or the steps** (Titan's *Match to Spread* and *Key Frame*). `beats` (FX-06) takes,
+  besides its numbers, `Spread` and `Steps`. `Spread`: a cycle lasts *N* · 360° / `spread` beats, so the wave moves
+  one position per beat whatever the selection: 8 pars at spread 360° → 8 beats, with wings 2 → 4 beats; at spread 0
+  it runs as 1 beat and says so ("Spread is 0: Beats from spread runs as 1"). `Steps` (a `Steps` entry only): a cycle
+  lasts Σ`time` beats (FX-70), so each step of weight 1 takes one beat. Both are recomputed when the members, the
+  spread or the steps change, never per tick, and the speed sources (FX-09, 55) drive the beat as before. Tests
+  `fx_78_…`.
+- **FX-79** **Offset between layers** (Titan's *Offset*). CMDMX's `phase` (FX-06, 08) is Titan's Offset: a cyan and a
+  magenta layer on the same pars, the second at `phase` 180°, never peak together, as long as their clocks run in
+  step. So an entry applied with `stack: "Add"` (FX-64) starts its clock (or its member clocks, FX-77) at the clock of
+  the entry it is stacked on (the top entry under it on its first member's first attribute) instead of at 0, when both
+  have the same `beats`; else at 0 as FX-09 says. In a cue the entries start together (FX-24), as now. Tests
+  `fx_79_…`.
+- **FX-80** **Safety.** `size_to` and `speed_to` outside their ranges are refused with a warning and nothing changes
+  (FX-06); member factors and clocks are made with the positions and allocate nothing per tick (ENG-13); a show with a
+  malformed value loads that entry at the default with a warning (FX-28). 500 members with `speed_to` set stay within
+  a tick's budget (benchmark, `#[ignore]`). Every older scenario gives its old bytes. Tests `fx_80_…`.
+- **FX-81** **Spreads everywhere** (IPC, app, show, manual, run). The entries (FX-33) carry `size_to`, `speed_to` and
+  `beats` as a number, `"Spread"` or `"Steps"`; `effect.set` takes them (FX-16, FX-20 undo). The effect wheels (FX-17)
+  gain a third page with *Size →* and *Speed →*. In the Effect editor (FX-38) Size and Speed each get a **→** field
+  for the value at the last position, the `beats` chips gain *Spread* and, on a step effect, *Steps*, and the strip
+  under Spread (FX-42) draws each member's dot at its own size. Recording keeps the keys (FX-21, 22, 65, 73). Show
+  schema 24 (SHW-40). The manual's *Shapes and effects* page gains *Spreads*; `tests/manual/fx-spreads.md` on Art-Net
+  (Claude listens): a Dimmer wave with wings 2 and `size_to` 25 %, a `Circle` on spots with `speed_to` 200 % and a
+  Restart, a chase on *Beats: Spread* over 8 and then 4 pars, and a cyan and a magenta layer at `phase` 180°. Tests
+  `fx_81_…` and `shw_40_…`.
+
 ## Scenario test format
 Scenario files `tests/scenarios/FX-nn-*.json` (format of `engine-merge.md`) gain an `effect`
 action (`apply`, `set`, `stop`, `restart`, `tap` with the IPC arguments) and sample frames at
@@ -614,16 +666,36 @@ given tick timestamps. Shape functions and positions (FX-01..08) are unit tests 
 
 ## Out of scope (later ideas)
 - User shape files (importing and exporting step effects), a free curve editor, steps holding a value per fixture.
-- Combining layers other than by adding (multiply, the highest of two values on an `Ltp` attribute), a limit on layers,
-  Titan's *Offset* between shapes and grandMA3's From/To layers (IDEA-33 part 6).
+- Combining layers other than by adding (multiply, the highest of two values on an `Ltp` attribute), a limit on
+  layers.
+- A range over the members for fade, width or top, curves of their own for ranges, grandMA3's Phaser Editor with a dot
+  per fixture, and alignment on a 2D grid (needs IDEA-25).
 - Size masters per group (a master that scales the shapes of one group's fixtures, IDEA-33 part 2), Titan's Rate Grand
   Master and *LocalClock* speed source.
-- Effect direction from a 2D layout (needs IDEA-25), the pixel mapper over cells (phase 2, own
-  spec). Random member order is FX-45 and PRG-72 (IDEA-15). The FX engine's next steps: IDEA-33.
+- Effect direction from a 2D layout (needs IDEA-25), the pixel mapper over cells (phase 2, own spec). Random member
+  order is FX-45 and PRG-72 (IDEA-15). The FX engine's next steps: IDEA-33.
 - Ableton Link / MIDI clock as tempo source (IDEA-16); it plugs in as a BPM master source.
 - Gobo / prism / shutter "effects": these are fixture macros on FX-group channels (ordinary values).
 - Cycle counts on a chase (a chase stopping after *n* rounds); a one-shot fading out instead of ending at its base.
 - Forms beyond FX-49..52 (IDEA-33 part 1): user curves and key frames are IDEA-33 part 5.
+
+## Questions for the owner (P2-09: spreads)
+FX-76..81 above and SHW-40. Each has a recommendation; no ADR, as nothing structural changes (an entry gains keys).
+1. **Ranges over the positions**: size and speed run from 100 % at the first position to a factor at the last, over
+   FX-07's positions, so wings, groups, blocks and flip shape them as they shape the phase; no curve of their own.
+   *Recommended: this.*
+2. **Which ranges**: size and speed. The phase range is already `phase` plus `spread`; a fade, width or top per member
+   stays out. *Recommended: size and speed.*
+3. **Speed per member drifts**: members with their own speed run apart until a Restart or a new cue, as grandMA3's do.
+   *Recommended: yes.*
+4. **Beats from the spread or the steps** (Titan's *Match to Spread* and *Key Frame*), kept live as the selection
+   changes. *Recommended: both, live.*
+5. **Titan's Offset is `phase`**, and a layer added in the programmer joins the clock of the entry under it, so an
+   offset of 180° holds without a Restart. *Recommended: this.*
+6. **Left out**: a range per step or per member for fade, width and top, curves of their own for the ranges, the
+   grandMA3 Phaser Editor with a dot per fixture to drag, and alignment on a 2D grid (needs IDEA-25). *Recommended: leave out.*
+7. **Builds**: SPR-01 alone (core, show and daemon, M), then SPR-02 alone (the app, the manual and the run, S).
+   *Recommended: this.*
 
 ## Questions for the owner (P2-06: FX masters and cycles)
 FX-54..61 above and `cuelists.md` CUE-80/81. Each has a recommendation.
