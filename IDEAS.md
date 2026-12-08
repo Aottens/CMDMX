@@ -58,7 +58,7 @@ the backlog, not the whole idea.
 | IDEA-30 | Cross-platform UI, so the reference desk runs on Linux (HW-02) | triaged | 10, after the surface (owner 2026-10-25; phase renumbered 2026-11-01) | UI, IPC, daemon on Linux |
 | IDEA-31 | Stream Deck + and Neo extras (dials, touch strip, touch keys, info screen; was VS7-08), for a volunteer who owns one | triaged | later (owner 2026-10-27) | CTL, app |
 | IDEA-32 | Automatic mixing of extra emitters (White, Warm White, Amber, Lime, …) from the target colour, plus a colour-temperature view (Kelvin, CTO/CTB steps) | done (2026-10-28, VS2-44..46: #159, #160, #161) | 1 (owner 2026-10-28) | LIB, ENG, PRG, IPC, UI |
-| IDEA-33 | The FX engine is still sparse; much more should go in later (owner 2026-10-29) | triaged; phases confirmed 2026-10-29; part 1 in spec P2-05 (2026-12-06); parts 2 and 3 in spec P2-06 (2026-12-07); part 4 in spec P2-07 (2026-12-08) | 2, in parts (owner 2026-10-29; part 7 after IDEA-25) | `effects.md`, ENG, PRG, CUE, PBK, IPC, UI |
+| IDEA-33 | The FX engine is still sparse; much more should go in later (owner 2026-10-29) | triaged; phases confirmed 2026-10-29; part 1 in spec P2-05 (2026-12-06); parts 2 and 3 in spec P2-06 (2026-12-07); part 4 in spec P2-07 (2026-12-08); part 5 in spec P2-08 (2026-12-08) | 2, in parts (owner 2026-10-29; part 7 after IDEA-25) | `effects.md`, ENG, PRG, CUE, PBK, IPC, UI |
 | IDEA-34 | Multi-user support in the software | triaged | 3 (owner 2026-11-01) | ENG, PRG, IPC, UI, undo |
 | IDEA-35 | Everyday gaps: actions an operator takes for granted that nobody wrote down (`docs/research/everyday-gaps.md`) | batch A done (v0.3.0); second review 2026-11-02 added A2, H, I, J; third review 2026-11-04 proposes K into the batches; batch C specified (P1-33); batch D specified (P1-36); batch E specified (P1-39) | 1, in order A2, H, B to G, I, J (owner 2026-11-02); H specified (P1-27) | PRG, CUE, PBK, PAT, LIB, SHW, CTL, IPC, UI |
 | IDEA-36 | A refused number stays in its field: the field shows a value the engine does not hold (SPF-07 run, 2026-11-02) | REC-02 done (UI-52) | 1 (owner 2026-11-02) | UI |
@@ -768,6 +768,7 @@ this order after IDEA-15, part 7 after IDEA-25, part 8 with IDEA-16). No criteri
 **Picked (2026-12-06):** part 1 with Align and Move In Dark as P2-05 (`effects.md` FX-49..53; `BACKLOG.md`).
 **Picked (2026-12-07):** parts 2 and 3 as P2-06 (`effects.md` FX-54..61, `cuelists.md` CUE-80/81; `BACKLOG.md`).
 **Picked (2026-12-08):** part 4 as P2-07 (`effects.md` FX-62..68, ADR-012; `BACKLOG.md`).
+**Picked (2026-12-08):** part 5 as P2-08 (`effects.md` FX-69..75, ADR-013; `BACKLOG.md`).
 
 ### IDEA-34 — Multi-user support in the software (2026-11-01)
 **Owner's intent:** "Multi-user support in the software", for phase 3.

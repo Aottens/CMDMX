@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-08 — Step effects are a shape kind (P2-08, ADR-013, every recommendation accepted)
+
+**Decision:** a step effect is the shape kind `Steps`, whose entry holds 2–32 steps; a step holds one value or one
+palette reference per attribute (a palette resolves per fixture); each step has a time weight, a fade share and one of
+four curves; size is absolute from the base by default, relative around the steps' centre for scalar attributes;
+steps are recorded from the programmer as Titan's *Add Frame*, silent until *Finish* (`effects.md` FX-69..75, SHW-39).
+
+**Alternatives considered:** a separate library of named step effects; a value per fixture in each step; a free curve
+editor; ColourMix grown to every attribute.
+
+**Why:** as a shape kind a step effect gets spread, speed, masters, cycles, layers, cues and effect palettes for free,
+and one value or palette per step keeps it usable on any selection.
+
+**Reversal trigger:** operators need a value per fixture without palettes, or curves the four do not give.
+
 ## 2026-12-08 — FX layers in the app: what the build chose where FX-68 was silent (LAY-04)
 
 **Decision:** *Add layer* also covers the raw shapes of the Looks window's Shapes switch, not only the looks; it is

@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
@@ -549,6 +549,63 @@ whether it **replaces** what is below it (the default, as now) or **adds** on to
   a rainbow, dimmer chases on two playbacks, a list on LTP stopped by a programmer Pan and run again by Go, and an
   existing show giving the same frames as before. Tests `fx_68_…` and `shw_38_…`.
 
+### Step effects (IDEA-33 part 5, P2-08; approved by owner 2026-12-08)
+The built-in shapes are functions; a step effect is the operator's own: a short list of looks the members run through.
+Titan records *key frames* from the programmer or from palettes, each with a start time, a fade width and a curve, and
+a frame built from a palette follows the palette when it changes. grandMA3 builds a *phaser* step by step from presets
+or values, each step with a width, a transition share and acceleration, absolute or relative, and sizes it from the
+centre of its steps. CMDMX takes the common core (ADR-013): a step effect is one more shape kind, `Steps`, whose entry
+holds its steps, so spread, wings, direction, speed sources, masters, cycles, layers, cues and effect palettes work on
+it as on any shape. ColourMix (FX-03) stays as the quick colour chase.
+- **FX-69** **The step shape.** An entry of kind `Steps` holds 2 to 32 **steps**. A step holds, per attribute, either
+  a value or a palette reference (PAL-11, resolved per member every tick, so a step built from a position palette
+  points each spot at its own place, and editing the palette changes the effect). The entry acts on every attribute
+  some step holds, a path's Pan and Tilt counted as two; an attribute a step does not hold keeps the value it has in
+  the step before (wrapping), so a step can change only the colour. The members, positions and phases are FX-07 and
+  FX-08 as for any shape. Tests `fx_69_…`.
+- **FX-70** **Step timing.** Each step has `time` (a weight 1–16, default 1), `fade` (0–100 % of its time, default
+  100 %) and `ease` (`Linear` default, `Smooth` = ½ − ½·cos π*t*, `In` = *t*², `Out` = 1 − (1 − *t*)²). Step *k* takes
+  the part `time`ₖ / Σ`time` of the cycle. With *t* the member's progress through step *k* (0 to 1), the value is step
+  *k*'s while *t* < 1 − `fade`ₖ and then moves to step *k* + 1 (wrapping) by `ease`ₖ(*u*), *u* = (*t* − (1 − `fade`ₖ))
+  / `fade`ₖ, as FX-03's crossfade does: 0 % snaps, 100 % is always moving. `Colour` moves in linear target RGB
+  (PBK-15). The step boundaries are computed when the entry changes, not per tick (FX-13). A chase of three colours,
+  `time` 1, 1, 2 and `fade` 0 → the third colour holds half the cycle. Tests `fx_70_…`.
+- **FX-71** **Size on steps.** `Absolute` (default): the value is lerp(base, step value, size), as FX-05 does for a
+  colour shape, so size 100 % is the steps and less mixes the base in. `Relative` (scalar attributes only): the steps
+  are played around the base, value = base + size · (step value − *c*), *c* the mean of the steps' values on that
+  attribute for that member (grandMA3 sizes from the centre of its steps): four positions recorded on stage become a
+  figure around wherever the cue puts the spot. `Colour` is always absolute. Then ENG-16's clamp. Tests `fx_71_…`.
+- **FX-72** **Recording steps** (Titan's *Add Frame*). `effect.steps {op: "add"}` takes the programmer's values and
+  palette references of the targets on the attributes of the active attribute group (all of them with none chosen):
+  with no current `Steps` entry being recorded it makes one on the targets (FX-14) and starts recording; else it adds
+  a step at the end. Where the targets hold different raw values on an attribute, the step takes the first target's in
+  selection order and warns once ("Steps hold one value per attribute: 101's Pan is used; use a palette for one per
+  fixture"). While an entry records it does not act, so the operator sees the programmer's look. `op: "finish"` ends
+  recording and starts its clock (FX-09); fewer than two steps is refused ("A step effect needs two steps"). `op:
+  "update", index` replaces a step's values from the programmer as `add` takes them, `"insert", index` adds one before
+  it, `"remove", index`, `"move", index, to`, and `"set", index, time | fade | ease` edit it; on a running entry they
+  act from the next tick. Each op is an edit step (FX-20). The values the steps took stay in the programmer, so the
+  next step is built from the last one. Tests `fx_72_…`.
+- **FX-73** **Where steps live.** Recording a cue keeps a `Steps` entry with its steps (FX-21); an effect palette
+  keeps it without members, so it runs on any selection (FX-22); `effect.apply {palette}` makes it on the targets. On
+  a Go (FX-26, FX-65) two `Steps` entries pair: with the same steps the clock continues and the parameters fade; with
+  different steps the output crossfades over the fade time. Cycles (FX-58), layers (FX-62), masters (FX-54..57) and
+  Mask and Swop (FX-47, 48) apply unchanged. Tests `fx_73_…`.
+- **FX-74** **Safety.** Per tick a step entry finds its step from the boundaries computed at edit time and allocates
+  nothing (ENG-13); a step whose palette is gone keeps its last values (as FX-23); a show with a malformed step list
+  is refused at load for that entry only, with a warning (FX-28). 500 members on a 32-step entry stay within a tick's
+  budget (benchmark, `#[ignore]`). Tests `fx_74_…`.
+- **FX-75** **Steps everywhere** (IPC, app, show, manual, run). The entries (FX-33) carry `steps` (per step: `time`,
+  `fade`, `ease` and per attribute a value or `palette`) and `recording`; the catalogue lists `Steps` as a kind;
+  `effect.steps` is new (FX-34, UNDO-04's table). In the app the Looks window has a **Step effect** tile that starts
+  recording; while an entry records the Shapes softkeys show *Add step*, *Update step* and *Finish*, and the Effect
+  editor shows a strip of the steps (a swatch for a colour step, a short value or the palette's name otherwise) where
+  a tap selects one for *Time*, *Fade* and *Ease*, a drag reorders and a swipe removes. Show schema 23 (SHW-39). The
+  manual's *Shapes and effects* page gains *Step effects*; `tests/manual/fx-steps.md` on Art-Net (Claude listens): a
+  three-colour step chase with uneven times, four position steps from palettes played relative around a cue's
+  position, a step changed while running, the effect saved as an effect palette and applied to other fixtures. Tests
+  `fx_75_…` and `shw_39_…`.
+
 ## Scenario test format
 Scenario files `tests/scenarios/FX-nn-*.json` (format of `engine-merge.md`) gain an `effect`
 action (`apply`, `set`, `stop`, `restart`, `tap` with the IPC arguments) and sample frames at
@@ -556,7 +613,7 @@ given tick timestamps. Shape functions and positions (FX-01..08) are unit tests 
 `cmdmx-core::effect` named `fx_nn_…`.
 
 ## Out of scope (later ideas)
-- User key-frame shapes (Titan Key Frame Shapes, grandMA3 phaser steps) and user shape files.
+- User shape files (importing and exporting step effects), a free curve editor, steps holding a value per fixture.
 - Combining layers other than by adding (multiply, the highest of two values on an `Ltp` attribute), a limit on layers,
   Titan's *Offset* between shapes and grandMA3's From/To layers (IDEA-33 part 6).
 - Size masters per group (a master that scales the shapes of one group's fixtures, IDEA-33 part 2), Titan's Rate Grand
@@ -596,6 +653,33 @@ top gives its own value; on a Go layers pair by shape in list order, and a later
 tracked effect; Titan's Shape behaviour per playback, Overlay by default; Offset, From/To layers, other ways to combine
 and a layer limit left out; the builds LAY-01 + LAY-02 + LAY-03, then LAY-04. Owner decision 2 of 2026-10-29 (one
 effect per attribute) is amended by ADR-012.
+
+## Owner decisions (P2-08, approved 2026-12-08: "Akkoord, alles")
+All eight questions as recommended: a step effect is a shape kind whose entry holds its steps; one value or a palette
+reference per attribute per step, the first fixture's value with a warning where raw values differ; time, fade and four
+curves per step; absolute size by default and relative around the steps' centre for scalar attributes; recording as
+Titan, silent until *Finish*, the values staying in the programmer; at most 32 steps; user shape files, a curve
+editor, a gallery look of its own and steps per fixture left out; the builds STP-01 + STP-02, then STP-03.
+
+## Questions for the owner (P2-08: step effects)
+FX-69..75 above, ADR-013 and SHW-39. Each has a recommendation.
+1. **A step effect is a shape kind** whose entry holds its steps, so everything that works on shapes (spread, wings,
+   speed, masters, cycles, layers, cues, effect palettes) works on it; no separate effect library. *Recommended: yes.*
+2. **One value per attribute per step**, or a palette reference that resolves per fixture; raw values that differ
+   between fixtures take the first fixture's, with a warning. The other way stores a value per fixture, which ties the
+   effect to those fixtures and makes it useless as an effect palette. *Recommended: one value or a palette.*
+3. **Timing per step**: a time weight, a fade share and four curves (linear, smooth, in, out), defaults 1, 100 % and
+   linear. grandMA3's separate acceleration and deceleration percentages stay out. *Recommended: these.*
+4. **Size**: absolute by default (size mixes from the base to the steps); relative for scalar attributes, played around
+   the centre of the steps, as grandMA3 does. *Recommended: both, absolute by default.*
+5. **Recording as Titan**: *Add step* takes the programmer's values on the active attribute group; the effect does not
+   run until *Finish*; the values stay in the programmer. *Recommended: this.*
+6. **At most 32 steps.** *Recommended: 32.*
+7. **Left out**: user shape files (import and export of step effects; an effect palette carries one between selections),
+   a free curve editor, a step effect in the Looks gallery as a look of its own, and steps per fixture. *Recommended:
+   leave out.*
+8. **Builds**: STP-01 + STP-02 (the shape, its timing and size, recording and editing in core and daemon; STP-01 is the
+   one M), then STP-03 alone (the app, M). *Recommended: this.*
 
 ## Questions for the owner (P2-07: layers)
 FX-62..68 above, ADR-012 and the ENG-15 amendment. Each has a recommendation.
