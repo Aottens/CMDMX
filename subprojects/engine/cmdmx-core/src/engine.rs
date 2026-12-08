@@ -4329,6 +4329,20 @@ impl Engine {
         }
     }
 
+    /// FX-54, FX-60: a size master's factor now, Flash included; `None` for any other playback.
+    pub fn effective_size(&self, id: PlaybackId) -> Option<f32> {
+        match &self.playbacks.get(&id)?.master {
+            Some(Master::Size(m)) => {
+                let level = self
+                    .states
+                    .get(&id)
+                    .map_or(m.level, |s| s.effective_level());
+                Some(level * f32::from(m.size_scale) / 100.0)
+            }
+            _ => None,
+        }
+    }
+
     /// CUE-29: a source whose master does not exist runs as `Free`.
     fn chase_bpm(&self, chase: &ChaseOptions) -> f32 {
         self.speed(
@@ -5628,10 +5642,9 @@ impl Engine {
             let Some(Master::Size(m)) = &p.master else {
                 continue;
             };
-            let level = self.states.get(id).map_or(m.level, |s| s.effective_level());
             let slot = usize::from(m.number).checked_sub(1);
             if let Some(f) = slot.and_then(|i| out.get_mut(i)) {
-                *f = level * f32::from(m.size_scale) / 100.0;
+                *f = self.effective_size(*id).unwrap_or(1.0);
             }
         }
         out

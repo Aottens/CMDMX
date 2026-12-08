@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. Status: **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
@@ -467,10 +467,11 @@ speed source, a playback can choose both for its cues, and an entry can stop aft
   scenario `FX-59-*.json`: *Lightning* with cycles 1 in cue 2 of a list, fired twice by Go to cue, flashes once per
   fire.
 - **FX-60** **Masters everywhere** (IPC, app, show, manual, run). The snapshot and deltas carry size masters as
-  masters of kind `Size` with `size_scale` and their level; `playback.options {master {size_scale}}` sets it as it
+  masters of kind `Size` with `size_scale` and their level, and their live part carries `size`, the master's factor
+  now (its fader, full while Flash is held, times the scale; owner 2026-12-08, FXM-04); `playback.options {master {size_scale}}` sets it as it
   sets `rate_scale` (CUE-41); `playback.options` carries `shape_speed_source`, `shape_size_source` and `shape_speed`;
   `effect.set` takes `size_source` and the entries (FX-33) carry it. In the app: a *Size Master* softkey in the Record
-  context next to *BPM* and *Rate Master*; a size master's strip shows its level as a percentage; Playback Options
+  context next to *BPM* and *Rate Master*; a size master's strip shows that live `size` as a percentage; Playback Options
   show *Speed source*, *Size source* and *Speed on fader* next to *Shape size* (FX-46); the Effect editor shows the
   size source chips `Own`, `Size 1–4` under Size, as Speed has its chips. Show schema 20 (SHW-36). The manual's
   *Shapes and effects* page and its playback options section say how; `tests/manual/fx-masters.md` on Art-Net (Claude
