@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-08 — Spreads run over the selection positions (P2-09, every recommendation accepted)
+
+**Decision:** an effect entry's size and speed may run from 100 % at the first position to a factor at the last, over
+the same positions as the phase (wings, groups, blocks, flip); a member with its own speed keeps its own clock; `beats`
+can follow the spread or the steps (Titan's *Match to Spread* and *Key Frame*); Titan's Offset is `phase`, and a layer
+added in the programmer starts on the clock of the entry under it (`effects.md` FX-76..81, SHW-40).
+
+**Alternatives considered:** From/To values with curves of their own; a range on every parameter (fade, width, top);
+grandMA3's Phaser Editor with a dot per fixture.
+
+**Why:** reusing FX-07's positions gives fans, mirrors and groups for free with two keys, and covers what operators
+reach for without a new editor.
+
+**Reversal trigger:** operators need ranges on other parameters or shapes the positions cannot give.
+
 ## 2026-12-08 — Step effects in the app: what the build chose where FX-75 was silent (STP-03)
 
 **Decision:** a sideways drag of a step moves it by whole cells (FX-75), and ◂ ▸ on the selected step do the same for

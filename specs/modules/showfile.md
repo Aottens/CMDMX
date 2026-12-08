@@ -263,6 +263,10 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   `Steps` with its `steps` (per step `time`, `fade`, `ease` and per attribute a value or a palette reference), as
   `effects.md` FX-69..71 say; nothing else changes, so the migration raises the number and an older release refuses
   the show with SHW-04's message. Tests `shw_39_…`.
+- **SHW-40** **Schema 24** (SHW-04 migration from 23; P2-09, approved by owner 2026-12-08). An effect entry
+  gains `size_to` and `speed_to` (default 100 %) and its `beats` may be `"Spread"` or `"Steps"`, as `effects.md` FX-76
+  and FX-78 say; an older show loads with both at 100 %, so it plays as before, and an older release refuses a show of
+  schema 24 with SHW-04's message. Tests `shw_40_…`.
 
 ## Schema sketch (v1)
 
