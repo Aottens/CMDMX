@@ -1,8 +1,15 @@
 # app — State
 
-_Last updated: 2026-12-08 (STP-03)_
+_Last updated: 2026-12-08 (SPR-02)_
 
 ## Current step
+SPR-02 (2026-12-08, FX-81): `EffectParams` gains `sizeTo`, `speedTo` (`size_to`, `speed_to`, 1 when left out) and
+`beatsName` ("Spread" or "Steps" when `beats` is a string). The Effect editor has a *Size →* row under Size and a
+*Speed →* row in the Speed block (percent fields, `effect.set` as a factor), the beats chips gain *Spread* and, on a step
+effect, *Steps*; `SpreadStrip` scales each dot by its position's size factor (display only). The wheels show *Size →*
+and *Speed →* (the engine's third page) and drop to 88 pt when there are more than eight, so ten fit at 1280 pt.
+`numberText` trims "40.00" to "40", not "40.". Run `tests/manual/runs/2026-12-08-SPR-02.md`.
+
 STP-03 (2026-12-08, FX-72, FX-75): `EffectShape` decodes the bare string `"Steps"` (kind `.steps`; before this a Steps
 entry was dropped by the tolerant decode); `EffectStep` and `EffectStepValue` (level, colour, palette reference with its
 fallback); `EffectEntry.steps` and `.recording`; `EngineClient.effectSteps(op, fields)` sends `effect.steps` with the

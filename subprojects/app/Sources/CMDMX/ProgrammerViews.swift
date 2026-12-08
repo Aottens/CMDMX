@@ -90,7 +90,7 @@ struct AttributeBar: View {
     }
 
     /// UI-20 row 1. The wheels share what the tabs and the colour switch leave: 168 pt each when
-    /// there is room, down to 110 pt (eight fit at the 1280 pt minimum window).
+    /// there is room, down to 110 pt (eight fit at the 1280 pt minimum window), 88 pt when there are more than eight (ten effect wheels, FX-81).
     private func wheelsRow(_ programmer: ProgrammerState) -> some View {
         HStack(spacing: 10) {
             HStack(spacing: 2) {
@@ -145,7 +145,7 @@ struct AttributeBar: View {
             GeometryReader { geo in
                 // At least three slots like the encoders.
                 let slots = max(3, programmer.wheels.count)
-                let width = min(168, max(110, (geo.size.width - 6 * CGFloat(slots - 1)) / CGFloat(slots)))
+                let width = min(168, max(slots > 8 ? 88 : 110, (geo.size.width - 6 * CGFloat(slots - 1)) / CGFloat(slots)))
                 HStack(spacing: 6) {
                     ForEach(Array(programmer.wheels.enumerated()), id: \.element.id) { index, wheel in
                         WheelView(wheel: wheel, slot: index + 1, width: width)
@@ -395,7 +395,9 @@ private struct WheelView: View {
         case "Speed": return speedLabel(p)
         case "Spread": return "\(Int(p.spread.rounded()))°"
         case "Phase": return "\(Int(p.phase.rounded()))°"
-        case "Beats": return beatsLabel(p.beats)
+        case "Beats": return p.beatsName ?? beatsLabel(p.beats)
+        case "Size →": return percent(p.sizeTo)   // FX-81
+        case "Speed →": return percent(p.speedTo)   // FX-81
         case "Wings": return String(p.wings)
         default: return nil
         }

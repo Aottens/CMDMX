@@ -149,6 +149,10 @@ enum EffectSizeSource: Equatable {
 /// FX-06: the parameters of one entry; a missing field keeps the engine's default.
 struct EffectParams: Decodable, Equatable {
     var size = 0.5, top = 1.0, bpm = 120.0, beats = 1.0
+    /// FX-78: the engine's "Spread" or "Steps" when `beats` is not a number.
+    var beatsName: String?
+    /// FX-76: size and speed factor at the last position (1 when absent).
+    var sizeTo = 1.0, speedTo = 1.0
     var speedSource = EffectSpeedSource.free
     var sizeSource = EffectSizeSource.own   // FX-60: absent when Own
     var spread = 0.0, phase = 0.0, width = 0.5, crossfade = 0.0
@@ -165,7 +169,7 @@ struct EffectParams: Decodable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case size, top, bpm, beats, cycles, spread, phase, width, crossfade, direction, wings, groups, blocks, mode, flip
-        case speedSource = "speed_source", sizeSource = "size_source"
+        case speedSource = "speed_source", sizeSource = "size_source", sizeTo = "size_to", speedTo = "speed_to"
     }
 
     init(from decoder: Decoder) throws {
@@ -173,6 +177,8 @@ struct EffectParams: Decodable, Equatable {
         func num(_ k: CodingKeys, _ d: Double) -> Double { (try? c.decode(Double.self, forKey: k)) ?? d }
         func int(_ k: CodingKeys, _ d: Int) -> Int { (try? c.decode(Int.self, forKey: k)) ?? d }
         size = num(.size, size); top = num(.top, top); bpm = num(.bpm, bpm); beats = num(.beats, beats)
+        beatsName = try? c.decode(String.self, forKey: .beats)
+        sizeTo = num(.sizeTo, sizeTo); speedTo = num(.speedTo, speedTo)
         spread = num(.spread, spread); phase = num(.phase, phase); width = num(.width, width)
         crossfade = num(.crossfade, crossfade); cycles = num(.cycles, cycles)
         direction = (try? c.decode(String.self, forKey: .direction)) ?? direction

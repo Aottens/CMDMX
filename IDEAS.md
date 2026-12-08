@@ -84,6 +84,7 @@ the backlog, not the whole idea.
 | IDEA-56 | A screen visit keeps each workspace window's view state (IDEA-38 run, 2026-11-11) | done (P1-44; SMV-02 #354) | 1 (owner 2026-12-01) | UI |
 | IDEA-57 | The harness reviews its own PRs on GitHub, fixes what is safe and merges by itself where a mistake is cheap | specced and approved 2026-11-13 (`autoreview.md`); review and gate built; green auto-merge waits for the owner's `AUTOMERGE` switch (ARB-03 done) | 1 (owner 2026-11-13: also for this project, now) | ARV, TRK |
 | IDEA-58 | Live touch visuals pixel-mapped over the whole rig, video in over NDI | triaged; phases confirmed 2026-12-03 | 2 late with IDEA-33 part 7, then 3 (owner 2026-12-03) | `effects.md`, PAT, OUT, IPC, UI |
+| IDEA-59 | Colour layers that mix: a cyan and a magenta colour layer both seen on the output (SPR-02 run) | new; phase to confirm | 2, later (proposed) | `effects.md` (FX-62, 79) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1096,3 +1097,19 @@ should treat its image as a source behind one interface, so a video stream is on
   only a small sampled grid reaches the core per tick; the daemon holds the last good frame when the stream drops.
 **Outcome (2026-12-03):** owner confirmed the phases as proposed (half 1 in phase 2 with IDEA-33 part 7, half 2 in
 phase 3). No criteria until each half is planned.
+
+### IDEA-59 — Colour layers that mix (2026-12-08)
+**Found in:** the SPR-02 run (`tests/manual/runs/2026-12-08-SPR-02.md`). FX-79 and FX-81 give a cyan and a magenta
+layer at phase 180° as the example of Titan's Offset. The clocks do join (checked with two Dimmer layers), but on the
+output only the top colour layer shows: a `ColourMix` layer gives its own colours whether it is *Abs* or *Rel*, so the
+cyan one below it is hidden (FX-62: an absolute layer gives its own value; a colour mix has no relative offset).
+**Intent:** two colour layers on the same pars that both show, so an offset between them is seen: a cyan pulse and a
+magenta pulse half a cycle apart.
+**Triage:** proposed phase 2, later, with the other ways to combine layers that P2-07 left out (multiply, the highest of
+two). Module `effects.md` (FX-62, 79).
+**What it touches now:** nothing forced. The manual's *Spreads* section shows the offset with two Dimmer layers.
+**Open questions:**
+- How two colour layers combine: add the colours (cyan + magenta reach white), the highest per component (HTP on
+  colour), or a relative colour mix that adds its movement away from its first colour.
+- Whether a `ColourMix` in *Rel* should mean that, or a new stack mode.
+

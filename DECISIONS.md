@@ -5,6 +5,16 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-08 — Spreads in the app: what the build chose (SPR-02)
+
+**Decision:** the **→** fields show and take percent (25 means `size_to` 0.25), as the Size slider shows percent. The
+spread strip's dot for a position is 7 pt times that position's size factor, at least 2 pt; the factor comes from the
+engine's positions (k/N over the largest), drawn only, never sent. With more than eight wheels the wheels may narrow to
+88 pt, so the ten effect wheels fit at the 1280 pt minimum window. The run showed FX-79's offset with two Dimmer layers:
+a colour-mix layer hides the one under it, so FX-81's cyan and magenta example is IDEA-59.
+**Why:** the editor's other numbers are percent; a dot per fixture to drag is out of scope (P2-09); the run is honest
+about what the output shows.
+
 ## 2026-12-08 — Spreads: what the build chose where the criteria were silent (SPR-01)
 
 **Decision:** `size_to` and `speed_to` are fractions (0–2, 0.25–4) like `width`, saved and sent only when not 1.0, so
