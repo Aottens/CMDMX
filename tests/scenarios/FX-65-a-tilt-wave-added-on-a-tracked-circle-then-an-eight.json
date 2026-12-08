@@ -1,0 +1,50 @@
+{
+  "spec": "FX-65",
+  "profiles": { "spot": { "attributes": [
+    { "name": "Pan", "group": "P", "kind": "Ltp", "channel": 1 },
+    { "name": "Tilt", "group": "P", "kind": "Ltp", "channel": 2 } ] } },
+  "patch": [ { "id": 301, "profile": "spot", "universe": 1, "address": 1 } ],
+  "playbacks": [
+    {
+      "id": 1,
+      "cues": [
+        {
+          "number": 1,
+          "values": { "301": { "Pan": 0.5, "Tilt": 0.5 } },
+          "effects": [
+            { "shape": { "Path": "Circle" }, "attributes": ["Pan", "Tilt"], "members": ["301"],
+              "params": { "size": 0.2, "bpm": 60.0, "mode": "Relative" } }
+          ]
+        },
+        {
+          "number": 2,
+          "values": {},
+          "effects": [
+            { "shape": { "Path": "LineTilt" }, "attributes": ["Pan", "Tilt"], "members": ["301"],
+              "params": { "size": 0.2, "bpm": 60.0, "mode": "Relative" }, "stack": "Add" }
+          ]
+        },
+        {
+          "number": 3,
+          "values": {},
+          "effects": [
+            { "shape": { "Path": "Eight" }, "attributes": ["Pan", "Tilt"], "members": ["301"],
+              "params": { "size": 0.2, "bpm": 60.0, "mode": "Relative" } }
+          ]
+        }
+      ],
+      "list": { "tracking": true, "fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal" }
+    }
+  ],
+  "actions": [
+    { "t": 0.0, "fader": { "playback": 1, "level": 1.0 } },
+    { "t": 2.0, "go": { "playback": 1 } },
+    { "t": 4.0, "go": { "playback": 1 } }
+  ],
+  "expect": [
+    { "t": 1.25, "universe": 1, "channels": { "1": 153, "2": 128 } },
+    { "t": 2.25, "universe": 1, "channels": { "1": 153, "2": 153 } },
+    { "t": 2.5, "universe": 1, "channels": { "1": 128, "2": 102 } },
+    { "t": 4.125, "universe": 1, "channels": { "1": 146, "2": 153 } }
+  ]
+}

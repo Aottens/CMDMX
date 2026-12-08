@@ -445,6 +445,8 @@ pub struct EffectView {
     pub dark: bool,
     /// FX-58: the entry ran its cycles and rests at its base.
     pub finished: bool,
+    /// FX-62, 64: `Replace` or `Add`.
+    pub stack: crate::effect::Stack,
 }
 
 /// PRG-97: what Record does over a used group.

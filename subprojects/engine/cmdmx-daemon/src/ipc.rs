@@ -192,9 +192,14 @@ pub enum Command {
         curve: Option<Option<FanCurve>>,
     },
     /// FX-34: the effect commands, one per `Engine::effect_*`.
-    EffectApply(cmdmx_core::effect::EffectApply),
+    /// FX-64: with the stack the entry joins (`Add` leaves the entries it lies on alone).
+    EffectApply(cmdmx_core::effect::EffectApply, effect::Stack),
     EffectSet(cmdmx_core::effect::EffectSet),
     EffectSelect {
+        entry: cmdmx_core::effect::EntryId,
+    },
+    /// FX-64: take one entry out of the programmer.
+    EffectRemove {
         entry: cmdmx_core::effect::EntryId,
     },
     EffectStop {
@@ -1357,6 +1362,11 @@ fn playback_change(v: &serde_json::Value) -> Result<PlaybackChange, String> {
             "mask_shapes",
             "an array of attribute groups",
         )?,
+        shape_behaviour: opt_field::<cmdmx_core::playback::ShapeBehaviour>(
+            v,
+            "shape_behaviour",
+            "Overlay or Ltp",
+        )?,
         release_mask: nullable(v, "release_mask", "an array of attribute groups or null")?,
         release_time: nullable(v, "release_time", "a number or null")?,
         paging: opt_field::<Paging>(v, "paging", "Unlocked, Locked or TransparentLock")?,
@@ -1743,7 +1753,10 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             fade: opt_f32(&v, "fade")?.unwrap_or(0.0),
             clear: opt_bool(&v, "clear")?,
         }),
-        Some("effect.apply") => effect_apply(&v).map(Command::EffectApply),
+        Some("effect.apply") => Ok(Command::EffectApply(
+            effect_apply(&v)?,
+            opt_field(&v, "stack", "\"Replace\" or \"Add\"")?.unwrap_or_default(),
+        )),
         Some("effect.set") => {
             let param = string(&v, "param")?;
             let value = (v.get("value")).ok_or_else(|| "missing \"value\"".to_string())?;
@@ -1752,6 +1765,9 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 .map_err(|e| format!("invalid effect.set \"{param}\": {e}"))
         }
         Some("effect.select") => Ok(Command::EffectSelect {
+            entry: uint(&v, "entry")?,
+        }),
+        Some("effect.remove") => Ok(Command::EffectRemove {
             entry: uint(&v, "entry")?,
         }),
         Some("effect.stop") => Ok(Command::EffectStop {
@@ -2789,6 +2805,7 @@ struct OptionsInfo {
     shape_size_source: cmdmx_core::playback::ShapeSizeSource,
     shape_speed: cmdmx_core::playback::ShapeSpeed,
     mask_shapes: Vec<AttributeGroup>,
+    shape_behaviour: cmdmx_core::playback::ShapeBehaviour,
     release_mask: Option<Vec<AttributeGroup>>,
     release_time: Option<f32>,
     paging: Paging,
@@ -2954,6 +2971,7 @@ fn stored_infos(engine: &Engine) -> Vec<StoredInfo> {
                     shape_size_source: p.shape_size_source,
                     shape_speed: p.shape_speed,
                     mask_shapes: p.mask_shapes.clone(),
+                    shape_behaviour: p.shape_behaviour,
                     release_mask: p.release_mask.clone(),
                     release_time: p.release_time,
                     paging: p.paging,
@@ -6593,29 +6611,35 @@ mod tests {
 
     #[test]
     fn fx_34_effect_commands_parse() {
-        use cmdmx_core::effect::{EffectApply, EffectSet, Path, Shape, Wave};
+        use cmdmx_core::effect::{EffectApply, EffectSet, Path, Shape, Stack, Wave};
         let ok = |s: &str| parse_command(s).unwrap_or_else(|e| panic!("{s}: {e}"));
         assert_eq!(
             ok(r#"{"v":1,"cmd":"effect.apply","look":"Circle"}"#),
-            Command::EffectApply(EffectApply::Look("Circle".into()))
+            Command::EffectApply(EffectApply::Look("Circle".into()), Stack::Replace)
         );
         assert_eq!(
             ok(r#"{"v":1,"cmd":"effect.apply","shape":{"Path":"Eight"}}"#),
-            Command::EffectApply(EffectApply::Shape {
-                shape: Shape::Path(Path::Eight),
-                attribute: None
-            })
+            Command::EffectApply(
+                EffectApply::Shape {
+                    shape: Shape::Path(Path::Eight),
+                    attribute: None
+                },
+                Stack::Replace
+            )
         );
         assert_eq!(
             ok(r#"{"v":1,"cmd":"effect.apply","shape":{"Wave":"Sine"},"attribute":"Zoom"}"#),
-            Command::EffectApply(EffectApply::Shape {
-                shape: Shape::Wave(Wave::Sine),
-                attribute: Some("Zoom".into())
-            })
+            Command::EffectApply(
+                EffectApply::Shape {
+                    shape: Shape::Wave(Wave::Sine),
+                    attribute: Some("Zoom".into())
+                },
+                Stack::Replace
+            )
         );
         assert_eq!(
             ok(r#"{"v":1,"cmd":"effect.apply","palette":4}"#),
-            Command::EffectApply(EffectApply::Palette(4))
+            Command::EffectApply(EffectApply::Palette(4), Stack::Replace)
         );
         assert_eq!(
             ok(r#"{"v":1,"cmd":"effect.set","param":"spread","value":720}"#),
@@ -6647,6 +6671,66 @@ mod tests {
             ok(r#"{"v":1,"cmd":"effect.wheels","on":true}"#),
             Command::EffectWheels { on: true }
         );
+    }
+
+    // ---- LAY-01: layers over IPC (FX-68) -------------------------------------------------------
+
+    #[test]
+    fn fx_68_effect_apply_takes_stack_and_effect_remove_is_new() {
+        use cmdmx_core::effect::{EffectApply, EffectSet, Stack};
+        let ok = |s: &str| parse_command(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.apply","look":"Tilt wave","stack":"Add"}"#),
+            Command::EffectApply(EffectApply::Look("Tilt wave".into()), Stack::Add)
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.apply","palette":2,"stack":"Replace"}"#),
+            Command::EffectApply(EffectApply::Palette(2), Stack::Replace)
+        );
+        assert!(
+            parse_command(r#"{"v":1,"cmd":"effect.apply","look":"Circle","stack":"Mix"}"#).is_err()
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"stack","value":"Add"}"#),
+            Command::EffectSet(EffectSet::Stack(Stack::Add))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.remove","entry":3}"#),
+            Command::EffectRemove { entry: 3 }
+        );
+        assert!(parse_command(r#"{"v":1,"cmd":"effect.remove"}"#).is_err());
+    }
+
+    #[test]
+    fn fx_68_the_entries_carry_stack_and_remove_takes_one_out() {
+        let mut e = engine();
+        e.select_fixture(1).unwrap();
+        let run = |e: &mut Engine, json: &str| {
+            crate::apply(e, parse_command(json).unwrap(), 0.0).unwrap();
+        };
+        run(
+            &mut e,
+            r#"{"v":1,"cmd":"effect.apply","shape":{"Wave":"Sine"}}"#,
+        );
+        run(
+            &mut e,
+            r#"{"v":1,"cmd":"effect.apply","shape":{"Wave":"Square"},"stack":"Add"}"#,
+        );
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        assert_eq!(view["effects"][0]["stack"], json!("Replace"));
+        assert_eq!(view["effects"][1]["stack"], json!("Add"));
+        let first = view["effects"][0]["id"].as_u64().unwrap();
+        run(
+            &mut e,
+            &format!(r#"{{"v":1,"cmd":"effect.remove","entry":{first}}}"#),
+        );
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        assert_eq!(view["effects"].as_array().unwrap().len(), 1);
+        assert_eq!(view["effects"][0]["stack"], json!("Add"));
+        let gone = parse_command(&format!(
+            r#"{{"v":1,"cmd":"effect.remove","entry":{first}}}"#
+        ));
+        assert!(crate::apply(&mut e, gone.unwrap(), 0.0).is_err());
     }
 
     #[test]
@@ -8672,7 +8756,7 @@ mod tests {
                "level":0.0,"state":"off","flash":false,"latched":false,"fired":null,
                "groups":["I"],
                "options":{"priority":"Normal","fader_mode":0,"kill_point":"FadeOutComplete","shape_size":"Fader",
-                          "shape_speed_source":"Entry","shape_size_source":"Entry","shape_speed":"Fixed","mask_shapes":[],
+                          "shape_speed_source":"Entry","shape_size_source":"Entry","shape_speed":"Fixed","mask_shapes":[],"shape_behaviour":"Overlay",
                           "release_mask":null,"release_time":null,"paging":"Unlocked","group":null},
                "times":{"delay":0.0,"fade_in":0.0,"fade_out":0.0,"delay_out":0.0,
                           "fade_out_as_in":true,"delay_out_as_in":true,"overlap":100.0},
@@ -10662,6 +10746,30 @@ mod tests {
         assert_ne!(stamp(button.clone(), 1.5), button);
         let connect = parse_command(r#"{"v":1,"cmd":"cuelist.connect","id":2}"#).unwrap();
         assert_eq!(stamp(connect.clone(), 1.5), connect);
+    }
+
+    #[test]
+    fn fx_68_playback_options_take_shape_behaviour() {
+        use cmdmx_core::playback::ShapeBehaviour;
+        let c = parse_command(r#"{"v":1,"cmd":"playback.options","id":1,"shape_behaviour":"Ltp"}"#)
+            .unwrap();
+        assert_eq!(
+            c,
+            Command::PlaybackChange {
+                id: 1,
+                change: PlaybackChange {
+                    shape_behaviour: Some(ShapeBehaviour::Ltp),
+                    ..PlaybackChange::default()
+                }
+            }
+        );
+        assert!(parse_command(
+            r#"{"v":1,"cmd":"playback.options","id":1,"shape_behaviour":"Global"}"#
+        )
+        .is_err());
+        let mut e = engine();
+        crate::apply(&mut e, c, 0.0).unwrap();
+        assert_eq!(e.playback(1).unwrap().shape_behaviour, ShapeBehaviour::Ltp);
     }
 
     #[test]

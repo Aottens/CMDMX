@@ -1226,7 +1226,7 @@ fn pal_23_palettes_and_references_round_trip() {
     let show = e.to_show(meta());
     let json = show.to_json();
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
-    assert_eq!(v["schema_version"], serde_json::json!(21)); // GRM-13
+    assert_eq!(v["schema_version"], serde_json::json!(22)); // GRM-13
                                                             // Top-level keys in file order: lines with exactly two spaces of indent.
     let keys: Vec<&str> = json
         .lines()
@@ -1289,8 +1289,8 @@ fn pal_23_a_version_1_show_is_migrated() {
     let (show, migrations) = Show::from_json(&v1).unwrap();
     assert_eq!(
         migrations.len(),
-        20,
-        "1 -> 2, 2 -> 3, 3 -> 4, 4 -> 5, 5 -> 6, 6 -> 7, 7 -> 8, 8 -> 9, 9 -> 10, 10 -> 11, 11 -> 12, 12 -> 13, 13 -> 14, 14 -> 15 15 -> 16, 16 -> 17, 17 -> 18, 18 -> 19, 19 -> 20 and 20 -> 21: {migrations:?}"
+        21,
+        "1 -> 2, 2 -> 3, 3 -> 4, 4 -> 5, 5 -> 6, 6 -> 7, 7 -> 8, 8 -> 9, 9 -> 10, 10 -> 11, 11 -> 12, 12 -> 13, 13 -> 14, 14 -> 15 15 -> 16, 16 -> 17, 17 -> 18, 18 -> 19, 19 -> 20, 20 -> 21 and 21 -> 22: {migrations:?}"
     );
     let (engine, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");

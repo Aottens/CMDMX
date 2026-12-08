@@ -601,9 +601,20 @@ pub struct Entry {
     /// FX-23: reads the parameters of this effect palette every tick while it exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub palette: Option<PaletteId>,
+    /// FX-62: `Replace` ends the stack at this entry, `Add` lays its result on the entries below.
+    #[serde(default)]
+    pub stack: Stack,
     /// The attribute group of `attributes`, for FX-19 and FX-21.
     #[serde(skip, default = "no_group")]
     pub(crate) group: AttributeGroup,
+}
+
+/// FX-62: how an entry meets the entries below it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Stack {
+    #[default]
+    Replace,
+    Add,
 }
 
 fn no_group() -> AttributeGroup {
@@ -652,6 +663,8 @@ pub enum EffectSet {
     Colours(Vec<TargetColour>),
     /// FX-53: another form of the same kind.
     Shape(Shape),
+    /// FX-64: switch the current entry between `Replace` and `Add`.
+    Stack(Stack),
 }
 
 impl EffectSet {
@@ -678,12 +691,13 @@ impl EffectSet {
             EffectSet::Order(_) => "order",
             EffectSet::Colours(_) => "colours",
             EffectSet::Shape(_) => "shape",
+            EffectSet::Stack(_) => "stack",
         }
     }
 }
 
 /// ENG-16: each component into 0..=1 (a NaN becomes 0).
-fn clamp01(v: Value) -> Value {
+pub(crate) fn clamp01(v: Value) -> Value {
     let c = |x: f32| {
         if x.is_finite() {
             x.clamp(0.0, 1.0)
@@ -763,6 +777,23 @@ impl Entry {
         base: Value,
         round: f32,
     ) -> Value {
+        if self.attributes.iter().any(|a| a == attribute) {
+            clamp01(self.at_raw(p, i, theta, attribute, base, round))
+        } else {
+            base
+        }
+    }
+
+    /// FX-62: as [`Entry::at`] without the final clamp, for a stack that clamps once.
+    pub(crate) fn at_raw(
+        &self,
+        p: &Params,
+        i: usize,
+        theta: f64,
+        attribute: &str,
+        base: Value,
+        round: f32,
+    ) -> Value {
         if !self.attributes.iter().any(|a| a == attribute) {
             return base;
         }
@@ -786,7 +817,7 @@ impl Entry {
                 phase_offset(p.spread, k, self.count),
             )
         };
-        let v = match (self.shape, base) {
+        match (self.shape, base) {
             (Shape::Wave(w), Value::Level(b)) => Value::Level(scalar(
                 p.mode,
                 b,
@@ -813,9 +844,8 @@ impl Entry {
                     hue_shift(b, p.size * (wave(Wave::Sine, t, 0.5, 0, 0) - 0.5))
                 }
             }),
-            _ => return base,
-        };
-        clamp01(v)
+            _ => base,
+        }
     }
 }
 

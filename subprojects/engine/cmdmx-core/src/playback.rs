@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::attribute::AttributeGroup;
 use crate::colour::TargetColour;
 use crate::cuelist::ListRun;
-use crate::effect::Entry;
+use crate::effect::{Entry, Stack};
 use crate::palette::{RecordBy, RecordMode};
 use crate::patch::FixtureId;
 use crate::programmer::{GroupId, Item};
@@ -975,6 +975,9 @@ pub struct Playback {
     /// FX-48: the groups whose earlier, same-or-lower priority shapes this playback holds still.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mask_shapes: Vec<AttributeGroup>,
+    /// FX-66: how this playback's shapes meet a later value of the same attribute.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub shape_behaviour: ShapeBehaviour,
     /// `None` = the global setting (PBK-20).
     pub release_mask: Option<Vec<AttributeGroup>>,
     pub release_time: Option<f32>,
@@ -1012,6 +1015,7 @@ impl Playback {
             shape_size_source: ShapeSizeSource::default(),
             shape_speed: ShapeSpeed::default(),
             mask_shapes: Vec::new(),
+            shape_behaviour: ShapeBehaviour::default(),
             release_mask: None,
             release_time: None,
             paging: Paging::default(),
@@ -1092,7 +1096,7 @@ impl Playback {
             for e in &c.effects {
                 for o in &mut out {
                     let shared = o.attributes.iter().any(|a| e.attributes.contains(a));
-                    if shared {
+                    if shared && e.stack == Stack::Replace {
                         o.drop_members(|m| e.members.contains(m));
                     }
                 }
@@ -1203,6 +1207,18 @@ pub type CueView = BTreeMap<Item, BTreeMap<String, CueValue>>;
 /// CUE-50: item → attribute → (value, index of the cue it is hard in).
 pub(crate) type State = BTreeMap<Item, BTreeMap<String, (Stored, usize)>>;
 
+/// FX-66: what a playback's shapes do when a later source (the programmer, another playback)
+/// sets the attribute they shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ShapeBehaviour {
+    /// The shapes keep running around the later value.
+    #[default]
+    Overlay,
+    /// The later value wins the attribute as any LTP value does: the shapes stop on it until the
+    /// next cue starts or the playback is fired again.
+    Ltp,
+}
+
 /// `playback.options` and `playback.times` (PBK-36): every field optional; `Option<Option<_>>`
 /// for the nullable ones (`Some(None)` clears). The times are the first cue's.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -1215,6 +1231,7 @@ pub struct PlaybackChange {
     pub shape_size_source: Option<ShapeSizeSource>,
     pub shape_speed: Option<ShapeSpeed>,
     pub mask_shapes: Option<Vec<AttributeGroup>>,
+    pub shape_behaviour: Option<ShapeBehaviour>,
     pub release_mask: Option<Option<Vec<AttributeGroup>>>,
     pub release_time: Option<Option<f32>>,
     pub paging: Option<Paging>,

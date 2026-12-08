@@ -1,8 +1,28 @@
 # engine — State
 
-_Last updated: 2026-12-08 (FXM-04)_
+_Last updated: 2026-12-08 (LAY-01..03)_
 
 ## Current step
+LAY-01 (2026-12-08, FX-62, 64, 67, 68, SHW-38): `effect::Stack {Replace, Add}` and `Entry.stack` (always saved);
+`Entry::at` = `clamp01(at_raw)`. The merge (`with_effect`) walks layers (the programmer, each eligible playback; key
+priority, activation, programmer over playback, lower id) down to the first holding a `Replace` entry
+(`Layer::shape`), then back up (`programmer_layer`, `playback_layer`, the leaving/coming formula of FX-26 kept for the
+bottom runs); with an `Add` entry taken every value is raw and clamped once, without one it is computed as before.
+`effect_apply_stacked`, `EffectSet::Stack`, `effect_remove`; an `Add` entry does not swap (`effect_make`); FX-18 picks
+the top entry. Daemon: `effect.apply {stack}`, `effect.remove {entry}` (edit). Schema 22. `scenario::run_watching`
+hands the engine to a closure after every tick; `tests/fx_67_golden.rs` hashes the frames of all 119 older scenarios
+against `fx_67_golden.txt` (taken at e1f13b6); `tests/fx_layers_alloc.rs` counts allocations per tick.
+
+LAY-02 (2026-12-08, FX-65): `Playback::effect_state` and `include_playback` let only a `Replace` entry take members out
+of the entries below it; `CueFx::start` already paired by shape in list order. Tests `fx_65_…` in
+`cmdmx-core/tests/fx_layers.rs`, scenario `FX-65-*.json`.
+
+LAY-03 (2026-12-08, FX-63, 66, 68): on an `Htp` attribute every absolute run of a playback is a shape; the merge
+without them (`rest`, only run when one acts) is folded with each (higher priority, then the higher level) and the
+stack works on that. `playback::ShapeBehaviour {Overlay, Ltp}` (`playback.options {shape_behaviour}`): an `Ltp`
+playback stands aside on `Ltp` attributes while a merged value of at least its priority was set after its effect
+started (`CueFx.started`). Tests `fx_63_…`, `fx_66_…` in `cmdmx-core/tests/fx_layers.rs`, `fx_68_…` in `ipc.rs`.
+
 FXM-04 (2026-12-08, FX-54, 60): `Engine::effective_size(id)`, a size master's factor now (effective level, Flash
 included, times the scale; `None` for anything else), which `size_factors` reuses; the daemon's `LiveInfo.size` sends
 it (left out for other playbacks). Tests `fx_60_a_size_master_reports_the_factor_flash_gives` (`fx_masters.rs`) and

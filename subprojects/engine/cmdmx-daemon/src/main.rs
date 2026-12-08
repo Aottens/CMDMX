@@ -1420,9 +1420,10 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
             id, button, on, at, ..
         } => engine.press_button(id, button, on, at),
         PlaybackTap { id, at } => engine.tap(id, at),
-        EffectApply(a) => engine.effect_apply(&a).map(|_| ()),
+        EffectApply(a, stack) => engine.effect_apply_stacked(&a, stack).map(|_| ()),
         EffectSet(set) => engine.effect_set(set),
         EffectSelect { entry } => engine.effect_select(entry),
+        EffectRemove { entry } => engine.effect_remove(entry),
         EffectStop { group } => engine.effect_stop(group),
         EffectRestart => {
             engine.effect_restart();
@@ -1660,9 +1661,10 @@ fn class(cmd: &ipc::Command) -> Class {
         | Align(_)
         | SettingsProgrammer(_)
         | Wheel { .. }
-        | EffectApply(_)
+        | EffectApply(..)
         | EffectSet(_)
         | EffectSelect { .. }
+        | EffectRemove { .. }
         | EffectStop { .. }
         | EffectRestart
         | ProgrammerSet { .. }
@@ -1827,7 +1829,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
             (format!("Set {attribute}"), Some(format!("set:{attribute}")))
         }
         ProgrammerType { attribute, .. } => (format!("Set {attribute}"), None),
-        EffectApply(a) => (
+        EffectApply(a, _) => (
             match a {
                 cmdmx_core::effect::EffectApply::Look(name) => format!("Effect {name}"),
                 cmdmx_core::effect::EffectApply::Shape { shape, .. } => {
@@ -1847,6 +1849,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
             Some(format!("effect:{}", set.name())),
         ),
         EffectSelect { .. } => ("Select effect".into(), None),
+        EffectRemove { .. } => ("Remove effect".into(), None),
         EffectStop { .. } => ("Stop effect".into(), None),
         EffectRestart => ("Restart effects".into(), None),
         ProfileSave(p) => (format!("Edit profile {}", p.model), None),
@@ -4262,6 +4265,7 @@ mod tests {
             Class::Edit,
         ),
         (r#"{"v":1,"cmd":"effect.select","entry":1}"#, Class::Edit),
+        (r#"{"v":1,"cmd":"effect.remove","entry":1}"#, Class::Edit),
         (r#"{"v":1,"cmd":"effect.stop"}"#, Class::Edit),
         (r#"{"v":1,"cmd":"effect.restart"}"#, Class::Edit),
         (r#"{"v":1,"cmd":"effect.tap"}"#, Class::Live),
