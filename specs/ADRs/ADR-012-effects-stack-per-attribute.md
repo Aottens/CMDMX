@@ -1,6 +1,6 @@
 # ADR-012: Effects stack per attribute: each entry replaces or adds
 
-**Status:** proposed (P2-07, 2026-12-08), awaiting the owner
+**Status:** accepted (owner, 2026-12-08: "Akkoord, alles", every recommendation of P2-07)
 **Date:** 2026-12-08
 **Origin:** IDEA-33 part 4 (layered effects per attribute), ADR-011's reversal trigger
 **Amends:** ADR-011 decision 3 (last bullet: "at most one effect per attribute"); `engine-merge.md` ENG-15;

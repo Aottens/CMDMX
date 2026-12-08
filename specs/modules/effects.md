@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. Status: **FX-62..68 proposed 2026-12-08 (P2-07), awaiting the owner**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
@@ -485,7 +485,7 @@ speed source, a playback can choose both for its cues, and an entry can stop aft
   programmer one-shot, a wave rolled through the pars once, a chase that runs once and releases, a chase with a circle
   and an eight on its steps. Tests `fx_61_…` and `shw_37_…`.
 
-### Layers (IDEA-33 part 4, P2-07; proposed 2026-12-08, awaiting the owner)
+### Layers (IDEA-33 part 4, P2-07; approved by owner 2026-12-08)
 Until now one effect acts on an attribute (ENG-15): the top source's. Titan says several shapes on one fixture
 "combine", and grandMA3 keeps absolute and relative values apart so they can be combined; neither manual says how.
 CMDMX's rule is its own (ADR-012) and is built so that a show without layers gives the same bytes: every entry says
@@ -588,6 +588,14 @@ FX-54..61 above and `cuelists.md` CUE-80/81. Each has a recommendation.
    *Recommended: keep it as it works.*
 9. **Builds**, masters first: FXM-01 + FXM-02 + FXM-03, then CYC-01 + CYC-02 + CYC-03; the schema numbers (SHW-36 20,
    SHW-37 21) follow that order. *Recommended: this order*, as masters are what a service uses every week.
+
+## Owner decisions (P2-07, approved 2026-12-08: "Akkoord, alles")
+All eight questions as recommended: each entry replaces by default and adds when asked; an *Add layer* switch in the
+Looks window and *Stack* in the editor; dimmer shapes of several playbacks merge as intensities; an absolute layer on
+top gives its own value; on a Go layers pair by shape in list order, and a later cue's added layer runs on top of a
+tracked effect; Titan's Shape behaviour per playback, Overlay by default; Offset, From/To layers, other ways to combine
+and a layer limit left out; the builds LAY-01 + LAY-02 + LAY-03, then LAY-04. Owner decision 2 of 2026-10-29 (one
+effect per attribute) is amended by ADR-012.
 
 ## Questions for the owner (P2-07: layers)
 FX-62..68 above, ADR-012 and the ENG-15 amendment. Each has a recommendation.

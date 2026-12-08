@@ -5,6 +5,23 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-08 — FX layers: each effect replaces or adds (P2-07, ADR-012, every recommendation accepted)
+
+**Decision:** an effect entry replaces what is below it (the default, as before) or adds on top of it. Per member and
+attribute the entries are ordered as ENG-15 orders sources; from the top, adding entries are taken down to the first
+replacing one, and the value is built bottom up (relative adds its offset, absolute gives its value). Dimmer shapes of
+several playbacks each act on their own playback's level and merge as intensities. An *Add layer* switch in the Looks
+window adds a look as a layer; layers pair by shape on a Go; a cue's own entries sit above tracked ones. Titan's Shape
+behaviour per playback, Overlay by default or LTP (`effects.md` FX-62..68, ENG-15 amended, SHW-38).
+
+**Alternatives considered:** everything adds (Titan's "shapes combine"); layers only inside one owner; fixed layer
+slots as grandMA3; ⌥-tap to add a layer; a show-wide Shape behaviour default.
+
+**Why:** existing shows and a plain tap on a look stay as they are, while a tilt bounce on a running circle, a hue shift
+on a rainbow and two playbacks' dimmer chases become possible with one rule.
+
+**Reversal trigger:** operators want other ways to combine than adding, or stack layers by accident.
+
 ## 2026-12-08 — A size master sends the factor Flash gives (FXM-04, owner)
 
 **Decision:** a size master's live part carries `size`, its factor now (the fader, full while Flash is held, times the

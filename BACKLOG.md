@@ -704,13 +704,13 @@ Masters first (question 9).
 
 ### FX layers (IDEA-33 part 4; spec P2-07)
 The owner picked IDEA-33's part 4 as the next phase-2 batch (2026-12-08). Spec `effects.md` FX-62..68, ADR-012, the
-ENG-15 amendment, SHW-38; proposed, awaiting the owner.
+ENG-15 amendment, SHW-38. Approved by the owner 2026-12-08, every recommendation accepted.
 Builds: LAY-01 + LAY-02 + LAY-03 (the stack in core and daemon, one behaviour across programmer, cues and playbacks;
 LAY-01 is the one M); LAY-04 alone (the app, M: with the three core tasks one build would hold two M).
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
-| P2-07 | Spec FX layers (owner 2026-12-08): research Titan and grandMA3, FX-62..68, ADR-012, ENG-15 amendment, SHW-38, build rows; owner approves. | FX, ENG, SHW | S | doing |
+| P2-07 | Spec FX layers (owner 2026-12-08): research Titan and grandMA3, FX-62..68, ADR-012, ENG-15 amendment, SHW-38, build rows; owner approves. | FX, ENG, SHW | S | done (2026-12-08, #395; every recommendation accepted) |
 | LAY-01 | Core, show and daemon: `stack` on entries, the stack in the merge, `effect.apply {stack}`, `effect.remove`, schema 22, the IPC keys; every older scenario gives its old bytes; tests `fx_62_…`, `fx_64_…`, `fx_67_…`, `fx_68_…`, `shw_38_…`. Needs P2-07. | FX-62, 64, 67, 68, SHW-38 | M | todo |
 | LAY-02 | Core: layers in cues and palettes, pairing by shape on a Go, tracked entries below a cue's own, chase steps; tests `fx_65_…`, scenario `FX-65-*.json`. Needs LAY-01. | FX-65 | S | todo |
 | LAY-03 | Core and daemon: dimmer shapes of several playbacks merge as intensities, `shape_behaviour` Overlay/LTP; tests `fx_63_…`, `fx_66_…`. Needs LAY-02. | FX-63, 66, 68 | S | todo |
