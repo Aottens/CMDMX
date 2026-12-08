@@ -633,6 +633,87 @@ fn fx_25_the_fader_scales_a_relative_effect_size() {
     assert_dmx(&e, 49, 153);
 }
 
+// FX-25 (CYC-04): a playback's absolute shape on an Htp attribute takes the place of its own
+// level and merges with the other sources as any intensity (ENG-01..04).
+
+/// List 1.1 ramps par 201 (DMX 21), Q1 fired by Go at 0, then its fader set to `m`; memory 1.2
+/// holds 201 at `level` with `priority`, its fader up at 0.
+fn level_and_chase(level: f32, priority: Priority, m: f32) -> Engine {
+    let mut e = rig();
+    let chase = list(
+        &mut e,
+        |e| {
+            ramp(e, &[201]);
+        },
+        |_| {},
+    );
+    select(&mut e, &[201]);
+    e.set_programmer_value(201, "Dimmer", level).unwrap();
+    let memory = record(&mut e, 1, 2);
+    clear(&mut e);
+    edit_playback(&mut e, memory, |p| p.priority = priority);
+    e.set_fader(memory, 1.0, 0.0).unwrap();
+    e.cuelist(Some(chase), ListAction::Go, 0.0).unwrap();
+    e.set_fader(chase, m, 0.0).unwrap();
+    e.tick(0.0);
+    e
+}
+
+#[test]
+fn fx_25_a_dimmer_chase_at_fader_0_leaves_the_other_playbacks_level() {
+    let mut e = level_and_chase(0.6, Priority::Normal, 0.0);
+    tick_to(&mut e, 0.0, 0.6);
+    assert_dmx(&e, 21, 153);
+}
+
+#[test]
+fn fx_25_the_scaled_shape_merges_htp_with_the_other_levels() {
+    let mut e = level_and_chase(0.3, Priority::Normal, 0.5);
+    tick_to(&mut e, 0.0, 0.25);
+    // 0.25 · 0.5 is below the memory's 0.3.
+    assert_dmx(&e, 21, 77);
+    tick_to(&mut e, 0.25, 0.9);
+    // 0.9 · 0.5 is above it.
+    assert_dmx(&e, 21, 115);
+}
+
+#[test]
+fn fx_25_the_shape_merges_by_priority_as_any_intensity() {
+    // A High memory at 0.3 owns the dimmer over the Normal chase (ENG-03).
+    let mut e = level_and_chase(0.3, Priority::High, 1.0);
+    tick_to(&mut e, 0.0, 0.9);
+    assert_dmx(&e, 21, 77);
+    // A Low one does not: the chase's 0.9.
+    let mut e = level_and_chase(0.3, Priority::Low, 1.0);
+    tick_to(&mut e, 0.0, 0.9);
+    assert_dmx(&e, 21, 230);
+}
+
+#[test]
+fn fx_25_the_programmer_level_beats_a_playback_shape() {
+    let mut e = level_and_chase(0.0, Priority::Normal, 1.0);
+    select(&mut e, &[201]);
+    e.set_programmer_value(201, "Dimmer", 0.2).unwrap();
+    tick_to(&mut e, 0.0, 0.9);
+    // ENG-04: the programmer's 0.2, not the chase's 0.9.
+    assert_dmx(&e, 21, 51);
+}
+
+#[test]
+fn fx_25_the_shape_replaces_its_own_playbacks_level() {
+    let mut e = rig();
+    select(&mut e, &[201]);
+    e.set_programmer_value(201, "Dimmer", 1.0).unwrap();
+    ramp(&mut e, &[201]);
+    let pb = record(&mut e, 1, 1);
+    clear(&mut e);
+    e.set_fader(pb, 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    tick_to(&mut e, 0.0, 0.5);
+    // ENG-16: the ramp's 0.5, not the cue's own 1.0.
+    assert_dmx(&e, 21, 128);
+}
+
 // ---------- FX-26: cue lists ----------
 
 /// List 1.1 with Q1 and Q2 recorded from the programmer by `q1` and `q2`; Q2 fades in and out

@@ -155,7 +155,10 @@ Recording a cue stores the effects in the programmer together with the values (o
 recorded fixtures and the attribute groups in the mask). When the cue runs, the effect starts with
 it. On a cue list, a timed Go from a circle to another circle carries on smoothly with the new
 size and speed; from one effect to another, or to no effect, it crossfades. The playback fader
-scales the effect: pulling it down makes a circle smaller and a chase dimmer. An effect with a number of cycles
+scales the effect: pulling it down makes a circle smaller and a chase dimmer. A dimmer chase takes the place of its
+own playback's intensity only: it mixes with the other playbacks as any intensity does (the highest wins, a higher
+priority or the programmer first), so a list at fader 0 with a chase in it leaves the other playbacks' lights alone.
+An effect with a number of cycles
 counts from the moment its cue fires, so a *Lightning* with 1 cycle in a cue flashes once each time you Go to that
 cue; a later cue that carries the same effect on goes on counting and does not run it a second time.
 

@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-08 — A playback's dimmer shape merges as an intensity (CYC-04, owner)
+
+**Decision:** an absolute effect of a playback on an `Htp` attribute takes the place of that playback's own level only,
+scaled by its *m*, and merges with the other sources as any intensity does: the highest priority, then the highest
+value (`effects.md` FX-25, `engine-merge.md` ENG-16). At *m* = 0 the playback adds nothing; a programmer level or a
+higher-priority playback on the same fixture hides a lower playback's dimmer chase.
+
+**Alternatives considered:** the highest of the shape and the others whatever their priority (closer to the old
+behaviour, where the shape replaced every source's level).
+
+**Why:** an active list at fader 0 with a dimmer chase held every other playback's fixtures at 0 (CYC-03 run); a shape
+on the fader is an intensity, so it follows the intensity rules (ENG-01..04).
+
+**Reversal trigger:** an operator who needs a playback's dimmer chase to run through a programmer level.
+
 ## 2026-12-07 — FX masters and cycles (P2-06, every recommendation accepted)
 
 **Decision:** size masters 1–4 as a new master kind; each effect entry gets a size source next to its speed source,

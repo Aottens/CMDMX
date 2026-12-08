@@ -1,8 +1,13 @@
 # engine — State
 
-_Last updated: 2026-12-07 (FIX-19)_
+_Last updated: 2026-12-08 (CYC-04)_
 
 ## Current step
+CYC-04 (2026-12-08, FX-25, ENG-16): a playback's absolute effect on an `Htp` attribute replaces only its own level.
+`merge_attribute` takes `exclude`, a playback left out (its levels and PBK-47 falls); `with_effect` takes `rest`, that
+merge without the acting playback, and against an absolute Htp shape the higher priority, then the higher level, wins.
+Tests `fx_25_…` in `cmdmx-core/tests/effect_cues.rs`, scenario `FX-25-*.json`.
+
 FIX-19 (2026-12-07, CUE-66, TTN-03): the CUE-80 guard in `cuelist`'s CUE-66 turn applies to Go only, so Back on
 a one-round chase at its end turns it (or is refused at a Backward chase's first step). Tests `cue_66_…` in
 `cmdmx-core/tests/chase_once.rs`.
