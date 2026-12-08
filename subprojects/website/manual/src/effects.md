@@ -83,7 +83,9 @@ the Effects window. From top to bottom:
 - **Speed**: the tempo in BPM (cycles per minute), a **Tap** button to tap it in, and where the
   tempo comes from: **Free** (its own BPM), **BPM 1** to **BPM 8** (follow a BPM master) or
   **Rate 1** to **Rate 4** (its own BPM times a rate master). The **beats** chips make one cycle
-  last ¼ to 16 beats.
+  last ¼ to 16 beats, or follow the spread or the steps (see [Spreads](#spreads)).
+- **Size →** and **Speed →**: the size and the speed at the last fixture, the first being 100 % (see
+  [Spreads](#spreads)).
 - **Spread**: how the effect is spread over the fixtures. 0° means all together; 360° is one wave
   over all fixtures (a chase); 720° two waves. **Every n** makes every n-th fixture move together
   ("1 in 3").
@@ -127,6 +129,7 @@ Dimmer under I; the **FX** tab, a look or a row in the Effects window brings the
 | --- | --- |
 | 1 | Size, Speed, Spread, Phase |
 | 2 | Width (Crossfade for a colour mix), Top, Beats, Wings |
+| 3 | Size →, Speed → |
 
 The wheel shows the value in its own unit: % for size, BPM for speed, degrees for spread and phase.
 
@@ -253,6 +256,35 @@ with what the programmer holds now. All of this works while the effect runs and 
 **Size** works as for any shape: at 100 % the steps play as recorded, less mixes in the fixture's own value. Set
 *Mode* to **Rel** in **More** to play the steps around the fixture's base instead: four positions recorded on stage then
 become a figure around wherever a cue points the heads. Colour steps always play as recorded.
+
+## Spreads
+
+Normally every fixture runs an effect at the same size and speed, and only the phase differs between them. A
+**spread** lets the size and the speed run from the first fixture to the last: a dimmer wave that is big at the ends of
+the truss and small in the middle, or a row of spots circling faster and faster towards the end.
+
+- **Size →** (under Size, 0 to 200 %): the size at the last fixture compared with the first. 25 % makes the last
+  fixture's wave a quarter of the first one's; the fixtures in between go step by step from one to the other.
+- **Speed →** (in the Speed block, 25 to 400 %): the same for the speed. At 200 % the last fixture runs twice as fast
+  as the first. Fixtures at different speeds drift apart by design; **Restart** or a new cue lines them up again.
+
+Both follow the fixture order the spread uses, so **Wings**, **Groups**, **Blocks** and **Flip** shape them as they
+shape the phase: 8 pars with wings 2 and Size → 25 % run full at both ends and a quarter in the middle, with Flip the
+other way round. The strip under Spread draws each fixture's dot at its own size.
+
+Two more **beats** chips match the cycle to the effect:
+
+- **Spread**: the wave moves one fixture per beat, whatever the selection. 8 pars at spread 360° take 8 beats; with
+  wings 2, 4 beats. Change the selection to 4 pars and the cycle follows. At spread 0 it runs as 1 beat and says so.
+- **Steps** (step effects only): a cycle lasts as many beats as the steps' times add up to, so each step of time 1 takes
+  one beat.
+
+The effect wheels have Size → and Speed → on their third page.
+
+**Phase** is Titan's *Offset*: put two dimmer waves on the same pars, the second added as a layer at Phase 180°, and
+they never peak together. A layer you add in the programmer (see [Layers](#layers)) starts on the clock of the effect
+under it when both have the same beats, so the offset holds without a Restart. Give them the same speed from the
+start: a layer that first runs at another speed drifts away from the one under it.
 
 ## Size masters
 

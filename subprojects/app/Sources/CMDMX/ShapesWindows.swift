@@ -307,7 +307,7 @@ private struct FxSlider: View {
 
 /// Up to two decimals, trailing zeros trimmed (FX-61).
 private func numberText(_ v: Double) -> String {
-    v.rounded() == v ? String(Int(v)) : String(format: "%.2f", v).replacingOccurrences(of: #"0+$"#, with: "", options: .regularExpression)
+    v.rounded() == v ? String(Int(v)) : String(format: "%.2f", v).replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
 }
 
 /// A typed number, committed with Return, clamped to `range`.
@@ -396,6 +396,17 @@ struct EffectWindow: View {
         }
     }
 
+    /// FX-81: a percent field for the factor at the last position (`size_to` / `speed_to`).
+    private func spreadRow(_ title: String, _ value: Double, _ range: ClosedRange<Double>, _ key: String, _ help: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+            Spacer()
+            NumberField(value: value, range: range) { engine.setEffect(key, $0 / 100) }
+            Text("%").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
+        }
+        .help(help)
+    }
+
     private func editor(_ e: EffectEntry) -> some View {
         let p = e.params
         let mix = e.shape == EffectShape(.colour, "ColourMix")
@@ -413,6 +424,7 @@ struct EffectWindow: View {
                 }
             }
             FxSlider(title: "Size", value: p.size, range: 0...1, readout: percent) { engine.setEffect("size", $0) }
+            spreadRow("Size →", p.sizeTo * 100, 0...200, "size_to", "Size at the last position")   // FX-81
             FlowChips(items: [("Own", EffectSizeSource.own)] + (1...4).map { ("Size \($0)", .size($0)) }, selected: p.sizeSource) {   // FX-60
                 engine.setEffect("size_source", $0.json)
             }
@@ -437,8 +449,14 @@ struct EffectWindow: View {
                 FlowChips(items: sources, selected: p.speedSource) { engine.setEffect("speed_source", $0.json) }
                 HStack(spacing: 6) {
                     Text("beats").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
-                    Chips(items: [0.25, 0.5, 1, 2, 4, 8, 16].map { (beatsLabel($0), $0) }, selected: p.beats) { engine.setEffect("beats", $0) }
+                    // FX-78: numbers or the names "Spread" / "Steps" (keys: the number as text, or the name).
+                    let named = ["Spread"] + (e.shape.kind == .steps ? ["Steps"] : [])
+                    Chips(items: [0.25, 0.5, 1, 2, 4, 8, 16].map { (beatsLabel($0), String($0)) } + named.map { ($0, $0) },
+                          selected: p.beatsName ?? String(p.beats)) { key in
+                        if let n = Double(key) { engine.setEffect("beats", n) } else { engine.setEffect("beats", key) }
+                    }
                 }
+                spreadRow("Speed →", p.speedTo * 100, 25...400, "speed_to", "Speed at the last position")   // FX-81
             }
 
             VStack(alignment: .leading, spacing: 4) {   // Spread
@@ -705,11 +723,15 @@ private struct SpreadStrip: View {
                 ctx.fill(Path(CGRect(x: r.minX, y: r.midY - 3, width: r.width, height: 6)),
                          with: .linearGradient(g, startPoint: CGPoint(x: r.minX, y: 0), endPoint: CGPoint(x: r.maxX, y: 0)))
             }
+            let maxPos = entry.positions.max() ?? 0
             for k in entry.positions {
                 let phase = spread / 360 * k
                 let x = phase - phase.rounded(.down)
                 let c = CGPoint(x: r.minX + x * r.width, y: r.maxY - curve(x) * r.height)
-                let d = CGRect(x: c.x - 3.5, y: c.y - 3.5, width: 7, height: 7)
+                // FX-42/FX-81: display only, the size factor at this position scales the dot.
+                let f = maxPos > 0 ? k / maxPos : 0
+                let dia = CGFloat(max(2, 7 * (1 + (entry.params.sizeTo - 1) * f)))
+                let d = CGRect(x: c.x - dia / 2, y: c.y - dia / 2, width: dia, height: dia)
                 ctx.fill(Path(ellipseIn: d), with: .color(dot))
                 ctx.stroke(Path(ellipseIn: d), with: .color(back), lineWidth: 1)
             }
