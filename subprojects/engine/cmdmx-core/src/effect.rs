@@ -92,6 +92,36 @@ pub fn ease(e: Ease, t: f32) -> f32 {
     }
 }
 
+/// FX-72: one edit of a step effect's list, on the current `Steps` entry.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum StepsOp {
+    Add,
+    Finish,
+    Update {
+        index: usize,
+    },
+    Insert {
+        index: usize,
+    },
+    Remove {
+        index: usize,
+    },
+    Move {
+        index: usize,
+        to: usize,
+    },
+    Set {
+        index: usize,
+        #[serde(default)]
+        time: Option<u8>,
+        #[serde(default)]
+        fade: Option<f32>,
+        #[serde(default)]
+        ease: Option<Ease>,
+    },
+}
+
 /// FX-69: the most steps an entry holds.
 pub const MAX_STEPS: usize = 32;
 

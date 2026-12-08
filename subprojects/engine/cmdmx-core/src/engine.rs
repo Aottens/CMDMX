@@ -29,7 +29,7 @@ use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
 use crate::colour::{self, ColourModel, CtStep, TargetColour};
 use crate::command::{self, Cells, Kind};
 use crate::cuelist::{Ctx, Env, ListRun};
-use crate::effect::{self, Clock, EffectApply, EffectSet, EntryId};
+use crate::effect::{self, Clock, EffectApply, EffectSet, EntryId, StepsOp};
 use crate::gel::{GelRef, GelTable};
 use crate::output::{self, Node, NodeId, NodeKind};
 use crate::palette::{
@@ -434,6 +434,8 @@ struct EntrySpec {
     stack: Option<effect::Stack>,
     /// FX-73: a palette's steps, copied.
     steps: Vec<effect::Step>,
+    /// FX-72: a step effect still being recorded.
+    recording: bool,
 }
 
 /// FX-24: the index of the cue a playback runs now, if any.
@@ -8295,6 +8297,7 @@ impl Engine {
                         .then_some(stack)
                         .or(Some(e.stack)),
                     steps: e.steps,
+                    recording: false,
                 };
                 made = match (self.effect_make(spec), made) {
                     (Ok(id), _) => Ok(id),
@@ -8340,6 +8343,7 @@ impl Engine {
             palette: None,
             stack: Some(stack),
             steps: Vec::new(),
+            recording: false,
         })
     }
 
@@ -8416,6 +8420,7 @@ impl Engine {
             palette,
             stack,
             steps,
+            recording,
         } = spec;
         let label = attributes.join("/");
         let targets = self.programmer.target_items();
@@ -8465,7 +8470,7 @@ impl Engine {
             palette,
             stack: stack.unwrap_or_default(),
             steps,
-            recording: false,
+            recording,
             bounds: Vec::new(),
             group,
         };
@@ -8648,6 +8653,207 @@ impl Engine {
         entry.palette = None;
         entry.refresh();
         Ok(())
+    }
+
+    /// FX-72: take the programmer's values of `group` (any group: `None`) as one step. Also the
+    /// attributes in first-seen order and the one warning for differing raw values.
+    fn take_step(
+        &self,
+        group: Option<AttributeGroup>,
+    ) -> Result<(effect::Step, Vec<String>, Option<String>), CoreError> {
+        let targets = self.programmer.target_items();
+        if targets.is_empty() {
+            return Err(CoreError::EmptySelection);
+        }
+        let mut values: BTreeMap<String, (Item, Stored)> = BTreeMap::new();
+        let (mut order, mut warning) = (Vec::new(), None);
+        for item in targets {
+            let Some(held) = self.programmer.values().get(&item) else {
+                continue;
+            };
+            for (name, stored) in held {
+                if group.is_some_and(|g| self.attribute_group(name) != g) {
+                    continue;
+                }
+                match values.get(name) {
+                    None => {
+                        values.insert(name.clone(), (item, *stored));
+                        order.push(name.clone());
+                    }
+                    Some((first, Stored::Value(a))) if warning.is_none() => {
+                        if matches!(stored, Stored::Value(b) if b != a) {
+                            let who = self
+                                .fixtures
+                                .get(&first.fixture)
+                                .map_or(first.fixture, |f| f.number);
+                            warning = Some(format!(
+                                "Steps hold one value per attribute: {who}'s {name} is used; use a palette for one per fixture"
+                            ));
+                        }
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        if values.is_empty() {
+            return Err(CoreError::InvalidCommand(
+                "nothing in the programmer to take a step from".into(),
+            ));
+        }
+        let step = effect::Step {
+            time: 1,
+            fade: 1.0,
+            ease: effect::Ease::default(),
+            values: values.into_iter().map(|(k, (_, v))| (k, v)).collect(),
+        };
+        Ok((step, order, warning))
+    }
+
+    /// FX-72: record or edit the steps of the current step effect. Refusals change nothing.
+    /// Returns the entry acted on.
+    pub fn effect_steps(
+        &mut self,
+        op: &StepsOp,
+        group: Option<AttributeGroup>,
+    ) -> Result<EntryId, CoreError> {
+        let refuse = |m: &str| Err(CoreError::InvalidCommand(m.into()));
+        let cur = self
+            .current_entry()
+            .filter(|e| e.shape == effect::Shape::Steps);
+        let (id, recording, len) = cur.map_or((None, false, 0), |e| {
+            (Some(e.id), e.recording, e.steps.len())
+        });
+        let two = "A step effect needs two steps";
+        let full = "A step effect has at most 32 steps";
+        match *op {
+            StepsOp::Add if recording && len >= effect::MAX_STEPS => return refuse(full),
+            StepsOp::Add => {}
+            _ if id.is_none() => return refuse("no step effect is current"),
+            StepsOp::Finish if !recording => return refuse("the step effect is not recording"),
+            StepsOp::Finish if len < 2 => return refuse(two),
+            StepsOp::Finish => {}
+            StepsOp::Insert { index } if index > len => return refuse("no such step"),
+            StepsOp::Insert { .. } if len >= effect::MAX_STEPS => return refuse(full),
+            StepsOp::Insert { .. } => {}
+            StepsOp::Remove { index } if index < len && !recording && len <= 2 => {
+                return refuse(two)
+            }
+            StepsOp::Update { index } | StepsOp::Remove { index } if index >= len => {
+                return refuse("no such step")
+            }
+            StepsOp::Move { index, to } if index >= len || to >= len => {
+                return refuse("no such step")
+            }
+            StepsOp::Set {
+                index, time, fade, ..
+            } => {
+                if index >= len {
+                    return refuse("no such step");
+                }
+                if time.is_some_and(|t| !(1..=16).contains(&t)) {
+                    return refuse("step time (expected 1 to 16)");
+                }
+                if fade.is_some_and(|f| !(0.0..=1.0).contains(&f)) {
+                    return refuse("step fade (expected 0 to 1)");
+                }
+            }
+            _ => {}
+        }
+        let taken = match op {
+            StepsOp::Add | StepsOp::Update { .. } | StepsOp::Insert { .. } => {
+                Some(self.take_step(group)?)
+            }
+            _ => None,
+        };
+        let id = match (op, id.filter(|_| recording), taken.as_ref()) {
+            (StepsOp::Add, None, Some((step, attributes, _))) => self.effect_make(EntrySpec {
+                look: None,
+                shape: effect::Shape::Steps,
+                attributes: attributes.clone(),
+                params: Some(effect::Params {
+                    size: 1.0,
+                    mode: effect::Mode::Absolute,
+                    ..effect::Params::DEFAULT
+                }),
+                one_per_position: false,
+                colours: Vec::new(),
+                palette: None,
+                stack: None,
+                steps: vec![step.clone()],
+                recording: true,
+            })?,
+            _ => {
+                let id = id.ok_or_else(Self::no_current_effect)?;
+                let entry = (self.programmer.effects.iter_mut().find(|e| e.id == id))
+                    .ok_or_else(Self::no_current_effect)?;
+                match (op, taken.as_ref()) {
+                    (StepsOp::Add, Some((step, attributes, _))) => {
+                        for a in attributes {
+                            if !entry.attributes.contains(a) {
+                                entry.attributes.push(a.clone());
+                            }
+                        }
+                        entry.steps.push(step.clone());
+                    }
+                    (StepsOp::Insert { index }, Some((step, attributes, _))) => {
+                        for a in attributes {
+                            if !entry.attributes.contains(a) {
+                                entry.attributes.push(a.clone());
+                            }
+                        }
+                        entry.steps.insert(*index, step.clone());
+                    }
+                    (StepsOp::Update { index }, Some((step, attributes, _))) => {
+                        for a in attributes {
+                            if !entry.attributes.contains(a) {
+                                entry.attributes.push(a.clone());
+                            }
+                        }
+                        if let Some(s) = entry.steps.get_mut(*index) {
+                            s.values = step.values.clone();
+                        }
+                    }
+                    (StepsOp::Finish, _) => entry.recording = false,
+                    (StepsOp::Remove { index }, _) => {
+                        entry.steps.remove(*index);
+                    }
+                    (StepsOp::Move { index, to }, _) => {
+                        let s = entry.steps.remove(*index);
+                        entry.steps.insert(*to, s);
+                    }
+                    (
+                        StepsOp::Set {
+                            index,
+                            time,
+                            fade,
+                            ease,
+                        },
+                        _,
+                    ) => {
+                        if let Some(s) = entry.steps.get_mut(*index) {
+                            s.time = time.unwrap_or(s.time);
+                            s.fade = fade.unwrap_or(s.fade);
+                            s.ease = ease.unwrap_or(s.ease);
+                        }
+                    }
+                    _ => {}
+                }
+                entry.refresh();
+                // FX-09: the clock starts at Finish.
+                if matches!(op, StepsOp::Finish) {
+                    if let Some(l) = self.effect_live.get_mut(&id) {
+                        l.clock.restart();
+                    }
+                }
+                self.programmer.mark_changed(); // PRG-03
+                id
+            }
+        };
+        if let Some((_, _, Some(message))) = taken {
+            let at = self.last_tick.unwrap_or(0.0);
+            self.warnings.push(Warning { at, message });
+        }
+        Ok(id)
     }
 
     /// FX-18: make another entry current.
