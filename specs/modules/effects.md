@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. Status: **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. Status: **FX-62..68 proposed 2026-12-08 (P2-07), awaiting the owner**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
@@ -485,6 +485,70 @@ speed source, a playback can choose both for its cues, and an entry can stop aft
   programmer one-shot, a wave rolled through the pars once, a chase that runs once and releases, a chase with a circle
   and an eight on its steps. Tests `fx_61_…` and `shw_37_…`.
 
+### Layers (IDEA-33 part 4, P2-07; proposed 2026-12-08, awaiting the owner)
+Until now one effect acts on an attribute (ENG-15): the top source's. Titan says several shapes on one fixture
+"combine", and grandMA3 keeps absolute and relative values apart so they can be combined; neither manual says how.
+CMDMX's rule is its own (ADR-012) and is built so that a show without layers gives the same bytes: every entry says
+whether it **replaces** what is below it (the default, as now) or **adds** on top of it. Titan's *Shape Behaviour*
+(Overlay or LTP), which decides whether a later value stops a playback's shape, comes with it (FX-66).
+- **FX-62** **The stack** (amends ENG-15). An entry gains `stack`: `Replace` (default) or `Add`. Per member and
+  attribute, the entries that could act are ordered as ENG-15 orders sources, from the top: the highest priority, at
+  equal priority the latest activated, the programmer at its priority (ENG-04), equal keys by playback id; within one
+  owner a later entry in its list is higher, and a cue's tracked entries (FX-27) sit below its own. Going down from the
+  top, every `Add` entry is taken until the first `Replace` entry, which is taken too and ends the stack; with no
+  `Replace` entry the stack ends at the base. The value is then built from the bottom up: the `Replace` entry acts on
+  the base value (ENG-14) as FX-05 says, and each `Add` entry above acts on the value below it in the same way: a
+  relative one adds its offset (a `HueShift` turns the hue of the colour below), an absolute one gives its own value.
+  The result is clamped once (ENG-16). Masked (FX-48) and swopped (FX-47) sources take no part, as now. A path counts
+  on Pan and Tilt alike. With every entry on `Replace` only the top entry acts, which is ENG-15. Example: a cue list
+  runs a `Circle` of size 0.2 on spots 301–306 and the programmer adds a `Tilt wave` (`LineTilt`, size 0.1, `Add`):
+  Tilt = base + the circle's *y* + the wave's *y*, Pan follows the circle only. A `HueShift` added on a `Rainbow` turns
+  the rainbow's hue. Tests `fx_62_…`.
+- **FX-63** **Dimmer shapes of several playbacks** (widens FX-25). A playback's absolute entry on an `Htp` attribute is
+  not stacked: as FX-25 says, it takes the place of that playback's own level. So the dimmer shapes of several
+  playbacks on the same fixtures each act on their own playback's level and merge as intensities do (ENG-01..04: the
+  higher priority, then the higher value); today only the top playback's shape acts. A `Dimmer chase` on 1.1 and
+  `Sparkle` on 1.2 over pars 201–208 → each par shows the higher of the two. Relative `Htp` entries and the
+  programmer's entries stack as FX-62, on top of that merged intensity. Tests `fx_63_…`.
+- **FX-64** **Adding a layer in the programmer** (amends FX-14, 18, 19). `effect.apply` takes `stack: "Add"`: the new
+  entry goes on top of what acts on the targets (the programmer's own entries and the playbacks'), and the targets stay
+  in the programmer's other entries on those attributes. A plain apply is `Replace` and takes them out as FX-14 says,
+  so tapping looks one after another still swaps them. `effect.set {param: "stack"}` switches the current entry.
+  `effect.remove {entry}` removes one entry, an edit step (FX-20); `effect.stop` and Off still remove every programmer
+  entry on the attribute (FX-19). Selecting fixtures that are exactly the members of several entries makes the top
+  one current (FX-18). Tests `fx_64_…`.
+- **FX-65** **Layers in cues, palettes and on a Go** (amends FX-21, 22, 26, 27). Recording keeps every entry with its
+  `stack`; Update and Merge replace a cue's entries on a member and attribute with the programmer's as one set.
+  Applying an effect palette makes its entries with their stacks, in order. On a Go (FX-26) the entries of cue A and
+  cue B on one member and attribute are paired by shape in list order (A's first `Circle` with B's first `Circle`): a
+  pair continues its clock and fades its parameters, an entry without a partner crossfades out or in. With tracking
+  (FX-27) a cue's own entries sit above the tracked ones and FX-62 decides what acts: a later cue's `Add` entry runs on
+  top of a tracked effect, its `Replace` entry hides it as a blocking value would. Chase steps (CUE-81) pair the same
+  way. Tests `fx_65_…`, a scenario `FX-65-*.json`: a list whose cue 1 holds a `Circle` and cue 2 adds a `Tilt wave`,
+  tracked, then cue 3 replaces both with an `Eight`.
+- **FX-66** **Shape behaviour: Overlay or LTP** (Titan's *Shape Behaviour*). Playback option `shape_behaviour`:
+  `Overlay` (default, as now: the playback's shapes keep running whatever later sets the attribute's base) or `Ltp`
+  (Titan: changes of the same or higher priority override the shape). On an `Ltp` attribute of a fixture, while the
+  source that gives the base value (ENG-07) has the same or a higher priority than the playback and was activated after
+  the playback's current cue started, the playback's entries do not act there. They act again when the playback starts
+  a later cue or is fired again. `Htp` attributes follow FX-63 either way. Playback Options show *Shape behaviour:
+  overlay / LTP* next to *Mask shapes* (FX-48). A list on `Ltp` runs a `Circle` on 301, the programmer sets Pan → 301
+  stands at that Pan, its Tilt still circles; Go on the list → the next cue's circle runs around the programmer's Pan.
+  Tests `fx_66_…`.
+- **FX-67** **Safety.** The stack allocates nothing per tick (ENG-13): it is found by walking the sources twice, down
+  to where it ends and back up to build the value, so it needs no limit on layers. The same scenario gives the same
+  bytes (ENG-11), and every scenario that existed before P2-07 gives the bytes it gave before (a test runs them all).
+  Tests `fx_67_…`.
+- **FX-68** **Layers everywhere** (IPC, app, show, manual, run). The entries (FX-33) carry `stack`; `effect.apply` and
+  `effect.set` take it; `effect.remove {entry}` is new (FX-34, UNDO-04's table); `playback.options` carries
+  `shape_behaviour`. In the app the Looks window has an *Add layer* switch (off by default; while it is on, a tap adds
+  the look as a layer, and it turns off when the workspace closes); the Effect editor's *More* has *Stack: replace /
+  add*; the Effects window marks an adding entry with **+**, lists entries top first, and its swipe removes that entry
+  only; Playback Options show *Shape behaviour*. Show schema 22 (SHW-38). The manual's *Shapes and effects* page gains
+  *Layers*; `tests/manual/fx-layers.md` on Art-Net (Claude listens): a tilt wave added on a cue's circle, a hue shift on
+  a rainbow, dimmer chases on two playbacks, a list on LTP stopped by a programmer Pan and run again by Go, and an
+  existing show giving the same frames as before. Tests `fx_68_…` and `shw_38_…`.
+
 ## Scenario test format
 Scenario files `tests/scenarios/FX-nn-*.json` (format of `engine-merge.md`) gain an `effect`
 action (`apply`, `set`, `stop`, `restart`, `tap` with the IPC arguments) and sample frames at
@@ -493,7 +557,8 @@ given tick timestamps. Shape functions and positions (FX-01..08) are unit tests 
 
 ## Out of scope (later ideas)
 - User key-frame shapes (Titan Key Frame Shapes, grandMA3 phaser steps) and user shape files.
-- Several effects adding up on one attribute (ENG-15), Titan's Overlay/LTP shape behaviour choice.
+- Combining layers other than by adding (multiply, the highest of two values on an `Ltp` attribute), a limit on layers,
+  Titan's *Offset* between shapes and grandMA3's From/To layers (IDEA-33 part 6).
 - Size masters per group (a master that scales the shapes of one group's fixtures, IDEA-33 part 2), Titan's Rate Grand
   Master and *LocalClock* speed source.
 - Effect direction from a 2D layout (needs IDEA-25), the pixel mapper over cells (phase 2, own
@@ -523,6 +588,26 @@ FX-54..61 above and `cuelists.md` CUE-80/81. Each has a recommendation.
    *Recommended: keep it as it works.*
 9. **Builds**, masters first: FXM-01 + FXM-02 + FXM-03, then CYC-01 + CYC-02 + CYC-03; the schema numbers (SHW-36 20,
    SHW-37 21) follow that order. *Recommended: this order*, as masters are what a service uses every week.
+
+## Questions for the owner (P2-07: layers)
+FX-62..68 above, ADR-012 and the ENG-15 amendment. Each has a recommendation.
+1. **Replace or add, per entry, replace by default**: an existing show and a plain tap on a look behave as now; a layer
+   is something you ask for. The other way is Titan's "shapes combine": everything adds, which changes busking on top of
+   a running cue (a programmer circle on a cue's circle would make one odd shape). *Recommended: replace by default.*
+2. **How to add a layer**: an *Add layer* switch in the Looks window (works on the touch screen and from a deck key),
+   and *Stack* in the editor's *More*. The other way is ⌥-tap on a look. *Recommended: the switch.*
+3. **Dimmer shapes of several playbacks** merge as intensities, each on its own playback's level (FX-63), as FX-25 now
+   does for one. This changes a show where two playbacks run dimmer shapes on the same fixtures: today only the top one
+   acts. *Recommended: yes.*
+4. **An absolute layer added on top** gives its own value, so it hides what is below it, as it would alone; only
+   relative layers add. *Recommended: yes*, the rule stays one line.
+5. **On a Go** layers pair by shape in list order, and with tracking a later cue's added layer runs on top of a tracked
+   effect while a replacing one hides it. *Recommended: these.*
+6. **Titan's Shape behaviour** per playback, Overlay by default (as now) or LTP; no show-wide default (Titan's
+   *Global*). *Recommended: per playback, Overlay by default.*
+7. **Left out**: Titan's *Offset* between shapes and grandMA3's From/To layers (IDEA-33 part 6), other ways to combine
+   than adding (multiply, the highest of two Pan values), a limit on the number of layers. *Recommended: leave out.*
+8. **Builds**: LAY-01 + LAY-02 + LAY-03 (core and daemon, one M), then LAY-04 alone (the app, M). *Recommended: this.*
 
 ## Owner decisions (P2-06, approved 2026-12-07: "Akkoord, alles")
 All nine questions as recommended: size masters 1–4 as a new master kind; a size source on each entry and the playback

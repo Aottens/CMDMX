@@ -256,6 +256,9 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
 - **SHW-37** **Schema 21** (SHW-04 migration from 20; P2-06, approved by owner 2026-12-07). An effect entry gains `cycles` (0),
   and a chase's `loop` may be `Release`, as `effects.md` FX-58 and `cuelists.md` CUE-80 say; an older show loads with
   every entry endless. If the cycles build lands before the masters build, the two swap numbers. Tests `shw_37_…`.
+- **SHW-38** **Schema 22** (SHW-04 migration from 21; P2-07, proposed 2026-12-08). An effect entry gains `stack`
+  (`Replace`) and a playback's options gain `shape_behaviour` (`Overlay`), as `effects.md` FX-62 and FX-66 say; an
+  older show loads with every entry replacing and every playback on Overlay, so it plays as before. Tests `shw_38_…`.
 
 ## Schema sketch (v1)
 
