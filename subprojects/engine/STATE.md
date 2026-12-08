@@ -1,8 +1,14 @@
 # engine — State
 
-_Last updated: 2026-12-08 (LAY-01..03)_
+_Last updated: 2026-12-08 (FIX-20, FIX-21)_
 
 ## Current step
+FIX-20, FIX-21 (2026-12-08, FX-63, FX-26, FX-65): in `playback_layer`'s shapes pass every shape run counts as
+`Replace`, so an absolute `Add` dimmer shape takes the place of the level. In `Layer::shape` only the coming cue's
+`Replace` ends the walk; a leaving bottom alone takes its value on the stack's base and fades out from the value below
+(`playback_layer`'s `(shapes, base)`). Tests `fx_63_an_absolute_add_…` and `fx_65_a_leaving_replace_…` in
+`cmdmx-core/tests/fx_layers.rs`.
+
 LAY-01 (2026-12-08, FX-62, 64, 67, 68, SHW-38): `effect::Stack {Replace, Add}` and `Entry.stack` (always saved);
 `Entry::at` = `clamp01(at_raw)`. The merge (`with_effect`) walks layers (the programmer, each eligible playback; key
 priority, activation, programmer over playback, lower id) down to the first holding a `Replace` entry

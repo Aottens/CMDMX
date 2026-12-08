@@ -12335,7 +12335,8 @@ impl Layer<'_> {
         }
     }
 
-    /// Does a `Replace` entry end the stack here, and how many `Add` entries act above it.
+    /// Does a `Replace` entry end the stack here (a leaving one does not: it fades out over the
+    /// layers below), and how many `Add` entries act above it.
     fn shape(&self, src: &EffectSources, (item, attribute, htp): Acting) -> (bool, usize) {
         match self {
             Layer::Programmer => {
@@ -12353,7 +12354,8 @@ impl Layer<'_> {
                             .map(|(n, r, _)| (n, r.entry.stack))
                     };
                     let from = last_replace(acting());
-                    ends |= from.is_some();
+                    // A leaving `Replace` fades out over the layers below: it ends nothing.
+                    ends |= !leaving && from.is_some();
                     adds += adds_above(acting(), from);
                 }
                 (ends, adds)
@@ -12408,13 +12410,15 @@ fn programmer_layer(
 /// cue before and of this one: the first fades out as the second fades in), then the `Add` runs
 /// above it, all multiplied by *m*. On an `Htp` attribute an absolute run is a shape of
 /// intensity (FX-63, see [`is_shape`]): the walk ignores it, and with `shapes` only those runs
-/// count, scaled by *m* like an intensity, without the `Add` runs; `None` when there is none.
+/// count (the topmost, whatever its stack), scaled by *m* like an intensity, without the `Add`
+/// runs; `None` when there is none. `base` is the stack's base: a leaving run alone fades out
+/// from `x` to its value on `base`, so the layers below do not make it jump.
 fn playback_layer(
     src: &EffectSources,
     l: &PlaybackLayer,
     (item, attribute, htp): Acting,
     (x, round, now, raw): (Value, f32, Timestamp, bool),
-    shapes: bool,
+    (shapes, base): (bool, Value),
 ) -> Option<Value> {
     let run_value = |r: &Run, i: usize, x: Value| {
         let mut p = r.params(src.palettes, now);
@@ -12443,14 +12447,26 @@ fn playback_layer(
         runs_acting(l.fx, item, attribute)
             .filter(move |(_, r, _)| r.leaving == leaving && is_shape(src, r, htp) == shapes)
     };
-    let bottom_of =
-        |leaving: bool| last_replace(acting(leaving).map(|(n, r, _)| (n, r.entry.stack)));
-    let (leaving_bottom, coming_bottom) = (bottom_of(true), bottom_of(false));
-    let bottom = |n: Option<usize>| {
-        let r = l.fx.runs.get(n?)?;
-        Some((run_value(r, r.index(item, attribute)?, x), r.weight(now)))
+    // A shape takes the place of the level whatever its stack.
+    let bottom_of = |leaving: bool| {
+        last_replace(acting(leaving).map(|(n, r, _)| {
+            (
+                n,
+                if shapes {
+                    effect::Stack::Replace
+                } else {
+                    r.entry.stack
+                },
+            )
+        }))
     };
-    let mut y = match (bottom(leaving_bottom), bottom(coming_bottom)) {
+    let (leaving_bottom, coming_bottom) = (bottom_of(true), bottom_of(false));
+    let bottom = |n: Option<usize>, on: Value| {
+        let r = l.fx.runs.get(n?)?;
+        Some((run_value(r, r.index(item, attribute)?, on), r.weight(now)))
+    };
+    // A leaving bottom alone fades out from `x` to its value on the stack's `base`.
+    let mut y = match (bottom(leaving_bottom, base), bottom(coming_bottom, x)) {
         (None, None) if shapes => return None,
         (None, None) => x,
         (Some((a, w)), None) | (None, Some((a, w))) => x.lerp(a, w),
@@ -12486,7 +12502,8 @@ fn offer_layer<'a>(
 /// The sources are ordered (ENG-15, ADR-012): the highest priority, then the latest activation;
 /// the programmer sits at `Priority::Programmer` and wins a tie. From the top down, the stack
 /// reaches the first source that holds a `Replace` entry on the attribute; that source's topmost
-/// `Replace` entry gives the value from `base`, and the `Add` entries above it, in each source up
+/// `Replace` entry (not a leaving playback's: it fades out over the layers below) gives the value
+/// from `base`, and the `Add` entries above it, in each source up
 /// to the top, work on that value in turn. With no `Replace` entry at all the value starts at
 /// `base`. Each effect works on the value below it. It is clamped once, at the end, when the stack
 /// holds an `Add` entry; without one every effect is clamped as it was before layers (FX-67).
@@ -12590,7 +12607,7 @@ fn with_effect<'a>(
         let fx = src.cue_fx.get(&id)?;
         let l = layer_of(id, fx).filter(|_| htp)?;
         let at = (base, round, now, raw);
-        let v = playback_layer(src, &l, (item, attribute, htp), at, true)?;
+        let v = playback_layer(src, &l, (item, attribute, htp), at, (true, base))?;
         Some((l.priority, v))
     };
     // Only when a shape acts: the merge without the shape playbacks is a second merge.
@@ -12620,7 +12637,8 @@ fn with_effect<'a>(
                 }
             }
             Layer::Playback(l) => {
-                if let Some(v) = playback_layer(src, &l, (item, attribute, htp), at, false) {
+                if let Some(v) = playback_layer(src, &l, (item, attribute, htp), at, (false, base))
+                {
                     (value, acted) = (v, true);
                 }
             }

@@ -739,6 +739,30 @@ fn fx_63_a_programmer_layer_adds_on_the_merged_intensity() {
     assert_dmx(&e, 21, 166); // max(0.75, 0.25) − 0.1
 }
 
+#[test]
+fn fx_63_an_absolute_add_shape_takes_the_place_of_the_level() {
+    // FIX-20: a playback's only dimmer shape, an absolute RampUp recorded as Add, still takes the
+    // place of the playback's level (FX-63 does not stack absolute Htp entries).
+    for stack in [Stack::Replace, Stack::Add] {
+        let mut e = rig();
+        select(&mut e, &[201]);
+        let ramp = EffectApply::Shape {
+            shape: Shape::Wave(Wave::RampUp),
+            attribute: None,
+        };
+        e.effect_apply_stacked(&ramp, stack).unwrap();
+        e.effect_set(EffectSet::Size(1.0)).unwrap();
+        e.effect_set(EffectSet::Bpm(60.0)).unwrap();
+        let pb = e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+        clear(&mut e);
+        e.set_fader(pb, 1.0, 0.0).unwrap();
+        tick_to(&mut e, -TICK, 0.5);
+        assert_dmx(&e, 21, 128);
+        tick_to(&mut e, 0.5, 0.75);
+        assert_dmx(&e, 21, 191);
+    }
+}
+
 // ---------- FX-66: shape behaviour Overlay or LTP ----------
 
 /// A tracking list on 1.1: Q1 holds spot 311 at Pan 0.5, Tilt 0.3 with a Circle (60 BPM, size
@@ -818,4 +842,66 @@ fn fx_66_ltp_leaves_htp_attributes_alone() {
     e.set_programmer_value(201, "Dimmer", 0.5).unwrap();
     tick_to(&mut e, 0.5, 1.0);
     assert_dmx(&e, 21, 77); // 0.5 + 0.4 · (sine 0 − ½)
+}
+
+// ---------- FX-65: a leaving Replace on a non-tracking Go ----------
+
+#[test]
+fn fx_65_a_leaving_replace_crossfades_into_the_layer_below() {
+    // FIX-21: 1.1 runs a Tilt wave (Replace, size 0.2, 60 BPM) on spot 311. Above it a
+    // non-tracking list on 1.2: Q1 a Circle (Replace), Q2 only a Fan sweep added on Pan. On the
+    // timed Go (1 s) the circle crossfades out into the wave below; the wave never snaps in.
+    let mut e = rig();
+    let base = |e: &mut Engine| {
+        e.set_programmer_value(311, "Pan", 0.5).unwrap();
+        e.set_programmer_value(311, "Tilt", 0.3).unwrap();
+        select(e, &[311]);
+    };
+    base(&mut e);
+    layer(&mut e, "Tilt wave", 0.2, 60.0, Stack::Replace);
+    let wave = e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    clear(&mut e);
+    for (n, make) in [
+        &(|e: &mut Engine| layer(e, "Circle", 0.2, 60.0, Stack::Replace)) as &dyn Fn(&mut Engine),
+        &|e: &mut Engine| layer(e, "Fan sweep", 0.1, 60.0, Stack::Add),
+    ]
+    .iter()
+    .enumerate()
+    {
+        base(&mut e);
+        make(&mut e);
+        let record = PlaybackRecord {
+            cue: Some(q(n as f64 + 1.0)),
+            ..PlaybackRecord::at(1, 2)
+        };
+        e.record_playback(&record).unwrap();
+        clear(&mut e);
+    }
+    let mut p = e.playback(2).unwrap().clone();
+    for c in p.cues.iter_mut().skip(1) {
+        c.fade_in = 1.0;
+        c.fade_out = Some(1.0);
+    }
+    p.list.tracking = false;
+    e.add_playback(p);
+    assert!(e.playback(2).unwrap().is_cue_list());
+    e.set_fader(wave, 1.0, 0.0).unwrap();
+    e.set_fader(2, 1.0, 0.0).unwrap();
+    e.cuelist(Some(2), ListAction::Go, 0.0).unwrap();
+    tick_to(&mut e, -TICK, 2.25);
+    e.cuelist(Some(2), ListAction::Go, 2.25).unwrap();
+    // Paths move Tilt at most 2π · 0.2 a second: 8 DMX steps a tick; the snap was 51.
+    let (mut t, mut last) = (2.25, dmx(&e, 50));
+    while t < 4.0 {
+        t += TICK;
+        e.tick(t);
+        let now = dmx(&e, 50);
+        assert!(
+            now.abs_diff(last) <= 12,
+            "Tilt jumps {last} → {now} at t {t:.3}"
+        );
+        last = now;
+    }
+    tick_to(&mut e, 4.0, 4.25);
+    assert_dmx(&e, 50, 128); // the wave alone after the fade: 0.3 + 0.2
 }
