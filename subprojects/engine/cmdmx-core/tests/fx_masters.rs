@@ -251,6 +251,32 @@ fn fx_54_the_fader_is_the_saved_level_and_flash_lifts_it_to_full() {
 }
 
 #[test]
+fn fx_60_a_size_master_reports_the_factor_flash_gives() {
+    let mut e = rig();
+    let id = e.record_master(1, 5, MasterKind::Size, 1).unwrap();
+    e.set_fader(id, 0.0, 0.0).unwrap();
+    assert_eq!(e.effective_size(id), Some(0.0));
+    e.set_flash(id, true, 0.0).unwrap();
+    assert_eq!(e.effective_size(id), Some(1.0), "Flash lifts it to full");
+    let mut m = size_master(&e, id);
+    m.size_scale = 200;
+    e.change_playback(
+        id,
+        &PlaybackChange {
+            master: Some(Master::Size(m)),
+            ..PlaybackChange::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(e.effective_size(id), Some(2.0), "full at 200 %");
+    e.set_flash(id, false, 0.0).unwrap();
+    e.set_fader(id, 0.25, 0.0).unwrap();
+    assert_eq!(e.effective_size(id), Some(0.5), "the fader again");
+    let other = e.record_master(1, 6, MasterKind::Rate, 1).unwrap();
+    assert_eq!(e.effective_size(other), None, "only size masters");
+}
+
+#[test]
 fn fx_54_add_playback_starts_the_fader_at_the_saved_level() {
     let mut e = rig();
     let id = e.record_master(1, 5, MasterKind::Size, 2).unwrap();

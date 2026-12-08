@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-07 (CYC-03)_
+_Last updated: 2026-12-08 (FXM-04, CYC-05)_
 
 ## Current step
+FXM-04, CYC-05 (2026-12-08, FX-54, 58, 60, 61): `PlaybackLive.size` and `LiveTick.size` carry a size master's live
+factor (Flash included; nil in `withoutTicks`, UI-71); its strip label shows that, not fader · scale. `NumberField`
+gains `zeroEmpty` (the Cycles field is empty while endless) and follows the engine while focused unless the user typed
+since it last showed the value, so ∞ empties it. Run `tests/manual/runs/2026-12-08-FXM-04-CYC-05.md`.
+
 CYC-03 (2026-12-07, FX-61, CUE-80): `EffectParams.cycles` (0 when left out) and `EffectEntry.finished`; the Effect
 editor's **More** has a *Cycles* row (an **∞** chip lit at 0 and a number field 0.1–1000); the Effects window shows
 a count `n×` and dims a finished entry. `NumberField` now shows the value it sent on Return instead of the old one. The

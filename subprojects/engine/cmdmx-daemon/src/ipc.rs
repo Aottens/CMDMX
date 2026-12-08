@@ -2827,6 +2827,9 @@ struct LiveInfo {
     /// GRM-22: a group master that can take its group down; `None` for any other playback.
     #[serde(skip_serializing_if = "Option::is_none")]
     holding: Option<bool>,
+    /// FX-54, FX-60: a size master's factor now (Flash included); `None` for any other playback.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<f32>,
 }
 
 /// CUE-40: `ListLive` on the wire.
@@ -3033,6 +3036,7 @@ fn live_info(engine: &Engine, id: PlaybackId) -> LiveInfo {
     });
     let bpm = engine.effective_bpm(id);
     let multiplier = engine.effective_multiplier(id);
+    let size = engine.effective_size(id);
     let holding = engine
         .playback(id)
         .is_some_and(|p| p.kind == cmdmx_core::playback::Kind::GroupMaster)
@@ -3048,6 +3052,7 @@ fn live_info(engine: &Engine, id: PlaybackId) -> LiveInfo {
             bpm,
             multiplier,
             holding,
+            size,
         };
     };
     LiveInfo {
@@ -3066,6 +3071,7 @@ fn live_info(engine: &Engine, id: PlaybackId) -> LiveInfo {
         bpm,
         multiplier,
         holding,
+        size,
     }
 }
 
@@ -11836,6 +11842,27 @@ mod tests {
         );
         assert_eq!(m["buttons"], json!(["None", "Flash"]));
         assert_eq!(m["level"], json!(0.5));
+    }
+
+    #[test]
+    fn fx_60_a_size_master_sends_the_size_flash_gives() {
+        let mut e = engine();
+        let id = e.record_master(1, 4, MasterKind::Size, 1).unwrap();
+        e.set_fader(id, 0.0, 0.0).unwrap();
+        e.set_flash(id, true, 0.0).unwrap();
+        let v = snapshot_of(&e);
+        let m = entry(&v, u64::from(id));
+        assert_eq!(m["level"], json!(0.0), "the fader");
+        assert_eq!(m["size"], json!(1.0), "the factor, Flash included");
+        let mut published = Published::new(&e, &[], &show_state());
+        e.set_flash(id, false, 0.0).unwrap();
+        let d = published.diff(&e, &[], &show_state());
+        let small = deltas(&d, "playback");
+        assert_eq!(small.len(), 1, "{d:?}");
+        assert_eq!(small[0]["size"], json!(0.0), "{d:?}");
+        let rate = e.record_master(1, 5, MasterKind::Rate, 1).unwrap();
+        let r = entry(&snapshot_of(&e), u64::from(rate));
+        assert!(r.get("size").is_none(), "only size masters: {r}");
     }
 
     #[test]

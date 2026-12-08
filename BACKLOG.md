@@ -695,12 +695,12 @@ Masters first (question 9).
 | FXM-01 | Core, show and daemon: size masters 1–4 (record, `size_scale`, saved level, Flash), `size_source` on entries, schema 20, the IPC keys; tests `fx_54_…`, `fx_55_…`, `shw_36_…`, `fx_60_…`. Needs P2-06. | FX-54, 55, 60, SHW-36 | M | done (2026-12-07, #389) |
 | FXM-02 | Core and daemon: the playback options `shape_speed_source`, `shape_size_source` and `shape_speed`; tests `fx_56_…`, `fx_57_…`. Needs FXM-01. | FX-56, 57, 60 | S | done (2026-12-07, #389) |
 | FXM-03 | App: the Size Master softkey and strip, the three playback options, the size source chips; the manual's lines; `tests/manual/fx-masters.md` on Art-Net. Needs FXM-02. | FX-60 | S | done (2026-12-07, #389) |
-| FXM-04 | App: a size master's strip shows the level Flash gives while Flash is held, not its fader (FXM-03 run, `tests/manual/runs/2026-12-07-FXM-03.md`). | FX-60 | S | todo |
+| FXM-04 | App: a size master's strip shows the level Flash gives while Flash is held, not its fader (FXM-03 run, `tests/manual/runs/2026-12-07-FXM-03.md`). | FX-60 | S | done (2026-12-08, #394) |
 | CYC-01 | Core, show and daemon: `cycles` on entries, the members in turn, `finished`, Restart and cue fire, schema 21, the IPC keys; tests `fx_58_…`, `fx_59_…`, scenario `FX-59-*.json`, `shw_37_…`, `fx_61_…`. Needs P2-06. | FX-58, 59, 61, SHW-37 | M | done (2026-12-07, #390) |
 | CYC-02 | Core and daemon: a chase's `loop: Release`, Go after a `StopOnFinal` round, effects on chase steps over the step crossfade; tests `cue_80_…`, `cue_81_…`. Needs CYC-01. | CUE-80, 81 | S | done (2026-12-07, #390) |
 | CYC-03 | App: Cycles in the Effect editor, a finished entry dimmed, *Release after one round*; the manual's lines; `tests/manual/fx-cycles.md` on Art-Net. Needs CYC-02. | FX-61 | S | done (2026-12-07, #390) |
 | CYC-04 | Core: an active playback at fader 0 whose cue holds an absolute shape on an `Htp` attribute leaves the other playbacks' level of those fixtures alone; today `playback_effect` puts the shape on the merged HTP value and scales it all by its own fader, so it pulls them to 0 (`cmdmx-core/src/engine.rs:12273`, CYC-03 run, `tests/manual/runs/2026-12-07-CYC-03.md`). | FX-25 | S | done (2026-12-08, #393) |
-| CYC-05 | App: the Effect editor's *Cycles* field is empty while the entry is endless, and shows the engine's value after ∞ is tapped while the field has focus (CYC-03 run). | FX-61 | S | todo |
+| CYC-05 | App: the Effect editor's *Cycles* field is empty while the entry is endless, and shows the engine's value after ∞ is tapped while the field has focus (CYC-03 run). | FX-61 | S | done (2026-12-08, #394) |
 
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.

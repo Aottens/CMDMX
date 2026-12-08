@@ -5,6 +5,19 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-08 — A size master sends the factor Flash gives (FXM-04, owner)
+
+**Decision:** a size master's live part carries `size`, its factor now (the fader, full while Flash is held, times the
+scale), as a BPM master's carries its effective `multiplier`; the strip shows that number (`effects.md` FX-60).
+
+**Alternatives considered:** the app shows 100 % while `flash` is set: no engine change, but the Flash rule would live
+in Swift too and miss Swop.
+
+**Why:** the strip kept showing the fader's 0 % while Flash held the shapes at full (FXM-03 run); the engine already
+knows the factor, the app only shows it.
+
+**Reversal trigger:** none expected.
+
 ## 2026-12-08 — A playback's dimmer shape merges as an intensity (CYC-04, owner)
 
 **Decision:** an absolute effect of a playback on an `Htp` attribute takes the place of that playback's own level only,

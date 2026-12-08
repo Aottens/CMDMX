@@ -342,9 +342,9 @@ private struct StripLegend: View {
             if paging != "Unlocked" && info.stored.page != page {
                 Image(systemName: paging == "Locked" ? "lock.fill" : "lock").font(.system(size: 8))
                 Text(verbatim: "page \(info.stored.page)")
-            } else if let m = info.stored.master, info.stored.isSizeMaster, let scale = m.sizeScale {
-                // FX-60, UI-71: the fader level times the scale, live.
-                LiveLabel(tick: engine.livePlaybacks.tick(info.id), text: { "SIZE \(m.number) · \(Int(($0.level * Double(scale)).rounded()))%" },
+            } else if let m = info.stored.master, info.stored.isSizeMaster {
+                // FX-60, UI-71: the engine's factor, Flash included, live.
+                LiveLabel(tick: engine.livePlaybacks.tick(info.id), text: { "SIZE \(m.number) · \(Int((($0.size ?? 0) * 100).rounded()))%" },
                           size: 9, color: t.fg2, sample: "SIZE 9 · 200%")
             } else if let m = info.stored.master, !info.stored.isGroupMaster, let scale = m.rateScale {
                 // UI-71: the level moves, so the number is a live label.

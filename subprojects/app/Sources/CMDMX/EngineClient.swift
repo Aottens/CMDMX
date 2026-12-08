@@ -73,6 +73,8 @@ struct PlaybackLive: Decodable, Equatable {
     var multiplier: Double?
     /// UI-56: a group master that holds its group; the engine decides, the app only reads it.
     var holding: Bool?
+    /// FX-54, FX-60: a size master's factor now (Flash included); the engine decides.
+    var size: Double?
 
     init() {}
 
@@ -80,11 +82,12 @@ struct PlaybackLive: Decodable, Equatable {
     var withoutTicks: PlaybackLive {
         var copy = self
         copy.level = 0
+        copy.size = nil
         copy.cue?.progress = 0
         return copy
     }
 
-    private enum CodingKeys: String, CodingKey { case level, state, flash, latched, fired, cue, bpm, multiplier, holding }
+    private enum CodingKeys: String, CodingKey { case level, state, flash, latched, fired, cue, bpm, multiplier, holding, size }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -97,6 +100,7 @@ struct PlaybackLive: Decodable, Equatable {
         bpm = try? c.decode(Double.self, forKey: .bpm)
         multiplier = try? c.decode(Double.self, forKey: .multiplier)
         holding = try? c.decode(Bool.self, forKey: .holding)
+        size = try? c.decode(Double.self, forKey: .size)
     }
 }
 
@@ -1103,6 +1107,8 @@ struct LiveTick: Equatable {
     var level: Double
     /// The running cue transition (raw `live.cue?.progress`; each reader applies its own condition).
     var progress: Double?
+    /// FX-60: a size master's factor now.
+    var size: Double? = nil
 }
 
 /// UI-71: what SwiftUI must still see of a playback: everything but the ticks, plus the coarse thresholds views branch on.
@@ -1155,7 +1161,7 @@ final class LivePlaybacks: ObservableObject {
     func tick(_ id: Int) -> CurrentValueSubject<LiveTick, Never> {
         if let subject = ticks[id] { return subject }
         let live = current.first { $0.id == id }?.live
-        let subject = CurrentValueSubject<LiveTick, Never>(LiveTick(level: live?.level ?? 0, progress: live?.cue?.progress))
+        let subject = CurrentValueSubject<LiveTick, Never>(LiveTick(level: live?.level ?? 0, progress: live?.cue?.progress, size: live?.size))
         ticks[id] = subject
         return subject
     }
@@ -1164,7 +1170,7 @@ final class LivePlaybacks: ObservableObject {
         current = new
         currentSlots = newSlots
         for p in new {
-            let value = LiveTick(level: p.live.level, progress: p.live.cue?.progress)
+            let value = LiveTick(level: p.live.level, progress: p.live.cue?.progress, size: p.live.size)
             let subject = tick(p.id)
             if subject.value != value { subject.send(value) }
         }
@@ -3289,7 +3295,7 @@ final class EngineClient: ObservableObject {
         var state = playbackLive[id] ?? PlaybackLive()
         state.flash = new.flash; state.latched = new.latched; state.fired = new.fired
         state.state = new.state
-        state.cue = new.cue; state.bpm = new.bpm; state.multiplier = new.multiplier; state.holding = new.holding
+        state.cue = new.cue; state.bpm = new.bpm; state.multiplier = new.multiplier; state.holding = new.holding; state.size = new.size
         if heldFaders[id] != nil {
             heldFaders[id] = .some(new.level.clamped01)
         } else {
