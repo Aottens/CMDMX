@@ -437,6 +437,8 @@ struct EntrySpec {
     palette: Option<PaletteId>,
     /// FX-62, 64: `None` takes the palette entry's own.
     stack: Option<effect::Stack>,
+    /// FX-91: a palette entry's blend, copied.
+    blend: effect::Blend,
     /// FX-73: a palette's steps, copied.
     steps: Vec<effect::Step>,
     /// FX-72: a step effect still being recorded.
@@ -8501,6 +8503,7 @@ impl Engine {
                     stack: (stack == effect::Stack::Add)
                         .then_some(stack)
                         .or(Some(e.stack)),
+                    blend: e.blend,
                     steps: e.steps,
                     recording: false,
                     map: e.map,
@@ -8569,6 +8572,7 @@ impl Engine {
             colours: Vec::new(),
             palette: None,
             stack: Some(stack),
+            blend: Default::default(),
             steps: Vec::new(),
             recording: false,
             map,
@@ -8703,6 +8707,7 @@ impl Engine {
             mut colours,
             palette,
             stack,
+            blend,
             steps,
             recording,
             map,
@@ -8765,6 +8770,7 @@ impl Engine {
             colours,
             palette,
             stack: stack.unwrap_or_default(),
+            blend,
             steps,
             recording,
             bounds: Vec::new(),
@@ -8871,6 +8877,22 @@ impl Engine {
         match set {
             EffectSet::Stack(stack) => {
                 entry.stack = stack; // FX-64: nothing else changes
+                return Ok(());
+            }
+            EffectSet::Blend(blend) => {
+                if blend != effect::Blend::Over {
+                    if matches!(entry.shape, effect::Shape::Path(_)) {
+                        return Err(CoreError::InvalidOption(
+                            "blend (Blend works on single values and colours)".into(),
+                        ));
+                    }
+                    if p.mode == effect::Mode::Relative {
+                        return Err(CoreError::InvalidOption(
+                            "blend (A relative effect already adds)".into(),
+                        ));
+                    }
+                }
+                entry.blend = blend; // FX-91: nothing else changes
                 return Ok(());
             }
             // FX-83, 85: the map's own keys.
@@ -9158,6 +9180,7 @@ impl Engine {
                 colours: Vec::new(),
                 palette: None,
                 stack: None,
+                blend: Default::default(),
                 steps: vec![step.clone()],
                 recording: true,
             })?,
@@ -9327,9 +9350,23 @@ impl Engine {
         if !self.effect_wheels {
             return None;
         }
-        let p = pointed(&self.palettes, self.current_entry()?);
+        let e = self.current_entry()?;
+        let p = pointed(&self.palettes, e);
+        let map = e.map.as_ref().map(|m| (m.angle, m.zoom, m.repeat));
         let n = steps as f32;
+        // FX-93: a wheel the entry does not show is refused.
+        if !self.wheel_layout().iter().any(|w| w == name) {
+            return Some(Err(CoreError::AttributeNotInTargets(name.to_string())));
+        }
         let set = match name {
+            "Angle" => EffectSet::Angle((map.map_or(0.0, |m| m.0) + n * 15.0).rem_euclid(360.0)),
+            "Zoom" => EffectSet::Zoom((map.map_or(1.0, |m| m.1) + n * 0.1).clamp(0.1, 10.0)),
+            "Repeat" => {
+                EffectSet::Repeat((i32::from(map.map_or(1, |m| m.2)) + steps).clamp(1, 16) as u8)
+            }
+            "Crossfade" if map.is_some() => {
+                EffectSet::Crossfade((p.crossfade + n * 0.05).clamp(0.0, 1.0))
+            }
             "Size" => EffectSet::Size((p.size + n * 0.01).clamp(0.0, 1.0)),
             "Top" => EffectSet::Top((p.top + n * 0.01).clamp(0.0, 1.0)),
             "Width" => EffectSet::Width((p.width + n * 0.01).clamp(0.01, 1.0)),
@@ -9671,24 +9708,32 @@ impl Engine {
     pub fn wheel_layout(&self) -> Vec<String> {
         // FX-17: while the effect wheels are on and an entry is current, they are the layout.
         if let Some(e) = self.current_entry().filter(|_| self.effect_wheels) {
-            let width = if e.shape == effect::Shape::Colour(effect::ColourShape::ColourMix) {
-                "Crossfade"
+            // FX-93: the layout follows the entry.
+            let p = pointed(&self.palettes, e);
+            let mut names = vec!["Size", "Speed"];
+            if let Some(m) = &e.map {
+                names.extend(["Angle", "Zoom", "Repeat", "Crossfade"]);
+                if m.output != effect::MapOutput::Colour {
+                    names.push("Top");
+                }
+                names.push("Beats");
             } else {
-                "Width"
-            };
-            let names = [
-                "Size",
-                "Speed",
-                "Spread",
-                "Phase",
-                width,
-                "Top",
-                "Beats",
-                "Wings",
-                "Size →",
-                "Speed →",
-            ];
-            return names.iter().map(|n| n.to_string()).collect();
+                names.extend(["Spread", "Phase"]);
+                match e.shape {
+                    effect::Shape::Wave(
+                        effect::Wave::Square | effect::Wave::Pulse | effect::Wave::Burst,
+                    ) => names.push("Width"),
+                    effect::Shape::Colour(effect::ColourShape::ColourMix) => {
+                        names.push("Crossfade")
+                    }
+                    _ => {}
+                }
+                if p.mode == effect::Mode::Absolute {
+                    names.push("Top");
+                }
+                names.extend(["Beats", "Wings", "Size →", "Speed →"]);
+            }
+            return names.into_iter().map(String::from).collect();
         }
         let mut names: Vec<String> = Vec::new();
         let mut colour = false;
@@ -10087,6 +10132,12 @@ impl Engine {
                         "Top" => p.top,
                         "Width" => p.width,
                         "Crossfade" => p.crossfade,
+                        "Angle" => e.map.as_ref().map_or(0.0, |m| m.angle / 360.0),
+                        "Zoom" => e.map.as_ref().map_or(0.0, |m| (m.zoom - 0.1) / 9.9),
+                        "Repeat" => e
+                            .map
+                            .as_ref()
+                            .map_or(0.0, |m| f32::from(m.repeat.saturating_sub(1)) / 15.0),
                         "Speed" => p.bpm / 600.0,
                         "Spread" => p.spread / 1440.0,
                         "Phase" => p.phase / 360.0,
@@ -10240,6 +10291,7 @@ impl Engine {
                     params: pointed(&self.palettes, e),
                     palette: e.palette,
                     stack: e.stack,
+                    blend: e.blend,
                     steps: e.steps.clone(),
                     recording: e.recording,
                     map: match (e.shape, &e.map) {
@@ -13293,16 +13345,16 @@ type Resolver<'a> = &'a dyn Fn(Stored) -> Value;
 
 /// FX-62: an entry's value on `base`, clamped as it is only without `Add` entries (`raw`: not).
 fn entry_value(
-    raw: bool,
+    (raw, blend): (bool, effect::Blend),
     e: &effect::Entry,
     (p, i, theta): (&effect::Params, usize, f64),
     (attribute, base, round): (&str, Value, f32),
     resolve: Resolver,
 ) -> Value {
     if raw {
-        e.at_raw(p, i, theta, attribute, (base, round), resolve)
+        e.at_raw_as(blend, p, i, theta, attribute, (base, round), resolve)
     } else {
-        e.at(p, i, theta, attribute, (base, round), resolve)
+        e.at_as(blend, p, i, theta, attribute, (base, round), resolve)
     }
 }
 
@@ -13324,7 +13376,7 @@ fn programmer_layer(
         let mut p = pointed(src.palettes, entry);
         p.size *= src.size_factor(p.size_source);
         let v = entry_value(
-            raw,
+            (raw, entry.blend),
             entry,
             (&p, i, clock_of(entry, &live.members, &live.clock, i)),
             (attribute, y, round),
@@ -13362,8 +13414,14 @@ fn playback_layer(
         if !intensity {
             p.size *= l.m;
         }
+        // FX-63: a shape takes the place of the level, whatever its blend.
+        let blend = if shapes {
+            effect::Blend::Over
+        } else {
+            r.entry.blend
+        };
         let v = entry_value(
-            raw,
+            (raw, blend),
             &r.entry,
             (&p, i, clock_of(&r.entry, &r.members, &r.clock, i)),
             (attribute, x, round),

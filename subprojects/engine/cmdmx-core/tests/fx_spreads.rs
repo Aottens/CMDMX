@@ -793,8 +793,9 @@ fn fx_81_the_effect_wheels_gain_size_to_and_speed_to() {
     let id = ramp(&mut e, &[201, 202]);
     e.set_effect_wheels(true);
     let layout = e.wheel_layout();
-    assert_eq!(layout.len(), 10, "{layout:?}");
-    assert_eq!(&layout[8..], ["Size →", "Speed →"]);
+    // FX-93: a RampUp has no width, so the third page closes up after Wings.
+    assert_eq!(layout.len(), 9, "{layout:?}");
+    assert_eq!(&layout[7..], ["Size →", "Speed →"]);
     e.turn_wheel("Size →", -10, Coarse).unwrap();
     e.turn_wheel("Speed →", 20, Coarse).unwrap();
     assert!((params(&e, id).size_to - 0.9).abs() < 1e-5);
@@ -810,7 +811,7 @@ fn fx_81_the_effect_wheels_gain_size_to_and_speed_to() {
 
 #[test]
 fn shw_40_spreads_save_as_schema_24_and_round_trip() {
-    assert_eq!(SCHEMA_VERSION, 25);
+    assert_eq!(SCHEMA_VERSION, 26);
     let v = show_with_a_ramp(|e| {
         set(
             e,
@@ -822,7 +823,7 @@ fn shw_40_spreads_save_as_schema_24_and_round_trip() {
             ],
         )
     });
-    assert_eq!(v["schema_version"], json!(25));
+    assert_eq!(v["schema_version"], json!(26));
     let saved = &v["playbacks"]["playbacks"][0]["cues"][0]["effects"][0]["params"];
     assert_eq!(saved["size_to"], json!(0.25));
     assert_eq!(saved["speed_to"], json!(2.0));
@@ -850,7 +851,7 @@ fn shw_40_a_schema_23_show_loads_with_one_migration_at_100_percent() {
     let mut v = show_with_a_ramp(|_| {});
     v["schema_version"] = json!(23);
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 2, "{migrations:?}");
+    assert_eq!(migrations.len(), 3, "{migrations:?}");
     assert!(migrations[0].starts_with("23 -> 24"), "{migrations:?}");
     let (loaded, _) = Engine::from_show(&show);
     let p = loaded.playback(1).unwrap().cues[0].effects[0].params;

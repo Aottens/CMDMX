@@ -447,6 +447,7 @@ pub struct EffectView {
     pub finished: bool,
     /// FX-62, 64: `Replace` or `Add`.
     pub stack: crate::effect::Stack,
+    pub blend: crate::effect::Blend,
     /// FX-75: the steps of a step effect.
     pub steps: Vec<crate::effect::Step>,
     /// FX-72, 75: the entry is being recorded.

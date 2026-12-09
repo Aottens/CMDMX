@@ -41,7 +41,7 @@ Phase 1, under active development, not yet trusted for a full service: the churc
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun:
 the rig plan, Align, more effect shapes, Move In Dark, FX masters, cycles, layers, step effects, spreads and pixel
-effects are in; the owner picks the next phase-2 batch. The open-hardware desk
+effects, with blending layers, are in; the owner picks the next phase-2 batch. The open-hardware desk
 ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
@@ -231,6 +231,10 @@ effects are in; the owner picks the next phase-2 batch. The open-hardware desk
   brightness, or both. They run, record and crossfade like any effect; five Pixel looks start them. The Effect editor
   picks the source, output, angle, zoom and repeat, imports images, and shows a dot per fixture or cell where a drag
   moves the centre; the Patch table's *Pitch* sets the distance between a bar's cells.
+- Blending layers: an absolute layer can be *Over* (its own value), *Add*, *Max* or *Multiply* on what lies below
+  it, so a cyan and a magenta layer both show, a dimmer wave dims a cue's look and a ripple lays its rings over a wash.
+  The effect wheels follow the effect: what it does not use is left out, and a pixel effect turns Angle (endless),
+  Zoom and Repeat on the wheels. In the app: the *Blend* chips under *Stack*, in the map editor too.
 
 **Playbacks, cue lists and chases**
 - Record the programmer onto a handle; Replace/Merge/Update, Copy/Move/Delete, Titan paging

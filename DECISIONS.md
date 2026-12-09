@@ -5,6 +5,22 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-09 — Blending layers and wheels: what the build chose where the criteria were silent (BLN-01..03)
+
+**Decision:** a blend acts only while the entry's effective mode is Absolute and it is no path or Hue shift; switching
+an entry to *Rel* keeps its `blend` but ignores it (only `effect.set blend` is refused). *x* is the entry's own output
+on a zero base with `top` = size (after `size_to`), so a map's Dimmer output gives size · brightness; a member the entry
+does not act on now (cycles done, no place) keeps the value below. `blend` is always saved, as `stack` is. A map's Top
+wheel shows for the Dimmer and the Both output. The map editor gains Stack and Blend after Output, since FX-92 shows the
+chips for every absolute non-path entry and a map had no Stack row. A wheel name the entry does not show is refused.
+
+**Alternatives considered:** resetting `blend` to Over when the mode turns relative; Top for the Dimmer output only;
+leaving the map editor without Stack.
+
+**Why:** the fewest moving parts that match FX-91..93 and let the run's ripple layer over a wash.
+
+**Reversal trigger:** operators expect a relative switch to clear the blend, or a map's Stack row is not wanted.
+
 ## 2026-12-09 — Layers blend on the value below; wheels follow the entry (P2-11, every recommendation accepted)
 
 **Decision:** an absolute effect entry has a `blend`, Over (as before), Add, Max or Multiply, acting on the value below

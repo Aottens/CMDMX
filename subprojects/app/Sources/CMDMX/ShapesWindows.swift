@@ -498,6 +498,12 @@ struct EffectWindow: View {
                 Spacer()
                 Chips(items: ["Colour", "Dimmer", "Both"].map { ($0, $0) }, selected: m.output) { engine.setEffect("output", $0) }
             }
+            HStack {   // FX-68
+                Text("Stack").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+                Spacer()
+                Chips(items: [("Replace", "Replace"), ("Add", "Add")], selected: e.stack) { engine.setEffect("stack", $0) }
+            }
+            blendRow(e)   // FX-92: a map is absolute, never a path
             if e.unplaced > 0 {   // FX-90, in the style of FX-42
                 Text(e.unplaced == 1 ? "1 fixture has no place on the plan" : "\(e.unplaced) fixtures have no place on the plan")
                     .font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
@@ -666,6 +672,15 @@ struct EffectWindow: View {
         }
     }
 
+    /// FX-92: how an absolute entry joins the layers below it.
+    private func blendRow(_ e: EffectEntry) -> some View {
+        HStack {
+            Text("Blend").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+            Spacer()
+            Chips(items: [("Over", "Over"), ("Add", "Add"), ("Max", "Max"), ("Multiply", "Multiply")], selected: e.blend) { engine.setEffect("blend", $0) }
+        }
+    }
+
     /// "No control the shape does not use is shown" (FX-38).
     @ViewBuilder private func moreControls(_ e: EffectEntry, mix: Bool, square: Bool) -> some View {
         let p = e.params
@@ -674,6 +689,9 @@ struct EffectWindow: View {
                 Text("Stack").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
                 Spacer()
                 Chips(items: [("Replace", "Replace"), ("Add", "Add")], selected: e.stack) { engine.setEffect("stack", $0) }
+            }
+            if p.mode == "Absolute", e.shape.kind != .path, e.shape != EffectShape(.colour, "HueShift") {   // FX-92
+                blendRow(e)
             }
             HStack {
                 Text("Direction").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)

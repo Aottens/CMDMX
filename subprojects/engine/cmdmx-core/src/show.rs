@@ -26,7 +26,7 @@ use crate::programmer::{
 use crate::{CoreError, UniverseId};
 
 /// SHW-04: every change to the schema raises this and comes with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 25;
+pub const SCHEMA_VERSION: u32 = 26;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -457,6 +457,12 @@ fn migrate(value: &mut serde_json::Value, version: u64) -> Vec<String> {
             "24 -> 25: effects may be pixel maps, the show may hold images and a place a cell pitch (0.1 m), nothing else changes"
                 .into(),
         );
+    }
+    if version < 26 {
+        if let Some(show) = value.as_object_mut() {
+            show.insert("schema_version".into(), 26.into());
+        }
+        migrations.push("25 -> 26: effect entries gain blend (Over), nothing else changes".into());
     }
     migrations
 }

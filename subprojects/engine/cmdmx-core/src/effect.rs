@@ -1001,6 +1001,9 @@ pub struct Entry {
     /// FX-62: `Replace` ends the stack at this entry, `Add` lays its result on the entries below.
     #[serde(default)]
     pub stack: Stack,
+    /// FX-91: how an absolute single-value or colour entry meets the value below it.
+    #[serde(default)]
+    pub blend: Blend,
     /// FX-69: the steps of a `Steps` entry; empty for other shapes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<Step>,
@@ -1030,6 +1033,16 @@ pub enum Stack {
     #[default]
     Replace,
     Add,
+}
+
+/// FX-91: how an entry's output meets the value below it in the stack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Blend {
+    #[default]
+    Over,
+    Add,
+    Max,
+    Multiply,
 }
 
 fn no_group() -> AttributeGroup {
@@ -1084,6 +1097,8 @@ pub enum EffectSet {
     Shape(Shape),
     /// FX-64: switch the current entry between `Replace` and `Add`.
     Stack(Stack),
+    /// FX-91: how the current entry meets the value below it.
+    Blend(Blend),
     /// FX-83: the picture's angle in degrees (a map only).
     Angle(f32),
     Zoom(f32),
@@ -1124,6 +1139,7 @@ impl EffectSet {
             EffectSet::Colours(_) => "colours",
             EffectSet::Shape(_) => "shape",
             EffectSet::Stack(_) => "stack",
+            EffectSet::Blend(_) => "blend",
             EffectSet::Angle(_) => "angle",
             EffectSet::Zoom(_) => "zoom",
             EffectSet::Centre(_) => "centre",
@@ -1345,28 +1361,24 @@ impl Entry {
         attribute: &str,
         base: Value,
         resolve: &dyn Fn(Stored) -> Value,
-    ) -> Value {
+    ) -> Option<Value> {
         let n = self.steps.len();
         if n == 0 || self.bounds.len() != n + 1 {
-            return base;
+            return None;
         }
         let f = frac(t);
-        let Some(k) = (0..n).find(|&k| {
+        let k = (0..n).find(|&k| {
             matches!((self.bounds.get(k), self.bounds.get(k + 1)),
                 (Some(&lo), Some(&hi)) if lo <= f && f < hi)
-        }) else {
-            return base;
-        };
+        })?;
         let (Some(step), Some(&lo), Some(&hi)) = (
             self.steps.get(k),
             self.bounds.get(k),
             self.bounds.get(k + 1),
         ) else {
-            return base;
+            return None;
         };
-        let Some(a) = self.step_held(k, attribute, resolve) else {
-            return base;
-        };
+        let a = self.step_held(k, attribute, resolve)?;
         let q = (f - lo) / (hi - lo);
         let fade = f64::from(step.fade);
         let v = if step.fade <= 0.0 || q < 1.0 - fade {
@@ -1380,7 +1392,7 @@ impl Entry {
                 _ => a,
             }
         };
-        match (base, v) {
+        Some(match (base, v) {
             (Value::Colour(b), Value::Colour(c)) => Value::Colour(colour_absolute(b, c, p.size)),
             (Value::Level(b), Value::Level(c)) => Value::Level(match p.mode {
                 Mode::Absolute => b + (c - b) * p.size,
@@ -1396,8 +1408,8 @@ impl Entry {
                     b + p.size * (c - mean)
                 }
             }),
-            _ => base,
-        }
+            _ => return None,
+        })
     }
 
     /// FX-84: the colour of a `Text` or `Image` map at the offset (du, dv) from its centre. Rows
@@ -1470,13 +1482,13 @@ impl Entry {
         p: &Params,
         (i, theta): (usize, f64),
         base: Value,
-    ) -> Value {
+    ) -> Option<Value> {
         let Some(&Some((u, v))) = self.canvas.points.get(i) else {
-            return base;
+            return None;
         };
         // FX-58: cycles count the clock; the member rests at its base after them.
         if p.cycles > 0.0 && !(0.0..f64::from(p.cycles)).contains(&theta) {
-            return base;
+            return None;
         }
         let t = member_theta(p.direction, theta, 0.0, 0.0);
         let (du, dv) = (
@@ -1509,21 +1521,21 @@ impl Entry {
             }
             MapSource::Text | MapSource::Image => self.picture_at(source, m, (du, dv), sane(t)),
         };
-        let Some(e) = picked else {
-            return base;
-        };
-        match base {
+        let e = picked?;
+        Some(match base {
             Value::Colour(b) => Value::Colour(colour_absolute(b, e, p.size)),
             Value::Level(_) => Value::Level(p.top - p.size * (1.0 - e.r.max(e.g).max(e.b))),
-        }
+        })
     }
 
-    /// ENG-14..16: `base` with member `i`'s effect on `attribute` at clock `theta`, clamped;
-    /// `base` itself for an attribute the entry does not drive. `p` is the entry's parameters as
-    /// they are now (a palette's, FX-23; faded, FX-26; scaled, FX-25). `round` is FX-02's factor
-    /// for Tilt. Allocation-free (FX-13).
-    pub(crate) fn at(
+    /// ENG-14..16: `base` with member `i`'s effect on `attribute` at clock `theta`, clamped, under
+    /// `blend` (FX-91; FX-63: a playback's shape passes `Over`); `base` itself for an attribute the
+    /// entry does not drive. `p` is the entry's parameters as they are now (a palette's, FX-23;
+    /// faded, FX-26; scaled, FX-25). `round` is FX-02's factor for Tilt. Allocation-free (FX-13).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn at_as(
         &self,
+        blend: Blend,
         p: &Params,
         i: usize,
         theta: f64,
@@ -1532,15 +1544,19 @@ impl Entry {
         resolve: &dyn Fn(Stored) -> Value,
     ) -> Value {
         if self.attributes.iter().any(|a| a == attribute) {
-            clamp01(self.at_raw(p, i, theta, attribute, (base, round), resolve))
+            clamp01(self.at_raw_as(blend, p, i, theta, attribute, (base, round), resolve))
         } else {
             base
         }
     }
 
-    /// FX-62: as [`Entry::at`] without the final clamp, for a stack that clamps once.
-    pub(crate) fn at_raw(
+    /// FX-62, 91: as [`Entry::at_as`] without the final clamp, for a stack that clamps once. An
+    /// absolute single-value or colour entry other than `Over` works out its own output *x* (the `Over` code on a zero base with `top` = size, which
+    /// gives size · *w* or size · *e*) and meets `base` (the value below) per component.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn at_raw_as(
         &self,
+        blend: Blend,
         p: &Params,
         i: usize,
         theta: f64,
@@ -1551,22 +1567,71 @@ impl Entry {
         if !self.attributes.iter().any(|a| a == attribute) {
             return base;
         }
+        let single = match (self.shape, base) {
+            (Shape::Wave(_), Value::Level(_)) => true,
+            (Shape::Path(_), _) | (Shape::Colour(ColourShape::HueShift), _) => false,
+            (Shape::Wave(_), _) => false,
+            _ => true,
+        };
+        if blend != Blend::Over && single && p.mode == Mode::Absolute {
+            let size = if matches!(self.shape, Shape::Map(_)) {
+                p.size
+            } else {
+                self.size_scaled(p, i).size
+            };
+            let q = Params {
+                size,
+                top: size,
+                size_to: 1.0,
+                ..*p
+            };
+            let zero = match base {
+                Value::Level(_) => Value::Level(0.0),
+                Value::Colour(_) => Value::Colour(TargetColour {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                }),
+            };
+            return match self.own(&q, i, theta, attribute, (zero, round), resolve) {
+                Some(x) => blend.meet(base, x, size),
+                None => base,
+            };
+        }
+        self.own(p, i, theta, attribute, (base, round), resolve)
+            .unwrap_or(base)
+    }
+
+    /// FX-76: the size runs from the entry's at the first position to `size_to` times it.
+    fn size_scaled(&self, p: &Params, i: usize) -> Params {
+        if p.size_to != 1.0 && self.count > 1 {
+            let k = self.positions.get(i).copied().unwrap_or(0);
+            let f = k as f32 / (self.count - 1) as f32;
+            Params {
+                size: p.size * (1.0 + (p.size_to - 1.0) * f),
+                ..*p
+            }
+        } else {
+            *p
+        }
+    }
+
+    /// The entry's own value on `base` (FX-05); `None` when it does not act on the member now.
+    fn own(
+        &self,
+        p: &Params,
+        i: usize,
+        theta: f64,
+        attribute: &str,
+        (base, round): (Value, f32),
+        resolve: &dyn Fn(Stored) -> Value,
+    ) -> Option<Value> {
         if let (Shape::Map(source), Some(map)) = (self.shape, &self.map) {
             return self.map_at(source, map, p, (i, theta), base);
         }
         let k = self.positions.get(i).copied().unwrap_or(0);
-        // FX-76: the size runs from the entry's at the first position to `size_to` times it.
-        let scaled;
-        let p = if p.size_to != 1.0 && self.count > 1 {
-            let f = k as f32 / (self.count - 1) as f32;
-            scaled = Params {
-                size: p.size * (1.0 + (p.size_to - 1.0) * f),
-                ..*p
-            };
-            &scaled
-        } else {
-            p
-        };
+        let scaled = self.size_scaled(p, i);
+        let p = &scaled;
         let t = if p.cycles > 0.0 {
             // FX-58: member starts after its delay, runs `cycles`, then rests at its base.
             let k = match p.direction {
@@ -1575,7 +1640,7 @@ impl Entry {
             };
             let e = theta - phase_offset(p.spread, k, self.count);
             if !(0.0..f64::from(p.cycles)).contains(&e) {
-                return base;
+                return None;
             }
             member_theta(p.direction, e, p.phase, 0.0)
         } else {
@@ -1588,29 +1653,29 @@ impl Entry {
         };
         if self.shape == Shape::Steps {
             return if self.recording {
-                base
+                None
             } else {
                 self.step_at(p, t, attribute, base, resolve)
             };
         }
         match (self.shape, base) {
-            (Shape::Wave(w), Value::Level(b)) => Value::Level(scalar(
+            (Shape::Wave(w), Value::Level(b)) => Some(Value::Level(scalar(
                 p.mode,
                 b,
                 p.size,
                 p.top,
                 wave(w, t, p.width, self.seed, k),
-            )),
+            ))),
             // ponytail: an Absolute path acts as Relative; absolute positions come with a need.
             (Shape::Path(shape), Value::Level(b)) => {
                 let (x, y) = path_seeded(shape, t, self.seed, k);
-                if attribute == "Pan" {
-                    Value::Level(b + p.size * x)
+                Some(Value::Level(if attribute == "Pan" {
+                    b + p.size * x
                 } else {
-                    Value::Level(b + p.size * y * round)
-                }
+                    b + p.size * y * round
+                }))
             }
-            (Shape::Colour(shape), Value::Colour(b)) => Value::Colour(match shape {
+            (Shape::Colour(shape), Value::Colour(b)) => Some(Value::Colour(match shape {
                 ColourShape::Rainbow => colour_absolute(b, rainbow(t), p.size),
                 ColourShape::ColourMix => colour_mix(&self.colours, t, p.crossfade)
                     .map_or(b, |m| colour_absolute(b, m, p.size)),
@@ -1619,8 +1684,30 @@ impl Entry {
                 ColourShape::HueShift => {
                     hue_shift(b, p.size * (wave(Wave::Sine, t, 0.5, 0, 0) - 0.5))
                 }
+            })),
+            _ => None,
+        }
+    }
+}
+
+impl Blend {
+    /// FX-91: `v` (the value below) met by `x` (the entry's output, scaled by `size`) per
+    /// component; unclamped. Mixed kinds give `v`.
+    fn meet(self, v: Value, x: Value, size: f32) -> Value {
+        let f = |v: f32, x: f32| match self {
+            Blend::Over => x,
+            Blend::Add => v + x,
+            Blend::Max => v.max(x),
+            Blend::Multiply => v * (1.0 - size + x),
+        };
+        match (v, x) {
+            (Value::Level(v), Value::Level(x)) => Value::Level(f(v, x)),
+            (Value::Colour(v), Value::Colour(x)) => Value::Colour(TargetColour {
+                r: f(v.r, x.r),
+                g: f(v.g, x.g),
+                b: f(v.b, x.b),
             }),
-            _ => base,
+            _ => v,
         }
     }
 }
