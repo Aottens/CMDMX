@@ -13,8 +13,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Phase 2 waits for the owner's next batch. Main saves schema 26 (older releases cannot open it), so *Kerk* is
-   placed after the service.
+2. Phase 2: programming with an assistant (P2-12, IDEA-17) waits for the owner's approval; then build MCP-01..03,
+   so the Christmas show can be built by asking. Main saves schema 26, which the service candidate cannot open.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
@@ -49,6 +49,8 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- P2-12, programming with an assistant: the eight questions in `specs/modules/assistant.md`, among them a new
+  service candidate for Christmas.
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the screen for HWB-10's run, the desk's screen flap: Waveshare 15.6" HDMI LCD (H), about €170–240 from Eckstein or
   Welectron (Germany, EU stock, VAT included, no import).

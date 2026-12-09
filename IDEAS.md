@@ -42,7 +42,7 @@ the backlog, not the whole idea.
 | IDEA-14 | Icon library for legends, plus a user folder with own drawings | done for phase 1 (library + picker, VS2-19/VS2-22); user folder triaged | 1 / 2 (user folder) | PAL, PBK, app |
 | IDEA-15 | More selection orders and patterns: random, 1 in 3, …, broadened (owner 2026-10-29) | specified 2026-10-29 (P2-02, approved as proposed; `programmer.md` PRG-71..84, IPC-48, UI-33/34, FX-45; SEL-01..07 todo) | 2 (next, owner 2026-10-29) | PRG, FX, PAL, PBK, IPC, UI |
 | IDEA-16 | BPM masters follow Ableton (Link or MIDI clock), with subdivisions and multiples | triaged | 2 | CUE, CTL |
-| IDEA-17 | MCP server: build shows with an AI assistant | triaged | 2 | IPC |
+| IDEA-17 | MCP server: build shows with an AI assistant | triaged; spec P2-12 (2026-12-09) | 2 | IPC |
 | IDEA-18 | FX/shape generator as the best on the market: intuitive, fast, professional results | specified 2026-10-29 (P2-01, `effects.md` FX-01..44, ADR-011; FXB-01..04 done, FXB-05..06 todo) | 2 (flagship), now (owner 2026-10-29) | `effects.md`, ENG, PRG, CUE, PAL, IPC, UI |
 | IDEA-19 | Rebrand to CMDMX by Colourmotion | specified 2026-10-27 (P1-21, `brand.md` BRD-01..25; VS8-01 gate3, VS8-02 todo) | 1 (after VS6) | docs, app, README |
 | IDEA-20 | Website: the place to download CMDMX | specified 2026-10-27 (P1-21, `website.md` WEB-01..34; VS8-03 done) | 1 (owner 2026-10-27) | `website.md`, `release.md` |
@@ -335,6 +335,8 @@ on the same engine the operator uses ("that is new, we must have it").
   also live? Its own binary (stdio MCP, Rust or Swift) or inside the daemon? Which clients
   (Claude Desktop, Claude Code, others)?
 **Outcome (2026-10-21):** owner: phase 2; details later.
+**Picked (2026-12-09):** as P2-12, so the Christmas show can be programmed by asking (`assistant.md` AST-01..09;
+`BACKLOG.md`); the local model of IDEA-28 follows after its spike.
 
 ### IDEA-18 — The best FX generator on the market (2026-10-22)
 **Owner's intent:** the effects (shape) generator must become the best in the market. Moving
