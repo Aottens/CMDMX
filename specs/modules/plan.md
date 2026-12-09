@@ -1,7 +1,8 @@
 # Module spec: the rig plan (PLN)
 
 Owner: `cmdmx-core` (a fixture's place, arranging), `cmdmx-daemon` (commands, snapshot) and `subprojects/app` (the Plan
-view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted); PLN-19..26 approved by owner 2026-12-06 (P2-04, every recommendation accepted).** **PLN-27 approved by owner 2026-12-09 (P2-10, every recommendation).** Builds on `patch.md` (PAT-14,
+view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted); PLN-19..26 approved by owner 2026-12-06 (P2-04, every recommendation accepted).** **PLN-27 approved by owner 2026-12-09 (P2-10, every recommendation); amended by owner 2026-12-09 (the Selected panel's
+*Pitch* field).** Builds on `patch.md` (PAT-14,
 PAT-19), `programmer.md` (PRG-01, PRG-03), `ui.md` (UI-11, UI-42, UI-60, UI-70, UI-71, UI-83, UI-88), `ipc.md` (IPC-06,
 IPC-58), `showfile.md` (SHW-04) and `undo.md` (UNDO-01).
 
@@ -156,7 +157,9 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
   (metres, 0.01 … 2, default 0.1, left out at its default). Its cells lie in a line through the fixture's place, in cell
   order, `cell_pitch` apart and centred on it, along the fixture's left-to-right axis turned by `rot`: with rot 0 cell 1
   is at the left as the audience sees it. `patch.place {ids, cell_pitch}` sets it (PLN-03, one edit step); the Patch
-  table's **Rot** column is followed by **Pitch**, empty for a fixture without cells (PLN-17). The snapshot carries it
+  table's **Rot** column is followed by **Pitch**, empty for a fixture without cells (PLN-17), and the Selected panel
+  has a **Pitch** field, shown while a placed fixture with cells is selected, that sets it for those (amended by owner
+  2026-12-09, review of #412). The snapshot carries it
   with the place (PLN-06). The bar symbol (PLN-11, 21) stays as it is drawn. Schema 25 (SHW-41). Tests `pln_27_…`.
 
 ## Out of scope (this spec)
