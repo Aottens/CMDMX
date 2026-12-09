@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core` (a fixture's place, arranging), `cmdmx-daemon` (commands, snapshot) and `subprojects/app` (the Plan
 view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted); PLN-19..26 approved by owner 2026-12-06 (P2-04, every recommendation accepted).** **PLN-27 approved by owner 2026-12-09 (P2-10, every recommendation); amended by owner 2026-12-09 (the Selected panel's
-*Pitch* field).** **PLN-28..32 (P2-13, IDEA-62) await the owner's approval.** Builds on `patch.md` (PAT-14,
+*Pitch* field).** **PLN-28..32 approved by owner 2026-12-09 (P2-13, IDEA-62, every recommendation accepted).** Builds on `patch.md` (PAT-14,
 PAT-19), `programmer.md` (PRG-01, PRG-03), `ui.md` (UI-11, UI-42, UI-60, UI-70, UI-71, UI-83, UI-88), `ipc.md` (IPC-06,
 IPC-58), `showfile.md` (SHW-04) and `undo.md` (UNDO-01).
 
@@ -162,7 +162,7 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
   2026-12-09, review of #412). The snapshot carries it
   with the place (PLN-06). The bar symbol (PLN-11, 21) stays as it is drawn. Schema 25 (SHW-41). Tests `pln_27_…`.
 
-### The Plan in a window of its own (P2-13, IDEA-62; awaiting the owner's approval)
+### The Plan in a window of its own (P2-13, IDEA-62; approved by owner 2026-12-09)
 Programming *Kerk* (2026-12-09), the owner found the Plan in the Fixtures window still too small to use, even with Expand
 (PLN-25), and asked for a view of its own that can be torn off the main window and later go to a second screen. Consoles
 with external screens (Titan, grandMA3, Onyx) let a layout or plan window go to any screen. These criteria keep the Fixtures window's Plan (PLN-10) and add a window beside it.
@@ -255,6 +255,14 @@ with external screens (Titan, grandMA3, Onyx) let a layout or plan window go to 
 ## Builds (P2-13)
 - **PLB-06** alone (M): the Plan window, its keys, where it reopens, the lock cover and the CPU case (PLN-28..31), the
   manual and the hand check (PLN-32), with **FIX-27** (S) in its own commit. App only; one behaviour, so one build.
+
+## Owner decisions (P2-13, 2026-12-09: every recommendation accepted)
+1. The Plan pops out as a Mac window that can go to any screen and full screen (PLN-28), not a screen on the rail.
+2. The Plan stays in the Fixtures window too; Pop out is one click from there.
+3. Keys typed in the Plan window go to the main command line (PLN-29).
+4. The Plan window reopens where it was, per Mac, not in the show (PLN-30).
+5. One Plan window; several layouts come with user pages (IDEA-26).
+6. FIX-27 is built with PLB-06, in its own commit.
 
 ## Owner decisions (P2-03, 2026-12-06: every recommendation accepted)
 1. One plan per show, on each fixture's place in metres; free layouts come with user pages (IDEA-26).
