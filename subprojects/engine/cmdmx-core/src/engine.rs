@@ -12965,7 +12965,7 @@ impl Pass<'_> {
     }
 
     /// PRG-51: one attribute of a cell, merged on its own. FX-82: a map's effect sits on it as
-    /// on a fixture's; the virtual cell Dimmer takes none.
+    /// on a fixture's; the virtual cell Dimmer takes it too, but no masters.
     fn cell_value(
         &self,
         fixture: &Fixture,
@@ -13033,7 +13033,7 @@ impl Pass<'_> {
             // The virtual cell Dimmer is no master: no group masters, no Grand Master (they
             // scale the master Dimmer), and full while nobody proposes.
             (winner, AttributeKind::Htp) if virtual_dimmer => {
-                let value = lit.or(winner).unwrap_or(l.default);
+                let value = lit.unwrap_or_else(|| fx(winner.unwrap_or(l.default)));
                 (value, None, l.default, false)
             }
             (winner, AttributeKind::Htp) => {

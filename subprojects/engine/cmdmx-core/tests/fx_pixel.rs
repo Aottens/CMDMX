@@ -731,6 +731,34 @@ fn fx_85_dimmer_output_is_the_brightness() {
 }
 
 #[test]
+fn fx_85_a_dimmer_map_drives_a_cells_virtual_dimmer() {
+    // FIX-23: the bar has no Dimmer of its own, so each cell's virtual Dimmer (PRG-46) carries
+    // the map's brightness.
+    let mut e = rig();
+    at(&mut e, 901, 0.0, 0.0);
+    for c in 1..=3 {
+        e.set_item_value(Item::cell(901, c), "Colour", colour(1.0, 1.0, 1.0))
+            .unwrap();
+    }
+    let entry = map_entry(
+        "Linear",
+        &[(0, 0, 0), (255, 255, 255)],
+        json!({"output": "Dimmer"}),
+        json!({"bpm": 0.0}),
+    );
+    run(&mut e, &[901], 1, entry);
+    let got = cells(&e);
+    assert!(
+        got.iter().any(|&c| c != (255, 255, 255)),
+        "the map dims the cells: {got:?}"
+    );
+    assert!(
+        got[0].0 < got[2].0,
+        "black on the left, white on the right: {got:?}"
+    );
+}
+
+#[test]
 fn fx_85_both_drives_colour_and_dimmer() {
     let mut e = rig();
     row(&mut e, &ROW4);
