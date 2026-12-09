@@ -96,6 +96,7 @@ fn full(x: f32, y: f32, z: f32, rot: f32) -> PlaceEdit {
         y: Some(y),
         z: Some(z),
         rot: Some(rot),
+        ..Default::default()
     }
 }
 

@@ -65,6 +65,155 @@ pub enum Shape {
     Colour(ColourShape),
     /// FX-69, ADR-013: a recorded list of steps (`Entry::steps`).
     Steps,
+    /// FX-82, ADR-014: a picture over the plan, one colour per member's place (`Entry::map`).
+    Map(MapSource),
+}
+
+/// FX-82, 84: where a map's colours come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MapSource {
+    Linear,
+    Radial,
+    Sweep,
+    Noise,
+}
+
+/// FX-85: what a map drives.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MapOutput {
+    #[default]
+    Colour,
+    Dimmer,
+    Both,
+}
+
+/// FX-83: where the picture lies on the canvas. The colours are `Entry::colours`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Map {
+    pub output: MapOutput,
+    /// Degrees 0..=360.
+    pub angle: f32,
+    /// 0.1..=10; 1 is the whole canvas.
+    pub zoom: f32,
+    /// Each 0..=1.
+    pub centre: [f32; 2],
+    /// 1..=16.
+    pub repeat: u8,
+}
+
+impl Default for Map {
+    fn default() -> Self {
+        Map {
+            output: MapOutput::Colour,
+            angle: 0.0,
+            zoom: 1.0,
+            centre: [0.5, 0.5],
+            repeat: 1,
+        }
+    }
+}
+
+impl Map {
+    /// FX-83, 89: refuse anything outside the ranges (NaN included).
+    pub fn validate(&self) -> Result<(), CoreError> {
+        let bad =
+            |what: &str, shown: String| Err(CoreError::InvalidOption(format!("{what} {shown}")));
+        if !(0.0..=360.0).contains(&self.angle) {
+            return bad("angle", format!("{} (expected 0 to 360)", self.angle));
+        }
+        if !(0.1..=10.0).contains(&self.zoom) {
+            return bad("zoom", format!("{} (expected 0.1 to 10)", self.zoom));
+        }
+        if !self.centre.iter().all(|c| (0.0..=1.0).contains(c)) {
+            return bad(
+                "centre",
+                format!("{:?} (expected 0 to 1 each)", self.centre),
+            );
+        }
+        if !(1..=16).contains(&self.repeat) {
+            return bad("repeat", format!("{} (expected 1 to 16)", self.repeat));
+        }
+        Ok(())
+    }
+}
+
+/// FX-82: the canvas points of an entry's members (`None`: no place), and the place state they
+/// were made for. Derived at edit time and by the engine's place check, never per tick; not part
+/// of what makes two entries equal.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Canvas {
+    pub(crate) points: Vec<Option<(f32, f32)>>,
+    /// The engine's fingerprint of the places the points were made from; 0 is stale.
+    pub(crate) epoch: u64,
+}
+
+impl PartialEq for Canvas {
+    fn eq(&self, _: &Canvas) -> bool {
+        true
+    }
+}
+
+/// FX-82: the places (x, y metres) on the canvas: the box of the placed ones, its longer side
+/// 0..1, the shorter centred with its aspect kept; one member or all on one spot sit in the
+/// middle. u = x, v = y.
+pub fn canvas_points(places: &[Option<(f32, f32)>]) -> Vec<Option<(f32, f32)>> {
+    let (mut lo, mut hi) = (
+        (f32::INFINITY, f32::INFINITY),
+        (f32::NEG_INFINITY, f32::NEG_INFINITY),
+    );
+    for &(x, y) in places.iter().flatten() {
+        lo = (lo.0.min(x), lo.1.min(y));
+        hi = (hi.0.max(x), hi.1.max(y));
+    }
+    let side = (hi.0 - lo.0).max(hi.1 - lo.1);
+    let (cx, cy) = ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
+    places
+        .iter()
+        .map(|p| {
+            p.map(|(x, y)| {
+                if side > 0.0 && side.is_finite() {
+                    (0.5 + (x - cx) / side, 0.5 + (y - cy) / side)
+                } else {
+                    (0.5, 0.5)
+                }
+            })
+        })
+        .collect()
+}
+
+/// FX-84: value noise in 0..=1 over a lattice (x, y, z), smooth in all three, from `seed`.
+fn value_noise(seed: u64, (x, y, z): (f64, f64, f64)) -> f32 {
+    let (ix, iy, iz) = (x.floor(), y.floor(), z.floor());
+    let smooth = |f: f64| {
+        let f = f as f32;
+        f * f * (3.0 - 2.0 * f)
+    };
+    let (fx, fy, fz) = (smooth(x - ix), smooth(y - iy), smooth(z - iz));
+    let (ix, iy, iz) = (ix as i64, iy as i64, iz as i64);
+    let at = |dx: i64, dy: i64, dz: i64| {
+        let n = ix.wrapping_add(dx).wrapping_shl(32) ^ (iz.wrapping_add(dz) & 0xFFFF_FFFF);
+        unit(seed, iy.wrapping_add(dy) as u32, n)
+    };
+    let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let plane = |dz: i64| {
+        mix(
+            mix(at(0, 0, dz), at(1, 0, dz), fx),
+            mix(at(0, 1, dz), at(1, 1, dz), fx),
+            fy,
+        )
+    };
+    mix(plane(0), plane(1), fz).clamp(0.0, 1.0)
+}
+
+/// FX-84: the colour at `n` (0..=1) on the gradient through `colours`: the first at 0, the last at 1.
+fn gradient(colours: &[TargetColour], n: f32) -> Option<TargetColour> {
+    let last = colours.len().checked_sub(1)?;
+    let p = n.clamp(0.0, 1.0) * last as f32;
+    let i = (p.floor() as usize).min(last);
+    let a = *colours.get(i)?;
+    let b = *colours.get((i + 1).min(last))?;
+    Some(lerp_colour(a, b, p - i as f32))
 }
 
 /// FX-70: how a step's fade eases.
@@ -413,7 +562,8 @@ pub fn default_mode(shape: Shape, htp: bool) -> Mode {
         Shape::Colour(
             ColourShape::Rainbow | ColourShape::ColourMix | ColourShape::Fire | ColourShape::Water,
         )
-        | Shape::Steps => Mode::Absolute,
+        | Shape::Steps
+        | Shape::Map(_) => Mode::Absolute,
         _ => Mode::Relative,
     }
 }
@@ -751,9 +901,15 @@ pub struct Entry {
     /// FX-69: the steps of a `Steps` entry; empty for other shapes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<Step>,
+    /// FX-82: the map of a `Map` entry; `None` for every other shape.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<Map>,
     /// FX-72: the entry is being recorded and does not act.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub recording: bool,
+    /// FX-82: the canvas point per member of a `Map` entry; edit time only.
+    #[serde(skip)]
+    pub(crate) canvas: Canvas,
     /// FX-70: cumulative step starts as fractions of the cycle, `[0, .., 1]`; edit time only.
     #[serde(skip)]
     pub(crate) bounds: Vec<f64>,
@@ -825,6 +981,13 @@ pub enum EffectSet {
     Shape(Shape),
     /// FX-64: switch the current entry between `Replace` and `Add`.
     Stack(Stack),
+    /// FX-83: the picture's angle in degrees (a map only).
+    Angle(f32),
+    Zoom(f32),
+    Centre([f32; 2]),
+    Repeat(u8),
+    /// FX-85: what the map drives.
+    Output(MapOutput),
 }
 
 impl EffectSet {
@@ -854,6 +1017,11 @@ impl EffectSet {
             EffectSet::Colours(_) => "colours",
             EffectSet::Shape(_) => "shape",
             EffectSet::Stack(_) => "stack",
+            EffectSet::Angle(_) => "angle",
+            EffectSet::Zoom(_) => "zoom",
+            EffectSet::Centre(_) => "centre",
+            EffectSet::Repeat(_) => "repeat",
+            EffectSet::Output(_) => "output",
         }
     }
 }
@@ -894,6 +1062,12 @@ impl Entry {
             .map(|m| if parked(m) { 0 } else { k.next().unwrap_or(0) })
             .collect();
         self.count = count;
+        self.canvas.epoch = 0; // FX-82: the points follow the members
+        if self.map.is_some() {
+            // FX-82: spread, wings, groups, blocks and flip do not apply to a map: one position.
+            self.positions = vec![0; self.members.len()];
+            self.count = u32::from(live > 0);
+        }
         // FX-70: step boundaries, at edit time.
         self.step_beats = self.steps.iter().map(|s| f32::from(s.time)).sum();
         self.bounds.clear();
@@ -959,7 +1133,41 @@ impl Entry {
         let mut flags = keep.iter();
         self.positions
             .retain(|_| flags.next().copied().unwrap_or(true));
+        self.canvas.epoch = 0;
         self.members.len() != before
+    }
+
+    /// FX-82: how many members have no place, so no point on the canvas.
+    pub fn unplaced(&self) -> usize {
+        if self.map.is_none() {
+            return 0;
+        }
+        let placed = self.canvas.points.iter().flatten().count();
+        self.members.len().saturating_sub(placed)
+    }
+
+    /// FX-82, 89: the map is sound for the entry's shape.
+    pub fn check_map(&self) -> Result<(), CoreError> {
+        match (self.shape, &self.map) {
+            (Shape::Map(_), Some(m)) => {
+                m.validate()?;
+                let ok = |c: &TargetColour| [c.r, c.g, c.b].iter().all(|v| (0.0..=1.0).contains(v));
+                if !(2..=8).contains(&self.colours.len()) || !self.colours.iter().all(ok) {
+                    return Err(CoreError::InvalidOption(format!(
+                        "colours (expected 2 to 8 colours on a map, got {})",
+                        self.colours.len()
+                    )));
+                }
+                Ok(())
+            }
+            (Shape::Map(_), None) => {
+                Err(CoreError::InvalidOption("a map effect without map".into()))
+            }
+            (_, Some(_)) => Err(CoreError::InvalidOption(
+                "map (only a map effect has one)".into(),
+            )),
+            (_, None) => Ok(()),
+        }
     }
 
     /// PAT-26: take the members `gone` accepts out of `entries`, work positions out again and
@@ -1083,6 +1291,63 @@ impl Entry {
         }
     }
 
+    /// FX-83..85: member `i` of a map at clock `theta`. Spread, phase, wings, groups, blocks, flip,
+    /// size_to and speed_to do not apply; a member without a place stays at `base`.
+    /// Allocation-free.
+    fn map_at(
+        &self,
+        source: MapSource,
+        m: &Map,
+        p: &Params,
+        (i, theta): (usize, f64),
+        base: Value,
+    ) -> Value {
+        let Some(&Some((u, v))) = self.canvas.points.get(i) else {
+            return base;
+        };
+        // FX-58: cycles count the clock; the member rests at its base after them.
+        if p.cycles > 0.0 && !(0.0..f64::from(p.cycles)).contains(&theta) {
+            return base;
+        }
+        let t = member_theta(p.direction, theta, 0.0, 0.0);
+        let (du, dv) = (
+            f64::from(u) - f64::from(m.centre[0]),
+            f64::from(v) - f64::from(m.centre[1]),
+        );
+        let (repeat, zoom) = (f64::from(m.repeat), f64::from(m.zoom));
+        let picked = match source {
+            MapSource::Linear => {
+                let (s, c) = f64::from(m.angle).to_radians().sin_cos();
+                // The canvas is half-open: the far edge lies in the last band.
+                let band = 0.5 + ((du * c - dv * s) / zoom) * 0.9999;
+                colour_mix(&self.colours, band * repeat - t, p.crossfade)
+            }
+            MapSource::Radial => {
+                let ring = 0.9999 * 2.0 * du.hypot(dv) / zoom;
+                colour_mix(&self.colours, ring * repeat - t, p.crossfade)
+            }
+            MapSource::Sweep => {
+                let turn = (-dv).atan2(du) / TAU - f64::from(m.angle) / 360.0 - t;
+                colour_mix(&self.colours, repeat * turn, p.crossfade)
+            }
+            MapSource::Noise => {
+                let at = (
+                    f64::from(u) * 4.0 / zoom,
+                    f64::from(v) * 4.0 / zoom,
+                    sane(t),
+                );
+                gradient(&self.colours, value_noise(self.seed, at))
+            }
+        };
+        let Some(e) = picked else {
+            return base;
+        };
+        match base {
+            Value::Colour(b) => Value::Colour(colour_absolute(b, e, p.size)),
+            Value::Level(_) => Value::Level(p.top - p.size * (1.0 - e.r.max(e.g).max(e.b))),
+        }
+    }
+
     /// ENG-14..16: `base` with member `i`'s effect on `attribute` at clock `theta`, clamped;
     /// `base` itself for an attribute the entry does not drive. `p` is the entry's parameters as
     /// they are now (a palette's, FX-23; faded, FX-26; scaled, FX-25). `round` is FX-02's factor
@@ -1115,6 +1380,9 @@ impl Entry {
     ) -> Value {
         if !self.attributes.iter().any(|a| a == attribute) {
             return base;
+        }
+        if let (Shape::Map(source), Some(map)) = (self.shape, &self.map) {
+            return self.map_at(source, map, p, (i, theta), base);
         }
         let k = self.positions.get(i).copied().unwrap_or(0);
         // FX-76: the size runs from the entry's at the first position to `size_to` times it.
@@ -1198,6 +1466,11 @@ pub struct Look {
     pub params: Params,
     /// Square width is 100 % / N once the selection is known.
     pub width_one_per_position: bool,
+    /// FX-88: a map look's repeat (1 for the rest).
+    pub repeat: u8,
+    /// FX-88: a map look's colours from the first member's base colour; `None` runs the base
+    /// and its complement.
+    pub colours: Option<fn(TargetColour) -> Vec<TargetColour>>,
 }
 
 const fn p(size: f32, bpm: f32, spread: f32, mode: Mode) -> Params {
@@ -1224,7 +1497,53 @@ const fn look(
         attribute,
         params,
         width_one_per_position: false,
+        repeat: 1,
+        colours: None,
     }
+}
+
+/// FX-88: a pixel look: a map over the members' places, colour output.
+const fn pixel(
+    name: &'static str,
+    source: MapSource,
+    params: Params,
+    (repeat, colours): (u8, fn(TargetColour) -> Vec<TargetColour>),
+) -> Look {
+    Look {
+        repeat,
+        colours: Some(colours),
+        ..look(name, C, Shape::Map(source), None, params)
+    }
+}
+
+fn wipe_colours(_: TargetColour) -> Vec<TargetColour> {
+    (0..6)
+        .map(|k| TargetColour::from_hsv(k as f32 / 6.0, 1.0, 1.0))
+        .collect()
+}
+
+fn ripple_colours(base: TargetColour) -> Vec<TargetColour> {
+    vec![base, TargetColour::WHITE]
+}
+
+fn radar_colours(_: TargetColour) -> Vec<TargetColour> {
+    vec![
+        TargetColour::WHITE,
+        TargetColour {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+        },
+    ]
+}
+
+fn plasma_colours(_: TargetColour) -> Vec<TargetColour> {
+    let c = |r, g, b| TargetColour { r, g, b };
+    vec![c(0.0, 0.0, 1.0), c(0.0, 1.0, 1.0), c(1.0, 0.0, 1.0)]
+}
+
+fn split_colours(base: TargetColour) -> Vec<TargetColour> {
+    vec![base, hue_shift(base, 0.5)]
 }
 
 use AttributeGroup::{B, C, I, P};
@@ -1432,5 +1751,42 @@ pub static LOOKS: &[Look] = &[
             direction: Direction::Bounce,
             ..p(1.0, 20.0, 360.0, Abs)
         },
+    ),
+    // FX-88: the pixel looks close the gallery.
+    pixel(
+        "Rainbow wipe",
+        MapSource::Linear,
+        Params {
+            crossfade: 1.0,
+            ..p(1.0, 15.0, 0.0, Abs)
+        },
+        (1, wipe_colours),
+    ),
+    pixel(
+        "Ripple",
+        MapSource::Radial,
+        p(1.0, 20.0, 0.0, Abs),
+        (2, ripple_colours),
+    ),
+    pixel(
+        "Radar",
+        MapSource::Sweep,
+        Params {
+            crossfade: 0.3,
+            ..p(1.0, 20.0, 0.0, Abs)
+        },
+        (1, radar_colours),
+    ),
+    pixel(
+        "Plasma",
+        MapSource::Noise,
+        p(1.0, 6.0, 0.0, Abs),
+        (1, plasma_colours),
+    ),
+    pixel(
+        "Split",
+        MapSource::Linear,
+        p(1.0, 0.0, 0.0, Abs),
+        (1, split_colours),
     ),
 ];

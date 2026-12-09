@@ -1841,6 +1841,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
                         Shape::Path(p) => format!("Effect {p:?}"),
                         Shape::Colour(c) => format!("Effect {c:?}"),
                         Shape::Steps => "Effect Steps".into(),
+                        Shape::Map(m) => format!("Effect {m:?}"),
                     }
                 }
                 cmdmx_core::effect::EffectApply::Palette(n) => format!("Effect palette {n}"),

@@ -1241,6 +1241,7 @@ fn place_edit(v: &serde_json::Value) -> Result<PlaceEdit, String> {
         y: opt_f32(v, "y")?,
         z: opt_f32(v, "z")?,
         rot: opt_f32(v, "rot")?,
+        cell_pitch: None, // PIX-02 adds the IPC key
     })
 }
 
@@ -6587,7 +6588,7 @@ mod tests {
             })
         );
         let looks = c["looks"].as_array().unwrap();
-        assert_eq!(looks.len(), 26);
+        assert_eq!(looks.len(), 31);
         assert_eq!(looks[13]["name"], "Zoom pulse", "the old ids stay");
         assert_eq!(
             looks[14],
@@ -11853,6 +11854,7 @@ mod tests {
                             y: Some(4.0),
                             z: Some(5.0),
                             rot: Some(180.0),
+                            ..Default::default()
                         }
                     ),
                 ],

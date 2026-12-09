@@ -522,9 +522,10 @@ fn lenient_effects(value: &mut serde_json::Value) -> Vec<String> {
             let read = serde_json::from_value::<Entry>(raw.clone()).map_err(|e| e.to_string());
             let read = read.and_then(|e| match e.attributes.is_empty() {
                 true => Err("no attributes".into()),
-                false => {
-                    (e.params.validate().and_then(|()| e.check_steps())).map_err(|e| e.to_string())
-                }
+                false => (e.params.validate())
+                    .and_then(|()| e.check_steps())
+                    .and_then(|()| e.check_map())
+                    .map_err(|e| e.to_string()),
             });
             if let Err(why) = &read {
                 lines.push(format!("effect {n} of {owner} left out: {why}"));

@@ -1,6 +1,8 @@
 //! FX-67 (P2-07): every scenario that existed before FX layers gives the bytes it gave before.
 //! FX-80 (P2-09): the same for every scenario that existed before spreads, from `fx_80_golden.txt`
 //! (taken from `main` at a01e25c, schema 23).
+//! FX-89 (P2-10): the same for every scenario that existed before pixel effects, from
+//! `fx_89_golden.txt` (taken from `main` at ee4e0cc, schema 24).
 //!
 //! `fx_67_golden.txt` holds, per scenario file of `tests/scenarios` before P2-07, an FNV-1a hash
 //! of every universe's frame after every tick of its run (`scenario::run_watching`), taken from
@@ -56,6 +58,11 @@ fn fx_67_every_older_scenario_gives_its_old_bytes() {
 #[test]
 fn fx_80_every_older_scenario_gives_its_old_bytes() {
     check("fx_80_golden.txt");
+}
+
+#[test]
+fn fx_89_every_older_scenario_gives_its_old_bytes() {
+    check("fx_89_golden.txt");
 }
 
 /// Compare every scenario named in `file` with its digest now; `CMDMX_GOLDEN=write` rewrites it.
