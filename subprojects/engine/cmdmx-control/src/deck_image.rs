@@ -225,14 +225,31 @@ fn ellipsise(f: &Font, s: &str, px: f32, avail: i32) -> String {
     format!("{cut}…")
 }
 
+/// CTL-50: arrows become `<`/`>`, any other char the font lacks is left out (never a box).
+fn drawable(f: &Font, text: &str) -> String {
+    text.chars()
+        .filter_map(|c| match c {
+            '◀' | '←' => Some('<'),
+            '▶' | '→' => Some('>'),
+            c if c.is_whitespace() || f.lookup_glyph_index(c) != 0 => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The legend over at most 3 lines, shrinking from about s/4.5 to s/8; past that the last line
 /// ends in an ellipsis (CTL-50).
 pub fn legend_lines(text: &str, px: u16) -> (Vec<String>, f32) {
     let s = f32::from(px);
     let (big, small) = (s / 4.5, s / 8.0);
-    let (Some(f), false) = (font(), text.trim().is_empty()) else {
+    let Some(f) = font() else {
         return (Vec::new(), big);
     };
+    let clean = drawable(f, text);
+    let text = clean.as_str();
+    if text.trim().is_empty() {
+        return (Vec::new(), big);
+    }
     let avail = i32::from(px) - 2 * margin(px);
     let high = i32::from(px) / 2;
     let sizes = || (0..5).map(|i| big - (big - small) * i as f32 / 4.0);
@@ -345,10 +362,11 @@ pub fn render_rgb(look: &KeyLook, px: u16) -> Vec<u8> {
             let sub_px = (s as f32 / 8.0).max(8.0);
             let lm = f.horizontal_line_metrics(sub_px);
             let base = bottom - 2 + lm.map_or(0, |m| m.descent as i32);
-            let text = if width(f, &look.sub, sub_px) > s as i32 - 4 {
-                ellipsise(f, &look.sub, sub_px, s as i32 - 4)
+            let sub = drawable(f, &look.sub);
+            let text = if width(f, &sub, sub_px) > s as i32 - 4 {
+                ellipsise(f, &sub, sub_px, s as i32 - 4)
             } else {
-                look.sub.clone()
+                sub
             };
             draw(&mut buf, s, f, &text, sub_px, (cx, base), [170; 3]);
             bottom -= round(sub_px) + 2;

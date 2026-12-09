@@ -15,9 +15,10 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
 2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`; the manual's
    *Programming with an assistant*); then the service candidate is cut from main on the owner's word (REL-26).
-   The Plan window (PLB-06, approved) and the fix block FIX-26, 28, 29 are built beside it.
+   The Plan window (PLB-06, approved) is built beside it.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
+4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. FIX-27 goes
+   with IDEA-62's spec.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):

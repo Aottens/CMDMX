@@ -1,8 +1,12 @@
 # engine — State
 
-_Last updated: 2026-12-09 (MCP-01, MCP-02)_
+_Last updated: 2026-12-09 (FIX-26, FIX-28, FIX-29)_
 
 ## Current step
+FIX-26, 28, 29 (2026-12-09): `cmdmx-mcp`'s `Link::connected()` waits for the link thread's first attempt (at most 2 s
+from start); a deck `group <id>` key takes `Engine::group_legend`; `deck_image::drawable` draws ◀ ← as `<`, ▶ → as `>`
+and leaves out any other character the font lacks, in the legend and the sub text (`KeyLook` keeps the label).
+
 MCP-01 (2026-12-09, AST-04..07): `Command::Hello`, `Command::AssistantAllow`; `Event::Assistant(bool)` and
 `Event::AssistantCommand {cmd, line}`. The client thread marks an assistant on `hello {client:"assistant"}` (an
 `AssistantGone` guard counts it off), refuses the AST-06 families by the raw `cmd` before parsing
