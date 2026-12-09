@@ -437,6 +437,8 @@ struct EntrySpec {
     palette: Option<PaletteId>,
     /// FX-62, 64: `None` takes the palette entry's own.
     stack: Option<effect::Stack>,
+    /// FX-91: a palette entry's blend, copied.
+    blend: effect::Blend,
     /// FX-73: a palette's steps, copied.
     steps: Vec<effect::Step>,
     /// FX-72: a step effect still being recorded.
@@ -8501,6 +8503,7 @@ impl Engine {
                     stack: (stack == effect::Stack::Add)
                         .then_some(stack)
                         .or(Some(e.stack)),
+                    blend: e.blend,
                     steps: e.steps,
                     recording: false,
                     map: e.map,
@@ -8569,6 +8572,7 @@ impl Engine {
             colours: Vec::new(),
             palette: None,
             stack: Some(stack),
+            blend: Default::default(),
             steps: Vec::new(),
             recording: false,
             map,
@@ -8703,6 +8707,7 @@ impl Engine {
             mut colours,
             palette,
             stack,
+            blend,
             steps,
             recording,
             map,
@@ -8765,6 +8770,7 @@ impl Engine {
             colours,
             palette,
             stack: stack.unwrap_or_default(),
+            blend,
             steps,
             recording,
             bounds: Vec::new(),
@@ -8871,6 +8877,22 @@ impl Engine {
         match set {
             EffectSet::Stack(stack) => {
                 entry.stack = stack; // FX-64: nothing else changes
+                return Ok(());
+            }
+            EffectSet::Blend(blend) => {
+                if blend != effect::Blend::Over {
+                    if matches!(entry.shape, effect::Shape::Path(_)) {
+                        return Err(CoreError::InvalidOption(
+                            "blend (Blend works on single values and colours)".into(),
+                        ));
+                    }
+                    if p.mode == effect::Mode::Relative {
+                        return Err(CoreError::InvalidOption(
+                            "blend (A relative effect already adds)".into(),
+                        ));
+                    }
+                }
+                entry.blend = blend; // FX-91: nothing else changes
                 return Ok(());
             }
             // FX-83, 85: the map's own keys.
@@ -9158,6 +9180,7 @@ impl Engine {
                 colours: Vec::new(),
                 palette: None,
                 stack: None,
+                blend: Default::default(),
                 steps: vec![step.clone()],
                 recording: true,
             })?,
@@ -10240,6 +10263,7 @@ impl Engine {
                     params: pointed(&self.palettes, e),
                     palette: e.palette,
                     stack: e.stack,
+                    blend: e.blend,
                     steps: e.steps.clone(),
                     recording: e.recording,
                     map: match (e.shape, &e.map) {
@@ -13293,16 +13317,16 @@ type Resolver<'a> = &'a dyn Fn(Stored) -> Value;
 
 /// FX-62: an entry's value on `base`, clamped as it is only without `Add` entries (`raw`: not).
 fn entry_value(
-    raw: bool,
+    (raw, blend): (bool, effect::Blend),
     e: &effect::Entry,
     (p, i, theta): (&effect::Params, usize, f64),
     (attribute, base, round): (&str, Value, f32),
     resolve: Resolver,
 ) -> Value {
     if raw {
-        e.at_raw(p, i, theta, attribute, (base, round), resolve)
+        e.at_raw_as(blend, p, i, theta, attribute, (base, round), resolve)
     } else {
-        e.at(p, i, theta, attribute, (base, round), resolve)
+        e.at_as(blend, p, i, theta, attribute, (base, round), resolve)
     }
 }
 
@@ -13324,7 +13348,7 @@ fn programmer_layer(
         let mut p = pointed(src.palettes, entry);
         p.size *= src.size_factor(p.size_source);
         let v = entry_value(
-            raw,
+            (raw, entry.blend),
             entry,
             (&p, i, clock_of(entry, &live.members, &live.clock, i)),
             (attribute, y, round),
@@ -13362,8 +13386,14 @@ fn playback_layer(
         if !intensity {
             p.size *= l.m;
         }
+        // FX-63: a shape takes the place of the level, whatever its blend.
+        let blend = if shapes {
+            effect::Blend::Over
+        } else {
+            r.entry.blend
+        };
         let v = entry_value(
-            raw,
+            (raw, blend),
             &r.entry,
             (&p, i, clock_of(&r.entry, &r.members, &r.clock, i)),
             (attribute, x, round),

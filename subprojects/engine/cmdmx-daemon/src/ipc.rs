@@ -6849,6 +6849,39 @@ mod tests {
         assert!(crate::apply(&mut e, gone.unwrap(), 0.0).is_err());
     }
 
+    // ---- BLN-01: blend over IPC (FX-92) --------------------------------------------------------
+
+    #[test]
+    fn fx_92_effect_set_takes_blend_and_the_entries_carry_it() {
+        use cmdmx_core::effect::{Blend, EffectSet};
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"effect.set","param":"blend","value":"Multiply"}"#)
+                .unwrap(),
+            Command::EffectSet(EffectSet::Blend(Blend::Multiply))
+        );
+        assert!(
+            parse_command(r#"{"v":1,"cmd":"effect.set","param":"blend","value":"Screen"}"#)
+                .is_err()
+        );
+        let mut e = engine();
+        e.select_fixture(1).unwrap();
+        let run = |e: &mut Engine, json: &str| crate::apply(e, parse_command(json).unwrap(), 0.0);
+        run(
+            &mut e,
+            r#"{"v":1,"cmd":"effect.apply","shape":{"Wave":"Sine"}}"#,
+        )
+        .unwrap();
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        assert_eq!(view["effects"][0]["blend"], json!("Over"));
+        run(
+            &mut e,
+            r#"{"v":1,"cmd":"effect.set","param":"blend","value":"Add"}"#,
+        )
+        .unwrap();
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        assert_eq!(view["effects"][0]["blend"], json!("Add"));
+    }
+
     #[test]
     fn fx_75_the_entries_carry_steps_and_recording() {
         let mut e = engine();
