@@ -21,6 +21,8 @@ if a command is refused, ask the operator to allow it.";
 /// What the link thread and the tools share.
 struct Shared {
     connected: AtomicBool,
+    /// The first connect attempt has ended (snapshot received or failed).
+    first_done: AtomicBool,
     /// Message types that are state (snapshot keys), so deltas, not answers.
     state_types: Mutex<HashSet<String>>,
 }
@@ -30,6 +32,7 @@ struct Link {
     out: Sender<String>,
     inbox: Receiver<String>,
     port: u16,
+    started: Instant,
 }
 
 static NULL: Value = Value::Null;
@@ -89,6 +92,7 @@ fn session(
                         }
                     }
                     shared.connected.store(true, Ordering::SeqCst);
+                    shared.first_done.store(true, Ordering::SeqCst);
                     let _ = ws
                         .get_mut()
                         .set_read_timeout(Some(Duration::from_millis(50)));
@@ -113,6 +117,7 @@ fn session(
 fn start_link(port: u16) -> Link {
     let shared = Arc::new(Shared {
         connected: AtomicBool::new(false),
+        first_done: AtomicBool::new(false),
         state_types: Mutex::new(HashSet::new()),
     });
     let (out, out_rx) = channel();
@@ -122,6 +127,7 @@ fn start_link(port: u16) -> Link {
     std::thread::spawn(move || loop {
         let r = session(port, &s, &out_rx, &in_tx);
         s.connected.store(false, Ordering::SeqCst);
+        s.first_done.store(true, Ordering::SeqCst);
         if let Err(e) = r {
             eprintln!("cmdmx-mcp: daemon link: {e}");
         }
@@ -132,11 +138,18 @@ fn start_link(port: u16) -> Link {
         out,
         inbox,
         port,
+        started: Instant::now(),
     }
 }
 
 impl Link {
     fn connected(&self) -> bool {
+        // A call in the first seconds waits for the first connect attempt (1 s timeout + snapshot).
+        while !self.shared.first_done.load(Ordering::SeqCst)
+            && self.started.elapsed() < Duration::from_secs(2)
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         self.shared.connected.load(Ordering::SeqCst)
     }
 

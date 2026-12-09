@@ -301,6 +301,19 @@ fn ast_01_it_keeps_trying_and_connects_without_an_origin_as_an_assistant() {
     assert!(!is_error, "{text}");
 }
 
+#[test]
+fn ast_01_a_call_in_the_first_second_waits_for_the_first_connect_while_the_daemon_runs() {
+    // FIX-26: the call goes out at once, before the link thread's first connect has finished.
+    for _ in 0..5 {
+        let port = free_port();
+        let _seen = test_daemon(port);
+        let mut mcp = Mcp::start(port);
+        let (text, is_error) = mcp.call("show_state", json!({"section": "overview"}));
+        assert_ne!(text, NOT_RUNNING);
+        assert!(!is_error, "{text}");
+    }
+}
+
 /// A server with its test daemon running and connected.
 fn connected() -> (Mcp, Arc<Mutex<Seen>>) {
     let port = free_port();
