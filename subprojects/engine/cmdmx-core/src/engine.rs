@@ -9350,9 +9350,23 @@ impl Engine {
         if !self.effect_wheels {
             return None;
         }
-        let p = pointed(&self.palettes, self.current_entry()?);
+        let e = self.current_entry()?;
+        let p = pointed(&self.palettes, e);
+        let map = e.map.as_ref().map(|m| (m.angle, m.zoom, m.repeat));
         let n = steps as f32;
+        // FX-93: a wheel the entry does not show is refused.
+        if !self.wheel_layout().iter().any(|w| w == name) {
+            return Some(Err(CoreError::AttributeNotInTargets(name.to_string())));
+        }
         let set = match name {
+            "Angle" => EffectSet::Angle((map.map_or(0.0, |m| m.0) + n * 15.0).rem_euclid(360.0)),
+            "Zoom" => EffectSet::Zoom((map.map_or(1.0, |m| m.1) + n * 0.1).clamp(0.1, 10.0)),
+            "Repeat" => {
+                EffectSet::Repeat((i32::from(map.map_or(1, |m| m.2)) + steps).clamp(1, 16) as u8)
+            }
+            "Crossfade" if map.is_some() => {
+                EffectSet::Crossfade((p.crossfade + n * 0.05).clamp(0.0, 1.0))
+            }
             "Size" => EffectSet::Size((p.size + n * 0.01).clamp(0.0, 1.0)),
             "Top" => EffectSet::Top((p.top + n * 0.01).clamp(0.0, 1.0)),
             "Width" => EffectSet::Width((p.width + n * 0.01).clamp(0.01, 1.0)),
@@ -9694,24 +9708,32 @@ impl Engine {
     pub fn wheel_layout(&self) -> Vec<String> {
         // FX-17: while the effect wheels are on and an entry is current, they are the layout.
         if let Some(e) = self.current_entry().filter(|_| self.effect_wheels) {
-            let width = if e.shape == effect::Shape::Colour(effect::ColourShape::ColourMix) {
-                "Crossfade"
+            // FX-93: the layout follows the entry.
+            let p = pointed(&self.palettes, e);
+            let mut names = vec!["Size", "Speed"];
+            if let Some(m) = &e.map {
+                names.extend(["Angle", "Zoom", "Repeat", "Crossfade"]);
+                if m.output != effect::MapOutput::Colour {
+                    names.push("Top");
+                }
+                names.push("Beats");
             } else {
-                "Width"
-            };
-            let names = [
-                "Size",
-                "Speed",
-                "Spread",
-                "Phase",
-                width,
-                "Top",
-                "Beats",
-                "Wings",
-                "Size →",
-                "Speed →",
-            ];
-            return names.iter().map(|n| n.to_string()).collect();
+                names.extend(["Spread", "Phase"]);
+                match e.shape {
+                    effect::Shape::Wave(
+                        effect::Wave::Square | effect::Wave::Pulse | effect::Wave::Burst,
+                    ) => names.push("Width"),
+                    effect::Shape::Colour(effect::ColourShape::ColourMix) => {
+                        names.push("Crossfade")
+                    }
+                    _ => {}
+                }
+                if p.mode == effect::Mode::Absolute {
+                    names.push("Top");
+                }
+                names.extend(["Beats", "Wings", "Size →", "Speed →"]);
+            }
+            return names.into_iter().map(String::from).collect();
         }
         let mut names: Vec<String> = Vec::new();
         let mut colour = false;
@@ -10110,6 +10132,12 @@ impl Engine {
                         "Top" => p.top,
                         "Width" => p.width,
                         "Crossfade" => p.crossfade,
+                        "Angle" => e.map.as_ref().map_or(0.0, |m| m.angle / 360.0),
+                        "Zoom" => e.map.as_ref().map_or(0.0, |m| (m.zoom - 0.1) / 9.9),
+                        "Repeat" => e
+                            .map
+                            .as_ref()
+                            .map_or(0.0, |m| f32::from(m.repeat.saturating_sub(1)) / 15.0),
                         "Speed" => p.bpm / 600.0,
                         "Spread" => p.spread / 1440.0,
                         "Phase" => p.phase / 360.0,

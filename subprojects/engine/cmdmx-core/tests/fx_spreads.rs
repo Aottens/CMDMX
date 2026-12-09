@@ -793,8 +793,9 @@ fn fx_81_the_effect_wheels_gain_size_to_and_speed_to() {
     let id = ramp(&mut e, &[201, 202]);
     e.set_effect_wheels(true);
     let layout = e.wheel_layout();
-    assert_eq!(layout.len(), 10, "{layout:?}");
-    assert_eq!(&layout[8..], ["Size →", "Speed →"]);
+    // FX-93: a RampUp has no width, so the third page closes up after Wings.
+    assert_eq!(layout.len(), 9, "{layout:?}");
+    assert_eq!(&layout[7..], ["Size →", "Speed →"]);
     e.turn_wheel("Size →", -10, Coarse).unwrap();
     e.turn_wheel("Speed →", 20, Coarse).unwrap();
     assert!((params(&e, id).size_to - 0.9).abs() < 1e-5);

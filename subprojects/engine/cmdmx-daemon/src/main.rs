@@ -6242,8 +6242,6 @@ mod tests {
                 "Speed",
                 "Spread",
                 "Phase",
-                "Width",
-                "Top",
                 "Beats",
                 "Wings",
                 "Size →",
