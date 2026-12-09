@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-82..90 approved by owner 2026-12-09 (P2-10, every recommendation); FX-90 amended by owner 2026-12-09 (`map.points`, PIX-03; a thumbnail's *Remove*, review of #412)**. **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-91..94 approved by owner 2026-12-09 (P2-11, every recommendation)**. **FX-82..90 approved by owner 2026-12-09 (P2-10, every recommendation); FX-90 amended by owner 2026-12-09 (`map.points`, PIX-03; a thumbnail's *Remove*, review of #412)**. **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007), ADR-014 (pixel effects). Merge
@@ -737,6 +737,38 @@ source.
   cells, an imported image, and a pixel look saved as an effect palette and applied to fixtures placed elsewhere.
   Tests `fx_90_…` and `shw_41_…`.
 
+### Blending layers and wheels per kind (IDEA-59, IDEA-60, P2-11; approved by owner 2026-12-09)
+Two things the runs of parts 6 and 7 found. A colour layer on top of another hides it (FX-62: an absolute entry gives
+its own value), so a cyan and a magenta layer half a cycle apart show only magenta. And the effect wheels (FX-17) keep
+spread, phase and wings when the current entry is a pixel effect that uses none of them. Titan combines its
+pixel-mapper layers by opacity and grandMA3 phasers on the same attribute by priority; neither offers what an operator
+reaches for here, so CMDMX takes the four blends of any picture tool: over, add, the highest, multiply.
+- **FX-91** **Blend** (amends FX-62; IDEA-59). An entry gains `blend`: `Over` (default), `Add`, `Max` or `Multiply`.
+  It says how an absolute entry acts on the value below it in the stack (FX-62), the base for the lowest. With *v* the
+  value below and *x* the entry's own output scaled by its size (for a scalar wave size · *w*, for a colour shape or a
+  map size · *e* per component in linear target RGB, PBK-15): `Over` is FX-05 as now; `Add` gives *v* + *x*; `Max` the
+  higher of *v* and *x* per component; `Multiply` *v* · (1 − size + *x*), so size 0 leaves *v* and size 100 % scales
+  it by the shape. Then ENG-16's clamp. `blend` other than `Over` is refused with a warning on a relative entry ("A
+  relative effect already adds") and on a path ("Blend works on single values and colours"); a playback's absolute
+  entry on an `Htp` attribute takes the place of its level as FX-25 and FX-63 say, and its blend has no effect. Pars
+  201–208, a `ColourMix` cyan and black (crossfade 100 %) below and a `ColourMix` magenta and black with `stack:
+  "Add"`, `blend: "Add"` and `phase` 180° on top → each par runs cyan, through white where both are up, to magenta. A
+  `Multiply` dimmer wave over a cue's intensities dims them by the wave. Tests `fx_91_…`.
+- **FX-92** **Blend everywhere** (IPC, app, show). The entries (FX-33) carry `blend`; `effect.set {param: "blend"}`
+  sets it (FX-16, an undo step FX-20); recording keeps it (FX-21, 22, 65); on a Go a changed blend changes at once
+  (FX-26). In the Effect editor (FX-38) the **Stack** row gains the chips *Over*, *Add*, *Max* and *Multiply*, shown
+  for an absolute entry that is not a path. Show schema 26 (SHW-42). Tests `fx_92_…` and `shw_42_…`.
+- **FX-93** **Wheels follow the entry** (amends FX-17 and FX-81; IDEA-60). The engine builds the effect wheels from
+  the current entry: a wheel whose parameter the entry does not use (FX-38's rule for the editor) is left out and the
+  next closes up. For a `Map` entry the pages are Size, Speed, Angle, Zoom; then Repeat, Crossfade, Top (with a
+  `Dimmer` output) and Beats; Angle turns endlessly (350° + 15° → 5°). Step sizes per `Coarse` step: angle 15°, zoom
+  10 %, repeat 1, crossfade 5 %. The other kinds keep FX-17's layout with FX-81's third page, less what they do not
+  use. `wheels` in engine state carries the layout, so the screen, the BCF2000 and OSC show it alike. Tests `fx_93_…`.
+- **FX-94** **The manual and a run.** The manual's *Layers* section gains *Blend*, and its *Pixel effects* section the
+  map's wheels; `tests/manual/fx-blend.md` on Art-Net (Claude listens): the cyan and magenta layers of FX-91 with
+  `Add`, then `Max`; a `Multiply` dimmer wave over a cue; a *Ripple* map added over a colour wash with `Add`; and a
+  map's Angle turned past 360° on the wheels. Tests: the run file.
+
 ## Scenario test format
 Scenario files `tests/scenarios/FX-nn-*.json` (format of `engine-merge.md`) gain an `effect`
 action (`apply`, `set`, `stop`, `restart`, `tap` with the IPC arguments) and sample frames at
@@ -745,8 +777,7 @@ given tick timestamps. Shape functions and positions (FX-01..08) are unit tests 
 
 ## Out of scope (later ideas)
 - User shape files (importing and exporting step effects), a free curve editor, steps holding a value per fixture.
-- Combining layers other than by adding (multiply, the highest of two values on an `Ltp` attribute), a limit on
-  layers.
+- A limit on layers; blends beyond Over, Add, Max and Multiply (screen, difference), and opacity per layer.
 - A range over the members for fade, width or top, curves of their own for ranges, grandMA3's Phaser Editor with a dot
   per fixture, and alignment on a 2D grid (needs IDEA-25).
 - Size masters per group (a master that scales the shapes of one group's fixtures, IDEA-33 part 2), Titan's Rate Grand
@@ -758,6 +789,21 @@ given tick timestamps. Shape functions and positions (FX-01..08) are unit tests 
 - Gobo / prism / shutter "effects": these are fixture macros on FX-group channels (ordinary values).
 - Cycle counts on a chase (a chase stopping after *n* rounds); a one-shot fading out instead of ending at its base.
 - Forms beyond FX-49..52 (IDEA-33 part 1): user curves and key frames are IDEA-33 part 5.
+
+## Questions for the owner (P2-11: blending layers and wheels per kind)
+FX-91..94 above and SHW-42. Each has a recommendation; no ADR, as an entry only gains a key.
+1. **Four blends** per entry, `Over` (as now), `Add`, `Max` and `Multiply`, on every absolute entry, not only colour.
+   *Recommended: these four.*
+2. **Blend acts on the value below**, the base for the lowest entry, so a `Multiply` dimmer wave can dim a cue's look.
+   *Recommended: yes.*
+3. **Not on relative entries and paths**, which already add or have no sensible sum; a playback's own dimmer shape
+   keeps FX-63. *Recommended: this.*
+4. **`ColourMix` in *Rel* stays as it is** (its colours are its own): the blend is the way to mix colour layers.
+   *Recommended: this.*
+5. **Wheels follow the entry**: a wheel the entry does not use is left out; a map gets Size, Speed, Angle, Zoom, then
+   Repeat, Crossfade, Top and Beats, Angle turning endlessly. *Recommended: this.*
+6. **Builds**: BLN-01 + BLN-02 + BLN-03 in one build (blend and schema 26 in core and daemon; the wheels in core and
+   daemon; the app, the manual and the run), each S. *Recommended: this.*
 
 ## Questions for the owner (P2-10: pixel effects)
 FX-82..90 above, ADR-014, `plan.md` PLN-27 and SHW-41. Each has a recommendation.
@@ -829,6 +875,12 @@ top gives its own value; on a Go layers pair by shape in list order, and a later
 tracked effect; Titan's Shape behaviour per playback, Overlay by default; Offset, From/To layers, other ways to combine
 and a layer limit left out; the builds LAY-01 + LAY-02 + LAY-03, then LAY-04. Owner decision 2 of 2026-10-29 (one
 effect per attribute) is amended by ADR-012.
+
+## Owner decisions (P2-11, approved 2026-12-09: "Akkoord, alles")
+All six questions as recommended: four blends, Over, Add, Max and Multiply, on every absolute entry; a blend acts on the
+value below, the base for the lowest; not on relative entries and paths, and a playback's own dimmer shape keeps FX-63;
+`ColourMix` in *Rel* stays as it is; the wheels follow the entry, a map's with an endless Angle; one build, BLN-01 +
+BLN-02 + BLN-03.
 
 ## Owner decisions (P2-10, approved 2026-12-09: "Akkoord, alles")
 All ten questions as recommended: a pixel effect is the shape kind `Map`, sampled at the members' places on the plan
