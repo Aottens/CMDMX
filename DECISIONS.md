@@ -5,6 +5,20 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-09 — Layers blend on the value below; wheels follow the entry (P2-11, every recommendation accepted)
+
+**Decision:** an absolute effect entry has a `blend`, Over (as before), Add, Max or Multiply, acting on the value below
+it in the stack or on the base; relative entries and paths keep adding; the engine builds the effect wheels from the
+current entry, leaving out what it does not use (`effects.md` FX-91..94, SHW-42).
+
+**Alternatives considered:** a separate stack mode for colour only; opacity per layer as Titan's pixel mapper;
+`ColourMix` in *Rel* as a mixing colour layer.
+
+**Why:** the four blends of any picture tool cover colour layers that both show, dimmer masks and pixel effects over a
+wash with one key, and wheels that change nothing confused the PIX-03 run.
+
+**Reversal trigger:** operators need opacity or other blends (screen, difference), or a fixed wheel layout across kinds.
+
 ## 2026-12-09 — Pixel effects: what the build chose where the criteria were silent (PIX-01, PIX-02)
 
 **Decision:** the canvas is half-open: a band coordinate is shrunk by 0.9999 around the middle, so the last member of a

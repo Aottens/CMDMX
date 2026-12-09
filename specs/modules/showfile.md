@@ -272,7 +272,7 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   RGB), and a place gains `cell_pitch`, as `effects.md` FX-82..86 and `plan.md` PLN-27 say; an older show loads with
   no images and every pitch at 0.1 m, and an older release refuses a show of schema 25 with SHW-04's message. Tests
   `shw_41_…`.
-- **SHW-42** **Schema 26** (SHW-04 migration from 25; P2-11, proposed 2026-12-09, awaiting the owner). An effect entry
+- **SHW-42** **Schema 26** (SHW-04 migration from 25; P2-11, approved by owner 2026-12-09). An effect entry
   gains `blend` (`Over`), as `effects.md` FX-91 says; an older show loads with every entry on `Over`, so it plays as
   before, and an older release refuses a show of schema 26 with SHW-04's message. Tests `shw_42_…`.
 

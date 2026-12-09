@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-91..94 proposed 2026-12-09 (P2-11, blend and wheels per kind), awaiting the owner**. **FX-82..90 approved by owner 2026-12-09 (P2-10, every recommendation); FX-90 amended by owner 2026-12-09 (`map.points`, PIX-03; a thumbnail's *Remove*, review of #412)**. **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-91..94 approved by owner 2026-12-09 (P2-11, every recommendation)**. **FX-82..90 approved by owner 2026-12-09 (P2-10, every recommendation); FX-90 amended by owner 2026-12-09 (`map.points`, PIX-03; a thumbnail's *Remove*, review of #412)**. **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007), ADR-014 (pixel effects). Merge
@@ -737,7 +737,7 @@ source.
   cells, an imported image, and a pixel look saved as an effect palette and applied to fixtures placed elsewhere.
   Tests `fx_90_…` and `shw_41_…`.
 
-### Blending layers and wheels per kind (IDEA-59, IDEA-60, P2-11; proposed 2026-12-09, awaiting the owner)
+### Blending layers and wheels per kind (IDEA-59, IDEA-60, P2-11; approved by owner 2026-12-09)
 Two things the runs of parts 6 and 7 found. A colour layer on top of another hides it (FX-62: an absolute entry gives
 its own value), so a cyan and a magenta layer half a cycle apart show only magenta. And the effect wheels (FX-17) keep
 spread, phase and wings when the current entry is a pixel effect that uses none of them. Titan combines its
@@ -875,6 +875,12 @@ top gives its own value; on a Go layers pair by shape in list order, and a later
 tracked effect; Titan's Shape behaviour per playback, Overlay by default; Offset, From/To layers, other ways to combine
 and a layer limit left out; the builds LAY-01 + LAY-02 + LAY-03, then LAY-04. Owner decision 2 of 2026-10-29 (one
 effect per attribute) is amended by ADR-012.
+
+## Owner decisions (P2-11, approved 2026-12-09: "Akkoord, alles")
+All six questions as recommended: four blends, Over, Add, Max and Multiply, on every absolute entry; a blend acts on the
+value below, the base for the lowest; not on relative entries and paths, and a playback's own dimmer shape keeps FX-63;
+`ColourMix` in *Rel* stays as it is; the wheels follow the entry, a map's with an endless Angle; one build, BLN-01 +
+BLN-02 + BLN-03.
 
 ## Owner decisions (P2-10, approved 2026-12-09: "Akkoord, alles")
 All ten questions as recommended: a pixel effect is the shape kind `Map`, sampled at the members' places on the plan
