@@ -423,7 +423,8 @@ feedback is a **key image** instead of an LED or a motor.
   - per binding `label` replaces the legend and `colour` (sRGB) replaces the halo.
   - an unbound key is black.
   The legend wraps over at most 3 lines and the text shrinks to fit the model's key size; what
-  still does not fit ends in `…`.
+  still does not fit ends in `…`. A character the key font lacks is never drawn as a box: `◀` and
+  `←` draw as `<`, `▶` and `→` as `>`, any other is left out (FIX-29).
   **Amended 2026-10-25 (owner, VS7-07 run; a tilted deck hides the bottom edge):** there is one
   bar, on top: with a level it fills from the left to the level in the halo colour (white without
   a halo) and the rest of the bar is the halo colour at 25 % (no halo: grey 40); without a level

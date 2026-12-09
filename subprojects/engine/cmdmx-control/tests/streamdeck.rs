@@ -685,6 +685,21 @@ fn ctl_50_the_legend_wraps_over_at_most_3_lines_and_shrinks() {
     assert_eq!(legend_lines("", 72).0, Vec::<String>::new());
 }
 
+#[test]
+fn ctl_50_arrows_become_characters_the_font_has_and_missing_ones_are_dropped() {
+    // FIX-29: a label character the deck font lacks drew a crossed box on the hardware.
+    let look = |label: &str| KeyLook {
+        label: label.to_string(),
+        ..sample()
+    };
+    assert!(render_rgb(&look("◀ Pagina"), 72) == render_rgb(&look("< Pagina"), 72));
+    assert!(render_rgb(&look("Pagina ▶"), 72) == render_rgb(&look("Pagina >"), 72));
+    assert_eq!(legend_lines("← →", 72).0, vec!["< >"]);
+    // A character the font has no glyph for is left out, never drawn as a box.
+    assert_eq!(legend_lines("☃Pagina", 72).0, vec!["Pagina"]);
+    assert_eq!(legend_lines("Pagina", 72), legend_lines("Pagina ☃", 72));
+}
+
 // --- CTL-51 rendering ---------------------------------------------------------
 
 fn sample() -> KeyLook {
