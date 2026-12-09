@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-82..90 approved by owner 2026-12-09 (P2-10, every recommendation)**. **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-82..90 approved by owner 2026-12-09 (P2-10, every recommendation); FX-90 amended by owner 2026-12-09 (`map.points`, PIX-03)**. **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007), ADR-014 (pixel effects). Merge
@@ -723,8 +723,9 @@ source.
   is refused at load for that entry or image only, with a warning (FX-28). 2000 cells on a `Noise` map stay within a
   tick's budget (benchmark, `#[ignore]`). Every older scenario gives its old bytes. Tests `fx_89_…`.
 - **FX-90** **Pixel effects everywhere** (IPC, app, show, manual, run). The entries (FX-33) carry `map` (`source`,
-  `output`, `angle`, `zoom`, `centre`, `repeat`, `colours`, `crossfade`, `text`, `image`) and `unplaced` (the count of
-  members without a place); the catalogue lists the sources and the Pixel looks; the snapshot and deltas carry
+  `output`, `angle`, `zoom`, `centre`, `repeat`, `colours`, `crossfade`, `text`, `image`, and `points`: each member's
+  canvas point `[u, v]` in member order, `null` for a member without a place; amended by owner 2026-12-09, PIX-03) and
+  `unplaced` (the count of members without a place); the catalogue lists the sources and the Pixel looks; the snapshot and deltas carry
   `images` (`id`, `name`, `width`, `height`, a 64 × 64 thumbnail); `effect.set` takes the map's keys; `image.import`,
   `rename` and `remove` are new (FX-34, UNDO-04's table). In the app the Looks window shows the **Pixel** group; the
   Effect editor for a `Map` entry shows **Source** (with the image picker and *Import…*, or the text field),

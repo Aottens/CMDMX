@@ -476,6 +476,8 @@ pub struct MapView {
     pub crossfade: f32,
     pub text: String,
     pub image: Option<crate::image::ImageId>,
+    /// Each member's canvas point `[u, v]`, in member order; `None` without a place.
+    pub points: Vec<Option<[f32; 2]>>,
 }
 
 /// PRG-97: what Record does over a used group.

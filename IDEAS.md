@@ -85,6 +85,7 @@ the backlog, not the whole idea.
 | IDEA-57 | The harness reviews its own PRs on GitHub, fixes what is safe and merges by itself where a mistake is cheap | specced and approved 2026-11-13 (`autoreview.md`); review and gate built; green auto-merge waits for the owner's `AUTOMERGE` switch (ARB-03 done) | 1 (owner 2026-11-13: also for this project, now) | ARV, TRK |
 | IDEA-58 | Live touch visuals pixel-mapped over the whole rig, video in over NDI | triaged; phases confirmed 2026-12-03 | 2 late with IDEA-33 part 7, then 3 (owner 2026-12-03) | `effects.md`, PAT, OUT, IPC, UI |
 | IDEA-59 | Colour layers that mix: a cyan and a magenta colour layer both seen on the output (SPR-02 run) | new; phase to confirm | 2, later (proposed) | `effects.md` (FX-62, 79) |
+| IDEA-60 | Effect wheels for a pixel effect: angle, zoom and repeat instead of spread, phase and wings (PIX-03 run) | new; phase to confirm | 2, later (proposed) | `effects.md` (FX-17, 82, 90) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1113,4 +1114,15 @@ two). Module `effects.md` (FX-62, 79).
 - How two colour layers combine: add the colours (cyan + magenta reach white), the highest per component (HTP on
   colour), or a relative colour mix that adds its movement away from its first colour.
 - Whether a `ColourMix` in *Rel* should mean that, or a new stack mode.
+
+### IDEA-60 — Effect wheels for a pixel effect (2026-12-09)
+**Found in:** the PIX-03 run (`tests/manual/runs/2026-12-09-PIX-03.md`). With a `Map` entry current, the FX wheels
+(FX-17) still show Spread, Phase, Width, Wings, Size → and Speed →, which FX-82 says do not apply to a map; Angle,
+Zoom and Repeat are only in the Effect editor. Turning those wheels changes nothing a map uses.
+**Intent:** the wheels follow the entry: on a map, Size, Speed, Angle, Zoom, Repeat and Crossfade.
+**Triage:** proposed phase 2, later, a small engine change (the wheel list comes from the engine) with a criterion
+next to FX-17 and FX-90. Module `effects.md`.
+**What it touches now:** nothing forced; the editor has every map control.
+**Open questions:**
+- Which wheels and in which order; whether Angle turns endlessly (360° wraps to 0°).
 

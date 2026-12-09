@@ -1,8 +1,17 @@
 # app — State
 
-_Last updated: 2026-12-08 (SPR-02)_
+_Last updated: 2026-12-09 (PIX-03)_
 
 ## Current step
+PIX-03 (2026-12-09, FX-90, PLN-27): `EffectShape.Kind.map`; `EffectCatalogue.map` (the six sources); `EffectMap`
+(source, output, angle, zoom, centre, repeat, colours, crossfade, text, image, points) and `EffectEntry.map`,
+`.unplaced`, `.title`; `ShowImage` and `EngineClient.images` (snapshot and `images` delta), `importImage`,
+`renameImage`, `removeImage`, `patchPlace(ids:cellPitch:)`, `Place.cellPitch`. Looks: a **Pixel** section and a Pixel
+raw row. `EffectWindow.mapEditor`: Source chips with the image picker and *Import…* or the text field, Output, the
+unplaced warning, Size, `speedControls` (shared, no Speed → or Spread beats on a map), Angle, Zoom, Repeat, Crossfade,
+the colour list and `MapCanvas` (dots at `points`, a drag sets `centre`). Patch: *Pitch* column and Selected-panel
+field. Run `tests/manual/runs/2026-12-09-PIX-03.md`.
+
 SPR-02 (2026-12-08, FX-81): `EffectParams` gains `sizeTo`, `speedTo` (`size_to`, `speed_to`, 1 when left out) and
 `beatsName` ("Spread" or "Steps" when `beats` is a string). The Effect editor has a *Size →* row under Size and a
 *Speed →* row in the Speed block (percent fields, `effect.set` as a factor), the beats chips gain *Spread* and, on a step

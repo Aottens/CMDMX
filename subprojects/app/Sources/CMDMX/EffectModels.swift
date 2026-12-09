@@ -5,7 +5,7 @@ import Foundation
 
 /// `{"Wave":"Square"}`, `{"Path":"Circle"}`, `{"Colour":"Rainbow"}` or the bare string `"Steps"` (FX-75).
 struct EffectShape: Codable, Hashable {
-    enum Kind: String { case wave = "Wave", path = "Path", colour = "Colour", steps = "Steps" }
+    enum Kind: String { case wave = "Wave", path = "Path", colour = "Colour", steps = "Steps", map = "Map" }
     let kind: Kind
     let name: String
 
@@ -57,23 +57,24 @@ struct EffectCatalogue: Decodable, Equatable {
     var path: [String] = []
     var colour: [String] = []
     var steps: [String] = []   // FX-75
+    var map: [EffectShape] = []   // FX-90: the six sources
 
     init() {}
 
     private enum CodingKeys: String, CodingKey { case looks, shapes }
-    private struct Shapes: Decodable { let wave, path, colour: [String]; let steps: [String]? }
+    private struct Shapes: Decodable { let wave, path, colour: [String]; let steps: [String]?; let map: [Tolerant<EffectShape>]? }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         looks = ((try? c.decode([Tolerant<EffectLook>].self, forKey: .looks)) ?? []).compactMap(\.value)
-        if let s = try? c.decode(Shapes.self, forKey: .shapes) { wave = s.wave; path = s.path; colour = s.colour; steps = s.steps ?? [] }
+        if let s = try? c.decode(Shapes.self, forKey: .shapes) { wave = s.wave; path = s.path; colour = s.colour; steps = s.steps ?? []; map = (s.map ?? []).compactMap(\.value) }
     }
 
     /// FX-39: the attribute group of an entry: its look's, else a look with the same shape, else by kind.
     func group(look: String?, shape: EffectShape) -> String {
         if let look, let l = looks.first(where: { $0.name == look }) { return l.group }
         if let l = looks.first(where: { $0.shape == shape }) { return l.group }
-        switch shape.kind { case .wave: return "I"; case .path: return "P"; case .colour: return "C"; case .steps: return "FX" }
+        switch shape.kind { case .wave: return "I"; case .path: return "P"; case .colour: return "C"; case .steps: return "FX"; case .map: return "Pixel" }
     }
 }
 
@@ -194,6 +195,37 @@ struct EffectParams: Decodable, Equatable {
     }
 }
 
+/// FX-90: a map entry's picture on the canvas; the engine computes it, the app only shows and sets it.
+struct EffectMap: Decodable, Equatable {
+    var source = "Linear", output = "Colour"
+    var angle = 0.0, zoom = 1.0, crossfade = 0.0
+    var centre: [Double] = [0.5, 0.5]
+    var repeatCount = 1
+    var colours: [EffectColour] = []
+    var text = ""
+    var image: Int?
+    /// One `[u, v]` per member of the entry, nil without a place.
+    var points: [[Double]?] = []
+
+    private enum CodingKeys: String, CodingKey { case source, output, angle, zoom, centre, colours, crossfade, text, image, points
+        case repeatCount = "repeat" }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        source = (try? c.decode(String.self, forKey: .source)) ?? source
+        output = (try? c.decode(String.self, forKey: .output)) ?? output
+        angle = (try? c.decode(Double.self, forKey: .angle)) ?? angle
+        zoom = (try? c.decode(Double.self, forKey: .zoom)) ?? zoom
+        crossfade = (try? c.decode(Double.self, forKey: .crossfade)) ?? crossfade
+        centre = (try? c.decode([Double].self, forKey: .centre)) ?? centre
+        repeatCount = (try? c.decode(Int.self, forKey: .repeatCount)) ?? repeatCount
+        colours = (try? c.decode([EffectColour].self, forKey: .colours)) ?? []
+        text = (try? c.decode(String.self, forKey: .text)) ?? ""
+        image = try? c.decode(Int.self, forKey: .image)
+        points = (try? c.decode([[Double]?].self, forKey: .points)) ?? []
+    }
+}
+
 /// FX-33: one programmer effect entry as the engine reports it.
 struct EffectEntry: Decodable, Identifiable, Equatable {
     let id: Int
@@ -217,12 +249,17 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
     /// FX-62, FX-68: "Replace" (the default) or "Add" (a layer on what acts below it).
     let stack: String
     var adds: Bool { stack == "Add" }
+    /// The look, else the shape; a map reads as its source ("Radial map").
+    var title: String { look ?? (shape.kind == .map ? "\(shape.title) map" : shape.title) }
     /// FX-75: the steps of a `Steps` entry, and whether it is still being recorded (it does not act then).
     let steps: [EffectStep]
     let recording: Bool
+    /// FX-90: set for a map entry; `unplaced` members have no point on its canvas.
+    let map: EffectMap?
+    let unplaced: Int
 
     private enum CodingKeys: String, CodingKey {
-        case id, look, finished, stack, steps, recording, shape, attributes, members, positions, params, palette, current, colours, dark
+        case id, look, finished, stack, steps, recording, map, unplaced, shape, attributes, members, positions, params, palette, current, colours, dark
         case whiteBase = "white_base"
     }
 
@@ -244,6 +281,8 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
         stack = (try? c.decode(String.self, forKey: .stack)) ?? "Replace"
         steps = ((try? c.decode([Tolerant<EffectStep>].self, forKey: .steps)) ?? []).compactMap(\.value)
         recording = (try? c.decode(Bool.self, forKey: .recording)) ?? false
+        map = try? c.decode(EffectMap.self, forKey: .map)
+        unplaced = (try? c.decode(Int.self, forKey: .unplaced)) ?? 0
     }
 }
 

@@ -816,6 +816,26 @@ struct PageState: Decodable, Equatable {
 /// PLN-06: a fixture's place on the plan, metres and degrees clockwise from above (0 = facing the back of the stage).
 struct Place: Decodable, Equatable {
     let x, y, z, rot: Double
+    /// PLN-27: the metres between a bar's cells; absent = 0.1.
+    let cellPitch: Double
+
+    private enum CodingKeys: String, CodingKey { case x, y, z, rot, cellPitch = "cell_pitch" }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        x = try c.decode(Double.self, forKey: .x); y = try c.decode(Double.self, forKey: .y)
+        z = try c.decode(Double.self, forKey: .z); rot = try c.decode(Double.self, forKey: .rot)
+        cellPitch = (try? c.decode(Double.self, forKey: .cellPitch)) ?? 0.1
+    }
+}
+
+/// FX-84: an image of the show a map can display; the thumbnail is a base64 PNG, 64 x 64.
+struct ShowImage: Decodable, Equatable, Identifiable {
+    let id: Int
+    let name: String
+    let width: Int
+    let height: Int
+    let thumbnail: String
 }
 
 /// One patched fixture (IPC-10, PAT-09). `id` is the internal id, `number` the user number.
@@ -1974,6 +1994,8 @@ final class EngineClient: ObservableObject {
     @Published private(set) var palettes: [PaletteInfo] = []
     /// FX-32: the look gallery and raw shapes; snapshot only.
     @Published private(set) var effectCatalogue = EffectCatalogue()
+    /// FX-84: the show's images (snapshot `images`, delta `images`).
+    @Published private(set) var images: [ShowImage] = []
     /// FX-17: the Shapes workspace is on show; sent again after a reconnect.
     private var effectWheelsWanted = false
     /// PAL-25: the engine's master time, overlap and default Record By; nil until the snapshot.
@@ -2485,6 +2507,11 @@ final class EngineClient: ObservableObject {
         if let rot { fields["rot"] = rot }
         patch("patch.place", fields)
     }
+    /// PLN-27: the metres between a bar's cells (0.01...2).
+    func patchPlace(ids: [Int], cellPitch: Double) { patch("patch.place", ["ids": ids, "cell_pitch": cellPitch]) }
+    func importImage(path: String) { sendJSON("image.import", ["path": path]) }
+    func renameImage(id: Int, name: String) { sendJSON("image.rename", ["id": id, "name": name]) }
+    func removeImage(id: Int) { sendJSON("image.remove", ["id": id]) }
     func patchPlaceEach(_ places: [(id: Int, x: Double, y: Double)]) {
         patch("patch.place_each", ["places": places.map { ["id": $0.id, "x": $0.x, "y": $0.y] as [String: Any] }])
     }
@@ -3013,6 +3040,7 @@ final class EngineClient: ObservableObject {
         fileprivate let connected: Tolerant<Int>?
         fileprivate let id: Tolerant<Int>?
         fileprivate let palettes: Tolerant<[Tolerant<PaletteInfo>]>?
+        fileprivate let images: Tolerant<[Tolerant<ShowImage>]>?
         fileprivate let paletteSettings: Tolerant<PaletteSettings>?
         fileprivate let planSettings: Tolerant<PlanSettings>?
         fileprivate let planGrid: Double?   // the `plan_settings` delta carries it at top level
@@ -3029,7 +3057,7 @@ final class EngineClient: ObservableObject {
         fileprivate let path: String?
 
         enum CodingKeys: String, CodingKey {
-            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, programmer, outputs, control, ports, show, shows, dir, path, remote
+            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, images, programmer, outputs, control, ports, show, shows, dir, path, remote
             case fadersPerPage = "faders_per_page"
             case grandMaster = "grand_master"
             case paletteSettings = "palette_settings"
@@ -3093,6 +3121,7 @@ final class EngineClient: ObservableObject {
             programmerSettings = incoming.programmerSettings?.value
             programmer = incoming.programmer ?? ProgrammerState()
             effectCatalogue = incoming.effectCatalogue?.value ?? EffectCatalogue()
+            images = (incoming.images?.value ?? []).compactMap(\.value)
             if effectWheelsWanted { sendJSON("effect.wheels", ["on": true]) }   // FX-17: a new daemon starts with them off
             sendJSON("library.gels", ["range": "Lee"])   // IPC-47
             outputs = incoming.outputs?.value ?? []
@@ -3221,6 +3250,8 @@ final class EngineClient: ObservableObject {
             if let g = incoming.planGrid { planGrid = g }
         case "programmer_settings":
             if let state = try? JSONDecoder().decode(ProgrammerSettings.self, from: data) { programmerSettings = state }
+        case "images":
+            if let list = incoming.images?.value { images = list.compactMap(\.value) }
         case "palettes":
             if let list = incoming.palettes?.value { palettes = list.compactMap(\.value); objectsChanged() }
         case "playback":
