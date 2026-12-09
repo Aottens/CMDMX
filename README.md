@@ -39,11 +39,11 @@ window with each fixture's values; cyan means the value comes from a palette.*
 
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
-`kill -9` mid-show dropped no DMX frame. Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun:
-the rig plan, Align, more effect shapes, Move In Dark, FX masters, cycles, layers, step effects, spreads and pixel
-effects, with blending layers, are in; the owner picks the next phase-2 batch. The open-hardware desk
-([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
-[`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+`kill -9` mid-show dropped no DMX frame. Phase 2 is well under way: the rig plan, effect layers, pixel effects and now
+programming by asking an assistant. Next: the Christmas show programmed with the assistant, then VS4-07 (with VS8-01)
+and VS4-03, the first service. The open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it
+(HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
+[aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
 
@@ -306,6 +306,14 @@ effects, with blending layers, are in; the owner picks the next phase-2 batch. T
   and while one is armed a handle, group or palette press on the surface is the target.
 - Bindings keep their numbers: deleting or moving a group, palette or playback names the controls that point at it, and
   the Control screen marks a binding to nothing in amber.
+
+**Programming with an assistant**
+- Claude in Claude Desktop or Claude Code reads the show and programs it by asking: groups per fixture type, colour
+  palettes, a cue list from a running order. `cmdmx-mcp` in the app talks to the engine as the app does; the
+  **Assistant** screen gives the setup line with Copy.
+- It changes nothing until you switch **Allow the assistant to change the show** on (off at every start), with a banner
+  and **Off** while it may. It never opens, renames or deletes a show, touches outputs, RDM or the remote, or locks;
+  each change is one Undo step and a line in the engine log.
 
 **Show, undo and app**
 - A delete says what it does before you confirm: how many cues on how many playbacks use a palette, a running playback's output ending, the live cue; under Patch's Confirm remove, where a fixture is used and what ends up empty.

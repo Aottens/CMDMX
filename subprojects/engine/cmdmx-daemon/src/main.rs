@@ -245,18 +245,19 @@ fn main() {
         let wall = shows::iso_utc(SystemTime::now());
         // IPC-07: commands and new clients are drained here, never waited for.
         while let Ok(event) = events.try_recv() {
-            // AST-05, AST-07: an assistant's command is the app's from here on, once it is allowed.
+            // AST-05, AST-07: an assistant's command is the app's from here on, once it is allowed;
+            // its log line is printed below once the engine ran it without a refusal.
+            let mut assistant_line = None;
             let event = match event {
                 ipc::Event::AssistantCommand { cmd, line } => {
-                    if !lock.is_on() {
-                        if !assistant_allowed.load(std::sync::atomic::Ordering::Relaxed)
-                            && !lets_go(&engine, &cmd)
-                        {
-                            warn(&mut clients, ipc::NOT_ALLOWED);
-                            continue;
-                        }
-                        eprintln!("{line}");
+                    if !lock.is_on()
+                        && !assistant_allowed.load(std::sync::atomic::Ordering::Relaxed)
+                        && !lets_go(&engine, &cmd)
+                    {
+                        warn(&mut clients, ipc::NOT_ALLOWED);
+                        continue;
                     }
+                    assistant_line = Some(line);
                     ipc::Event::Command(cmd)
                 }
                 other => other,
@@ -690,6 +691,9 @@ fn main() {
                 ipc::Event::AssistantCommand { .. } => Ok(()),
                 ipc::Event::Command(cmd) => run(&mut engine, &mut history, cmd, now),
             };
+            if let (Some(line), Ok(())) = (&assistant_line, &result) {
+                eprintln!("{line}");
+            }
             match result {
                 // ponytail: every client gets it; a per-client reply if two Macs both ask.
                 Err(CoreError::OnStage(sentence)) => clients.broadcast(&ipc::on_stage(&sentence)),

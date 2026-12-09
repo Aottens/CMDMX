@@ -1,8 +1,14 @@
 # app — State
 
-_Last updated: 2026-12-09 (BLN-03)_
+_Last updated: 2026-12-09 (MCP-03)_
 
 ## Current step
+MCP-03 (2026-12-09, AST-08, 09): `EngineClient.assistantAllowed`, `.assistantConnected` (snapshot `assistant`, the
+`assistant` delta), `assistantAllow(_:)`. `AssistantView` (rail screen **Assistant**, the app's Settings › Assistant):
+the switch, the status, the Claude Code and Claude Desktop lines with Copy (the bundle's `cmdmx-mcp`).
+`AssistantBanner` above the workspaces in `Frame`: the amber strip with Off while allowed and connected, a small mark
+while connected and not allowed. Manual page `assistant.md`. Run `tests/manual/runs/2026-12-09-MCP-03.md`.
+
 BLN-03 (2026-12-09, FX-92..94): `EffectEntry.blend` ("Over" when left out); `EffectWindow.blendRow` (Over, Add, Max,
 Multiply) under *Stack* in More for an absolute entry that is no path or Hue shift, and Stack plus Blend after Output in
 `mapEditor`; the wheel readouts for Angle (°), Zoom (%) and Repeat. The wheel list stays the engine's. Run

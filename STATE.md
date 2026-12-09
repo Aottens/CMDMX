@@ -13,8 +13,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Phase 2: programming with an assistant, approved: build MCP-01..03, then program *Kerk* by asking at home on
-   Art-Net; the service candidate is then cut from main (REL-26), so it opens that show.
+2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`; the manual's
+   *Programming with an assistant*); then the service candidate is cut from main on the owner's word (REL-26).
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
@@ -35,8 +35,9 @@ Runs only the owner can do (gate 3):
 
 Programming and small checks:
 - Program the service in *Kerk* at home on Art-Net as `tests/hardware/church.md` asks (steady looks, *Front band*,
-  *Front spreker*), and say which fresnels are band and speaker. Use the release that goes on the church Mac: a show
-  saved with a newer schema does not open on an older one.
+  *Front spreker*), by asking the assistant (Claude Code and Claude set it up together), and say which fresnels are band
+  and speaker. Say the word to cut the service candidate once the show is there (REL-26): a show saved with a newer
+  schema does not open on an older release.
 - With a Stream Deck or the BCF2000 on the desk, tick *Programming from a surface* and *Lock from a surface* in
   `tests/hardware/streamdeck.md`, and its new Unfold line under *On-screen deck* (a ⌥-drop while unfolded).
 - Tick the open lines of `tests/manual/selection-orders.md` and Stap 2 and 10 of `tests/manual/plan.md` (⌘-drop,

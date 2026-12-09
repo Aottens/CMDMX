@@ -102,7 +102,7 @@ struct TimeCells: Equatable {
 /// UI-only state shared by the zones. None of this reaches the engine.
 @MainActor
 final class UIState: ObservableObject {
-    enum Screen { case patch, views, output, control, show, remote, options }
+    enum Screen { case patch, views, output, control, show, remote, assistant, options }
 
     @Published var workspace = UserDefaults.standard.integer(forKey: "workspace") {   // launch arg -workspace n (UI-70's app-cpu.sh --plan)
         didSet { if workspace != oldValue { planEdit = nil; planExpand = nil } }   // PLN-13, PLN-25: Edit and Expand end when the workspace is left
@@ -548,6 +548,8 @@ private struct Frame: View {
                     HStack(spacing: 0) {
                         Rail().frame(width: 78)
                         VLine()
+                        VStack(spacing: 0) {
+                        AssistantBanner()   // AST-08: above every workspace and screen
                         ZStack {
                             HStack(spacing: 0) {
                                 Workspaces(hidden: ui.screen != nil)
@@ -565,11 +567,13 @@ private struct Frame: View {
                                     case .control: ControlView()
                                     case .show: ShowView()
                                     case .remote: RemoteView()
+                                    case .assistant: AssistantView()
                                     case .options: PlaybackOptionsView()
                                     }
                                 }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
+                        }
                         }
                     }
                     .frame(minHeight: 0, maxHeight: .infinity).clipped()   // UI-63: the row takes what is left; it never pushes the zones below off screen
@@ -924,6 +928,7 @@ private struct Rail: View {
                 RailItem(title: "Macros", small: "later")
                 RailItem(title: "Show", small: "screen", on: ui.screen == .show) { ui.screen = ui.screen == .show ? nil : .show }
                 RailItem(title: "Remote", small: "screen", on: ui.screen == .remote) { ui.screen = ui.screen == .remote ? nil : .remote }
+                RailItem(title: "Assistant", small: "screen", on: ui.screen == .assistant) { ui.screen = ui.screen == .assistant ? nil : .assistant }
                 divider
                 RailItem(title: "Pixelmapper", small: "later")
                 RailItem(title: "Keystone", small: "later")

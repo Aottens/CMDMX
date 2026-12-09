@@ -372,6 +372,12 @@ fn ast_07_an_assistant_change_is_an_undo_step_and_logged_once() {
     saw_assistant(&mut bot, true, 1);
     let fixture = before["fixtures"][0]["id"].clone();
 
+    // A command the engine refuses changed nothing, so it is not logged (found in the AST-09 run).
+    send(
+        &mut bot,
+        json!({"cmd": "programmer.command", "tokens": ["+", "3"]}),
+    );
+    until(&mut bot, "the refusal", |m| m["type"] == "warning");
     send(
         &mut bot,
         json!({"cmd": "programmer.select", "fixture": fixture}),
@@ -410,6 +416,12 @@ fn ast_07_an_assistant_change_is_an_undo_step_and_logged_once() {
             assert!(records[0].contains("12"), "{}", records[0]);
             // The app's undo is not an assistant change.
             assert!(!lines.iter().any(|l| l.starts_with("assistant: undo")));
+            assert!(
+                !lines
+                    .iter()
+                    .any(|l| l.starts_with("assistant: programmer.command")),
+                "a refused command was logged: {lines:?}"
+            );
             break;
         }
         assert!(records.len() < 2, "logged twice: {records:?}");

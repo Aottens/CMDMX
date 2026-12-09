@@ -7,6 +7,7 @@
 - [Concepts](concepts.md)
 - [Patching](patching.md)
 - [The phone remote](remote.md)
+- [Programming with an assistant](assistant.md)
 - [Programming](programming.md)
 - [Palettes](palettes.md)
 - [Shapes and effects](effects.md)

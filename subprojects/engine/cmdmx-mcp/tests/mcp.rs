@@ -13,6 +13,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -118,13 +119,17 @@ impl Mcp {
     }
 }
 
-/// A port nothing listens on (yet).
+/// A port nothing listens on (yet): as `cmdmx-daemon/tests/lock.rs`, a block of 50 per process below the
+/// ephemeral range, so another test's client port can never be the one the test daemon binds later.
 fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    let base = 40_000 + (std::process::id() % 150) as u16 * 50;
+    loop {
+        let port = base + NEXT.fetch_add(1, Ordering::Relaxed);
+        if TcpStream::connect(("127.0.0.1", port)).is_err() {
+            return port;
+        }
+    }
 }
 
 /// What a test daemon saw: each connection's Origin header and the commands it got.

@@ -5,6 +5,29 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-09 — The assistant: what the build chose where the criteria were silent (MCP-01..03)
+
+**Decision:** `cmdmx-mcp` speaks MCP's stdio transport with a small hand-rolled JSON-RPC loop (sync, tungstenite and
+serde_json only), not the official Rust SDK `rmcp`. `show_state` reads a fresh snapshot per call over a short second
+connection (which says hello too, so `connected` counts it for that moment) instead of applying deltas; `command`
+listens 250 ms after sending and reports the warnings, errors and delta types in that window (IPC has no request ids).
+`commands` keeps the backticked commands of `ipc.md` and the specs it names that the daemon also parses (`Some("…")`
+in `ipc.rs`), with the first argument example found and the criterion id. The guard's refusals are ordinary warnings to
+every client (IPC-06), so the operator sees them in the message strip; `assistant.allow` while locked is refused by the
+lock like any change; an assistant's line in the engine log follows only a command the engine ran without a refusal.
+The app has no Settings window, so *Settings › Assistant* is a rail screen **Assistant** beside Remote; the mark while
+connected and not allowed is a small line where the banner goes.
+
+**Alternatives considered:** `rmcp` (brings tokio and an async runtime for three tools); keeping a snapshot current from
+deltas in the server (every delta type's shape to mirror); request ids in IPC (a contract change for every client); a
+warning to the assistant only.
+
+**Why:** the smallest server that cannot drift from the contract and holds no lighting logic; refusals shared as the
+lock's are, so nothing the assistant tries is hidden from the operator.
+
+**Reversal trigger:** an answer attributed to the wrong command in use (then request ids, IPC-41 allows a new key), or
+an MCP client that needs a protocol feature the loop lacks.
+
 ## 2026-12-09 — An assistant programs the show over MCP; the service candidate moves (P2-12, every recommendation accepted)
 
 **Decision:** `cmdmx-mcp`, a small binary in the app bundle and a client of the daemon, lets Claude in Claude Desktop or

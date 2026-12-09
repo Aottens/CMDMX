@@ -783,9 +783,9 @@ so the assistant is usable as soon as the build merges.
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
 | P2-12 | Spec programming with an assistant (owner 2026-12-09): AST-01..09, build rows, the release question; owner approves. | AST | S | done (2026-12-09, #417; every recommendation accepted) |
-| MCP-01 | Daemon: `hello {client: "assistant"}`, engine state `assistant {allowed, connected}`, `assistant.allow`, the refusals while not allowed and of the `show.*`, `output.*`, `rdm.*`, `remote.*` and `lock.*` families, the log line; tests `ast_04_…` to `ast_07_…`. Needs P2-12. | AST-04..07 | S | todo |
-| MCP-02 | `cmdmx-mcp`: an MCP server over stdio, a client of the daemon, with `show_state`, `command` and the command list generated from `ipc.md`, in the app bundle; tests `ast_01_…` to `ast_03_…`. Needs MCP-01. | AST-01..03 | M | todo |
-| MCP-03 | App: the Assistant settings with the MCP line and the switch, the banner and its Off button; the manual's *Programming with an assistant*; `tests/manual/assistant.md` with Claude Code on Art-Net. Needs MCP-02. | AST-08, 09 | S | todo |
+| MCP-01 | Daemon: `hello {client: "assistant"}`, engine state `assistant {allowed, connected}`, `assistant.allow`, the refusals while not allowed and of the `show.*`, `output.*`, `rdm.*`, `remote.*` and `lock.*` families, the log line; tests `ast_04_…` to `ast_07_…`. Needs P2-12. | AST-04..07 | S | done (2026-12-09, #418) |
+| MCP-02 | `cmdmx-mcp`: an MCP server over stdio, a client of the daemon, with `show_state`, `command` and the command list generated from `ipc.md`, in the app bundle; tests `ast_01_…` to `ast_03_…`. Needs MCP-01. | AST-01..03 | M | done (2026-12-09, #418) |
+| MCP-03 | App: the Assistant settings with the MCP line and the switch, the banner and its Off button; the manual's *Programming with an assistant*; `tests/manual/assistant.md` with Claude Code on Art-Net. Needs MCP-02. | AST-08, 09 | S | done (2026-12-09, #418) |
 
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.
