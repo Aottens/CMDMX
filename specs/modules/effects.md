@@ -2,10 +2,11 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-82..90 approved by owner 2026-12-09 (P2-10, every recommendation)**. **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
-Structural choices: ADR-011 (on top of ADR-007). Merge order: `engine-merge.md` ENG-14..19.
+Structural choices: ADR-011 (on top of ADR-007), ADR-014 (pixel effects). Merge
+order: `engine-merge.md` ENG-14..19.
 Behavioural reference: Avolites Titan v19 manual, *Shapes and Effects* — Shape Generator
 (https://manual.avolites.com/docs/effects/shape-generator) and Key Frame Shapes
 (https://manual.avolites.com/docs/effects/key-frame-shapes); operators' praise for Eos/ChamSys
@@ -658,6 +659,83 @@ and flip shape them as they shape the phase, and no new curve is needed.
   Restart, a chase on *Beats: Spread* over 8 and then 4 pars, and a cyan and a magenta layer at `phase` 180°. Tests
   `fx_81_…` and `shw_40_…`.
 
+### Pixel effects (IDEA-33 part 7, P2-10; approved by owner 2026-12-09)
+Every shape so far runs through the members by their order; a pixel effect runs over the rig by where it hangs.
+Titan's Pixel Mapper draws shapes, text, scribbles and images with motion onto a group's own layout of fixtures and
+cells, in up to four layers. grandMA3 plays a bitmap (an image, a video, NDI) onto a canvas over the selection grid
+and maps it to any attribute, colour and dimmer first. Both sample a 2D picture at each fixture or cell. CMDMX takes
+that core (ADR-014): a pixel effect is one more shape kind, `Map`, whose source is a picture sampled at its members'
+places on the plan (`plan.md`), so speed sources, masters, cycles, layers, cues, effect palettes and Mask and Swop
+work on it as on any shape. A picture is a source behind one interface, so a video stream (IDEA-58) is later one more
+source.
+- **FX-82** **The map shape.** An entry of kind `Map` has a `source` (FX-84) and an `output` (FX-85). Its members are
+  the targets; a target fixture with cells (LIB-07) takes part as its cells, each a member at its own place (PLN-27),
+  and a cell item (PRG-46) as that cell. Each member's **canvas point** (*u*, *v*) is its place's (x, y) scaled into
+  the members' bounding box: the box's longer side runs 0 to 1, the shorter side is centred and keeps its aspect, *u*
+  left to right as the audience sees it and *v* front to back; a single member, or members on one spot, sit at (½, ½).
+  A member without a place (PLN-01) takes no part: the effect leaves it at its base, and the entry says so once ("3
+  fixtures have no place on the plan"). The canvas points are computed when the members or their places change, never
+  per tick (FX-13). FX-07's positions, `spread`, `wings`, `groups`, `blocks`, `flip`, `phase`, `size_to` and
+  `speed_to` do not apply to a `Map` entry; its members share the entry's clock. Tests `fx_82_…`.
+- **FX-83** **Moving the picture.** The source is drawn on the canvas turned by `angle` (0–360°, default 0, clockwise
+  as seen from above), scaled by `zoom` (10–1000 %, default 100 %) around `centre` (*u*, *v* each 0–1, default ½, ½).
+  The entry's clock (FX-09, every speed source) moves it: θ_total advances the source by one repeat per cycle as FX-84
+  says, and `direction` (`Forward`, `Backward`, `Bounce`, FX-08) runs it either way or there and back. Cycles (FX-58)
+  count θ_total. Tests `fx_83_…`.
+- **FX-84** **Sources.** Each gives a colour *e* (linear target RGB, PBK-15) at a canvas point and θ:
+  - `Linear`: bands across the canvas at right angles to `angle`, through the `colours` list (2–8 values or colour
+    palette references, as ColourMix, FX-03) with its `crossfade`, `repeat` (1–16, default 1) times over the canvas,
+    sliding one repeat per cycle. A rainbow wipe, a two-colour split, bars.
+  - `Radial`: the same bands as rings out from `centre`, moving outwards (`Forward`) or inwards. Ripples.
+  - `Sweep`: the bands around `centre` by angle, turning once per cycle. A radar, a pinwheel.
+  - `Noise`: smooth value noise from a fixed seed, mapped through the `colours` list, drifting at the cycle's pace;
+    `zoom` sets its grain. Plasma, water, fire with the right colours.
+  - `Text`: `text` (1–64 characters, the built-in 5×7 font, letters A–Z, digits and common signs) in the first colour
+    on the second, scrolling across the canvas along `angle`, once per cycle.
+  - `Image`: an image of the show (FX-86), scaled to fit the canvas (`zoom` 100 %), sliding one image width per cycle
+    along `angle`; `repeat` tiles it.
+  The same inputs give the same colour (FX-12): no source reads the system clock or a random generator per tick.
+  Tests `fx_84_…`.
+- **FX-85** **Output.** `output` is `Colour`, `Dimmer` or `Both`. `Colour`: the member's colour is lerp(base, *e*,
+  size), as FX-05 does for a colour shape. `Dimmer`: the member's Dimmer (a cell's own or virtual Dimmer, PRG-46) is
+  `top` − size · (1 − *l*), *l* the brightness of *e* (the highest of its components), as an absolute wave. `Both`
+  does both. Default: `Colour` when every member has a colour, else `Dimmer`; a member without the attribute the
+  output needs takes no part. As every absolute `Htp` entry, a playback's `Dimmer` output takes the place of its own
+  level (FX-25, 63). Then ENG-16's clamp. Tests `fx_85_…`.
+- **FX-86** **Images in the show.** `image.import {path}` (daemon) reads a PNG or JPEG of at most 4 MB, scales it down
+  to at most 256 × 256 pixels with its aspect, and stores it in the show as an image `{id, name, width, height}` with
+  its pixels; a larger or unreadable file is refused with a warning and nothing changes. `image.rename` and
+  `image.remove` (refused while an entry, cue or palette uses it, naming the first). Images save with the show
+  (SHW-41) and are part of undo (FX-20). An entry whose image is gone shows black and warns once (FX-23). Tests
+  `fx_86_…`.
+- **FX-87** **Where maps live.** Recording keeps a `Map` entry with its source and parameters (FX-21); an effect
+  palette keeps it without members, so it runs on any placed selection (FX-22). On a Go (FX-26, 65) two `Map` entries
+  pair when their source kind is the same: the clock continues and `angle`, `zoom`, `centre`, `size` and the colours
+  fade; else the output crossfades. Layers (FX-62): a `Map` entry with `stack: "Add"` on `Colour` gives its own
+  colour, as an absolute layer does. Masters, cycles, Mask and Swop apply unchanged. Tests `fx_87_…`.
+- **FX-88** **The looks.** FX-30's table gains a group **Pixel**, after *Beam*, with these looks: *Rainbow wipe*
+  (`Linear`, the six hue colours, crossfade 100 %, 15 BPM), *Ripple* (`Radial`, two colours from the base and white,
+  repeat 2, 20 BPM), *Radar* (`Sweep`, white on black, crossfade 30 %, 20 BPM), *Plasma* (`Noise`, blue, cyan and
+  magenta, 6 BPM) and *Split* (`Linear`, two colours, crossfade 0 %, 0 BPM: a still split the operator turns with
+  `angle`). A pixel look is offered when two or more targets have a place (FX-31). Tests `fx_88_…`.
+- **FX-89** **Safety.** Per tick a `Map` entry samples its source at the canvas points made at edit time and allocates
+  nothing (ENG-13); a member whose place changes is resampled from the next tick; a malformed map or image in a show
+  is refused at load for that entry or image only, with a warning (FX-28). 2000 cells on a `Noise` map stay within a
+  tick's budget (benchmark, `#[ignore]`). Every older scenario gives its old bytes. Tests `fx_89_…`.
+- **FX-90** **Pixel effects everywhere** (IPC, app, show, manual, run). The entries (FX-33) carry `map` (`source`,
+  `output`, `angle`, `zoom`, `centre`, `repeat`, `colours`, `crossfade`, `text`, `image`) and `unplaced` (the count of
+  members without a place); the catalogue lists the sources and the Pixel looks; the snapshot and deltas carry
+  `images` (`id`, `name`, `width`, `height`, a 64 × 64 thumbnail); `effect.set` takes the map's keys; `image.import`,
+  `rename` and `remove` are new (FX-34, UNDO-04's table). In the app the Looks window shows the **Pixel** group; the
+  Effect editor for a `Map` entry shows **Source** (with the image picker and *Import…*, or the text field),
+  **Output**, Size and Speed as for any shape, then **Angle**, **Zoom**, **Repeat** and the colour list, and under
+  them a small canvas with a dot per member at its canvas point, where a drag sets `centre`; the Plan view (PLN-10)
+  shows the effect live on the rig, the cells at their places. Show schema 25 (SHW-41). The manual's *Shapes and
+  effects* page gains *Pixel effects*; `tests/manual/fx-pixel.md` on Art-Net (Claude listens): a rainbow wipe over
+  pars placed in a row turned to 90°, a ripple over a grid, a bar's cells in a sweep, text scrolling over a grid of
+  cells, an imported image, and a pixel look saved as an effect palette and applied to fixtures placed elsewhere.
+  Tests `fx_90_…` and `shw_41_…`.
+
 ## Scenario test format
 Scenario files `tests/scenarios/FX-nn-*.json` (format of `engine-merge.md`) gain an `effect`
 action (`apply`, `set`, `stop`, `restart`, `tap` with the IPC arguments) and sample frames at
@@ -672,12 +750,37 @@ given tick timestamps. Shape functions and positions (FX-01..08) are unit tests 
   per fixture, and alignment on a 2D grid (needs IDEA-25).
 - Size masters per group (a master that scales the shapes of one group's fixtures, IDEA-33 part 2), Titan's Rate Grand
   Master and *LocalClock* speed source.
-- Effect direction from a 2D layout (needs IDEA-25), the pixel mapper over cells (phase 2, own spec). Random member
-  order is FX-45 and PRG-72 (IDEA-15). The FX engine's next steps: IDEA-33.
+- Effect direction from a 2D layout for shapes that run by order. Video and NDI as a pixel source (IDEA-58), Titan's
+  pixel elements, spawning and scribbles, mapping a picture to Pan or Tilt. Random member order is FX-45 and PRG-72
+  (IDEA-15). The FX engine's next steps: IDEA-33.
 - Ableton Link / MIDI clock as tempo source (IDEA-16); it plugs in as a BPM master source.
 - Gobo / prism / shutter "effects": these are fixture macros on FX-group channels (ordinary values).
 - Cycle counts on a chase (a chase stopping after *n* rounds); a one-shot fading out instead of ending at its base.
 - Forms beyond FX-49..52 (IDEA-33 part 1): user curves and key frames are IDEA-33 part 5.
+
+## Questions for the owner (P2-10: pixel effects)
+FX-82..90 above, ADR-014, `plan.md` PLN-27 and SHW-41. Each has a recommendation.
+1. **A pixel effect is a shape kind**, `Map`, sampled at the members' places on the plan, so speed, masters, cycles,
+   layers, cues and effect palettes work on it; no separate pixel-mapper layout per group as Titan has. *Recommended:
+   yes.*
+2. **The canvas** is the members' bounding box on the plan, its aspect kept, so the same look fits a row of pars and a
+   grid of bars. *Recommended: this.*
+3. **Cells** lie in a line through their fixture's place, turned with it, at a `cell_pitch` per fixture (default
+   0.1 m); a whole fixture with cells is mapped per cell. *Recommended: this.*
+4. **Sources in this part**: `Linear`, `Radial` and `Sweep` bands over a colour list, `Noise`, `Text` in a built-in
+   font and `Image` (PNG or JPEG imported into the show, at most 256 × 256). Video and NDI wait for IDEA-58.
+   *Recommended: these.*
+5. **Output**: colour, dimmer from brightness, or both; colour by default where every member has one. *Recommended:
+   this.*
+6. **Motion by the entry's clock**: one repeat per cycle, with every speed source; spread, wings, groups, blocks,
+   phase and the spreads of part 6 do not apply to a map. *Recommended: this.*
+7. **Members without a place** stay at their base and the entry says how many. *Recommended: this.*
+8. **Five Pixel looks**: Rainbow wipe, Ripple, Radar, Plasma and Split. *Recommended: these.*
+9. **Left out**: Titan's elements, spawning and scribbles, layers inside one effect (layers are FX-62's), mapping to
+   other attributes such as Pan (grandMA3's bitmap channels), video and NDI (IDEA-58), several canvases per show, a
+   colour per cell recorded as a value. *Recommended: leave out.*
+10. **Builds**: PIX-01 + PIX-02 (the map shape, its sources and cells in core, then text, images and the IPC in core
+    and daemon; PIX-01 is the one M); PIX-03 alone (the app, the manual and the run, M). *Recommended: this.*
 
 ## Questions for the owner (P2-09: spreads)
 FX-76..81 above and SHW-40. Each has a recommendation; no ADR, as nothing structural changes (an entry gains keys).
@@ -725,6 +828,14 @@ top gives its own value; on a Go layers pair by shape in list order, and a later
 tracked effect; Titan's Shape behaviour per playback, Overlay by default; Offset, From/To layers, other ways to combine
 and a layer limit left out; the builds LAY-01 + LAY-02 + LAY-03, then LAY-04. Owner decision 2 of 2026-10-29 (one
 effect per attribute) is amended by ADR-012.
+
+## Owner decisions (P2-10, approved 2026-12-09: "Akkoord, alles")
+All ten questions as recommended: a pixel effect is the shape kind `Map`, sampled at the members' places on the plan
+(ADR-014); the canvas is the members' bounding box with its aspect kept; cells lie in a line through their fixture at a
+pitch per fixture and a fixture with cells is mapped per cell; the sources Linear, Radial, Sweep, Noise, Text and Image;
+colour, dimmer or both as output; motion by the entry's clock; members without a place stay at their base; five Pixel
+looks; Titan's elements, layers inside one effect, other attributes, video and NDI left out; the builds PIX-01 + PIX-02,
+then PIX-03.
 
 ## Owner decisions (P2-09, approved 2026-12-08: "Akkoord, alles")
 All seven questions as recommended: size and speed run from the first position to a factor at the last over FX-07's

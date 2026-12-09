@@ -267,6 +267,11 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   gains `size_to` and `speed_to` (default 100 %) and its `beats` may be `"Spread"` or `"Steps"`, as `effects.md` FX-76
   and FX-78 say; an older show loads with both at 100 %, so it plays as before, and an older release refuses a show of
   schema 24 with SHW-04's message. Tests `shw_40_…`.
+- **SHW-41** **Schema 25** (SHW-04 migration from 24; P2-10, approved by owner 2026-12-09). An effect entry
+  may be of kind `Map` with its `map` keys, the show gains `images` (id, name, width, height and the pixels as base64
+  RGB), and a place gains `cell_pitch`, as `effects.md` FX-82..86 and `plan.md` PLN-27 say; an older show loads with
+  no images and every pitch at 0.1 m, and an older release refuses a show of schema 25 with SHW-04's message. Tests
+  `shw_41_…`.
 
 ## Schema sketch (v1)
 

@@ -5,6 +5,22 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-09 — Pixel effects are a shape kind on the plan (P2-10, ADR-014, every recommendation accepted)
+
+**Decision:** a pixel effect is the shape kind `Map`: a picture (bands, noise, text or an imported image) sampled at
+each member's place on the plan, scaled into the members' bounding box; cells lie in a line through their fixture at a
+pitch per fixture; the output is colour, dimmer from brightness, or both (`effects.md` FX-82..90, `plan.md` PLN-27,
+SHW-41).
+
+**Alternatives considered:** a pixel mapper apart from effects with its own layouts and layers (Titan); a canvas laid by
+hand over the plan (grandMA3); cell positions from GDTF geometry.
+
+**Why:** one place per fixture stays the one truth for the plan, pixel effects and 3D, and as a shape kind a pixel look
+gets speed, masters, cycles, layers, cues and palettes for free; a video stream can later be one more source.
+
+**Reversal trigger:** operators need one picture over several selections, a canvas that does not follow the members, or
+mapping onto attributes other than colour and dimmer.
+
 ## 2026-12-08 — Spreads in the app: what the build chose (SPR-02)
 
 **Decision:** the **→** fields show and take percent (25 means `size_to` 0.25), as the Size slider shows percent. The
