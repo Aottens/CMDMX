@@ -1137,6 +1137,8 @@ next to FX-17 and FX-90. Module `effects.md`.
 each command's arguments from the first example in the specs. Some examples leave out an argument the assistant needs:
 `playback.record` shows no `cue`, so Claude found how to append a cue to a list by trying (and once merged into cue 1,
 then undid it). `programmer.select` takes the fixture id, not its number, which the list does not say.
+The list also leaves out the `control.*` commands (`control-surfaces.md` CTL-40, 67, 71): the daemon takes them from an
+assistant (a Stream Deck was patched that way on 2026-12-09), but `commands` does not name them.
 **Intent:** the list says enough to program a show on the first try: every argument of a command, not one example.
 **Triage:** proposed phase 2, small: either fuller examples in the specs (the list follows by itself) or a
 per-command argument line in `ipc.md`. Module `assistant.md`, `ipc.md`.
