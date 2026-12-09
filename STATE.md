@@ -49,14 +49,15 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- Review of #412: put the *Pitch* field (`PatchView.swift:783`) in PLN-27 and image *Remove* in FX-90, or drop them.
 - REL-26 names no patch series for the release installed now, the one before the service candidate
   (`specs/modules/release.md:41`, review of #327): name one, or say it gets none.
 - Buy the screen for HWB-10's run, the desk's screen flap: Waveshare 15.6" HDMI LCD (H), about €170–240 from Eckstein or
   Welectron (Germany, EU stock, VAT included, no import).
 - Apple Developer Program: when, and as Colourmotion or as an individual; unlocks VS8-08 and VS8-10.
 - The dashboard's port: it shares 7320 with the phone remote's default (TRB-03). The website's domain name. Find the
-  Colourmotion logo (VS8-02). Phases of IDEA-10, 29, 30, 47, 49, 59 (colour layers that mix, from the spreads
-  run) and 60 (effect wheels for a pixel effect, from the pixel run). Licence (`BACKLOG.md`, open questions; IDEA-21).
+  Colourmotion logo (VS8-02). Phases of IDEA-10, 29, 30, 47, 49, 59 (colour layers that mix) and 60 (effect wheels
+  on a pixel effect). Licence (`BACKLOG.md`, open questions; IDEA-21).
 
 ## Good to know
 - Never run the Demo show on the real rig: its demo fixtures on 9–150 light real lamps.
