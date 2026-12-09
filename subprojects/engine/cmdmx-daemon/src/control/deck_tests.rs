@@ -1005,3 +1005,32 @@ fn ctl_71_deck_clear_leaves_midi_and_osc_bindings_alone() {
     assert_eq!(b.len(), 1, "{b:?}");
     assert_eq!(b[0]["action"], "fader 1");
 }
+
+#[test]
+fn ctl_50_a_group_key_shows_the_group_legend_and_falls_back_without_one() {
+    // FIX-28: a key bound to `group <id>` showed "Group 1", not the group's name.
+    let mut e = engine();
+    e.set_group_legend(1, "Koor").unwrap();
+    let (mut c, dir) = setup("group_key");
+    fs::write(
+        dir.join("control/mine.json"),
+        r#"{"name":"mine","device":"Stream Deck Original*","bindings":[
+          {"input":{"kind":"key","number":1},"action":"group 1"},
+          {"input":{"kind":"key","number":2},"action":"group 2"}
+        ]}"#,
+    )
+    .unwrap();
+    let (mut c2, _) = Control::load(dir.join("control"), dir.join("state.json"));
+    std::mem::swap(&mut c, &mut c2);
+    decks(&mut c, &[(DECK, ORIGINAL)]);
+    enable(&mut c, true);
+    req(
+        &mut c,
+        &json!({"v":1,"cmd":"control.assign","device":DECK,"mapping":"mine"}).to_string(),
+    )
+    .unwrap();
+    state(&mut c, DeckState::Ok);
+    let out = c.deck_out(&e);
+    assert_eq!(look_of(&out, 1).unwrap().label, "Koor");
+    assert_eq!(look_of(&out, 2).unwrap().label, "Group 2");
+}

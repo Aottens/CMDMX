@@ -1924,6 +1924,9 @@ fn subject_of(
                 Action::Palette(n) => (engine.palette(n))
                     .map(|p| p.legend.clone())
                     .filter(|l| !l.is_empty()),
+                Action::Group(id) => (engine.group_legend(id))
+                    .map(str::to_owned)
+                    .filter(|l| !l.is_empty()),
                 _ => None,
             },
             active: matches!(shown, Shown::On(true)),
