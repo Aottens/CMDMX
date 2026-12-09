@@ -1,6 +1,6 @@
 # ADR-014: Pixel effects are a shape kind sampled at places on the plan
 
-**Status:** proposed (P2-10, 2026-12-09), awaiting the owner
+**Status:** accepted (owner, 2026-12-09: "Akkoord, alles", every recommendation of P2-10)
 **Date:** 2026-12-09
 **Origin:** IDEA-33 part 7 (pixel / matrix effects), IDEA-58 half 1 (video pixel-mapped onto the rig)
 **Amends:** ADR-011 decision 2 (shapes are built in): one more kind, `Map`, whose value depends on where a member hangs

@@ -746,13 +746,13 @@ keys, and with it one build would hold an M and an app run that could keep the c
 
 ### Pixel effects (IDEA-33 part 7; spec P2-10)
 The owner picked IDEA-33's part 7 as the next phase-2 batch (2026-12-09). Spec `effects.md` FX-82..90, ADR-014,
-`plan.md` PLN-27, SHW-41; proposed, awaiting the owner.
+`plan.md` PLN-27, SHW-41. Approved by the owner 2026-12-09, every recommendation accepted.
 Builds: PIX-01 + PIX-02 (the map shape and its sources in core, then text, images and the IPC in core and daemon;
 PIX-01 is the one M); PIX-03 alone (the app, M: with the two core tasks one build would hold two M).
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
-| P2-10 | Spec pixel effects (owner 2026-12-09): research Titan and grandMA3, FX-82..90, ADR-014, PLN-27, SHW-41, build rows; owner approves. | FX, PLN, SHW | S | doing |
+| P2-10 | Spec pixel effects (owner 2026-12-09): research Titan and grandMA3, FX-82..90, ADR-014, PLN-27, SHW-41, build rows; owner approves. | FX, PLN, SHW | S | done (2026-12-09, #408; every recommendation accepted) |
 | PIX-01 | Core: the `Map` kind, canvas points from places and cells (`cell_pitch`), angle, zoom, centre and motion, the `Linear`, `Radial`, `Sweep` and `Noise` sources, the outputs, cues, palettes and pairing, the Pixel looks; tests `fx_82_…` to `fx_85_…`, `fx_87_…` to `fx_89_…`, `pln_27_…`. Needs P2-10. | FX-82..85, 87..89, PLN-27 | M | todo |
 | PIX-02 | Core and daemon: the `Text` source with its font, images (`image.import`, rename, remove, the `Image` source), schema 25, the IPC keys; tests `fx_84_…` (text, image), `fx_86_…`, `fx_90_…`, `shw_41_…`. Needs PIX-01. | FX-84, 86, 90, SHW-41 | S | todo |
 | PIX-03 | App: the Pixel looks, the Effect editor for a map (source, output, angle, zoom, repeat, colours, the canvas with its dots, image import), the Pitch column; the manual's *Pixel effects*; `tests/manual/fx-pixel.md` on Art-Net. Needs PIX-02. | FX-90, PLN-27 | M | todo |

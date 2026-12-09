@@ -2,10 +2,10 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-82..90 proposed 2026-12-09 (P2-10, pixel effects), awaiting the owner**. **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-82..90 approved by owner 2026-12-09 (P2-10, every recommendation)**. **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
-Structural choices: ADR-011 (on top of ADR-007), ADR-014 (pixel effects, proposed). Merge
+Structural choices: ADR-011 (on top of ADR-007), ADR-014 (pixel effects). Merge
 order: `engine-merge.md` ENG-14..19.
 Behavioural reference: Avolites Titan v19 manual, *Shapes and Effects* — Shape Generator
 (https://manual.avolites.com/docs/effects/shape-generator) and Key Frame Shapes
@@ -659,7 +659,7 @@ and flip shape them as they shape the phase, and no new curve is needed.
   Restart, a chase on *Beats: Spread* over 8 and then 4 pars, and a cyan and a magenta layer at `phase` 180°. Tests
   `fx_81_…` and `shw_40_…`.
 
-### Pixel effects (IDEA-33 part 7, P2-10; proposed 2026-12-09, awaiting the owner)
+### Pixel effects (IDEA-33 part 7, P2-10; approved by owner 2026-12-09)
 Every shape so far runs through the members by their order; a pixel effect runs over the rig by where it hangs.
 Titan's Pixel Mapper draws shapes, text, scribbles and images with motion onto a group's own layout of fixtures and
 cells, in up to four layers. grandMA3 plays a bitmap (an image, a video, NDI) onto a canvas over the selection grid
@@ -828,6 +828,14 @@ top gives its own value; on a Go layers pair by shape in list order, and a later
 tracked effect; Titan's Shape behaviour per playback, Overlay by default; Offset, From/To layers, other ways to combine
 and a layer limit left out; the builds LAY-01 + LAY-02 + LAY-03, then LAY-04. Owner decision 2 of 2026-10-29 (one
 effect per attribute) is amended by ADR-012.
+
+## Owner decisions (P2-10, approved 2026-12-09: "Akkoord, alles")
+All ten questions as recommended: a pixel effect is the shape kind `Map`, sampled at the members' places on the plan
+(ADR-014); the canvas is the members' bounding box with its aspect kept; cells lie in a line through their fixture at a
+pitch per fixture and a fixture with cells is mapped per cell; the sources Linear, Radial, Sweep, Noise, Text and Image;
+colour, dimmer or both as output; motion by the entry's clock; members without a place stay at their base; five Pixel
+looks; Titan's elements, layers inside one effect, other attributes, video and NDI left out; the builds PIX-01 + PIX-02,
+then PIX-03.
 
 ## Owner decisions (P2-09, approved 2026-12-08: "Akkoord, alles")
 All seven questions as recommended: size and speed run from the first position to a factor at the last over FX-07's

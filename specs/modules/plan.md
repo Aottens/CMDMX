@@ -1,7 +1,7 @@
 # Module spec: the rig plan (PLN)
 
 Owner: `cmdmx-core` (a fixture's place, arranging), `cmdmx-daemon` (commands, snapshot) and `subprojects/app` (the Plan
-view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted); PLN-19..26 approved by owner 2026-12-06 (P2-04, every recommendation accepted).** PLN-27 proposed 2026-12-09 (P2-10), awaiting the owner. Builds on `patch.md` (PAT-14,
+view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted); PLN-19..26 approved by owner 2026-12-06 (P2-04, every recommendation accepted).** **PLN-27 approved by owner 2026-12-09 (P2-10, every recommendation).** Builds on `patch.md` (PAT-14,
 PAT-19), `programmer.md` (PRG-01, PRG-03), `ui.md` (UI-11, UI-42, UI-60, UI-70, UI-71, UI-83, UI-88), `ipc.md` (IPC-06,
 IPC-58), `showfile.md` (SHW-04) and `undo.md` (UNDO-01).
 
@@ -151,7 +151,7 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
   fixture at 0 % still coloured, marks only on their own symbol in a grid at 1 m, the number readable at Fit, Fit with
   nothing cut off, Expand and back.
 
-### Cells on the plan (P2-10, IDEA-33 part 7; proposed 2026-12-09, awaiting the owner)
+### Cells on the plan (P2-10, IDEA-33 part 7; approved by owner 2026-12-09)
 - **PLN-27** **A place per cell** (for pixel effects, `effects.md` FX-82). A multi-cell fixture's place gains `cell_pitch`
   (metres, 0.01 … 2, default 0.1, left out at its default). Its cells lie in a line through the fixture's place, in cell
   order, `cell_pitch` apart and centred on it, along the fixture's left-to-right axis turned by `rot`: with rot 0 cell 1
