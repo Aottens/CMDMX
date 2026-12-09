@@ -789,10 +789,10 @@ fn fx_74_five_hundred_members_on_thirty_two_steps_fit_a_tick() {
 
 #[test]
 fn shw_39_steps_save_as_schema_23_and_round_trip() {
-    assert_eq!(SCHEMA_VERSION, 24);
+    assert_eq!(SCHEMA_VERSION, 25);
     let mut e = rig();
     let v = show_json(&mut e);
-    assert_eq!(v["schema_version"], json!(24));
+    assert_eq!(v["schema_version"], json!(25));
     let saved = &v["playbacks"]["playbacks"][0]["cues"][0]["effects"][0];
     assert_eq!(saved["shape"], json!("Steps"));
     assert_eq!(saved["steps"][2]["time"], json!(2));
@@ -815,7 +815,7 @@ fn shw_39_a_schema_22_show_loads_with_one_migration() {
     let mut v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
     v["schema_version"] = json!(22);
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 2, "{migrations:?}");
+    assert_eq!(migrations.len(), 3, "{migrations:?}");
     assert!(migrations[0].starts_with("22 -> 23"), "{migrations:?}");
     let (loaded, _) = Engine::from_show(&show);
     assert_eq!(loaded.playback(1).unwrap().cues[0].effects.len(), 1);

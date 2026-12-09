@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::attribute::AttributeGroup;
 use crate::colour::TargetColour;
+use crate::image::{Image, ImageId};
 use crate::palette::PaletteId;
 use crate::programmer::Item;
 use crate::value::{Stored, Value};
@@ -76,6 +77,10 @@ pub enum MapSource {
     Radial,
     Sweep,
     Noise,
+    /// FX-84: `Map::text` scrolling across the canvas.
+    Text,
+    /// FX-84: an image of the show (`Map::image`) filling the canvas.
+    Image,
 }
 
 /// FX-85: what a map drives.
@@ -100,6 +105,12 @@ pub struct Map {
     pub centre: [f32; 2],
     /// 1..=16.
     pub repeat: u8,
+    /// FX-84: what a `Text` map shows; 1..=64 characters the font has.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    /// FX-84: the image an `Image` map shows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<ImageId>,
 }
 
 impl Default for Map {
@@ -110,6 +121,8 @@ impl Default for Map {
             zoom: 1.0,
             centre: [0.5, 0.5],
             repeat: 1,
+            text: String::new(),
+            image: None,
         }
     }
 }
@@ -134,8 +147,94 @@ impl Map {
         if !(1..=16).contains(&self.repeat) {
             return bad("repeat", format!("{} (expected 1 to 16)", self.repeat));
         }
+        check_text(&self.text, true)?;
         Ok(())
     }
+}
+
+/// FX-84: a text of at most 64 characters the font can draw (`empty_ok`: none yet is fine).
+pub fn check_text(text: &str, empty_ok: bool) -> Result<(), CoreError> {
+    let n = text.chars().count();
+    if n > 64 || (n == 0 && !empty_ok) || !text.chars().all(|c| glyph(c).is_some()) {
+        return Err(CoreError::InvalidOption(format!(
+            "text {text:?} (expected 1 to 64 characters the font has)"
+        )));
+    }
+    Ok(())
+}
+
+/// FX-84: the built-in 5 x 7 font: a row per byte from the top, bit 4 the leftmost column.
+/// Lower case reads as upper case; `None` for a character without a glyph.
+pub fn glyph(c: char) -> Option<[u8; 7]> {
+    #[rustfmt::skip]
+    const FONT: [[u8; 7]; 44] = [
+        [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11], // A
+        [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E], // B
+        [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E], // C
+        [0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E], // D
+        [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F], // E
+        [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10], // F
+        [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F], // G
+        [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11], // H
+        [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E], // I
+        [0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C], // J
+        [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11], // K
+        [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F], // L
+        [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11], // M
+        [0x11, 0x11, 0x19, 0x15, 0x13, 0x11, 0x11], // N
+        [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E], // O
+        [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10], // P
+        [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D], // Q
+        [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11], // R
+        [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E], // S
+        [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04], // T
+        [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E], // U
+        [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04], // V
+        [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11], // W
+        [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11], // X
+        [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04], // Y
+        [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F], // Z
+        [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E], // 0
+        [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E], // 1
+        [0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F], // 2
+        [0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E], // 3
+        [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02], // 4
+        [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E], // 5
+        [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E], // 6
+        [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08], // 7
+        [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E], // 8
+        [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C], // 9
+        [0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C], // .
+        [0x00, 0x00, 0x00, 0x00, 0x0C, 0x04, 0x08], // ,
+        [0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04], // !
+        [0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04], // ?
+        [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00], // -
+        [0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00], // +
+        [0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00], // :
+        [0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10], // /
+    ];
+    #[rustfmt::skip]
+    const MORE: [(char, [u8; 7]); 3] = [
+        ('\'', [0x04, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00]),
+        ('(', [0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02]),
+        (')', [0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08]),
+    ];
+    let c = c.to_ascii_uppercase();
+    let at = match c {
+        'A'..='Z' => c as usize - 'A' as usize,
+        '0'..='9' => 26 + c as usize - '0' as usize,
+        '.' => 36,
+        ',' => 37,
+        '!' => 38,
+        '?' => 39,
+        '-' => 40,
+        '+' => 41,
+        ':' => 42,
+        '/' => 43,
+        ' ' => return Some([0; 7]),
+        _ => return MORE.iter().find(|(m, _)| *m == c).map(|(_, g)| *g),
+    };
+    FONT.get(at).copied()
 }
 
 /// FX-82: the canvas points of an entry's members (`None`: no place), and the place state they
@@ -146,6 +245,10 @@ pub(crate) struct Canvas {
     pub(crate) points: Vec<Option<(f32, f32)>>,
     /// The engine's fingerprint of the places the points were made from; 0 is stale.
     pub(crate) epoch: u64,
+    /// FX-84: the image an `Image` map shows, as the show has it now; `None`: it is gone.
+    pub(crate) image: Option<Image>,
+    /// FX-86: the gone image has been warned of.
+    pub(crate) warned: bool,
 }
 
 impl PartialEq for Canvas {
@@ -988,6 +1091,10 @@ pub enum EffectSet {
     Repeat(u8),
     /// FX-85: what the map drives.
     Output(MapOutput),
+    /// FX-84: the text of a `Text` map (a map only).
+    Text(String),
+    /// FX-84: the image of an `Image` map, one of the show (a map only).
+    Image(ImageId),
 }
 
 impl EffectSet {
@@ -1022,6 +1129,8 @@ impl EffectSet {
             EffectSet::Centre(_) => "centre",
             EffectSet::Repeat(_) => "repeat",
             EffectSet::Output(_) => "output",
+            EffectSet::Text(_) => "text",
+            EffectSet::Image(_) => "image",
         }
     }
 }
@@ -1291,6 +1400,66 @@ impl Entry {
         }
     }
 
+    /// FX-84: the colour of a `Text` or `Image` map at the offset (du, dv) from its centre. Rows
+    /// run from the back (row 0) to the front; outside them is the background (the second colour).
+    /// Allocation-free.
+    fn picture_at(
+        &self,
+        source: MapSource,
+        m: &Map,
+        (du, dv): (f64, f64),
+        t: f64,
+    ) -> Option<TargetColour> {
+        let (s, c) = f64::from(m.angle).to_radians().sin_cos();
+        let zoom = f64::from(m.zoom);
+        let along = 0.5 + ((du * c - dv * s) / zoom) * 0.9999;
+        let back = 0.5 - ((du * s + dv * c) / zoom) * 0.9999; // 1 - q'
+        let background = self.colours.get(1).copied();
+        if source == MapSource::Image {
+            // FX-86: a gone image shows black.
+            let Some(img) = &self.canvas.image else {
+                return Some(TargetColour {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                });
+            };
+            let x = frac(along * f64::from(m.repeat) - t) * f64::from(img.width);
+            let y = (back * f64::from(img.height)).floor();
+            let px = if y >= 0.0 {
+                img.at(x as usize, y as usize)
+            } else {
+                None
+            };
+            return match px {
+                Some([r, g, b]) => Some(TargetColour {
+                    r: f32::from(r) / 255.0,
+                    g: f32::from(g) / 255.0,
+                    b: f32::from(b) / 255.0,
+                }),
+                None => background,
+            };
+        }
+        let row = (back * 7.0).floor();
+        let n = m.text.chars().count();
+        let width = 6.0 * n as f64;
+        let p = frac(t);
+        let col = ((along - 1.0 + p * (1.0 + width / 7.0)) * 7.0).floor();
+        let lit = (|| {
+            if !(0.0..7.0).contains(&row) || !(0.0..width).contains(&col) {
+                return None;
+            }
+            let (ci, within) = (col as usize / 6, col as usize % 6);
+            let rows = glyph(m.text.chars().nth(ci)?)?;
+            let bits = *rows.get(row as usize)?;
+            (within < 5 && bits >> (4 - within) & 1 == 1).then_some(())
+        })();
+        match lit {
+            Some(()) => self.colours.first().copied(),
+            None => background,
+        }
+    }
+
     /// FX-83..85: member `i` of a map at clock `theta`. Spread, phase, wings, groups, blocks, flip,
     /// size_to and speed_to do not apply; a member without a place stays at `base`.
     /// Allocation-free.
@@ -1338,6 +1507,7 @@ impl Entry {
                 );
                 gradient(&self.colours, value_noise(self.seed, at))
             }
+            MapSource::Text | MapSource::Image => self.picture_at(source, m, (du, dv), sane(t)),
         };
         let Some(e) = picked else {
             return base;
