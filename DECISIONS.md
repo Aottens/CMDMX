@@ -41,6 +41,19 @@ gets speed, masters, cycles, layers, cues and palettes for free; a video stream 
 **Reversal trigger:** operators need one picture over several selections, a canvas that does not follow the members, or
 mapping onto attributes other than colour and dimmer.
 
+## 2026-12-09 — Pixel effects in the app: what the build chose (PIX-03)
+
+**Decision:** FX-90 gains `map.points` (owner, 2026-12-09): each member's canvas point `[u, v]` in member order, `null`
+without a place, so the editor's canvas draws the engine's points and Swift computes no geometry. The canvas is the
+unit square with the front at the bottom, as the plan; a drag sends `centre` while it moves. Zoom shows percent and
+sends the factor (0.1–10). The Patch table's *Pitch* reads as the other place columns do; it is set in the Selected
+panel's *Pitch* field, shown when a placed fixture with cells is selected. Name, Fixture and Mode give up width so
+Pitch fits without a sideways scroll. Image picking shows the show's thumbnails, *Import…* opens a file panel and sends
+`image.import {path}`, Remove is on a thumbnail's context menu; renaming has no control yet. The FX wheels on a map
+are IDEA-60.
+**Why:** no lighting logic in Swift (ARCHITECTURE); the place columns are read-only in the table since PLN-17; the
+run found Pitch off screen at the default window width.
+
 ## 2026-12-08 — Spreads in the app: what the build chose (SPR-02)
 
 **Decision:** the **→** fields show and take percent (25 means `size_to` 0.25), as the Size slider shows percent. The

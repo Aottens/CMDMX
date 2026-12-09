@@ -1,8 +1,11 @@
 # engine — State
 
-_Last updated: 2026-12-09 (PIX-01, PIX-02)_
+_Last updated: 2026-12-09 (PIX-03)_
 
 ## Current step
+PIX-03 (2026-12-09, FX-90 amended): `programmer::MapView.points` (`Vec<Option<[f32; 2]>>`), one per member from the
+entry's `canvas.points`, `None` without a point; test `fx_90_the_entry_view_carries_the_canvas_points`.
+
 PIX-01 (2026-12-09, FX-82..85, 87..89, PLN-27): `effect::Shape::Map(MapSource)` with `Entry.map` (`Map {output,
 angle, zoom, centre, repeat, text, image}`). `canvas_points` scales the members' places (cells at `Place.cell_pitch`
 along the fixture, `cell_xy`) into their bounding box; `map_at` samples `Linear`, `Radial`, `Sweep`, `Noise`

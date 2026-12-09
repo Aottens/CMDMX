@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // The Shapes workspace (FX-36..42): Looks, Effect, Effects. Pure rendering of the engine's effect
 // state plus command sending. The curves drawn here are stills for the eye (a tile, the spread
@@ -122,6 +123,18 @@ struct ShapeIcon: View {
                     ctx.fill(Path(CGRect(x: r.minX + CGFloat(i) * w + 1, y: r.maxY - h * r.height, width: w - 2, height: h * r.height)), with: .color(ink))
                 }
             }
+        case .map:   // FX-90: a small grid fading across, as the canvas
+            Canvas { ctx, size in
+                let r = CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 4)
+                let (cols, rows) = (5, 3)
+                let (w, h) = (r.width / CGFloat(cols), r.height / CGFloat(rows))
+                for i in 0..<cols {
+                    for j in 0..<rows {
+                        let a = 0.15 + 0.85 * Double(i + j) / Double(cols + rows - 2)
+                        ctx.fill(Path(CGRect(x: r.minX + CGFloat(i) * w + 0.5, y: r.minY + CGFloat(j) * h + 0.5, width: w - 1, height: h - 1)), with: .color(ink.opacity(a)))
+                    }
+                }
+            }
         case .colour:
             let list = ShapePicture.colours(shape, colours)
             RoundedRectangle(cornerRadius: 2)
@@ -189,12 +202,20 @@ struct LooksWindow: View {
                         rawRow("Wave", catalogue.wave.map { EffectShape(.wave, $0) }, "I")
                         rawRow("Path", catalogue.path.map { EffectShape(.path, $0) }, "P")
                         rawRow("Colour", catalogue.colour.map { EffectShape(.colour, $0) }, "C")
+                        rawRow("Pixel", catalogue.map, "Pixel")   // FX-90
                     } else {
                         // IPCGBES order; only the groups that have looks.
                         ForEach(attributeGroupOrder.filter { g in catalogue.looks.contains { $0.group == g } }, id: \.self) { group in
                             section(groupNames[group] ?? group, group) {
                                 ForEach(catalogue.looks.filter { $0.group == group }) { look in
                                     tile(look.name, look.shape, group, dimmed: !runnable.contains(look.id)) { engine.applyLook(look.name, add: ui.addLayer); engine.setEffectWheels(true) }
+                                }
+                            }
+                        }
+                        if catalogue.looks.contains(where: { $0.group == "Pixel" }) {   // FX-90: after Beam, a map's looks
+                            section("Pixel", "Pixel") {
+                                ForEach(catalogue.looks.filter { $0.group == "Pixel" }) { look in
+                                    tile(look.name, look.shape, "Pixel", dimmed: !runnable.contains(look.id)) { engine.applyLook(look.name, add: ui.addLayer); engine.setEffectWheels(true) }
                                 }
                             }
                         }
@@ -382,7 +403,7 @@ struct EffectWindow: View {
                     HStack(spacing: 4) {
                         ShapeIcon(shape: entry.shape, tint: Theme.groupHue(engine.effectCatalogue.group(look: entry.look, shape: entry.shape)), colours: entry.colours)
                             .frame(width: 30, height: 16)
-                        Text(entry.look ?? entry.shape.title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg)
+                        Text(entry.title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg)
                     }
                 }
             }
@@ -413,7 +434,8 @@ struct EffectWindow: View {
         let square = e.shape.kind == .wave && ["Square", "Pulse", "Burst"].contains(e.shape.name)   // the shapes with a width
         let cat = engine.effectCatalogue
         let kindShapes = (e.shape.kind == .wave ? cat.wave : e.shape.kind == .path ? cat.path : e.shape.kind == .colour ? cat.colour : []).map { EffectShape(e.shape.kind, $0) }
-        return VStack(alignment: .leading, spacing: 12) {
+        if let m = e.map { return AnyView(mapEditor(e, m)) }   // FX-90
+        return AnyView(VStack(alignment: .leading, spacing: 12) {
             if e.shape.kind == .steps { stepsEditor(e) }   // FX-75
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 2)], spacing: 2) {   // FX-53: another form of the same kind
                 ForEach(kindShapes, id: \.self) { s in
@@ -435,29 +457,7 @@ struct EffectWindow: View {
                 Text("Intensity is 0: this effect shows nothing").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
             }
 
-            VStack(alignment: .leading, spacing: 4) {   // Speed
-                HStack(spacing: 8) {
-                    Text("Speed").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                    Spacer()
-                    NumberField(value: p.bpm, range: 0...600) { engine.setEffect("bpm", $0) }
-                    Text("BPM").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
-                    Button("Tap") { ui.learnOrRun("effect tap", engine) { engine.tapEffect() } }.buttonStyle(FlatButton())
-                }
-                FxSlider(title: "Tempo", value: p.bpm, range: 0...600, readout: { "\(Int($0.rounded())) BPM" }) { engine.setEffect("bpm", $0) }
-                let sources: [(String, EffectSpeedSource)] = [("Free", .free)]
-                    + (1...8).map { ("BPM \($0)", .bpm($0)) } + (1...4).map { ("Rate \($0)", .rate($0)) }
-                FlowChips(items: sources, selected: p.speedSource) { engine.setEffect("speed_source", $0.json) }
-                HStack(spacing: 6) {
-                    Text("beats").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
-                    // FX-78: numbers or the names "Spread" / "Steps" (keys: the number as text, or the name).
-                    let named = ["Spread"] + (e.shape.kind == .steps ? ["Steps"] : [])
-                    Chips(items: [0.25, 0.5, 1, 2, 4, 8, 16].map { (beatsLabel($0), String($0)) } + named.map { ($0, $0) },
-                          selected: p.beatsName ?? String(p.beats)) { key in
-                        if let n = Double(key) { engine.setEffect("beats", n) } else { engine.setEffect("beats", key) }
-                    }
-                }
-                spreadRow("Speed →", p.speedTo * 100, 25...400, "speed_to", "Speed at the last position")   // FX-81
-            }
+            speedControls(e)
 
             VStack(alignment: .leading, spacing: 4) {   // Spread
                 FxSlider(title: "Spread", value: p.spread, range: 0...1440, readout: { "\(Int($0.rounded()))°" }) { engine.setEffect("spread", $0) }
@@ -475,6 +475,98 @@ struct EffectWindow: View {
             }
             .buttonStyle(.plain)
             if more { moreControls(e, mix: mix, square: square) }
+        })
+    }
+
+    // MARK: Map (FX-90)
+
+    private static let mapSources = ["Linear", "Radial", "Sweep", "Noise", "Text", "Image"]
+
+    /// FX-82: a map has no positions, spread, wings, groups, blocks, flip, phase or size/speed ramps.
+    private func mapEditor(_ e: EffectEntry, _ m: EffectMap) -> some View {
+        let cat = engine.effectCatalogue.map.map(\.name)
+        let sources = cat.isEmpty ? Self.mapSources : cat
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Source").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+                FlowChips(items: sources.map { ($0, $0) }, selected: m.source) { engine.setEffect("source", $0) }
+                if m.source == "Image" { imagePicker(m) }
+                if m.source == "Text" { MapTextField(text: m.text) { engine.setEffect("text", $0) } }
+            }
+            HStack {
+                Text("Output").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+                Spacer()
+                Chips(items: ["Colour", "Dimmer", "Both"].map { ($0, $0) }, selected: m.output) { engine.setEffect("output", $0) }
+            }
+            if e.unplaced > 0 {   // FX-90, in the style of FX-42
+                Text(e.unplaced == 1 ? "1 fixture has no place on the plan" : "\(e.unplaced) fixtures have no place on the plan")
+                    .font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
+            }
+            if e.dark {
+                Text("Intensity is 0: this effect shows nothing").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
+            }
+            FxSlider(title: "Size", value: e.params.size, range: 0...1, readout: percent) { engine.setEffect("size", $0) }
+            speedControls(e)
+            FxSlider(title: "Angle", value: m.angle, range: 0...360, readout: { "\(Int($0.rounded()))°" }) { engine.setEffect("angle", $0) }
+            FxSlider(title: "Zoom", value: m.zoom * 100, range: 10...1000, readout: { "\(Int($0.rounded())) %" }) { engine.setEffect("zoom", $0 / 100) }
+            FxSlider(title: "Repeat", value: Double(m.repeatCount), range: 1...16, readout: { String(Int($0.rounded())) }) { engine.setEffect("repeat", Int($0.rounded())) }
+            FxSlider(title: "Crossfade", value: m.crossfade, range: 0...1, readout: percent) { engine.setEffect("crossfade", $0) }
+            colourList(e.colours)
+            MapCanvas(map: m) { engine.setEffect("centre", [$0, $1]) }
+        }
+    }
+
+    /// FX-84: the show's images as thumbnails, and Import….
+    private func imagePicker(_ m: EffectMap) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(engine.images) { img in
+                        Button { engine.setEffect("image", img.id) } label: {
+                            VStack(spacing: 1) {
+                                ImageThumb(image: img).frame(width: 40, height: 40)
+                                Text(img.name).font(Typo.mono(Typo.small)).lineLimit(1).frame(width: 44)
+                            }
+                        }
+                        .buttonStyle(ChipStyle(on: m.image == img.id))
+                        .contextMenu { Button("Remove") { engine.removeImage(id: img.id) } }
+                    }
+                }
+            }
+            Button("Import…") {
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.png, .jpeg]
+                panel.allowsMultipleSelection = false
+                if panel.runModal() == .OK, let url = panel.url { engine.importImage(path: url.path) }
+            }.buttonStyle(FlatButton())
+        }
+    }
+
+    /// Tempo, tap, speed sources and beats; a map has no "Speed →" and no "Spread" beats (FX-82).
+    private func speedControls(_ e: EffectEntry) -> some View {
+        let p = e.params
+        return VStack(alignment: .leading, spacing: 4) {   // Speed
+                HStack(spacing: 8) {
+                    Text("Speed").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+                    Spacer()
+                    NumberField(value: p.bpm, range: 0...600) { engine.setEffect("bpm", $0) }
+                    Text("BPM").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
+                    Button("Tap") { ui.learnOrRun("effect tap", engine) { engine.tapEffect() } }.buttonStyle(FlatButton())
+                }
+                FxSlider(title: "Tempo", value: p.bpm, range: 0...600, readout: { "\(Int($0.rounded())) BPM" }) { engine.setEffect("bpm", $0) }
+                let sources: [(String, EffectSpeedSource)] = [("Free", .free)]
+                    + (1...8).map { ("BPM \($0)", .bpm($0)) } + (1...4).map { ("Rate \($0)", .rate($0)) }
+                FlowChips(items: sources, selected: p.speedSource) { engine.setEffect("speed_source", $0.json) }
+                HStack(spacing: 6) {
+                    Text("beats").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
+                    // FX-78: numbers or the names "Spread" / "Steps" (keys: the number as text, or the name).
+                    let named = e.shape.kind == .map ? [] : ["Spread"] + (e.shape.kind == .steps ? ["Steps"] : [])
+                    Chips(items: [0.25, 0.5, 1, 2, 4, 8, 16].map { (beatsLabel($0), String($0)) } + named.map { ($0, $0) },
+                          selected: p.beatsName ?? String(p.beats)) { key in
+                        if let n = Double(key) { engine.setEffect("beats", n) } else { engine.setEffect("beats", key) }
+                    }
+                }
+                if e.shape.kind != .map { spreadRow("Speed →", p.speedTo * 100, 25...400, "speed_to", "Speed at the last position") }   // FX-81
         }
     }
 
@@ -667,6 +759,78 @@ struct EffectWindow: View {
     }
 }
 
+/// A text of 1...64 characters, sent with Return.
+private struct MapTextField: View {
+    @Environment(\.theme) private var t
+    let text: String
+    let set: (String) -> Void
+    @State private var draft = ""
+    var body: some View {
+        TextField("Text", text: $draft).textFieldStyle(.roundedBorder).font(Typo.mono(Typo.body))
+            .onAppear { draft = text }
+            .onChange(of: text) { _, v in draft = v }
+            .onSubmit {
+                let v = String(draft.prefix(64))
+                if v.isEmpty { draft = text } else { set(v) }
+            }
+    }
+}
+
+/// The engine's 64 x 64 PNG thumbnail; only drawn while the Image source is picked.
+private struct ImageThumb: View {
+    let image: ShowImage
+    var body: some View {
+        if let ns = Data(base64Encoded: image.thumbnail).flatMap(NSImage.init(data:)) {
+            Image(nsImage: ns).resizable().interpolation(.none).aspectRatio(contentMode: .fit)
+        } else {
+            Color.clear
+        }
+    }
+}
+
+/// FX-90: the unit square of a map with a dot per member at the engine's point; a drag moves the
+/// centre. v runs front to back, so the front is at the bottom, as on the plan (PLN).
+private struct MapCanvas: View {
+    @Environment(\.theme) private var t
+    let map: EffectMap
+    let setCentre: (Double, Double) -> Void
+    @State private var drag: [Double]?
+
+    var body: some View {
+        let centre = drag ?? map.centre
+        let (line, dot, back) = (t.line2, t.fg, t.surf)
+        Canvas { ctx, size in
+            let side = min(size.width, size.height)
+            let sq = CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
+            func pt(_ u: Double, _ v: Double) -> CGPoint { CGPoint(x: sq.minX + CGFloat(u) * sq.width, y: sq.maxY - CGFloat(v) * sq.height) }
+            ctx.fill(Path(sq), with: .color(back))
+            ctx.stroke(Path(sq), with: .color(line), lineWidth: 1)
+            for p in map.points {
+                guard let p, p.count == 2 else { continue }
+                let c = pt(p[0], p[1])
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6)), with: .color(dot))
+            }
+            if centre.count == 2 {
+                let c = pt(centre[0], centre[1])
+                var cross = Path()
+                cross.move(to: CGPoint(x: c.x - 7, y: c.y)); cross.addLine(to: CGPoint(x: c.x + 7, y: c.y))
+                cross.move(to: CGPoint(x: c.x, y: c.y - 7)); cross.addLine(to: CGPoint(x: c.x, y: c.y + 7))
+                ctx.stroke(cross, with: .color(.red), lineWidth: 1.5)
+            }
+        }
+        .frame(width: 160, height: 120)
+        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+            let side: CGFloat = 120
+            let x0: CGFloat = (160 - side) / 2
+            let u = Double(min(1, max(0, (g.location.x - x0) / side)))
+            let v = Double(min(1, max(0, 1 - g.location.y / side)))
+            drag = [u, v]
+            setCentre(u, v)
+        }.onEnded { _ in drag = nil })
+        .accessibilityLabel("Map canvas, drag to move the centre")
+    }
+}
+
 /// Chips that wrap onto more rows when the window is narrow.
 private struct FlowChips<T: Equatable>: View {
     let items: [(String, T)]
@@ -717,6 +881,8 @@ private struct SpreadStrip: View {
                     }
                     x += w
                 }
+            case .map:   // not shown for a map (FX-82), only here for completeness
+                curve = { _ in 0.5 }
             case .colour:
                 curve = { _ in 0.5 }
                 let g = Gradient(colors: ShapePicture.colours(shape, entry.colours))
@@ -800,7 +966,7 @@ struct EffectsWindow: View {
             Rectangle().fill(hue).frame(width: 3)
             ShapeIcon(shape: e.shape, tint: hue, colours: e.colours).frame(width: 40, height: 24)
             if e.adds { Text("+").font(Typo.mono(Typo.body, .semibold)).foregroundStyle(hue) }   // FX-68
-            Text(e.look ?? e.shape.title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg).lineLimit(1)
+            Text(e.title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg).lineLimit(1)
             if e.shape.kind == .steps {   // FX-75
                 Text("· \(e.steps.count) \(e.steps.count == 1 ? "step" : "steps")").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
                 if e.recording { Text("REC").font(Typo.mono(Typo.small, .semibold)).foregroundStyle(t.red) }

@@ -10254,6 +10254,12 @@ impl Engine {
                             crossfade: pointed(&self.palettes, e).crossfade,
                             text: m.text.clone(),
                             image: m.image,
+                            points: (0..e.members.len())
+                                .map(|i| match e.canvas.points.get(i) {
+                                    Some(&Some((u, v))) => Some([u, v]),
+                                    _ => None,
+                                })
+                                .collect(),
                         }),
                         _ => None,
                     },

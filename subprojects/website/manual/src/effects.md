@@ -301,6 +301,41 @@ level, so opening a show never shrinks the rig's shapes. A shape that follows a 
 keeps its own size until you make one with that number. A playback's *Shape size* still applies after the master:
 a cue at half on its fader with the master at half runs its circle at a quarter.
 
+## Pixel effects
+
+Every other shape runs through the fixtures in their order. A **pixel effect** runs over the rig by where it hangs: it
+draws a picture over the plan and gives each fixture the colour or level of the picture at its place. A rainbow that
+wipes across the stage, ripples from the middle, a radar sweep, text that scrolls over a wall of LED bars, or an image
+you import. It needs the fixtures placed on the plan (see the Plan view); a fixture with cells, such as an LED bar,
+takes part as its cells, each at its own place.
+
+Start one from the **Pixel** group in the Looks window: *Rainbow wipe*, *Ripple*, *Radar*, *Plasma* and *Split*. They
+are offered once two or more of the selected fixtures have a place. A fixture without a place stays at its base, and
+the Effect window says how many: "3 fixtures have no place on the plan".
+
+The Effect window of a pixel effect shows:
+
+- **Source**: the picture. *Linear* (bands across the stage), *Radial* (rings from the centre), *Sweep* (turning around
+  the centre), *Noise* (a smooth drifting pattern: plasma, water, fire with the right colours), *Text* (type it; letters,
+  digits and common signs in a 5×7 font, scrolling across) and *Image* (pick one of the show's images, or **Import…** a
+  PNG or JPEG of at most 4 MB; it is stored in the show at most 256 × 256 pixels).
+- **Output**: *Colour*, *Dimmer* or *Both*. Colour sets each fixture's colour, Dimmer its level by the picture's
+  brightness. Fixtures without colour mixing get Dimmer by default.
+- **Size** and **Speed** as for any shape. One cycle moves the picture by one band, one turn, one text or one image.
+- **Angle** turns the picture (0–360°), **Zoom** scales it (10–1000 %) and **Repeat** (1–16) puts the bands, rings or
+  image that many times over the rig.
+- The colours the picture runs through, as for a colour mix.
+- A small canvas with a dot for each fixture or cell where it lies in the picture. Drag on it to move the **centre** that
+  rings and sweeps turn around and that zoom scales from.
+
+The picture always fills the box around the placed fixtures, so the same effect palette fits a row of four pars or a
+grid of bars: record a pixel effect into a palette and apply it to fixtures placed anywhere else. The Plan view shows
+the effect live, each cell of a bar in its own colour.
+
+The cells of a bar lie in a line through the bar's place, 10 cm apart by default. The Patch table's **Pitch** column
+(right of **Rot**) shows the distance in metres, empty for a fixture without cells; select the bar and type the real
+distance in **Pitch** in the Selected panel. **Rot** turns the line.
+
 ## Effect palettes
 
 Recording a palette while an effect runs in its attribute groups stores the effect too, without

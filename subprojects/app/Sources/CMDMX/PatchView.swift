@@ -114,8 +114,8 @@ struct PatchView: View {
                 }) {
                     Table(rows, selection: $selection) {
                         TableColumn("No") { Text(String($0.number)).monospacedDigit().opacity($0.parked ? 0.45 : 1) }.width(min: 40, ideal: 50, max: 70)
-                        TableColumn("Name") { Text($0.name).opacity($0.parked ? 0.45 : 1) }.width(min: 60, ideal: 120)
-                        TableColumn("Fixture") { Text($0.profile).opacity($0.parked ? 0.45 : 1) }.width(min: 100, ideal: 200)
+                        TableColumn("Name") { Text($0.name).opacity($0.parked ? 0.45 : 1) }.width(min: 60, ideal: 100)
+                        TableColumn("Fixture") { Text($0.profile).opacity($0.parked ? 0.45 : 1) }.width(min: 100, ideal: 160)
                         TableColumn("Mode") { f in
                             HStack(spacing: 6) {
                                 Text(f.virtualDimmer ? "\(f.mode) · virtual dimmer" : f.mode)
@@ -126,7 +126,7 @@ struct PatchView: View {
                                 if !tags.isEmpty { Text(tags.joined(separator: " ")).font(Typo.mono(Typo.small)).foregroundStyle(t.amber) }
                             }.opacity(f.parked ? 0.45 : 1)
                         }
-                            .width(min: 100, ideal: 180)
+                            .width(min: 100, ideal: 140)
                         TableColumn("Address") {
                             Text(verbatim: $0.parked ? "parked (was \($0.universe).\($0.address))" : "\($0.universe).\($0.address)")
                                 .monospacedDigit().opacity($0.parked ? 0.45 : 1)
@@ -134,11 +134,13 @@ struct PatchView: View {
                         .width(min: 50, ideal: 70, max: 130)
                         TableColumn("Ch") { Text(String($0.footprint)).monospacedDigit().opacity($0.parked ? 0.45 : 1) }.width(min: 30, ideal: 40, max: 60)
                         // PLN-17: the place on the plan, empty for an unplaced fixture. A Group keeps the builder under its 10 columns.
+                        // PLN-27: Name, Fixture and Mode give up width so Pitch fits without a sideways scroll.
                         Group {
                             TableColumn("X") { PlaceCell(fixture: $0, index: 0) }.width(min: 36, ideal: 50, max: 70)
                             TableColumn("Y") { PlaceCell(fixture: $0, index: 1) }.width(min: 36, ideal: 50, max: 70)
                             TableColumn("Z") { PlaceCell(fixture: $0, index: 2) }.width(min: 36, ideal: 50, max: 70)
                             TableColumn("Rot") { PlaceCell(fixture: $0, index: 3) }.width(min: 36, ideal: 50, max: 70)
+                            TableColumn("Pitch") { PlaceCell(fixture: $0, index: 4) }.width(min: 36, ideal: 50, max: 70)   // PLN-27: a bar's cell pitch
                         }
                     }
                 }
@@ -277,7 +279,7 @@ private struct PlaceCell: View {
     let fixture: FixtureInfo
     let index: Int
     var body: some View {
-        let values: [Double] = fixture.place.map { [$0.x, $0.y, $0.z, $0.rot] } ?? []
+        let values: [Double] = fixture.place.map { [$0.x, $0.y, $0.z, $0.rot] + (fixture.cells > 0 ? [$0.cellPitch] : []) } ?? []
         Text(values.indices.contains(index) ? planNumber(values[index]) : "")
             .monospacedDigit().opacity(fixture.parked ? 0.45 : 1)
     }
@@ -691,6 +693,7 @@ private struct SelectedPanel: View {
     @State private var mode = ""
     /// PLN-17: X, Y, Z, Rot as typed.
     @State private var placeText = ["", "", "", ""]
+    @State private var pitchText = ""
     @State private var showBehaviour = false
     /// Which destructive button has been clicked once; reset when the selection changes.
     @State private var armed: Armed?
@@ -775,6 +778,11 @@ private struct SelectedPanel: View {
                                 .onSubmit { submitPlace(i) }
                         }
                     }
+                    if fixtures.contains(where: { $0.cells > 0 && $0.place != nil }) {   // PLN-27: metres between the cells
+                        labelled("Pitch") {
+                            TextField("m", text: $pitchText).textFieldStyle(.roundedBorder).onSubmit { submitPitch() }
+                        }
+                    }
                     if armed == .unplace {
                         let placed = fixtures.filter { $0.place != nil }.map(\.id)
                         Button("Confirm unplace \(placed.count)") { engine.patchUnplace(ids: placed); armed = nil }
@@ -847,7 +855,7 @@ private struct SelectedPanel: View {
                 .onChange(of: sharedMode) { _, m in mode = m }
                 .onChange(of: fixture.address) { _, a in address = "\(a)"; universe = "\(fixture.universe)" }   // UI-75: a swap or undo moved it
                 .onChange(of: exchange) { _, _ in if armed == .exchange { armed = nil } }
-                .onChange(of: fixtures.map(\.place)) { _, _ in placeText = (0..<4).map(sharedPlace) }   // a drag, an arrange or an undo moved them
+                .onChange(of: fixtures.map(\.place)) { _, _ in placeText = (0..<4).map(sharedPlace); pitchText = sharedPitch() }   // a drag, an arrange or an undo moved them
             } else {
                 Text("Select a row").font(Typo.ui(11)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding(12)
@@ -856,6 +864,19 @@ private struct SelectedPanel: View {
     }
 
     private static let placeNames = ["X", "Y", "Z", "Rot"]
+
+    /// The pitch of the placed fixtures with cells, when they share one, else "".
+    private func sharedPitch() -> String {
+        let values = fixtures.filter { $0.cells > 0 }.compactMap { $0.place?.cellPitch }
+        guard let v = values.first, values.allSatisfy({ $0 == v }) else { return "" }
+        return planNumber(v)
+    }
+
+    private func submitPitch() {
+        let text = pitchText.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard let v = PlanSnap.number(text) else { return }
+        engine.patchPlace(ids: fixtures.filter { $0.cells > 0 && $0.place != nil }.map(\.id), cellPitch: v)
+    }
 
     /// The field's value when every selected fixture has the same one, else "".
     private func sharedPlace(_ i: Int) -> String {
@@ -897,6 +918,7 @@ private struct SelectedPanel: View {
         universe = "\(f.universe)"; address = "\(f.address)"; number = "\(f.number)"
         name = f.name; mode = sharedMode; armed = nil; lastMove = nil; copyNumber = ""
         placeText = (0..<4).map(sharedPlace)
+        pitchText = sharedPitch()
     }
 }
 

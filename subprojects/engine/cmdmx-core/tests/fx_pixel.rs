@@ -1275,3 +1275,26 @@ fn pln_27_patch_place_sets_the_pitch_and_refuses_one_out_of_range() {
     assert_colours(pars(&e, &[251]), &[B], "par");
     let _ = Show::from_json(&e.to_show(meta()).to_json()).unwrap();
 }
+
+/// FX-90 (amended 2026-12-09, PIX-03): the entry view's `map.points` gives each member's canvas
+/// point `[u, v]` in member order, `null` for a member without a place, so the app draws them.
+#[test]
+fn fx_90_the_entry_view_carries_the_canvas_points() {
+    let mut e = rig();
+    at(&mut e, 251, 0.0, 0.0);
+    at(&mut e, 252, 2.0, 0.0);
+    run(
+        &mut e,
+        &[251, 252, 253],
+        1,
+        map_entry("Linear", &[R, B], json!({}), json!({"bpm": 0.0})),
+    );
+    let view = serde_json::to_value(e.programmer_view()).unwrap();
+    let x = &view["effects"][0];
+    assert_eq!(
+        x["map"]["points"],
+        json!([[0.0, 0.5], [1.0, 0.5], null]),
+        "{x}"
+    );
+    assert_eq!(x["unplaced"], json!(1));
+}
