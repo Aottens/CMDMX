@@ -17,6 +17,7 @@
 //! - [`programmer`] selection, sub-selection and manual values (`specs/modules/programmer.md`)
 //! - [`command`]    command line parser (`specs/modules/programmer.md` PRG-08..11)
 //! - [`show`]       the show file: schema, (de)serialisation, migrations (`specs/modules/showfile.md`)
+//! - [`image`]      images in the show (`specs/modules/effects.md` FX-86)
 //! - [`effect`]     effects: shapes, member positions, phase, clock, looks (`specs/modules/effects.md`)
 //! - [`engine`]     the merge (`specs/modules/engine-merge.md`)
 //! - [`scenario`]   JSON scenario format used by `tests/scenarios/*.json`
@@ -28,6 +29,7 @@ mod cuelist;
 pub mod effect;
 pub mod engine;
 pub mod gel;
+pub mod image;
 pub mod library;
 pub mod merge;
 pub mod output;

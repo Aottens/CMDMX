@@ -40,8 +40,8 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Next: VS4-07 (with VS8-01) and VS4-03, the first service. Phase 2 has begun:
-the rig plan, Align, more effect shapes, Move In Dark, FX masters, cycles, layers, step effects and spreads are in; the
-owner picks the next phase-2 batch. The open-hardware desk
+the rig plan, Align, more effect shapes, Move In Dark, FX masters, cycles, layers, step effects and spreads are in;
+pixel effects run in the engine and get their app next (PIX-03). The open-hardware desk
 ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
@@ -226,6 +226,10 @@ owner picks the next phase-2 batch. The open-hardware desk
   fixture per beat, whatever the selection) or a step effect's steps, and an added layer joins the clock under it so
   two layers at a phase of 180° never peak together. In the app: *Size →* and *Speed →* fields in the Effect editor
   and on the wheels' third page, *Spread* and *Steps* beats chips, and the spread strip drawing each dot at its size.
+- Pixel effects in the engine: a picture laid over the fixtures' places on the rig plan (bands, rings, a sweep, noise,
+  scrolling text or an imported PNG or JPEG), sampled at each fixture or at each cell of a bar, as colour, as dimmer
+  from brightness, or both. They run, record and crossfade like any effect; five Pixel looks start them. The app's
+  editor for them comes next (PIX-03).
 
 **Playbacks, cue lists and chases**
 - Record the programmer onto a handle; Replace/Merge/Update, Copy/Move/Delete, Titan paging

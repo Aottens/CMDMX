@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::attribute::AttributeGroup;
 use crate::colour::ColourModel;
 use crate::effect::Entry;
+use crate::image::Image;
 use crate::output::{Node, NodeId, NodeKind};
 use crate::palette::{Palette, PaletteId, RecordBy};
 use crate::patch::{Fixture, FixtureId};
@@ -25,7 +26,7 @@ use crate::programmer::{
 use crate::{CoreError, UniverseId};
 
 /// SHW-04: every change to the schema raises this and comes with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 24;
+pub const SCHEMA_VERSION: u32 = 25;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -234,6 +235,9 @@ pub struct Show {
     pub playbacks: ShowPlaybacks,
     /// OUT-13.
     pub output: ShowOutput,
+    /// FX-86, SHW-41: the images effects use; absent while there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<Image>,
 }
 
 impl Show {
@@ -269,6 +273,7 @@ impl Show {
         }
         let mut migrations = migrate(&mut value, version);
         migrations.extend(lenient_effects(&mut value));
+        migrations.extend(lenient_images(&mut value));
         let show =
             serde_json::from_value(value).map_err(|e| CoreError::InvalidShow(e.to_string()))?;
         Ok((show, migrations))
@@ -444,6 +449,15 @@ fn migrate(value: &mut serde_json::Value, version: u64) -> Vec<String> {
                 .into(),
         );
     }
+    if version < 25 {
+        if let Some(show) = value.as_object_mut() {
+            show.insert("schema_version".into(), 25.into());
+        }
+        migrations.push(
+            "24 -> 25: effects may be pixel maps, the show may hold images and a place a cell pitch (0.1 m), nothing else changes"
+                .into(),
+        );
+    }
     migrations
 }
 
@@ -522,9 +536,10 @@ fn lenient_effects(value: &mut serde_json::Value) -> Vec<String> {
             let read = serde_json::from_value::<Entry>(raw.clone()).map_err(|e| e.to_string());
             let read = read.and_then(|e| match e.attributes.is_empty() {
                 true => Err("no attributes".into()),
-                false => {
-                    (e.params.validate().and_then(|()| e.check_steps())).map_err(|e| e.to_string())
-                }
+                false => (e.params.validate())
+                    .and_then(|()| e.check_steps())
+                    .and_then(|()| e.check_map())
+                    .map_err(|e| e.to_string()),
             });
             if let Err(why) = &read {
                 lines.push(format!("effect {n} of {owner} left out: {why}"));
@@ -553,6 +568,24 @@ fn lenient_effects(value: &mut serde_json::Value) -> Vec<String> {
             .unwrap_or_default();
         scrub(format!("palette {number}"), palette);
     }
+    lines
+}
+
+/// FX-89: leave out each image that does not read as one (bad base64, a side of 0 or over 256,
+/// pixels that do not fit), so the rest of the show loads. One line each.
+fn lenient_images(value: &mut serde_json::Value) -> Vec<String> {
+    let mut lines = Vec::new();
+    let Some(list) = value.get_mut("images").and_then(|v| v.as_array_mut()) else {
+        return lines;
+    };
+    list.retain(|raw| match serde_json::from_value::<Image>(raw.clone()) {
+        Ok(_) => true,
+        Err(why) => {
+            let id = raw.get("id").map(|v| v.to_string()).unwrap_or_default();
+            lines.push(format!("image {id} left out: {why}"));
+            false
+        }
+    });
     lines
 }
 

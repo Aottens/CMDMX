@@ -195,6 +195,17 @@ pub enum Command {
     /// FX-64: with the stack the entry joins (`Add` leaves the entries it lies on alone).
     EffectApply(cmdmx_core::effect::EffectApply, effect::Stack),
     EffectSet(cmdmx_core::effect::EffectSet),
+    /// FX-86, FX-90: read a PNG or JPEG into the show.
+    ImageImport {
+        path: String,
+    },
+    ImageRename {
+        id: cmdmx_core::image::ImageId,
+        name: String,
+    },
+    ImageRemove {
+        id: cmdmx_core::image::ImageId,
+    },
     EffectSelect {
         entry: cmdmx_core::effect::EntryId,
     },
@@ -1241,6 +1252,7 @@ fn place_edit(v: &serde_json::Value) -> Result<PlaceEdit, String> {
         y: opt_f32(v, "y")?,
         z: opt_f32(v, "z")?,
         rot: opt_f32(v, "rot")?,
+        cell_pitch: opt_f32(v, "cell_pitch")?,
     })
 }
 
@@ -1765,10 +1777,26 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
         Some("effect.set") => {
             let param = string(&v, "param")?;
             let value = (v.get("value")).ok_or_else(|| "missing \"value\"".to_string())?;
-            serde_json::from_value(serde_json::json!({ param.as_str(): value }))
-                .map(Command::EffectSet)
+            // FX-90: `source` is the map's kind, a shape of its own.
+            let set = if param == "source" {
+                serde_json::from_value(value.clone())
+                    .map(|s| cmdmx_core::effect::EffectSet::Shape(effect::Shape::Map(s)))
+            } else {
+                serde_json::from_value(serde_json::json!({ param.as_str(): value }))
+            };
+            set.map(Command::EffectSet)
                 .map_err(|e| format!("invalid effect.set \"{param}\": {e}"))
         }
+        Some("image.import") => Ok(Command::ImageImport {
+            path: string(&v, "path")?,
+        }),
+        Some("image.rename") => Ok(Command::ImageRename {
+            id: uint(&v, "id")?,
+            name: string(&v, "name")?,
+        }),
+        Some("image.remove") => Ok(Command::ImageRemove {
+            id: uint(&v, "id")?,
+        }),
         Some("effect.select") => Ok(Command::EffectSelect {
             entry: uint(&v, "entry")?,
         }),
@@ -3299,6 +3327,43 @@ fn programmer_settings(engine: &Engine) -> ProgrammerSettings {
     }
 }
 
+/// FX-90: one image of the show, with a 64 x 64 thumbnail and never the pixels.
+#[derive(Serialize, Clone, PartialEq)]
+struct ImageInfo {
+    id: cmdmx_core::image::ImageId,
+    name: String,
+    width: u16,
+    height: u16,
+    thumbnail: String,
+}
+
+fn image_infos(engine: &Engine) -> Vec<ImageInfo> {
+    (engine.images().iter())
+        .map(|i| ImageInfo {
+            id: i.id,
+            name: i.name.clone(),
+            width: i.width,
+            height: i.height,
+            thumbnail: crate::images::thumbnail(i),
+        })
+        .collect()
+}
+
+/// What an image list shows apart from the thumbnails, cheap enough to compare every tick.
+fn image_keys(engine: &Engine) -> Vec<(cmdmx_core::image::ImageId, String, u16, u16)> {
+    (engine.images().iter())
+        .map(|i| (i.id, i.name.clone(), i.width, i.height))
+        .collect()
+}
+
+#[derive(Serialize)]
+struct ImagesDelta<'a> {
+    v: u64,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    images: &'a [ImageInfo],
+}
+
 /// PLN-06: the rig plan's settings.
 #[derive(Serialize, Clone, PartialEq)]
 struct PlanSettings {
@@ -3394,6 +3459,8 @@ struct Snapshot<'a> {
     palette_settings: PaletteSettings,
     programmer_settings: ProgrammerSettings,
     plan_settings: PlanSettings,
+    /// FX-90
+    images: Vec<ImageInfo>,
     programmer: &'a ProgrammerView,
     /// FX-32: the look gallery and the shapes; constant, so never in a delta.
     effect_catalogue: EffectCatalogue,
@@ -3796,6 +3863,7 @@ pub fn snapshot(
         palette_settings: palette_settings(engine),
         programmer_settings: programmer_settings(engine),
         plan_settings: plan_settings(engine),
+        images: image_infos(engine),
         programmer: &engine.programmer_view(),
         effect_catalogue: effect_catalogue(),
         outputs: output_jsons(outputs),
@@ -3817,9 +3885,17 @@ pub fn snapshot(
 struct LookInfo {
     id: usize,
     name: &'static str,
-    group: AttributeGroup,
+    group: LookGroup,
     shape: effect::Shape,
     attribute: Option<&'static str>,
+}
+
+/// FX-88: a look's group: its attribute group, or `Pixel` for a map.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum LookGroup {
+    Attribute(AttributeGroup),
+    Pixel(&'static str),
 }
 
 #[derive(Serialize)]
@@ -3828,6 +3904,7 @@ struct EffectShapes {
     path: [effect::Path; 10],
     colour: [effect::ColourShape; 5],
     steps: [effect::Shape; 1],
+    map: [effect::Shape; 6],
 }
 
 #[derive(Serialize)]
@@ -3837,13 +3914,16 @@ struct EffectCatalogue {
 }
 
 fn effect_catalogue() -> EffectCatalogue {
-    use effect::{ColourShape as C, Path as P, Wave as W};
+    use effect::{ColourShape as C, MapSource as M, Path as P, Wave as W};
     EffectCatalogue {
         looks: (effect::LOOKS.iter().enumerate())
             .map(|(i, l)| LookInfo {
                 id: i + 1,
                 name: l.name,
-                group: l.group,
+                group: match l.shape {
+                    effect::Shape::Map(_) => LookGroup::Pixel("Pixel"),
+                    _ => LookGroup::Attribute(l.group),
+                },
                 shape: l.shape,
                 attribute: l.attribute,
             })
@@ -3876,6 +3956,14 @@ fn effect_catalogue() -> EffectCatalogue {
             ],
             colour: [C::Rainbow, C::HueShift, C::ColourMix, C::Fire, C::Water],
             steps: [effect::Shape::Steps],
+            map: [
+                effect::Shape::Map(M::Linear),
+                effect::Shape::Map(M::Radial),
+                effect::Shape::Map(M::Sweep),
+                effect::Shape::Map(M::Noise),
+                effect::Shape::Map(M::Text),
+                effect::Shape::Map(M::Image),
+            ],
         },
     }
 }
@@ -4293,6 +4381,8 @@ pub struct Published {
     palette_settings: PaletteSettings,
     programmer_settings: ProgrammerSettings,
     plan_settings: PlanSettings,
+    /// FX-90: compared every tick; the thumbnails are only made when this changed.
+    images: Vec<(cmdmx_core::image::ImageId, String, u16, u16)>,
     fixtures: Vec<Fixture>,
     /// PLN-19: the kinds sent with `fixtures`; a profile update can change one without a `Fixture`.
     kinds: Vec<FixtureKind>,
@@ -4343,6 +4433,7 @@ impl Published {
             palette_settings: palette_settings(engine),
             programmer_settings: programmer_settings(engine),
             plan_settings: plan_settings(engine),
+            images: image_keys(engine),
             fixtures: engine.fixtures().cloned().collect(),
             kinds: fixture_kinds(engine).collect(),
             outputs: outputs.to_vec(),
@@ -4522,6 +4613,16 @@ impl Published {
                 settings: settings.clone(),
             }));
             self.plan_settings = settings;
+        }
+        // FX-90: the whole list, once, after any change of the images.
+        let keys = image_keys(engine);
+        if keys != self.images {
+            self.images = keys;
+            out.push(to_json(&ImagesDelta {
+                v: PROTOCOL,
+                kind: "images",
+                images: &image_infos(engine),
+            }));
         }
         // PAT-09: the whole list, once, after any patch change.
         if !engine.fixtures().eq(self.fixtures.iter())
@@ -6583,11 +6684,13 @@ mod tests {
                 "path":["Circle","Eight","Square","Triangle","LinePan","LineTilt",
                         "Ballyhoo","Spiral","Star","RandomPosition"],
                 "colour":["Rainbow","HueShift","ColourMix","Fire","Water"],
-                "steps":["Steps"]
+                "steps":["Steps"],
+                "map":[{"Map":"Linear"},{"Map":"Radial"},{"Map":"Sweep"},{"Map":"Noise"},
+                       {"Map":"Text"},{"Map":"Image"}]
             })
         );
         let looks = c["looks"].as_array().unwrap();
-        assert_eq!(looks.len(), 26);
+        assert_eq!(looks.len(), 31);
         assert_eq!(looks[13]["name"], "Zoom pulse", "the old ids stay");
         assert_eq!(
             looks[14],
@@ -6849,6 +6952,324 @@ mod tests {
         assert_eq!(p["beats"], json!("Spread"));
         let bad = parse_command(r#"{"v":1,"cmd":"effect.set","param":"size_to","value":3}"#);
         assert!(crate::apply(&mut e, bad.unwrap(), 0.0).is_err());
+    }
+
+    // ---- PIX-02: pixel effects over IPC (FX-90, PLN-27) ----------------------------------------
+    //
+    // API under test: `effect.set` params `source` (a MapSource name → `EffectSet::Shape(Map)`),
+    // `angle`, `zoom`, `centre` ([u, v]), `repeat`, `output`, `text`, `image`;
+    // `Command::ImageImport { path: String }`, `ImageRename { id, name }`, `ImageRemove { id }`
+    // (`image.import {path}`, `image.rename {id, name}`, `image.remove {id}`, class edit);
+    // `patch.place` takes `cell_pitch`. The programmer's entries carry `map` (a Map entry only:
+    // source, output, angle, zoom, centre, repeat, colours, crossfade, text, image) and `unplaced`;
+    // the catalogue's `shapes.map` lists the six sources and the pixel looks have group "Pixel";
+    // the snapshot and an `images` delta carry `images` [{id, name, width, height, thumbnail}],
+    // `thumbnail` the base64 of a PNG of the image fitted into 64 × 64, never the pixels.
+
+    fn image_fixture(name: &str) -> String {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../tests/fixtures/images")
+            .join(name)
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn run_json(e: &mut Engine, json: &str) -> Result<(), CoreError> {
+        crate::apply(
+            e,
+            parse_command(json).unwrap_or_else(|m| panic!("{json}: {m}")),
+            0.0,
+        )
+    }
+
+    /// Standard base64 back to bytes (test only).
+    fn unbase64(s: &str) -> Vec<u8> {
+        let table = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut bits = 0u32;
+        let mut n = 0;
+        let mut out = Vec::new();
+        for c in s.bytes().filter(|&c| c != b'=') {
+            let v = table.iter().position(|&t| t == c).unwrap() as u32;
+            bits = (bits << 6) | v;
+            n += 6;
+            if n >= 8 {
+                n -= 8;
+                out.push((bits >> n) as u8);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn fx_90_effect_set_takes_the_map_keys() {
+        use cmdmx_core::effect::{EffectSet, MapOutput, MapSource, Shape};
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        let set = |s| Command::EffectSet(s);
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"angle","value":90}"#),
+            set(EffectSet::Angle(90.0))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"zoom","value":2.5}"#),
+            set(EffectSet::Zoom(2.5))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"centre","value":[0.25,0.75]}"#),
+            set(EffectSet::Centre([0.25, 0.75]))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"repeat","value":3}"#),
+            set(EffectSet::Repeat(3))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"output","value":"Both"}"#),
+            set(EffectSet::Output(MapOutput::Both))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"text","value":"Hi"}"#),
+            set(EffectSet::Text("Hi".into()))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"image","value":4}"#),
+            set(EffectSet::Image(4))
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"effect.set","param":"source","value":"Radial"}"#),
+            set(EffectSet::Shape(Shape::Map(MapSource::Radial)))
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"effect.set","param":"angle","value":"left"}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"centre","value":[0.5]}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"repeat","value":300}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"output","value":"Pan"}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"source","value":"Wobble"}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"text","value":7}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn fx_90_the_entries_carry_the_map_and_unplaced() {
+        let mut e = engine();
+        e.select_fixture(1).unwrap();
+        run_json(
+            &mut e,
+            r#"{"v":1,"cmd":"effect.apply","shape":{"Wave":"Sine"}}"#,
+        )
+        .unwrap();
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        assert!(view["effects"][0].get("map").is_none(), "a wave has no map");
+        run_json(
+            &mut e,
+            r#"{"v":1,"cmd":"effect.apply","shape":{"Map":"Linear"}}"#,
+        )
+        .unwrap();
+        for json in [
+            r#"{"v":1,"cmd":"effect.set","param":"angle","value":90}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"repeat","value":2}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"text","value":"HI"}"#,
+        ] {
+            run_json(&mut e, json).unwrap();
+        }
+        let view = serde_json::to_value(e.programmer_view()).unwrap();
+        let x = &view["effects"][0];
+        assert_eq!(x["shape"], json!({"Map": "Linear"}));
+        assert_eq!(x["unplaced"], json!(1), "fixture 1 has no place");
+        let m = &x["map"];
+        assert_eq!(m["source"], json!("Linear"));
+        assert_eq!(m["output"], json!("Dimmer"), "a dimmer has no colour");
+        assert_eq!(m["angle"], json!(90.0));
+        assert_eq!(m["zoom"], json!(1.0));
+        assert_eq!(m["centre"], json!([0.5, 0.5]));
+        assert_eq!(m["repeat"], json!(2));
+        assert_eq!(m["colours"].as_array().unwrap().len(), 2);
+        assert_eq!(m["crossfade"], json!(0.0));
+        assert_eq!(m["text"], json!("HI"));
+        assert_eq!(m["image"], Value::Null);
+        assert!(run_json(
+            &mut e,
+            r#"{"v":1,"cmd":"effect.set","param":"zoom","value":50}"#
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn fx_90_the_catalogue_lists_the_sources_and_the_pixel_looks() {
+        let v = snapshot_of(&engine());
+        let c = &v["effect_catalogue"];
+        assert_eq!(
+            c["shapes"]["map"],
+            json!([{"Map":"Linear"},{"Map":"Radial"},{"Map":"Sweep"},{"Map":"Noise"},
+                   {"Map":"Text"},{"Map":"Image"}])
+        );
+        let looks = c["looks"].as_array().unwrap();
+        let pixel: Vec<&str> = (looks.iter())
+            .filter(|l| l["group"] == json!("Pixel"))
+            .map(|l| l["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            pixel,
+            ["Rainbow wipe", "Ripple", "Radar", "Plasma", "Split"]
+        );
+        let wipe = looks
+            .iter()
+            .find(|l| l["name"] == json!("Rainbow wipe"))
+            .unwrap();
+        assert_eq!(wipe["shape"], json!({"Map": "Linear"}));
+        assert_eq!(looks[0]["group"], json!("I"), "the others keep their group");
+    }
+
+    #[test]
+    fn fx_90_the_snapshot_and_a_delta_carry_the_images_with_a_thumbnail() {
+        let mut e = engine();
+        assert_eq!(snapshot_of(&e)["images"], json!([]));
+        let mut published = Published::new(&e, &[], &show_state());
+        let id = e
+            .image_import("Wide", 128, 64, &[200u8; 128 * 64 * 3])
+            .unwrap();
+        e.tick(0.025);
+        let d = published.diff(&e, &[], &show_state());
+        let images = deltas(&d, "images");
+        assert_eq!(images.len(), 1, "{d:?}");
+        let v = snapshot_of(&e);
+        assert_eq!(images[0]["images"], v["images"]);
+        let i = &v["images"][0];
+        assert_eq!(
+            (
+                i["id"].clone(),
+                i["name"].clone(),
+                i["width"].clone(),
+                i["height"].clone()
+            ),
+            (json!(id), json!("Wide"), json!(128), json!(64))
+        );
+        assert!(i.get("pixels").is_none(), "never the pixels");
+        let png = unbase64(i["thumbnail"].as_str().unwrap());
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        let (w, h) = (
+            u32::from_be_bytes(png[16..20].try_into().unwrap()),
+            u32::from_be_bytes(png[20..24].try_into().unwrap()),
+        );
+        assert_eq!((w, h), (64, 32), "fitted into 64 × 64");
+        e.tick(0.05);
+        assert!(deltas(&published.diff(&e, &[], &show_state()), "images").is_empty());
+        e.image_rename(id, "Wider").unwrap();
+        e.tick(0.075);
+        let d = published.diff(&e, &[], &show_state());
+        assert_eq!(deltas(&d, "images")[0]["images"][0]["name"], json!("Wider"));
+    }
+
+    #[test]
+    fn fx_90_image_import_reads_png_and_jpeg() {
+        let mut e = engine();
+        let import = |e: &mut Engine, file: &str| {
+            let json = json!({"v": 1, "cmd": "image.import", "path": image_fixture(file)});
+            run_json(e, &json.to_string())
+        };
+        import(&mut e, "red-blue.png").unwrap();
+        let i = &e.images()[0];
+        assert_eq!((i.name.as_str(), i.width, i.height), ("red-blue", 2, 1));
+        assert_eq!(&i.pixels[..], &[255, 0, 0, 0, 0, 255]);
+        import(&mut e, "wide-green.png").unwrap();
+        let i = &e.images()[1];
+        assert_eq!(
+            (i.width, i.height),
+            (256, 128),
+            "scaled down with its aspect"
+        );
+        assert!(i.pixels.chunks(3).all(|p| p == [0, 255, 0]));
+        import(&mut e, "red-blue.jpg").unwrap();
+        let i = &e.images()[2];
+        assert_eq!((i.width, i.height), (16, 8));
+        let (left, right) = (&i.pixels[..3], &i.pixels[15 * 3..16 * 3]);
+        assert!(left[0] > 200 && left[2] < 60, "left is red: {left:?}");
+        assert!(right[2] > 200 && right[0] < 60, "right is blue: {right:?}");
+    }
+
+    #[test]
+    fn fx_90_image_import_refuses_a_large_or_unreadable_file_and_changes_nothing() {
+        let mut e = engine();
+        let dir = std::env::temp_dir().join(format!("cmdmx-fx90-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = dir.join("big.png");
+        std::fs::write(&big, vec![0u8; 4 * 1024 * 1024 + 1]).unwrap();
+        for path in [
+            big.to_string_lossy().into_owned(),
+            image_fixture("not-an-image.png"),
+            image_fixture("missing.png"),
+        ] {
+            let json = json!({"v": 1, "cmd": "image.import", "path": path});
+            assert!(run_json(&mut e, &json.to_string()).is_err(), "{path}");
+        }
+        assert!(e.images().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fx_90_image_rename_and_remove() {
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"image.import","path":"/tmp/a.png"}"#),
+            Command::ImageImport {
+                path: "/tmp/a.png".into()
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"image.rename","id":3,"name":"Sea"}"#),
+            Command::ImageRename {
+                id: 3,
+                name: "Sea".into()
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"image.remove","id":3}"#),
+            Command::ImageRemove { id: 3 }
+        );
+        assert!(parse_command(r#"{"v":1,"cmd":"image.rename","id":3}"#).is_err());
+        let mut e = engine();
+        let id = e.image_import("a", 2, 1, &[0; 6]).unwrap();
+        run_json(
+            &mut e,
+            &format!(r#"{{"v":1,"cmd":"image.rename","id":{id},"name":"b"}}"#),
+        )
+        .unwrap();
+        assert_eq!(e.images()[0].name, "b");
+        run_json(
+            &mut e,
+            &format!(r#"{{"v":1,"cmd":"image.remove","id":{id}}}"#),
+        )
+        .unwrap();
+        assert!(e.images().is_empty());
+    }
+
+    #[test]
+    fn pln_27_patch_place_takes_cell_pitch_and_the_snapshot_carries_it() {
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        match ok(r#"{"v":1,"cmd":"patch.place","ids":[1],"cell_pitch":0.5}"#) {
+            Command::PatchPlace { ids, edit } => {
+                assert_eq!(ids, vec![1]);
+                assert_eq!(edit.cell_pitch, Some(0.5));
+                assert_eq!(edit.x, None);
+            }
+            other => panic!("{other:?}"),
+        }
+        let mut e = engine();
+        run_json(
+            &mut e,
+            r#"{"v":1,"cmd":"patch.place","ids":[1],"x":1,"cell_pitch":0.5}"#,
+        )
+        .unwrap();
+        let v = snapshot_of(&e);
+        let f = (v["fixtures"].as_array().unwrap().iter())
+            .find(|f| f["id"] == json!(1))
+            .unwrap();
+        assert_eq!(f["place"]["cell_pitch"], json!(0.5), "{f}");
+        assert!(run_json(
+            &mut e,
+            r#"{"v":1,"cmd":"patch.place","ids":[1],"cell_pitch":9}"#
+        )
+        .is_err());
     }
 
     #[test]
@@ -11853,6 +12274,7 @@ mod tests {
                             y: Some(4.0),
                             z: Some(5.0),
                             rot: Some(180.0),
+                            ..Default::default()
                         }
                     ),
                 ],

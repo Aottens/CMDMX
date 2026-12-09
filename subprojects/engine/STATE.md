@@ -1,8 +1,25 @@
 # engine — State
 
-_Last updated: 2026-12-08 (SPR-01)_
+_Last updated: 2026-12-09 (PIX-01, PIX-02)_
 
 ## Current step
+PIX-01 (2026-12-09, FX-82..85, 87..89, PLN-27): `effect::Shape::Map(MapSource)` with `Entry.map` (`Map {output,
+angle, zoom, centre, repeat, text, image}`). `canvas_points` scales the members' places (cells at `Place.cell_pitch`
+along the fixture, `cell_xy`) into their bounding box; `map_at` samples `Linear`, `Radial`, `Sweep`, `Noise`
+(`value_noise`) through `gradient`. Each Entry keeps a `Canvas {points, epoch, image, warned}`, remade in
+`refresh_maps` when `place_fingerprint` changes. `cell_value` has an effect step; `cells_in_play` holds a map's cells.
+`MapBlend` fades a Go between maps of the same source. Five Pixel looks. `check_map` in `lenient_effects`. Tests
+`cmdmx-core/tests/fx_pixel.rs`, `fx_pixel_alloc.rs`, `fx_89_…` in `fx_67_golden.rs` (`fx_89_golden.txt`).
+
+PIX-02 (2026-12-09, FX-84, 86, 90, SHW-41): `MapSource::Text` (5 x 7 glyph font, `check_text`) and `Image`
+(`picture_at`, nearest pixel). `cmdmx_core::image` (`Image` with `Arc<[u8]>` RGB, `fit` to 256 a side, base64).
+`Engine::image_import`/`image_rename`/`image_remove`, images in `EditState` (undo) and `Show.images`. Schema 25,
+`lenient_images`. Daemon `images.rs` decodes PNG (`png`) and JPEG (`zune-jpeg`) up to 4 MB and makes 64 x 64 PNG
+thumbnails; IPC `image.import`/`rename`/`remove`, `effect.set` `source`, `patch.place` `cell_pitch`, catalogue
+`shapes.map` and group `Pixel`, entry views with `map` and `unplaced`, snapshot and `images` delta. Tests
+`cmdmx-core/tests/fx_pixel_images.rs`, `fx_90_…` and `pln_27_…` in `ipc.rs`.
+
+### Before
 SPR-01 (2026-12-08, FX-76..81, SHW-40): `Params.size_to`/`speed_to` (fractions, saved only when not 1.0) and
 `effect::Beats {Count, Spread, Steps}` (serde a number or a name). `Entry::cycle_beats` (count, spread or the step
 total `step_beats` kept by `refresh`) drives every rate and beat sync. `at_raw` scales size by the member's position.

@@ -5,6 +5,26 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-09 — Pixel effects: what the build chose where the criteria were silent (PIX-01, PIX-02)
+
+**Decision:** the canvas is half-open: a band coordinate is shrunk by 0.9999 around the middle, so the last member of a
+row lies in the last band and two colours over a row do not meet themselves at both ends. Radial is twice the distance
+from the centre over the zoom, Sweep the angle over a full turn, Noise smoothstep value noise on a fixed lattice. A
+canvas is remade when a place fingerprint (members, places, cell pitch) changes, checked each tick; parked fixtures
+count in the bounding box. Only cells of a map are in play: a map member's cells each get a point, other effects stay
+on whole fixtures; a cell's effect step reads the same entry. Map entries ignore positions and order keys (one picture,
+one clock), and only the looks ask for two placed targets. The Dimmer output takes top minus size times one minus the
+brightest component and ignores the base; between cues, colour lists of different length do not
+blend: the new list shows at once. Text scrolls towards the start of the band, its background is the second colour; an image fills
+the canvas (no letterbox), nearest pixel, bytes over 255 with no gamma. A gone or missing image shows black and warns
+once per entry. Image ids are never reused; a remove that an effect still uses is refused and names the first user. A
+source swap keeps text and image. The thumbnail is a 64 x 64 PNG in base64; the snapshot sends the image list again only
+when an id, name or size changed. Decoding is `png` (MIT/Apache-2.0) and `zune-jpeg` (MIT/Apache-2.0/Zlib), in the
+daemon only; a JPEG is refused over 8192 px a side. An import decodes on the engine thread.
+**Why:** the smallest rules that give the pictures the criteria draw; a show never needs the source file again.
+**Reversal trigger:** a 4 MB import makes a frame late on the desk (move decoding off the engine thread), or operators
+want an image letterboxed or smoothed.
+
 ## 2026-12-09 — Pixel effects are a shape kind on the plan (P2-10, ADR-014, every recommendation accepted)
 
 **Decision:** a pixel effect is the shape kind `Map`: a picture (bands, noise, text or an imported image) sampled at

@@ -451,6 +451,31 @@ pub struct EffectView {
     pub steps: Vec<crate::effect::Step>,
     /// FX-72, 75: the entry is being recorded.
     pub recording: bool,
+    /// FX-90: the map of a `Map` entry; left out for every other shape.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map: Option<MapView>,
+    /// FX-90: members without a place (a map only; left out at 0).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub unplaced: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// FX-90: a map as the UI renders it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MapView {
+    pub source: crate::effect::MapSource,
+    pub output: crate::effect::MapOutput,
+    pub angle: f32,
+    pub zoom: f32,
+    pub centre: [f32; 2],
+    pub repeat: u8,
+    pub colours: Vec<crate::colour::TargetColour>,
+    pub crossfade: f32,
+    pub text: String,
+    pub image: Option<crate::image::ImageId>,
 }
 
 /// PRG-97: what Record does over a used group.

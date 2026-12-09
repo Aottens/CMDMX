@@ -96,6 +96,7 @@ fn full(x: f32, y: f32, z: f32, rot: f32) -> PlaceEdit {
         y: Some(y),
         z: Some(z),
         rot: Some(rot),
+        ..Default::default()
     }
 }
 
@@ -182,7 +183,7 @@ fn pln_01_a_copy_gets_no_place() {
 
 #[test]
 fn shw_33_place_and_plan_grid_are_saved_only_when_set_and_survive_a_reopen() {
-    assert_eq!(SCHEMA_VERSION, 24);
+    assert_eq!(SCHEMA_VERSION, 25);
     let (mut e, ids) = rig(2);
     let text: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
     let text = text.to_string();
@@ -196,7 +197,7 @@ fn shw_33_place_and_plan_grid_are_saved_only_when_set_and_survive_a_reopen() {
         .unwrap();
     e.set_plan_grid(0.25).unwrap();
     let v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
-    assert_eq!(v["schema_version"], json!(24));
+    assert_eq!(v["schema_version"], json!(25));
     assert_eq!(v["settings"]["plan_grid"], json!(0.25));
     let fixtures = v["patch"]["fixtures"].as_array().unwrap();
     assert_eq!(
@@ -220,7 +221,7 @@ fn shw_33_a_schema_16_show_loads_with_every_fixture_unplaced() {
     let mut v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
     v["schema_version"] = json!(16);
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 8, "{migrations:?}");
+    assert_eq!(migrations.len(), 9, "{migrations:?}");
     assert!(migrations[0].starts_with("16 -> 17"), "{migrations:?}");
     let (loaded, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -246,7 +247,7 @@ fn shw_33_a_place_out_of_range_in_the_file_loads_unplaced_with_a_warning() {
 fn shw_33_a_newer_schema_is_refused() {
     let (e, _) = rig(1);
     let mut v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
-    v["schema_version"] = json!(25);
+    v["schema_version"] = json!(26);
     assert!(Show::from_json(&v.to_string()).is_err());
 }
 

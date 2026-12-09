@@ -61,12 +61,47 @@ pub struct Fixture {
 }
 
 /// PLN-01: metres from the plan's origin (x right, y towards the back, z up) and degrees.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Place {
     pub x: f32,
     pub y: f32,
     pub z: f32,
     pub rot: f32,
+    /// PLN-27: metres between the cells of the fixture, which lie in a line through the place;
+    /// absent from a saved show at 0.1.
+    #[serde(default = "default_pitch", skip_serializing_if = "is_default_pitch")]
+    pub cell_pitch: f32,
+}
+
+fn default_pitch() -> f32 {
+    0.1
+}
+
+fn is_default_pitch(p: &f32) -> bool {
+    *p == 0.1
+}
+
+impl Default for Place {
+    fn default() -> Self {
+        Place {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            rot: 0.0,
+            cell_pitch: 0.1,
+        }
+    }
+}
+
+impl Place {
+    /// PLN-27: where cell `index` (0-based) of `cells` lies on the plan: in a line through (x, y),
+    /// `cell_pitch` apart and centred, along the fixture's left-to-right axis turned by `rot`
+    /// clockwise as seen from above.
+    pub fn cell_xy(&self, index: usize, cells: usize) -> (f32, f32) {
+        let offset = (index as f32 - (cells.saturating_sub(1)) as f32 / 2.0) * self.cell_pitch;
+        let (s, c) = self.rot.to_radians().sin_cos();
+        (self.x + offset * c, self.y - offset * s)
+    }
 }
 
 /// PLN-03: the fields given; `None` keeps the field (0 for an unplaced fixture).
@@ -76,6 +111,8 @@ pub struct PlaceEdit {
     pub y: Option<f32>,
     pub z: Option<f32>,
     pub rot: Option<f32>,
+    /// PLN-27: refused unless 0.01..=2.
+    pub cell_pitch: Option<f32>,
 }
 
 /// PLN-04: a shape the fixtures are laid out in.

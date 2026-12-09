@@ -951,7 +951,7 @@ fn fx_52_twelve_new_looks_after_zoom_pulse() {
     let names: Vec<&str> = LOOKS.iter().map(|l| l.name).collect();
     assert_eq!(names[13], "Zoom pulse", "the old ids stay");
     assert_eq!(
-        names[14..],
+        names[14..26],
         [
             "Candle",
             "Lightning",

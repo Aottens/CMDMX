@@ -31,6 +31,7 @@ use crate::command::{self, Cells, Kind};
 use crate::cuelist::{Ctx, Env, ListRun};
 use crate::effect::{self, Beats, Clock, EffectApply, EffectSet, EntryId, StepsOp};
 use crate::gel::{GelRef, GelTable};
+use crate::image::{self, Image, ImageId};
 use crate::output::{self, Node, NodeId, NodeKind};
 use crate::palette::{
     self, Cell, Detected, Entry, GlobalValue, Limit, Palette, PaletteId, Record, RecordBy,
@@ -345,6 +346,10 @@ pub struct Engine {
     palettes: BTreeMap<PaletteId, Palette>,
     /// Above every palette id ever used, so ids are never reused (PAL, Definitions).
     palette_next_id: PaletteId,
+    /// FX-86: the images of the show, in id order.
+    images: Vec<Image>,
+    /// Above every image id ever used, so ids are never reused (UNDO-11).
+    image_next_id: ImageId,
     /// PRG-67: the gel table `Lee n` reads.
     gels: GelTable,
     /// OUT-13: where each line is sent, by id.
@@ -436,6 +441,8 @@ struct EntrySpec {
     steps: Vec<effect::Step>,
     /// FX-72: a step effect still being recorded.
     recording: bool,
+    /// FX-82: the map of a `Map` entry; `None` makes the default one.
+    map: Option<effect::Map>,
 }
 
 /// FX-24: the index of the cue a playback runs now, if any.
@@ -476,6 +483,50 @@ struct Run {
     /// FX-26: the output fades in (weight 0 to 1) or, `leaving`, out over `(start, seconds)`.
     ramp: Option<(Timestamp, f32)>,
     leaving: bool,
+    /// FX-87: the map and colours of the cue before, fading to the entry's over `blend`'s time.
+    map_blend: Option<MapBlend>,
+}
+
+/// FX-87: a map's picture and colours between two cues.
+#[derive(Debug)]
+struct MapBlend {
+    from: effect::Map,
+    /// Empty when the lists differ in length: the new list shows at once.
+    from_colours: Vec<TargetColour>,
+    to: effect::Map,
+    to_colours: Vec<TargetColour>,
+}
+
+impl MapBlend {
+    /// Put the picture `k` (0..=1) of the way on `entry`. Allocation-free.
+    fn apply(&self, entry: &mut effect::Entry, k: f32) {
+        // The entry starts as `to`: only what fades is written, in place (text and image stay).
+        let Some(map) = entry.map.as_mut() else {
+            return;
+        };
+        if k >= 1.0 {
+            (map.angle, map.zoom, map.centre) = (self.to.angle, self.to.zoom, self.to.centre);
+            entry.colours.clone_from(&self.to_colours);
+            return;
+        }
+        let mix = |a: f32, b: f32| a + (b - a) * k;
+        map.angle = mix(self.from.angle, self.to.angle);
+        map.zoom = mix(self.from.zoom, self.to.zoom);
+        map.centre = [
+            mix(self.from.centre[0], self.to.centre[0]),
+            mix(self.from.centre[1], self.to.centre[1]),
+        ];
+        if self.from_colours.len() == self.to_colours.len() {
+            let pairs = self.from_colours.iter().zip(&self.to_colours);
+            for (c, (a, b)) in entry.colours.iter_mut().zip(pairs) {
+                *c = TargetColour {
+                    r: mix(a.r, b.r),
+                    g: mix(a.g, b.g),
+                    b: mix(a.b, b.b),
+                };
+            }
+        }
+    }
 }
 
 impl CueFx {
@@ -581,9 +632,30 @@ impl CueFx {
                 let (was, to) = (a.params(palettes, now), pointed(palettes, &taken));
                 let differs = (was.size, was.top, was.bpm, was.size_to, was.speed_to)
                     != (to.size, to.top, to.bpm, to.size_to, to.speed_to);
+                // FX-87: a map continues too; its angle, zoom, centre and colours fade.
+                let map_blend = match (&a.entry.map, &taken.map) {
+                    (Some(from), Some(to))
+                        if fade > 0.0 && (from != to || a.entry.colours != taken.colours) =>
+                    {
+                        let same_len = a.entry.colours.len() == taken.colours.len();
+                        Some(MapBlend {
+                            from: from.clone(),
+                            from_colours: if same_len {
+                                a.entry.colours.clone()
+                            } else {
+                                Vec::new()
+                            },
+                            to: to.clone(),
+                            to_colours: taken.colours.clone(),
+                        })
+                    }
+                    _ => None,
+                };
                 let hold = taken.members.clone();
                 runs.push(Run {
-                    blend: (differs && fade > 0.0).then_some((was, start, fade)),
+                    blend: ((differs || map_blend.is_some()) && fade > 0.0)
+                        .then_some((was, start, fade)),
+                    map_blend,
                     entry: taken,
                     clock: a.clock,
                     members: a.members.clone(),
@@ -604,6 +676,7 @@ impl CueFx {
                     blend: None,
                     ramp: (!fresh && fade > 0.0).then_some((start, fade)),
                     leaving: false,
+                    map_blend: None,
                 });
             }
         }
@@ -738,6 +811,8 @@ pub struct EditState {
     /// PRG-90: a group's legend; an empty legend has no entry.
     group_legends: BTreeMap<GroupId, String>,
     palettes: BTreeMap<PaletteId, Palette>,
+    /// FX-86, UNDO-04: the pixels are shared, not copied.
+    images: Vec<Image>,
     nodes: BTreeMap<NodeId, Node>,
     programmer: EditPart,
 }
@@ -914,6 +989,8 @@ impl Engine {
             group_legends: BTreeMap::new(),
             palettes: BTreeMap::new(),
             palette_next_id: 1,
+            images: Vec::new(),
+            image_next_id: 1,
             gels: GelTable::lee(),
             // OUT-25: line 1 goes out on Art-Net, sACN and the first serial interface.
             nodes: [
@@ -2120,6 +2197,12 @@ impl Engine {
                 p.rot
             )));
         }
+        if !(0.01..=2.0).contains(&p.cell_pitch) {
+            return Err(CoreError::InvalidPlace(format!(
+                "cell_pitch {} is out of range (0.01 to 2 m)",
+                p.cell_pitch
+            )));
+        }
         let rot = p.rot.rem_euclid(360.0);
         Ok(Place {
             rot: if rot >= 360.0 { 0.0 } else { rot },
@@ -2150,6 +2233,7 @@ impl Engine {
                 y: e.y.unwrap_or(p.y),
                 z: e.z.unwrap_or(p.z),
                 rot: e.rot.unwrap_or(p.rot),
+                cell_pitch: e.cell_pitch.unwrap_or(p.cell_pitch),
             },
         )
     }
@@ -2261,6 +2345,7 @@ impl Engine {
                             y: cy - r * theta.cos(),
                             z: first.z,
                             rot: 180.0 + 360.0 * i as f32 / n,
+                            cell_pitch: self.place_of(id).map_or(0.1, |p| p.cell_pitch),
                         },
                     ));
                 }
@@ -3056,6 +3141,7 @@ impl Engine {
             group_grids: self.group_grids.clone(),
             group_legends: self.group_legends.clone(),
             palettes: self.palettes.clone(),
+            images: self.images.clone(),
             nodes: self.nodes.clone(),
             // PAL-36: while editing, the programmer set aside is the operator's.
             programmer: match &self.editing {
@@ -3090,6 +3176,7 @@ impl Engine {
         self.group_grids = s.group_grids;
         self.group_legends = s.group_legends;
         self.palettes = s.palettes;
+        self.images = s.images;
         self.nodes = s.nodes;
         let old_fixtures = std::mem::replace(&mut self.fixtures, s.fixtures);
         let patched = old_fixtures.len() != self.fixtures.len()
@@ -3295,6 +3382,7 @@ impl Engine {
                 next_node_id: self.node_next_id,
                 nodes: self.nodes.values().cloned().map(ShowNode::Node).collect(),
             },
+            images: self.images.clone(),
         }
     }
 
@@ -3507,6 +3595,16 @@ impl Engine {
             }
         }
         engine.palette_next_id = engine.palette_next_id.max(show.palettes.next_id);
+        engine.images.clear();
+        for img in &show.images {
+            if engine.images.iter().any(|i| i.id == img.id) {
+                warnings.push(format!("image {} left out: the id is already used", img.id));
+            } else {
+                engine.images.push(img.clone());
+                engine.image_next_id = engine.image_next_id.max(img.id.saturating_add(1));
+            }
+        }
+        engine.images.sort_by_key(|i| i.id);
         engine.nodes.clear();
         for entry in &show.output.nodes {
             let node = match entry {
@@ -8405,6 +8503,7 @@ impl Engine {
                         .or(Some(e.stack)),
                     steps: e.steps,
                     recording: false,
+                    map: e.map,
                 };
                 made = match (self.effect_make(spec), made) {
                     (Ok(id), _) => Ok(id),
@@ -8414,10 +8513,20 @@ impl Engine {
             }
             return made;
         }
+        let mut repeat = 1;
         let (look, shape, attribute, params, one_per_position) = match apply {
             EffectApply::Look(name) => {
                 let l = (effect::LOOKS.iter().find(|l| l.name == name))
                     .ok_or_else(|| CoreError::InvalidOption(format!("look '{name}'")))?;
+                // FX-88: a pixel look needs two or more placed targets.
+                if matches!(l.shape, effect::Shape::Map(_))
+                    && self.placed_takers(&self.programmer.target_items()).1 < 2
+                {
+                    return Err(CoreError::InvalidOption(format!(
+                        "look '{name}' (needs two or more placed targets)"
+                    )));
+                }
+                repeat = l.repeat;
                 (
                     Some(l.name.to_string()),
                     l.shape,
@@ -8439,7 +8548,18 @@ impl Engine {
             }
             EffectApply::Palette(_) => return Err(Self::no_current_effect()),
         };
-        let attributes = Self::shape_attributes(shape, attribute);
+        // FX-85: a map drives Colour when every target has it, else Dimmer.
+        let (map, attributes) = if matches!(shape, effect::Shape::Map(_)) {
+            let (output, _) = self.map_start(&self.programmer.target_items());
+            let map = effect::Map {
+                output,
+                repeat,
+                ..effect::Map::default()
+            };
+            (Some(map), Self::output_attributes(output))
+        } else {
+            (None, Self::shape_attributes(shape, attribute))
+        };
         self.effect_make(EntrySpec {
             look,
             shape,
@@ -8451,7 +8571,60 @@ impl Engine {
             stack: Some(stack),
             steps: Vec::new(),
             recording: false,
+            map,
         })
+    }
+
+    /// FX-85: the attributes a map drives.
+    fn output_attributes(output: effect::MapOutput) -> Vec<String> {
+        match output {
+            effect::MapOutput::Colour => vec![COLOUR.into()],
+            effect::MapOutput::Dimmer => vec![DIMMER.into()],
+            effect::MapOutput::Both => vec![COLOUR.into(), DIMMER.into()],
+        }
+    }
+
+    /// FX-82: whole fixtures that have cells take part as their cells, in cell order.
+    fn expand_cells(&self, targets: &[Item]) -> Vec<Item> {
+        let mut items = Vec::with_capacity(targets.len());
+        for i in targets {
+            match (i.cell, self.cell_count(i.fixture)) {
+                (None, n) if n > 0 => items.extend(
+                    (1..=n).filter_map(|c| Some(Item::cell(i.fixture, u16::try_from(c).ok()?))),
+                ),
+                _ => items.push(*i),
+            }
+        }
+        items
+    }
+
+    /// FX-85: the output a map starts with on `targets` (Colour when every one has it, else
+    /// Dimmer) and the items that take part in it, cells for whole fixtures.
+    fn map_start(&self, targets: &[Item]) -> (effect::MapOutput, Vec<Item>) {
+        let items = self.expand_cells(targets);
+        let has = |i: &Item, name: &str| {
+            (self.mode_of(i.fixture)).is_some_and(|m| m.item_logical(i.cell, name).is_some())
+        };
+        let colour = !items.is_empty() && items.iter().all(|i| has(i, COLOUR));
+        let (output, name) = if colour {
+            (effect::MapOutput::Colour, COLOUR)
+        } else {
+            (effect::MapOutput::Dimmer, DIMMER)
+        };
+        (output, items.into_iter().filter(|i| has(i, name)).collect())
+    }
+
+    /// FX-88: [`Engine::map_start`]'s items and how many of them have a place.
+    fn placed_takers(&self, targets: &[Item]) -> (Vec<Item>, usize) {
+        let (_, items) = self.map_start(targets);
+        let placed = (items.iter())
+            .filter(|i| {
+                self.fixtures
+                    .get(&i.fixture)
+                    .is_some_and(|f| f.place.is_some())
+            })
+            .count();
+        (items, placed)
     }
 
     /// FX-14: the attributes a shape drives (a wave: `attribute`, else Dimmer).
@@ -8461,7 +8634,7 @@ impl Engine {
             Shape::Path(_) => vec!["Pan".into(), "Tilt".into()],
             Shape::Colour(_) => vec![COLOUR.into()],
             Shape::Wave(_) => vec![attribute.unwrap_or(DIMMER).into()],
-            Shape::Steps => Vec::new(),
+            Shape::Steps | Shape::Map(_) => Vec::new(),
         }
     }
 
@@ -8470,6 +8643,10 @@ impl Engine {
     fn runnable_looks(&self, targets: &[Item]) -> Vec<usize> {
         (effect::LOOKS.iter().enumerate())
             .filter(|(_, l)| {
+                // FX-88: a pixel look wants two or more placed targets.
+                if matches!(l.shape, effect::Shape::Map(_)) {
+                    return self.placed_takers(targets).1 >= 2;
+                }
                 let attrs = Self::shape_attributes(l.shape, l.attribute);
                 targets.iter().any(|i| {
                     self.mode_of(i.fixture)
@@ -8528,12 +8705,19 @@ impl Engine {
             stack,
             steps,
             recording,
+            map,
         } = spec;
         let label = attributes.join("/");
         let targets = self.programmer.target_items();
         if targets.is_empty() {
             return Err(CoreError::EmptySelection);
         }
+        let is_map = matches!(shape, Shape::Map(_));
+        let targets = if is_map {
+            self.expand_cells(&targets) // FX-82
+        } else {
+            targets
+        };
         let logical = |item: &Item| {
             let mode = self.mode_of(item.fixture)?;
             attributes
@@ -8554,12 +8738,17 @@ impl Engine {
             ..effect::Params::DEFAULT
         });
         // FX-14: a ColourMix runs the first member's colour and its complement.
-        if shape == Shape::Colour(ColourShape::ColourMix) && colours.is_empty() {
+        // FX-88: so does a map, unless its look gives the colours.
+        if (shape == Shape::Colour(ColourShape::ColourMix) || is_map) && colours.is_empty() {
             let base = match self.start_value(first_item, &first) {
                 Value::Colour(c) => c,
                 Value::Level(_) => TargetColour::WHITE,
             };
-            colours = vec![base, effect::hue_shift(base, 0.5)];
+            let from_look = (look.as_deref())
+                .and_then(|n| effect::LOOKS.iter().find(|l| l.name == n))
+                .and_then(|l| l.colours);
+            colours =
+                from_look.map_or_else(|| vec![base, effect::hue_shift(base, 0.5)], |f| f(base));
         }
         let group = first.group;
         let id = self.effect_next_id;
@@ -8581,6 +8770,8 @@ impl Engine {
             bounds: Vec::new(),
             step_beats: 0.0,
             group,
+            map: is_map.then(|| map.unwrap_or_default()),
+            canvas: Default::default(),
         };
         // PRG-77: a look or shape (no effect palette) over a grid spreads by the grid's positions.
         if entry.palette.is_none() && self.programmer.stage().is_none() {
@@ -8682,6 +8873,33 @@ impl Engine {
                 entry.stack = stack; // FX-64: nothing else changes
                 return Ok(());
             }
+            // FX-83, 85: the map's own keys.
+            EffectSet::Angle(v) => return Self::map_edit(entry, "angle", |m| m.angle = v),
+            EffectSet::Zoom(v) => return Self::map_edit(entry, "zoom", |m| m.zoom = v),
+            EffectSet::Centre(v) => return Self::map_edit(entry, "centre", |m| m.centre = v),
+            EffectSet::Repeat(v) => return Self::map_edit(entry, "repeat", |m| m.repeat = v),
+            EffectSet::Text(text) => {
+                effect::check_text(&text, false)?;
+                return Self::map_edit(entry, "text", |m| m.text = text);
+            }
+            EffectSet::Image(image) => {
+                if !self.images.iter().any(|i| i.id == image) {
+                    return Err(CoreError::InvalidOption(format!(
+                        "image {image} (not an image of the show)"
+                    )));
+                }
+                return Self::map_edit(entry, "image", |m| m.image = Some(image));
+            }
+            EffectSet::Output(o) => {
+                Self::map_edit(entry, "output", |m| m.output = o)?;
+                entry.attributes = Self::output_attributes(o);
+                entry.group = if o == effect::MapOutput::Dimmer {
+                    AttributeGroup::I
+                } else {
+                    AttributeGroup::C
+                };
+                return Ok(());
+            }
             EffectSet::Size(v) => p.size = v,
             EffectSet::Top(v) => p.top = v,
             EffectSet::Bpm(v) => p.bpm = v,
@@ -8739,6 +8957,7 @@ impl Engine {
                     effect::Shape::Path(_) => "path",
                     effect::Shape::Colour(_) => "colour",
                     effect::Shape::Steps => "steps",
+                    effect::Shape::Map(_) => "map",
                 };
                 if kind(&new) != kind(&entry.shape) {
                     return Err(CoreError::InvalidOption(format!(
@@ -8754,17 +8973,21 @@ impl Engine {
                     (effect::Shape::Colour(effect::ColourShape::ColourMix), None) => {
                         std::mem::take(&mut entry.colours)
                     }
+                    (effect::Shape::Map(_), _) => std::mem::take(&mut entry.colours),
                     _ => Vec::new(),
                 };
                 entry.shape = new;
                 entry.look = None;
             }
             EffectSet::Colours(list) => {
-                let mix = entry.shape == effect::Shape::Colour(effect::ColourShape::ColourMix);
+                let mix = matches!(
+                    entry.shape,
+                    effect::Shape::Colour(effect::ColourShape::ColourMix) | effect::Shape::Map(_)
+                );
                 let ok = |c: &TargetColour| [c.r, c.g, c.b].iter().all(|v| (0.0..=1.0).contains(v));
                 if !mix || !(2..=8).contains(&list.len()) || !list.iter().all(ok) {
                     return Err(CoreError::InvalidOption(format!(
-                        "colours (expected 2 to 8 colours on a colour mix, got {})",
+                        "colours (expected 2 to 8 colours on a colour mix or a map, got {})",
                         list.len()
                     )));
                 }
@@ -8789,6 +9012,24 @@ impl Engine {
             let message = "Spread is 0: Beats from spread runs as 1".to_string();
             self.warnings.push(Warning { at, message });
         }
+        Ok(())
+    }
+
+    /// FX-83: change a key of the entry's map, refused out of range or on an entry that has none.
+    fn map_edit(
+        entry: &mut effect::Entry,
+        name: &str,
+        edit: impl FnOnce(&mut effect::Map),
+    ) -> Result<(), CoreError> {
+        let Some(mut map) = entry.map.clone() else {
+            return Err(CoreError::InvalidOption(format!(
+                "{name} (only a map has it)"
+            )));
+        };
+        edit(&mut map);
+        map.validate()?;
+        entry.map = Some(map);
+        entry.canvas.epoch = 0; // FX-84: the image is looked up again
         Ok(())
     }
 
@@ -8904,6 +9145,7 @@ impl Engine {
         };
         let id = match (op, id.filter(|_| recording), taken.as_ref()) {
             (StepsOp::Add, None, Some((step, attributes, _))) => self.effect_make(EntrySpec {
+                map: None,
                 look: None,
                 shape: effect::Shape::Steps,
                 attributes: attributes.clone(),
@@ -9164,6 +9406,124 @@ impl Engine {
         self.effect_live.retain(|id, _| ids.contains(id));
     }
 
+    /// FX-82, 89: the places the maps' canvas points are made from, as one number (never 0): a
+    /// change of any placed fixture's place, pitch or cell count shows in it.
+    fn place_fingerprint(&self) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut eat = |x: u64| h = (h ^ x).wrapping_mul(0x0100_0000_01b3);
+        for (id, f) in &self.fixtures {
+            let Some(p) = f.place else {
+                continue;
+            };
+            eat(u64::from(*id));
+            for v in [p.x, p.y, p.rot, p.cell_pitch] {
+                eat(u64::from(v.to_bits()));
+            }
+            eat(self.cell_count(*id) as u64);
+        }
+        // FX-86: an image's id never names other pixels.
+        for i in &self.images {
+            eat(u64::from(i.id));
+        }
+        h | 1
+    }
+
+    /// FX-82, 84: the canvas of `members` as the places are now, and the image an `Image` map
+    /// shows as the show has it (`None`, with one warning for the entry, while it is gone).
+    fn remake_canvas(&self, e: &mut effect::Entry, epoch: u64, notes: &mut Vec<String>) {
+        let image = e.map.as_ref().and_then(|m| m.image);
+        let mut canvas = self.canvas_of(&e.members, epoch);
+        canvas.image = image.and_then(|id| self.images.iter().find(|i| i.id == id).cloned());
+        canvas.warned = e.canvas.warned && canvas.image.is_none();
+        let wants = matches!(e.shape, effect::Shape::Map(effect::MapSource::Image));
+        if wants && canvas.image.is_none() && !canvas.warned {
+            canvas.warned = true;
+            notes.push(match image {
+                Some(id) => format!("Effect {}: image {id} is gone, it shows black", e.id),
+                None => format!("Effect {}: no image is chosen, it shows black", e.id),
+            });
+        }
+        e.canvas = canvas;
+    }
+
+    /// FX-82: the canvas of `members` as the places are now.
+    fn canvas_of(&self, members: &[Item], epoch: u64) -> effect::Canvas {
+        let places: Vec<Option<(f32, f32)>> = (members.iter())
+            .map(|m| {
+                let p = self.fixtures.get(&m.fixture)?.place?;
+                Some(match m.cell {
+                    None => (p.x, p.y),
+                    Some(c) => {
+                        p.cell_xy(usize::from(c).saturating_sub(1), self.cell_count(m.fixture))
+                    }
+                })
+            })
+            .collect();
+        effect::Canvas {
+            points: effect::canvas_points(&places),
+            epoch,
+            ..Default::default()
+        }
+    }
+
+    /// FX-82, 89: a map entry whose members or places changed gets its canvas points again, before
+    /// the merge. Does nothing (and allocates nothing) while no map is stale.
+    fn refresh_maps(&mut self) {
+        let blind = self.blind.iter().flat_map(|b| b.effects.iter());
+        let runs = self
+            .cue_fx
+            .values()
+            .flat_map(|f| f.runs.iter().map(|r| &r.entry));
+        let any_map =
+            (self.programmer.effects.iter().chain(blind).chain(runs)).any(|e| e.map.is_some());
+        if !any_map {
+            return;
+        }
+        let epoch = self.place_fingerprint();
+        let stale = |e: &effect::Entry| {
+            e.map.is_some() && (e.canvas.epoch != epoch || e.canvas.points.len() != e.members.len())
+        };
+        let blind = self.blind.iter().flat_map(|b| b.effects.iter());
+        let runs = self
+            .cue_fx
+            .values()
+            .flat_map(|f| f.runs.iter().map(|r| &r.entry));
+        let any = self
+            .programmer
+            .effects
+            .iter()
+            .chain(blind)
+            .chain(runs)
+            .any(stale);
+        if !any {
+            return;
+        }
+        let mut notes = Vec::new();
+        let mut programmer = std::mem::take(&mut self.programmer.effects);
+        for e in programmer.iter_mut().filter(|e| stale(e)) {
+            self.remake_canvas(e, epoch, &mut notes);
+        }
+        self.programmer.effects = programmer;
+        if let Some(mut frozen) = self.blind.as_mut().map(|b| std::mem::take(&mut b.effects)) {
+            for e in frozen.iter_mut().filter(|e| stale(e)) {
+                self.remake_canvas(e, epoch, &mut notes);
+            }
+            if let Some(b) = &mut self.blind {
+                b.effects = frozen;
+            }
+        }
+        let mut fx = std::mem::take(&mut self.cue_fx);
+        for r in fx.values_mut().flat_map(|f| f.runs.iter_mut()) {
+            if stale(&r.entry) {
+                self.remake_canvas(&mut r.entry, epoch, &mut notes);
+            }
+        }
+        self.cue_fx = fx;
+        let at = self.last_tick.unwrap_or(0.0);
+        self.warnings
+            .extend(notes.into_iter().map(|message| Warning { at, message }));
+    }
+
     /// PAT-26: the runs of every playback follow the cue state as it is now (a fixture came or
     /// went); not per tick.
     fn follow_cue_effects(&mut self) {
@@ -9249,8 +9609,12 @@ impl Engine {
                 }
                 r.last = now;
                 let over = |(start, fade): (Timestamp, f32)| (now - start) as f32 >= fade;
+                if let (Some((_, s, f)), Some(mb)) = (r.blend, &r.map_blend) {
+                    mb.apply(&mut r.entry, fade_progress((now - s) as f32, f));
+                }
                 if r.blend.is_some_and(|(_, s, f)| over((s, f))) {
                     r.blend = None;
+                    r.map_blend = None;
                 }
                 if !r.leaving && r.ramp.is_some_and(over) {
                     r.ramp = None;
@@ -9878,6 +10242,22 @@ impl Engine {
                     stack: e.stack,
                     steps: e.steps.clone(),
                     recording: e.recording,
+                    map: match (e.shape, &e.map) {
+                        (effect::Shape::Map(source), Some(m)) => Some(crate::programmer::MapView {
+                            source,
+                            output: m.output,
+                            angle: m.angle,
+                            zoom: m.zoom,
+                            centre: m.centre,
+                            repeat: m.repeat,
+                            colours: e.colours.clone(),
+                            crossfade: pointed(&self.palettes, e).crossfade,
+                            text: m.text.clone(),
+                            image: m.image,
+                        }),
+                        _ => None,
+                    },
+                    unplaced: e.unplaced(),
                     current: self.programmer.current == Some(e.id),
                     colours: e.colours.clone(),
                     white_base: self.white_base(e),
@@ -10996,6 +11376,76 @@ impl Engine {
         Ok(())
     }
 
+    /// FX-86: the images of the show, in id order.
+    pub fn images(&self) -> &[Image] {
+        &self.images
+    }
+
+    /// FX-86: add an image, scaled down to `MAX_SIDE`; refused when the pixels do not fit the size.
+    pub fn image_import(
+        &mut self,
+        name: &str,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<ImageId, CoreError> {
+        let (width, height, pixels) = image::fit(width, height, rgb, u32::from(image::MAX_SIDE))
+            .ok_or_else(|| {
+                CoreError::InvalidOption("image (a side of 0, or pixels that do not fit)".into())
+            })?;
+        let id = self.image_next_id;
+        self.image_next_id = id.saturating_add(1);
+        let name = name.to_string();
+        let pixels = pixels.into();
+        self.images.push(Image {
+            id,
+            name,
+            width,
+            height,
+            pixels,
+        });
+        Ok(id)
+    }
+
+    /// FX-86: give an image another name; an empty one is refused.
+    pub fn image_rename(&mut self, id: ImageId, name: &str) -> Result<(), CoreError> {
+        if name.trim().is_empty() {
+            return Err(CoreError::InvalidOption("image name (empty)".into()));
+        }
+        let img = (self.images.iter_mut().find(|i| i.id == id))
+            .ok_or_else(|| CoreError::InvalidOption(format!("image {id} (not in the show)")))?;
+        img.name = name.to_string();
+        Ok(())
+    }
+
+    /// FX-86: take an image out of the show; refused while an entry, cue or palette uses it, the
+    /// message naming the first.
+    pub fn image_remove(&mut self, id: ImageId) -> Result<(), CoreError> {
+        let at = (self.images.iter().position(|i| i.id == id))
+            .ok_or_else(|| CoreError::InvalidOption(format!("image {id} (not in the show)")))?;
+        let uses = |e: &effect::Entry| e.map.as_ref().is_some_and(|m| m.image == Some(id));
+        let blind = self.blind.iter().flat_map(|b| b.effects.iter());
+        let user = if self.programmer.effects.iter().chain(blind).any(uses) {
+            Some("the programmer".to_string())
+        } else if let Some((pb, cue)) = (self.playbacks.values())
+            .flat_map(|pb| pb.cues.iter().map(move |c| (pb, c)))
+            .find(|(_, c)| c.effects.iter().any(uses))
+        {
+            Some(format!("cue {} of playback {}", cue.number, pb.id))
+        } else {
+            (self.palettes.values())
+                .find(|p| p.effects.iter().any(uses))
+                .map(|p| format!("palette {}", p.number))
+        };
+        if let Some(user) = user {
+            return Err(CoreError::InvalidOption(format!(
+                "image {id} is used by {user}"
+            )));
+        }
+        self.images.remove(at);
+        Ok(())
+    }
+
     /// PAL-17: change only the cell, so every reference follows.
     pub fn move_palette(&mut self, number: u32, to: Cell) -> Result<(), CoreError> {
         let id = self
@@ -11265,6 +11715,7 @@ impl Engine {
         self.update_playbacks(now);
         self.tick_effects(now);
         self.tick_cue_effects(now);
+        self.refresh_maps();
         // PRG-105: in Blind the output reads the frozen programmer.
         let stage = self.blind.as_ref().unwrap_or(&self.programmer);
         let sources = MergeSources {
@@ -11390,8 +11841,8 @@ impl Engine {
                     );
                 }
             }
-            // ponytail: effects play on whole fixtures only; an entry on a cell item waits for a
-            // need (the cell loop below has no effect step).
+            // FX-82: an effect on a cell item acts in `cell_value` while the cell is in play; the
+            // cells of a map are always in play (`cells_in_play`).
             // PRG-51: a cell with a value, a located value or a clear fade of its own, or that
             // Highlight or an active playback speaks for, merges on its own and overwrites its
             // slots; the other cells keep the fixture's output. PRG-53: a cell the mode lacks
@@ -11509,6 +11960,20 @@ impl Engine {
         // PAT-48: a cell that froze a value of its own speaks for itself.
         for f in self.fixtures.values() {
             items.extend(f.frozen_cells.keys().map(|&c| Item::cell(f.id, c)));
+        }
+        // FX-82: the cells a map drives speak for themselves.
+        let runs = self
+            .cue_fx
+            .values()
+            .flat_map(|f| f.runs.iter().map(|r| &r.entry));
+        for e in self
+            .stage()
+            .effects
+            .iter()
+            .chain(runs)
+            .filter(|e| e.map.is_some())
+        {
+            items.extend(e.members.iter().filter(|i| i.cell.is_some()));
         }
         if highlight.on {
             items.extend(
@@ -12499,7 +12964,8 @@ impl Pass<'_> {
         out
     }
 
-    /// PRG-51: one attribute of a cell, merged on its own. No effect step (see the tick).
+    /// PRG-51: one attribute of a cell, merged on its own. FX-82: a map's effect sits on it as
+    /// on a fixture's; the virtual cell Dimmer takes none.
     fn cell_value(
         &self,
         fixture: &Fixture,
@@ -12529,8 +12995,41 @@ impl Pass<'_> {
         });
         let winner = merged.map(|c| c.value);
         let held_or_default = held_value(held, item, l.name).unwrap_or(l.default);
+        let effected = std::cell::Cell::new(false);
+        let fx = |base: Value| {
+            let htp = l.kind == AttributeKind::Htp;
+            let v = with_effect(
+                self.effects,
+                item,
+                (l.name, l.group, htp),
+                (base, merged),
+                1.0,
+                self.now,
+                (
+                    &|exclude| {
+                        merge_attribute(
+                            self.sources,
+                            fixture,
+                            mode,
+                            l,
+                            self.now,
+                            (Some(c), exclude),
+                            None,
+                        )
+                    },
+                    &|s| resolve_stored(self.effects.palettes, item, fixture, mode, l.name, s),
+                ),
+            );
+            effected.set(v.is_some());
+            v.unwrap_or(base)
+        };
         let (value, held, unproposed, masters) = match (winner, l.kind) {
-            (Some(v), AttributeKind::Ltp) => (lit.unwrap_or(v), Some(v), held_or_default, false),
+            (Some(v), AttributeKind::Ltp) => (
+                lit.unwrap_or_else(|| fx(v)),
+                Some(v),
+                held_or_default,
+                false,
+            ),
             // The virtual cell Dimmer is no master: no group masters, no Grand Master (they
             // scale the master Dimmer), and full while nobody proposes.
             (winner, AttributeKind::Htp) if virtual_dimmer => {
@@ -12538,7 +13037,7 @@ impl Pass<'_> {
                 (value, None, l.default, false)
             }
             (winner, AttributeKind::Htp) => {
-                let base = lit.or(winner).unwrap_or(Value::Level(0.0));
+                let base = lit.unwrap_or_else(|| fx(winner.unwrap_or(Value::Level(0.0))));
                 let value = self.masters.apply(fixture.id, base);
                 (
                     value.scaled(self.grand_master()),
@@ -12547,14 +13046,25 @@ impl Pass<'_> {
                     true,
                 )
             }
-            (None, AttributeKind::Ltp) => {
-                (lit.unwrap_or(held_or_default), None, held_or_default, false)
-            }
+            (None, AttributeKind::Ltp) => (
+                lit.unwrap_or_else(|| fx(held_or_default)),
+                None,
+                held_or_default,
+                false,
+            ),
         };
         if let Some(t) = trace {
             t.winner = merged;
             t.unproposed = Some(unproposed);
-            self.modifiers(t, fixture.id, mode, l, lit.is_some(), false, masters);
+            self.modifiers(
+                t,
+                fixture.id,
+                mode,
+                l,
+                lit.is_some(),
+                effected.get(),
+                masters,
+            );
         }
         Out {
             value,

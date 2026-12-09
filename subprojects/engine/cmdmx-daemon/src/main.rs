@@ -34,6 +34,7 @@
 mod artnet_out;
 mod control;
 mod deck_io;
+mod images;
 mod ipc;
 mod library;
 mod live;
@@ -1422,6 +1423,13 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         PlaybackTap { id, at } => engine.tap(id, at),
         EffectApply(a, stack) => engine.effect_apply_stacked(&a, stack).map(|_| ()),
         EffectSet(set) => engine.effect_set(set),
+        ImageImport { path } => {
+            // FX-86: an unreadable or large file changes nothing.
+            let (name, w, h, rgb) = images::read(&path).map_err(CoreError::InvalidOption)?;
+            engine.image_import(&name, w, h, &rgb).map(|_| ())
+        }
+        ImageRename { id, name } => engine.image_rename(id, &name),
+        ImageRemove { id } => engine.image_remove(id),
         EffectSelect { entry } => engine.effect_select(entry),
         EffectRemove { entry } => engine.effect_remove(entry),
         EffectStop { group } => engine.effect_stop(group),
@@ -1664,6 +1672,9 @@ fn class(cmd: &ipc::Command) -> Class {
         | Wheel { .. }
         | EffectApply(..)
         | EffectSet(_)
+        | ImageImport { .. }
+        | ImageRename { .. }
+        | ImageRemove { .. }
         | EffectSelect { .. }
         | EffectRemove { .. }
         | EffectStop { .. }
@@ -1841,6 +1852,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
                         Shape::Path(p) => format!("Effect {p:?}"),
                         Shape::Colour(c) => format!("Effect {c:?}"),
                         Shape::Steps => "Effect Steps".into(),
+                        Shape::Map(m) => format!("Effect {m:?}"),
                     }
                 }
                 cmdmx_core::effect::EffectApply::Palette(n) => format!("Effect palette {n}"),
@@ -1851,6 +1863,9 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
             format!("Effect {}", set.name()),
             Some(format!("effect:{}", set.name())),
         ),
+        ImageImport { .. } => ("Import image".into(), None),
+        ImageRename { .. } => ("Rename image".into(), None),
+        ImageRemove { .. } => ("Remove image".into(), None),
         EffectSelect { .. } => ("Select effect".into(), None),
         EffectRemove { .. } => ("Remove effect".into(), None),
         EffectStop { .. } => ("Stop effect".into(), None),

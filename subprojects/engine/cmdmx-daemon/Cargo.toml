@@ -20,6 +20,8 @@ serde_json.workspace = true
 # RMT-02: the remote password as a salted hash.
 pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 sha2 = { version = "0.11", default-features = false }
+png = "0.18.1"
+zune-jpeg = { version = "0.5.15", default-features = false }
 
 # CTL-08: CoreMIDI. Only on macOS, so CI on Linux needs no ALSA headers.
 [target.'cfg(target_os = "macos")'.dependencies]
