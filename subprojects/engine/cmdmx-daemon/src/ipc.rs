@@ -7207,6 +7207,20 @@ mod tests {
     }
 
     #[test]
+    fn fx_86_image_import_refuses_a_file_that_is_not_regular() {
+        // FIX-24: a directory or a device is no image; /dev/zero must not be read forever.
+        let mut e = engine();
+        let dir = std::env::temp_dir().join(format!("cmdmx-fx86-{}.png", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for path in [dir.to_string_lossy().into_owned(), "/dev/zero".to_string()] {
+            let json = json!({"v": 1, "cmd": "image.import", "path": path});
+            assert!(run_json(&mut e, &json.to_string()).is_err(), "{path}");
+        }
+        assert!(e.images().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn fx_90_image_rename_and_remove() {
         let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
         assert_eq!(

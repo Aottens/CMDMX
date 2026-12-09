@@ -2,7 +2,7 @@
 //! the core only ever gets RGB pixels. Also the 64 x 64 thumbnails the snapshot carries (FX-90).
 
 use cmdmx_core::image::{base64_encode, fit, Image};
-use std::io::Cursor;
+use std::io::{Cursor, Read};
 
 /// FX-86: a larger file is refused before it is decoded.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
@@ -13,13 +13,24 @@ pub type Picture = (String, u32, u32, Vec<u8>);
 /// FX-86: read a PNG or JPEG (by its content, not its extension) of at most 4 MB.
 pub fn read(path: &str) -> Result<Picture, String> {
     let file = std::path::Path::new(path);
-    let size = std::fs::metadata(file)
-        .map_err(|e| format!("image {path}: {e}"))?
-        .len();
-    if size > MAX_BYTES {
+    let meta = std::fs::metadata(file).map_err(|e| format!("image {path}: {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("image {path} is not a file"));
+    }
+    if meta.len() > MAX_BYTES {
         return Err(format!("image {path} is over 4 MB"));
     }
-    let bytes = std::fs::read(file).map_err(|e| format!("image {path}: {e}"))?;
+    // A file can grow after the check: never read more than the limit plus one byte.
+    let mut bytes = Vec::new();
+    Read::take(
+        std::fs::File::open(file).map_err(|e| format!("image {path}: {e}"))?,
+        MAX_BYTES + 1,
+    )
+    .read_to_end(&mut bytes)
+    .map_err(|e| format!("image {path}: {e}"))?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(format!("image {path} is over 4 MB"));
+    }
     let (w, h, rgb) = if bytes.starts_with(b"\x89PNG") {
         png(&bytes)
     } else if bytes.starts_with(&[0xFF, 0xD8]) {
