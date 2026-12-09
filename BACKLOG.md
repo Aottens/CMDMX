@@ -663,7 +663,7 @@ steps are IDEA-33 (phases confirmed 2026-10-29).
 ### The rig plan (IDEA-25; spec P2-03)
 The owner picked the 2D rig overview as the next phase-2 feature (2026-12-06). Spec `plan.md` PLN-01..18, with IPC-71 and SHW-33
 (schema 17). Approved by the owner 2026-12-06, every recommendation accepted (`plan.md`, *Owner decisions (P2-03)*).
-Builds: PLB-01 alone (M; core, show and daemon); PLB-02 alone (L; the Plan view); PLB-03 alone (M; editing and the home run). The look (P2-04): PLB-04 with PLB-05, one build.
+Builds: PLB-01 alone (M; core, show and daemon); PLB-02 alone (L; the Plan view); PLB-03 alone (M; editing and the home run). The look (P2-04): PLB-04 with PLB-05, one build. The Plan window (P2-13): PLB-06 alone, with FIX-27 in its own commit.
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
@@ -674,6 +674,8 @@ Builds: PLB-01 alone (M; core, show and daemon); PLB-02 alone (L; the Plan view)
 | P2-04 | Spec the plan's look after the owner found it too small and not good-looking (2026-12-06): a sketch approved as direction, `plan.md` PLN-19..26 (kind per fixture, symbols that grow with the zoom, a shape per kind, colour at 0 %, marks inside, Fit, Expand), build rows PLB-04, PLB-05; owner approves. | PLN, IPC, UI | S | done (2026-12-06, #380) |
 | PLB-04 | Core and daemon: a fixture's `kind` (mover, bar, wash, dimmer, other) from its profile, in the snapshot; tests `pln_19_…`. Needs P2-04. | PLN-19, IPC-71 | S | done (2026-12-06, #381) |
 | PLB-05 | App: symbols to scale between 22 and 72 pt, a shape per kind, colour kept at 0 %, marks inside without overlap, Fit with nothing cut off, Expand on the Fixtures window; the manual's screenshot and lines; the hand check; `scripts/app-cpu.sh --plan`. Needs PLB-04. | PLN-20..26 | M | done (2026-12-06, #381) |
+| P2-13 | Spec the Plan as a window of its own (IDEA-62, owner 2026-12-09: the Plan is too small to use): `plan.md` PLN-28..32, build row PLB-06; owner approves. | PLN, UI | S | done (2026-12-09, #420; every recommendation accepted) |
+| PLB-06 | App: Pop out and ⇧⌘P open a Plan window on any screen, with its own zoom, keys to the command line, reopening where it was, the lock cover, `scripts/app-cpu.sh --plan-window`; the manual and the hand check on a copy of *Kerk*; with FIX-27 in its own commit. Needs P2-13. | PLN-28..32 | M | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),

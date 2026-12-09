@@ -5,6 +5,11 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-09 — The Plan in a window of its own (P2-13, IDEA-62)
+The owner found the Plan too small to use while programming *Kerk*, even with Expand. Approved, every recommendation:
+a Pop out Plan window (⇧⌘P) on any screen, kept beside the Fixtures window's Plan, with its own zoom, keys going to the
+command line, reopening where it was per Mac, one window only (`plan.md` PLN-28..32). Build PLB-06, with FIX-27.
+
 ## 2026-12-09 — The assistant: what the build chose where the criteria were silent (MCP-01..03)
 
 **Decision:** `cmdmx-mcp` speaks MCP's stdio transport with a small hand-rolled JSON-RPC loop (sync, tungstenite and
