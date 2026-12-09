@@ -1,8 +1,22 @@
 # engine — State
 
-_Last updated: 2026-12-09 (BLN-01, BLN-02)_
+_Last updated: 2026-12-09 (MCP-01, MCP-02)_
 
 ## Current step
+MCP-01 (2026-12-09, AST-04..07): `Command::Hello`, `Command::AssistantAllow`; `Event::Assistant(bool)` and
+`Event::AssistantCommand {cmd, line}`. The client thread marks an assistant on `hello {client:"assistant"}` (an
+`AssistantGone` guard counts it off), refuses the AST-06 families by the raw `cmd` before parsing
+(`assistant_refusal`), and refuses its file writes while not allowed (lock first); every other command goes to the tick
+as `AssistantCommand`, which refuses it while not allowed unless `lets_go`, and prints its log line once the engine ran
+it. `allowed` lives on the tick with an `Arc<AtomicBool>` mirror; snapshot `assistant {allowed, connected}` via
+`snapshot_with_assistant`, `assistant_delta`. Tests `cmdmx-daemon/tests/assistant.rs`.
+
+MCP-02 (2026-12-09, AST-01..03, REL-04): new crate `cmdmx-mcp` (one `main.rs`, sync, tungstenite): JSON-RPC over stdio,
+a link thread with reconnect and a bounded inbox, `show_state` from a fresh snapshot per call (a short second
+connection), `command` with a 250 ms answer window, `commands` from `build.rs` (backticked commands in `ipc.md` and
+the specs it names, kept to names the daemon parses, AST-06 families dropped; one block per bullet). Tests
+`cmdmx-mcp/tests/mcp.rs` against a test daemon. `make-dmg.sh` / `check-dmg.sh` ship it universal and signed.
+
 BLN-01 (2026-12-09, FX-91, 92, SHW-42): `effect::Blend {Over, Add, Max, Multiply}`, `Entry.blend` (serde default
 Over), `EffectSet::Blend` (refused off Over on a path or a relative entry), `EffectView.blend`, `EntrySpec.blend` for
 palettes. `Entry::at_raw_as(blend, ..)` works the entry's own output *x* out with `own()` on a zero base with `top` =

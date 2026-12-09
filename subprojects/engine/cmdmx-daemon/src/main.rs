@@ -172,6 +172,9 @@ fn main() {
     let mut rdm: Option<rdm::Rdm> = None;
     // IPC-50: live state only, not saved and not touched by a show switch.
     let mut lock = ipc::Lock::load(shows.state_file());
+    // AST-04, AST-05: live state only, off at every start; `allowed` is mirrored for the client threads.
+    let assistant_allowed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut assistant_clients: u32 = 0;
     // The tick's clock; the client threads stamp taps and buttons on it (IPC-25).
     let started = Instant::now();
     let (events, ipc_addr) = match ipc::spawn_server_with(
@@ -180,6 +183,7 @@ fn main() {
         Arc::clone(&shows),
         started,
         lock.flag(),
+        Arc::clone(&assistant_allowed),
         Arc::clone(&rdm_devices),
     ) {
         Ok(s) => s,
@@ -241,6 +245,23 @@ fn main() {
         let wall = shows::iso_utc(SystemTime::now());
         // IPC-07: commands and new clients are drained here, never waited for.
         while let Ok(event) = events.try_recv() {
+            // AST-05, AST-07: an assistant's command is the app's from here on, once it is allowed;
+            // its log line is printed below once the engine ran it without a refusal.
+            let mut assistant_line = None;
+            let event = match event {
+                ipc::Event::AssistantCommand { cmd, line } => {
+                    if !lock.is_on()
+                        && !assistant_allowed.load(std::sync::atomic::Ordering::Relaxed)
+                        && !lets_go(&engine, &cmd)
+                    {
+                        warn(&mut clients, ipc::NOT_ALLOWED);
+                        continue;
+                    }
+                    assistant_line = Some(line);
+                    ipc::Event::Command(cmd)
+                }
+                other => other,
+            };
             // IPC-50: the lock first; while it is on, everything that changes something is refused.
             match &event {
                 ipc::Event::Command(ipc::Command::LockSet { on, code }) => {
@@ -270,7 +291,7 @@ fn main() {
                 ipc::Event::Connected(tx) => {
                     clients.add(
                         tx,
-                        &ipc::snapshot(
+                        &ipc::snapshot_with_assistant(
                             &engine,
                             outputs.statuses(),
                             &autosave.state(),
@@ -280,6 +301,10 @@ fn main() {
                             lock.is_on(),
                             &remote.info(),
                             lock.code_saved(),
+                            (
+                                assistant_allowed.load(std::sync::atomic::Ordering::Relaxed),
+                                assistant_clients,
+                            ),
                         ),
                     );
                     for w in std::mem::take(&mut pending) {
@@ -289,6 +314,25 @@ fn main() {
                 }
                 ipc::Event::Warning(e) => {
                     warn(&mut clients, &e);
+                    continue;
+                }
+                // AST-04
+                ipc::Event::Assistant(up) => {
+                    assistant_clients = if up {
+                        assistant_clients.saturating_add(1)
+                    } else {
+                        assistant_clients.saturating_sub(1)
+                    };
+                    clients.broadcast(&ipc::assistant_delta(
+                        assistant_allowed.load(std::sync::atomic::Ordering::Relaxed),
+                        assistant_clients,
+                    ));
+                    continue;
+                }
+                // AST-05: the lock check above already refused it while locked.
+                ipc::Event::Command(ipc::Command::AssistantAllow { on }) => {
+                    assistant_allowed.store(on, std::sync::atomic::Ordering::Relaxed);
+                    clients.broadcast(&ipc::assistant_delta(on, assistant_clients));
                     continue;
                 }
                 // IPC-65: the lock check above already refused it while locked.
@@ -613,7 +657,7 @@ fn main() {
                         feed = live::Feed::new(&engine);
                         // The snapshot below carries the labels; no `undo` delta for them.
                         let _ = published.undo_delta(&undo_info(&history));
-                        clients.broadcast(&ipc::snapshot(
+                        clients.broadcast(&ipc::snapshot_with_assistant(
                             &engine,
                             outputs.statuses(),
                             &state,
@@ -623,6 +667,10 @@ fn main() {
                             lock.is_on(),
                             &remote.info(),
                             lock.code_saved(),
+                            (
+                                assistant_allowed.load(std::sync::atomic::Ordering::Relaxed),
+                                assistant_clients,
+                            ),
                         ));
                         for w in &next.warnings {
                             warn(&mut clients, w);
@@ -639,8 +687,13 @@ fn main() {
                     }
                     Ok(())
                 }
+                // Turned into `Command` above.
+                ipc::Event::AssistantCommand { .. } => Ok(()),
                 ipc::Event::Command(cmd) => run(&mut engine, &mut history, cmd, now),
             };
+            if let (Some(line), Ok(())) = (&assistant_line, &result) {
+                eprintln!("{line}");
+            }
             match result {
                 // ponytail: every client gets it; a per-client reply if two Macs both ask.
                 Err(CoreError::OnStage(sentence)) => clients.broadcast(&ipc::on_stage(&sentence)),
@@ -1208,6 +1261,8 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         Show(_) => Ok(()),
         // Handled by the control layer on the tick (CTL-40).
         Control(_) | LockSet { .. } | LockSaveCode { .. } | ControlMapping { .. } => Ok(()),
+        // Handled on the client thread and the tick (AST-04, AST-05).
+        Hello { .. } | AssistantAllow { .. } => Ok(()),
         // RMT-01, 02: hashed and handled before the tick; they never get here.
         RemoteSetLogin { .. } | RemoteOff => Ok(()),
         // RMT-08: the phone's pick replaces the selection; `select_item` refuses a parked one (PAT-30).
@@ -1640,6 +1695,8 @@ fn class(cmd: &ipc::Command) -> Class {
         | ShowReport
         | Control(_)
         | LockSet { .. }
+        | Hello { .. }
+        | AssistantAllow { .. }
         | LockSaveCode { .. }
         | RemoteSetLogin { .. }
         | RemoteOff

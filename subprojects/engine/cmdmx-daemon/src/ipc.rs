@@ -101,6 +101,14 @@ pub enum Command {
         /// `None`: the saved code (IPC-65).
         code: Option<String>,
     },
+    /// AST-04: a client says who it is; `"assistant"` marks it. Handled on the client thread.
+    Hello {
+        client: Option<String>,
+    },
+    /// AST-05: the operator allows or stops the assistant; handled on the tick, never by the engine.
+    AssistantAllow {
+        on: bool,
+    },
     /// IPC-67: Blind on or off; leaving fades the programmer onto the stage over `fade` seconds.
     Blind {
         on: bool,
@@ -995,9 +1003,25 @@ impl Drop for StopFollowing<'_> {
     }
 }
 
+/// AST-04: tells the tick this assistant client is gone, however its thread ends.
+struct AssistantGone<'a>(&'a Sender<Event>);
+
+impl Drop for AssistantGone<'_> {
+    fn drop(&mut self) {
+        drop(self.0.send(Event::Assistant(false)));
+    }
+}
+
 pub enum Event {
     Connected(SyncSender<String>),
     Command(Command),
+    /// AST-04: an assistant client connected (`true`) or went.
+    Assistant(bool),
+    /// AST-05, AST-07: a command from an assistant client; `line` is its log line.
+    AssistantCommand {
+        cmd: Command,
+        line: String,
+    },
     /// SHW-15: a show read by the client thread, to be switched to.
     ShowOpened(Box<Opened>),
     /// SHW-15: a refused show request, for every client (IPC-06).
@@ -2767,6 +2791,13 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             on: boolean(&v, "on")?,
             code: opt_string(&v, "code")?,
         }),
+        // AST-04, AST-05
+        Some("hello") => Ok(Command::Hello {
+            client: opt_string(&v, "client")?,
+        }),
+        Some("assistant.allow") => Ok(Command::AssistantAllow {
+            on: boolean(&v, "on")?,
+        }),
         // IPC-65: a string or null.
         Some("lock.save_code") => Ok(Command::LockSaveCode {
             code: match v.get("code") {
@@ -3475,6 +3506,8 @@ struct Snapshot<'a> {
     messages: &'a [HistoryMessage],
     /// IPC-50
     locked: bool,
+    /// AST-04, AST-05
+    assistant: serde_json::Value,
     /// IPC-67
     blind: bool,
     /// IPC-67 (BLD-04): the palette being edited, or null.
@@ -3710,6 +3743,60 @@ fn fixture_infos(engine: &Engine) -> Vec<FixtureInfo<'_>> {
 /// IPC-50: the refusal while locked.
 pub const LOCKED: &str = "Console is locked";
 
+/// AST-05: an assistant's change while the operator has not allowed it.
+pub const NOT_ALLOWED: &str = "The assistant may not change the show: allow it in CMDMX";
+
+/// AST-05: `assistant.allow` from an assistant client.
+pub const OPERATOR_ONLY: &str = "Only the operator can allow the assistant";
+
+/// AST-06: a command of a family an assistant never uses.
+pub const CANNOT: &str = "The assistant cannot do that: do it in CMDMX";
+
+/// AST-06: whether an assistant client may not send this command at all, by family so a command
+/// added later is refused too. Checked before parsing.
+fn assistant_refusal(cmd: &str) -> Option<&'static str> {
+    let family = |p: &str| cmd.starts_with(p);
+    if cmd == "assistant.allow" {
+        Some(OPERATOR_ONLY)
+    } else if (family("show.") && !matches!(cmd, "show.list" | "show.report" | "show.save_copy"))
+        || (family("output.") && cmd != "output.ports")
+        || family("rdm.")
+        || family("remote.")
+        || family("lock.")
+    {
+        Some(CANNOT)
+    } else {
+        None
+    }
+}
+
+fn assistant_refusal_of(text: &str) -> Option<&'static str> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    assistant_refusal(v.get("cmd")?.as_str()?)
+}
+
+/// AST-07: `assistant: group.record {"group":12}`, the command and its arguments without `v`.
+fn assistant_line(text: &str) -> String {
+    let mut v: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    let cmd = v
+        .get("cmd")
+        .and_then(|c| c.as_str())
+        .unwrap_or("?")
+        .to_owned();
+    if let Some(o) = v.as_object_mut() {
+        o.remove("v");
+        o.remove("cmd");
+    }
+    format!("assistant: {cmd} {v}")
+}
+
+/// AST-04, AST-05: the `assistant` delta to every client.
+pub fn assistant_delta(allowed: bool, connected: u32) -> String {
+    to_json(&serde_json::json!({
+        "v": PROTOCOL, "type": "assistant", "allowed": allowed, "connected": connected
+    }))
+}
+
 /// IPC-50: the master code, printed in the manual so a forgotten code never ends a show.
 const MASTER_CODE: &str = "68340";
 
@@ -3831,7 +3918,8 @@ pub fn lock_code_saved_delta(saved: bool) -> String {
     )
 }
 
-/// IPC-03/10/20: full state for a freshly connected client.
+/// Tests that do not care about the assistant.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn snapshot(
     engine: &Engine,
@@ -3843,6 +3931,35 @@ pub fn snapshot(
     locked: bool,
     remote: &serde_json::Value,
     lock_code_saved: bool,
+) -> String {
+    snapshot_with_assistant(
+        engine,
+        outputs,
+        show,
+        undo,
+        control,
+        messages,
+        locked,
+        remote,
+        lock_code_saved,
+        (false, 0),
+    )
+}
+
+/// IPC-03/10/20: full state for a freshly connected client. `assistant` is `(allowed, connected)`
+/// (AST-04, AST-05).
+#[allow(clippy::too_many_arguments)]
+pub fn snapshot_with_assistant(
+    engine: &Engine,
+    outputs: &[OutputStatus],
+    show: &ShowState,
+    undo: &UndoInfo,
+    control: &serde_json::Value,
+    messages: &[HistoryMessage],
+    locked: bool,
+    remote: &serde_json::Value,
+    lock_code_saved: bool,
+    assistant: (bool, u32),
 ) -> String {
     let stored = stored_infos(engine);
     to_json(&Snapshot {
@@ -3873,6 +3990,7 @@ pub fn snapshot(
         control,
         messages,
         locked,
+        assistant: serde_json::json!({"allowed": assistant.0, "connected": assistant.1}),
         blind: engine.blind(),
         editing: editing_info(engine),
         lock_code_saved,
@@ -5034,6 +5152,7 @@ pub fn spawn_server(port: u16) -> std::io::Result<(Receiver<Event>, SocketAddr)>
         Instant::now(),
         Arc::default(),
         Arc::default(),
+        Arc::default(),
     )
 }
 
@@ -5047,6 +5166,7 @@ pub fn spawn_server_with(
     shows: Arc<Shows>,
     started: Instant,
     locked: Arc<AtomicBool>,
+    allowed: Arc<AtomicBool>,
     devices: crate::rdm::SharedDevices,
 ) -> std::io::Result<(Receiver<Event>, SocketAddr)> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
@@ -5060,6 +5180,7 @@ pub fn spawn_server_with(
                 let library = Arc::clone(&library);
                 let shows = Arc::clone(&shows);
                 let locked = Arc::clone(&locked);
+                let allowed = Arc::clone(&allowed);
                 let devices = Arc::clone(&devices);
                 // A failed spawn only loses this one client.
                 let _ = std::thread::Builder::new()
@@ -5068,7 +5189,8 @@ pub fn spawn_server_with(
                         // IPC-07: a panic closes only this client.
                         if catch_unwind(AssertUnwindSafe(|| {
                             serve_client(
-                                stream, &events, &library, &shows, started, &locked, &devices,
+                                stream, &events, &library, &shows, started, &locked, &allowed,
+                                &devices,
                             )
                         }))
                         .is_err()
@@ -5140,6 +5262,7 @@ pub fn attach_profile(lib: &RwLock<Option<Library>>, cmd: Command) -> Command {
 /// IPC-59: a number per connection, for the view it watches.
 static CLIENTS: AtomicU64 = AtomicU64::new(1);
 
+#[allow(clippy::too_many_arguments)]
 fn serve_client(
     stream: TcpStream,
     events: &Sender<Event>,
@@ -5147,6 +5270,7 @@ fn serve_client(
     shows: &Shows,
     started: Instant,
     locked: &AtomicBool,
+    allowed: &AtomicBool,
     devices: &crate::rdm::SharedDevices,
 ) {
     let Ok(mut ws) = tungstenite::accept_hdr(stream, refuse_origin) else {
@@ -5161,6 +5285,8 @@ fn serve_client(
     let (reply, replies) = sync_channel::<String>(QUEUE);
     let client = CLIENTS.fetch_add(1, Ordering::Relaxed);
     let _stop = StopFollowing(events, client);
+    // AST-04: set by `hello {client: "assistant"}`; the guard tells the tick when the thread ends.
+    let mut assistant: Option<AssistantGone> = None;
     // After the handshake: short timeouts so one thread can both read and write.
     let tcp = ws.get_mut();
     if tcp
@@ -5172,7 +5298,25 @@ fn serve_client(
     }
     loop {
         match ws.read() {
+            // AST-06: by family, before the command is read.
+            Ok(Message::Text(text))
+                if assistant.is_some() && assistant_refusal_of(text.as_str()).is_some() =>
+            {
+                let w = assistant_refusal_of(text.as_str()).unwrap_or(CANNOT);
+                if events.send(Event::Warning(w.into())).is_err() {
+                    return;
+                }
+            }
             Ok(Message::Text(text)) => match parse_command(text.as_str()) {
+                // AST-04
+                Ok(Command::Hello { client }) => {
+                    if assistant.is_none() && client.as_deref() == Some("assistant") {
+                        if events.send(Event::Assistant(true)).is_err() {
+                            return;
+                        }
+                        assistant = Some(AssistantGone(events));
+                    }
+                }
                 // IPC-50: the requests that write a file are refused before they run.
                 Ok(
                     Command::Library(
@@ -5191,8 +5335,26 @@ fn serve_client(
                         | ShowRequest::Delete { .. }
                         | ShowRequest::Merge { .. },
                     ),
-                ) if locked.load(Ordering::Relaxed) => {
-                    if events.send(Event::Warning(LOCKED.into())).is_err() {
+                ) if locked.load(Ordering::Relaxed)
+                    || (assistant.is_some() && !allowed.load(Ordering::Relaxed)) =>
+                {
+                    // The lock refuses first (AST-05).
+                    let w = if locked.load(Ordering::Relaxed) {
+                        LOCKED
+                    } else {
+                        NOT_ALLOWED
+                    };
+                    if events.send(Event::Warning(w.into())).is_err() {
+                        return;
+                    }
+                }
+                // AST-05: the tick refuses it while locked; here only "not allowed".
+                Ok(Command::ProfileSave(_))
+                    if assistant.is_some()
+                        && !locked.load(Ordering::Relaxed)
+                        && !allowed.load(Ordering::Relaxed) =>
+                {
+                    if events.send(Event::Warning(NOT_ALLOWED.into())).is_err() {
                         return;
                     }
                 }
@@ -5305,7 +5467,13 @@ fn serve_client(
                                 mode,
                                 adds,
                             };
-                            if events.send(Event::Command(cmd)).is_err() {
+                            let event = if assistant.is_some() {
+                                let line = assistant_line(text.as_str());
+                                Event::AssistantCommand { cmd, line }
+                            } else {
+                                Event::Command(cmd)
+                            };
+                            if events.send(event).is_err() {
                                 return;
                             }
                         }
@@ -5383,10 +5551,14 @@ fn serve_client(
                 }
                 Ok(cmd) => {
                     let cmd = stamp(cmd, started.elapsed().as_secs_f64());
-                    if events
-                        .send(Event::Command(attach_profile(library, cmd)))
-                        .is_err()
-                    {
+                    let cmd = attach_profile(library, cmd);
+                    let event = if assistant.is_some() {
+                        let line = assistant_line(text.as_str());
+                        Event::AssistantCommand { cmd, line }
+                    } else {
+                        Event::Command(cmd)
+                    };
+                    if events.send(event).is_err() {
                         return;
                     }
                 }

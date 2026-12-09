@@ -1,0 +1,21 @@
+[package]
+name = "cmdmx-mcp"
+description = "CMDMX MCP server (AST-01..03): lets an assistant read and program the show over the daemon's WebSocket."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "cmdmx-mcp"
+path = "src/main.rs"
+
+[dependencies]
+tungstenite = "0.30"
+serde_json.workspace = true
+
+[build-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

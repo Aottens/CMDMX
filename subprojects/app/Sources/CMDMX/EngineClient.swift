@@ -1775,6 +1775,9 @@ private func parseISODate(_ text: String) -> Date? {
     (try? Date(text, strategy: .iso8601)) ?? (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
 }
 
+/// AST-04: the assistant switch and the number of connected assistants.
+struct AssistantState: Decodable, Equatable { let allowed: Bool; let connected: Int }
+
 /// RMT-15: the phone remote's state as the engine reports it; the password is never part of it.
 struct RemoteState: Decodable, Equatable {
     var on = false
@@ -1960,6 +1963,9 @@ final class EngineClient: ObservableObject {
     private var lastGuarded: (cmd: String, fields: [String: Any], at: Date)?
     /// UI-85: whether the engine keeps a lock code for surfaces; never the code.
     @Published private(set) var lockCodeSaved = false
+    /// AST-04, AST-08: whether an assistant may change the show, and how many are connected.
+    @Published private(set) var assistantAllowed = false
+    @Published private(set) var assistantConnected = 0
     static let shared = EngineClient()
     /// UI-39: the Messages sheet's history, oldest first, at most `messageCap` lines. Merged from the
     /// engine's snapshot (IPC-51) plus the app's own lines; `unseenMessages` counts warnings and errors
@@ -2926,6 +2932,8 @@ final class EngineClient: ObservableObject {
         patch("remote.set_login", ["username": username, "password": password, "port": port])
     }
     func remoteOff() { patch("remote.off", [:]) }
+    /// AST-04: the engine starts with it off and tells every client when it changes.
+    func assistantAllow(_ on: Bool) { sendJSON("assistant.allow", ["on": on]) }
 
     private func patch(_ cmd: String, _ fields: [String: Any]) {
         lastMessage = nil
@@ -2988,6 +2996,7 @@ final class EngineClient: ObservableObject {
             connection = .offline
             outputs = []; live.resetWatched()
             control = ControlState(); controlMapping = nil; remote = RemoteState()
+            assistantAllowed = false; assistantConnected = 0
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
     }
@@ -3052,12 +3061,13 @@ final class EngineClient: ObservableObject {
         fileprivate let ports: Tolerant<[Tolerant<SerialPort>]>?
         fileprivate let show: Tolerant<ShowState>?
         fileprivate let remote: Tolerant<RemoteState>?
+        fileprivate let assistant: Tolerant<AssistantState>?
         fileprivate let shows: Tolerant<[Tolerant<ShowEntry>]>?
         fileprivate let dir: String?
         fileprivate let path: String?
 
         enum CodingKeys: String, CodingKey {
-            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, images, programmer, outputs, control, ports, show, shows, dir, path, remote
+            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, images, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant
             case fadersPerPage = "faders_per_page"
             case grandMaster = "grand_master"
             case paletteSettings = "palette_settings"
@@ -3129,6 +3139,8 @@ final class EngineClient: ObservableObject {
             if let name = shownMapping { sendJSON("control.mapping", ["name": name]) }
             if let show = incoming.show?.value { self.show = show }
             remote = incoming.remote?.value ?? RemoteState()
+            assistantAllowed = incoming.assistant?.value?.allowed ?? false
+            assistantConnected = incoming.assistant?.value?.connected ?? 0
             let labels = (try? JSONDecoder().decode(SnapshotUndo.self, from: data))?.undo?.value
             undoLabel = labels?.undo; redoLabel = labels?.redo
             let entries = (try? JSONDecoder().decode(OutputEntries.self, from: data))?.output ?? []
@@ -3197,6 +3209,11 @@ final class EngineClient: ObservableObject {
         case "remote":
             // RMT-15: the delta carries the whole section under `remote`.
             if let state = incoming.remote?.value { remote = state }
+        case "assistant":
+            // AST-08: the delta carries `allowed` and `connected` at top level (`connected` is also the snapshot's own key).
+            if let state = try? JSONDecoder().decode(AssistantState.self, from: data) {
+                assistantAllowed = state.allowed; assistantConnected = state.connected
+            }
         case "show.list":
             if let shows = incoming.shows?.value { self.shows = shows.compactMap(\.value) }
             showsDir = incoming.dir

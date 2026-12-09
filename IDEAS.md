@@ -86,6 +86,7 @@ the backlog, not the whole idea.
 | IDEA-58 | Live touch visuals pixel-mapped over the whole rig, video in over NDI | triaged; phases confirmed 2026-12-03 | 2 late with IDEA-33 part 7, then 3 (owner 2026-12-03) | `effects.md`, PAT, OUT, IPC, UI |
 | IDEA-59 | Colour layers that mix: a cyan and a magenta colour layer both seen on the output (SPR-02 run) | triaged; spec P2-11 (2026-12-09) | 2 (owner 2026-12-09) | `effects.md` (FX-62, 79) |
 | IDEA-60 | Effect wheels for a pixel effect: angle, zoom and repeat instead of spread, phase and wings (PIX-03 run) | triaged; spec P2-11 (2026-12-09) | 2 (owner 2026-12-09) | `effects.md` (FX-17, 82, 90) |
+| IDEA-61 | Fuller argument examples for the assistant's command list (MCP-03 run) | captured | 2 (proposed) | `assistant.md`, `ipc.md` |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1129,3 +1130,15 @@ next to FX-17 and FX-90. Module `effects.md`.
 **Open questions:**
 - Which wheels and in which order; whether Angle turns endlessly (360° wraps to 0°).
 **Picked (2026-12-09):** with IDEA-59 as P2-11 (`effects.md` FX-93, 94; `BACKLOG.md`).
+
+### IDEA-61 — Fuller argument examples for the assistant's command list (2026-12-09)
+**Found in:** the MCP-03 run (`tests/manual/runs/2026-12-09-MCP-03.md`). `cmdmx-mcp`'s `commands` list (AST-03) takes
+each command's arguments from the first example in the specs. Some examples leave out an argument the assistant needs:
+`playback.record` shows no `cue`, so Claude found how to append a cue to a list by trying (and once merged into cue 1,
+then undid it). `programmer.select` takes the fixture id, not its number, which the list does not say.
+**Intent:** the list says enough to program a show on the first try: every argument of a command, not one example.
+**Triage:** proposed phase 2, small: either fuller examples in the specs (the list follows by itself) or a
+per-command argument line in `ipc.md`. Module `assistant.md`, `ipc.md`.
+**What it touches now:** nothing forced; the assistant recovers by trying, and Undo steps back.
+**Open questions:**
+- Fuller examples where each command is specified, or one table of every command and its arguments in `ipc.md`?
