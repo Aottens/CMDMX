@@ -16,8 +16,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 2. Phase 2: pixel effects run in core and daemon; PIX-03 builds the app. Main saves schema 25, so *Kerk* is placed
    after the service.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. Open fix rows:
-   FIX-23 and FIX-24, from the review of the pixel effects; the next fix block builds them.
+4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):
