@@ -57,11 +57,14 @@ undo. It can only change the show while the operator allows it.
   off, every command from an assistant client that changes something is refused with the `warning` "The assistant may
   not change the show: allow it in CMDMX" and nothing changes, by the same split as the lock (IPC-50: information
   still answers). While the console is locked the lock refuses first. Tests `ast_05_…`.
-- **AST-06** **Never the show file or the output.** Even while allowed, an assistant client's `show.new`, `show.open`,
-  `show.delete`, `show.rename`, its output commands (`output.add`, `output.edit`, `output.remove`), the remote's login
-  (`remote.set_login`, `remote.off`) and `lock.set` are refused ("The assistant cannot do that: do it in CMDMX"). It
-  may `show.save` and `show.save_copy`, so its work is on disk before the operator looks. Tests `ast_06_…`.
-- **AST-07** **Its work is one person's work.** Every command it sends is an undo step as from the app (UNDO-01), so
+- **AST-06** **Never the show file, the output or the lock.** Even while allowed, an assistant client's commands of
+  these families are refused ("The assistant cannot do that: do it in CMDMX"): every `show.*` command but `show.list`,
+  `show.report` and `show.save_copy` (so no new, open, save as, merge, rename or delete: the operator's show stays the
+  open one), every `output.*` command but `output.ports`, every `rdm.*` command (they change the fixtures on the rig,
+  not the show, OUT-45), every `remote.*` and every `lock.*` command. Refusal goes by family, so a command added later
+  to one of them is refused too. Its work reaches the disk by the autosave (SHW-11) and, when asked, a
+  `show.save_copy`. Tests `ast_06_…` (each family, and `show.save_copy` allowed).
+- **AST-07** **Its work is one person's work.** Every change it makes is an undo step as from the app (UNDO-01), so
   the operator can step back through what it did; the daemon's log names each change made by an assistant client once
   ("assistant: group.record 12 'Front pars'"). Commands from an assistant client go through the same queue as the
   app's (IPC-04), so they never hold up the tick: a client flooding 1000 commands in one second leaves every tick on
@@ -93,9 +96,10 @@ undo. It can only change the show while the operator allows it.
 ## Owner decisions (P2-12, approved 2026-12-09: "Akkoord, alles")
 All eight questions as recommended: MCP first, the local model of IDEA-28 after its spike; its own binary in the app
 bundle; one `command` tool, a generated list and `show_state`; the operator allows it with a switch that is off at
-every start, with a banner and an Off button; never the show file, the output, the remote or the lock, saving allowed;
-no blind store and no batch preview for now; one build, MCP-01 + MCP-02 + MCP-03; and the service candidate becomes
-0.12.0, cut from main after this build, installed on the church Mac instead of 0.11.0 (`release.md` REL-26, REL-04).
+every start, with a banner and an Off button; never the show file, the output, RDM, the remote or the lock, a copy may
+be saved; no blind store and no batch preview for now; one build, MCP-01 + MCP-02 + MCP-03; and the service candidate
+becomes 0.12.0, cut from main after this build, installed on the church Mac instead of 0.11.0 (`release.md` REL-26,
+REL-04).
 
 ## Questions for the owner (P2-12)
 Each has a recommendation.
@@ -107,11 +111,11 @@ Each has a recommendation.
    per command. *Recommended: this.*
 4. **The operator allows it** with a switch in the app, off whenever the daemon starts, with a banner and an Off
    button while it is on. *Recommended: this.*
-5. **Never the show file or the output**: no open, new, delete or rename, no output or interface settings, no lock;
-   saving is allowed. *Recommended: this.*
+5. **Never the show file or the output**: no open, new, save as, merge, rename or delete, no output, RDM or remote
+   settings, no lock; saving a copy is allowed. *Recommended: this.*
 6. **No blind store and no batch preview** now: you program at home on Art-Net, where nothing lights, and Undo steps
    back. *Recommended: leave out for now.*
-7. **Builds**: AST-01 + AST-02 + AST-03 in one build (the guard in the daemon, the MCP server, the app, the manual
+7. **Builds**: MCP-01 + MCP-02 + MCP-03 in one build (the guard in the daemon, the MCP server, the app, the manual
    and the run; the MCP server is the one M), so the assistant can be used as soon as it merges. *Recommended: this.*
 8. **The release for Christmas.** A show programmed with this build is saved as schema 26 or later, which 0.11.0
    cannot open. To serve Christmas from a show the assistant built, the service candidate becomes a new release cut

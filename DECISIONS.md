@@ -9,7 +9,7 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 **Decision:** `cmdmx-mcp`, a small binary in the app bundle and a client of the daemon, lets Claude in Claude Desktop or
 Claude Code read the show and send IPC commands through one tool; the daemon refuses an assistant's changes unless the
-operator allows them in the app (off at every start) and never lets it touch the show file, output, remote or lock
+operator allows them in the app (off at every start) and never lets it touch the show file, output, RDM, remote or lock
 (`assistant.md` AST-01..09). The first service runs on 0.12.0, cut from main after this build, not on 0.11.0
 (`release.md` REL-26).
 
