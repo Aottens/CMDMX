@@ -399,6 +399,9 @@ private struct WheelView: View {
         case "Size →": return percent(p.sizeTo)   // FX-81
         case "Speed →": return percent(p.speedTo)   // FX-81
         case "Wings": return String(p.wings)
+        case "Angle": return engine.programmer.currentEffect?.map.map { "\(Int($0.angle.rounded()))°" }   // FX-93
+        case "Zoom": return engine.programmer.currentEffect?.map.map { "\(Int(($0.zoom * 100).rounded())) %" }
+        case "Repeat": return engine.programmer.currentEffect?.map.map { String($0.repeatCount) }
         default: return nil
         }
     }

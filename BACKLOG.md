@@ -769,9 +769,9 @@ three S that change the same entry and its editor).
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
 | P2-11 | Spec blending layers and wheels per kind (owner 2026-12-09): FX-91..94, SHW-42, build rows; owner approves. | FX, SHW | S | done (2026-12-09, #415; every recommendation accepted) |
-| BLN-01 | Core and daemon: `blend` Over, Add, Max and Multiply on the stack, its refusals, recording and pairing, schema 26, the IPC key; tests `fx_91_…`, `fx_92_…`, `shw_42_…`. Needs P2-11. | FX-91, 92, SHW-42 | S | todo |
-| BLN-02 | Core and daemon: the effect wheels built from the current entry, a map's wheels with an endless Angle; tests `fx_93_…`. Needs P2-11. | FX-93 | S | todo |
-| BLN-03 | App: the Blend chips in the Stack row; the manual's *Blend* and a map's wheels; `tests/manual/fx-blend.md` on Art-Net. Needs BLN-01, BLN-02. | FX-92, 94 | S | todo |
+| BLN-01 | Core and daemon: `blend` Over, Add, Max and Multiply on the stack, its refusals, recording and pairing, schema 26, the IPC key; tests `fx_91_…`, `fx_92_…`, `shw_42_…`. Needs P2-11. | FX-91, 92, SHW-42 | S | done (2026-12-09, #416) |
+| BLN-02 | Core and daemon: the effect wheels built from the current entry, a map's wheels with an endless Angle; tests `fx_93_…`. Needs P2-11. | FX-93 | S | done (2026-12-09, #416) |
+| BLN-03 | App: the Blend chips in the Stack row; the manual's *Blend* and a map's wheels; `tests/manual/fx-blend.md` on Art-Net. Needs BLN-01, BLN-02. | FX-92, 94 | S | done (2026-12-09, #416) |
 
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.

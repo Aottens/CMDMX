@@ -1,8 +1,18 @@
 # engine — State
 
-_Last updated: 2026-12-09 (PIX-03)_
+_Last updated: 2026-12-09 (BLN-01, BLN-02)_
 
 ## Current step
+BLN-01 (2026-12-09, FX-91, 92, SHW-42): `effect::Blend {Over, Add, Max, Multiply}`, `Entry.blend` (serde default
+Over), `EffectSet::Blend` (refused off Over on a path or a relative entry), `EffectView.blend`, `EntrySpec.blend` for
+palettes. `Entry::at_raw_as(blend, ..)` works the entry's own output *x* out with `own()` on a zero base with `top` =
+size and meets the value below with `Blend::meet`; `playback_layer` passes Over for an FX-63 shape. Schema 26. Tests
+`cmdmx-core/tests/fx_blend.rs`, `fx_92_…` in `ipc.rs`.
+
+BLN-02 (2026-12-09, FX-93): `wheel_layout()` from the current entry (Width, Crossfade, Top by FX-38's rule; a map's
+Size, Speed, Angle, Zoom, Repeat, Crossfade, Top, Beats); `turn_effect_wheel` refuses a name not in the layout, turns
+Angle endlessly, Zoom 0.1, Repeat 1, a map's Crossfade 0.05. Tests `cmdmx-core/tests/fx_wheels.rs`.
+
 PIX-03 (2026-12-09, FX-90 amended): `programmer::MapView.points` (`Vec<Option<[f32; 2]>>`), one per member from the
 entry's `canvas.points`, `None` without a point; test `fx_90_the_entry_view_carries_the_canvas_points`.
 

@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-09 (PIX-03)_
+_Last updated: 2026-12-09 (BLN-03)_
 
 ## Current step
+BLN-03 (2026-12-09, FX-92..94): `EffectEntry.blend` ("Over" when left out); `EffectWindow.blendRow` (Over, Add, Max,
+Multiply) under *Stack* in More for an absolute entry that is no path or Hue shift, and Stack plus Blend after Output in
+`mapEditor`; the wheel readouts for Angle (°), Zoom (%) and Repeat. The wheel list stays the engine's. Run
+`tests/manual/runs/2026-12-09-BLN-03.md`.
+
 PIX-03 (2026-12-09, FX-90, PLN-27): `EffectShape.Kind.map`; `EffectCatalogue.map` (the six sources); `EffectMap`
 (source, output, angle, zoom, centre, repeat, colours, crossfade, text, image, points) and `EffectEntry.map`,
 `.unplaced`, `.title`; `ShowImage` and `EngineClient.images` (snapshot and `images` delta), `importImage`,

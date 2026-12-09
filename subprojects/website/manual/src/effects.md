@@ -131,6 +131,10 @@ Dimmer under I; the **FX** tab, a look or a row in the Effects window brings the
 | 2 | Width (Crossfade for a colour mix), Top, Beats, Wings |
 | 3 | Size →, Speed → |
 
+The wheels follow the current effect: a wheel the effect does not use is left out and the next one moves up. Width
+shows only on a square, pulse or burst, Crossfade only on a colour mix, and Top only in absolute mode, so a relative
+circle goes straight from Phase to Beats. A pixel effect has wheels of its own (see *Pixel effects*).
+
 The wheel shows the value in its own unit: % for size, BPM for speed, degrees for spread and phase.
 
 ## The Effects window and the softkeys
@@ -213,7 +217,24 @@ its movement to the one below it, so a **Tilt wave** added on a cue's **Circle**
 a **Hue shift** added on a **Rainbow** turns the rainbow's colours. A layer in absolute mode gives its own value. A
 show without layers runs exactly as before.
 
-Layers go into cues and palettes with their setting. On a Go, the effects of the old and new cue pair by shape (the
+### Blend
+
+An adding layer in absolute mode gives its own value, so two colour layers hide each other: a cyan layer and a magenta
+layer half a cycle apart show only the magenta one. The Effect editor's **More** has a **Blend** row next to *Stack*
+that says how the layer meets what lies below it (the base, for the lowest one):
+
+- **Over** (the default): the layer gives its own value, as above.
+- **Add**: the layer's value is added to the one below. The cyan and magenta layers run cyan, through a light blue
+  where both are half up, to magenta, and never go dark.
+- **Max**: the higher of the two, per colour component.
+- **Multiply**: the value below is scaled by the layer. A **Dimmer wave** set to Multiply over a cue's levels dims
+  them by the wave and never lifts them above the cue; at size 0 the cue stays as it is.
+
+The chips show for absolute effects on one value or a colour. A relative effect already adds, and a position path has
+no sensible sum, so they have no Blend row. A playback's own dimmer shape takes the place of its level as before; its
+blend counts only when it is a layer in the programmer.
+
+Layers go into cues and palettes with their setting and their blend. On a Go, the effects of the old and new cue pair by shape (the
 first circle with the first circle), so a circle carries on and a layer that only one cue holds fades in or out. With
 tracking, a later cue's adding effect runs on top of a tracked effect, and its replacing one hides it.
 
@@ -327,6 +348,12 @@ The Effect window of a pixel effect shows:
 - The colours the picture runs through, as for a colour mix.
 - A small canvas with a dot for each fixture or cell where it lies in the picture. Drag on it to move the **centre** that
   rings and sweeps turn around and that zoom scales from.
+
+On the effect wheels a pixel effect shows **Size, Speed, Angle, Zoom** on the first page and **Repeat, Crossfade**,
+**Top** (only with a Dimmer or Both output) and **Beats** on the next; it has no spread, phase or wings. Angle turns
+endlessly in steps of 15°: past 345° it goes on at 0°. Zoom moves in steps of 10 %, Repeat by one, Crossfade by 5 %.
+A pixel effect can be a layer with a blend too: a *Ripple* set to **Add** over a blue wash lays its rings over the
+blue instead of hiding it.
 
 The picture always fills the box around the placed fixtures, so the same effect palette fits a row of four pars or a
 grid of bars: record a pixel effect into a palette and apply it to fixtures placed anywhere else. The Plan view shows
