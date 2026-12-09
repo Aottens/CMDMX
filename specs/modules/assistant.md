@@ -1,8 +1,9 @@
 # Module spec: assistant (AST)
 
 Owner: `cmdmx-mcp` (a new binary in the engine workspace: the MCP server), `cmdmx-daemon` (the assistant guard) and
-`subprojects/app` (the switch and banner). Status: **AST-01..09 proposed 2026-12-09 (P2-12, IDEA-17), awaiting the
-owner.** Builds on `ipc.md` (IPC-01, 02, 04, 06, 41, 50), `undo.md` (UNDO-01) and `showfile.md` (SHW-09, 11).
+`subprojects/app` (the switch and banner). Status: **AST-01..09 approved by owner 2026-12-09 (P2-12, IDEA-17, every
+recommendation accepted).** Builds on `ipc.md` (IPC-01, 02, 04, 06, 41, 50), `undo.md` (UNDO-01) and `showfile.md`
+(SHW-09, 11).
 References: the Model Context Protocol (modelcontextprotocol.io, stdio transport, tools and resources); IDEA-17 and
 IDEA-28 (`IDEAS.md`), `docs/research/local-llm-assistant.md`.
 
@@ -88,6 +89,13 @@ undo. It can only change the show while the operator allows it.
 - Previewing a batch of changes and applying them as one undo step.
 - An assistant on another computer (the listener stays loopback, IPC-01), and authentication beyond the switch.
 - Importing another console's show file.
+
+## Owner decisions (P2-12, approved 2026-12-09: "Akkoord, alles")
+All eight questions as recommended: MCP first, the local model of IDEA-28 after its spike; its own binary in the app
+bundle; one `command` tool, a generated list and `show_state`; the operator allows it with a switch that is off at
+every start, with a banner and an Off button; never the show file, the output, the remote or the lock, saving allowed;
+no blind store and no batch preview for now; one build, MCP-01 + MCP-02 + MCP-03; and the service candidate becomes
+0.12.0, cut from main after this build, installed on the church Mac instead of 0.11.0 (`release.md` REL-26, REL-04).
 
 ## Questions for the owner (P2-12)
 Each has a recommendation.

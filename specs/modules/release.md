@@ -36,12 +36,13 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   with a message naming the tag. Cargo crate versions are not the product version and are not
   changed by a release.
 - **REL-26** *(amended 2026-11-14, owner: releases go by milestone; 2026-11-16, owner: 1.0.0 after the service;
-  2026-12-05, owner: the service runs on 0.11.0)* A
+  2026-12-05, owner: the service runs on 0.11.0; 2026-12-09, owner (P2-12): the service runs on 0.12.0)* A
   release goes out only when there is something to install, on the owner's word; a finished batch alone is no
-  reason. The release the first service runs on (VS4-03) is **0.11.0**, the service candidate; until then batches
-  land on `main` without a tag. **1.0.0** follows when that service has gone well, with the fixes of its gap review
-  and P1-38 measured. A patch (`0.11.y`, then `1.0.y`) goes out only for a defect that hits someone on an installed
-  release; other fixes wait for the next release. *(Was: a sub-release per finished batch, a patch for everything
+  reason. The release the first service runs on (VS4-03) is **0.12.0**, the service candidate, cut from `main` after
+  the assistant build (`assistant.md`, MCP-01..03) so a show the assistant programmed opens on it; 0.11.0 is never
+  installed on the church Mac. Until then batches land on `main` without a tag. **1.0.0** follows when that service
+  has gone well, with the fixes of its gap review and P1-38 measured. A patch (`0.12.y`, then `1.0.y`) goes out only
+  for a defect that hits someone on an installed release; other fixes wait for the next release. *(Was: a sub-release per finished batch, a patch for everything
   else; then 1.0.0 as the release the service runs on; then 0.10.0, which was never installed and cannot open a
   schema 16 show.)* After each milestone release comes a gap
   review from a new angle, with the app running as well as the code read; an angle that gives no daily
@@ -58,6 +59,7 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   - `Contents/MacOS/cmdmx-daemon` — the daemon (release build);
   - `Contents/Resources/qlcplus/` — the QLC+ fixture files from `scripts/fetch-qlcplus.sh`
     (`fixtures/`, `LICENSE`, `NOTICE`, `COMMIT`), Apache-2.0 notice kept;
+  - `Contents/MacOS/cmdmx-mcp` — the MCP server (`assistant.md` AST-01, amends this list 2026-12-09), universal too;
   - `Contents/Info.plist` as REL-02.
   Both binaries are universal (arm64 and x86_64), so the DMG runs on any Mac with macOS 14 or
   later (`LSMinimumSystemVersion` 14.0, as today).

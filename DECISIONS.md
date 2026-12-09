@@ -5,6 +5,23 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-09 — An assistant programs the show over MCP; the service candidate moves (P2-12, every recommendation accepted)
+
+**Decision:** `cmdmx-mcp`, a small binary in the app bundle and a client of the daemon, lets Claude in Claude Desktop or
+Claude Code read the show and send IPC commands through one tool; the daemon refuses an assistant's changes unless the
+operator allows them in the app (off at every start) and never lets it touch the show file, output, remote or lock
+(`assistant.md` AST-01..09). The first service runs on 0.12.0, cut from main after this build, not on 0.11.0
+(`release.md` REL-26).
+
+**Alternatives considered:** a local model first (IDEA-28, needs its spike); a tool per IPC command; the MCP server
+inside the daemon; programming *Kerk* by hand on 0.11.0.
+
+**Why:** the owner wants the Christmas show programmed by asking, before the service; MCP reuses the IPC contract with
+no engine logic outside the engine, and 0.11.0 is not installed yet, so moving the candidate costs nothing.
+
+**Reversal trigger:** the assistant changes the show without the operator, or the new candidate cannot be installed
+on the church Mac in time for Christmas.
+
 ## 2026-12-09 — Blending layers and wheels: what the build chose where the criteria were silent (BLN-01..03)
 
 **Decision:** a blend acts only while the entry's effective mode is Absolute and it is no path or Hue shift; switching
