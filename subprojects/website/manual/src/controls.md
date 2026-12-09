@@ -309,7 +309,9 @@ Unticking **On** blanks the keys and lets go of the deck at once.
 `Go`, …) and a bar along the top in the playback's halo colour that fills with its level. A key is
 bright while its playback is up and dimmed while it is down, and inverted while you hold a Flash on
 it. A key fixed to one page shows a small lock. Other keys show a short name, such as `Go`,
-`Page 2` or `Clear`. An empty slot or a key with nothing bound is black.
+`Page 2` or `Clear`; a group or palette key shows its name. An empty slot or a key with nothing
+bound is black. The deck draws ◀ and ← in a label as `<`, ▶ and → as `>`, and leaves out any other
+character its font has no shape for.
 
 ### Setting up the keys
 
