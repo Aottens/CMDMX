@@ -49,8 +49,6 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- Review of #412: add to PLN-27 the *Pitch* field (`subprojects/app/Sources/CMDMX/PatchView.swift:783`) and to FX-90
-  image *Remove* (`subprojects/app/Sources/CMDMX/ShapesWindows.swift:532`), or drop them.
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the screen for HWB-10's run, the desk's screen flap: Waveshare 15.6" HDMI LCD (H), about €170–240 from Eckstein or
   Welectron (Germany, EU stock, VAT included, no import).
