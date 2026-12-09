@@ -160,6 +160,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmdmx-mcp"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tungstenite",
+]
+
+[[package]]
 name = "cmdmx-protocols"
 version = "0.1.0"
 dependencies = [

@@ -17,15 +17,19 @@ command -v mdbook >/dev/null || { echo "make-dmg: mdbook missing: run subproject
 TARGETS=(aarch64-apple-darwin x86_64-apple-darwin)
 (cd "$ENGINE" && rustup target add "${TARGETS[@]}")
 for t in "${TARGETS[@]}"; do
-  (cd "$ENGINE" && cargo build --release -p cmdmx-daemon --target "$t")
+  (cd "$ENGINE" && cargo build --release -p cmdmx-daemon -p cmdmx-mcp --target "$t")
 done
 mkdir -p .build
 DAEMON=.build/cmdmx-daemon-universal
 lipo -create -output "$DAEMON" "$ENGINE/target/${TARGETS[0]}/release/cmdmx-daemon" "$ENGINE/target/${TARGETS[1]}/release/cmdmx-daemon"
 
+MCP=.build/cmdmx-mcp-universal
+lipo -create -output "$MCP" "$ENGINE/target/${TARGETS[0]}/release/cmdmx-mcp" "$ENGINE/target/${TARGETS[1]}/release/cmdmx-mcp"
+
 UNIVERSAL=1 scripts/bundle-app.sh release "$VERSION" "$BUILD"
 APP=.build/CMDMX.app
 cp "$DAEMON" "$APP/Contents/MacOS/cmdmx-daemon"
+cp "$MCP" "$APP/Contents/MacOS/cmdmx-mcp"
 mkdir -p "$APP/Contents/Resources/qlcplus"
 cp -R "$VENDOR/fixtures" "$VENDOR/LICENSE" "$VENDOR/NOTICE" "$VENDOR/COMMIT" "$APP/Contents/Resources/qlcplus/"
 ../website/build-manual.sh "$PWD/$APP/Contents/Resources/manual" "CMDMX $VERSION" --release --bundle
@@ -49,10 +53,11 @@ notarise() {
 if [ -z "$IDENTITY" ]; then
   # REL-05: daemon first, then the app.
   codesign --force --sign - "$APP/Contents/MacOS/cmdmx-daemon"
+  codesign --force --sign - "$APP/Contents/MacOS/cmdmx-mcp"
   codesign --force --sign - "$APP"
 else
   # REL-17: Developer ID, hardened runtime, no entitlements, no --deep.
-  for f in "$APP/Contents/MacOS/cmdmx-daemon" "$APP"; do
+  for f in "$APP/Contents/MacOS/cmdmx-daemon" "$APP/Contents/MacOS/cmdmx-mcp" "$APP"; do
     codesign --force --timestamp --options runtime --sign "$IDENTITY" "$f"
   done
 fi

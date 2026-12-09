@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["cmdmx-core", "cmdmx-protocols", "cmdmx-control", "cmdmx-daemon"]
+members = ["cmdmx-core", "cmdmx-protocols", "cmdmx-control", "cmdmx-daemon", "cmdmx-mcp"]
 
 [workspace.package]
 version = "0.1.0"
