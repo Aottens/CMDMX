@@ -87,6 +87,7 @@ the backlog, not the whole idea.
 | IDEA-59 | Colour layers that mix: a cyan and a magenta colour layer both seen on the output (SPR-02 run) | triaged; spec P2-11 (2026-12-09) | 2 (owner 2026-12-09) | `effects.md` (FX-62, 79) |
 | IDEA-60 | Effect wheels for a pixel effect: angle, zoom and repeat instead of spread, phase and wings (PIX-03 run) | triaged; spec P2-11 (2026-12-09) | 2 (owner 2026-12-09) | `effects.md` (FX-17, 82, 90) |
 | IDEA-61 | Fuller argument examples for the assistant's command list (MCP-03 run) | captured | 2 (proposed) | `assistant.md`, `ipc.md` |
+| IDEA-62 | The Plan as a view of its own: large, torn off into its own window or onto a second screen | captured | 1 (owner 2026-12-09) | `plan.md` (PLN-10), `ui.md` (UI-88) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1136,9 +1137,23 @@ next to FX-17 and FX-90. Module `effects.md`.
 each command's arguments from the first example in the specs. Some examples leave out an argument the assistant needs:
 `playback.record` shows no `cue`, so Claude found how to append a cue to a list by trying (and once merged into cue 1,
 then undid it). `programmer.select` takes the fixture id, not its number, which the list does not say.
+The list also leaves out the `control.*` commands (`control-surfaces.md` CTL-40, 67, 71): the daemon takes them from an
+assistant (a Stream Deck was patched that way on 2026-12-09), but `commands` does not name them.
 **Intent:** the list says enough to program a show on the first try: every argument of a command, not one example.
 **Triage:** proposed phase 2, small: either fuller examples in the specs (the list follows by itself) or a
 per-command argument line in `ipc.md`. Module `assistant.md`, `ipc.md`.
 **What it touches now:** nothing forced; the assistant recovers by trying, and Undo steps back.
 **Open questions:**
 - Fuller examples where each command is specified, or one table of every command and its arguments in `ipc.md`?
+
+### IDEA-62 — The Plan as a view of its own (2026-12-09)
+**Owner's intent:** the Plan inside the Fixtures window is far too small to use when programming *Kerk*: "echt te
+klein, onpraktisch, niet bruikbaar". It should be a view of its own that can be torn off the main window, or later
+live on a second screen.
+**Triage:** phase 1 (owner 2026-12-09), app only (the plan is in the show already, PLN-*). Module `plan.md`, `ui.md`.
+**What it touches now:** nothing forced; PLN-10 keeps the Plan in the Fixtures window until this is specced.
+**Open questions:**
+- A full workspace of its own, a separate macOS window that can be dragged to any screen, or both?
+- Does the Plan stay in the Fixtures window's switch as well, or move out of it?
+- Shared with IDEA-41's question (a 3D view): one second-screen window for both, later?
+
