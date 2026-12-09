@@ -1148,8 +1148,7 @@ per-command argument line in `ipc.md`. Module `assistant.md`, `ipc.md`.
 **Owner's intent:** the Plan inside the Fixtures window is far too small to use when programming *Kerk*: "echt te
 klein, onpraktisch, niet bruikbaar". It should be a view of its own that can be torn off the main window, or later
 live on a second screen.
-**Triage:** phase 1 (owner 2026-12-09: before the Christmas programming is done, not later), app only (the plan is
-in the show already, PLN-*). Module `plan.md`, `ui.md`.
+**Triage:** phase 1 (owner 2026-12-09), app only (the plan is in the show already, PLN-*). Module `plan.md`, `ui.md`.
 **What it touches now:** nothing forced; PLN-10 keeps the Plan in the Fixtures window until this is specced.
 **Open questions:**
 - A full workspace of its own, a separate macOS window that can be dragged to any screen, or both?
