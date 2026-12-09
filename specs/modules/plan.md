@@ -1,7 +1,7 @@
 # Module spec: the rig plan (PLN)
 
 Owner: `cmdmx-core` (a fixture's place, arranging), `cmdmx-daemon` (commands, snapshot) and `subprojects/app` (the Plan
-view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted); PLN-19..26 approved by owner 2026-12-06 (P2-04, every recommendation accepted).** Builds on `patch.md` (PAT-14,
+view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted); PLN-19..26 approved by owner 2026-12-06 (P2-04, every recommendation accepted).** PLN-27 proposed 2026-12-09 (P2-10), awaiting the owner. Builds on `patch.md` (PAT-14,
 PAT-19), `programmer.md` (PRG-01, PRG-03), `ui.md` (UI-11, UI-42, UI-60, UI-70, UI-71, UI-83, UI-88), `ipc.md` (IPC-06,
 IPC-58), `showfile.md` (SHW-04) and `undo.md` (UNDO-01).
 
@@ -151,11 +151,20 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
   fixture at 0 % still coloured, marks only on their own symbol in a grid at 1 m, the number readable at Fit, Fit with
   nothing cut off, Expand and back.
 
+### Cells on the plan (P2-10, IDEA-33 part 7; proposed 2026-12-09, awaiting the owner)
+- **PLN-27** **A place per cell** (for pixel effects, `effects.md` FX-82). A multi-cell fixture's place gains `cell_pitch`
+  (metres, 0.01 … 2, default 0.1, left out at its default). Its cells lie in a line through the fixture's place, in cell
+  order, `cell_pitch` apart and centred on it, along the fixture's left-to-right axis turned by `rot`: with rot 0 cell 1
+  is at the left as the audience sees it. `patch.place {ids, cell_pitch}` sets it (PLN-03, one edit step); the Patch
+  table's **Rot** column is followed by **Pitch**, empty for a fixture without cells (PLN-17). The snapshot carries it
+  with the place (PLN-06). The bar symbol (PLN-11, 21) stays as it is drawn. Schema 25 (SHW-41). Tests `pln_27_…`.
+
 ## Out of scope (this spec)
 - Several plans or layouts per show, and playbacks, macros or groups as elements on them: they come with user pages (IDEA-26).
 - A background image (the venue's floor plan), drawn truss, text and shapes: a later task when asked.
 - Beams and pan/tilt direction on the symbol: the 3D visualiser (IDEA-41, phase 4).
-- Shapes and pixel effects that read the place (IDEA-33 parts 6 and 7, IDEA-58), and the place on the phone page (IDEA-42).
+- Shapes that read the place (pixel effects are `effects.md` FX-82..90), video on the plan (IDEA-58), and the place on
+  the phone page (IDEA-42).
 - Patching from the plan (adding fixtures by drawing them).
 - Arranging by a group's own layout as Titan's Group Layout Editor does: the group grid (PRG-73) stays the selection's order
   tool; the plan is where things hang.
