@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core` (a fixture's place, arranging), `cmdmx-daemon` (commands, snapshot) and `subprojects/app` (the Plan
 view). Status: **PLN-01..18 approved by owner 2026-12-06 (P2-03, IDEA-25, every recommendation accepted); PLN-19..26 approved by owner 2026-12-06 (P2-04, every recommendation accepted).** **PLN-27 approved by owner 2026-12-09 (P2-10, every recommendation); amended by owner 2026-12-09 (the Selected panel's
-*Pitch* field).** Builds on `patch.md` (PAT-14,
+*Pitch* field).** **PLN-28..32 (P2-13, IDEA-62) await the owner's approval.** Builds on `patch.md` (PAT-14,
 PAT-19), `programmer.md` (PRG-01, PRG-03), `ui.md` (UI-11, UI-42, UI-60, UI-70, UI-71, UI-83, UI-88), `ipc.md` (IPC-06,
 IPC-58), `showfile.md` (SHW-04) and `undo.md` (UNDO-01).
 
@@ -162,7 +162,36 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
   2026-12-09, review of #412). The snapshot carries it
   with the place (PLN-06). The bar symbol (PLN-11, 21) stays as it is drawn. Schema 25 (SHW-41). Tests `pln_27_…`.
 
+### The Plan in a window of its own (P2-13, IDEA-62; awaiting the owner's approval)
+Programming *Kerk* (2026-12-09), the owner found the Plan in the Fixtures window still too small to use, even with Expand
+(PLN-25), and asked for a view of its own that can be torn off the main window and later go to a second screen. Consoles
+with external screens (Titan, grandMA3, Onyx) let a layout or plan window go to any screen. These criteria keep the Fixtures window's Plan (PLN-10) and add a window beside it.
+
+- **PLN-28** **The Plan window.** A **Pop out** button in the Plan's title row (PLN-10, beside Fit and Expand), and
+  **Window › Plan** (⇧⌘P) in the menu bar, open the **Plan window**: a separate macOS window titled "Plan · <show>" that
+  can be moved to any screen, resized and made full screen as any Mac window. It shows the same plan as the Fixtures
+  window's Plan, with everything PLN-10..26 give it: symbols with live colour, tap and box selection, Fit, Edit with drag,
+  snap, the Not placed strip and Arrange, and the grid size. It sends the same commands, so a selection made there shows in
+  the main window at once. There is one Plan window; Pop out or ⇧⌘P while it is open brings it to the front. Checked by hand.
+- **PLN-29** **Its own zoom and keys.** The Plan window keeps its own zoom, pan and Edit toggle, apart from any Fixtures
+  window's Plan. While it has focus, a key typed goes to the main window's command line as if typed there (Keys live,
+  UI-27; the keypad tokens and Enter), so a selection on the second screen and `@ 50 Enter` on the keyboard work without
+  clicking back; Esc ends Edit first, then clears the line as UI-44 says. ⌘Z and ⇧⌘Z are Undo and Redo as in the main
+  window. Checked by hand.
+- **PLN-30** **Where it was.** The app remembers whether the Plan window was open, and its screen, frame and full-screen
+  state, per Mac (not in the show). At the next start it opens there again; when that screen is gone it opens on the main
+  screen. Closing it with its close button closes only the Plan window. Checked by hand with a second screen and without.
+- **PLN-31** **Lock and the CPU budget.** While the console is locked (UI-38) the Plan window shows the same cover as the
+  main window and takes no input. With the Plan window open on a placed rig, the app stays within its CPU budget (UI-70):
+  `scripts/app-cpu.sh --plan-window` adds the case, idle and with `--demo`; the live colours are drawn on layers (UI-71).
+- **PLN-32** **The manual and a hand check.** The manual's *Rig plan* section gets a paragraph and a screenshot of the
+  Plan window; a hand check (Claude drives, on *Kerk*'s placed rig in a copy) pops it out, moves and resizes it, selects a
+  row there and types `@ 50 Enter`, checks Undo, quits and restarts the app to see it reopen where it was, and locks the
+  console.
+
 ## Out of scope (this spec)
+- More than one Plan window, a Plan window per show, and the 3D visualiser's window (IDEA-41): a second screen may later
+  hold both, decided with IDEA-41.
 - Several plans or layouts per show, and playbacks, macros or groups as elements on them: they come with user pages (IDEA-26).
 - A background image (the venue's floor plan), drawn truss, text and shapes: a later task when asked.
 - Beams and pan/tilt direction on the symbol: the 3D visualiser (IDEA-41, phase 4).
@@ -208,6 +237,24 @@ inside the symbol, and a plan that can fill the screen. These criteria amend PLN
 ## Builds (P2-04)
 - **PLB-04** with **PLB-05**, one build: PLB-04 (S) the engine's `kind` (PLN-19); PLB-05 (M) the app's look, size, Fit,
   Expand and the hand check (PLN-20..26). One behaviour across layers, so together.
+
+## Questions for the owner (P2-13)
+1. **A Mac window you pop out** (PLN-28), movable to a second screen and full screen. *Recommended*: it gives the most room
+   and needs no second screen today. Not chosen: a screen of its own on the rail, which hides the programmer and the
+   palettes again (P2-03 decision 2), or a bigger Expand only (PLN-25 already takes the whole grid).
+2. **The Plan stays in the Fixtures window too.** *Recommended*: a quick look without opening a window; Pop out is one
+   click from there.
+3. **Keys go to the command line** while the Plan window has focus (PLN-29). *Recommended*: select on the plan, type the
+   level, as on a desk. Not chosen: a Plan window that ignores typing.
+4. **It reopens where it was**, per Mac, not in the show (PLN-30). *Recommended*: the church Mac and the home Mac have
+   different screens.
+5. **One Plan window.** *Recommended*: several layouts come with user pages (IDEA-26).
+6. **FIX-27 goes with it**: the Fixtures window's switch truncates in a narrow window (UI-88); the Pop out button lands in
+   the same title row, so the fix belongs in the same build. *Recommended.*
+
+## Builds (P2-13)
+- **PLB-06** alone (M): the Plan window, its keys, where it reopens, the lock cover and the CPU case (PLN-28..31), the
+  manual and the hand check (PLN-32), with **FIX-27** (S) in its own commit. App only; one behaviour, so one build.
 
 ## Owner decisions (P2-03, 2026-12-06: every recommendation accepted)
 1. One plan per show, on each fixture's place in metres; free layouts come with user pages (IDEA-26).
