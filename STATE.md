@@ -13,8 +13,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Phase 2: IDEA-33 part 7 (pixel effects) is complete; part 8 is IDEA-16, and the owner picks the next batch. Main
-   saves schema 25, so *Kerk* is placed after the service.
+2. Phase 2: blending layers and wheels per kind (P2-11, IDEA-59 and 60) wait for the owner's approval; then build
+   BLN-01..03. Main saves schema 25, so *Kerk* is placed after the service.
 3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's. No fix rows.
 
@@ -49,13 +49,14 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- P2-11, blending layers and wheels per kind: the six questions in `specs/modules/effects.md`, each with a
+  recommendation.
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the screen for HWB-10's run, the desk's screen flap: Waveshare 15.6" HDMI LCD (H), about €170–240 from Eckstein or
   Welectron (Germany, EU stock, VAT included, no import).
 - Apple Developer Program: when, and as Colourmotion or as an individual; unlocks VS8-08 and VS8-10.
 - The dashboard's port: it shares 7320 with the phone remote's default (TRB-03). The website's domain name. Find the
-  Colourmotion logo (VS8-02). Phases of IDEA-10, 29, 30, 47, 49, 59 (colour layers that mix) and 60 (effect wheels
-  on a pixel effect). Licence (`BACKLOG.md`, open questions; IDEA-21).
+  Colourmotion logo (VS8-02). Phases of IDEA-10, 29, 30, 47, 49. Licence (`BACKLOG.md`, open questions; IDEA-21).
 
 ## Good to know
 - Never run the Demo show on the real rig: its demo fixtures on 9–150 light real lamps.
