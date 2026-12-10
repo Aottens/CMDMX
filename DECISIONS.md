@@ -5,6 +5,18 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — Zones do not wait for the service candidate (amends P2-14's decision 9)
+
+**Decision:** ZNB-01 and the later zone builds merge when they are ready; the service candidate is cut from main,
+schema 27 included, whenever the owner says the word.
+
+**Alternatives considered:** tag the candidate on the last main commit before ZNB-01 (decision 9 as approved).
+
+**Reasoning:** the owner: more finished before Christmas is only gain, never a blocker. The app on the owner's Mac
+opens older shows, and *Kerk* is saved on whatever build it is programmed with.
+
+**Reversal trigger:** a zones change breaks programming *Kerk* before the candidate is cut.
+
 ## 2026-12-10 — Zones in the engine: what ZNB-01 chose where the criteria were silent (ZON-01..07, 10, 11)
 
 **Decision:** Until ZNB-02 makes a zone a fixture (ZON-08), a zone's Intensity and its layers' values are plain zone

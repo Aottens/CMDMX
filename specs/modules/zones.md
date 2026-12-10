@@ -217,5 +217,6 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
 6. A Swift media helper decodes video and NDI (ZON-13).
 7. The NDI runtime is the user's install; CMDMX ships no NDI library (ZON-14).
 8. Pixel effects stay beside zones; ADR-015 amends ADR-014.
-9. The service candidate is tagged on the last main commit before ZNB-01 merges; the app on the owner's Mac stays on
-   its build while *Kerk* is programmed.
+9. ~~The service candidate is tagged on the last main commit before ZNB-01 merges.~~ Amended by the owner 2026-12-10:
+   zones never wait on the candidate; ZNB-01 merges when it is ready, and the candidate is cut from main (with
+   schema 27) whenever the owner says the word.
