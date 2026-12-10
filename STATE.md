@@ -16,7 +16,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`; the manual's
    *Programming with an assistant*); the Plan window can go on a second screen while programming. Then the service
    candidate is cut from main on the owner's word (REL-26).
-3. Zones (IDEA-63): zones and video files work in the engine (schema 27); ZNB-02 is building, then ZNB-03 and ZNB-05.
+3. Zones (IDEA-63): zones with video play as fixtures in cues; next ZNB-03 (the Composer), then ZNB-05 (NDI).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 5. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
@@ -62,8 +62,7 @@ Programming and small checks:
 ## Good to know
 - Never run the Demo show on the real rig: its demo fixtures on 9–150 light real lamps.
 - On the desk: Eurolite USB-DMX512 PRO MK2 (`--serial <path>`) with six dimmers (185–190) and an RGBL par (361–364);
-  Stream Deck Original (15 keys); a Mac with Command Line Tools only.
-- The BCF2000 is back, over DIN MIDI through the H4MIDI-WC: its USB output does not work on this Mac.
+  Stream Deck Original (15 keys); the BCF2000 over DIN MIDI (H4MIDI-WC; its USB out is dead on this Mac).
 - Manual runs use `--show-dir /tmp/…`, so real shows stay untouched. The owner is walked through them step by step.
 - The app has a CPU budget (UI-70): `scripts/app-cpu.sh` in every app PR; live values go on layers, not SwiftUI (UI-71).
 - CI runs a newer Rust than the Mac: check PR CI. Disk is nearly full: `cargo clean` after a task. No `git checkout`

@@ -5,6 +5,31 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — The zone as a fixture: what ZNB-02 chose where the criteria were silent (ZON-08, 09)
+
+**Decision:** Each zone owns a fixture in the engine (`Zone::fixture`) with its handle, the engine-made profile
+`cmdmx:zone` (model *Zone*, one mode per layer count 0–8), number 0 (`Fixture n` never reaches it, `Zone n` does) and
+no DMX. It is not saved in the patch: the zone saves the fixture id and loading makes it again before groups, palettes
+and playbacks; `Engine::fixtures()` leaves it out. The attributes are levels: `Ln Content` = entry / 255, Offset
+2·l − 1, Scale 0.1·100^l, Rotation 360·l, Speed 8·l − 4, Brightness 2·l − 1; `Ln Tint` is a colour. `Ln Opacity`
+nobody proposes is 100 % (ZON-04's default; HTP would make it 0), and Opacity is the merge's winner without masters or
+the Grand Master, which act through Intensity. Attribute names are layer positions: moving a layer leaves the values at
+their place, as DyLOS's slots. A layer keeps `contents` (1–64) plus blend, contrast and mask; the other ZON-04 values
+live only as attributes, and `zone.set` / `zone.layer_set` put them in the programmer. An index past the list draws
+nothing. The content crossfade follows a cue list's fade; a palette-timed programmer fade of `Ln Content` snaps.
+`white` leaves ZON-10 (owner, 2026-12-10): the white emitter's colour temperature is the lamp's, from its profile;
+a member's colour goes through the fixture's own colour conversion, so a lamp with a white emitter uses it for the
+picture's white.
+
+**Alternatives considered:** each layer a cell of the zone fixture (`Colour` as the tint, but other names than
+ZON-08's); saving the fixture in the patch (it would need a patch path without an address).
+
+**Reasoning:** a real fixture gives programmer, cues, palettes, tracking, release, masters and unpatching for free.
+
+**Reversal trigger:** the Composer's hand check (ZNB-03) finds the encodings or position-bound values awkward.
+
+---
+
 ## 2026-12-10 — Video in zones: what ZNB-04 chose where the criteria were silent (ZON-07, 12, 13)
 
 **Decision:** A video's clock counts seconds, Δt · the layer's speed per tick; the zone's BPM moves generators, not
