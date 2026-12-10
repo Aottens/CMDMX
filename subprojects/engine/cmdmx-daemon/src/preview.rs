@@ -193,6 +193,7 @@ mod tests {
         let rect = Rect {
             x: 0.0,
             y: 0.0,
+            z: 0.0,
             w: 2.0,
             h: 1.0,
             rot: 0.0,
@@ -283,6 +284,7 @@ mod tests {
                 Rect {
                     x: 0.0,
                     y: 3.0,
+                    z: 0.0,
                     w: 2.0,
                     h: 1.0,
                     rot: 0.0,
@@ -319,6 +321,7 @@ mod tests {
         let rect = Rect {
             x: 0.0,
             y: 0.0,
+            z: 0.0,
             w: 4.0,
             h: 3.0,
             rot: 0.0,

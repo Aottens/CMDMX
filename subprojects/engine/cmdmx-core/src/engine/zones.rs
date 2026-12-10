@@ -403,6 +403,7 @@ impl Engine {
         Some(Rect {
             x,
             y,
+            z: 0.0,
             w,
             h,
             rot: 0.0,
@@ -426,6 +427,7 @@ impl Engine {
             Self::points_rect(&points).unwrap_or(Rect {
                 x: 0.0,
                 y: 0.0,
+                z: 0.0,
                 w: 4.0,
                 h: 3.0,
                 rot: 0.0,
@@ -775,6 +777,7 @@ impl Engine {
                 out.push(Placed {
                     item: Item::fixture(*id),
                     xy: (p.x, p.y),
+                    z: p.z,
                     colour: mode.is_some_and(Mode::has_colour),
                 });
             }
@@ -785,6 +788,7 @@ impl Engine {
                 out.push(Placed {
                     item: Item::cell(*id, n),
                     xy: p.cell_xy(c - 1, cells),
+                    z: p.z,
                     colour: mode
                         .and_then(|m| m.cell(n))
                         .is_some_and(|cell| cell.colour.is_some()),
@@ -822,7 +826,7 @@ impl Engine {
             };
             eat(u64::from(*id));
             eat(u64::from(f.parked));
-            for v in [p.x, p.y, p.rot, p.cell_pitch] {
+            for v in [p.x, p.y, p.z, p.rot, p.cell_pitch] {
                 eat(u64::from(v.to_bits()));
             }
             eat(self.cell_count(*id) as u64);
@@ -838,7 +842,7 @@ impl Engine {
         for z in &self.zones {
             eat(u64::from(z.id));
             eat(z.exclude.len() as u64);
-            for v in [z.rect.x, z.rect.y, z.rect.w, z.rect.h, z.rect.rot] {
+            for v in [z.rect.x, z.rect.y, z.rect.z, z.rect.w, z.rect.h, z.rect.rot] {
                 eat(u64::from(v.to_bits()));
             }
         }

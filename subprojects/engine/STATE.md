@@ -1,8 +1,15 @@
 # engine — State
 
-_Last updated: 2026-12-10 (ZNB-05)_
+_Last updated: 2026-12-10 (ZDB-01)_
 
 ## Current step
+ZDB-01 (2026-12-10, ZON-21, 22, 24 for planes, 25; IPC-74, SHW-45): `zone::Plane` {Top, Front, Side, Tilted {pan,
+tilt}}, `zone::Depth` {near?, far?}, `Rect.z`; `Zone.plane`/`depth` (absent from JSON at their defaults), `ZoneSet::Plane`
+and `Depth`. `Rect::project` gives (u, v, distance) from a plane's frame, Top through `canvas_point` unchanged; `Live::build`
+takes a member when it lies in the rect and in the depth range. `Placed` carries z; both place fingerprints eat z.
+Schema 28. IPC: `zone.set` takes `plane` and `depth`; the snapshot's zones carry both always. The app hands a rect's z
+back on a drag. Frames in DECISIONS 2026-12-10. Tests `cmdmx-core/tests/zones_3d.rs`, `zones_alloc.rs`, `ipc_74_…`.
+
 ZNB-05 (2026-12-10, ZON-14, 19): `zone::NdiWant`, `Engine::zone_ndi` (layers drawing an `Ndi` entry); their frames go
 through `zone_video_frame` as a video's. `ndi_set_silent` (live set: a silent source draws nothing, warns once, zone
 `status` "NDI source silent"), `ndi_set` / `ndi` (what the finder found, live, the snapshot's `ndi` and an `ndi`

@@ -121,15 +121,93 @@ fn check_colour(what: &str, c: TargetColour) -> Result<(), CoreError> {
 pub struct Rect {
     pub x: f32,
     pub y: f32,
+    /// ZON-21: the height of the centre (metres); 0 and absent from a file for a flat zone.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub z: f32,
     pub w: f32,
     pub h: f32,
     #[serde(default)]
     pub rot: f32,
 }
 
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+/// ZON-21: the plane a zone's rect stands on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub enum Plane {
+    #[default]
+    Top,
+    Front,
+    Side,
+    /// `tilt` about x (a positive tilt lifts the back edge), then `pan` about z, degrees.
+    Tilted {
+        pan: f32,
+        tilt: f32,
+    },
+}
+
+impl Plane {
+    pub fn validate(&self) -> Result<(), CoreError> {
+        if let Plane::Tilted { pan, tilt } = *self {
+            in_range("plane pan", pan, -360.0, 360.0)?;
+            in_range("plane tilt", tilt, -360.0, 360.0)?;
+        }
+        Ok(())
+    }
+
+    /// The frame (e_u, e_v, n) of the plane.
+    fn frame(&self) -> ([f32; 3], [f32; 3], [f32; 3]) {
+        match *self {
+            Plane::Top => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+            Plane::Front => ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]),
+            Plane::Side => ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]),
+            Plane::Tilted { pan, tilt } => {
+                let (st, ct) = tilt.to_radians().sin_cos();
+                let (sp, cp) = pan.to_radians().sin_cos();
+                // Turn about z clockwise seen from above.
+                let turn = |[x, y, z]: [f32; 3]| [x * cp + y * sp, y * cp - x * sp, z];
+                (
+                    turn([1.0, 0.0, 0.0]),
+                    turn([0.0, ct, st]),
+                    turn([0.0, -st, ct]),
+                )
+            }
+        }
+    }
+}
+
+/// ZON-22: which distances from the plane a member may have; a missing bound does not limit.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Depth {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub near: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub far: Option<f32>,
+}
+
+impl Depth {
+    pub fn validate(&self) -> Result<(), CoreError> {
+        for v in [self.near, self.far].into_iter().flatten() {
+            if !v.is_finite() {
+                return bad("depth", v, "a finite number");
+            }
+        }
+        match (self.near, self.far) {
+            (Some(n), Some(f)) if n > f => bad("depth near", n, &format!("at most far {f}")),
+            _ => Ok(()),
+        }
+    }
+
+    fn holds(&self, d: f32) -> bool {
+        self.near.is_none_or(|n| d >= n) && self.far.is_none_or(|f| d <= f)
+    }
+}
+
 impl Rect {
     pub fn validate(&self) -> Result<(), CoreError> {
-        if ![self.x, self.y, self.w, self.h, self.rot]
+        if ![self.x, self.y, self.z, self.w, self.h, self.rot]
             .iter()
             .all(|v| v.is_finite())
         {
@@ -152,6 +230,22 @@ impl Rect {
         let (s, c) = self.rot.to_radians().sin_cos();
         let (rx, ry) = (dx * c - dy * s, dx * s + dy * c);
         (0.5 + rx / self.w, 0.5 + ry / self.h)
+    }
+
+    /// ZON-21: the canvas point (u, v) and the distance from the plane of a place (x, y, z).
+    /// `Top` keeps [`Rect::canvas_point`]'s maths; its distance is z − centre z.
+    fn project(&self, plane: Plane, (x, y, z): (f32, f32, f32)) -> (f32, f32, f32) {
+        if plane == Plane::Top {
+            let (u, v) = self.canvas_point((x, y));
+            return (u, v, z - self.z);
+        }
+        let (eu, ev, n) = plane.frame();
+        let d = [x - self.x, y - self.y, z - self.z];
+        let dot = |e: [f32; 3]| d[0] * e[0] + d[1] * e[1] + d[2] * e[2];
+        let (a, b) = (dot(eu), dot(ev));
+        let (s, c) = self.rot.to_radians().sin_cos();
+        let (rx, ry) = (a * c - b * s, a * s + b * c);
+        (0.5 + rx / self.w, 0.5 + ry / self.h, dot(n))
     }
 }
 
@@ -469,6 +563,12 @@ pub struct Zone {
     #[serde(default)]
     pub fixture: FixtureId,
     pub rect: Rect,
+    /// ZON-21.
+    #[serde(default, skip_serializing_if = "is_top")]
+    pub plane: Plane,
+    /// ZON-22.
+    #[serde(default, skip_serializing_if = "is_unbounded")]
+    pub depth: Depth,
     /// Items kept out; a whole-fixture item keeps all its cells out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<Item>,
@@ -485,6 +585,14 @@ pub struct Zone {
     pub layers: Vec<Layer>,
 }
 
+fn is_top(p: &Plane) -> bool {
+    *p == Plane::Top
+}
+
+fn is_unbounded(d: &Depth) -> bool {
+    *d == Depth::default()
+}
+
 impl Zone {
     pub fn new(id: ZoneId, name: &str, handle: Handle, rect: Rect) -> Zone {
         Zone {
@@ -493,6 +601,8 @@ impl Zone {
             handle,
             fixture: 0,
             rect,
+            plane: Plane::Top,
+            depth: Depth::default(),
             exclude: Vec::new(),
             bpm: default_bpm(),
             output: None,
@@ -505,6 +615,8 @@ impl Zone {
     pub fn validate(&self) -> Result<(), CoreError> {
         check_name(&self.name)?;
         self.rect.validate()?;
+        self.plane.validate()?;
+        self.depth.validate()?;
         for set in [
             ZoneSet::Bpm(self.bpm),
             ZoneSet::Top(self.top),
@@ -536,6 +648,8 @@ pub fn check_name(name: &str) -> Result<(), CoreError> {
 #[serde(rename_all = "snake_case")]
 pub enum ZoneSet {
     Rect(Rect),
+    Plane(Plane),
+    Depth(Depth),
     Bpm(f32),
     Output(Option<MapOutput>),
     Top(f32),
@@ -547,6 +661,8 @@ impl ZoneSet {
     pub fn validate(&self) -> Result<(), CoreError> {
         match self {
             ZoneSet::Rect(r) => r.validate(),
+            ZoneSet::Plane(p) => p.validate(),
+            ZoneSet::Depth(d) => d.validate(),
             ZoneSet::Bpm(v) => in_range("bpm", *v, 1.0, 300.0),
             ZoneSet::Output(_) => Ok(()),
             ZoneSet::Top(v) => in_range("top", *v, 0.0, 1.0),
@@ -559,6 +675,8 @@ impl ZoneSet {
     pub fn apply(&self, z: &mut Zone) {
         match *self {
             ZoneSet::Rect(v) => z.rect = v,
+            ZoneSet::Plane(v) => z.plane = v,
+            ZoneSet::Depth(v) => z.depth = v,
             ZoneSet::Bpm(v) => z.bpm = v,
             ZoneSet::Output(v) => z.output = v,
             ZoneSet::Top(v) => z.top = v,
@@ -632,6 +750,7 @@ pub struct ZoneLook {
 pub(crate) struct Placed {
     pub item: Item,
     pub xy: (f32, f32),
+    pub z: f32,
     pub colour: bool,
 }
 
@@ -1232,8 +1351,8 @@ impl Live {
                 if out || claimed.contains(&p.item) {
                     continue;
                 }
-                let (u, v) = zone.rect.canvas_point(p.xy);
-                if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
+                let (u, v, d) = zone.rect.project(zone.plane, (p.xy.0, p.xy.1, p.z));
+                if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) && zone.depth.holds(d) {
                     claimed.insert(p.item);
                     live.lookup.insert(p.item, (zi, members.len()));
                     members.push(Member { item: p.item, u, v });

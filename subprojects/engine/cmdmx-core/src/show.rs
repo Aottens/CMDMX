@@ -27,7 +27,7 @@ use crate::zone::{Media, Zone};
 use crate::{CoreError, UniverseId};
 
 /// SHW-04: every change to the schema raises this and comes with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 27;
+pub const SCHEMA_VERSION: u32 = 28;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -477,6 +477,12 @@ fn migrate(value: &mut serde_json::Value, version: u64) -> Vec<String> {
             show.insert("schema_version".into(), 27.into());
         }
         migrations.push("26 -> 27: the show may hold zones and media, nothing else changes".into());
+    }
+    if version < 28 {
+        if let Some(show) = value.as_object_mut() {
+            show.insert("schema_version".into(), 28.into());
+        }
+        migrations.push("27 -> 28: zones may stand on a plane (Top, Front, Side, Tilted) with a depth range, nothing else changes".into());
     }
     migrations
 }

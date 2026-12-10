@@ -1965,7 +1965,11 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             name: string(&v, "name")?,
             rect: match v.get("rect") {
                 None => None,
-                Some(_) => Some(field(&v, "rect", "an object of x, y, w, h and rot")?),
+                Some(_) => Some(field(
+                    &v,
+                    "rect",
+                    "an object of x, y, w, h and rot (z optional)",
+                )?),
             },
             template: zone_template(&v)?,
         }),
@@ -1982,7 +1986,16 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             _ => Err("\"on\" is true or false".into()),
         },
         Some("zone.set") => {
-            let keys = ["rect", "bpm", "output", "top", "gamma", "intensity"];
+            let keys = [
+                "rect",
+                "plane",
+                "depth",
+                "bpm",
+                "output",
+                "top",
+                "gamma",
+                "intensity",
+            ];
             let sets = (keys.iter())
                 .filter_map(|k| v.get(*k).map(|value| (k, value)))
                 .map(|(k, value)| {
@@ -3655,6 +3668,8 @@ struct ZoneInfo<'a> {
     name: &'a str,
     handle: Handle,
     rect: Rect,
+    plane: cmdmx_core::zone::Plane,
+    depth: cmdmx_core::zone::Depth,
     /// 0-based position in the zone order.
     order: usize,
     /// `[fixture, cell | null, u, v]`.
@@ -3679,6 +3694,8 @@ fn zone_infos(engine: &Engine) -> Vec<ZoneInfo<'_>> {
             name: &z.name,
             handle: z.handle,
             rect: z.rect,
+            plane: z.plane,
+            depth: z.depth,
             order,
             members: (engine.zone_members(z.id).unwrap_or_default().iter())
                 .map(|m| (m.item.fixture, m.item.cell, m.u, m.v))
@@ -13424,7 +13441,7 @@ mod tests {
     // ---- ZNB-01: zones on the wire (IPC-72, ZON-15 without previews) ------------------------
     //
     // API under test: `Command::ZoneCreate { name, rect }`, `ZoneFromSelection { name }`,
-    // `ZoneSet { zone, sets: Vec<ZoneSet> }` (the keys given, in the order rect, bpm, output, top,
+    // `ZoneSet { zone, sets: Vec<ZoneSet> }` (the keys given, in the order rect, plane, depth, bpm, output, top,
     // gamma, intensity; at least one), `ZoneRename { zone, name }`, `ZoneOrder { zone,
     // before: Option<ZoneId> }`, `ZoneDelete { zone }`, `ZoneExclude { zone, items }` and
     // `ZoneInclude` (`fixtures`: wire items, IPC-42), `ZoneLayerAdd { zone, content, at:
@@ -13455,6 +13472,7 @@ mod tests {
         let rect = Rect {
             x: 1.0,
             y: 2.0,
+            z: 0.0,
             w: 4.0,
             h: 3.0,
             rot: 15.0,
@@ -13757,6 +13775,7 @@ mod tests {
         let rect = cmdmx_core::zone::Rect {
             x: 0.0,
             y: 0.0,
+            z: 0.0,
             w: 2.0,
             h: 1.0,
             rot: 0.0,
@@ -13796,6 +13815,86 @@ mod tests {
         assert_eq!(zone["status"], json!([]));
     }
 
+    // IPC-74 (ZON-25, ZDB-01): `zone.set` takes `plane` ("Top", "Front", "Side" or
+    // {"Tilted": {pan, tilt}}) and `depth` ({near?, far?}) besides the keys above, in the order
+    // rect, plane, depth, bpm, output, top, gamma, intensity; a rect may carry z (0 when absent).
+    // The snapshot's zones carry `plane` and `depth` always ({} for no range).
+
+    #[test]
+    fn ipc_74_zone_set_takes_plane_depth_and_z() {
+        use cmdmx_core::zone::{Depth, Plane, Rect, ZoneSet};
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        assert_eq!(
+            ok(
+                r#"{"v":1,"cmd":"zone.set","zone":2,"depth":{"near":3},"plane":{"Tilted":{"pan":10,"tilt":30}},"rect":{"x":1,"y":2,"z":4,"w":4,"h":3,"rot":15}}"#
+            ),
+            Command::ZoneSet {
+                zone: 2,
+                sets: vec![
+                    ZoneSet::Rect(Rect {
+                        x: 1.0,
+                        y: 2.0,
+                        z: 4.0,
+                        w: 4.0,
+                        h: 3.0,
+                        rot: 15.0,
+                    }),
+                    ZoneSet::Plane(Plane::Tilted {
+                        pan: 10.0,
+                        tilt: 30.0
+                    }),
+                    ZoneSet::Depth(Depth {
+                        near: Some(3.0),
+                        far: None
+                    }),
+                ]
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.set","zone":2,"plane":"Front"}"#),
+            Command::ZoneSet {
+                zone: 2,
+                sets: vec![ZoneSet::Plane(Plane::Front)]
+            }
+        );
+        assert!(parse_command(r#"{"v":1,"cmd":"zone.set","zone":2,"plane":"Up"}"#).is_err());
+    }
+
+    #[test]
+    fn ipc_74_the_snapshot_carries_plane_and_depth() {
+        use cmdmx_core::zone::{Depth, Plane, Rect, ZoneSet};
+        let mut e = zone_engine();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            w: 2.0,
+            h: 1.0,
+            rot: 0.0,
+        };
+        let z = e.zone_create("Stage", rect).unwrap();
+        let v = snapshot_of(&e);
+        assert_eq!(v["zones"][0]["plane"], json!("Top"));
+        assert_eq!(v["zones"][0]["depth"], json!({}));
+        let depth = Depth {
+            near: None,
+            far: Some(1.0),
+        };
+        e.zone_set(
+            z,
+            &[
+                ZoneSet::Rect(Rect { z: 2.0, ..rect }),
+                ZoneSet::Plane(Plane::Side),
+                ZoneSet::Depth(depth),
+            ],
+        )
+        .unwrap();
+        let v = snapshot_of(&e);
+        assert_eq!(v["zones"][0]["plane"], json!("Side"));
+        assert_eq!(v["zones"][0]["depth"], json!({"far": 1.0}));
+        assert_eq!(v["zones"][0]["rect"]["z"], json!(2.0));
+    }
+
     #[test]
     fn ipc_72_a_zones_delta_follows_a_change() {
         let mut e = zone_engine();
@@ -13803,6 +13902,7 @@ mod tests {
         let rect = cmdmx_core::zone::Rect {
             x: 0.0,
             y: 0.0,
+            z: 0.0,
             w: 2.0,
             h: 1.0,
             rot: 0.0,
@@ -13994,6 +14094,7 @@ mod tests {
         let rect = cmdmx_core::zone::Rect {
             x: 0.0,
             y: 0.0,
+            z: 0.0,
             w: 2.0,
             h: 1.0,
             rot: 0.0,

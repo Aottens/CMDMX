@@ -248,7 +248,9 @@ open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (
   stops, the lamps hold the last picture and it comes back by itself. A zone is a fixture on its own handle (`Zone 1`
   on the keypad): its Intensity and each layer's opacity, content, move, turn, scale, tint, speed and brightness are
   recorded in cues and palettes, fade on a Go, release and answer to masters; each layer keeps a content list, and a
-  cue crossfades one entry into the next.
+  cue crossfades one entry into the next. A zone can stand in space: on the floor plan (Top), across the stage facing
+  the audience (Front), along its side (Side) or tilted, with the picture upright and a depth range that takes only
+  the truss or only the floor (set through the assistant or the API for now; the Plan's views follow).
 - Zones in the app: each zone is a named frame on the Plan with a faint fill of its picture; in Edit a *Zone* tool
   draws one, *Zone from selection* puts one around the selected fixtures, and handles move, resize and turn it. The
   *Composer* window (⌥⌘Z, or *Composer* on the Plan) lists the zones with live pictures, shows each layer as a card

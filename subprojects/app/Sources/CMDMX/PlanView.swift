@@ -776,7 +776,7 @@ final class PlanCanvasView: NSView {
         case .zoneMove(let id):
             let m = CGPoint(x: r0.x + Double(p.x - start.x) / Double(scale), y: r0.y + Double(p.y - start.y) / Double(scale))
             let q = PlanSnap.place(.zero, by: PlanSnap.offset(held: .zero, drop: m, grid: grid, snap: !event.modifierFlags.contains(.command)))
-            r = ZoneRect(x: Double(q.x), y: Double(q.y), w: r0.w, h: r0.h, rot: r0.rot)
+            r = ZoneRect(x: Double(q.x), y: Double(q.y), z: r0.z, w: r0.w, h: r0.h, rot: r0.rot)
             localZone[id] = r
         case .zoneResize(let id, let corner):
             localZone[id] = PlanZoneGeom.rounded(PlanZoneGeom.resized(r0, corner: corner, to: metres(p)))
@@ -785,7 +785,7 @@ final class PlanCanvasView: NSView {
             var deg = atan2(Double(m.x) - r0.x, Double(m.y) - r0.y) * 180 / .pi
             if event.modifierFlags.contains(.shift) { deg = (deg / 15).rounded() * 15 }
             deg = deg.truncatingRemainder(dividingBy: 360); if deg < 0 { deg += 360 }
-            r = ZoneRect(x: r0.x, y: r0.y, w: r0.w, h: r0.h, rot: (deg * 10).rounded() / 10)
+            r = ZoneRect(x: r0.x, y: r0.y, z: r0.z, w: r0.w, h: r0.h, rot: (deg * 10).rounded() / 10)
             localZone[id] = r
         default: return
         }
