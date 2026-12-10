@@ -89,6 +89,8 @@ the backlog, not the whole idea.
 | IDEA-61 | Fuller argument examples for the assistant's command list (MCP-03 run) | captured | 2 (proposed) | `assistant.md`, `ipc.md` |
 | IDEA-62 | The Plan as a view of its own: large, torn off into its own window or onto a second screen | captured | 1 (owner 2026-12-09) | `plan.md` (PLN-10), `ui.md` (UI-88) |
 | IDEA-63 | A pixel and media engine like Onyx DyLOS: zones on the plan, each a canvas with layers of content, mapped onto the fixtures | planned | 2, now (owner 2026-12-10); spec P2-14 | `zones.md`, ADR-015, `plan.md`, OUT, UI |
+| IDEA-64 | One media library for stills, video and live sources: a window of its own with import, preview, remove, rename, replace, where each is used, and media that travels with the show | captured | 2 (proposed) | `zones.md` ZON-12, 18, `effects.md` FX-86, SHW, UI |
+| IDEA-65 | Zones in 3D: a canvas that stands up (front or side view) or a volume, so movers on the stage floor and fixtures in the truss take different parts of the picture | captured | 2 (proposed) | `zones.md` ZON-01..03, `plan.md` (z), ADR-015 |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1189,4 +1191,40 @@ generators such a zone would stack, and the plan's places are what it maps onto.
 - Video decoding on the Mac (AVFoundation) in the daemon or the app, with the daemon the only crate with I/O
   (ARCHITECTURE); CPU budget and latency for an ambilight.
 - ADR-014 (pixel effects as a shape kind) is amended or superseded by a zone ADR.
+
+### IDEA-64 — One media library for stills, video and sources (2026-12-10)
+**Owner's intent:** after trying the Composer: images cannot be removed from the library (FIX-31), and "hebben we
+nagedacht over een media library? Stills, video, sources?"
+**What exists now:** images live inside the show (FX-86, at most 256 × 256, removed only from the Effect editor's
+picker); video files live in `~/Documents/CMDMX/Media`, referenced by hash (ZON-12), with no remove in the app; NDI
+sources are found live (ZON-14) and are not kept anywhere. Three places, two of them half-managed in the Composer's
+browser.
+**Proposed:** one **Media** window (and the Composer's browser as a view of it) holding stills, video and live sources:
+import by drag or Import…, a thumbnail and a playable preview, rename, remove (refused while used, naming the user),
+replace a file in place, a *Used by* list (zones, layers, cues, palettes, pixel effects), folders or tags, and the file's
+size and length. Stills move out of the show into the media folder too (larger than 256 × 256 for zones), live sources
+are kept by name so a show remembers "Beamer" when its sender is off. *Save with media* / *Collect media* puts a show
+and its files in one folder for another Mac (P2-14 decision 5).
+**Proposed phase:** 2, next after zones. **Modules:** `zones.md`, `effects.md` FX-86, `showfile.md`, UI.
+**Open questions:** stills out of the show (one rule for all media) or kept inside for small shows; folders or tags;
+does a camera (a Mac's video input) count as a source next to NDI.
+
+### IDEA-65 — Zones in 3D (2026-12-10)
+**Owner's intent:** "Kunnen we ook 3D zones doen? Mijn mh's staan op het podium, de rest hangt in de truss!" A zone is
+now a rectangle on the top view (ZON-01..03): height plays no part, so a mover on the floor and a par above it in the
+truss take the same pixel.
+**References:** DyLOS places a zone's canvas in 3D (*Placing the Canvas in 3D Space*: rotation, position, size per
+axis). grandMA3 and Madrix map onto 3D positions; Madrix also has volumetric generators (a plane or sphere moving
+through space).
+**Proposed, two steps:**
+1. **A canvas that stands in space.** A zone gains an orientation: *Top* (as now), *Front* (x and height, as the
+   audience sees the rig), *Side* (depth and height) or any plane by two angles, plus a depth range, so a zone can take
+   only the truss or only the floor. Members are projected onto the plane. A *Front* zone over the whole rig puts a
+   picture across the truss with the movers as its bottom row. Needs each fixture's height (`z`), which `plan.md`
+   already holds and the Patch table edits.
+2. **Volumes.** Generators that live in 3D, sampled at (x, y, z): a plane sweeping up or across, a sphere growing from a
+   point, 3D noise; and a picture extruded through depth.
+**Proposed phase:** 2, step 1 with or right after IDEA-64; step 2 later. **Modules:** `zones.md`, `plan.md`, ADR-015.
+**Open questions:** does the Plan get a front view to draw such a zone in; movers' pan/tilt from a picture (a zone that
+aims beams) is a different idea, kept out; are the church fixtures' heights to be entered first (most are at z 0).
 
