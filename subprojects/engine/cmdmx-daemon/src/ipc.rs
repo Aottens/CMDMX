@@ -239,12 +239,20 @@ pub enum Command {
     },
     /// IPC-72, ZON-01..07: the zone commands, one per `Engine::zone_*`; layers are 0-based,
     /// bottom first.
+    /// ZON-19: no `rect` is the box around the placed fixtures; `template` fills the zone.
     ZoneCreate {
         name: String,
-        rect: Rect,
+        rect: Option<Rect>,
+        template: Option<cmdmx_core::zone::Template>,
     },
     ZoneFromSelection {
         name: String,
+        template: Option<cmdmx_core::zone::Template>,
+    },
+    /// ZON-15: handed to the tick as `Event::Preview`, never applied.
+    ZonePreview {
+        zone: ZoneId,
+        on: bool,
     },
     ZoneSet {
         zone: ZoneId,
@@ -1148,6 +1156,13 @@ pub enum Event {
         view: Option<crate::live::View>,
         reply: SyncSender<String>,
     },
+    /// ZON-15: this client's preview of a zone, on or off.
+    Preview {
+        client: u64,
+        zone: ZoneId,
+        on: bool,
+        reply: SyncSender<String>,
+    },
     /// IPC-64: what this client asks of the surface; sent on its own, and when it disconnects.
     Surface {
         client: u64,
@@ -1330,6 +1345,23 @@ fn opt_uint<T: TryFrom<u64>>(v: &serde_json::Value, key: &str) -> Result<Option<
         None => Ok(None),
         Some(_) => uint(v, key).map(Some),
     }
+}
+
+/// ZON-19: `template` (and for `Video` its `media`); absent is an empty zone.
+fn zone_template(v: &serde_json::Value) -> Result<Option<cmdmx_core::zone::Template>, String> {
+    use cmdmx_core::zone::Template;
+    let Some(t) = v.get("template") else {
+        return Ok(None);
+    };
+    Ok(Some(match t.as_str() {
+        Some("ColourWave") => Template::ColourWave,
+        Some("Ripple") => Template::Ripple,
+        Some("Text") => Template::Text,
+        Some("Video") => Template::Video {
+            media: opt_uint(v, "media")?,
+        },
+        _ => return Err("\"template\" is ColourWave, Ripple, Text or Video".into()),
+    }))
 }
 
 /// An optional flag: absent is `false`, present but not a bool is an error.
@@ -1921,11 +1953,23 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
         }
         Some("zone.create") => Ok(Command::ZoneCreate {
             name: string(&v, "name")?,
-            rect: field(&v, "rect", "an object of x, y, w, h and rot")?,
+            rect: match v.get("rect") {
+                None => None,
+                Some(_) => Some(field(&v, "rect", "an object of x, y, w, h and rot")?),
+            },
+            template: zone_template(&v)?,
         }),
         Some("zone.from_selection") => Ok(Command::ZoneFromSelection {
             name: string(&v, "name")?,
+            template: zone_template(&v)?,
         }),
+        Some("zone.preview") => match v.get("on") {
+            Some(serde_json::Value::Bool(on)) => Ok(Command::ZonePreview {
+                zone: uint(&v, "zone")?,
+                on: *on,
+            }),
+            _ => Err("\"on\" is true or false".into()),
+        },
         Some("zone.set") => {
             let keys = ["rect", "bpm", "output", "top", "gamma", "intensity"];
             let sets = (keys.iter())
@@ -5848,6 +5892,20 @@ fn serve_client(
                         .send(Event::Watch {
                             client,
                             view,
+                            reply,
+                        })
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+                Ok(Command::ZonePreview { zone, on }) => {
+                    let reply = reply.clone();
+                    if events
+                        .send(Event::Preview {
+                            client,
+                            zone,
+                            on,
                             reply,
                         })
                         .is_err()
@@ -13360,13 +13418,15 @@ mod tests {
             ),
             Command::ZoneCreate {
                 name: "Stage".into(),
-                rect
+                rect: Some(rect),
+                template: None,
             }
         );
         assert_eq!(
             ok(r#"{"v":1,"cmd":"zone.from_selection","name":"Front"}"#),
             Command::ZoneFromSelection {
-                name: "Front".into()
+                name: "Front".into(),
+                template: None,
             }
         );
         assert_eq!(
@@ -13487,13 +13547,117 @@ mod tests {
             }
         );
         for bad in [
-            r#"{"v":1,"cmd":"zone.create","name":"Z"}"#,
+            r#"{"v":1,"cmd":"zone.create","name":"Z","rect":{"x":1}}"#,
             r#"{"v":1,"cmd":"zone.set","zone":2}"#,
             r#"{"v":1,"cmd":"zone.set","zone":2,"bpm":"fast"}"#,
             r#"{"v":1,"cmd":"zone.exclude","zone":2,"fixtures":["x"]}"#,
             r#"{"v":1,"cmd":"zone.layer_add","zone":2,"content":{"kind":"Hologram"}}"#,
             r#"{"v":1,"cmd":"zone.layer_set","zone":2,"layer":0,"param":"wobble","value":1}"#,
             r#"{"v":1,"cmd":"zone.layer_set","zone":2,"layer":0,"param":"blend","value":"Burn"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    // ---- ZNB-03: templates and previews (ZON-15, ZON-19) ---------------------------------------
+    //
+    // API under test: `ZoneCreate { name, rect: Option<Rect>, template: Option<Template> }`,
+    // `ZoneFromSelection { name, template }` (`"template"`: ColourWave, Ripple, Text, Video; `media`
+    // for Video), `ZonePreview { zone, on }` (class live, as `output.watch`).
+
+    #[test]
+    fn zon_19_the_template_commands_parse() {
+        use cmdmx_core::zone::Template;
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.create","name":"Wave","template":"ColourWave"}"#),
+            Command::ZoneCreate {
+                name: "Wave".into(),
+                rect: None,
+                template: Some(Template::ColourWave),
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.create","name":"V","template":"Video","media":3}"#),
+            Command::ZoneCreate {
+                name: "V".into(),
+                rect: None,
+                template: Some(Template::Video { media: Some(3) }),
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.create","name":"V","template":"Video"}"#),
+            Command::ZoneCreate {
+                name: "V".into(),
+                rect: None,
+                template: Some(Template::Video { media: None }),
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.from_selection","name":"R","template":"Ripple"}"#),
+            Command::ZoneFromSelection {
+                name: "R".into(),
+                template: Some(Template::Ripple),
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.create","name":"T","template":"Text"}"#),
+            Command::ZoneCreate {
+                name: "T".into(),
+                rect: None,
+                template: Some(Template::Text),
+            }
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"zone.create","name":"X","template":"Ambilight"}"#,
+            r#"{"v":1,"cmd":"zone.create","name":"X","template":3}"#,
+            r#"{"v":1,"cmd":"zone.create","name":"X","template":"Video","media":"a"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn zon_19_a_template_is_one_undo_step_and_leaves_intensity_0() {
+        let mut e = zone_engine();
+        run_json(
+            &mut e,
+            r#"{"v":1,"cmd":"zone.create","name":"Wave","template":"ColourWave"}"#,
+        )
+        .unwrap();
+        let z = &e.zones()[0];
+        assert_eq!(z.layers.len(), 1);
+        assert_eq!(z.bpm, 10.0);
+        let f = z.fixture;
+        assert_eq!(
+            e.programmer()
+                .stored_item(cmdmx_core::programmer::Item::fixture(f), "Intensity"),
+            Some(cmdmx_core::value::Stored::Value(
+                cmdmx_core::value::Value::Level(0.0)
+            ))
+        );
+        assert!(run_json(
+            &mut e,
+            r#"{"v":1,"cmd":"zone.create","name":"V","template":"Video"}"#
+        )
+        .is_err());
+        assert_eq!(e.zones().len(), 1, "a refused template makes no zone");
+    }
+
+    #[test]
+    fn ipc_72_zone_preview_parses() {
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.preview","zone":2,"on":true}"#),
+            Command::ZonePreview { zone: 2, on: true }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.preview","zone":2,"on":false}"#),
+            Command::ZonePreview { zone: 2, on: false }
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"zone.preview","zone":2}"#,
+            r#"{"v":1,"cmd":"zone.preview","on":true}"#,
         ] {
             assert!(parse_command(bad).is_err(), "{bad}");
         }
@@ -13635,6 +13799,7 @@ mod tests {
             height: 720,
             duration: 4.0,
             fps: 25.0,
+            thumbnail: String::new(),
         }
     }
 

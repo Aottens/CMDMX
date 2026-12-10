@@ -4,8 +4,9 @@
 use super::*;
 use crate::zone::{
     self, content_index, layer_attribute, split_attribute, Content, Frame, Layer, LayerSet, Live,
-    Media, MediaId, Member, Pick, Placed, Rect, VideoWant, Zone, ZoneId, ZoneSet, ZoneVals,
-    FRAME_MAX_SIDE, INTENSITY, MAX_CONTENTS, MAX_LAYERS, MAX_ZONES, ZONE_PROFILE,
+    Media, MediaId, Member, Pick, Placed, Rect, Template, VideoWant, Zone, ZoneId, ZoneLook,
+    ZoneSet, ZoneVals, FRAME_MAX_SIDE, INTENSITY, MAX_CONTENTS, MAX_LAYERS, MAX_ZONES,
+    ZONE_PROFILE,
 };
 
 fn missing(id: ZoneId) -> CoreError {
@@ -176,6 +177,44 @@ impl Engine {
             .composite(&self.zones, &self.palettes, id, (u, v))
     }
 
+    /// ZON-15: a `side` x `side` 8-bit RGBA picture of a zone (`layer`: that layer alone), rows
+    /// top first, the top row the back of the canvas. False, and `out` untouched, for an unknown
+    /// zone or layer.
+    pub fn zone_preview(
+        &self,
+        id: ZoneId,
+        layer: Option<usize>,
+        side: usize,
+        out: &mut Vec<u8>,
+    ) -> bool {
+        let at = |x: usize, y: usize| {
+            let u = (x as f32 + 0.5) / side as f32;
+            let v = 1.0 - (y as f32 + 0.5) / side as f32;
+            self.zone_live
+                .preview_point(&self.zones, &self.palettes, id, layer, (u, v))
+        };
+        if at(0, 0).is_none() {
+            return false;
+        }
+        let byte = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
+        out.clear();
+        out.reserve(side * side * 4);
+        for y in 0..side {
+            for x in 0..side {
+                let Some((c, a)) = at(x, y) else {
+                    return false;
+                };
+                out.extend([byte(c.r), byte(c.g), byte(c.b), byte(a)]);
+            }
+        }
+        true
+    }
+
+    /// ZON-15: the zone fixture's values of the last tick.
+    pub fn zone_look(&self, id: ZoneId) -> Option<ZoneLook> {
+        self.zone_live.look(&self.zones, id)
+    }
+
     fn zone_at(&self, id: ZoneId) -> Result<usize, CoreError> {
         (self.zones.iter().position(|z| z.id == id)).ok_or_else(|| missing(id))
     }
@@ -281,22 +320,40 @@ impl Engine {
 
     /// ZON-01: a zone around the selected items that have a place, a quarter metre to each side.
     pub fn zone_from_selection(&mut self, name: &str) -> Result<ZoneId, CoreError> {
+        self.zone_from_selection_with(name, None)
+    }
+
+    /// ZON-19: [`Engine::zone_from_selection`] with a template.
+    pub fn zone_from_selection_with(
+        &mut self,
+        name: &str,
+        template: Option<Template>,
+    ) -> Result<ZoneId, CoreError> {
         let points: Vec<(f32, f32)> = (self.programmer.items().iter())
-            .filter_map(|item| {
-                let p = self.fixtures.get(&item.fixture)?.place?;
-                Some(match item.cell {
-                    None => (p.x, p.y),
-                    Some(c) => p.cell_xy(
-                        usize::from(c).saturating_sub(1),
-                        self.cell_count(item.fixture),
-                    ),
-                })
-            })
+            .filter_map(|item| self.item_place_xy(*item))
             .collect();
+        let rect = Self::points_rect(&points).ok_or_else(|| {
+            CoreError::InvalidOption("zone from selection (nothing selected has a place)".into())
+        })?;
+        self.zone_create_with(name, Some(rect), template)
+    }
+
+    /// The place of an item on the plan: a cell's own point.
+    fn item_place_xy(&self, item: Item) -> Option<(f32, f32)> {
+        let p = self.fixtures.get(&item.fixture)?.place?;
+        Some(match item.cell {
+            None => (p.x, p.y),
+            Some(c) => p.cell_xy(
+                usize::from(c).saturating_sub(1),
+                self.cell_count(item.fixture),
+            ),
+        })
+    }
+
+    /// The box around points, a quarter metre to each side; none for no points.
+    fn points_rect(points: &[(f32, f32)]) -> Option<Rect> {
         if points.is_empty() {
-            return Err(CoreError::InvalidOption(
-                "zone from selection (nothing selected has a place)".into(),
-            ));
+            return None;
         }
         let fold = |pick: fn(&(f32, f32)) -> f32| {
             let lo = points.iter().map(pick).fold(f32::INFINITY, f32::min);
@@ -304,16 +361,161 @@ impl Engine {
             ((lo + hi) / 2.0, hi - lo + 0.5)
         };
         let ((x, w), (y, h)) = (fold(|p| p.0), fold(|p| p.1));
-        self.zone_create(
-            name,
-            Rect {
-                x,
-                y,
-                w,
-                h,
+        Some(Rect {
+            x,
+            y,
+            w,
+            h,
+            rot: 0.0,
+        })
+    }
+
+    /// ZON-19: [`Engine::zone_create`] with the rectangle optional (the box around every placed,
+    /// unparked fixture, else 4 x 3 m around the origin) and a template. Everything is checked
+    /// before the zone is made, so a refusal makes none.
+    pub fn zone_create_with(
+        &mut self,
+        name: &str,
+        rect: Option<Rect>,
+        template: Option<Template>,
+    ) -> Result<ZoneId, CoreError> {
+        let rect = rect.unwrap_or_else(|| {
+            let points: Vec<(f32, f32)> = (self.fixtures.values())
+                .filter(|f| !f.parked)
+                .filter_map(|f| f.place.map(|p| (p.x, p.y)))
+                .collect();
+            Self::points_rect(&points).unwrap_or(Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 4.0,
+                h: 3.0,
                 rot: 0.0,
-            },
-        )
+            })
+        });
+        let Some(template) = template else {
+            return self.zone_create(name, rect);
+        };
+        let layers = self.template_layers(name, template)?;
+        let bpm = (template == Template::ColourWave).then_some(10.0);
+        let id = self.zone_create(name, rect)?;
+        let made = (|| {
+            for (content, blend) in layers {
+                let at = self.zone_layer_add(id, content, None)?;
+                if blend != zone::Blend::Over {
+                    self.zone_layer_set(id, at, LayerSet::Blend(blend))?;
+                }
+            }
+            let mut sets = vec![ZoneSet::Intensity(0.0)];
+            sets.extend(bpm.map(ZoneSet::Bpm));
+            self.zone_set(id, &sets)
+        })();
+        if let Err(e) = made {
+            let _ = self.zone_delete(id);
+            return Err(e);
+        }
+        Ok(id)
+    }
+
+    /// ZON-19: the layers (bottom first) a template makes, checked.
+    fn template_layers(
+        &self,
+        name: &str,
+        template: Template,
+    ) -> Result<Vec<(Content, zone::Blend)>, CoreError> {
+        use crate::effect::{check_text, Map, MapSource};
+        // The global colours of the first two colour palettes by number, else LEE 105 and 119.
+        let mut numbered: Vec<(u32, TargetColour)> = (self.palettes.values())
+            .filter(|p| p.window == crate::palette::Window::Colours)
+            .filter_map(|p| match p.global.get("Colour") {
+                Some(GlobalValue::Value(Value::Colour(c))) => Some((p.number, *c)),
+                _ => None,
+            })
+            .collect();
+        numbered.sort_by_key(|(n, _)| *n);
+        let gels = crate::gel::GelTable::lee();
+        let fallback = |n: u32, d: TargetColour| gels.colour(n).unwrap_or(d);
+        let colours = [
+            numbered
+                .first()
+                .map_or_else(|| fallback(105, TargetColour::WHITE), |p| p.1),
+            numbered.get(1).map_or_else(
+                || {
+                    fallback(
+                        119,
+                        TargetColour {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 1.0,
+                        },
+                    )
+                },
+                |p| p.1,
+            ),
+        ];
+        let generator = |source, colours: Vec<TargetColour>, map, crossfade| Content::Generator {
+            source,
+            map,
+            colours,
+            crossfade,
+        };
+        let layers = match template {
+            Template::ColourWave => vec![(
+                generator(MapSource::Linear, colours.to_vec(), Map::default(), 1.0),
+                zone::Blend::Over,
+            )],
+            Template::Ripple => vec![(
+                generator(MapSource::Radial, colours.to_vec(), Map::default(), 1.0),
+                zone::Blend::Over,
+            )],
+            Template::Text => {
+                let text = if check_text(name.trim(), false).is_ok() {
+                    name.trim()
+                } else {
+                    "Text"
+                };
+                let map = Map {
+                    text: text.to_string(),
+                    ..Map::default()
+                };
+                let black = TargetColour {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                };
+                vec![
+                    (
+                        Content::Solid {
+                            colour: colours[0],
+                            palette: None,
+                        },
+                        zone::Blend::Over,
+                    ),
+                    (
+                        generator(MapSource::Text, vec![TargetColour::WHITE, black], map, 0.0),
+                        zone::Blend::Max,
+                    ),
+                ]
+            }
+            Template::Video { media } => {
+                let media = match media {
+                    Some(m) => m,
+                    None => (self.media.first().map(|m| m.id))
+                        .ok_or_else(|| CoreError::InvalidOption("Import a video first".into()))?,
+                };
+                vec![(
+                    Content::Video {
+                        media,
+                        mode: zone::VideoMode::Loop,
+                    },
+                    zone::Blend::Over,
+                )]
+            }
+        };
+        for (c, _) in &layers {
+            c.validate()?;
+            self.check_media(c)?;
+        }
+        Ok(layers)
     }
 
     /// ZON-01, 04: several values at once; all are checked before any is set.

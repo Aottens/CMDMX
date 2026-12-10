@@ -5,6 +5,25 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — The Composer: what ZNB-03 chose where the criteria were silent (ZON-15, 17..19)
+
+**Decision:** `zone.preview` is per client and per zone (the Plan and the Composer watch several at once); a message
+carries the composite, each layer's picture and the zone fixture's decoded values, as base64 of raw 64 × 64 RGBA (no
+PNG: the app makes a CGImage without decoding), only when something changed, at most 10 a second per zone. A layer's
+picture is the layer alone at full opacity, so a hidden layer still shows what it holds. The video thumbnail comes from
+the helper's probe at import and is saved with the media entry. Templates are a key of `zone.create` and
+`zone.from_selection`; `zone.create` without a rect covers every placed fixture. The Composer's shortcut is **⌥⌘Z**,
+not ⇧⌘Z (ZON-18 as written), which is redo (UNDO-18). A layer's eye sets its opacity to 0 % or 100 % in the programmer;
+the app keeps no hidden state of its own.
+
+**Alternatives considered:** one zone per client (the Plan's fills and the Composer's list need several); PNG previews
+(smaller, but an encode in the daemon and a decode in the app ten times a second per picture); an eye that remembers
+the opacity it hid (state the engine would not know).
+
+**Reasoning:** the cheapest way that keeps the picture the daemon's (ARCHITECTURE) and the app within UI-70.
+
+**Reversal trigger:** `scripts/app-cpu.sh --composer` over budget with several zones, or the owner wants ⇧⌘Z.
+
 ## 2026-12-10 — A zone has no white setting: the lamp's white emitter is its own (owner, amends ZON-10)
 
 **Decision:** `white` (Kelvin) leaves ZON-10 and the zone. A member's colour goes through the fixture's own colour

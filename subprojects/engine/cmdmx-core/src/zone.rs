@@ -578,6 +578,41 @@ pub struct Media {
     pub height: u32,
     pub duration: f64,
     pub fps: f32,
+    /// ZON-15: a 64 x 64 PNG, base64; empty until the helper made one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub thumbnail: String,
+}
+
+/// ZON-19: what *New zone* in the Composer fills a zone with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Template {
+    ColourWave,
+    Ripple,
+    Text,
+    /// `None`: the library's first video.
+    Video {
+        media: Option<MediaId>,
+    },
+}
+
+/// ZON-15: one layer's values of the last tick, decoded; `content` is the entry drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LayerLook {
+    pub opacity: f32,
+    pub content: usize,
+    pub offset: [f32; 2],
+    pub scale: f32,
+    pub rotation: f32,
+    pub tint: TargetColour,
+    pub speed: f32,
+    pub brightness: f32,
+}
+
+/// ZON-15: the zone fixture's values of the last tick.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ZoneLook {
+    pub intensity: f32,
+    pub layers: Vec<LayerLook>,
 }
 
 /// A placed, unparked item and where it lies on the plan (the engine makes the list).
@@ -924,7 +959,19 @@ pub(crate) fn compose(
     zone: &Zone,
     st: &LayerState,
     solid: &[[TargetColour; 2]; MAX_LAYERS],
+    uv: (f32, f32),
+) -> (TargetColour, f32) {
+    compose_only(zone, st, solid, uv, None)
+}
+
+/// [`compose`], or with `only` one layer alone (ZON-15): at full opacity, over nothing, a `Below`
+/// mask as if under white.
+pub(crate) fn compose_only(
+    zone: &Zone,
+    st: &LayerState,
+    solid: &[[TargetColour; 2]; MAX_LAYERS],
     (u, v): (f32, f32),
+    only: Option<usize>,
 ) -> (TargetColour, f32) {
     let mut acc = (
         TargetColour {
@@ -935,6 +982,9 @@ pub(crate) fn compose(
         0.0_f32,
     );
     for (i, l) in zone.layers.iter().enumerate() {
+        if only.is_some_and(|o| o != i) {
+            continue;
+        }
         let lv = st.vals.get(i).copied().unwrap_or_default();
         let [ox, oy] = lv.offset;
         let (s, c) = lv.rotation.to_radians().sin_cos();
@@ -999,7 +1049,14 @@ pub(crate) fn compose(
         let keep = |m: f32, invert: bool| if invert { 1.0 - m } else { m };
         let m = match &l.mask {
             Mask::None => 1.0,
-            Mask::Below { invert } => keep(acc.0.r.max(acc.0.g).max(acc.0.b), *invert),
+            Mask::Below { invert } => {
+                let below = if only.is_some() {
+                    1.0
+                } else {
+                    acc.0.r.max(acc.0.g).max(acc.0.b)
+                };
+                keep(below, *invert)
+            }
             Mask::Shape {
                 shape,
                 softness,
@@ -1036,9 +1093,15 @@ pub(crate) fn compose(
                 keep(m, *invert)
             }
         };
-        let alpha = content_alpha * lv.opacity * m;
+        let opacity = if only.is_some() { 1.0 } else { lv.opacity };
+        let alpha = content_alpha * opacity * m;
         if alpha > 0.0 {
-            acc = blend(acc, col, alpha, l.blend);
+            acc = blend(
+                acc,
+                col,
+                alpha,
+                if only.is_some() { Blend::Over } else { l.blend },
+            );
         }
     }
     acc
@@ -1281,6 +1344,48 @@ impl Live {
         let mut solid = run.layers.solid;
         resolve_solid(zone, palettes, &run.layers.vals, &mut solid);
         Some(compose(zone, &run.layers, &solid, uv))
+    }
+
+    /// ZON-15: [`Live::composite`], or with `layer` that layer alone. `None` for an unknown zone
+    /// or layer.
+    pub(crate) fn preview_point(
+        &self,
+        zones: &[Zone],
+        palettes: &BTreeMap<PaletteId, Palette>,
+        id: ZoneId,
+        layer: Option<usize>,
+        uv: (f32, f32),
+    ) -> Option<(TargetColour, f32)> {
+        let zone = zones.iter().find(|z| z.id == id)?;
+        let run = self.runs.iter().find(|r| r.id == id)?;
+        if layer.is_some_and(|l| l >= zone.layers.len()) {
+            return None;
+        }
+        let mut solid = run.layers.solid;
+        resolve_solid(zone, palettes, &run.layers.vals, &mut solid);
+        Some(compose_only(zone, &run.layers, &solid, uv, layer))
+    }
+
+    /// ZON-15: the zone fixture's values of the last tick.
+    pub(crate) fn look(&self, zones: &[Zone], id: ZoneId) -> Option<ZoneLook> {
+        let zone = zones.iter().find(|z| z.id == id)?;
+        let run = self.runs.iter().find(|r| r.id == id)?;
+        let layers = (run.layers.vals.iter().take(zone.layers.len()))
+            .map(|v| LayerLook {
+                opacity: v.opacity,
+                content: if v.pick.k > 0.5 { v.pick.b } else { v.pick.a },
+                offset: v.offset,
+                scale: v.scale,
+                rotation: v.rotation,
+                tint: v.tint,
+                speed: v.speed,
+                brightness: v.brightness,
+            })
+            .collect();
+        Some(ZoneLook {
+            intensity: run.intensity,
+            layers,
+        })
     }
 
     /// The cell items the zones that are up speak for (they merge on their own, PRG-51).

@@ -1,8 +1,19 @@
 # app — State
 
-_Last updated: 2026-12-10 (ZNB-04)_
+_Last updated: 2026-12-10 (ZNB-03)_
 
 ## Current step
+ZNB-03 (2026-12-10, ZON-15, 17..20): `Zones.swift` holds the zone, layer, content and media models and `LiveZones`, a
+plain class of per-zone `CurrentValueSubject`s fed by `zone_preview` (UI-71), reference-counted so `zone.preview` goes
+on at the first watcher and off at the last. `PlanZones.swift` draws each zone on the Plan as a CALayer (frame, name,
+fill, Edit handles); `PlanView.swift` adds the Zone draw tool, Zone from selection, move, resize and turn (⇧ 15°),
+a tap on the name selecting the zone fixture, and `PlanWindowMemory` for both the Plan and the Composer.
+`Composer.swift` is the Composer scene (`Window("Composer", id: "composer")`, ⌥⌘Z because ⇧⌘Z is redo): zone list,
+settings row, layer cards with drop strips, the chosen layer's controls and content list, the browser. Every change
+goes through `zone.*` commands. `cmdmx-media --probe` adds a 64 × 64 PNG `thumbnail`. `scripts/app-cpu.sh --composer`.
+Limits: an edited content entry is added as a new one; only basic generator controls; no zone reordering by drag;
+corner resize does not snap; Fit ignores zones. Hand check: `tests/manual/runs/2026-12-10-ZNB-03.md`.
+
 ZNB-04 (2026-12-10, ZON-13): a second executable, `cmdmx-media` (`Sources/cmdmx-media/main.swift`), the daemon's video
 helper: `--probe` (size, duration, fps, codec) and, on stdin, `open`/`close` of streams into the mmap rings that
 `cmdmx-daemon/src/media.rs` describes. One thread per stream, `AVAssetReader` forward at ≤ 30 fps, 32BGRA scaled by

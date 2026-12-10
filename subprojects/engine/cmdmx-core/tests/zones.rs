@@ -1017,6 +1017,7 @@ fn zon_07_video_and_ndi_are_kept_and_compose_as_transparent() {
         height: 1080,
         duration: 12.5,
         fps: 25.0,
+        thumbnail: String::new(),
     }];
     let (mut e, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");

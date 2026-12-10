@@ -34,7 +34,9 @@ def probe(args):
     if not os.path.isfile(path):
         print(f"cannot open {path}", file=sys.stderr)
         sys.exit(1)
-    print(json.dumps({"width": 1280, "height": 720, "duration": 4.0, "fps": 25.0, "codec": codec}))
+    # ZON-15: the thumbnail is a base64 PNG; the fake's is a fixed string the test can find.
+    print(json.dumps({"width": 1280, "height": 720, "duration": 4.0, "fps": 25.0, "codec": codec,
+                      "thumbnail": "iVBORw0KGgo="}))
     sys.exit(0)
 
 

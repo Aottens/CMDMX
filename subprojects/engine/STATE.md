@@ -1,8 +1,16 @@
 # engine — State
 
-_Last updated: 2026-12-10 (ZNB-02)_
+_Last updated: 2026-12-10 (ZNB-03)_
 
 ## Current step
+ZNB-03 (2026-12-10, ZON-15, 19; IPC-72): `Engine::zone_preview` renders a zone's composite or one layer alone (full
+opacity, Over, `Below` as if under white) as 64 × 64 RGBA, the back on top; `zone_look` reads the zone fixture's values
+of the last tick. `zone.create` / `zone.from_selection` take a `template` (`zone::Template`: ColourWave, Ripple, Text,
+Video with `media`), one undo step leaving Intensity 0; with no rect the box around the placed rig + 0.25 m. The
+daemon's `preview.rs` sends `zone_preview` per client and zone, at most 10 a second, only while asked
+(`zone.preview {zone, on}`, class live). `Media.thumbnail` keeps the helper's probe PNG. Open: FIX-30 (a cue's
+`Ln Opacity 0`).
+
 ZNB-02 (2026-12-10, ZON-08, 09, ZON-01's deleted zone): each zone owns a fixture (`Zone::fixture`, profile
 `zone::ZONE_PROFILE` = `cmdmx:zone` made by `Engine::new`, mode = layer count, number 0, no frame, no DMX, not in
 `fixtures()` or the saved patch; `Fixture::is_zone`). `engine/zones.rs::zone_values` merges the zone fixtures with the

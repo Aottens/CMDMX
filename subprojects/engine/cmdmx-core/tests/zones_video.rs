@@ -73,6 +73,7 @@ fn media(name: &str, file: &str) -> Media {
         height: 1080,
         duration: 10.0,
         fps: 25.0,
+        thumbnail: String::new(),
     }
 }
 
