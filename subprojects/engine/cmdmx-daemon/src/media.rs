@@ -648,7 +648,8 @@ mod tests {
     }
 
     fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("cmdmx-media-{}-{name}", std::process::id()));
+        // A fixed name per test: a run clears what the last one left.
+        let d = std::env::temp_dir().join(format!("cmdmx-media-test-{name}"));
         drop(std::fs::remove_dir_all(&d));
         std::fs::create_dir_all(&d).unwrap();
         d

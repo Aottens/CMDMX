@@ -25,7 +25,7 @@ build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
 [ -n "$build" ] && [ "$build" != dev ] || fail "CFBundleVersion is '$build'"
 /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$PLIST" >/dev/null 2>&1 \
   || fail "Info.plist has no NSLocalNetworkUsageDescription (REL-18)"
-for bin in CMDMX cmdmx-daemon cmdmx-mcp; do
+for bin in CMDMX cmdmx-daemon cmdmx-mcp cmdmx-media; do
   archs=$(lipo -archs "$APP/Contents/MacOS/$bin")
   [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]] || fail "$bin is $archs, not universal"
 done
@@ -49,7 +49,7 @@ if [ "$NOTARISED" = --notarised ]; then
   [[ "$out" == *accepted* && "$out" == *"source=Notarized Developer ID"* ]] || fail "spctl on the DMG: $out"
   out=$(spctl --assess --type execute -v "$APP" 2>&1) || fail "spctl rejects CMDMX.app: $out"
   [[ "$out" == *accepted* && "$out" == *"source=Notarized Developer ID"* ]] || fail "spctl on CMDMX.app: $out"
-  for bin in CMDMX cmdmx-daemon cmdmx-mcp; do
+  for bin in CMDMX cmdmx-daemon cmdmx-mcp cmdmx-media; do
     info=$(codesign -dv "$APP/Contents/MacOS/$bin" 2>&1)
     [[ "$info" == *"flags="*runtime* ]] || fail "$bin has no hardened runtime (REL-18)"
     [[ "$info" == *"Authority=Developer ID Application"* ]] || fail "$bin is not signed with a Developer ID (REL-17)"
