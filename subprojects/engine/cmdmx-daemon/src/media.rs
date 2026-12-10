@@ -445,7 +445,7 @@ impl Helper {
                 if !s.cannot_play {
                     s.cannot_play = true;
                     let what = if ndi {
-                        "the NDI source cannot be had"
+                        "the NDI source cannot be received (is the NDI runtime installed?)"
                     } else {
                         "the video file cannot be played"
                     };

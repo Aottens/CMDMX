@@ -174,6 +174,7 @@ final class Ndi {
     let capture: @convention(c) (P?, P?, P?, P?, UInt32) -> Int32
     let free: @convention(c) (P?, P?) -> Void
     let destroy: @convention(c) (P?) -> Void
+    let connections: @convention(c) (P?) -> Int32
 
     static let shared: Ndi? = Ndi()
 
@@ -181,7 +182,11 @@ final class Ndi {
         let env = ProcessInfo.processInfo.environment
         let dirs = [env["NDI_RUNTIME_DIR_V6"], env["NDI_RUNTIME_DIR_V5"], "/usr/local/lib", "/Library/NDI SDK for Apple/lib/macOS"]
         var h: UnsafeMutableRawPointer?
-        for d in dirs.compactMap({ $0 }) where h == nil { h = dlopen(d + "/libndi.dylib", RTLD_NOW | RTLD_LOCAL) }
+        var files = dirs.compactMap { $0.map { $0 + "/libndi.dylib" } }
+        // NDI Tools on the Mac installs no shared runtime: each of its apps carries its own copy.
+        let apps = ((try? FileManager.default.contentsOfDirectory(atPath: "/Applications")) ?? []).filter { $0.hasPrefix("NDI ") }.sorted()
+        for app in apps { for lib in ["libndi.dylib", "libndi_advanced.dylib"] { files.append("/Applications/\(app)/Contents/Frameworks/\(lib)") } }
+        for f in files where h == nil { h = dlopen(f, RTLD_NOW | RTLD_LOCAL) }
         guard let h = h else { return nil }
         func sym<T>(_ n: String, _ t: T.Type) -> T? { dlsym(h, n).map { unsafeBitCast($0, to: t) } }
         guard let ini = sym("NDIlib_initialize", (@convention(c) () -> Bool).self), ini(),
@@ -192,8 +197,10 @@ final class Ndi {
               let e = sym("NDIlib_recv_create_v3", (@convention(c) (P?) -> P?).self),
               let f = sym("NDIlib_recv_capture_v2", (@convention(c) (P?, P?, P?, P?, UInt32) -> Int32).self),
               let g = sym("NDIlib_recv_free_video_v2", (@convention(c) (P?, P?) -> Void).self),
-              let i = sym("NDIlib_recv_destroy", (@convention(c) (P?) -> Void).self) else { return nil }
+              let i = sym("NDIlib_recv_destroy", (@convention(c) (P?) -> Void).self),
+              let j = sym("NDIlib_recv_get_no_connections", (@convention(c) (P?) -> Int32).self) else { return nil }
         findCreate = a; findWait = b; findCurrent = c; findDestroy = d; create = e; capture = f; free = g; destroy = i
+        connections = j
     }
 
     /// Source names found right now (NDIlib_source_t is 16 bytes: p_ndi_name, p_url_address).
@@ -351,6 +358,7 @@ final class Stream {
         }
         var seq: UInt64 = 0, slot = 0
         var lastFrame = ProcessInfo.processInfo.systemUptime, lastWrite = 0.0
+        var last: Frame?   // a sender with a still picture sends it once: it is republished while connected
         let vf = UnsafeMutableRawPointer.allocate(byteCount: 72, alignment: 8)
         defer { vf.deallocate(); n.recvDestroy(rx) }
         func put(_ f: Frame) {
@@ -363,11 +371,12 @@ final class Stream {
             let now = ProcessInfo.processInfo.systemUptime
             if t == 1 {
                 lastFrame = now
-                if now - lastWrite >= 1.0 / 30, let f = n.convert(vf, maxSide: maxSide) { put(f); setStatus(0) }
+                if now - lastWrite >= 1.0 / 30, let f = n.convert(vf, maxSide: maxSide) { put(f); last = f; setStatus(0) }
                 n.recvFree(rx, vf)
-            } else if now - lastFrame >= 1.0 {
-                setStatus(2)
-                if now - lastWrite >= 0.5 { put(Frame(pts: 0, w: 1, h: 1, rgba: [0, 0, 0, 0])) }
+            } else if now - lastWrite >= 0.5 {
+                // Silent: no connection to the source for 1 s, or no picture yet after 1 s.
+                if let f = last, n.connections(rx) > 0 { put(f); setStatus(0) }
+                else if now - lastFrame >= 1.0 { last = nil; setStatus(2); put(Frame(pts: 0, w: 1, h: 1, rgba: [0, 0, 0, 0])) }
             }
         }
     }
