@@ -751,7 +751,7 @@ pub struct Media {
     /// A source's NDI name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub ndi_name: String,
-    /// ZON-15: a 64 x 64 PNG, base64; empty until the helper made one.
+    /// MED-08: a 96 x 96 PNG, base64; empty until the helper made one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub thumbnail: String,
 }

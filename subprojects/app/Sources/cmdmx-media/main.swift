@@ -56,7 +56,7 @@ func probe(path: String) -> Probe? {
     return box.value
 }
 
-/// ZON-15: base64 PNG of the first frame fitted into 64 x 64 (aspect kept); nil when it cannot be made.
+/// MED-08: base64 PNG of the frame at a tenth of the length fitted into 96 x 96 (aspect kept); nil when it cannot be made.
 func thumbnail(of asset: AVURLAsset) -> String? {
     let box = Box<String>()
     let sem = DispatchSemaphore(value: 0)
@@ -64,8 +64,17 @@ func thumbnail(of asset: AVURLAsset) -> String? {
         defer { sem.signal() }
         let g = AVAssetImageGenerator(asset: asset)
         g.appliesPreferredTrackTransform = true
-        g.maximumSize = CGSize(width: 64, height: 64)
-        guard let (image, _) = try? await g.image(at: .zero) else { return }
+        g.maximumSize = CGSize(width: 96, height: 96)
+        let tol = CMTime(seconds: 0.1, preferredTimescale: 600)
+        g.requestedTimeToleranceBefore = tol
+        g.requestedTimeToleranceAfter = tol
+        var at = CMTime.zero
+        if let d = try? await asset.load(.duration), d.seconds.isFinite, d.seconds > 0 {
+            at = CMTime(seconds: d.seconds / 10, preferredTimescale: 600)
+        }
+        var got = try? await g.image(at: at)
+        if got == nil { got = try? await g.image(at: .zero) }
+        guard let (image, _) = got else { return }
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(dest, image, nil)
