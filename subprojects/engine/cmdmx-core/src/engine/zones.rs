@@ -4,9 +4,9 @@
 use super::*;
 use crate::zone::{
     self, content_index, layer_attribute, split_attribute, Content, Frame, Layer, LayerSet, Live,
-    Media, MediaId, Member, Pick, Placed, Rect, Template, VideoWant, Zone, ZoneId, ZoneLook,
-    ZoneSet, ZoneVals, FRAME_MAX_SIDE, INTENSITY, MAX_CONTENTS, MAX_LAYERS, MAX_ZONES,
-    ZONE_PROFILE,
+    Media, MediaId, MediaKind, MediaUser, Member, Pick, Placed, Rect, Template, UserKind,
+    VideoWant, Zone, ZoneId, ZoneLook, ZoneSet, ZoneVals, FRAME_MAX_SIDE, INTENSITY, MAX_CONTENTS,
+    MAX_LAYERS, MAX_ZONES, ZONE_PROFILE,
 };
 
 fn missing(id: ZoneId) -> CoreError {
@@ -23,31 +23,159 @@ impl Engine {
         self.zones.iter().find(|z| z.id == id)
     }
 
-    /// SHW-43: the video files of the show.
+    /// SHW-43, MED-01: the media library, in id order.
     pub fn media(&self) -> &[Media] {
         &self.media
     }
 
-    /// ZON-12: add a video file to the show; the id given is ignored.
+    /// MED-01: the id for the next entry; never used before in this show.
+    pub(super) fn media_next(&mut self) -> MediaId {
+        let id = self.media_next_id.max(1);
+        self.media_next_id = id.saturating_add(1);
+        id
+    }
+
+    /// MED-02: the copies, the zones' and the pixel effects', follow the library as it is now.
+    pub(super) fn media_refresh(&mut self) {
+        self.images.clear();
+        self.zone_images.clear();
+        let mut shown: Vec<&Media> = (self.media.iter())
+            .filter(|m| m.kind == MediaKind::Still && !self.media_missing.contains(&m.id))
+            .collect();
+        shown.sort_by_key(|m| m.id);
+        for m in shown {
+            if let Some(c) = self.still_copies.get(&m.id) {
+                let named = |i: &Image| Image {
+                    name: m.name.clone(),
+                    ..i.clone()
+                };
+                self.images.push(named(&c.fx));
+                self.zone_images.push(named(&c.zone));
+            }
+        }
+    }
+
+    /// The library changed: the copies and the zones follow.
+    pub(super) fn media_changed(&mut self) {
+        self.media_refresh();
+        self.rebuild_zones();
+    }
+
+    pub(super) fn is_still(&self, id: MediaId) -> bool {
+        (self.media.iter()).any(|m| m.id == id && m.kind == MediaKind::Still)
+    }
+
+    /// SHW-44: the show's images are stills with the same ids; a still of the media list with no
+    /// file takes the pixels, an image with no entry makes one.
+    pub(super) fn load_images(&mut self, show: &Show, warnings: &mut Vec<String>) {
+        let mut attached = BTreeSet::new();
+        for img in &show.images {
+            let taken = (self.media.iter().find(|m| m.id == img.id))
+                .map(|m| m.kind != MediaKind::Still || !attached.insert(img.id));
+            match taken {
+                Some(true) => {
+                    warnings.push(format!("image {} left out: the id is already used", img.id));
+                    continue;
+                }
+                Some(false) => {}
+                None => {
+                    attached.insert(img.id);
+                    self.media.push(Media {
+                        id: img.id,
+                        kind: MediaKind::Still,
+                        name: img.name.clone(),
+                        width: u32::from(img.width),
+                        height: u32::from(img.height),
+                        ..Media::default()
+                    });
+                }
+            }
+            let unwritten = (self.media.iter()).any(|m| m.id == img.id && m.file.is_empty());
+            if unwritten {
+                let copies = StillCopies {
+                    sha256: String::new(),
+                    zone: img.clone(),
+                    fx: img.clone(),
+                };
+                self.still_copies.insert(img.id, copies);
+            }
+        }
+        self.media.sort_by_key(|m| m.id);
+        let top = self.media.iter().map(|m| m.id.saturating_add(1)).max();
+        self.media_next_id = show.media_next_id.max(top.unwrap_or(0));
+        self.media_refresh();
+    }
+
+    fn media_check(m: &Media) -> Result<(), CoreError> {
+        let sane = match m.kind {
+            MediaKind::Still => {
+                !m.file.trim().is_empty() && !m.sha256.is_empty() && m.width > 0 && m.height > 0
+            }
+            MediaKind::Video => {
+                !m.file.trim().is_empty()
+                    && m.width > 0
+                    && m.height > 0
+                    && m.duration.is_finite()
+                    && m.duration > 0.0
+                    && m.fps.is_finite()
+                    && m.fps > 0.0
+            }
+            MediaKind::Source => (1..=256).contains(&m.ndi_name.chars().count()),
+        };
+        if sane {
+            return Ok(());
+        }
+        Err(CoreError::InvalidOption(match m.kind {
+            MediaKind::Still => "still (a file, a hash and sizes over 0)".into(),
+            MediaKind::Video => "media (a file name, sizes, duration and fps over 0)".into(),
+            MediaKind::Source => "NDI name (1 to 256 characters)".into(),
+        }))
+    }
+
+    /// ZON-12, MED-01: add an entry to the library; the id given is ignored. The same `sha256` as
+    /// an entry there returns that one.
     pub fn media_add(&mut self, mut m: Media) -> Result<MediaId, CoreError> {
         zone::check_name(&m.name)?;
-        let sane = !m.file.trim().is_empty()
-            && m.width > 0
-            && m.height > 0
-            && m.duration.is_finite()
-            && m.duration > 0.0
-            && m.fps.is_finite()
-            && m.fps > 0.0;
-        if !sane {
-            return Err(CoreError::InvalidOption(
-                "media (a file name, sizes, duration and fps over 0)".into(),
-            ));
+        Self::media_check(&m)?;
+        if !m.sha256.is_empty() {
+            if let Some(same) = self.media.iter().find(|o| o.sha256 == m.sha256) {
+                return Ok(same.id);
+            }
         }
-        m.id = (self.media.iter().map(|o| o.id).max()).map_or(1, |i| i.saturating_add(1));
+        m.id = self.media_next();
         m.name = m.name.trim().to_string();
         let id = m.id;
         self.media.push(m);
+        self.media_changed();
         Ok(id)
+    }
+
+    /// MED-03: the source of that NDI name, made if there is none.
+    pub fn media_source_add(
+        &mut self,
+        ndi_name: &str,
+        name: Option<&str>,
+    ) -> Result<MediaId, CoreError> {
+        let source = Media {
+            kind: MediaKind::Source,
+            name: name.map_or_else(|| ndi_name.chars().take(64).collect(), str::to_string),
+            ndi_name: ndi_name.to_string(),
+            ..Media::default()
+        };
+        Self::media_check(&source)?;
+        if let Some(m) =
+            (self.media.iter()).find(|m| m.kind == MediaKind::Source && m.ndi_name == ndi_name)
+        {
+            return Ok(m.id);
+        }
+        self.media_add(source)
+    }
+
+    /// MED-03: a layer that shows an NDI source has an entry for it.
+    pub(super) fn ensure_source(&mut self, content: &Content) {
+        if let Content::Ndi { source } = content {
+            let _ = self.media_source_add(source, None);
+        }
     }
 
     fn media_find(&mut self, id: MediaId) -> Result<&mut Media, CoreError> {
@@ -58,23 +186,145 @@ impl Engine {
     pub fn media_rename(&mut self, id: MediaId, name: &str) -> Result<(), CoreError> {
         zone::check_name(name)?;
         self.media_find(id)?.name = name.trim().to_string();
+        self.media_refresh();
         Ok(())
     }
 
-    /// Refused while a zone layer plays it, the message naming the first zone.
+    /// MED-05: trimmed, empty ones dropped, each once, at most 32 characters.
+    pub fn media_tag(&mut self, id: MediaId, tags: &[String]) -> Result<(), CoreError> {
+        let mut clean: Vec<String> = Vec::new();
+        for t in tags.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
+            if t.chars().count() > 32 {
+                return Err(CoreError::InvalidOption(format!(
+                    "tag {t:?} (at most 32 characters)"
+                )));
+            }
+            if !clean.iter().any(|c| c == t) {
+                clean.push(t.to_string());
+            }
+        }
+        self.media_find(id)?.tags = clean;
+        Ok(())
+    }
+
+    /// MED-04: every place that uses an entry; the zones first, in zone and layer order.
+    pub fn media_users(&self, id: MediaId) -> Vec<MediaUser> {
+        let Some(m) = self.media.iter().find(|m| m.id == id) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        let plays = |c: &Content| match (m.kind, c) {
+            (MediaKind::Video, Content::Video { media, .. }) => *media == id,
+            (MediaKind::Source, Content::Ndi { source }) => *source == m.ndi_name,
+            (MediaKind::Still, c) => c.image() == Some(id),
+            _ => false,
+        };
+        let user = |kind, label: String| MediaUser {
+            kind,
+            zone: None,
+            layer: None,
+            playback: None,
+            cue: None,
+            palette: None,
+            label,
+        };
+        for z in &self.zones {
+            for (i, l) in z.layers.iter().enumerate() {
+                let at = format!("zone {:?} layer {}", z.name, i + 1);
+                if l.contents.iter().any(plays) {
+                    out.push(MediaUser {
+                        zone: Some(z.id),
+                        layer: Some(i),
+                        ..user(UserKind::Layer, at.clone())
+                    });
+                }
+                if m.kind == MediaKind::Still && l.mask.image() == Some(id) {
+                    out.push(MediaUser {
+                        zone: Some(z.id),
+                        layer: Some(i),
+                        ..user(UserKind::Mask, format!("{at} mask"))
+                    });
+                }
+            }
+        }
+        if m.kind != MediaKind::Still {
+            return out;
+        }
+        let uses = |e: &effect::Entry| e.map.as_ref().is_some_and(|m| m.image == Some(id));
+        if self.programmer.effects.iter().any(uses) {
+            out.push(user(UserKind::Effect, "the programmer".into()));
+        }
+        if (self.blind.iter().flat_map(|b| b.effects.iter())).any(uses) {
+            out.push(user(UserKind::Effect, "the blind programmer".into()));
+        }
+        for pb in self.playbacks.values() {
+            for c in pb.cues.iter().filter(|c| c.effects.iter().any(uses)) {
+                out.push(MediaUser {
+                    playback: Some(pb.id),
+                    cue: Some(c.number),
+                    ..user(
+                        UserKind::Effect,
+                        format!("cue {} of playback {}", c.number, pb.id),
+                    )
+                });
+            }
+        }
+        for p in self
+            .palettes
+            .values()
+            .filter(|p| p.effects.iter().any(uses))
+        {
+            out.push(MediaUser {
+                palette: Some(p.number),
+                ..user(UserKind::Effect, format!("palette {}", p.number))
+            });
+        }
+        out
+    }
+
+    /// Refused while something uses it, the message naming the first.
     pub fn media_remove(&mut self, id: MediaId) -> Result<(), CoreError> {
         self.media_find(id)?;
-        let uses = |c: &Content| matches!(c, Content::Video { media, .. } if *media == id);
-        if let Some(z) =
-            (self.zones.iter()).find(|z| z.layers.iter().any(|l| l.contents.iter().any(uses)))
-        {
+        if let Some(u) = self.media_users(id).first() {
             return Err(CoreError::InvalidOption(format!(
-                "media {id} is used by zone {:?}",
-                z.name
+                "media {id} is used by {}",
+                u.label
             )));
         }
         self.media.retain(|m| m.id != id);
         self.media_missing.remove(&id);
+        self.media_changed();
+        Ok(())
+    }
+
+    /// MED-05: every entry nothing uses, one undo step; the ids removed.
+    pub fn media_remove_unused(&mut self) -> Vec<MediaId> {
+        let gone: Vec<MediaId> = (self.media.iter().map(|m| m.id))
+            .filter(|id| self.media_users(*id).is_empty())
+            .collect();
+        self.media.retain(|m| !gone.contains(&m.id));
+        self.media_missing.retain(|id| !gone.contains(id));
+        self.media_changed();
+        gone
+    }
+
+    /// MED-05: a new file for an entry of the same kind; the id, name and tags stay.
+    pub fn media_replace(&mut self, id: MediaId, new: Media) -> Result<(), CoreError> {
+        Self::media_check(&new)?;
+        let m = self.media_find(id)?;
+        if m.kind != new.kind {
+            return Err(CoreError::InvalidOption(
+                "media (a replacement of the same kind)".into(),
+            ));
+        }
+        *m = Media {
+            id,
+            name: std::mem::take(&mut m.name),
+            tags: std::mem::take(&mut m.tags),
+            ..new
+        };
+        self.media_missing.remove(&id);
+        self.media_changed();
         Ok(())
     }
 
@@ -84,9 +334,8 @@ impl Engine {
             return Err(CoreError::InvalidOption("media file (empty)".into()));
         }
         self.media_find(id)?.file = file.to_string();
-        if self.media_missing.remove(&id) {
-            self.rebuild_zones();
-        }
+        self.media_missing.remove(&id);
+        self.media_changed();
         Ok(())
     }
 
@@ -94,7 +343,7 @@ impl Engine {
     pub fn media_set_missing(&mut self, id: MediaId, missing: bool) {
         if !missing {
             if self.media_missing.remove(&id) {
-                self.rebuild_zones();
+                self.media_changed();
             }
             return;
         }
@@ -106,12 +355,157 @@ impl Engine {
                 at: self.last_tick.unwrap_or(0.0),
                 message: format!("Video file missing: {file}"),
             });
-            self.rebuild_zones();
+            self.media_changed();
+        }
+    }
+
+    /// MED-06: files the daemon cannot find; one warning names every one newly missing.
+    pub fn media_mark_missing(&mut self, ids: &[MediaId]) {
+        let mut files: Vec<String> = Vec::new();
+        for id in ids {
+            let Some(m) = self
+                .media
+                .iter()
+                .find(|m| m.id == *id && !m.file.is_empty())
+            else {
+                continue;
+            };
+            if self.media_missing.insert(*id) {
+                files.push(m.file.clone());
+            }
+        }
+        if !files.is_empty() {
+            self.warnings.push(Warning {
+                at: self.last_tick.unwrap_or(0.0),
+                message: format!("Media files missing: {}", files.join(", ")),
+            });
+            self.media_changed();
         }
     }
 
     pub fn media_missing(&self, id: MediaId) -> bool {
         self.media_missing.contains(&id)
+    }
+
+    /// MED-03: a source whose NDI name the finder lists and that is not silent.
+    pub fn media_live(&self, id: MediaId) -> bool {
+        (self.media.iter()).any(|m| {
+            m.id == id
+                && m.kind == MediaKind::Source
+                && self.ndi_found.0
+                && self.ndi_found.1.contains(&m.ndi_name)
+                && !self.ndi_silent.contains(&m.ndi_name)
+        })
+    }
+
+    /// MED-02: the stills the daemon must decode: a file, not missing, and no copies made from
+    /// this hash yet. `(id, file, sha256)`.
+    pub fn media_stills_wanted(&self) -> Vec<(MediaId, String, String)> {
+        (self.media.iter())
+            .filter(|m| m.kind == MediaKind::Still && !m.file.is_empty())
+            .filter(|m| !self.media_missing.contains(&m.id))
+            .filter(|m| {
+                self.still_copies
+                    .get(&m.id)
+                    .is_none_or(|c| c.sha256 != m.sha256)
+            })
+            .map(|m| (m.id, m.file.clone(), m.sha256.clone()))
+            .collect()
+    }
+
+    /// MED-02: make a still's two copies from the decoded pixels of the file with this hash.
+    pub fn media_still_pixels(
+        &mut self,
+        id: MediaId,
+        sha256: &str,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<(), CoreError> {
+        if !self.is_still(id) {
+            return Err(CoreError::InvalidOption(format!(
+                "media {id} (not a still)"
+            )));
+        }
+        let bad =
+            || CoreError::InvalidOption("still (a side of 0, or pixels that do not fit)".into());
+        let (zw, zh, zp) = image::fit(width, height, rgb, 512).ok_or_else(bad)?;
+        let (fw, fh, fp) = image::fit(
+            u32::from(zw),
+            u32::from(zh),
+            &zp,
+            u32::from(image::MAX_SIDE),
+        )
+        .ok_or_else(bad)?;
+        let copy = |width, height, pixels: Vec<u8>| Image {
+            id,
+            name: String::new(),
+            width,
+            height,
+            pixels: pixels.into(),
+        };
+        let copies = StillCopies {
+            sha256: sha256.to_string(),
+            zone: copy(zw, zh, zp),
+            fx: copy(fw, fh, fp),
+        };
+        self.still_copies.insert(id, copies);
+        self.still_epoch += 1;
+        self.media_changed();
+        Ok(())
+    }
+
+    /// MED-02: a still's 512 copy (zones, masks) and its 256 copy (pixel effects).
+    pub fn media_copies(&self, id: MediaId) -> Option<(&Image, &Image)> {
+        (self.still_copies.get(&id)).map(|c| (&c.zone, &c.fx))
+    }
+
+    /// FX-86: the stills with no file yet, with their 256 copy.
+    pub fn media_unwritten(&self) -> Vec<(MediaId, Image)> {
+        (self.media.iter())
+            .filter(|m| m.kind == MediaKind::Still && m.file.is_empty())
+            .filter_map(|m| {
+                let c = self.still_copies.get(&m.id)?;
+                let name = m.name.clone();
+                Some((
+                    m.id,
+                    Image {
+                        name,
+                        ..c.fx.clone()
+                    },
+                ))
+            })
+            .collect()
+    }
+
+    /// FX-86: the daemon wrote the file of a still that had none. Its copies stay.
+    pub fn media_still_written(
+        &mut self,
+        id: MediaId,
+        file: &str,
+        sha256: &str,
+        bytes: u64,
+        thumbnail: &str,
+    ) -> Result<(), CoreError> {
+        if file.trim().is_empty() {
+            return Err(CoreError::InvalidOption("media file (empty)".into()));
+        }
+        let m = self.media_find(id)?;
+        if m.kind != MediaKind::Still {
+            return Err(CoreError::InvalidOption(format!(
+                "media {id} (not a still)"
+            )));
+        }
+        m.file = file.to_string();
+        m.sha256 = sha256.to_string();
+        m.bytes = bytes;
+        if !thumbnail.is_empty() {
+            m.thumbnail = thumbnail.to_string();
+        }
+        if let Some(c) = self.still_copies.get_mut(&id) {
+            c.sha256 = sha256.to_string();
+        }
+        Ok(())
     }
 
     /// ZON-15: what is wrong with a zone, one line each.
@@ -270,7 +664,7 @@ impl Engine {
     /// ZON-07: what a layer's contents and mask name must exist in the show.
     fn check_refs(&self, layer: &Layer) -> Result<(), CoreError> {
         for id in layer.images() {
-            if !self.images.iter().any(|i| i.id == id) {
+            if !self.is_still(id) {
                 return Err(CoreError::InvalidOption(format!(
                     "image {id} (not in the show)"
                 )));
@@ -281,9 +675,13 @@ impl Engine {
 
     fn check_media(&self, content: &Content) -> Result<(), CoreError> {
         match content {
-            Content::Video { media, .. } if !self.media.iter().any(|m| m.id == *media) => Err(
-                CoreError::InvalidOption(format!("media {media} (not in the show)")),
-            ),
+            Content::Video { media, .. }
+                if !(self.media.iter()).any(|m| m.id == *media && m.kind == MediaKind::Video) =>
+            {
+                Err(CoreError::InvalidOption(format!(
+                    "media {media} (not in the show)"
+                )))
+            }
             _ => Ok(()),
         }
     }
@@ -651,7 +1049,7 @@ impl Engine {
         content: Content,
         at: Option<usize>,
     ) -> Result<usize, CoreError> {
-        let layer = Layer::new(content);
+        let layer = Layer::new(content.clone());
         layer.validate()?;
         self.check_refs(&layer)?;
         let zone = self.zone_mut(id)?;
@@ -668,6 +1066,7 @@ impl Engine {
             )));
         }
         zone.layers.insert(at, layer);
+        self.ensure_source(&content);
         self.sync_zone_mode(id);
         self.rebuild_zones();
         Ok(at)
@@ -720,8 +1119,9 @@ impl Engine {
                 "contents (at most {MAX_CONTENTS})"
             )));
         }
-        entry.contents.push(content);
+        entry.contents.push(content.clone());
         let index = entry.contents.len() - 1;
+        self.ensure_source(&content);
         self.rebuild_zones();
         Ok(index)
     }
@@ -741,6 +1141,7 @@ impl Engine {
         self.check_refs(&changed)?;
         let mut levels = set.levels();
         if let LayerSet::Content(c) = &set {
+            self.ensure_source(c);
             let at = match changed.contents.iter().position(|e| e == c) {
                 Some(at) => at,
                 None => self.zone_content_add(id, layer, c.clone())?,
@@ -754,13 +1155,6 @@ impl Engine {
         }
         self.rebuild_zones();
         Ok(())
-    }
-
-    /// FX-86: the name of the first zone that uses an image.
-    pub(super) fn zone_using_image(&self, id: ImageId) -> Option<&str> {
-        (self.zones.iter())
-            .find(|z| z.images().any(|i| i == id))
-            .map(|z| z.name.as_str())
     }
 
     /// ZON-02, 03: every placed, unparked item with its place on the plan: a fixture with cells as
@@ -804,7 +1198,7 @@ impl Engine {
         let mut live = Live::build(
             &self.zones,
             &placed,
-            &self.images,
+            &self.zone_images,
             &self.media_missing,
             &self.ndi_silent,
             &self.zone_live,
@@ -836,9 +1230,10 @@ impl Engine {
                 .flat_map(|m| m.bytes())
                 .for_each(|b| eat(u64::from(b)));
         }
-        for i in &self.images {
+        for i in &self.zone_images {
             eat(u64::from(i.id));
         }
+        eat(self.still_epoch);
         for z in &self.zones {
             eat(u64::from(z.id));
             eat(z.exclude.len() as u64);

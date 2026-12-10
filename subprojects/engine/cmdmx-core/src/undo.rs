@@ -47,6 +47,7 @@ impl History {
             }
             return result;
         }
+        engine.note_edit();
         let merge = key.is_some() && self.last_key.as_deref() == key && !self.undo.is_empty();
         if !merge {
             push(

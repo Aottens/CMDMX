@@ -603,6 +603,10 @@ pub enum ShowRequest {
     MergeRead {
         name: String,
     },
+    /// MED-07: write the open show and the media files it uses into the folder `path`.
+    Collect {
+        path: String,
+    },
     /// SHW-31: merge from another show (or only plan it).
     Merge {
         name: String,

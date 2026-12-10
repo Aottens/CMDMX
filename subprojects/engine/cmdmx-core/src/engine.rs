@@ -68,8 +68,16 @@ use crate::show::{
 };
 use crate::value::{Reference, Stored, Value};
 use crate::zone::{
-    zone_profile, Live as ZoneLive, Media, MediaId, Zone, ZoneId, ZoneVals, ZONE_PROFILE,
+    zone_profile, Live as ZoneLive, Media, MediaId, MediaKind, Zone, ZoneId, ZoneVals, ZONE_PROFILE,
 };
+
+/// MED-02: the copies of a still's pixels, and the hash of the file they were made from.
+#[derive(Debug, Clone)]
+struct StillCopies {
+    sha256: String,
+    zone: Image,
+    fx: Image,
+}
 use crate::{CoreError, Timestamp, UniverseId, Warning, UNIVERSE_SIZE};
 
 /// One universe's output, 512 slots. Start code is added by the transport.
@@ -350,10 +358,21 @@ pub struct Engine {
     palettes: BTreeMap<PaletteId, Palette>,
     /// Above every palette id ever used, so ids are never reused (PAL, Definitions).
     palette_next_id: PaletteId,
-    /// FX-86: the images of the show, in id order.
+    /// FX-86, MED-02: the 256 copies of the stills that are not missing, in id order. Derived
+    /// from `still_copies`: see `media_changed`.
     images: Vec<Image>,
-    /// Above every image id ever used, so ids are never reused (UNDO-11).
-    image_next_id: ImageId,
+    /// MED-02: the 512 copies the zones sample, as `images`.
+    zone_images: Vec<Image>,
+    /// MED-02: the stills' pixels. Live state: not saved, not undone. An entry stays when its
+    /// still is removed, so an undo brings the pixels back.
+    still_copies: BTreeMap<MediaId, StillCopies>,
+    /// Counts the copies made, so a pixel effect notices new pixels under an old id.
+    still_epoch: u64,
+    /// MED-01: above every media id ever used, so ids are never reused (UNDO-11); 0: none yet.
+    media_next_id: MediaId,
+    /// MED-04: counts the edits (undo steps, undo, redo); live, so the daemon works out the
+    /// media users only when one happened.
+    edits: u64,
     /// ZON-01: the zones, in zone order.
     zones: Vec<Zone>,
     /// Above every zone id ever used, so ids are never reused.
@@ -834,8 +853,6 @@ pub struct EditState {
     /// PRG-90: a group's legend; an empty legend has no entry.
     group_legends: BTreeMap<GroupId, String>,
     palettes: BTreeMap<PaletteId, Palette>,
-    /// FX-86, UNDO-04: the pixels are shared, not copied.
-    images: Vec<Image>,
     zones: Vec<Zone>,
     media: Vec<Media>,
     nodes: BTreeMap<NodeId, Node>,
@@ -1015,7 +1032,11 @@ impl Engine {
             palettes: BTreeMap::new(),
             palette_next_id: 1,
             images: Vec::new(),
-            image_next_id: 1,
+            zone_images: Vec::new(),
+            still_copies: BTreeMap::new(),
+            still_epoch: 0,
+            media_next_id: 0,
+            edits: 0,
             zones: Vec::new(),
             zone_next_id: 1,
             media: Vec::new(),
@@ -3192,7 +3213,6 @@ impl Engine {
             group_grids: self.group_grids.clone(),
             group_legends: self.group_legends.clone(),
             palettes: self.palettes.clone(),
-            images: self.images.clone(),
             zones: self.zones.clone(),
             media: self.media.clone(),
             nodes: self.nodes.clone(),
@@ -3204,9 +3224,20 @@ impl Engine {
         }
     }
 
+    /// MED-04: how many edits the engine has had.
+    pub fn edits(&self) -> u64 {
+        self.edits
+    }
+
+    /// MED-04: one more edit (`History::edit` calls it).
+    pub fn note_edit(&mut self) {
+        self.edits = self.edits.wrapping_add(1);
+    }
+
     /// UNDO-10..12. Infallible: a whole-snapshot swap cannot fail to apply (UNDO-17). PRG-45: an
     /// LTP value the restored programmer no longer holds is let go of as Clear does.
     pub fn restore_edit_state(&mut self, s: EditState) {
+        self.note_edit();
         let same_place = |a: &Fixture, b: &Fixture| {
             (a.universe, a.address, &a.profile, &a.mode, a.parked)
                 == (b.universe, b.address, &b.profile, &b.mode, b.parked)
@@ -3230,9 +3261,9 @@ impl Engine {
         self.group_grids = s.group_grids;
         self.group_legends = s.group_legends;
         self.palettes = s.palettes;
-        self.images = s.images;
         self.zones = s.zones;
         self.media = s.media;
+        self.media_refresh();
         self.nodes = s.nodes;
         let old_fixtures = std::mem::replace(&mut self.fixtures, s.fixtures);
         let patched = old_fixtures.len() != self.fixtures.len()
@@ -3441,9 +3472,10 @@ impl Engine {
                 next_node_id: self.node_next_id,
                 nodes: self.nodes.values().cloned().map(ShowNode::Node).collect(),
             },
-            images: self.images.clone(),
+            images: self.media_unwritten().into_iter().map(|(_, i)| i).collect(),
             zones: self.zones.clone(),
             media: self.media.clone(),
+            media_next_id: self.media_next_id,
         }
     }
 
@@ -3657,16 +3689,7 @@ impl Engine {
             }
         }
         engine.palette_next_id = engine.palette_next_id.max(show.palettes.next_id);
-        engine.images.clear();
-        for img in &show.images {
-            if engine.images.iter().any(|i| i.id == img.id) {
-                warnings.push(format!("image {} left out: the id is already used", img.id));
-            } else {
-                engine.images.push(img.clone());
-                engine.image_next_id = engine.image_next_id.max(img.id.saturating_add(1));
-            }
-        }
-        engine.images.sort_by_key(|i| i.id);
+        engine.load_images(show, &mut warnings);
         engine.rebuild_zones(); // the images and palettes are there now
         engine.nodes.clear();
         for entry in &show.output.nodes {
@@ -8966,7 +8989,7 @@ impl Engine {
                 return Self::map_edit(entry, "text", |m| m.text = text);
             }
             EffectSet::Image(image) => {
-                if !self.images.iter().any(|i| i.id == image) {
+                if !(self.media.iter()).any(|m| m.id == image && m.kind == MediaKind::Still) {
                     return Err(CoreError::InvalidOption(format!(
                         "image {image} (not an image of the show)"
                     )));
@@ -9523,6 +9546,7 @@ impl Engine {
         for i in &self.images {
             eat(u64::from(i.id));
         }
+        eat(self.still_epoch);
         h | 1
     }
 
@@ -11501,12 +11525,13 @@ impl Engine {
         Ok(())
     }
 
-    /// FX-86: the images of the show, in id order.
+    /// FX-86, MED-02: the 256 copies of the stills that are not missing, in id order.
     pub fn images(&self) -> &[Image] {
         &self.images
     }
 
-    /// FX-86: add an image, scaled down to `MAX_SIDE`; refused when the pixels do not fit the size.
+    /// FX-86: add an image as a still with no file yet (`media_still_written`), its copies made
+    /// from the pixels; refused when the pixels do not fit the size.
     pub fn image_import(
         &mut self,
         name: &str,
@@ -11514,65 +11539,48 @@ impl Engine {
         height: u32,
         rgb: &[u8],
     ) -> Result<ImageId, CoreError> {
-        let (width, height, pixels) = image::fit(width, height, rgb, u32::from(image::MAX_SIDE))
-            .ok_or_else(|| {
+        let (fw, fh, px) =
+            image::fit(width, height, rgb, u32::from(image::MAX_SIDE)).ok_or_else(|| {
                 CoreError::InvalidOption("image (a side of 0, or pixels that do not fit)".into())
             })?;
-        let id = self.image_next_id;
-        self.image_next_id = id.saturating_add(1);
-        let name = name.to_string();
-        let pixels = pixels.into();
-        self.images.push(Image {
+        let id = self.media_next();
+        let media = Media {
             id,
-            name,
-            width,
-            height,
-            pixels,
-        });
+            kind: MediaKind::Still,
+            name: name.to_string(),
+            width: u32::from(fw),
+            height: u32::from(fh),
+            ..Media::default()
+        };
+        let pixels: std::sync::Arc<[u8]> = px.into();
+        let copy = |name: &str| Image {
+            id,
+            name: name.to_string(),
+            width: fw,
+            height: fh,
+            pixels: pixels.clone(),
+        };
+        let copies = StillCopies {
+            sha256: String::new(),
+            zone: copy(&media.name),
+            fx: copy(&media.name),
+        };
+        self.still_copies.insert(id, copies);
+        self.still_epoch += 1;
+        self.media.push(media);
+        self.media_changed();
         Ok(id)
     }
 
     /// FX-86: give an image another name; an empty one is refused.
     pub fn image_rename(&mut self, id: ImageId, name: &str) -> Result<(), CoreError> {
-        if name.trim().is_empty() {
-            return Err(CoreError::InvalidOption("image name (empty)".into()));
-        }
-        let img = (self.images.iter_mut().find(|i| i.id == id))
-            .ok_or_else(|| CoreError::InvalidOption(format!("image {id} (not in the show)")))?;
-        img.name = name.to_string();
-        Ok(())
+        self.media_rename(id, name)
     }
 
-    /// FX-86: take an image out of the show; refused while an entry, cue or palette uses it, the
-    /// message naming the first.
+    /// FX-86: take an image out of the show; refused while an entry, cue, palette or zone uses
+    /// it, the message naming the first.
     pub fn image_remove(&mut self, id: ImageId) -> Result<(), CoreError> {
-        let at = (self.images.iter().position(|i| i.id == id))
-            .ok_or_else(|| CoreError::InvalidOption(format!("image {id} (not in the show)")))?;
-        let uses = |e: &effect::Entry| e.map.as_ref().is_some_and(|m| m.image == Some(id));
-        let blind = self.blind.iter().flat_map(|b| b.effects.iter());
-        let user = if self.programmer.effects.iter().chain(blind).any(uses) {
-            Some("the programmer".to_string())
-        } else if let Some((pb, cue)) = (self.playbacks.values())
-            .flat_map(|pb| pb.cues.iter().map(move |c| (pb, c)))
-            .find(|(_, c)| c.effects.iter().any(uses))
-        {
-            Some(format!("cue {} of playback {}", cue.number, pb.id))
-        } else {
-            (self.palettes.values())
-                .find(|p| p.effects.iter().any(uses))
-                .map(|p| format!("palette {}", p.number))
-        };
-        let user = user.or_else(|| {
-            // ZON-07: a zone layer's content or mask
-            self.zone_using_image(id).map(|z| format!("zone {z}"))
-        });
-        if let Some(user) = user {
-            return Err(CoreError::InvalidOption(format!(
-                "image {id} is used by {user}"
-            )));
-        }
-        self.images.remove(at);
-        Ok(())
+        self.media_remove(id)
     }
 
     /// PAL-17: change only the cell, so every reference follows.
