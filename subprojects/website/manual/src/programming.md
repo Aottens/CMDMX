@@ -374,6 +374,10 @@ without a place is not drawn.
 - **Expand:** press **Expand** in the title row to give the plan the whole window area of the workspace, while the
   side column, the attribute bar and the playbacks stay, so you can program from the big plan. Press it again, or
   visit another workspace, to get the four windows back; the zoom stays as it was.
+- **The Plan window:** press **Pop out** in the title row, or choose **Window › Plan** (⇧⌘P), to open the plan in a
+  window of its own: move it to a second screen, size it, or make it full screen as any Mac window. See
+  [The Plan window](#the-plan-window).
+
 - **The symbols:** each fixture is drawn at its size on the stage, about 40 cm across, so zooming in makes it bigger;
   however far you zoom it stays between about 22 and 72 points on screen. Its shape says what kind of fixture it is,
   from its profile:
@@ -399,6 +403,19 @@ without a place is not drawn.
   Fan or a step follows. A fixture that is already selected keeps its place.
 
 A place is a real position in metres from the front edge of the stage, in the middle, and is saved with the show.
+
+### The Plan window
+
+![The Plan window on a church rig: 101 to 109 selected in a box from left to right and in the programmer at 50 %; the Not placed strip at the bottom](images/plan-window.png)
+
+The Plan window shows the same plan as the Fixtures window, with its own zoom, its own **Edit** and **Fit**: select,
+place and arrange there as described on this page; the Arrange softkeys show in the main window while its Edit is
+on. What you type while it is in front goes to the command line of the main window, so you can box a row on the
+second screen and type `@ 50 Enter` without clicking back. **Esc** ends its Edit first, then clears the line;
+**⌘Z** and **⇧⌘Z** undo and redo. There is one Plan window: Pop out or ⇧⌘P while it is open brings it to the
+front. This Mac remembers whether it was open, where, at what size and whether it was full screen, and opens it
+there at the next start; when that screen is gone it opens on the main screen. Its close button closes only the
+Plan window. While the console is locked, it shows the same cover as the main window.
 
 ### Placing the rig
 

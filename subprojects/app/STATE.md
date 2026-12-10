@@ -1,8 +1,20 @@
 # app — State
 
-_Last updated: 2026-12-09 (MCP-03)_
+_Last updated: 2026-12-09 (PLB-06)_
 
 ## Current step
+PLB-06 (2026-12-09, PLN-28..32): a second scene `Window("Plan", id: "plan")` (⇧⌘P on the scene, so Window › Plan is
+SwiftUI's own item) showing `PlanScreen` → `PlanWindow(popOut: true)`: no switch, Expand or Pop out, Edit in
+`UIState.planWindowEdit` (the Plan edit softkeys follow it), its own canvas and so its own zoom. **Pop out** in the
+Fixtures window's Plan row calls `openWindow(id: "plan")`. Keys reach the command line through the existing local key
+monitor; `MacKeys.escape` ends the Plan window's Edit first (window identifier `cmdmx.plan`). `PlanWindowMemory`
+keeps the frame (AppKit autosave `PlanWindow`), `planWindowOpen` and `planWindowFullScreen` in UserDefaults; a quit
+confirmed in `applicationShouldTerminate` leaves it open for the next start. SwiftUI makes the scene's window
+auxiliary (no full screen) and does so again when it reopens the same window: a KVO observer on `collectionBehavior`
+puts `.primary` and `.fullScreenPrimary` back, and the occlusion change marks a reopened window open. `LockCover` is shared. FIX-27:
+`WindowSwitch` is `fixedSize`, Find shrinks to 40 pt. `scripts/app-cpu.sh --plan-window` (and `APP_CPU_PORT`). Run
+`tests/manual/runs/2026-12-09-PLB-06.md`.
+
 MCP-03 (2026-12-09, AST-08, 09): `EngineClient.assistantAllowed`, `.assistantConnected` (snapshot `assistant`, the
 `assistant` delta), `assistantAllow(_:)`. `AssistantView` (rail screen **Assistant**, the app's Settings › Assistant):
 the switch, the status, the Claude Code and Claude Desktop lines with Copy (the bundle's `cmdmx-mcp`).

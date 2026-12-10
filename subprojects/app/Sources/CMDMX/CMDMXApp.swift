@@ -43,5 +43,19 @@ struct CMDMXApp: App {
         }
         .defaultSize(width: 1440, height: 900)
         .windowResizability(.contentMinSize)
+
+        // PLN-28: the Plan in a window of its own; one only, `openWindow` brings an open one to the front.
+        Window("Plan", id: "plan") {
+            PlanScreen()
+                .environmentObject(ui)
+                .environmentObject(line)
+                .environmentObject(engine)
+                .environmentObject(engine.live)
+                .environmentObject(engine.livePlaybacks)
+                .frame(minWidth: 480, minHeight: 360)
+        }
+        .defaultSize(width: 1000, height: 700)
+        .windowResizability(.contentMinSize)
+        .keyboardShortcut("p", modifiers: [.command, .shift])   // PLN-28: SwiftUI's own Window › Plan item, ⇧⌘P
     }
 }
