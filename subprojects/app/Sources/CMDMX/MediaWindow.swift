@@ -141,11 +141,23 @@ private struct MediaWindow: View {
                 Image(systemName: "list.bullet").tag(true)
             }.pickerStyle(.segmented).labelsHidden().frame(width: 70).help("Grid or list")
             Button("Import…", action: pickImport).buttonStyle(FlatButton(compact: true))
+            if let c = engine.collect { Text("Collecting \(c.done)/\(c.total)").font(.caption).foregroundStyle(.secondary) }
+            Button("Collect media…", action: pickCollect).buttonStyle(FlatButton(compact: true))
+                .disabled(engine.collect != nil)
             Button("Remove unused") { engine.mediaRemoveUnused() }
                 .buttonStyle(FlatButton(compact: true))
                 .disabled(!engine.media.contains { $0.users.isEmpty })
         }
         .padding(.horizontal, 8).frame(height: 30)
+    }
+
+    private func pickCollect() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Collect"
+        if panel.runModal() == .OK, let url = panel.url { engine.showCollect(path: url.path) }
     }
 
     private func pickImport() {

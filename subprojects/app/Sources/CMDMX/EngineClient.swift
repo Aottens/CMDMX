@@ -1985,6 +1985,8 @@ final class EngineClient: ObservableObject {
     /// ZON-15: the zones and the media library; their previews are not published (UI-71), they go through `liveZones`.
     @Published private(set) var zones: [ZoneInfo] = []
     @Published private(set) var media: [MediaInfo] = []
+    /// MED-07: progress of a running collect; nil when none runs.
+    @Published private(set) var collect: (done: Int, total: Int)?
     /// ZON-14: the NDI runtime and the sources the daemon found; `ndi.sources` asks for 10 s more.
     @Published private(set) var ndi = NdiState()
     let liveZones = LiveZones()
@@ -2578,6 +2580,8 @@ final class EngineClient: ObservableObject {
     func mediaTag(_ id: Int, tags: [String]) { patch("media.tag", ["media": id, "tags": tags]) }
     func mediaRemove(_ id: Int) { patch("media.remove", ["media": id]) }
     func mediaRemoveUnused() { patch("media.remove_unused", [:]) }
+    /// MED-07: copies the show's media into a folder; not an edit, so not through `patch`.
+    func showCollect(path: String) { sendJSON("show.collect", ["path": path]) }
     func mediaReplace(_ id: Int, path: String) { patch("media.replace", ["media": id, "path": path]) }
     func mediaSourceAdd(ndiName: String, name: String? = nil) {
         var f: [String: Any] = ["ndi_name": ndiName]
@@ -3335,6 +3339,9 @@ final class EngineClient: ObservableObject {
                 zones = list.compactMap(\.value)
                 liveZones.prune(keeping: Set(zones.map(\.id)))
             }
+        case "collect":
+            struct Progress: Decodable { let done: Int; let total: Int }
+            if let p = try? JSONDecoder().decode(Progress.self, from: data) { collect = p.done >= p.total ? nil : (p.done, p.total) }
         case "media":
             if let list = incoming.media?.value { media = list.compactMap(\.value) }
         case "ndi":
