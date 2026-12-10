@@ -5,6 +5,16 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — The Media window: what MLB-02 chose where the criteria were silent (MED-09, FIX-32, FIX-34)
+
+**Decision:** The app learns the media folder from `show.list`'s new `media_dir`, so Reveal in Finder needs no path of its own. The Media window has a **Collect media…** button (it sends `show.collect`) because no other place in the app offered MED-07. The zone's status text stays "NDI source silent: …" (ZON-14); the app shows it as "No NDI source is sending: …". The Composer's sliders hold the sent value until the engine echoes it, at most 1 s.
+
+**Alternatives considered:** a fixed `~/Documents/CMDMX/Media` in the app (wrong under `--show-dir`); Collect only over IPC; changing the engine's status text; a slider that ignores echoes while focused.
+
+**Reasoning:** one source of truth for the folder; the status text is a spec line other clients read; 1 s covers the 100 ms echo throttle with room for a busy tick.
+
+**Reversal trigger:** a second client needs the folder without `show.list`; an echo that legitimately differs (HTP from a playback) keeps the knob off the sent value for longer than a second.
+
 ## 2026-12-10 — The media library: what MLB-01 chose where the criteria were silent (MED-01..08)
 
 **Decision:** Stills over 4096 px, HEIC and TIFF go through macOS `sips` on import, so the media folder only holds PNG and JPEG the daemon decodes itself. A still the show held inside it (schema 28 and before, or `image.import`) stays in the show's `images` until the daemon has written it as a PNG, so a failed write loses nothing. A source is live while the NDI finder lists it and it is not silent. Users (MED-04) are worked out again only after an edit, counted by `Engine::edits()`. `image.*` and `media.import {path}` keep working until the app moves to the library (MLB-02). `show.collect` is not an undo step and is not refused while locked: it changes nothing in the show.

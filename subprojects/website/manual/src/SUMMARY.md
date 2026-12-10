@@ -12,6 +12,7 @@
 - [Palettes](palettes.md)
 - [Shapes and effects](effects.md)
 - [Zones](zones.md)
+- [Media](media.md)
 - [Playbacks and cues](playbacks.md)
 - [Cue lists](cuelists.md)
 - [Running a show](running.md)

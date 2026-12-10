@@ -1,8 +1,11 @@
 # engine — State
 
-_Last updated: 2026-12-10 (MLB-01)_
+_Last updated: 2026-12-10 (MLB-02)_
 
 ## Current step
+MLB-02 (2026-12-10, MED-09): `ShowStore::with_media_dir`, and `show.list` answers `media_dir` so the app can reveal
+the media folder; test `med_09_show_list_answers_the_media_folder`.
+
 MLB-01 (2026-12-10, MED-01..08; IPC-73, SHW-44): `zone::Media` gains `kind` {Still, Video, Source}, `tags`, `bytes`,
 `codec`, `ndi_name` (unset fields absent from JSON); `MediaUser`/`UserKind`. One id counter for all kinds, saved as
 `media_next_id`. Stills' 512 and 256 px copies are live state (`media_still_pixels`, `media_stills_wanted`, keyed by

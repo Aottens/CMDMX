@@ -1,8 +1,18 @@
 # app — State
 
-_Last updated: 2026-12-10 (ZNB-05)_
+_Last updated: 2026-12-10 (MLB-02)_
 
 ## Current step
+MLB-02 (2026-12-10, MED-08..10, FIX-31, 32, 34): `MediaWindow.swift` is the Media scene (`Window("Media", id:
+"media")`, ⇧⌘M, on the rail; reopens when `mediaWindowOpen`): tabs, search, tag chips, grid or `Table` (the drag sits on
+the row), drop from Finder (`media.import {paths}`), the detail panel with an `AVPlayerView` loop, Used by (posts
+`cmdmx.composer.select`), Rename, Tags, Replace…, Reveal, Remove, Remove unused, Collect media… (`show.collect`, the
+`collect` progress message). The Composer's browser and the Effect editor's picker list `EngineClient.stills`/`videos`
+with `.mediaMenu` (Import…, Remove, Show in Media); `ShowImage` and the `image.*` calls are gone. *Ambilight* with none
+sending asks for a name; zone status lines show under the settings row. `ParamSlider` holds the sent value until
+the echo (≤ 1 s). `cmdmx-media`'s video thumbnail is 96 px from a tenth of the length. `scripts/app-cpu.sh --media`.
+Hand check: `tests/manual/runs/2026-12-10-MLB-02.md`.
+
 ZNB-05 (2026-12-10, ZON-14, 19): `cmdmx-media` loads the user's NDI runtime with `dlopen` (`Ndi`, C structs laid out
 by hand, no NDI header or library in the repo), `--ndi-find`, NDI streams at the lowest bandwidth (status 2 and a 1 × 1
 transparent frame while silent), and video frames turned upright by `preferredTransform`. The Composer's browser has an

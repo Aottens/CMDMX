@@ -38,12 +38,11 @@ window with each fixture's values; cyan means the value comes from a palette.*
 ## Status
 
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
-driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
-`kill -9` mid-show dropped no DMX frame. Phase 2 is well under way: the rig plan, now also on a second screen, effect
-layers, pixel effects, zones with video and their Composer, and programming by asking an assistant. Next: the
-Christmas show, then VS4-07 (with VS8-01) and VS4-03, the first service; zones take NDI, ZNB-06 waits on the owner. The
-open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress:
-[`STATE.md`](STATE.md), plan:
+driven the real church rig through the Eurolite: fades comparable with Lightkey, and `kill -9` mid-show dropped no DMX
+frame. Phase 2 is well under way: the rig plan, effect layers, pixel effects, zones with video and NDI, a media
+library with its own window, and programming by asking an assistant. Next: the Christmas show, then VS4-07 (with
+VS8-01) and VS4-03, the first service; zones in 3D (ZDB-02, ZDB-03) and FIX-36 follow. The open-hardware desk
+([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -254,13 +253,17 @@ open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (
 - A media library in the engine: stills (PNG, JPEG, HEIC, TIFF), videos and NDI sources kept by name, imported
   several at once into `~/Documents/CMDMX/Media`; each entry knows which zone layers, masks, cues and palettes use it,
   can be renamed, tagged, replaced or removed (not while used), and a file that moved is found again by its contents.
-  *Collect media* writes a show and its files into one folder for another Mac (the Media window follows in the app).
+  *Collect media* writes a show and its files into one folder for another Mac.
+- The *Media* window (⇧⌘M, or *Media* on the rail): the library in a grid or list with tabs, search and tag chips; drop
+  files from Finder to import; a playing preview, Used by (jumps to the zone's layer in the Composer), Rename, Tags,
+  Replace…, Reveal and Remove (dimmed with the reason while used); Remove unused and Collect media…. Its entries drag
+  onto Composer layers and the Effect editor's image well; the Composer's browser and that picker list the same library.
 - Zones in the app: each zone is a named frame on the Plan with a faint fill of its picture; in Edit a *Zone* tool
   draws one, *Zone from selection* puts one around the selected fixtures, and handles move, resize and turn it. The
   *Composer* window (⌥⌘Z, or *Composer* on the Plan) lists the zones with live pictures, shows each layer as a card
   with its preview, opacity, blend and an eye, the chosen layer's controls and content list, and a browser of
   generators, videos (with thumbnails) and NDI sources to drag onto a card. *New zone* offers *Ambilight* (the rig
-  follows an NDI picture such as the presentation screen), *Colour wave*, *Ripple from the centre*, *Text* and *Video*,
+  follows an NDI picture such as the presentation screen; with none sending it takes a source by name and says so), *Colour wave*, *Ripple from the centre*, *Text* and *Video*,
   each at Intensity 0. Changes go through the programmer; the window reopens where it was.
 
 **Playbacks, cue lists and chases**
