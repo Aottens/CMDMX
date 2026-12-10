@@ -19,6 +19,7 @@ struct Probe {
     var track: AVAssetTrack
     var asset: AVURLAsset
     var natural: CGSize   // as stored, what the reader delivers
+    var tf: CGAffineTransform  // preferredTransform: the frames are turned upright with it
     var width: Int, height: Int  // after preferredTransform
     var duration: Double, fps: Double
     var codec: String
@@ -48,7 +49,7 @@ func probe(path: String) -> Probe? {
             default: codec = code
             }
         }
-        box.value = Probe(track: track, asset: asset, natural: size, width: Int(abs(r.width)), height: Int(abs(r.height)),
+        box.value = Probe(track: track, asset: asset, natural: size, tf: tf, width: Int(abs(r.width)), height: Int(abs(r.height)),
                           duration: dur.seconds.isFinite ? dur.seconds : 0, fps: Double(fps), codec: codec)
     }
     sem.wait()
@@ -118,17 +119,24 @@ final class Decoder {
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         let fw = CVPixelBufferGetWidth(pb), fh = CVPixelBufferGetHeight(pb), bpr = CVPixelBufferGetBytesPerRow(pb)
         guard let base = CVPixelBufferGetBaseAddress(pb), fw > 0, fh > 0 else { return next() }
-        var out = [UInt8](repeating: 255, count: fw * fh * 4)
-        out.withUnsafeMutableBufferPointer { d in
+        // Upright: map each source pixel through the preferredTransform's 90-degree matrix (and mirror).
+        let a = Int(p.tf.a.rounded()), b = Int(p.tf.b.rounded()), c = Int(p.tf.c.rounded()), d = Int(p.tf.d.rounded())
+        let ow = abs(a) * fw + abs(c) * fh, oh = abs(b) * fw + abs(d) * fh
+        guard ow > 0, oh > 0 else { return next() }
+        let corners = [(0, 0), (fw - 1, 0), (0, fh - 1), (fw - 1, fh - 1)]
+        let minX = corners.map { a * $0.0 + c * $0.1 }.min() ?? 0, minY = corners.map { b * $0.0 + d * $0.1 }.min() ?? 0
+        var out = [UInt8](repeating: 255, count: ow * oh * 4)
+        out.withUnsafeMutableBufferPointer { o in
             for y in 0..<fh {
                 let row = base.advanced(by: y * bpr).assumingMemoryBound(to: UInt8.self)
                 for x in 0..<fw {
-                    d[(y * fw + x) * 4] = row[x * 4 + 2]; d[(y * fw + x) * 4 + 1] = row[x * 4 + 1]
-                    d[(y * fw + x) * 4 + 2] = row[x * 4]
+                    let i = ((b * x + d * y - minY) * ow + (a * x + c * y - minX)) * 4
+                    guard i >= 0, i + 2 < o.count else { continue }
+                    o[i] = row[x * 4 + 2]; o[i + 1] = row[x * 4 + 1]; o[i + 2] = row[x * 4]
                 }
             }
         }
-        return Frame(pts: sb.presentationTimeStamp.seconds, w: fw, h: fh, rgba: out)
+        return Frame(pts: sb.presentationTimeStamp.seconds, w: ow, h: oh, rgba: out)
     }
 
     /// The frame showing at `t` (the last one with pts <= t; the first one after a jump when none is).
@@ -152,6 +160,116 @@ final class Decoder {
         while let f = cache.first, let l = cache.last, l.pts - f.pts > 2.0 { cache.removeFirst() }
         return cache.last { $0.pts <= t } ?? cache.first
     }
+}
+
+// MARK: - NDI (ZON-14): runtime loaded with dlopen, C structs laid out by hand (64-bit macOS ABI)
+
+final class Ndi {
+    typealias P = UnsafeMutableRawPointer
+    let findCreate: @convention(c) (P?) -> P?
+    let findWait: @convention(c) (P?, UInt32) -> Bool
+    let findCurrent: @convention(c) (P?, UnsafeMutablePointer<UInt32>) -> UnsafeRawPointer?
+    let findDestroy: @convention(c) (P?) -> Void
+    let create: @convention(c) (P?) -> P?
+    let capture: @convention(c) (P?, P?, P?, P?, UInt32) -> Int32
+    let free: @convention(c) (P?, P?) -> Void
+    let destroy: @convention(c) (P?) -> Void
+
+    static let shared: Ndi? = Ndi()
+
+    init?() {
+        let env = ProcessInfo.processInfo.environment
+        let dirs = [env["NDI_RUNTIME_DIR_V6"], env["NDI_RUNTIME_DIR_V5"], "/usr/local/lib", "/Library/NDI SDK for Apple/lib/macOS"]
+        var h: UnsafeMutableRawPointer?
+        for d in dirs.compactMap({ $0 }) where h == nil { h = dlopen(d + "/libndi.dylib", RTLD_NOW | RTLD_LOCAL) }
+        guard let h = h else { return nil }
+        func sym<T>(_ n: String, _ t: T.Type) -> T? { dlsym(h, n).map { unsafeBitCast($0, to: t) } }
+        guard let ini = sym("NDIlib_initialize", (@convention(c) () -> Bool).self), ini(),
+              let a = sym("NDIlib_find_create_v2", (@convention(c) (P?) -> P?).self),
+              let b = sym("NDIlib_find_wait_for_sources", (@convention(c) (P?, UInt32) -> Bool).self),
+              let c = sym("NDIlib_find_get_current_sources", (@convention(c) (P?, UnsafeMutablePointer<UInt32>) -> UnsafeRawPointer?).self),
+              let d = sym("NDIlib_find_destroy", (@convention(c) (P?) -> Void).self),
+              let e = sym("NDIlib_recv_create_v3", (@convention(c) (P?) -> P?).self),
+              let f = sym("NDIlib_recv_capture_v2", (@convention(c) (P?, P?, P?, P?, UInt32) -> Int32).self),
+              let g = sym("NDIlib_recv_free_video_v2", (@convention(c) (P?, P?) -> Void).self),
+              let i = sym("NDIlib_recv_destroy", (@convention(c) (P?) -> Void).self) else { return nil }
+        findCreate = a; findWait = b; findCurrent = c; findDestroy = d; create = e; capture = f; free = g; destroy = i
+    }
+
+    /// Source names found right now (NDIlib_source_t is 16 bytes: p_ndi_name, p_url_address).
+    func names(_ find: P?, wait: UInt32) -> [String] {
+        _ = findWait(find, wait)
+        var n: UInt32 = 0
+        guard let list = findCurrent(find, &n) else { return [] }
+        return (0..<Int(n)).compactMap { i in
+            list.load(fromByteOffset: i * 16, as: UnsafePointer<CChar>?.self).map { String(cString: $0) }
+        }.sorted()
+    }
+
+    /// NDIlib_find_create_t: show_local_sources bool @0, p_groups @8, p_extra_ips @16 (24 bytes).
+    func findInstance() -> P? {
+        let s = P.allocate(byteCount: 24, alignment: 8); defer { s.deallocate() }
+        memset(s, 0, 24); s.storeBytes(of: true, as: Bool.self)
+        return findCreate(s)
+    }
+
+    /// NDIlib_recv_create_v3_t (40 bytes): source {name @0, url @8}, color_format @16 (RGBX_RGBA = 2),
+    /// bandwidth @20 (lowest = 0), allow_video_fields @24, p_ndi_recv_name @32.
+    func recvCreate(name: String) -> P? {
+        let s = P.allocate(byteCount: 40, alignment: 8); defer { s.deallocate() }
+        memset(s, 0, 40)
+        guard let cn = strdup(name), let rn = strdup("CMDMX") else { return nil }
+        defer { Darwin.free(cn); Darwin.free(rn) }
+        s.storeBytes(of: UnsafePointer(cn), as: UnsafePointer<CChar>.self)
+        s.storeBytes(of: Int32(2), toByteOffset: 16, as: Int32.self)
+        s.storeBytes(of: UnsafePointer(rn), toByteOffset: 32, as: UnsafePointer<CChar>.self)
+        return create(s)
+    }
+    func recvCapture(_ rx: P, _ video: P, _ ms: UInt32) -> Int32 { capture(rx, video, nil, nil, ms) }
+    func recvFree(_ rx: P, _ video: P) { free(rx, video) }
+    func recvDestroy(_ rx: P) { destroy(rx) }
+
+    /// NDIlib_video_frame_v2_t: xres @0, yres @4, FourCC @8, p_data @40, line_stride @48 (72 bytes).
+    /// RGBA rows top first, nearest-sampled into maxSide; RGBX gets alpha 255.
+    func convert(_ v: P, maxSide: Int) -> Frame? {
+        let xr = Int(v.load(as: Int32.self)), yr = Int(v.load(fromByteOffset: 4, as: Int32.self))
+        let cc = v.load(fromByteOffset: 8, as: UInt32.self)
+        let stride = Int(v.load(fromByteOffset: 48, as: Int32.self))
+        guard xr > 0, yr > 0, stride >= xr * 4, let data = v.load(fromByteOffset: 40, as: UnsafeRawPointer?.self) else { return nil }
+        let rgbx: UInt32 = 0x58424752  // 'R' 'G' 'B' 'X', little-endian
+        let s = min(1.0, Double(maxSide) / Double(max(xr, yr)))
+        let w = max(1, Int(Double(xr) * s)), h = max(1, Int(Double(yr) * s))
+        var out = [UInt8](repeating: 255, count: w * h * 4)
+        out.withUnsafeMutableBufferPointer { o in
+            for y in 0..<h {
+                let row = data.advanced(by: min(yr - 1, y * yr / h) * stride)
+                for x in 0..<w {
+                    let sx = min(xr - 1, x * xr / w) * 4, i = (y * w + x) * 4
+                    o[i] = row.load(fromByteOffset: sx, as: UInt8.self)
+                    o[i + 1] = row.load(fromByteOffset: sx + 1, as: UInt8.self)
+                    o[i + 2] = row.load(fromByteOffset: sx + 2, as: UInt8.self)
+                    if cc != rgbx { o[i + 3] = row.load(fromByteOffset: sx + 3, as: UInt8.self) }
+                }
+            }
+        }
+        return Frame(pts: 0, w: w, h: h, rgba: out)
+    }
+}
+
+/// `--ndi-find`: one JSON line a second until stdout closes; no runtime prints available false once.
+func ndiFind() -> Never {
+    signal(SIGPIPE, SIG_IGN)
+    func emit(_ available: Bool, _ names: [String]) -> Bool {
+        let j: [String: Any] = ["available": available, "sources": names]
+        let d = (try? JSONSerialization.data(withJSONObject: j, options: [.sortedKeys])) ?? Data()
+        return Darwin.write(1, Array(d + [10]), d.count + 1) > 0
+    }
+    guard let n = Ndi.shared, let find = n.findInstance() else { _ = emit(false, []); exit(0) }
+    while emit(true, n.names(find, wait: 1000)) {
+        Thread.sleep(forTimeInterval: 0.05)  // wait_for_sources returns at once when nothing changed
+    }
+    n.findDestroy(find)
+    exit(0)
 }
 
 // MARK: - Streams
@@ -184,7 +302,8 @@ final class Stream {
     var slots: Int { Int(base.load(fromByteOffset: 8, as: UInt32.self)) }
     var slotBytes: Int { Int(base.load(fromByteOffset: 12, as: UInt32.self)) }
     var want: Double { base.load(fromByteOffset: 16, as: Double.self) }
-    func fail() { base.storeBytes(of: UInt32(1), toByteOffset: 24, as: UInt32.self) }
+    func setStatus(_ v: UInt32) { base.storeBytes(of: v, toByteOffset: 24, as: UInt32.self) }
+    func fail() { setStatus(1) }
 
     func write(_ f: Frame, slot: Int, seq: UInt64) {
         let o = 64 + slot * (32 + slotBytes)
@@ -203,7 +322,7 @@ final class Stream {
     func run(source: [String: Any], maxSide: Int) {
         Thread.detachNewThread { [self] in
             defer { done.signal() }
-            // The source-kind switch: `ndi` joins here (ZNB-05).
+            if source["kind"] as? String == "ndi" { runNdi(name: source["name"] as? String ?? "", maxSide: maxSide); return }
             guard source["kind"] as? String == "file", let path = source["path"] as? String,
                   let p = probe(path: path) else { fail(); return }
             let dec = Decoder(p, maxSide: maxSide)
@@ -223,12 +342,43 @@ final class Stream {
         }
     }
 
+    /// ZON-14: receive an NDI source. No runtime or no receiver: status 1, nothing written, thread kept until stopped.
+    func runNdi(name: String, maxSide: Int) {
+        guard let n = Ndi.shared, let rx = n.recvCreate(name: name) else {
+            fail()
+            while !stop { Thread.sleep(forTimeInterval: 0.1) }
+            return
+        }
+        var seq: UInt64 = 0, slot = 0
+        var lastFrame = ProcessInfo.processInfo.systemUptime, lastWrite = 0.0
+        let vf = UnsafeMutableRawPointer.allocate(byteCount: 72, alignment: 8)
+        defer { vf.deallocate(); n.recvDestroy(rx) }
+        func put(_ f: Frame) {
+            seq += 1; write(f, slot: slot, seq: seq); slot = (slot + 1) % max(slots, 1)
+            lastWrite = ProcessInfo.processInfo.systemUptime
+        }
+        while !stop {
+            memset(vf, 0, 72)
+            let t = n.recvCapture(rx, vf, 100)
+            let now = ProcessInfo.processInfo.systemUptime
+            if t == 1 {
+                lastFrame = now
+                if now - lastWrite >= 1.0 / 30, let f = n.convert(vf, maxSide: maxSide) { put(f); setStatus(0) }
+                n.recvFree(rx, vf)
+            } else if now - lastFrame >= 1.0 {
+                setStatus(2)
+                if now - lastWrite >= 0.5 { put(Frame(pts: 0, w: 1, h: 1, rgba: [0, 0, 0, 0])) }
+            }
+        }
+    }
+
     func shutdown() { stop = true; done.wait(); munmap(base, size) }
 }
 
 // MARK: - Main
 
 let args = CommandLine.arguments
+if args.count >= 2 && args[1] == "--ndi-find" { ndiFind() }
 if args.count >= 3 && args[1] == "--probe" {
     guard let p = probe(path: args[2]) else { warn("cannot read a video track from \(args[2])"); exit(1) }
     var j: [String: Any] = ["width": p.width, "height": p.height, "duration": p.duration, "fps": p.fps, "codec": p.codec]
