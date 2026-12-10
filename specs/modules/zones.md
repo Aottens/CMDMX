@@ -141,6 +141,17 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
   each layer and the composite of that zone, at most 10 per second, drawn by the daemon from the same core as the
   output (the app draws no picture of its own, ARCHITECTURE); unsubscribed, none is made. The commands of ZON-01, 02, 04,
   09, 12 and 14 are new (UNDO-04's table: all but `zone.preview` and `ndi.sources` are undo steps). Tests `ipc_72_…`.
+  *How (ZNB-03):* `zone.preview {zone, on}` is per client and per zone (a client may watch several zones; the
+  connection's end ends them); an unknown zone is a warning. While on, the daemon sends that client, between ticks and
+  only when a picture or a value changed, `{"type":"zone_preview","zone":2,"size":64,"intensity":0.0,"composite":"…",
+  "layers":[{"image":"…","opacity":1.0,"content":0,"offset":[0,0],"scale":1.0,"rotation":0.0,
+  "tint":{"r":1,"g":1,"b":1},"speed":1.0,"brightness":0.0}]}`: each `image` (and `composite`) the base64 of 64 × 64
+  8-bit RGBA, rows top first (the top row is the back of the canvas, *v* = 1), pixel (*x*, *y*) sampled at
+  *u* = (*x* + ½)/64, *v* = 1 − (*y* + ½)/64, colour and alpha × 255 rounded; the values are the zone fixture's of the
+  last tick, decoded as ZON-04 gives them (`content` the entry drawn, the one faded into past half way). A layer's
+  `image` is the layer alone over transparent black at full opacity, its mask applied (`Below` as if under white); the
+  composite is ZON-05's. A video's `thumbnail` (base64 PNG of its first frame fitted into 64 × 64, made by the helper's
+  probe at import) is saved with the media entry; an entry without one shows none. Tests `zon_15_…`.
 - **ZON-16** **Schema 27** (SHW-43). The show gains `zones` and `media`; an older show loads with none, and an older
   release refuses a show of schema 27 with SHW-04's message. Tests `shw_43_…`.
 
@@ -149,7 +160,7 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
   name and, while it outputs, a faint fill of its composite. In Edit, **Zone** on the Plan's softkeys draws a new zone
   with a drag; a zone's frame has handles to move, resize and turn it; **Zone from selection** makes one around the
   selection. Tapping a zone's name selects the zone fixture. Tests: the hand check.
-- **ZON-18** **The Composer window.** **Composer** (on the Plan's title row and ⇧⌘Z) opens a window: the zones down the
+- **ZON-18** **The Composer window.** **Composer** (on the Plan's title row and ⌥⌘Z; ⇧⌘Z is redo, UNDO-18, DECISIONS 2026-12-10) opens a window: the zones down the
   left, each with its composite preview; the chosen zone's layers across, bottom left to top right, each a card with its
   live preview, opacity, blend and an eye to hide it; under them the chosen layer's controls (content, transform, tint,
   brightness, contrast, speed, mask, mode) and its content list. Media, generators and NDI sources sit in a browser on
@@ -163,6 +174,13 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
   colour palettes, 10 BPM), *Ripple from the centre* (`Radial`), *Text* (`Text` over a `Solid`) and *Video* (an empty
   `Video` layer that asks for a file). A template sets the layers and leaves the zone at Intensity 0 in the programmer,
   so nothing lights until the operator raises it. Tests `zon_19_…` (daemon side).
+  *How (ZNB-03):* `zone.create` and `zone.from_selection` take `template` (`ColourWave`, `Ripple`, `Text`, `Video`;
+  none is an empty zone) and, for `Video`, `media` (default: the library's first video; refused with an empty library,
+  "Import a video first", and the Composer then asks for a file and makes the zone once it is in). `zone.create` without
+  `rect` takes the box around every placed fixture plus 0.25 m on each side, or 4 × 3 m around (0, 0) when none is
+  placed. The colours of *Colour wave* and *Ripple* are the global colours of the first two colour palettes by number,
+  else LEE 105 *Orange* and LEE 119 *Dark Blue*; *Text* is a `Solid` of the first of those with a `Text` layer (white
+  on black, blend `Max`) showing the zone's name. A zone, its template and its Intensity 0 are one undo step.
 - **ZON-20** **Manual and run.** The manual gains *Zones* (on the *Shapes and effects* page or its own): what a zone is,
   drawing one, the Composer, recording into cues, video and NDI with the trademark line, and the ambilight in four steps.
   `tests/manual/zones.md` on Art-Net (Claude listens): a zone from a selection, two layers blended, a cue fading a

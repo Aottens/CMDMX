@@ -603,6 +603,9 @@ pub fn import(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, 
         height: height as u32,
         duration,
         fps: fps as f32,
+        thumbnail: (facts.get("thumbnail").and_then(|t| t.as_str()))
+            .unwrap_or_default()
+            .to_string(),
     })
 }
 
@@ -672,6 +675,7 @@ mod tests {
                 height: 720,
                 duration: 4.0,
                 fps: 25.0,
+                thumbnail: String::new(),
             })
             .unwrap();
         let rect = Rect {
@@ -872,6 +876,14 @@ mod tests {
     }
 
     #[test]
+    fn zon_15_import_keeps_the_helpers_thumbnail() {
+        let dir = tmp("thumbnail");
+        std::fs::write(dir.join("clip.mov"), b"abc").unwrap();
+        let m = import(&dir.join("clip.mov"), &dir.join("Media"), &fake("ok")).unwrap();
+        assert_eq!(m.thumbnail, "iVBORw0KGgo=");
+    }
+
+    #[test]
     fn zon_12_import_refuses_other_files_and_codecs() {
         let dir = tmp("refuse");
         let media = dir.join("Media");
@@ -903,6 +915,7 @@ mod tests {
             height: 720,
             duration: 4.0,
             fps: 25.0,
+            thumbnail: String::new(),
         };
         std::fs::write(dir.join("wrong.mov"), b"xyz").unwrap();
         assert!(relink(&m, &dir.join("wrong.mov"), &media).is_err());

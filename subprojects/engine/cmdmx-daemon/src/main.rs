@@ -44,6 +44,7 @@ mod migrate;
 mod osc_io;
 mod output;
 mod power;
+mod preview;
 mod rdm;
 mod remote;
 mod sacn_out;
@@ -251,6 +252,7 @@ fn main() {
     let mut published = ipc::Published::new(&engine, outputs.statuses(), &autosave.state());
     let mut feed = live::Feed::new(&engine);
     let mut watchers = live::Watchers::default();
+    let mut previews = preview::Previews::default();
 
     eprintln!("cmdmx-daemon 0.1.0 — 40 Hz tick loop running.");
     let mut next = started;
@@ -490,6 +492,18 @@ fn main() {
                 } => {
                     let lines: Vec<_> = outputs.statuses().iter().map(|s| s.node.line).collect();
                     if let Err(e) = watchers.set(client, reply, view, &engine, &lines) {
+                        warn(&mut clients, &e);
+                    }
+                    continue;
+                }
+                // ZON-15: passes the lock (it changes nothing); an unknown zone is a warning.
+                ipc::Event::Preview {
+                    client,
+                    zone,
+                    on,
+                    reply,
+                } => {
+                    if let Err(e) = previews.set(client, reply, zone, on, &engine) {
                         warn(&mut clients, &e);
                     }
                     continue;
@@ -940,6 +954,7 @@ fn main() {
             clients.broadcast(&msg);
         }
         watchers.send(&engine, now);
+        previews.send(&engine, now);
         // RMT-06: the phones' snapshot, only on change; the app's `remote` delta (RMT-02).
         if remote.has_phones() {
             remote.publish(remote::snapshot(
@@ -1555,8 +1570,14 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         MediaRelinked { media, file } => engine.media_relink(media, &file),
         MediaRename { media, name } => engine.media_rename(media, &name),
         MediaRemove { media } => engine.media_remove(media),
-        ZoneCreate { name, rect } => engine.zone_create(&name, rect).map(|_| ()),
-        ZoneFromSelection { name } => engine.zone_from_selection(&name).map(|_| ()),
+        ZoneCreate {
+            name,
+            rect,
+            template,
+        } => engine.zone_create_with(&name, rect, template).map(|_| ()),
+        ZoneFromSelection { name, template } => {
+            engine.zone_from_selection_with(&name, template).map(|_| ())
+        }
         ZoneSet { zone, sets } => engine.zone_set(zone, &sets),
         ZoneRename { zone, name } => engine.zone_rename(zone, &name),
         ZoneOrder { zone, before } => engine.zone_order(zone, before),
@@ -1630,7 +1651,7 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         // Answered through `Event::CueView` (IPC-24).
         CueView { .. } => Ok(()),
         // Answered through `Event::Usage` (IPC-54).
-        Usage(_) | Why(_) | OutputWatch(_) | UpdateTargets => Ok(()),
+        Usage(_) | Why(_) | OutputWatch(_) | ZonePreview { .. } | UpdateTargets => Ok(()),
         // Answered through `Event::RdmDiscover`, and handed to the worker (IPC-69).
         RdmDiscover { .. } | Rdm { .. } => Ok(()),
         // PAT-51: all or nothing, so a clash (PAT-03) patches none of them.
@@ -1775,6 +1796,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | Why(_)
         | RdmDiscover { .. }
         | OutputWatch(_)
+        | ZonePreview { .. }
         | SurfaceFollow { .. }
         | SurfaceArmed { .. }
         | UpdateTargets
@@ -2034,7 +2056,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         MediaRename { .. } => ("Rename video".into(), None),
         MediaRemove { .. } => ("Remove video".into(), None),
         ZoneCreate { name, .. } => (format!("Create zone {name}"), None),
-        ZoneFromSelection { name } => (format!("Create zone {name}"), None),
+        ZoneFromSelection { name, .. } => (format!("Create zone {name}"), None),
         ZoneSet { .. } => ("Zone set".into(), None),
         ZoneRename { .. } => ("Rename zone".into(), None),
         ZoneOrder { .. } => ("Order zone".into(), None),

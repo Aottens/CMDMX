@@ -187,6 +187,7 @@ fn zon_13_video_frames_allocate_nothing_per_tick() {
             height: 1080,
             duration: 10.0,
             fps: 25.0,
+            thumbnail: String::new(),
         })
         .unwrap()
     };
