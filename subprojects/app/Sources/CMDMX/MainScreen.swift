@@ -680,6 +680,7 @@ private struct Frame: View {
             // PLN-30: the Plan window was open when the app last ran.
             if UserDefaults.standard.bool(forKey: "planWindowOpen") { openWindow(id: "plan") }
             if UserDefaults.standard.bool(forKey: "composerWindowOpen") { openWindow(id: "composer") }   // ZON-18
+            if UserDefaults.standard.bool(forKey: "mediaWindowOpen") { openWindow(id: "media") }   // MED-09: app-cpu.sh --media
             engine.isArmed = { [ui] in MainActor.assumeIsolated { ui.modesOpen } }
             engine.onStore = { [ui] page, slot, before in MainActor.assumeIsolated { ui.storedMark = (page, slot, before) } }
             // Mac keys (UI-19): the monitor stays installed; the handler checks the Keys toggle.
@@ -914,6 +915,7 @@ private struct BarToggle: View {
 
 private struct Rail: View {
     @Environment(\.theme) private var t
+    @Environment(\.openWindow) private var openWindow
     @EnvironmentObject private var ui: UIState
 
     var body: some View {
@@ -935,6 +937,7 @@ private struct Rail: View {
                 RailItem(title: "Show", small: "screen", on: ui.screen == .show) { ui.screen = ui.screen == .show ? nil : .show }
                 RailItem(title: "Remote", small: "screen", on: ui.screen == .remote) { ui.screen = ui.screen == .remote ? nil : .remote }
                 RailItem(title: "Assistant", small: "screen", on: ui.screen == .assistant) { ui.screen = ui.screen == .assistant ? nil : .assistant }
+                RailItem(title: "Media", small: "window") { openWindow(id: "media") }
                 divider
                 RailItem(title: "Pixelmapper", small: "later")
                 RailItem(title: "Keystone", small: "later")

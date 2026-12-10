@@ -9,7 +9,7 @@ import SwiftUI
 // MARK: - Contents the browser drags
 
 /// The default contents of the browser's tiles. A drag carries one as a JSON string.
-private enum ComposerContent {
+enum ComposerContent {
     static let solid: [String: Any] = ["kind": "Solid", "colour": ["r": 1, "g": 1, "b": 1]]
     static let generators = ["Linear", "Radial", "Sweep", "Noise", "Text"]
 
@@ -93,7 +93,7 @@ private final class ZoneLive: ObservableObject {
 
 // MARK: - A picture on a CALayer (UI-71)
 
-private final class PictureView: NSView {
+final class PictureView: NSView {
     let picture = CALayer()
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -109,7 +109,7 @@ private final class PictureView: NSView {
 }
 
 /// The composite of a zone, or one of its layers, straight from the subject onto a layer.
-private struct LivePicture: NSViewRepresentable {
+struct LivePicture: NSViewRepresentable {
     enum Pick: Equatable { case composite, layer(Int) }
     let subject: CurrentValueSubject<ZonePreview?, Never>
     let pick: Pick
@@ -284,6 +284,12 @@ private struct Composer: View {
         }
         .onAppear(perform: syncPreviews)
         .onDisappear(perform: releaseAll)
+        // MED-09: the Media window's "Used by" line picks a zone and layer here.
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("cmdmx.composer.select"))) { n in
+            guard let zone = n.userInfo?["zone"] as? Int else { return }
+            chosenID = zone
+            if let layer = n.userInfo?["layer"] as? Int { layerOf[zone] = layer }
+        }
         .onChange(of: engine.zones.map(\.id)) { _, _ in syncPreviews() }
         .onChange(of: engine.media.map(\.id)) { _, ids in videoArrived(ids) }
         // SwiftUI may reuse the window without a new appear (PLB-06 run): a visible window watches, a hidden one does not.
@@ -582,7 +588,7 @@ private struct DropStrip: View {
 }
 
 /// Reads a dropped content (its JSON as text) and hands it on, on the main queue.
-private func takeContent(_ providers: [NSItemProvider], _ then: @escaping ([String: Any]) -> Void) -> Bool {
+func takeContent(_ providers: [NSItemProvider], _ then: @escaping ([String: Any]) -> Void) -> Bool {
     guard let p = providers.first else { return false }
     _ = p.loadObject(ofClass: NSString.self) { s, _ in
         guard let text = s as? String, let data = text.data(using: .utf8),

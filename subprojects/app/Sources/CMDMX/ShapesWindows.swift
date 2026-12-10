@@ -546,6 +546,13 @@ struct EffectWindow: View {
                 if panel.runModal() == .OK, let url = panel.url { engine.importImage(path: url.path) }
             }.buttonStyle(FlatButton())
         }
+        // MED-09: a still dragged from the Media window is the effect's image.
+        .onDrop(of: [.plainText], isTargeted: nil) { providers in
+            takeContent(providers) { c in
+                if c["kind"] as? String == "Generator", c["source"] as? String == "Image",
+                   let id = (c["map"] as? [String: Any])?["image"] as? Int { engine.setEffect("image", id) }
+            }
+        }
     }
 
     /// Tempo, tap, speed sources and beats; a map has no "Speed →" and no "Spread" beats (FX-82).

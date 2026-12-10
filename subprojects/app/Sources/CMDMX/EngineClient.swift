@@ -2058,6 +2058,8 @@ final class EngineClient: ObservableObject {
     @Published private(set) var mergePlan: MergePlan?
     /// SHW-22: the shows folder's absolute path, from the last `show.list`.
     @Published private(set) var showsDir: String?
+    /// MED-09: the media folder's absolute path, from the last `show.list`.
+    @Published private(set) var mediaDir: String?
     /// RMT-15: the phone remote; default off until the snapshot says otherwise.
     @Published private(set) var remote = RemoteState()
 
@@ -2583,7 +2585,19 @@ final class EngineClient: ObservableObject {
         patch("zone.content_add", ["zone": zone, "layer": layer, "content": content])
     }
     func ndiSources() { sendJSON("ndi.sources") }
-    func mediaImport(path: String) { patch("media.import", ["path": path]) }
+    func mediaImport(path: String) { mediaImport(paths: [path]) }
+    /// MED-09: several files in one command (one undo step).
+    func mediaImport(paths: [String]) { patch("media.import", ["paths": paths]) }
+    func mediaRename(_ id: Int, name: String) { patch("media.rename", ["media": id, "name": name]) }
+    func mediaTag(_ id: Int, tags: [String]) { patch("media.tag", ["media": id, "tags": tags]) }
+    func mediaRemove(_ id: Int) { patch("media.remove", ["media": id]) }
+    func mediaRemoveUnused() { patch("media.remove_unused", [:]) }
+    func mediaReplace(_ id: Int, path: String) { patch("media.replace", ["media": id, "path": path]) }
+    func mediaSourceAdd(ndiName: String, name: String? = nil) {
+        var f: [String: Any] = ["ndi_name": ndiName]
+        if let name { f["name"] = name }
+        patch("media.source_add", f)
+    }
 
     func patchChangeMode(ids: [Int], mode: String) { patch("patch.change_mode", ["ids": ids, "mode": mode]) }
 
@@ -3121,11 +3135,13 @@ final class EngineClient: ObservableObject {
         fileprivate let assistant: Tolerant<AssistantState>?
         fileprivate let shows: Tolerant<[Tolerant<ShowEntry>]>?
         fileprivate let dir: String?
+        fileprivate let mediaDir: String?
         fileprivate let path: String?
 
         enum CodingKeys: String, CodingKey {
             case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, images, zones, media, ndi, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant
             case fadersPerPage = "faders_per_page"
+            case mediaDir = "media_dir"
             case grandMaster = "grand_master"
             case paletteSettings = "palette_settings"
             case planSettings = "plan_settings"
@@ -3279,6 +3295,7 @@ final class EngineClient: ObservableObject {
         case "show.list":
             if let shows = incoming.shows?.value { self.shows = shows.compactMap(\.value) }
             showsDir = incoming.dir
+            mediaDir = incoming.mediaDir
         case "show.merge.contents":
             mergeContents = try? JSONDecoder().decode(MergeContents.self, from: data)
         case "show.merge.plan":

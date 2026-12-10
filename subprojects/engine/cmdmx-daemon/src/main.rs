@@ -91,7 +91,8 @@ fn main() {
     // SHW-10: the last show, else Demo; a refused show is reported, never written.
     let shows = Arc::new(
         shows::Shows::new(cli.show_dir.clone(), cli.state_file.clone())
-            .with_trash(cli.trash_dir.clone()),
+            .with_trash(cli.trash_dir.clone())
+            .with_media_dir(cli.media_dir.clone()),
     );
     let opened = shows.start(
         || {

@@ -76,5 +76,14 @@ struct CMDMXApp: App {
         }
         .defaultSize(width: 1100, height: 700)
         .keyboardShortcut("z", modifiers: [.command, .option])
+
+        // MED-09: the media library; one window, ⇧⌘M.
+        Window("Media", id: "media") {
+            MediaScreen()
+                .environmentObject(engine)
+                .frame(minWidth: 760, minHeight: 440)
+        }
+        .defaultSize(width: 1000, height: 640)
+        .keyboardShortcut("m", modifiers: [.command, .shift])
     }
 }
