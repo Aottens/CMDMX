@@ -88,6 +88,7 @@ the backlog, not the whole idea.
 | IDEA-60 | Effect wheels for a pixel effect: angle, zoom and repeat instead of spread, phase and wings (PIX-03 run) | triaged; spec P2-11 (2026-12-09) | 2 (owner 2026-12-09) | `effects.md` (FX-17, 82, 90) |
 | IDEA-61 | Fuller argument examples for the assistant's command list (MCP-03 run) | captured | 2 (proposed) | `assistant.md`, `ipc.md` |
 | IDEA-62 | The Plan as a view of its own: large, torn off into its own window or onto a second screen | captured | 1 (owner 2026-12-09) | `plan.md` (PLN-10), `ui.md` (UI-88) |
+| IDEA-63 | A pixel and media engine like Onyx DyLOS: zones on the plan, each a canvas with layers of content, mapped onto the fixtures | captured | 2 later or 3 (proposed) | `effects.md`, ADR-014, `plan.md`, UI |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1156,4 +1157,24 @@ live on a second screen.
 - A full workspace of its own, a separate macOS window that can be dragged to any screen, or both?
 - Does the Plan stay in the Fixtures window's switch as well, or move out of it?
 - Shared with IDEA-41's question (a 3D view): one second-screen window for both, later?
+
+### IDEA-63 — A pixel and media engine like Onyx DyLOS (2026-12-10)
+**Owner's intent:** after the pixel effects were explained (FX-82..90), the owner said they still feel like an FX
+engine; what they see is a DyLOS as Onyx has it: compose a picture and map it onto the rig, rather than run an effect
+per attribute.
+**What DyLOS is** (Onyx manual, *DyLOS*): **zones** drawn on the 2D Plan, each a rectangular canvas that acts as a small
+media server of its own; a **Zone Composer** window that stacks **layers** of content (generators, images, video, text,
+shapes, colour palettes and effect filters) on a zone and shows each step and the result, also while the zone is not
+output; per layer its own transform, opacity and beam controls; and **mapping** that puts the canvas's colour,
+intensity and opacity onto the fixtures in the zone.
+**Triage:** proposed phase 2 late or 3, with IDEA-58 (live visuals over NDI), which needs the same canvas. Modules
+`effects.md`, `plan.md`, UI; it would revisit ADR-014, which made pixel effects a shape kind on the plan rather than a
+canvas of their own.
+**What it touches now:** nothing forced. FX-82..90's sources (Linear, Radial, Sweep, Noise, Text, Image) are the
+generators such a zone would stack, and the plan's places are what it maps onto.
+**Open questions:**
+- Zones as their own objects on the plan (several per show, each with fixtures), or one canvas over the whole rig?
+- Layers in a zone as a stack of their own (a composer window), or the existing effect layers with blends (FX-91..94)?
+- How it reaches a cue or playback: a zone's composition stored like a palette, or played on a playback of its own?
+- Video files and live video (IDEA-58) in the first step, or generators and images first?
 
