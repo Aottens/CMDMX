@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 
 // ZON-18, ZON-19: the Composer window. The app draws no picture and holds no lighting logic: the pictures are the
 // engine's previews (UI-71: on CALayers through subjects), the values shown are the zone fixture's live values, and
@@ -280,7 +281,7 @@ private struct Composer: View {
                 }
             }
             VLine()
-            Browser(importMovie: { pickMovie(thenVideo: false) }).frame(width: 200)
+            Browser().frame(width: 200)
         }
         .onAppear(perform: syncPreviews)
         .onDisappear(perform: releaseAll)
@@ -291,7 +292,7 @@ private struct Composer: View {
             if let layer = n.userInfo?["layer"] as? Int { layerOf[zone] = layer }
         }
         .onChange(of: engine.zones.map(\.id)) { _, _ in syncPreviews() }
-        .onChange(of: engine.media.map(\.id)) { _, ids in videoArrived(ids) }
+        .onChange(of: engine.videos.map(\.id)) { _, ids in videoArrived(ids) }
         // SwiftUI may reuse the window without a new appear (PLB-06 run): a visible window watches, a hidden one does not.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
             guard let w = n.object as? NSWindow, w.identifier == PlanWindowMemory.composerIdentifier else { return }
@@ -373,7 +374,7 @@ private struct Composer: View {
             }
             return newZone(template, ndi: first)
         }
-        if template == "Video", media == nil, engine.media.isEmpty { return pickMovie(thenVideo: true) }
+        if template == "Video", media == nil, engine.videos.isEmpty { return pickMovie(thenVideo: true) }
         let placed = engine.programmer.selection.contains { s in engine.fixtures.first { $0.id == s.fixture }?.place != nil }
         let source = (ndi?.isEmpty ?? true) ? nil : ndi
         if placed { engine.zoneFromSelection(name: nextName(), template: template, ndi: source) }   // the daemon takes the library's first video
@@ -387,7 +388,7 @@ private struct Composer: View {
         panel.allowsMultipleSelection = false
         panel.message = "Choose a movie (MOV, MP4 or M4V)"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        wishFrom = thenVideo ? Set(engine.media.map(\.id)) : nil
+        wishFrom = thenVideo ? Set(engine.videos.map(\.id)) : nil
         engine.mediaImport(path: url.path)
     }
 
@@ -560,8 +561,8 @@ private struct ZoneEditor: View {
         Menu {
             Button("Solid white") { addLayer(ComposerContent.solid, at: nil) }
             ForEach(ComposerContent.generators, id: \.self) { s in Button(s) { addLayer(ComposerContent.generator(s), at: nil) } }
-            if !engine.media.isEmpty { Divider() }
-            ForEach(engine.media) { m in Button(m.name) { addLayer(ComposerContent.video(m.id), at: nil) } }
+            if !engine.videos.isEmpty { Divider() }
+            ForEach(engine.videos) { m in Button(m.name) { addLayer(ComposerContent.video(m.id), at: nil) } }
         } label: {
             Image(systemName: "plus").font(.system(size: 18))
                 .frame(width: 60, height: 150)
@@ -687,8 +688,8 @@ private struct LayerControls: View {
         case "None": set("mask", ["kind": "None"])
         case "Below": set("mask", ["kind": "Below", "invert": inv])
         case "Image":
-            guard let id = image ?? layer.mask["image"].flatMap({ $0.double }).map(Int.init) ?? engine.images.first?.id else {
-                return engine.say("No images in the show: add one in Shapes first.")
+            guard let id = image ?? layer.mask["image"].flatMap({ $0.double }).map(Int.init) ?? engine.stills.first?.id else {
+                return engine.say("No stills in the library: import one in Media first.")
             }
             set("mask", ["kind": "Image", "image": id, "invert": inv])
         default: set("mask", ["kind": "Shape", "shape": key, "softness": s ?? softness, "invert": inv])
@@ -720,7 +721,7 @@ private struct LayerControls: View {
             if layer.maskKind == "Image" {
                 let current = layer.mask["image"]?.double.map(Int.init)
                 Picker("Image", selection: Binding(get: { current ?? -1 }, set: { setMask("Image", image: $0) })) {
-                    ForEach(engine.images) { Text($0.name).tag($0.id) }
+                    ForEach(engine.stills) { Text($0.name).tag($0.id) }
                 }.font(Typo.ui(Typo.small)).frame(maxWidth: 200)
             }
         }
@@ -775,7 +776,7 @@ private struct LayerControls: View {
                 if e.source == "Image" {
                     Picker("Image", selection: Binding(get: { e.map?.image ?? -1 }, set: { id in
                         change(e) { j in var m = (j["map"] as? [String: Any]) ?? [:]; m["image"] = id; j["map"] = m }
-                    })) { ForEach(engine.images) { Text($0.name).tag($0.id) } }
+                    })) { ForEach(engine.stills) { Text($0.name).tag($0.id) } }
                         .font(Typo.ui(Typo.small)).frame(maxWidth: 200)
                 }
             default: EmptyView()
@@ -789,7 +790,7 @@ private struct LayerControls: View {
 private struct Browser: View {
     @Environment(\.theme) private var t
     @EnvironmentObject private var engine: EngineClient
-    let importMovie: () -> Void
+    @Environment(\.openWindow) private var openWindow
 
     private func thumb(_ b64: String?) -> NSImage? { b64.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:)) }
 
@@ -803,10 +804,10 @@ private struct Browser: View {
                             ForEach(ComposerContent.generators, id: \.self) { tile($0, ComposerContent.generator($0)) }
                         }
                     }
-                    section("Images") {
-                        if engine.images.isEmpty { Text("None in the show").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
+                    section("Stills", accessory: { importButton }) {
+                        if engine.stills.isEmpty { Text("None in the library").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                            ForEach(engine.images) { im in
+                            ForEach(engine.stills) { im in
                                 VStack(spacing: 2) {
                                     Group {
                                         if let ns = thumb(im.thumbnail) { Image(nsImage: ns).resizable().interpolation(.none).aspectRatio(contentMode: .fit) }
@@ -816,12 +817,13 @@ private struct Browser: View {
                                 }
                                 .padding(4).background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
                                 .onDrag { NSItemProvider(object: ComposerContent.json(ComposerContent.generator("Image", image: im.id)) as NSString) }
+                                .mediaMenu(im)
                             }
                         }
                     }
-                    section("Videos", accessory: { Button("Import…", action: importMovie).buttonStyle(FlatButton(compact: true)) }) {
-                        if engine.media.isEmpty { Text("None in the show").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
-                        ForEach(engine.media) { m in
+                    section("Videos", accessory: { importButton }) {
+                        if engine.videos.isEmpty { Text("None in the library").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
+                        ForEach(engine.videos) { m in
                             HStack(spacing: 6) {
                                 Group {
                                     if let ns = thumb(m.thumbnail) { Image(nsImage: ns).resizable().aspectRatio(contentMode: .fit) }
@@ -835,6 +837,22 @@ private struct Browser: View {
                             }
                             .padding(4).background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
                             .onDrag { NSItemProvider(object: ComposerContent.json(ComposerContent.video(m.id)) as NSString) }
+                            .mediaMenu(m)
+                        }
+                    }
+                    section("Sources", accessory: { importButton }) {
+                        let kept = engine.media.filter { $0.kind == "Source" }
+                        if kept.isEmpty { Text("None in the library").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
+                        ForEach(kept) { m in
+                            HStack(spacing: 6) {
+                                Image(systemName: "antenna.radiowaves.left.and.right").foregroundStyle(m.live ? t.fg : t.fg3)
+                                Text(m.name).font(Typo.ui(Typo.small)).lineLimit(1)
+                                Spacer(minLength: 0)
+                                Text(m.live ? "live" : "off").font(Typo.ui(Typo.small)).foregroundStyle(m.live ? t.fg2 : t.fg3)
+                            }
+                            .padding(6).background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
+                            .onDrag { NSItemProvider(object: ComposerContent.json(ComposerContent.ndi(m.ndiName)) as NSString) }
+                            .mediaMenu(m)
                         }
                     }
                     section("NDI") { ndiSection }
@@ -848,6 +866,10 @@ private struct Browser: View {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
+    }
+
+    private var importButton: some View {
+        Button("Import…") { importMedia(engine) }.buttonStyle(FlatButton(compact: true))
     }
 
     @ViewBuilder private var ndiSection: some View {
@@ -887,4 +909,46 @@ private struct Browser: View {
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(t.line2, lineWidth: hairline))
             .onDrag { NSItemProvider(object: ComposerContent.json(content) as NSString) }
     }
+}
+
+// MARK: - The library in the Composer and the Effect editor (FIX-31)
+
+extension EngineClient {
+    var stills: [MediaInfo] { media.filter { $0.kind == "Still" } }
+    var videos: [MediaInfo] { media.filter { $0.kind == "Video" } }
+}
+
+/// Import… for the library: several files, any kind the library takes (a picker of stills only takes stills' types).
+@MainActor func importMedia(_ engine: EngineClient, stillsOnly: Bool = false) {
+    let panel = NSOpenPanel()
+    var types: [UTType] = [.png, .jpeg, .heic, .tiff]
+    if !stillsOnly { types += [.quickTimeMovie, .mpeg4Movie] + (UTType(filenameExtension: "m4v").map { [$0] } ?? []) }
+    panel.allowedContentTypes = types
+    panel.allowsMultipleSelection = true
+    if panel.runModal() == .OK { engine.mediaImport(paths: panel.urls.map(\.path)) }
+}
+
+private struct MediaMenu: ViewModifier {
+    @EnvironmentObject private var engine: EngineClient
+    @Environment(\.openWindow) private var openWindow
+    let m: MediaInfo
+    var stillsOnly = false
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            Button("Import…") { importMedia(engine, stillsOnly: stillsOnly) }
+            Button(m.users.first.map { "Remove (used by \($0.label))" } ?? "Remove") { engine.mediaRemove(m.id) }
+                .disabled(!m.users.isEmpty)
+            Button("Show in Media") {
+                openWindow(id: "media")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    NotificationCenter.default.post(name: Notification.Name("cmdmx.media.show"), object: nil, userInfo: ["media": m.id])
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func mediaMenu(_ m: MediaInfo, stillsOnly: Bool = false) -> some View { modifier(MediaMenu(m: m, stillsOnly: stillsOnly)) }
 }

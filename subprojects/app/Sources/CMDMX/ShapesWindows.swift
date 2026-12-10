@@ -522,12 +522,12 @@ struct EffectWindow: View {
         }
     }
 
-    /// FX-84: the show's images as thumbnails, and Import….
+    /// FX-84: the library's stills as thumbnails, and Import….
     private func imagePicker(_ m: EffectMap) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             ScrollView(.horizontal) {
                 HStack(spacing: 4) {
-                    ForEach(engine.images) { img in
+                    ForEach(engine.stills) { img in
                         Button { engine.setEffect("image", img.id) } label: {
                             VStack(spacing: 1) {
                                 ImageThumb(image: img).frame(width: 40, height: 40)
@@ -535,16 +535,11 @@ struct EffectWindow: View {
                             }
                         }
                         .buttonStyle(ChipStyle(on: m.image == img.id))
-                        .contextMenu { Button("Remove") { engine.removeImage(id: img.id) } }
+                        .mediaMenu(img, stillsOnly: true)
                     }
                 }
             }
-            Button("Import…") {
-                let panel = NSOpenPanel()
-                panel.allowedContentTypes = [.png, .jpeg]
-                panel.allowsMultipleSelection = false
-                if panel.runModal() == .OK, let url = panel.url { engine.importImage(path: url.path) }
-            }.buttonStyle(FlatButton())
+            Button("Import…") { importMedia(engine, stillsOnly: true) }.buttonStyle(FlatButton())
         }
         // MED-09: a still dragged from the Media window is the effect's image.
         .onDrop(of: [.plainText], isTargeted: nil) { providers in
@@ -801,11 +796,11 @@ private struct MapTextField: View {
     }
 }
 
-/// The engine's 64 x 64 PNG thumbnail; only drawn while the Image source is picked.
+/// The library entry's PNG thumbnail; only drawn while the Image source is picked.
 private struct ImageThumb: View {
-    let image: ShowImage
+    let image: MediaInfo
     var body: some View {
-        if let ns = Data(base64Encoded: image.thumbnail).flatMap(NSImage.init(data:)) {
+        if let ns = image.thumbnail.flatMap({ Data(base64Encoded: $0) }).flatMap(NSImage.init(data:)) {
             Image(nsImage: ns).resizable().interpolation(.none).aspectRatio(contentMode: .fit)
         } else {
             Color.clear

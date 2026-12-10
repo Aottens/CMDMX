@@ -829,15 +829,6 @@ struct Place: Decodable, Equatable {
     }
 }
 
-/// FX-84: an image of the show a map can display; the thumbnail is a base64 PNG, 64 x 64.
-struct ShowImage: Decodable, Equatable, Identifiable {
-    let id: Int
-    let name: String
-    let width: Int
-    let height: Int
-    let thumbnail: String
-}
-
 /// One patched fixture (IPC-10, PAT-09). `id` is the internal id, `number` the user number.
 /// Every field but `id` falls back to a default so a malformed entry cannot drop a snapshot.
 struct FixtureInfo: Decodable, Identifiable, Equatable {
@@ -2006,8 +1997,6 @@ final class EngineClient: ObservableObject {
     @Published private(set) var palettes: [PaletteInfo] = []
     /// FX-32: the look gallery and raw shapes; snapshot only.
     @Published private(set) var effectCatalogue = EffectCatalogue()
-    /// FX-84: the show's images (snapshot `images`, delta `images`).
-    @Published private(set) var images: [ShowImage] = []
     /// FX-17: the Shapes workspace is on show; sent again after a reconnect.
     private var effectWheelsWanted = false
     /// PAL-25: the engine's master time, overlap and default Record By; nil until the snapshot.
@@ -2524,9 +2513,6 @@ final class EngineClient: ObservableObject {
     }
     /// PLN-27: the metres between a bar's cells (0.01...2).
     func patchPlace(ids: [Int], cellPitch: Double) { patch("patch.place", ["ids": ids, "cell_pitch": cellPitch]) }
-    func importImage(path: String) { sendJSON("image.import", ["path": path]) }
-    func renameImage(id: Int, name: String) { sendJSON("image.rename", ["id": id, "name": name]) }
-    func removeImage(id: Int) { sendJSON("image.remove", ["id": id]) }
     func patchPlaceEach(_ places: [(id: Int, x: Double, y: Double)]) {
         patch("patch.place_each", ["places": places.map { ["id": $0.id, "x": $0.x, "y": $0.y] as [String: Any] }])
     }
@@ -3117,7 +3103,6 @@ final class EngineClient: ObservableObject {
         fileprivate let connected: Tolerant<Int>?
         fileprivate let id: Tolerant<Int>?
         fileprivate let palettes: Tolerant<[Tolerant<PaletteInfo>]>?
-        fileprivate let images: Tolerant<[Tolerant<ShowImage>]>?
         fileprivate let zones: Tolerant<[Tolerant<ZoneInfo>]>?
         fileprivate let media: Tolerant<[Tolerant<MediaInfo>]>?
         fileprivate let ndi: Tolerant<NdiState>?
@@ -3139,7 +3124,7 @@ final class EngineClient: ObservableObject {
         fileprivate let path: String?
 
         enum CodingKeys: String, CodingKey {
-            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, images, zones, media, ndi, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant
+            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, zones, media, ndi, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant
             case fadersPerPage = "faders_per_page"
             case mediaDir = "media_dir"
             case grandMaster = "grand_master"
@@ -3204,7 +3189,6 @@ final class EngineClient: ObservableObject {
             programmerSettings = incoming.programmerSettings?.value
             programmer = incoming.programmer ?? ProgrammerState()
             effectCatalogue = incoming.effectCatalogue?.value ?? EffectCatalogue()
-            images = (incoming.images?.value ?? []).compactMap(\.value)
             zones = (incoming.zones?.value ?? []).compactMap(\.value)
             media = (incoming.media?.value ?? []).compactMap(\.value)
             ndi = incoming.ndi?.value ?? NdiState()
@@ -3346,8 +3330,6 @@ final class EngineClient: ObservableObject {
             if let g = incoming.planGrid { planGrid = g }
         case "programmer_settings":
             if let state = try? JSONDecoder().decode(ProgrammerSettings.self, from: data) { programmerSettings = state }
-        case "images":
-            if let list = incoming.images?.value { images = list.compactMap(\.value) }
         case "zones":
             if let list = incoming.zones?.value {
                 zones = list.compactMap(\.value)
