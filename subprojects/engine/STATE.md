@@ -9,9 +9,9 @@ ZNB-02 (2026-12-10, ZON-08, 09, ZON-01's deleted zone): each zone owns a fixture
 tick's sources (`merge_parts!` shared with the output pass) before `tick_zones`, into `ZoneVals`/`LayerVals`; `Ln
 Content` reads a cue list's `fade_parts` for the crossfade (`Pick`). `Layer` holds `contents`, blend, contrast, mask;
 `zone_set` Intensity and `zone_layer_set` go to the programmer; `zone_content_add` and IPC `zone.content_add`;
-`Zone n` on the keypad. Encodings in DECISIONS 2026-12-10. Tests `cmdmx-core/tests/zone_fixture.rs`.
-A layer plays the video of
-the entry it draws (`follow_video`), one stream per layer.
+`Zone n` on the keypad; `white` is gone (owner); a layer's old single `content` loads as a list of one. Encodings in
+DECISIONS 2026-12-10. Tests `cmdmx-core/tests/zone_fixture.rs`. A layer plays the video of the entry it draws
+(`follow_video`), one stream per layer.
 
 ZNB-04 (2026-12-10, ZON-07 `Video`, 12, 13): `zone::Frame`, `VideoWant`, `video_position`; `LayerState` keeps per layer
 a seconds clock (Δt · speed) and a `VideoFrame` with room for 256² RGBA, sampled bilinearly in `compose` (content

@@ -10,7 +10,7 @@
 //!   w and h at least 0.1; every value finite).
 //! - `Zone { id, name, handle: patch::Handle, rect, exclude: Vec<Item>, bpm (default 30, 1..=300),
 //!   output: Option<effect::MapOutput> (None = automatic), top (0..=1, 1), gamma (0.5..=3, 1),
-//!   white: Option<f32> (Kelvin 1000..=20000), intensity (0..=1, default 0), layers: Vec<Layer> }`.
+//!   fixture: FixtureId (ZON-08), layers: Vec<Layer> }` (`white` left ZON-10: owner, 2026-12-10).
 //! - `Layer { content, opacity (0..=1, 1), blend (Over), offset [u, v] (each -1..=1, 0),
 //!   scale (0.1..=10, 1), rotation (0..=360, 0), tint (white), brightness (-1..=1, 0),
 //!   contrast (0..=2, 1), speed (-4..=4, 1), mask (None) }`.
@@ -25,7 +25,7 @@
 //! - `Mask` (serde tag `kind`): `None`, `Below { invert }`, `Shape { shape: MaskShape::{Rect,
 //!   Ellipse}, softness (0..=1), invert }`, `Image { image: ImageId, invert }`.
 //! - `ZoneSet::{Rect(Rect), Bpm(f32), Output(Option<MapOutput>), Top(f32), Gamma(f32),
-//!   White(Option<f32>), Intensity(f32)}`; `LayerSet::{Content(Content), Opacity(f32),
+//!   Intensity(f32)}`; `LayerSet::{Content(Content), Opacity(f32),
 //!   Blend(Blend), Offset([f32; 2]), Scale(f32), Rotation(f32), Tint(TargetColour),
 //!   Brightness(f32), Contrast(f32), Speed(f32), Mask(Mask)}` (serde snake_case, externally tagged:
 //!   `{"bpm": 60}`). Out of range: `CoreError::InvalidOption`, nothing changes.
@@ -257,8 +257,8 @@ fn zon_01_a_zone_is_made_named_and_patched_with_the_next_free_handle() {
     assert_eq!(zone.rect, rect(1.0, 0.5, 4.0, 2.0));
     assert!(zone.layers.is_empty() && zone.exclude.is_empty());
     assert_eq!(
-        (zone.bpm, zone.output, zone.top, zone.gamma, zone.white),
-        (30.0, None, 1.0, 1.0, None)
+        (zone.bpm, zone.output, zone.top, zone.gamma),
+        (30.0, None, 1.0, 1.0)
     );
     let fixture = Item::fixture(zone.fixture);
     assert!(
@@ -635,7 +635,6 @@ fn zon_04_zone_set_takes_its_values_in_range() {
             ZoneSet::Output(Some(MapOutput::Both)),
             ZoneSet::Top(0.5),
             ZoneSet::Gamma(2.2),
-            ZoneSet::White(Some(5600.0)),
             ZoneSet::Intensity(0.75),
         ],
     )
@@ -647,7 +646,6 @@ fn zon_04_zone_set_takes_its_values_in_range() {
             zone.output,
             zone.top,
             zone.gamma,
-            zone.white,
             e.programmer()
                 .stored_item(Item::fixture(zone.fixture), "Intensity")
         ),
@@ -656,7 +654,6 @@ fn zon_04_zone_set_takes_its_values_in_range() {
             Some(MapOutput::Both),
             0.5,
             2.2,
-            Some(5600.0),
             Some(Stored::Value(Value::Level(0.75)))
         )
     );
@@ -666,7 +663,6 @@ fn zon_04_zone_set_takes_its_values_in_range() {
         ZoneSet::Top(1.1),
         ZoneSet::Gamma(0.4),
         ZoneSet::Gamma(3.1),
-        ZoneSet::White(Some(500.0)),
         ZoneSet::Intensity(-0.1),
     ] {
         assert!(
@@ -1163,6 +1159,53 @@ fn zon_10_the_automatic_output_and_a_member_without_colour() {
     assert_eq!(par(&e, 251).0, 0);
 }
 
+/// An RGBW par (Dimmer 1, RGB 2–4, White 5 at D65) with auto-mix on.
+const RGBW: &str = r#"{ "manufacturer": "T", "model": "RGBW", "source": "channel-list", "modes": [ {
+  "name": "5ch", "footprint": 5, "automix": true,
+  "colour": { "system": "RGB", "components": [ { "channel": 2 }, { "channel": 3 }, { "channel": 4 } ] },
+  "attributes": [
+    { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 },
+    { "name": "White", "group": "C", "kind": "Ltp", "channel": 5, "emitter": true,
+      "cie": [0.3127, 0.3290] } ] } ] }"#;
+
+#[test]
+fn zon_10_a_lamp_with_a_white_emitter_takes_the_picture_through_its_own_colour_mixing() {
+    // Owner, 2026-12-10: the white emitter's colour temperature is the lamp's, from its profile;
+    // the zone sets the member's colour and the fixture's own conversion (ENG-21) finds the white.
+    let mut e = rig();
+    e.add_profile("rgbw", Profile::from_json(RGBW).unwrap())
+        .unwrap();
+    patch(&mut e, 400, "rgbw", 101);
+    at(&mut e, 400, 0.0, 0.0);
+    let z = e.zone_create("W", rect(0.0, 0.0, 1.0, 1.0)).unwrap();
+    e.zone_set(
+        z,
+        &[
+            ZoneSet::Intensity(1.0),
+            ZoneSet::Output(Some(MapOutput::Colour)),
+        ],
+    )
+    .unwrap();
+    e.zone_layer_add(
+        z,
+        solid(TargetColour {
+            r: 1.0,
+            g: 0.5,
+            b: 0.5,
+        }),
+        None,
+    )
+    .unwrap();
+    e.set_programmer_value(400, "Dimmer", 1.0).unwrap();
+    e.tick(0.0);
+    let out: Vec<u8> = (101..=105).map(|a| dmx(&e, a)).collect();
+    assert_eq!(
+        out,
+        [255, 128, 0, 0, 128],
+        "the white comes out of the white emitter"
+    );
+}
+
 #[test]
 fn zon_10_the_programmer_wins_over_the_zone() {
     let (mut e, z) = three(Some(MapOutput::Both));
@@ -1332,7 +1375,7 @@ fn shw_43_schema_27_saves_and_loads_zones_and_media() {
     )
     .unwrap();
     e.zone_exclude(z, &[Item::fixture(252)]).unwrap();
-    e.zone_set(z, &[ZoneSet::Bpm(90.0), ZoneSet::White(Some(3200.0))])
+    e.zone_set(z, &[ZoneSet::Bpm(90.0), ZoneSet::Gamma(2.2)])
         .unwrap();
     let show = e.to_show(meta());
     assert_eq!(show.schema_version, 27);
@@ -1350,6 +1393,26 @@ fn shw_43_schema_27_saves_and_loads_zones_and_media() {
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(loaded.zones(), e.zones());
     assert_eq!(back.to_json(), json, "a round trip keeps the bytes");
+}
+
+#[test]
+fn shw_43_a_zone_saved_before_content_lists_loads_with_its_content() {
+    // Schema 27 as #425 wrote it: one `content` per layer and the layer values in the layer.
+    let (e, z) = three(Some(MapOutput::Colour));
+    let mut v: serde_json::Value = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
+    v["zones"][0]["intensity"] = json!(1.0);
+    v["zones"][0]["layers"] = json!([{
+        "content": { "kind": "Solid", "colour": { "r": 1.0, "g": 0.0, "b": 0.0 } },
+        "opacity": 0.5, "blend": "Add", "offset": [0.0, 0.0], "scale": 1.0, "rotation": 0.0,
+        "tint": { "r": 1.0, "g": 1.0, "b": 1.0 }, "brightness": 0.0, "contrast": 1.0, "speed": 1.0,
+        "mask": { "kind": "None" }
+    }]);
+    let (show, _) = Show::from_json(&v.to_string()).unwrap();
+    let (loaded, warnings) = Engine::from_show(&show);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let layer = &loaded.zone(z).unwrap().layers[0];
+    assert_eq!(layer.contents, vec![solid(RED)]);
+    assert_eq!(layer.blend, Blend::Add);
 }
 
 #[test]

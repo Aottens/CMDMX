@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — A zone has no white setting: the lamp's white emitter is its own (owner, amends ZON-10)
+
+**Decision:** `white` (Kelvin) leaves ZON-10 and the zone. A member's colour goes through the fixture's own colour
+handling (its profile, ENG-21), so a lamp with a white emitter makes the picture's white with it, at the emitter's
+colour temperature. The owner: "Eigenschap van de lamp klinkt goed, hoe het resultaat het mooist wordt!"
+
+**Alternatives considered:** a Kelvin per zone that sets what the white emitter takes (ZON-10 as approved, citing
+PBK-15, which is playback mode 0 and says nothing about emitters).
+
+**Reasoning:** the white's colour is a fact of the lamp; one zone over different lamps should not have to know it.
+
+**Reversal trigger:** the home run (ZNB-05) shows whites that look wrong on a lamp whose profile is right.
+
+---
+
 ## 2026-12-10 — The zone as a fixture: what ZNB-02 chose where the criteria were silent (ZON-08, 09)
 
 **Decision:** Each zone owns a fixture in the engine (`Zone::fixture`) with its handle, the engine-made profile
@@ -17,9 +32,8 @@ the Grand Master, which act through Intensity. Attribute names are layer positio
 their place, as DyLOS's slots. A layer keeps `contents` (1–64) plus blend, contrast and mask; the other ZON-04 values
 live only as attributes, and `zone.set` / `zone.layer_set` put them in the programmer. An index past the list draws
 nothing. The content crossfade follows a cue list's fade; a palette-timed programmer fade of `Ln Content` snaps.
-`white` leaves ZON-10 (owner, 2026-12-10): the white emitter's colour temperature is the lamp's, from its profile;
-a member's colour goes through the fixture's own colour conversion, so a lamp with a white emitter uses it for the
-picture's white.
+`white` leaves ZON-10 (owner, see the entry above). A layer saved with one `content` (#425's shape) loads as a list
+of one; its old layer values and the zone's `intensity` are not carried over (a zone comes up at Intensity 0).
 
 **Alternatives considered:** each layer a cell of the zone fixture (`Colour` as the tint, but other names than
 ZON-08's); saving the fixture in the patch (it would need a patch path without an address).

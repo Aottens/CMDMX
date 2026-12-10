@@ -1927,15 +1927,7 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             name: string(&v, "name")?,
         }),
         Some("zone.set") => {
-            let keys = [
-                "rect",
-                "bpm",
-                "output",
-                "top",
-                "gamma",
-                "white",
-                "intensity",
-            ];
+            let keys = ["rect", "bpm", "output", "top", "gamma", "intensity"];
             let sets = (keys.iter())
                 .filter_map(|k| v.get(*k).map(|value| (k, value)))
                 .map(|(k, value)| {
@@ -3618,7 +3610,6 @@ struct ZoneInfo<'a> {
     output: Option<effect::MapOutput>,
     top: f32,
     gamma: f32,
-    white: Option<f32>,
     /// ZON-08: the fixture that carries the zone's intensity and layer values.
     fixture: FixtureId,
     layers: &'a [cmdmx_core::zone::Layer],
@@ -3642,7 +3633,6 @@ fn zone_infos(engine: &Engine) -> Vec<ZoneInfo<'_>> {
             output: z.output,
             top: z.top,
             gamma: z.gamma,
-            white: z.white,
             fixture: z.fixture,
             layers: &z.layers,
             status: engine.zone_status(z.id),
@@ -13330,14 +13320,14 @@ mod tests {
     //
     // API under test: `Command::ZoneCreate { name, rect }`, `ZoneFromSelection { name }`,
     // `ZoneSet { zone, sets: Vec<ZoneSet> }` (the keys given, in the order rect, bpm, output, top,
-    // gamma, white, intensity; at least one), `ZoneRename { zone, name }`, `ZoneOrder { zone,
+    // gamma, intensity; at least one), `ZoneRename { zone, name }`, `ZoneOrder { zone,
     // before: Option<ZoneId> }`, `ZoneDelete { zone }`, `ZoneExclude { zone, items }` and
     // `ZoneInclude` (`fixtures`: wire items, IPC-42), `ZoneLayerAdd { zone, content, at:
     // Option<usize> }`, `ZoneLayerRemove { zone, layer }`, `ZoneLayerMove { zone, layer, to }`,
     // `ZoneLayerSet { zone, layer, set: LayerSet }` (`param` + `value` as `effect.set`). Layers are
     // 0-based, bottom first. The snapshot carries `zones` (each: id, name, handle, rect, order
     // (0-based), members `[fixture, cell|null, u, v]`, exclude (wire items), bpm, output, top,
-    // gamma, white, intensity, layers as the show saves them, status []), `media` [] and `ndi`
+    // gamma, fixture, layers as the show saves them, status []), `media` [] and `ndi`
     // {available: false, sources: []}; a `zones` delta carries the whole list after any change.
 
     fn zone_engine() -> Engine {
@@ -13391,13 +13381,10 @@ mod tests {
             }
         );
         assert_eq!(
-            ok(r#"{"v":1,"cmd":"zone.set","zone":2,"output":"Both","white":3200}"#),
+            ok(r#"{"v":1,"cmd":"zone.set","zone":2,"output":"Both","gamma":2}"#),
             Command::ZoneSet {
                 zone: 2,
-                sets: vec![
-                    ZoneSet::Output(Some(MapOutput::Both)),
-                    ZoneSet::White(Some(3200.0))
-                ]
+                sets: vec![ZoneSet::Output(Some(MapOutput::Both)), ZoneSet::Gamma(2.0)]
             }
         );
         assert_eq!(

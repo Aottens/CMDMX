@@ -100,8 +100,10 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
   `Intensity`: `Colour` sets the member's colour to lerp(*below*, *e*, *m*·*A*); `Dimmer` sets its dimmer to
   lerp(*below*, *l*·`top`, *m*·*A*), *l* the brightness of *e* (its highest component) and `top` 0–100 % (default
   100 %); `Both` does both. A member without colour takes `Dimmer` alone. `gamma` (0.5–3, default 1) shapes *l* and
-  each colour component before mapping; `white` (Kelvin) sets what a fixture's white emitter takes (PBK-15). *below* is
-  the member's value from the playbacks and effects (ENG); values in the programmer for that member's attribute win over
+  each colour component before mapping. The member's colour then goes through the fixture's own colour handling (its
+  profile, ENG-21), so a lamp with a white emitter makes the picture's white with it, at the emitter's own colour
+  temperature; a zone has no white setting (owner decision 10). *below* is the member's value from the playbacks and
+  effects (ENG); values in the programmer for that member's attribute win over
   the zone, as DyLOS's programmer does. Then ENG-16's clamp. A zone at 0 % or with nothing opaque leaves its members
   as the playbacks have them. Tests `zon_10_…`.
 - **ZON-11** **Safety and the tick.** Per tick the core samples only the members' canvas points (no full raster),
@@ -208,7 +210,7 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
 - **ZNB-05** alone (M): NDI in the helper, the NDI picker, the *Ambilight* template, the manual's video and NDI part and
   the home run `tests/manual/zones.md` (ZON-14, 19 *Ambilight*, 20). Needs ZNB-03 and ZNB-04.
 
-## Owner decisions (P2-14, 2026-12-10: every recommendation accepted)
+## Owner decisions (P2-14, 2026-12-10: every recommendation accepted; 10 added the same day)
 1. A zone is a fixture with a handle and attributes, programmed and recorded like any fixture (ZON-08).
 2. Playbacks and effects first, then the zone by its Intensity and alpha, then the programmer (ZON-10).
 3. Up to eight layers of any kind per zone, up to 32 zones (ZON-01, 04).
@@ -220,3 +222,7 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
 9. ~~The service candidate is tagged on the last main commit before ZNB-01 merges.~~ Amended by the owner 2026-12-10:
    zones never wait on the candidate; ZNB-01 merges when it is ready, and the candidate is cut from main (with
    schema 27) whenever the owner says the word.
+10. **`white` leaves ZON-10** (owner, 2026-12-10: "Eigenschap van de lamp klinkt goed, hoe het resultaat het mooist
+    wordt!"). The colour temperature of a white emitter is a property of the lamp, from its profile's colour handling,
+    not a zone setting; a member's colour goes through the fixture's own conversion, so a lamp with a white emitter
+    uses it for the picture's white.

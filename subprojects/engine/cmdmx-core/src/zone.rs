@@ -312,11 +312,27 @@ impl Mask {
     }
 }
 
+/// SHW-43: a layer's `contents`, or the one `content` of a show saved before ZON-09.
+fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Content>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        Many(Vec<Content>),
+        One(Content),
+    }
+    Ok(match OneOrMany::deserialize(d)? {
+        OneOrMany::Many(v) => v,
+        OneOrMany::One(c) => vec![c],
+    })
+}
+
 /// ZON-04, 09: a layer: the list its `Ln Content` picks from, and what is the layer's own.
 /// Opacity, offset, scale, rotation, tint, speed and brightness are the zone fixture's (ZON-08).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Layer {
-    /// 1 to 64 entries; entry `i` is picked by the level [`content_level`]`(i)`.
+    /// 1 to 64 entries; entry `i` is picked by the level [`content_level`]`(i)`. A show saved
+    /// before content lists (schema 27, #425) has one `content`: it is read as the list of one.
+    #[serde(alias = "content", deserialize_with = "one_or_many")]
     pub contents: Vec<Content>,
     #[serde(default)]
     pub blend: Blend,
@@ -456,9 +472,6 @@ pub struct Zone {
     pub top: f32,
     #[serde(default = "one")]
     pub gamma: f32,
-    /// Kelvin; stored, no effect yet.
-    #[serde(default)]
-    pub white: Option<f32>,
     #[serde(default)]
     pub layers: Vec<Layer>,
 }
@@ -476,7 +489,6 @@ impl Zone {
             output: None,
             top: 1.0,
             gamma: 1.0,
-            white: None,
             layers: Vec::new(),
         }
     }
@@ -488,7 +500,6 @@ impl Zone {
             ZoneSet::Bpm(self.bpm),
             ZoneSet::Top(self.top),
             ZoneSet::Gamma(self.gamma),
-            ZoneSet::White(self.white),
         ] {
             set.validate()?;
         }
@@ -520,7 +531,6 @@ pub enum ZoneSet {
     Output(Option<MapOutput>),
     Top(f32),
     Gamma(f32),
-    White(Option<f32>),
     Intensity(f32),
 }
 
@@ -532,8 +542,6 @@ impl ZoneSet {
             ZoneSet::Output(_) => Ok(()),
             ZoneSet::Top(v) => in_range("top", *v, 0.0, 1.0),
             ZoneSet::Gamma(v) => in_range("gamma", *v, 0.5, 3.0),
-            ZoneSet::White(Some(k)) => in_range("white", *k, 1000.0, 20000.0),
-            ZoneSet::White(None) => Ok(()),
             ZoneSet::Intensity(v) => in_range("intensity", *v, 0.0, 1.0),
         }
     }
@@ -546,7 +554,6 @@ impl ZoneSet {
             ZoneSet::Output(v) => z.output = v,
             ZoneSet::Top(v) => z.top = v,
             ZoneSet::Gamma(v) => z.gamma = v,
-            ZoneSet::White(v) => z.white = v,
             ZoneSet::Intensity(_) => {}
         }
     }
