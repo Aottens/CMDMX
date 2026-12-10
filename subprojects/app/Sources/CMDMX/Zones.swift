@@ -204,8 +204,13 @@ struct MediaInfo: Decodable, Identifiable, Equatable {
     var duration = 0.0, fps = 0.0
     var thumbnail: String?
     var missing = false
+    var kind = "", ndiName = ""   // kind "Source" is an NDI source entry
+    var live = false
 
-    private enum CodingKeys: String, CodingKey { case id, name, file, sha256, width, height, duration, fps, thumbnail, missing }
+    private enum CodingKeys: String, CodingKey {
+        case id, name, file, sha256, width, height, duration, fps, thumbnail, missing, kind, live
+        case ndiName = "ndi_name"
+    }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
@@ -218,6 +223,9 @@ struct MediaInfo: Decodable, Identifiable, Equatable {
         fps = (try? c.decode(Double.self, forKey: .fps)) ?? 0
         thumbnail = try? c.decode(String.self, forKey: .thumbnail)
         missing = (try? c.decode(Bool.self, forKey: .missing)) ?? false
+        kind = (try? c.decode(String.self, forKey: .kind)) ?? ""
+        ndiName = (try? c.decode(String.self, forKey: .ndiName)) ?? ""
+        live = (try? c.decode(Bool.self, forKey: .live)) ?? false
     }
 }
 

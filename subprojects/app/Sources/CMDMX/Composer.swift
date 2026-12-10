@@ -256,7 +256,8 @@ private struct Composer: View {
     @State private var layerOf: [Int: Int] = [:]   // the chosen layer per zone, kept for this run only
     @State private var retained: Set<Int> = []
     @State private var wishFrom: Set<Int>?          // a Video zone waits for the movie it imported: the media ids before
-    @State private var wishNdi = false              // an Ambilight zone waits for the first NDI source (about 5 s)
+    @State private var askingNdi = false            // Ambilight with no NDI source sending: ask for the source's name
+    @State private var ndiName = ""
     @State private var renaming: ZoneInfo?
     @State private var newName = ""
 
@@ -285,9 +286,6 @@ private struct Composer: View {
         .onDisappear(perform: releaseAll)
         .onChange(of: engine.zones.map(\.id)) { _, _ in syncPreviews() }
         .onChange(of: engine.media.map(\.id)) { _, ids in videoArrived(ids) }
-        .onChange(of: engine.ndi.sources) { _, list in
-            if wishNdi, let first = list.first { wishNdi = false; newZone("Ambilight", ndi: first) }
-        }
         // SwiftUI may reuse the window without a new appear (PLB-06 run): a visible window watches, a hidden one does not.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
             guard let w = n.object as? NSWindow, w.identifier == PlanWindowMemory.composerIdentifier else { return }
@@ -301,6 +299,12 @@ private struct Composer: View {
             Button("Rename") { if let z = renaming, !newName.isEmpty { engine.zoneRename(z.id, name: newName) } }
             Button("Cancel", role: .cancel) {}
         }
+        .alert("No NDI source is sending", isPresented: $askingNdi) {
+            TextField("NDI name", text: $ndiName)
+            Button("Make") { newZone("Ambilight", ndi: ndiName.trimmingCharacters(in: .whitespaces)) }
+                .disabled(ndiName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The layer follows the source once it sends.") }
     }
 
     // ZON-15: the Composer retains every zone's preview while it is open.
@@ -355,20 +359,17 @@ private struct Composer: View {
     private func newZone(_ template: String?, media: Int? = nil, ndi: String? = nil) {
         if template == "Ambilight", ndi == nil {
             guard let first = engine.ndi.sources.first else {
-                // ZON-14: look for a source first; the daemon's "No NDI source found" only shows when there really is none.
-                wishNdi = true
+                // MED-03: no source sends; the zone may name one that will (the layer is transparent until it does).
+                ndiName = engine.media.first { $0.kind == "Source" }?.ndiName ?? ""
                 engine.ndiSources()
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 5_000_000_000)
-                    if wishNdi { wishNdi = false; newZone("Ambilight", ndi: "") }
-                }
+                askingNdi = true
                 return
             }
             return newZone(template, ndi: first)
         }
         if template == "Video", media == nil, engine.media.isEmpty { return pickMovie(thenVideo: true) }
         let placed = engine.programmer.selection.contains { s in engine.fixtures.first { $0.id == s.fixture }?.place != nil }
-        let source = (ndi?.isEmpty ?? true) ? nil : ndi   // "" is the give-up call: the daemon refuses and the warning shows
+        let source = (ndi?.isEmpty ?? true) ? nil : ndi
         if placed { engine.zoneFromSelection(name: nextName(), template: template, ndi: source) }   // the daemon takes the library's first video
         else { engine.zoneCreate(name: nextName(), template: template, media: media, ndi: source) }
     }
@@ -429,11 +430,17 @@ private struct ZoneEditor: View {
     @StateObject private var live = ZoneLive()
 
     private static let maxLayers = 8
+    private static let silent = "NDI source silent: "   // the engine's zone status line (MED-03)
     private var subject: CurrentValueSubject<ZonePreview?, Never> { engine.liveZones.subject(zone.id) }
 
     var body: some View {
         VStack(spacing: 0) {
             settings
+            ForEach(zone.status, id: \.self) { line in
+                Text(line.hasPrefix(Self.silent) ? "No NDI source is sending: " + line.dropFirst(Self.silent.count) : line)
+                    .font(Typo.ui(Typo.small)).foregroundStyle(t.amber)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.bottom, 4)
+            }
             HLine()
             cards
             HLine()
@@ -501,11 +508,14 @@ private struct ZoneEditor: View {
         let v = live.values.layers[safe: i]
         let opacity = v?.opacity ?? l.opacity ?? 1
         let drawn = l.contents[safe: v?.content ?? l.content ?? 0]
+        let silent = drawn?.kind == "Ndi" && (zone.status.contains(Self.silent + (drawn?.source ?? ""))
+            || !engine.media.contains { $0.kind == "Source" && $0.ndiName == drawn?.source && $0.live })
         return VStack(alignment: .leading, spacing: 4) {
             LivePicture(subject: subject, pick: .layer(i))
                 .aspectRatio(aspect, contentMode: .fit)
                 .frame(maxWidth: .infinity).frame(height: 74)
                 .overlay(Rectangle().strokeBorder(t.line2, lineWidth: hairline))
+                .overlay { if silent { Text("No NDI source is sending").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).multilineTextAlignment(.center).padding(2) } }
                 .opacity(opacity == 0 ? 0.4 : 1)
             HStack(spacing: 4) {
                 Text("L\(i + 1) · \(drawn?.title(engine.media) ?? "empty")").font(Typo.ui(Typo.small)).lineLimit(1)
