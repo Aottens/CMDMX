@@ -5,6 +5,33 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — NDI in zones: what ZNB-05 chose where the criteria were silent (ZON-14, 19)
+
+**Decision:** The helper `dlopen`s `libndi.dylib` from `$NDI_RUNTIME_DIR_V6`, `$NDI_RUNTIME_DIR_V5`, `/usr/local/lib` or
+`/Library/NDI SDK for Apple/lib/macOS`, then in NDI Tools' own apps (on the Mac NDI Tools installs no shared runtime,
+found in the home run) and calls the C API through `dlsym` with the structs laid out by hand, so no NDI
+header or library is in the repository or the DMG (decision 7). It receives at NDI's lowest bandwidth in RGBA, audio
+dropped, nearest-sampled into 256 px; the last picture is republished while the receiver is connected, because a
+sender with a still picture sends it once (NDI Test Patterns does). With no connection for 1 s the stream is ring
+status 2 with a 1 × 1 transparent frame every 0.5 s: the layer turns transparent, the zone says "NDI source silent" and warns once each time it goes
+silent, and the daemon's hang check still sees a live helper; a stream that cannot be received (no runtime) is status 1
+and is never restarted. Sources come from a separate `cmdmx-media --ndi-find` that the daemon runs only while a client
+asked `ndi.sources` in the last 10 s (the Composer's browser asks every 2 s while on screen), so no NDI discovery runs
+on a show that does not look. *Ambilight* takes a named source or the first found; with none it is refused, and the
+Composer waits up to 5 s for a first source before it asks. A video's frames are turned upright by its
+`preferredTransform` in the helper.
+
+**Alternatives considered:** linking the NDI SDK (ships NDI's library, decision 7); finding sources inside the stream
+helper over its stdin/stdout (a second channel on a process whose stdout is not read); restarting the helper for a
+silent source (a sender switched off would cause a restart loop).
+
+**Reasoning:** the smallest change that keeps the helper's one protocol, keeps NDI out of the release and makes a
+silent sender a visible, harmless state rather than a failure.
+
+**Reversal trigger:** the latency (home run: median 29 ms, at most 70 ms) goes over 100 ms, NDI's lowest bandwidth is too
+coarse for the rig, or a later NDI Tools moves its libraries. A notarised build (REL-17: hardened runtime, no
+entitlements) cannot load another team's library: the owner decides on `disable-library-validation` for `cmdmx-media`.
+
 ## 2026-12-10 — The Composer: what ZNB-03 chose where the criteria were silent (ZON-15, 17..19)
 
 **Decision:** `zone.preview` is per client and per zone (the Plan and the Composer watch several at once); a message

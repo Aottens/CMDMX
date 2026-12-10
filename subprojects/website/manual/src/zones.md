@@ -67,6 +67,7 @@ soft edge, and **Image** uses an image of the show's brightness. Each can be inv
 | Ripple from the centre | rings running out from the middle |
 | Text | the zone's name scrolling over a colour |
 | Video | a video layer; with no video in the show yet, it asks for a file first |
+| Ambilight | one NDI layer over the whole zone showing the first NDI source found (see [NDI](#ndi)) |
 
 A zone from a template covers every placed fixture, or the selection if one is placed. It starts at **Intensity 0** in
 the programmer: nothing lights until you raise it, for example with `Zone 1 @ 100 Enter`.
@@ -86,5 +87,38 @@ you clear it. Where the picture is transparent, or the zone is at 0, the fixture
 ## Video
 
 A video layer plays a file of the show's media library in a loop (or once, back and forth, or held on its first frame),
-at the layer's speed. The decoding runs in a separate helper; if it stops, the fixtures hold the last frame and the
-video comes back by itself. A show whose video file is missing still opens; the zone says which file it misses.
+at the layer's speed. A clip filmed on a phone plays the way up it was filmed. The top of the picture lies at the back
+of the zone, the bottom at the front, as the audience sees it.
+
+The decoding runs in a separate helper; if it stops, the fixtures hold the last frame and the video comes back by
+itself. A show whose video file is missing still opens; the zone says which file it misses.
+
+## NDI
+
+An NDI layer shows a live picture from the network: a presentation computer, a video mixer or a camera that sends NDI.
+CMDMX takes it in at NDI's lowest bandwidth, picture only, so it costs the network little.
+
+CMDMX does not include NDI itself. Install the free **NDI Tools** (or the NDI runtime) from
+[ndi.video](https://ndi.video) on the Mac that runs CMDMX. Without it the browser's NDI section says "Install the NDI
+runtime to use NDI sources", and everything else works as before. The first time CMDMX looks for sources, macOS asks
+whether it may find devices on your local network: allow it (or later in System Settings › Privacy & Security › Local
+Network), or no source shows.
+
+The browser's **NDI** section lists the sources it finds and refreshes every two seconds while the Composer is open.
+Drag a source onto a card as any other content. A sender that holds a still picture keeps it on the rig. When a
+source goes away (its sender closes or leaves the network), its layer turns transparent, so the cues' look shows
+through, and the zone says which source went silent; once it sends again the picture comes back.
+
+### The ambilight in four steps
+
+Make the rig follow the picture on the screen, as a television's ambilight does:
+
+1. On the presentation computer, send its screen over NDI (for example with NDI Tools' *Screen Capture*, or the
+   presentation program's own NDI output).
+2. In CMDMX, open the Composer and choose **New zone › Ambilight**. The zone covers the rig (or the selected
+   fixtures) and shows the first NDI source found; drag another source onto its card to change it.
+3. Raise it: `Zone 1 @ 100 Enter`, or record it into a cue.
+4. Turn the layer's **scale** and **offset** until the part of the picture you want lies over the rig; the colours
+   follow the screen within a few hundredths of a second.
+
+NDI® is a registered trademark of Vizrt NDI AB. See [ndi.video](https://ndi.video).

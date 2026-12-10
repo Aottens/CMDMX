@@ -1,8 +1,14 @@
 # app — State
 
-_Last updated: 2026-12-10 (ZNB-03)_
+_Last updated: 2026-12-10 (ZNB-05)_
 
 ## Current step
+ZNB-05 (2026-12-10, ZON-14, 19): `cmdmx-media` loads the user's NDI runtime with `dlopen` (`Ndi`, C structs laid out
+by hand, no NDI header or library in the repo), `--ndi-find`, NDI streams at the lowest bandwidth (status 2 and a 1 × 1
+transparent frame while silent), and video frames turned upright by `preferredTransform`. The Composer's browser has an
+NDI section (`ndi.sources` every 2 s while on screen; the install text, the trademark line and ndi.video), *New zone ›
+Ambilight* (waits up to 5 s for a first source), `EngineClient.ndi`; the About panel carries the trademark line.
+
 ZNB-03 (2026-12-10, ZON-15, 17..20): `Zones.swift` holds the zone, layer, content and media models and `LiveZones`, a
 plain class of per-zone `CurrentValueSubject`s fed by `zone_preview` (UI-71), reference-counted so `zone.preview` goes
 on at the first watcher and off at the last. `PlanZones.swift` draws each zone on the Plan as a CALayer (frame, name,

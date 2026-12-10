@@ -133,10 +133,13 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
   manual's NDI section carry "NDI® is a registered trademark of Vizrt NDI AB" and a link to ndi.video. Tests `zon_14_…`
   (daemon side) and `tests/manual/zones.md`.
   *How (ZNB-05):* the helper looks for `libndi.dylib` in `$NDI_RUNTIME_DIR_V6`, `$NDI_RUNTIME_DIR_V5`, `/usr/local/lib`
-  and `/Library/NDI SDK for Apple/lib/macOS`, and loads it with `dlopen`. `open` takes `source {"kind":"ndi","name":…}`;
+  and `/Library/NDI SDK for Apple/lib/macOS`, then in the apps of NDI Tools (`/Applications/NDI *.app/Contents/
+  Frameworks`, `libndi.dylib` or `libndi_advanced.dylib`: NDI Tools on the Mac installs no shared runtime), and loads
+  it with `dlopen`. `open` takes `source {"kind":"ndi","name":…}`;
   the helper receives it at the lowest bandwidth in RGBA, audio dropped, and writes each new frame fitted into
-  `max_side`. While the source sends nothing for 1 s the ring's `status` is 2 (silent) and the helper writes a 1 × 1
-  transparent frame every 0.5 s, so a hang stays a hang; a frame clears it. `status` 1 on an NDI stream is a source
+  `max_side`, and republishes the last one every 0.5 s while the receiver is connected (a sender with a still picture
+  sends it once). With no connection to the source for 1 s, or no picture 1 s after opening, the ring's `status` is 2
+  (silent) and the helper writes a 1 × 1 transparent frame every 0.5 s, so a hang stays a hang; a frame clears it. `status` 1 on an NDI stream is a source
   that cannot be had (no runtime). Either way the core's `ndi_set_silent` makes the layer transparent and warns once,
   and the zone's `status` says `NDI source silent: <name>`; the helper is not restarted for it.
   `cmdmx-media --ndi-find` prints `{"available":…,"sources":[…]}` once a second (`available` false: no runtime, printed

@@ -682,7 +682,7 @@ Builds: PLB-01 alone (M; core, show and daemon); PLB-02 alone (L; the Plan view)
 The owner wants a pixel and media engine like Onyx DyLOS, extensive and easier to use, with NDI so the church rig can be
 an ambilight of the projector (2026-12-10: build it now, not needed for Christmas). Spec `zones.md` ZON-01..20, ADR-015,
 IPC-72, SHW-43 (schema 27). Approved by the owner 2026-12-10, every recommendation accepted (`zones.md`, *Owner decisions*).
-Builds: ZNB-01 alone (L); ZNB-02 alone (M); ZNB-03 alone (L); ZNB-04 alone (L), beside ZNB-03; ZNB-05 alone (M).
+Builds: ZNB-01 alone (L); ZNB-02 alone (M); ZNB-03 alone (L); ZNB-04 alone (L), beside ZNB-03; ZNB-05 alone (M); ZNB-06 alone (S), on the owner's word.
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
@@ -691,7 +691,8 @@ Builds: ZNB-01 alone (L); ZNB-02 alone (M); ZNB-03 alone (L); ZNB-04 alone (L), 
 | ZNB-02 | The zone as a fixture: its profile and handle, programmer, cues, palettes, fades, release and the content crossfade, a deleted zone's values leaving the programmer, cues and palettes; tests `zon_08_…`, `zon_09_…`; ZON-10's `white` dropped by the owner (the lamp's white emitter is its own, `zon_10_…`). Needs ZNB-01. | ZON-01, 08..10 | M | done (2026-12-10, #427) |
 | ZNB-03 | App: zones on the Plan, the Composer window with daemon previews, templates, the manual's zones page without video, the 64 × 64 video thumbnail in `media` (ZON-15; ZNB-04 left it out), the hand check, `scripts/app-cpu.sh --composer`. Needs ZNB-02. | ZON-15, 17..20 | L | done (2026-12-10, #428) |
 | ZNB-04 | `cmdmx-media` (Swift, AVFoundation) with video files, the media library and the daemon's helper watch with restart; tests `zon_12_…`, `zon_13_…`. Needs ZNB-01. | ZON-07, 12, 13 | L | done (2026-12-10, #426) |
-| ZNB-05 | NDI in the helper (runtime loaded at run time), the NDI picker with the trademark line, the *Ambilight* template, the manual's video and NDI part, a rotated video turned upright (the helper ignores `preferredTransform` since ZNB-04) and the home run `tests/manual/zones.md` on Art-Net; tests `zon_14_…`. Needs ZNB-03, ZNB-04. | ZON-14, 19, 20 | M | todo |
+| ZNB-05 | NDI in the helper (runtime loaded at run time), the NDI picker with the trademark line, the *Ambilight* template, the manual's video and NDI part, a rotated video turned upright (the helper ignores `preferredTransform` since ZNB-04) and the home run `tests/manual/zones.md` on Art-Net; tests `zon_14_…`. Needs ZNB-03, ZNB-04. | ZON-14, 19, 20 | M | done (2026-12-10, #PR) |
+| ZNB-06 | The notarised app loads the user's NDI runtime: `cmdmx-media` signed with `com.apple.security.cs.disable-library-validation` in `make-dmg.sh`, as OBS's DistroAV is; REL-17 says no entitlements, so the owner decides first (`tests/manual/runs/2026-12-10-ZNB-05.md`, Open points). Needs the owner's word and VS8-08. | ZON-14, REL-17 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
