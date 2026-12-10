@@ -929,9 +929,15 @@ impl ListRun {
                 };
                 // The same value as it has or fades to: nothing changes (HTP not there: 0). A cell
                 // value coming in always changes something: the list holds it from now on.
+                // HTP not there is 0 only when the attribute's default is 0 (Opacity defaults to 1).
                 let same = match old {
                     Some(o) => !o.released && o.to == stored,
-                    None => item.cell.is_none() && !ltp && stored == zero,
+                    None => {
+                        item.cell.is_none()
+                            && !ltp
+                            && stored == zero
+                            && l.default == Value::Level(0.0)
+                    }
                 };
                 let to = resolve(stored, name);
                 if same || !to.same_kind(&l.default) {

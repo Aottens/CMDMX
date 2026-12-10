@@ -697,3 +697,63 @@ fn zon_09_a_crossfade_into_nothing_fades_the_alpha() {
     run(&mut e, 1.5 + TICK, 2.5);
     assert_eq!(rgb(&e), (255, 255, 255), "the NDI layer draws nothing yet");
 }
+
+/// FIX-30: a cue that records `Ln Opacity 0` hides the layer: a recorded 0 is a 0, not "nobody
+/// proposing" (100 %). A layer nobody sets keeps its default (100 %).
+#[test]
+fn zon_08_a_layer_a_cue_records_at_opacity_0_does_not_draw() {
+    let (mut e, z, f) = stage();
+    e.zone_layer_add(z, solid(TargetColour::WHITE), None)
+        .unwrap();
+    e.clear();
+    e.clear();
+    list(
+        &mut e,
+        1,
+        vec![cue_of(
+            f,
+            1.0,
+            0.0,
+            &[
+                ("Intensity", Value::Level(1.0)),
+                ("L2 Opacity", Value::Level(0.0)),
+            ],
+        )],
+    );
+    go(&mut e, 1, 0.0);
+    run(&mut e, 0.0, 0.1);
+    assert_eq!(
+        rgb(&e),
+        (255, 0, 0),
+        "the white layer at 0 draws nothing over the red"
+    );
+
+    // Recorded from the programmer, the same.
+    let (mut e, z, f) = stage();
+    e.zone_layer_add(z, solid(TargetColour::WHITE), None)
+        .unwrap();
+    select(&mut e, &[f]);
+    e.set_programmer_value(f, "Intensity", 1.0).unwrap();
+    e.set_programmer_value(f, "L2 Opacity", 0.0).unwrap();
+    let pb = e.record_playback(&PlaybackRecord::at(1, 5)).unwrap();
+    e.clear();
+    e.clear();
+    e.set_fader(pb, 1.0, 0.0).unwrap();
+    run(&mut e, 0.0, 0.1);
+    assert_eq!(rgb(&e), (255, 0, 0), "recorded from the programmer");
+
+    // Nobody sets L2 Opacity: the white layer draws at 100 %.
+    let (mut e, z, f) = stage();
+    e.zone_layer_add(z, solid(TargetColour::WHITE), None)
+        .unwrap();
+    e.clear();
+    e.clear();
+    list(
+        &mut e,
+        1,
+        vec![cue_of(f, 1.0, 0.0, &[("Intensity", Value::Level(1.0))])],
+    );
+    go(&mut e, 1, 0.0);
+    run(&mut e, 0.0, 0.1);
+    assert_eq!(rgb(&e), (255, 255, 255), "default 100 %");
+}
