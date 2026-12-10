@@ -2022,6 +2022,8 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 "rect",
                 "plane",
                 "depth",
+                "box",
+                "slice",
                 "bpm",
                 "output",
                 "top",
@@ -3726,8 +3728,12 @@ struct ZoneInfo<'a> {
     depth: cmdmx_core::zone::Depth,
     /// 0-based position in the zone order.
     order: usize,
-    /// `[fixture, cell | null, u, v]`.
-    members: Vec<(FixtureId, Option<u16>, f32, f32)>,
+    /// ZON-23: the box of a volume, else null.
+    #[serde(rename = "box")]
+    volume: Option<cmdmx_core::zone::Box3>,
+    slice: cmdmx_core::zone::Slice,
+    /// `[fixture, cell | null, u, v]`, and `w` after them in a volume.
+    members: Vec<MemberRow>,
     #[serde(serialize_with = "serialize_wire_items")]
     exclude: &'a [Item],
     bpm: f32,
@@ -3741,6 +3747,14 @@ struct ZoneInfo<'a> {
     status: Vec<String>,
 }
 
+/// A member as the snapshot lists it: four numbers on a plane, five in a volume (ZON-23).
+#[derive(Serialize)]
+#[serde(untagged)]
+enum MemberRow {
+    Flat((FixtureId, Option<u16>, f32, f32)),
+    Volume((FixtureId, Option<u16>, f32, f32, f32)),
+}
+
 fn zone_infos(engine: &Engine) -> Vec<ZoneInfo<'_>> {
     (engine.zones().iter().enumerate())
         .map(|(order, z)| ZoneInfo {
@@ -3750,9 +3764,14 @@ fn zone_infos(engine: &Engine) -> Vec<ZoneInfo<'_>> {
             rect: z.rect,
             plane: z.plane,
             depth: z.depth,
+            volume: z.volume,
+            slice: z.slice,
             order,
             members: (engine.zone_members(z.id).unwrap_or_default().iter())
-                .map(|m| (m.item.fixture, m.item.cell, m.u, m.v))
+                .map(|m| match m.w {
+                    Some(w) => MemberRow::Volume((m.item.fixture, m.item.cell, m.u, m.v, w)),
+                    None => MemberRow::Flat((m.item.fixture, m.item.cell, m.u, m.v)),
+                })
                 .collect(),
             exclude: &z.exclude,
             bpm: z.bpm,
@@ -4519,6 +4538,8 @@ struct EffectShapes {
     colour: [effect::ColourShape; 5],
     steps: [effect::Shape; 1],
     map: [effect::Shape; 6],
+    /// ZON-23: the 3D contents of a zone.
+    volume: [cmdmx_core::zone::Source3; 3],
 }
 
 #[derive(Serialize)]
@@ -4577,6 +4598,11 @@ fn effect_catalogue() -> EffectCatalogue {
                 effect::Shape::Map(M::Noise),
                 effect::Shape::Map(M::Text),
                 effect::Shape::Map(M::Image),
+            ],
+            volume: [
+                cmdmx_core::zone::Source3::Plane3,
+                cmdmx_core::zone::Source3::Sphere,
+                cmdmx_core::zone::Source3::Noise3,
             ],
         },
     }
@@ -7421,7 +7447,8 @@ mod tests {
                 "colour":["Rainbow","HueShift","ColourMix","Fire","Water"],
                 "steps":["Steps"],
                 "map":[{"Map":"Linear"},{"Map":"Radial"},{"Map":"Sweep"},{"Map":"Noise"},
-                       {"Map":"Text"},{"Map":"Image"}]
+                       {"Map":"Text"},{"Map":"Image"}],
+                "volume":["Plane3","Sphere","Noise3"]
             })
         );
         let looks = c["looks"].as_array().unwrap();
@@ -13982,6 +14009,94 @@ mod tests {
         assert_eq!(v["zones"][0]["plane"], json!("Side"));
         assert_eq!(v["zones"][0]["depth"], json!({"far": 1.0}));
         assert_eq!(v["zones"][0]["rect"]["z"], json!(2.0));
+    }
+
+    // IPC-74 (ZON-25, ZDB-02): `zone.set` also takes `box` ({x, y, z, w, d, h, rot?}) and `slice`
+    // ("Top", "Front", "Side"), in the order rect, plane, depth, box, slice, bpm, …; the snapshot's
+    // zones carry `box` (null when none) and `slice` always, and a volume's members carry w:
+    // `[fixture, cell|null, u, v, w]` (a flat zone's stay four long). The effect catalogue lists
+    // the 3D contents as `shapes.volume`: ["Plane3", "Sphere", "Noise3"].
+
+    #[test]
+    fn ipc_74_zone_set_takes_box_and_slice() {
+        use cmdmx_core::zone::{Box3, Plane, Slice, ZoneSet};
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        assert_eq!(
+            ok(
+                r#"{"v":1,"cmd":"zone.set","zone":2,"slice":"Top","box":{"x":1,"y":2,"z":3,"w":4,"d":5,"h":6},"plane":"Volume"}"#
+            ),
+            Command::ZoneSet {
+                zone: 2,
+                sets: vec![
+                    ZoneSet::Plane(Plane::Volume),
+                    ZoneSet::Box(Box3 {
+                        x: 1.0,
+                        y: 2.0,
+                        z: 3.0,
+                        w: 4.0,
+                        d: 5.0,
+                        h: 6.0,
+                        rot: 0.0,
+                    }),
+                    ZoneSet::Slice(Slice::Top),
+                ]
+            }
+        );
+        assert!(parse_command(r#"{"v":1,"cmd":"zone.set","zone":2,"slice":"Up"}"#).is_err());
+    }
+
+    #[test]
+    fn ipc_74_a_volume_s_snapshot_carries_box_slice_and_w() {
+        use cmdmx_core::zone::{Box3, Plane, Rect, Slice, ZoneSet};
+        let mut e = zone_engine();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            w: 2.0,
+            h: 1.0,
+            rot: 0.0,
+        };
+        let z = e.zone_create("Stage", rect).unwrap();
+        let v = snapshot_of(&e);
+        assert_eq!(v["zones"][0]["box"], json!(null));
+        assert_eq!(v["zones"][0]["slice"], json!("Front"));
+        assert_eq!(v["zones"][0]["members"], json!([[1, null, 0.75, 0.5]]));
+        let b = Box3 {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            w: 2.0,
+            d: 1.0,
+            h: 2.0,
+            rot: 0.0,
+        };
+        e.zone_set(
+            z,
+            &[
+                ZoneSet::Box(b),
+                ZoneSet::Plane(Plane::Volume),
+                ZoneSet::Slice(Slice::Side),
+            ],
+        )
+        .unwrap();
+        let v = snapshot_of(&e);
+        assert_eq!(v["zones"][0]["plane"], json!("Volume"));
+        assert_eq!(
+            v["zones"][0]["box"],
+            json!({"x":0.0,"y":0.0,"z":0.0,"w":2.0,"d":1.0,"h":2.0,"rot":0.0})
+        );
+        assert_eq!(v["zones"][0]["slice"], json!("Side"));
+        assert_eq!(v["zones"][0]["members"], json!([[1, null, 0.75, 0.5, 0.5]]));
+    }
+
+    #[test]
+    fn ipc_74_the_catalogue_lists_the_3d_contents() {
+        let v = snapshot_of(&engine());
+        assert_eq!(
+            v["effect_catalogue"]["shapes"]["volume"],
+            json!(["Plane3", "Sphere", "Noise3"])
+        );
     }
 
     #[test]
