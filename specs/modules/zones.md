@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core` (zones, layers, compositing, mapping), `cmdmx-daemon` (commands, snapshot, the media helper),
 `cmdmx-media` (new: a Swift helper that decodes video and NDI) and `subprojects/app` (zones on the Plan, the Composer
-window). Status: **ZON-01..20 approved by owner 2026-12-10 (P2-14, IDEA-63, every recommendation accepted).** Builds on `plan.md`
+window). Status: **ZON-01..20 approved by owner 2026-12-10 (P2-14, IDEA-63, every recommendation accepted).** **ZON-21..28 approved by owner 2026-12-10 (P2-16, IDEA-65, every recommendation accepted).** Builds on `plan.md`
 (PLN-01, PLN-27), `effects.md` (FX-84, FX-86, FX-91), `patch.md`, `programmer.md`, `cuelists.md`, `engine-merge.md`
 (ENG-13, ENG-16), `ipc.md`, `showfile.md` (SHW-04), `undo.md` (UNDO-01) and `ui.md` (UI-70, UI-71). Amends ADR-014 by
 ADR-015.
@@ -260,3 +260,82 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
     wordt!"). The colour temperature of a white emitter is a property of the lamp, from its profile's colour handling,
     not a zone setting; a member's colour goes through the fixture's own conversion, so a lamp with a white emitter
     uses it for the picture's white.
+
+## Zones in 3D (IDEA-65, P2-16; approved by owner 2026-12-10)
+A zone above is a rectangle on the top view: height plays no part, so a mover on the stage floor and a par above it in
+the truss take the same pixel. DyLOS places a zone's canvas in 3D space (*Placing the Canvas in 3D Space*: rotation,
+position and size per axis); Madrix maps volumes with generators that live in 3D. CMDMX takes both in two steps: a
+canvas that stands in space, then volumes. Every fixture's height is `place.z` (PLN-01), already in the show.
+- **ZON-21** **A canvas that stands in space.** A zone gains `plane`: `Top` (default, as ZON-01..03), `Front` (the
+  canvas stands across the stage facing the audience: width along x, height along z), `Side` (width along y, front to
+  back as seen from stage left, height along z) or `Tilted {pan, tilt}` (the `Top` plane turned by `tilt` about x, then
+  by `pan` about z, degrees). The rect becomes `{x, y, z, w, h, rot}`: its centre in metres and its size in the plane,
+  `rot` turning it within the plane; a `Top` zone's z is the height its depth range (ZON-22) is measured from. A
+  member's canvas point is its place projected straight onto the plane (along the plane's normal) in the rect's frame;
+  on `Front`, `Side` and `Tilted` the picture stands upright: *u* left to right as seen from in front of the plane, *v*
+  from the bottom (0) to the top (1), so an image's top row lights the top of the rig. `Top` keeps ZON-03. Tests
+  `zon_21_…`.
+- **ZON-22** **Depth range.** A zone gains `depth {near, far}`, metres along the plane's normal from the plane (for
+  `Top` upwards, for `Front` towards the back), each optional; a member lies in the zone only when its projection falls
+  in the rect and its distance in the range. A `Top` zone with `depth {near: 3}` takes only what hangs 3 m or more above
+  the zone's z (the truss), one with `depth {far: 1}` only what stands on the floor. ZON-02's order decides between
+  zones as before. Tests `zon_22_…`.
+- **ZON-23** **Volumes.** A zone with `plane: Volume` has `box {x, y, z, w, d, h, rot}` and gives each member a point
+  (*u*, *v*, *w*) in 0–1 (*w* bottom to top). A 2D content draws on `slice` (`Top`, `Front` or `Side`, default `Front`)
+  and runs unchanged through the third axis. Three contents live in 3D: `Plane3` (the bands of `Linear` across a
+  direction given by `pan` and `tilt`, sliding one repeat per cycle: a wash rising from the floor to the truss),
+  `Sphere` (the bands of `Radial` as shells out from `centre` (*u*, *v*, *w*)), and `Noise3` (value noise in 3D, as
+  FX-84's `Noise`). Layers, blends, opacity, tint and timing are as ZON-04..05; a mask acts in the slice. The same
+  inputs give the same composite (FX-12). Tests `zon_23_…`.
+- **ZON-24** **The tick.** Members' points in 2D or 3D are computed when a zone, a place or the order changes (FX-13);
+  per tick the core samples only those points and allocates nothing (ENG-13). Eight layers of `Noise3` over 2000
+  points stay within a tick's budget (benchmark, `#[ignore]`). Tests `zon_24_…`.
+- **ZON-25** **On the wire and in the show** (IPC-74, SHW-45). Zones carry `plane`, `depth`, `box`, `slice`; members
+  carry `[fixture, cell?, u, v, w?]`; `zone.set` takes them; the catalogue lists the 3D contents. Schema 29: an older
+  show loads with every zone on `Top` and no depth range, and plays as before; an older release refuses a show of
+  schema 29 with SHW-04's message. If ZDB-01 merges before MLB-01, it takes schema 28 and MLB-01 29; the ids stay.
+  Tests `ipc_74_…`, `shw_45_…`.
+- **ZON-26** **The Plan in three views.** The Plan view and window (PLN-10, PLN-28) gain a switch **Top · Front ·
+  Side**: Front draws every placed fixture at (x, z) as the audience sees the rig, Side at (y, z); symbols, colours,
+  selection, box select and Edit work in each view as on Top, and a drag in Front or Side changes x and z or y and z.
+  A zone shows in the views where it stands (a `Top` zone on Top, a `Front` zone on Front; a volume on all three as its
+  box) and is drawn with **Zone** in the view it should stand in. **Arrange › Height** sets z on the selection (one
+  value, or a line from a first to a last height). Tests: the hand check.
+- **ZON-27** **In the Composer.** A zone's header gains **Plane** (Top, Front, Side, Tilted with two wheels, Volume),
+  **Depth** (near and far, empty for none) and, for a volume, **Slice**; the browser's generators gain *Plane3*,
+  *Sphere* and *Noise3* when the zone is a volume. The canvas preview of a `Front` zone stands upright. Tests: the hand
+  check.
+- **ZON-28** **Manual and run.** The manual's *Zones* gains *Zones in 3D*: planes, the depth range, volumes, the Plan's
+  views and setting heights. `tests/manual/zones-3d.md` on Art-Net (Claude listens), on a copy of *Kerk* with the
+  movers at z 0 on the stage and the truss fixtures at their real heights: a `Front` zone with a `Linear` wipe at 90°
+  runs from the movers up to the truss; a `Top` zone with `depth {near: 3}` lights only the truss; a volume with a
+  `Sphere` grows from the middle of the stage; a `Plane3` rises from floor to truss.
+
+## Questions for the owner (P2-16)
+1. **A canvas on a plane** (Top, Front, Side, Tilted) before free 3D placement (ZON-21). *Recommended*: four choices
+   cover the stage; Tilted covers the rest; nothing to aim in 3D by hand.
+2. **A depth range** to take only the truss or only the floor (ZON-22). *Recommended*: the movers on the stage and the
+   pars in the truss can each get their own zone, or share one Front zone.
+3. **The Plan gets Front and Side views** (ZON-26), where height zones are drawn and heights are set by dragging.
+   *Recommended*: setting z by number for 39 fixtures is slow and a Front zone cannot be drawn on the top view.
+4. **Volumes in a second build** (ZON-23). *Recommended*: planes give the church look first; volumes follow at once.
+5. **The heights of *Kerk*:** give the truss heights (the front truss and the back truss, floor to the bar) and the
+   stage height of the movers; the assistant sets them before ZDB-03's run. *Recommended.*
+6. **Movers aimed from a picture** (pan and tilt from a zone) stay out: a different idea, captured only on your word.
+
+## Builds (P2-16)
+- **ZDB-01** alone (M): core, show and daemon: planes, projection, depth range, schema 29, `zone.set` and the snapshot
+  (ZON-21, 22, 24 for planes, 25). Can run beside MLB-01.
+- **ZDB-02** alone (M): volumes, slices and the 3D contents `Plane3`, `Sphere`, `Noise3`, the benchmark (ZON-23, 24).
+  Needs ZDB-01.
+- **ZDB-03** alone (L): the app: the Plan's Front and Side views, Arrange › Height, drawing zones in a view, the
+  Composer's plane, depth, volume and 3D contents; the manual and the run on *Kerk*'s copy (ZON-26..28). Needs ZDB-02. With **FIX-33**
+  (the Plan's title row is too cramped) in its own commit: the view switch lands in the same row.
+
+## Owner decisions (P2-16, 2026-12-10: every recommendation accepted)
+1. A zone's canvas stands on a plane (Top, Front, Side, Tilted) before free 3D placement (ZON-21).
+2. A depth range takes only the truss or only the floor (ZON-22).
+3. The Plan gets Front and Side views (ZON-26).
+4. Volumes come in a second build, ZDB-02 (ZON-23).
+5. The owner gives *Kerk*'s truss and stage heights; the assistant sets them before ZDB-03's run.
+6. Movers aimed from a picture stay out; captured only on the owner's word.

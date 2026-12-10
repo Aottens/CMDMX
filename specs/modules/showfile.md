@@ -278,6 +278,10 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
 - **SHW-43** **Schema 27** (SHW-04 migration from 26; P2-14, approved by owner 2026-12-10). The show gains `zones` and `media`, as
   `zones.md` ZON-16 says; an older show loads with none, and an older release refuses a show of schema 27 with SHW-04's
   message. Tests `shw_43_…`.
+- **SHW-44** **Schema 28** (SHW-04 migration from 27; P2-15, approved by owner 2026-12-10). The show's `images` become stills in the media
+  folder and `media` entries of three kinds, as `media.md` MED-01..02 and MED-08 say. Tests `shw_44_…`.
+- **SHW-45** **Schema 29** (SHW-04 migration from 28; P2-16, approved by owner 2026-12-10). Zones gain `plane`, `depth`, `box` and `slice`, as
+  `zones.md` ZON-25 says; the build that merges first takes the lower number. Tests `shw_45_…`.
 
 ## Schema sketch (v1)
 

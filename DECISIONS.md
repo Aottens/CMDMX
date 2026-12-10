@@ -5,6 +5,13 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — A media library and zones in 3D (P2-15, P2-16, IDEA-64, IDEA-65, every recommendation accepted)
+After trying the Composer the owner asked for one library of stills, video and sources, and for zones in 3D (movers on
+the stage floor, the rest in the truss). Approved: stills become files in the media folder as videos are, sources are
+kept by name, tags not folders, *Collect media* for another Mac (`media.md` MED-01..10); a zone's canvas on a plane
+(Top, Front, Side, Tilted) with a depth range, volumes in a second build, the Plan in Top, Front and Side views
+(`zones.md` ZON-21..28). Builds MLB-01..02 and ZDB-01..03, with FIX-31, 32, 34 in MLB-02 and FIX-33 in ZDB-03.
+
 ## 2026-12-10 — NDI in zones: what ZNB-05 chose where the criteria were silent (ZON-14, 19)
 
 **Decision:** The helper `dlopen`s `libndi.dylib` from `$NDI_RUNTIME_DIR_V6`, `$NDI_RUNTIME_DIR_V5`, `/usr/local/lib` or
