@@ -5,6 +5,23 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — Zone volumes: what ZDB-02 chose where the criteria were silent (ZON-23, 24, 25)
+
+**Decision:** A volume point is the box's own frame: (dx, dy) turned by −`rot` as ZON-03 turns them, u = ½ + dx'/w
+(left to right), v = ½ + dy'/d (front to back), w = ½ + dz/h (bottom to top); the depth range plays no part in a volume.
+A slice reads (u, v, w) as a canvas point and a third axis: `Top` (u, v) through w, `Front` (u, w) through v, `Side`
+(v, w) through u, as ZON-21's planes stand. A layer's offset, scale, rotation and mask act in the slice; a 3D content
+samples the transformed slice point with the third axis as it is. A flat zone's canvas is its slice at mid-depth, so a
+3D content works on any zone. The 3D contents are one content kind, `Generator3 {source: Plane3 | Sphere | Noise3,
+map {pan, tilt, centre [u, v, w], zoom, repeat}, colours, crossfade}`, beside `Generator`; `Plane3` at tilt 0 and
+pan a is `Linear` at angle a, tilt 90 rises; `Noise3` eases between two 3D fields per cycle. `Plane: Volume` needs a
+`box`; a box alone is kept on a flat zone. The catalogue lists them as `shapes.volume`. No new schema: SHW-45 (schema
+28) already names `box` and `slice`, and no release carries schema 28 or 29, so an older release refuses such a show.
+**Alternatives:** three content kinds `Plane3`, `Sphere`, `Noise3`; adding them to `MapSource` (pixel effects would
+take them on a flat canvas); schema 30.
+**Why:** one kind mirrors `Generator` and keeps one validation; the slice rule makes every 2D tool work in a volume.
+**Reversal trigger:** the run on *Kerk* (ZDB-03) shows a volume or slice turned against what the owner expects.
+
 ## 2026-12-10 — The media library: what MLB-01 chose where the criteria were silent (MED-01..08)
 
 **Decision:** Stills over 4096 px, HEIC and TIFF go through macOS `sips` on import, so the media folder only holds PNG and JPEG the daemon decodes itself. A still the show held inside it (schema 28 and before, or `image.import`) stays in the show's `images` until the daemon has written it as a PNG, so a failed write loses nothing. A source is live while the NDI finder lists it and it is not silent. Users (MED-04) are worked out again only after an edit, counted by `Engine::edits()`. `image.*` and `media.import {path}` keep working until the app moves to the library (MLB-02). `show.collect` is not an undo step and is not refused while locked: it changes nothing in the show.
