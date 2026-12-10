@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core` (zones, layers, compositing, mapping), `cmdmx-daemon` (commands, snapshot, the media helper),
 `cmdmx-media` (new: a Swift helper that decodes video and NDI) and `subprojects/app` (zones on the Plan, the Composer
-window). Status: **ZON-01..20 proposed (P2-14, IDEA-63), waiting for the owner's approval.** Builds on `plan.md`
+window). Status: **ZON-01..20 approved by owner 2026-12-10 (P2-14, IDEA-63, every recommendation accepted).** Builds on `plan.md`
 (PLN-01, PLN-27), `effects.md` (FX-84, FX-86, FX-91), `patch.md`, `programmer.md`, `cuelists.md`, `engine-merge.md`
 (ENG-13, ENG-16), `ipc.md`, `showfile.md` (SHW-04), `undo.md` (UNDO-01) and `ui.md` (UI-70, UI-71). Amends ADR-014 by
 ADR-015.
@@ -207,3 +207,15 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
   (ZON-07 `Video`, 12, 13). Needs ZNB-01; can run beside ZNB-03 (different files).
 - **ZNB-05** alone (M): NDI in the helper, the NDI picker, the *Ambilight* template, the manual's video and NDI part and
   the home run `tests/manual/zones.md` (ZON-14, 19 *Ambilight*, 20). Needs ZNB-03 and ZNB-04.
+
+## Owner decisions (P2-14, 2026-12-10: every recommendation accepted)
+1. A zone is a fixture with a handle and attributes, programmed and recorded like any fixture (ZON-08).
+2. Playbacks and effects first, then the zone by its Intensity and alpha, then the programmer (ZON-10).
+3. Up to eight layers of any kind per zone, up to 32 zones (ZON-01, 04).
+4. A change of content in a cue crossfades over the cue's fade (ZON-09).
+5. Video files live in `~/Documents/CMDMX/Media`, found by hash; *Save with media* comes later (IDEA-63).
+6. A Swift media helper decodes video and NDI (ZON-13).
+7. The NDI runtime is the user's install; CMDMX ships no NDI library (ZON-14).
+8. Pixel effects stay beside zones; ADR-015 amends ADR-014.
+9. The service candidate is tagged on the last main commit before ZNB-01 merges; the app on the owner's Mac stays on
+   its build while *Kerk* is programmed.

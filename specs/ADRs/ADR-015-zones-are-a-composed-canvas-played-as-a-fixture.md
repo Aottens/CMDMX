@@ -1,6 +1,6 @@
 # ADR-015: Zones are a composed canvas on the plan, played as a fixture; media is decoded in a helper
 
-**Status:** proposed (P2-14, IDEA-63; waiting for the owner's approval)
+**Status:** accepted (owner, 2026-12-10: "Akkoord, alles", every recommendation of P2-14)
 **Date:** 2026-12-10
 **Origin:** IDEA-63 (owner 2026-12-10: the pixel effects feel like an FX engine; a DyLOS as Onyx has it), IDEA-58
 **Amends:** ADR-014: its reversal trigger is met ("one picture over several selections at once, a canvas that does not

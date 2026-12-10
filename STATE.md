@@ -16,8 +16,9 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`; the manual's
    *Programming with an assistant*); the Plan window can go on a second screen while programming. Then the service
    candidate is cut from main on the owner's word (REL-26).
-3. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-4. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
+3. Zones (IDEA-63, `zones.md`): ZNB-01 is building; the service candidate is tagged before it merges (schema 27).
+4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
+5. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):
@@ -52,7 +53,6 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- P2-14 zones (IDEA-63): approve `zones.md` and its nine questions; the candidate is tagged before ZNB-01 merges.
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
 - Apple Developer Program: when, and as Colourmotion or as an individual; unlocks VS8-08 and VS8-10.

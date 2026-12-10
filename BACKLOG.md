@@ -680,12 +680,12 @@ Builds: PLB-01 alone (M; core, show and daemon); PLB-02 alone (L; the Plan view)
 ### Zones, a composed picture on the rig (IDEA-63; spec P2-14)
 The owner wants a pixel and media engine like Onyx DyLOS, extensive and easier to use, with NDI so the church rig can be
 an ambilight of the projector (2026-12-10: build it now, not needed for Christmas). Spec `zones.md` ZON-01..20, ADR-015,
-IPC-72, SHW-43 (schema 27). Proposed, waiting for the owner's approval.
+IPC-72, SHW-43 (schema 27). Approved by the owner 2026-12-10, every recommendation accepted (`zones.md`, *Owner decisions*).
 Builds: ZNB-01 alone (L); ZNB-02 alone (M); ZNB-03 alone (L); ZNB-04 alone (L), beside ZNB-03; ZNB-05 alone (M).
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
-| P2-14 | Spec zones (IDEA-63, owner 2026-12-10): research DyLOS and NDI, `zones.md` ZON-01..20, ADR-015, IPC-72, SHW-43, build rows ZNB-01..05; owner approves. | ZON, IPC, SHW | S | doing |
+| P2-14 | Spec zones (IDEA-63, owner 2026-12-10): research DyLOS and NDI, `zones.md` ZON-01..20, ADR-015, IPC-72, SHW-43, build rows ZNB-01..05; owner approves. | ZON, IPC, SHW | S | done (2026-12-10, #424; every recommendation accepted) |
 | ZNB-01 | Core, show and daemon: zones, members, canvas points, layers with solid, generator and image content, compositing, masks, mapping in the merge, schema 27, zone commands and snapshot; tests `zon_01_…` to `zon_07_…`, `zon_10_…`, `zon_11_…`, `shw_43_…`, `ipc_72_…`. Needs P2-14. | ZON-01..07, 10, 11, 15, 16 | L | todo |
 | ZNB-02 | The zone as a fixture: its profile and handle, programmer, cues, palettes, fades, release and the content crossfade; tests `zon_08_…`, `zon_09_…`. Needs ZNB-01. | ZON-08, 09 | M | todo |
 | ZNB-03 | App: zones on the Plan, the Composer window with daemon previews, templates, the manual's zones page without video, the hand check, `scripts/app-cpu.sh --composer`. Needs ZNB-02. | ZON-15, 17..20 | L | todo |
