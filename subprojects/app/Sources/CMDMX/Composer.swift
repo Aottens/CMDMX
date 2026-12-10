@@ -20,6 +20,7 @@ private enum ComposerContent {
         return ["kind": "Generator", "source": source, "map": map,
                 "colours": [["r": 1, "g": 0.5, "b": 0], ["r": 0, "g": 0.1, "b": 0.6]], "crossfade": 1]
     }
+    static func ndi(_ source: String) -> [String: Any] { ["kind": "Ndi", "source": source] }
     static func video(_ media: Int) -> [String: Any] { ["kind": "Video", "media": media, "mode": "Loop"] }
 
     static func json(_ c: [String: Any]) -> String {
@@ -32,7 +33,7 @@ private extension ZoneContent {
         switch kind {
         case "Generator": return source ?? "Generator"
         case "Video": return media.first { $0.id == self.media }?.name ?? "Video"
-        case "Ndi": return "NDI"
+        case "Ndi": return source ?? "NDI"
         default: return kind
         }
     }
@@ -248,6 +249,7 @@ private struct Composer: View {
     @State private var layerOf: [Int: Int] = [:]   // the chosen layer per zone, kept for this run only
     @State private var retained: Set<Int> = []
     @State private var wishFrom: Set<Int>?          // a Video zone waits for the movie it imported: the media ids before
+    @State private var wishNdi = false              // an Ambilight zone waits for the first NDI source (about 5 s)
     @State private var renaming: ZoneInfo?
     @State private var newName = ""
 
@@ -276,6 +278,9 @@ private struct Composer: View {
         .onDisappear(perform: releaseAll)
         .onChange(of: engine.zones.map(\.id)) { _, _ in syncPreviews() }
         .onChange(of: engine.media.map(\.id)) { _, ids in videoArrived(ids) }
+        .onChange(of: engine.ndi.sources) { _, list in
+            if wishNdi, let first = list.first { wishNdi = false; newZone("Ambilight", ndi: first) }
+        }
         // SwiftUI may reuse the window without a new appear (PLB-06 run): a visible window watches, a hidden one does not.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
             guard let w = n.object as? NSWindow, w.identifier == PlanWindowMemory.composerIdentifier else { return }
@@ -308,6 +313,7 @@ private struct Composer: View {
         let inProgrammer = Set(engine.programmer.inProgrammer)
         return PanelWindow(title: "Zones", info: "\(zones.count)", framed: false, accessory: {
             Menu("New zone") {
+                Button("Ambilight") { newZone("Ambilight") }
                 Button("Empty") { newZone(nil) }
                 Button("Colour wave") { newZone("ColourWave") }
                 Button("Ripple from the centre") { newZone("Ripple") }
@@ -339,11 +345,25 @@ private struct Composer: View {
         return "Zone \(n)"
     }
 
-    private func newZone(_ template: String?, media: Int? = nil) {
+    private func newZone(_ template: String?, media: Int? = nil, ndi: String? = nil) {
+        if template == "Ambilight", ndi == nil {
+            guard let first = engine.ndi.sources.first else {
+                // ZON-14: look for a source first; the daemon's "No NDI source found" only shows when there really is none.
+                wishNdi = true
+                engine.ndiSources()
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    if wishNdi { wishNdi = false; newZone("Ambilight", ndi: "") }
+                }
+                return
+            }
+            return newZone(template, ndi: first)
+        }
         if template == "Video", media == nil, engine.media.isEmpty { return pickMovie(thenVideo: true) }
         let placed = engine.programmer.selection.contains { s in engine.fixtures.first { $0.id == s.fixture }?.place != nil }
-        if placed { engine.zoneFromSelection(name: nextName(), template: template) }   // the daemon takes the library's first video
-        else { engine.zoneCreate(name: nextName(), template: template, media: media) }
+        let source = (ndi?.isEmpty ?? true) ? nil : ndi   // "" is the give-up call: the daemon refuses and the warning shows
+        if placed { engine.zoneFromSelection(name: nextName(), template: template, ndi: source) }   // the daemon takes the library's first video
+        else { engine.zoneCreate(name: nextName(), template: template, media: media, ndi: source) }
     }
 
     /// ZON-19: Video with an empty library asks for a file; the zone is made once the movie is in the library.
@@ -794,9 +814,37 @@ private struct Browser: View {
                             .onDrag { NSItemProvider(object: ComposerContent.json(ComposerContent.video(m.id)) as NSString) }
                         }
                     }
+                    section("NDI") { ndiSection }
                 }.padding(8)
             }
         }
+        // ZON-14: look for sources while the Browser is on screen, every 2 s.
+        .task {
+            while !Task.isCancelled {
+                engine.ndiSources()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
+    }
+
+    @ViewBuilder private var ndiSection: some View {
+        let small = Typo.ui(Typo.small)
+        if !engine.ndi.available {
+            Text("Install the NDI runtime to use NDI sources").font(small).foregroundStyle(t.fg3)
+        } else if engine.ndi.sources.isEmpty {
+            Text("No NDI sources found").font(small).foregroundStyle(t.fg3)
+        }
+        ForEach(engine.ndi.sources, id: \.self) { name in
+            HStack(spacing: 6) {
+                Image(systemName: "antenna.radiowaves.left.and.right").foregroundStyle(t.fg3)
+                Text(name).font(small).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(6).background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
+            .onDrag { NSItemProvider(object: ComposerContent.json(ComposerContent.ndi(name)) as NSString) }
+        }
+        Text("NDI® is a registered trademark of Vizrt NDI AB").font(small).foregroundStyle(t.fg3)
+        if let url = URL(string: "https://ndi.video") { Link("ndi.video", destination: url).font(small) }
     }
 
     private func section<C: View, A: View>(_ title: String, @ViewBuilder accessory: () -> A = { EmptyView() }, @ViewBuilder _ content: () -> C) -> some View {

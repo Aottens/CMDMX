@@ -1994,6 +1994,8 @@ final class EngineClient: ObservableObject {
     /// ZON-15: the zones and the media library; their previews are not published (UI-71), they go through `liveZones`.
     @Published private(set) var zones: [ZoneInfo] = []
     @Published private(set) var media: [MediaInfo] = []
+    /// ZON-14: the NDI runtime and the sources the daemon found; `ndi.sources` asks for 10 s more.
+    @Published private(set) var ndi = NdiState()
     let liveZones = LiveZones()
     /// IPC-59 / UI-61: the watched view's last replies, cleared when the watch changes and when offline.
     private var watching: OutputWatch?
@@ -2537,16 +2539,18 @@ final class EngineClient: ObservableObject {
     func settingsPlan(grid: Double) { patch("settings.plan", ["plan_grid": grid]) }
 
     // ZON-01..19: zones. Edits like `patch.place`; `zone.preview` is not an edit and goes through `liveZones`.
-    func zoneCreate(name: String, rect: ZoneRect? = nil, template: String? = nil, media: Int? = nil) {
+    func zoneCreate(name: String, rect: ZoneRect? = nil, template: String? = nil, media: Int? = nil, ndi: String? = nil) {
         var f: [String: Any] = ["name": name]
         if let rect { f["rect"] = rect.json }
         if let template { f["template"] = template }
         if let media { f["media"] = media }
+        if let ndi { f["ndi"] = ndi }
         patch("zone.create", f)
     }
-    func zoneFromSelection(name: String, template: String? = nil) {
+    func zoneFromSelection(name: String, template: String? = nil, ndi: String? = nil) {
         var f: [String: Any] = ["name": name]
         if let template { f["template"] = template }
+        if let ndi { f["ndi"] = ndi }
         patch("zone.from_selection", f)
     }
     /// One `zone.set` carries the given fields only (a drag on the Plan is one undo step).
@@ -2578,6 +2582,7 @@ final class EngineClient: ObservableObject {
     func zoneContentAdd(_ zone: Int, layer: Int, content: [String: Any]) {
         patch("zone.content_add", ["zone": zone, "layer": layer, "content": content])
     }
+    func ndiSources() { sendJSON("ndi.sources") }
     func mediaImport(path: String) { patch("media.import", ["path": path]) }
 
     func patchChangeMode(ids: [Int], mode: String) { patch("patch.change_mode", ["ids": ids, "mode": mode]) }
@@ -2990,7 +2995,7 @@ final class EngineClient: ObservableObject {
     }
 
     /// The app's own reads, not the operator's commands (REL-27).
-    private static let asks: Set<String> = ["cue.view", "usage", "why", "update.targets", "show.list", "show.merge.read", "show.report", "library.manufacturers", "library.models", "library.profile", "library.gels", "patch.profile", "profile.emitter", "output.ports", "output.watch", "control.mapping", "effect.wheels", "surface.follow", "surface.armed", "rdm.discover"]
+    private static let asks: Set<String> = ["cue.view", "usage", "why", "update.targets", "show.list", "show.merge.read", "show.report", "library.manufacturers", "library.models", "library.profile", "library.gels", "patch.profile", "profile.emitter", "output.ports", "ndi.sources", "output.watch", "control.mapping", "effect.wheels", "surface.follow", "surface.armed", "rdm.discover"]
 
     private func sendJSON(_ cmd: String, _ fields: [String: Any] = [:], ask: Bool = false) {
         let isAsk = ask || Self.asks.contains(cmd)
@@ -3101,6 +3106,7 @@ final class EngineClient: ObservableObject {
         fileprivate let images: Tolerant<[Tolerant<ShowImage>]>?
         fileprivate let zones: Tolerant<[Tolerant<ZoneInfo>]>?
         fileprivate let media: Tolerant<[Tolerant<MediaInfo>]>?
+        fileprivate let ndi: Tolerant<NdiState>?
         fileprivate let paletteSettings: Tolerant<PaletteSettings>?
         fileprivate let planSettings: Tolerant<PlanSettings>?
         fileprivate let planGrid: Double?   // the `plan_settings` delta carries it at top level
@@ -3118,7 +3124,7 @@ final class EngineClient: ObservableObject {
         fileprivate let path: String?
 
         enum CodingKeys: String, CodingKey {
-            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, images, zones, media, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant
+            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, images, zones, media, ndi, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant
             case fadersPerPage = "faders_per_page"
             case grandMaster = "grand_master"
             case paletteSettings = "palette_settings"
@@ -3185,6 +3191,7 @@ final class EngineClient: ObservableObject {
             images = (incoming.images?.value ?? []).compactMap(\.value)
             zones = (incoming.zones?.value ?? []).compactMap(\.value)
             media = (incoming.media?.value ?? []).compactMap(\.value)
+            ndi = incoming.ndi?.value ?? NdiState()
             liveZones.prune(keeping: Set(zones.map(\.id)))
             liveZones.resubscribe()   // ZON-15: a new connection watches nothing yet
             if effectWheelsWanted { sendJSON("effect.wheels", ["on": true]) }   // FX-17: a new daemon starts with them off
@@ -3331,6 +3338,8 @@ final class EngineClient: ObservableObject {
             }
         case "media":
             if let list = incoming.media?.value { media = list.compactMap(\.value) }
+        case "ndi":
+            if let n = incoming.ndi?.value, n != ndi { ndi = n }
         case "zone_preview":
             // ZON-15: up to 10 a second per watched zone; straight to the layers, nothing is republished.
             if let msg = try? JSONDecoder().decode(ZonePreviewMessage.self, from: data) { liveZones.set(msg) }
