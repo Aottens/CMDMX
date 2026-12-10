@@ -1,0 +1,90 @@
+# Zones
+
+A **zone** lays a moving picture over the rig. It is a rectangle on the plan with a stack of up to eight **layers**: a
+colour wave, a ripple, text, an image, a video, a plain colour, mixed the way a picture program mixes layers. Every
+fixture inside the rectangle takes the colour and level of the picture where it hangs. A zone works like a fixture: you
+select it, set it in the programmer, record it into cues and palettes, and fade it on a Go. Up to 32 zones fit in a
+show.
+
+Zones need the fixtures placed on the plan (see [Rig plan](programming.md#rig-plan)). A fixture with cells,
+such as an LED bar, takes part as its cells, each at its own place.
+
+## Making a zone
+
+On the plan (the Fixtures window's Plan or the Plan window), press **Edit**, then:
+
+- **Zone**, and drag a rectangle over the fixtures. The zone is called *Zone 1*, *Zone 2*, …; it snaps to the plan
+  grid (hold ⌘ for no snap).
+- Or select fixtures and press **Zone from selection**: the zone fits around them with a quarter metre to spare.
+
+In Edit every zone has handles: drag a **corner** to resize it, its **frame** or **name** to move it, and the round
+**turn handle** above it to turn it (hold ⇧ for steps of 15°). Each drag is one step for ⌘Z. A fixture you move into a
+zone joins it at once; one you move out leaves. Where two zones overlap, the one higher in the Composer's list wins.
+
+Each zone shows as a thin frame with its name. While it is lit (its Intensity above 0) the frame fills faintly with its
+picture. Tap the name to select the zone.
+
+## The Composer
+
+Press **Composer** in the Plan's title row, or ⌥⌘Z, to open the Composer window. It reopens where you left it.
+
+- **Left:** the zones, each with its live picture. **New zone** makes an empty zone or one from a template (below).
+- **Middle:** the chosen zone's layers as cards, the bottom layer on the left. Each card shows its own picture, its
+  **opacity**, its **blend** and an **eye** that hides it. Under the cards are the chosen layer's controls: its content
+  list, offset, scale, rotation, tint, brightness, contrast, speed and mask, and for a video its play mode.
+- **Right:** the browser: the generators, the show's images and its videos. Drag one onto a card to add it to that
+  layer's content list and show it; drag it between two cards to make a new layer there. **Import…** adds a video
+  (MOV, MP4 or M4V; H.264, HEVC or ProRes; at most 2 GB). Videos are kept in `~/Documents/CMDMX/Media`.
+
+The pictures run even while a zone is at Intensity 0, so you can build a look before anything lights.
+
+Everything you change in the Composer goes into the **programmer**, as when you set a fixture: the zone shows the
+programmer's mark, Record puts it into a cue, and Clear takes it away again. Blend, contrast and the mask belong to the
+layer itself and are kept with the show.
+
+### Blends
+
+| Blend | What it does |
+| --- | --- |
+| Over | covers what is below, by its opacity |
+| Add | adds its light to what is below |
+| Max | keeps the brighter of the two, per colour |
+| Multiply | darkens: only what both have shows |
+| Screen | brightens, softer than Add |
+
+### Masks
+
+A mask cuts a layer: **Below** shows it only where the layers below it are bright, **Rectangle** and **Ellipse** with a
+soft edge, and **Image** uses an image of the show's brightness. Each can be inverted.
+
+## Templates
+
+**New zone** in the Composer offers, besides an empty zone:
+
+| Template | What it makes |
+| --- | --- |
+| Colour wave | a wave through your first two colour palettes, 10 BPM |
+| Ripple from the centre | rings running out from the middle |
+| Text | the zone's name scrolling over a colour |
+| Video | a video layer; with no video in the show yet, it asks for a file first |
+
+A zone from a template covers every placed fixture, or the selection if one is placed. It starts at **Intensity 0** in
+the programmer: nothing lights until you raise it, for example with `Zone 1 @ 100 Enter`.
+
+## Playing zones in cues
+
+A zone's values are attributes like a fixture's: **Intensity** (its master), and for each layer *n* **Ln Opacity**,
+**Ln Content**, **Ln Offset U** and **V**, **Ln Scale**, **Ln Rotation**, **Ln Tint**, **Ln Speed** and **Ln
+Brightness**. They record, track, fade and release as any fixture's; masters and the Grand Master act on Intensity.
+
+**Ln Content** picks an entry of the layer's content list. A cue that changes it crossfades from the old picture to
+the new over the cue's fade time, so a cue can fade a colour wave into a video.
+
+A fixture's own programmer values always win over a zone: set a par to red while a zone plays and it stays red until
+you clear it. Where the picture is transparent, or the zone is at 0, the fixtures show what the cues give them.
+
+## Video
+
+A video layer plays a file of the show's media library in a loop (or once, back and forth, or held on its first frame),
+at the layer's speed. The decoding runs in a separate helper; if it stops, the fixtures hold the last frame and the
+video comes back by itself. A show whose video file is missing still opens; the zone says which file it misses.

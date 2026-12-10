@@ -40,8 +40,8 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Phase 2 is well under way: the rig plan, now also on a second screen, effect
-layers, pixel effects, zones with video in the engine and programming by asking an assistant. Next: the Christmas
-show, then VS4-07 (with VS8-01) and VS4-03, the first service; zones go on with ZNB-03 and ZNB-05. The
+layers, pixel effects, zones with video and their Composer, and programming by asking an assistant. Next: the
+Christmas show, then VS4-07 (with VS8-01) and VS4-03, the first service; zones go on with ZNB-05 (NDI). The
 open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress:
 [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
@@ -246,7 +246,13 @@ open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (
   stops, the lamps hold the last picture and it comes back by itself. A zone is a fixture on its own handle (`Zone 1`
   on the keypad): its Intensity and each layer's opacity, content, move, turn, scale, tint, speed and brightness are
   recorded in cues and palettes, fade on a Go, release and answer to masters; each layer keeps a content list, and a
-  cue crossfades one entry into the next. The app's Composer comes next (ZNB-03).
+  cue crossfades one entry into the next.
+- Zones in the app: each zone is a named frame on the Plan with a faint fill of its picture; in Edit a *Zone* tool
+  draws one, *Zone from selection* puts one around the selected fixtures, and handles move, resize and turn it. The
+  *Composer* window (⌥⌘Z, or *Composer* on the Plan) lists the zones with live pictures, shows each layer as a card
+  with its preview, opacity, blend and an eye, the chosen layer's controls and content list, and a browser of
+  generators and videos (with thumbnails) to drag onto a card. *New zone* offers *Colour wave*, *Ripple from the
+  centre*, *Text* and *Video*, each at Intensity 0. Changes go through the programmer; the window reopens where it was.
 
 **Playbacks, cue lists and chases**
 - Record the programmer onto a handle; Replace/Merge/Update, Copy/Move/Delete, Titan paging

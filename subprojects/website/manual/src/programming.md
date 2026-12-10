@@ -401,6 +401,8 @@ without a place is not drawn.
   drag**: a box dragged from left to right selects a row left to right, dragged from right to left the same row
   right to left, and dragged from the back to the front the back fixtures come first. So one box sets the order a
   Fan or a step follows. A fixture that is already selected keeps its place.
+- **Zones:** each zone is a thin frame with its name, filled faintly with its picture while it is lit; tap the name to
+  select the zone. **Composer** in the title row opens the Composer. See [Zones](zones.md).
 
 A place is a real position in metres from the front edge of the stage, in the middle, and is saved with the show.
 
