@@ -24,6 +24,48 @@ pub type MediaId = u32;
 pub const MAX_ZONES: usize = 32;
 /// ZON-04: layers in a zone.
 pub const MAX_LAYERS: usize = 8;
+/// ZON-13: the long side of a video frame the core takes.
+pub const FRAME_MAX_SIDE: u32 = 256;
+
+/// ZON-13: one video frame, 8-bit RGBA, row 0 the back of the zone (v = 1).
+#[derive(Debug, Clone, Copy)]
+pub struct Frame<'a> {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: &'a [u8],
+}
+
+/// ZON-13: a frame the core wants from the helper.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VideoWant {
+    pub zone: ZoneId,
+    pub layer: usize,
+    pub media: MediaId,
+    pub position: f64,
+    pub max_side: u32,
+}
+
+/// ZON-07: where a video stands (seconds) when its layer's video clock reads `t`.
+pub fn video_position(mode: VideoMode, t: f64, duration: f64, fps: f32) -> f64 {
+    if !t.is_finite() || !duration.is_finite() || duration <= 0.0 {
+        return 0.0;
+    }
+    let fps = f64::from(fps);
+    let last = if fps.is_finite() && fps > 0.0 {
+        (duration - 1.0 / fps).max(0.0)
+    } else {
+        duration
+    };
+    match mode {
+        VideoMode::Loop => t.rem_euclid(duration),
+        VideoMode::Once => t.clamp(0.0, last),
+        VideoMode::Bounce => {
+            let m = t.rem_euclid(2.0 * duration);
+            (if m > duration { 2.0 * duration - m } else { m }).min(last)
+        }
+        VideoMode::Hold => 0.0,
+    }
+}
 
 fn one() -> f32 {
     1.0
@@ -512,22 +554,83 @@ pub(crate) struct Placed {
 
 /// What the layers of a zone need to compose a point: the clocks, the resolved palette colours
 /// and the images.
-#[derive(Debug)]
+/// ZON-13: the newest frame of a video layer; `rgba` has room for the largest frame, so a new
+/// one is copied in without allocating. No frame while `width` is 0.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct VideoFrame {
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+}
+
+impl VideoFrame {
+    fn with_room() -> VideoFrame {
+        VideoFrame {
+            rgba: Vec::with_capacity((FRAME_MAX_SIDE * FRAME_MAX_SIDE * 4) as usize),
+            ..VideoFrame::default()
+        }
+    }
+
+    /// Bilinear between pixel centres, clamped at the edges; `None` outside the picture.
+    fn sample(&self, p: (f32, f32)) -> Option<(TargetColour, f32)> {
+        if self.width == 0 || !(0.0..=1.0).contains(&p.0) || !(0.0..=1.0).contains(&p.1) {
+            return None;
+        }
+        let (w, h) = (self.width as usize, self.height as usize);
+        let x = (p.0 * w as f32 - 0.5).clamp(0.0, (w - 1) as f32);
+        let y = ((1.0 - p.1) * h as f32 - 0.5).clamp(0.0, (h - 1) as f32);
+        let (x0, y0) = (x.floor() as usize, y.floor() as usize);
+        let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
+        let (fx, fy) = (x - x0 as f32, y - y0 as f32);
+        let px = |ix: usize, iy: usize| -> [f32; 4] {
+            let at = (iy * w + ix) * 4;
+            match self.rgba.get(at..at + 4) {
+                Some(&[r, g, b, a]) => [r, g, b, a].map(|c| f32::from(c) / 255.0),
+                _ => [0.0; 4],
+            }
+        };
+        let (a, b, c, d) = (px(x0, y0), px(x1, y0), px(x0, y1), px(x1, y1));
+        let mix = |k: usize| {
+            let at = |q: &[f32; 4]| q.get(k).copied().unwrap_or(0.0);
+            let top = at(&a) + (at(&b) - at(&a)) * fx;
+            let bot = at(&c) + (at(&d) - at(&c)) * fx;
+            top + (bot - top) * fy
+        };
+        Some((
+            TargetColour {
+                r: mix(0),
+                g: mix(1),
+                b: mix(2),
+            },
+            mix(3),
+        ))
+    }
+}
+
+#[derive(Debug, Clone)]
 pub(crate) struct LayerState {
     clocks: [f64; MAX_LAYERS],
+    /// ZON-07: seconds of video, moved by Δt · speed.
+    video_clocks: [f64; MAX_LAYERS],
+    /// The medium of each `Video` layer that can play (not missing).
+    video_of: [Option<MediaId>; MAX_LAYERS],
+    frames: [VideoFrame; MAX_LAYERS],
     solid: [TargetColour; MAX_LAYERS],
     content_image: [Option<Image>; MAX_LAYERS],
     mask_image: [Option<Image>; MAX_LAYERS],
 }
 
 impl LayerState {
-    fn new(zone: &Zone, images: &[Image]) -> LayerState {
+    fn new(zone: &Zone, images: &[Image], missing: &BTreeSet<MediaId>) -> LayerState {
         let find = |id: Option<ImageId>| {
             id.and_then(|id| images.iter().find(|i| i.id == id))
                 .cloned()
         };
         let mut s = LayerState {
             clocks: [0.0; MAX_LAYERS],
+            video_clocks: [0.0; MAX_LAYERS],
+            video_of: [None; MAX_LAYERS],
+            frames: std::array::from_fn(|_| VideoFrame::default()),
             solid: [TargetColour::WHITE; MAX_LAYERS],
             content_image: std::array::from_fn(|_| None),
             mask_image: std::array::from_fn(|_| None),
@@ -539,28 +642,51 @@ impl LayerState {
             if let Some(slot) = s.mask_image.get_mut(i) {
                 *slot = find(l.mask.image());
             }
+            if let Content::Video { media, .. } = &l.content {
+                if let (false, Some(of), Some(f)) = (
+                    missing.contains(media),
+                    s.video_of.get_mut(i),
+                    s.frames.get_mut(i),
+                ) {
+                    *of = Some(*media);
+                    *f = VideoFrame::with_room();
+                }
+            }
         }
         s
     }
 
-    /// A `Solid` layer's colour: the palette's global Colour while it resolves, else its own.
     fn resolve_solid(&mut self, zone: &Zone, palettes: &BTreeMap<PaletteId, Palette>) {
-        for (l, slot) in zone.layers.iter().zip(self.solid.iter_mut()) {
-            if let Content::Solid { colour, palette } = &l.content {
-                let global = palette
-                    .and_then(|id| palettes.get(&id))
-                    .and_then(|p| p.global.get(COLOUR));
-                *slot = match global {
-                    Some(GlobalValue::Value(Value::Colour(c))) => *c,
-                    _ => *colour,
-                };
-            }
+        resolve_solid(zone, palettes, &mut self.solid);
+    }
+}
+
+/// A `Solid` layer's colour: the palette's global Colour while it resolves, else its own.
+fn resolve_solid(
+    zone: &Zone,
+    palettes: &BTreeMap<PaletteId, Palette>,
+    solid: &mut [TargetColour; MAX_LAYERS],
+) {
+    for (l, slot) in zone.layers.iter().zip(solid.iter_mut()) {
+        if let Content::Solid { colour, palette } = &l.content {
+            let global = palette
+                .and_then(|id| palettes.get(&id))
+                .and_then(|p| p.global.get(COLOUR));
+            *slot = match global {
+                Some(GlobalValue::Value(Value::Colour(c))) => *c,
+                _ => *colour,
+            };
         }
     }
 }
 
 /// ZON-05, 06: the composite (colour, alpha) of a zone at canvas point (u, v). Allocation-free.
-pub(crate) fn compose(zone: &Zone, st: &LayerState, (u, v): (f32, f32)) -> (TargetColour, f32) {
+pub(crate) fn compose(
+    zone: &Zone,
+    st: &LayerState,
+    solid: &[TargetColour; MAX_LAYERS],
+    (u, v): (f32, f32),
+) -> (TargetColour, f32) {
     let mut acc = (
         TargetColour {
             r: 0.0,
@@ -579,7 +705,7 @@ pub(crate) fn compose(zone: &Zone, st: &LayerState, (u, v): (f32, f32)) -> (Targ
         );
         let clock = st.clocks.get(i).copied().unwrap_or(0.0);
         let picked = match &l.content {
-            Content::Solid { .. } => st.solid.get(i).copied(),
+            Content::Solid { .. } => solid.get(i).map(|c| (*c, 1.0)),
             Content::Generator {
                 source,
                 map,
@@ -589,10 +715,12 @@ pub(crate) fn compose(zone: &Zone, st: &LayerState, (u, v): (f32, f32)) -> (Targ
                 let seed = u64::from(zone.id) << 8 | i as u64;
                 let image = st.content_image.get(i).and_then(Option::as_ref);
                 sample_map(*source, map, (colours, *crossfade, seed), image, p, clock)
+                    .map(|c| (c, 1.0))
             }
-            Content::Video { .. } | Content::Ndi { .. } => None,
+            Content::Video { .. } => st.frames.get(i).and_then(|f| f.sample(p)),
+            Content::Ndi { .. } => None,
         };
-        let Some(col) = picked else {
+        let Some((col, content_alpha)) = picked else {
             continue;
         };
         let shaped =
@@ -642,7 +770,7 @@ pub(crate) fn compose(zone: &Zone, st: &LayerState, (u, v): (f32, f32)) -> (Targ
                 keep(m, *invert)
             }
         };
-        let alpha = l.opacity * m;
+        let alpha = content_alpha * l.opacity * m;
         if alpha > 0.0 {
             acc = blend(acc, col, alpha, l.blend);
         }
@@ -679,7 +807,13 @@ pub(crate) struct Live {
 impl Live {
     /// ZON-02, 03: the members of each zone, in zone order: an item belongs to the first zone
     /// whose rectangle holds it. The clocks of zones that were there before carry over.
-    pub(crate) fn build(zones: &[Zone], placed: &[Placed], images: &[Image], old: &Live) -> Live {
+    pub(crate) fn build(
+        zones: &[Zone],
+        placed: &[Placed],
+        images: &[Image],
+        missing: &BTreeSet<MediaId>,
+        old: &Live,
+    ) -> Live {
         let mut claimed: BTreeSet<Item> = BTreeSet::new();
         let mut live = Live {
             fingerprint: 0,
@@ -705,9 +839,26 @@ impl Live {
                     has_colour.push(p.colour);
                 }
             }
-            let mut layers = LayerState::new(zone, images);
+            let mut layers = LayerState::new(zone, images, missing);
             if let Some(o) = old.runs.iter().find(|r| r.id == zone.id) {
                 layers.clocks = o.layers.clocks;
+                // A layer that keeps its video keeps its clock and its frame.
+                for i in 0..MAX_LAYERS {
+                    let same = layers.video_of.get(i).copied().flatten().is_some()
+                        && layers.video_of.get(i) == o.layers.video_of.get(i);
+                    if let (true, Some(c), Some(f), Some(oc), Some(of)) = (
+                        same,
+                        layers.video_clocks.get_mut(i),
+                        layers.frames.get_mut(i),
+                        o.layers.video_clocks.get(i),
+                        o.layers.frames.get(i),
+                    ) {
+                        *c = *oc;
+                        f.width = of.width;
+                        f.height = of.height;
+                        f.rgba.extend_from_slice(&of.rgba);
+                    }
+                }
             }
             let n = members.len();
             live.runs.push(Run {
@@ -751,6 +902,9 @@ impl Live {
             for (l, clock) in zone.layers.iter().zip(run.layers.clocks.iter_mut()) {
                 *clock += beat * f64::from(l.speed);
             }
+            for (l, clock) in zone.layers.iter().zip(run.layers.video_clocks.iter_mut()) {
+                *clock += dt * f64::from(l.speed);
+            }
         }
         self.refill(zones, palettes);
     }
@@ -775,9 +929,53 @@ impl Live {
                 ..
             } = run;
             for (m, slot) in members.iter().zip(composite.iter_mut()) {
-                *slot = compose(zone, layers, (m.u, m.v));
+                *slot = compose(zone, layers, &layers.solid, (m.u, m.v));
             }
         }
+    }
+
+    /// ZON-13: the newest frame of a layer; false when the zone has no such playable video layer
+    /// or the frame does not fit. Allocation-free.
+    pub(crate) fn set_frame(&mut self, id: ZoneId, layer: usize, f: Frame) -> bool {
+        let Some(slot) = (self.runs.iter_mut().find(|r| r.id == id))
+            .and_then(|r| r.layers.frames.get_mut(layer))
+        else {
+            return false;
+        };
+        if slot.rgba.capacity() == 0 {
+            return false;
+        }
+        slot.width = f.width;
+        slot.height = f.height;
+        slot.rgba.clear();
+        slot.rgba.extend_from_slice(f.rgba);
+        true
+    }
+
+    /// ZON-13: every playable `Video` layer, in zone order, bottom first, at the video clocks of
+    /// the last tick. Allocation-free.
+    pub(crate) fn videos<'a>(
+        &'a self,
+        zones: &'a [Zone],
+        media: &'a [Media],
+    ) -> impl Iterator<Item = VideoWant> + 'a {
+        (self.runs.iter().zip(zones)).flat_map(move |(run, zone)| {
+            zone.layers.iter().enumerate().filter_map(move |(i, l)| {
+                let Content::Video { media: id, mode } = &l.content else {
+                    return None;
+                };
+                run.layers.video_of.get(i).copied().flatten()?;
+                let m = media.iter().find(|m| m.id == *id)?;
+                let t = run.layers.video_clocks.get(i).copied().unwrap_or(0.0);
+                Some(VideoWant {
+                    zone: zone.id,
+                    layer: i,
+                    media: *id,
+                    position: video_position(*mode, t, m.duration, m.fps),
+                    max_side: FRAME_MAX_SIDE,
+                })
+            })
+        })
     }
 
     pub(crate) fn members(&self, id: ZoneId) -> Option<&[Member]> {
@@ -796,14 +994,9 @@ impl Live {
         let zone = zones.iter().find(|z| z.id == id)?;
         let run = self.runs.iter().find(|r| r.id == id)?;
         // The palette is looked up again, so a command shows before the next tick.
-        let mut st = LayerState {
-            clocks: run.layers.clocks,
-            solid: run.layers.solid,
-            content_image: run.layers.content_image.clone(),
-            mask_image: run.layers.mask_image.clone(),
-        };
-        st.resolve_solid(zone, palettes);
-        Some(compose(zone, &st, uv))
+        let mut solid = run.layers.solid;
+        resolve_solid(zone, palettes, &mut solid);
+        Some(compose(zone, &run.layers, &solid, uv))
     }
 
     /// The cell items the zones that are up speak for (they merge on their own, PRG-51).

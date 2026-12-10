@@ -172,3 +172,60 @@ fn zon_11_a_zone_allocates_nothing_per_tick() {
     let (p, z) = (steady(&mut plain), steady(&mut zoned));
     assert_eq!(z, p, "a zone: {z} allocations in 40 ticks, none: {p}");
 }
+
+/// ZON-13: a video layer that gets a full-size frame every tick allocates nothing either.
+#[test]
+fn zon_13_video_frames_allocate_nothing_per_tick() {
+    use cmdmx_core::zone::{Frame, Media, VideoMode};
+    let add = |e: &mut Engine| {
+        e.media_add(Media {
+            id: 0,
+            name: "Clouds".into(),
+            file: "clouds.mov".into(),
+            sha256: "ab".repeat(32),
+            width: 1920,
+            height: 1080,
+            duration: 10.0,
+            fps: 25.0,
+        })
+        .unwrap()
+    };
+    let (mut plain, mut zoned) = (engine(false), engine(true));
+    add(&mut plain);
+    let m = add(&mut zoned);
+    let z = zoned.zones()[0].id;
+    zoned
+        .zone_layer_add(
+            z,
+            Content::Video {
+                media: m,
+                mode: VideoMode::Bounce,
+            },
+            None,
+        )
+        .unwrap();
+    let px = vec![200u8; 256 * 144 * 4];
+    let run = |e: &mut Engine, feed: bool| {
+        let mut n = 0;
+        for i in 0..80 {
+            if i == 40 {
+                n = ALLOCS.with(Cell::get);
+            }
+            if feed {
+                let f = Frame {
+                    width: 256,
+                    height: 144,
+                    rgba: &px,
+                };
+                e.zone_video_frame(z, 3, f).unwrap();
+            }
+            for w in e.zone_videos() {
+                std::hint::black_box(w);
+            }
+            e.tick(f64::from(i) * 0.025);
+        }
+        ALLOCS.with(Cell::get) - n
+    };
+    let (p, v) = (run(&mut plain, false), run(&mut zoned, true));
+    assert_eq!(v, p, "a video zone: {v} allocations in 40 ticks, none: {p}");
+}

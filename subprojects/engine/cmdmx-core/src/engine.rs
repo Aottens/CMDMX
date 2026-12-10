@@ -67,7 +67,7 @@ use crate::show::{
     ShowPlaybacks, ShowSettings, SCHEMA_VERSION,
 };
 use crate::value::{Reference, Stored, Value};
-use crate::zone::{Live as ZoneLive, Media, Zone, ZoneId};
+use crate::zone::{Live as ZoneLive, Media, MediaId, Zone, ZoneId};
 use crate::{CoreError, Timestamp, UniverseId, Warning, UNIVERSE_SIZE};
 
 /// One universe's output, 512 slots. Start code is added by the transport.
@@ -358,6 +358,8 @@ pub struct Engine {
     zone_next_id: ZoneId,
     /// SHW-43: the video files of the show.
     media: Vec<Media>,
+    /// ZON-12: media whose file the daemon cannot find. Live state: not saved, not undone.
+    media_missing: BTreeSet<MediaId>,
     /// ZON-02: members, clocks and composites. Live state: not saved, not undone.
     zone_live: ZoneLive,
     /// PRG-67: the gel table `Lee n` reads.
@@ -1008,6 +1010,7 @@ impl Engine {
             zones: Vec::new(),
             zone_next_id: 1,
             media: Vec::new(),
+            media_missing: BTreeSet::new(),
             zone_live: ZoneLive::default(),
             gels: GelTable::lee(),
             // OUT-25: line 1 goes out on Art-Net, sACN and the first serial interface.
