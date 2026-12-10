@@ -1564,6 +1564,11 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         ZoneExclude { zone, items } => engine.zone_exclude(zone, &items),
         ZoneInclude { zone, items } => engine.zone_include(zone, &items),
         ZoneLayerAdd { zone, content, at } => engine.zone_layer_add(zone, content, at).map(|_| ()),
+        ZoneContentAdd {
+            zone,
+            layer,
+            content,
+        } => engine.zone_content_add(zone, layer, content).map(|_| ()),
         ZoneLayerRemove { zone, layer } => engine.zone_layer_remove(zone, layer),
         ZoneLayerMove { zone, layer, to } => engine.zone_layer_move(zone, layer, to),
         ZoneLayerSet { zone, layer, set } => engine.zone_layer_set(zone, layer, set),
@@ -1829,6 +1834,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | ZoneExclude { .. }
         | ZoneInclude { .. }
         | ZoneLayerAdd { .. }
+        | ZoneContentAdd { .. }
         | ZoneLayerRemove { .. }
         | ZoneLayerMove { .. }
         | ZoneLayerSet { .. }
@@ -2036,6 +2042,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         ZoneExclude { .. } => ("Zone exclude".into(), None),
         ZoneInclude { .. } => ("Zone include".into(), None),
         ZoneLayerAdd { .. } => ("Add layer".into(), None),
+        ZoneContentAdd { .. } => ("Add content".into(), None),
         ZoneLayerRemove { .. } => ("Remove layer".into(), None),
         ZoneLayerMove { .. } => ("Move layer".into(), None),
         ZoneLayerSet { set, .. } => {
@@ -4518,6 +4525,10 @@ mod tests {
         ),
         (
             r#"{"v":1,"cmd":"zone.layer_add","zone":1,"content":{"kind":"Ndi","source":"PC"}}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"zone.content_add","zone":1,"layer":0,"content":{"kind":"Ndi","source":"PC"}}"#,
             Class::Edit,
         ),
         (

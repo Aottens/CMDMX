@@ -11,6 +11,8 @@ use crate::CoreError;
 pub enum Kind {
     Fixture,
     Group,
+    /// ZON-08: the fixtures zones own, by zone id.
+    Zone,
     /// PRG-48: the `.`-first forms, the selected fixtures.
     Selected,
 }
@@ -165,9 +167,13 @@ fn selection(tokens: &[&str]) -> Option<Vec<(bool, Item)>> {
             match it.peek() {
                 Some(&&"Fixture") => kind = Kind::Fixture,
                 Some(&&"Group") => kind = Kind::Group,
+                Some(&&"Zone") => kind = Kind::Zone,
                 _ => {}
             }
-            if matches!(it.peek(), Some(&&"Fixture") | Some(&&"Group")) {
+            if matches!(
+                it.peek(),
+                Some(&&"Fixture") | Some(&&"Group") | Some(&&"Zone")
+            ) {
                 it.next();
             }
             item(&mut it, kind)?

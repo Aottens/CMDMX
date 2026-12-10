@@ -1,18 +1,22 @@
 //! Zones (P2-14, IDEA-63, ADR-015; `specs/modules/zones.md` ZON-01..07, 10, 11, 16): a rectangle
 //! on the plan with a stack of layers, composed into one picture that the members inside the
 //! rectangle show. Pure data and maths; the engine owns the state and calls in here
-//! (`engine/zones.rs`). The zone as a fixture (ZON-08, 09) is ZNB-02's.
+//! (`engine/zones.rs`). ZON-08, 09 (ZNB-02): a zone's intensity and each layer's opacity, content
+//! pick, transform, tint, speed and brightness are the attributes of a fixture the zone owns
+//! ([`ZONE_PROFILE`]), so every source that drives a fixture drives them; the engine reads them
+//! back each tick as [`ZoneVals`].
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
 use crate::colour::TargetColour;
 use crate::effect::{check_text, sample_map, Map, MapOutput, MapSource};
 use crate::image::{Image, ImageId};
 use crate::palette::{GlobalValue, Palette, PaletteId};
-use crate::patch::Handle;
-use crate::profile::{COLOUR, DIMMER};
+use crate::patch::{FixtureId, Handle};
+use crate::profile::{Mode, Profile, COLOUR, DIMMER};
 use crate::programmer::{Item, Programmer};
 use crate::value::Value;
 use crate::{CoreError, Timestamp};
@@ -67,16 +71,20 @@ pub fn video_position(mode: VideoMode, t: f64, duration: f64, fps: f32) -> f64 {
     }
 }
 
+/// ZON-04: layer entries in a layer's content list (`Ln Content` picks one by its index).
+pub const MAX_CONTENTS: usize = 64;
+
+/// ZON-08: the profile of every zone's fixture; the engine makes it, a show never holds it.
+pub const ZONE_PROFILE: &str = "cmdmx:zone";
+/// ZON-08: the zone's own attribute.
+pub const INTENSITY: &str = "Intensity";
+
 fn one() -> f32 {
     1.0
 }
 
 fn default_bpm() -> f32 {
     30.0
-}
-
-fn white() -> TargetColour {
-    TargetColour::WHITE
 }
 
 fn bad<T>(what: &str, shown: impl std::fmt::Display, expected: &str) -> Result<T, CoreError> {
@@ -304,28 +312,32 @@ impl Mask {
     }
 }
 
-/// ZON-04.
+/// SHW-43: a layer's `contents`, or the one `content` of a show saved before ZON-09.
+fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Content>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        Many(Vec<Content>),
+        One(Content),
+    }
+    Ok(match OneOrMany::deserialize(d)? {
+        OneOrMany::Many(v) => v,
+        OneOrMany::One(c) => vec![c],
+    })
+}
+
+/// ZON-04, 09: a layer: the list its `Ln Content` picks from, and what is the layer's own.
+/// Opacity, offset, scale, rotation, tint, speed and brightness are the zone fixture's (ZON-08).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Layer {
-    pub content: Content,
-    #[serde(default = "one")]
-    pub opacity: f32,
+    /// 1 to 64 entries; entry `i` is picked by the level [`content_level`]`(i)`. A show saved
+    /// before content lists (schema 27, #425) has one `content`: it is read as the list of one.
+    #[serde(alias = "content", deserialize_with = "one_or_many")]
+    pub contents: Vec<Content>,
     #[serde(default)]
     pub blend: Blend,
-    #[serde(default)]
-    pub offset: [f32; 2],
-    #[serde(default = "one")]
-    pub scale: f32,
-    #[serde(default)]
-    pub rotation: f32,
-    #[serde(default = "white")]
-    pub tint: TargetColour,
-    #[serde(default)]
-    pub brightness: f32,
     #[serde(default = "one")]
     pub contrast: f32,
-    #[serde(default = "one")]
-    pub speed: f32,
     #[serde(default)]
     pub mask: Mask,
 }
@@ -333,42 +345,40 @@ pub struct Layer {
 impl Layer {
     pub fn new(content: Content) -> Layer {
         Layer {
-            content,
-            opacity: 1.0,
+            contents: vec![content],
             blend: Blend::Over,
-            offset: [0.0, 0.0],
-            scale: 1.0,
-            rotation: 0.0,
-            tint: TargetColour::WHITE,
-            brightness: 0.0,
             contrast: 1.0,
-            speed: 1.0,
             mask: Mask::None,
         }
     }
 
     pub fn validate(&self) -> Result<(), CoreError> {
-        self.content.validate()?;
-        self.mask.validate()?;
-        in_range("opacity", self.opacity, 0.0, 1.0)?;
-        for v in self.offset {
-            in_range("offset", v, -1.0, 1.0)?;
+        if !(1..=MAX_CONTENTS).contains(&self.contents.len()) {
+            return bad("contents", self.contents.len(), "1 to 64 entries");
         }
-        in_range("scale", self.scale, 0.1, 10.0)?;
-        in_range("rotation", self.rotation, 0.0, 360.0)?;
-        check_colour("tint", self.tint)?;
-        in_range("brightness", self.brightness, -1.0, 1.0)?;
-        in_range("contrast", self.contrast, 0.0, 2.0)?;
-        in_range("speed", self.speed, -4.0, 4.0)
+        self.contents.iter().try_for_each(Content::validate)?;
+        self.mask.validate()?;
+        in_range("contrast", self.contrast, 0.0, 2.0)
     }
 
-    /// The images this layer needs: its content's and its mask's.
-    pub fn images(&self) -> impl Iterator<Item = ImageId> {
-        self.content.image().into_iter().chain(self.mask.image())
+    /// The images this layer needs: its contents' and its mask's.
+    pub fn images(&self) -> impl Iterator<Item = ImageId> + '_ {
+        (self.contents.iter().filter_map(Content::image)).chain(self.mask.image())
     }
 }
 
-/// One change to a layer (`zone.layer_set`: `{"opacity": 0.5}`).
+/// ZON-09: the level that picks content entry `index`.
+pub fn content_level(index: usize) -> f32 {
+    index as f32 / 255.0
+}
+
+/// ZON-09: the entry a level picks.
+pub fn content_index(level: f32) -> usize {
+    (level.clamp(0.0, 1.0) * 255.0).round() as usize
+}
+
+/// One change to a layer (`zone.layer_set`: `{"opacity": 0.5}`). Blend, contrast and mask are
+/// the layer's own; the rest goes to the zone fixture's attributes (ZON-08).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LayerSet {
@@ -386,24 +396,56 @@ pub enum LayerSet {
 }
 
 impl LayerSet {
-    /// The layer as it is with this change, validated; the layer itself is left alone.
+    /// The range of the value, and a content or mask entry on its own.
+    pub fn validate(&self) -> Result<(), CoreError> {
+        match self {
+            LayerSet::Content(c) => c.validate(),
+            LayerSet::Opacity(v) => in_range("opacity", *v, 0.0, 1.0),
+            LayerSet::Blend(_) => Ok(()),
+            LayerSet::Offset(v) => v.iter().try_for_each(|v| in_range("offset", *v, -1.0, 1.0)),
+            LayerSet::Scale(v) => in_range("scale", *v, 0.1, 10.0),
+            LayerSet::Rotation(v) => in_range("rotation", *v, 0.0, 360.0),
+            LayerSet::Tint(c) => check_colour("tint", *c),
+            LayerSet::Brightness(v) => in_range("brightness", *v, -1.0, 1.0),
+            LayerSet::Contrast(v) => in_range("contrast", *v, 0.0, 2.0),
+            LayerSet::Speed(v) => in_range("speed", *v, -4.0, 4.0),
+            LayerSet::Mask(m) => m.validate(),
+        }
+    }
+
+    /// The layer as it is with this change if the layer owns it (else as it is), validated.
     pub fn applied(&self, layer: &Layer) -> Result<Layer, CoreError> {
+        self.validate()?;
         let mut l = layer.clone();
         match self.clone() {
-            LayerSet::Content(v) => l.content = v,
-            LayerSet::Opacity(v) => l.opacity = v,
             LayerSet::Blend(v) => l.blend = v,
-            LayerSet::Offset(v) => l.offset = v,
-            LayerSet::Scale(v) => l.scale = v,
-            LayerSet::Rotation(v) => l.rotation = v,
-            LayerSet::Tint(v) => l.tint = v,
-            LayerSet::Brightness(v) => l.brightness = v,
             LayerSet::Contrast(v) => l.contrast = v,
-            LayerSet::Speed(v) => l.speed = v,
             LayerSet::Mask(v) => l.mask = v,
+            _ => {}
         }
         l.validate()?;
         Ok(l)
+    }
+
+    /// ZON-08: the attributes (name after `Ln `) and levels the zone fixture takes for this change.
+    pub fn levels(&self) -> Vec<(&'static str, Value)> {
+        let l = |v: f32| Value::Level(v.clamp(0.0, 1.0));
+        match self {
+            LayerSet::Opacity(v) => vec![("Opacity", l(*v))],
+            LayerSet::Offset([u, v]) => vec![
+                ("Offset U", l((u + 1.0) / 2.0)),
+                ("Offset V", l((v + 1.0) / 2.0)),
+            ],
+            LayerSet::Scale(v) => vec![("Scale", l((v * 10.0).log10() / 2.0))],
+            LayerSet::Rotation(v) => vec![("Rotation", l(v / 360.0))],
+            LayerSet::Tint(c) => vec![("Tint", Value::Colour(*c))],
+            LayerSet::Speed(v) => vec![("Speed", l((v + 4.0) / 8.0))],
+            LayerSet::Brightness(v) => vec![("Brightness", l((v + 1.0) / 2.0))],
+            LayerSet::Content(_)
+            | LayerSet::Blend(_)
+            | LayerSet::Contrast(_)
+            | LayerSet::Mask(_) => Vec::new(),
+        }
     }
 }
 
@@ -413,6 +455,10 @@ pub struct Zone {
     pub id: ZoneId,
     pub name: String,
     pub handle: Handle,
+    /// ZON-08: the fixture that carries the zone's values; 0 in a file made before there was one
+    /// (loading gives it one).
+    #[serde(default)]
+    pub fixture: FixtureId,
     pub rect: Rect,
     /// Items kept out; a whole-fixture item keeps all its cells out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -426,11 +472,6 @@ pub struct Zone {
     pub top: f32,
     #[serde(default = "one")]
     pub gamma: f32,
-    /// Kelvin; stored, no effect yet.
-    #[serde(default)]
-    pub white: Option<f32>,
-    #[serde(default)]
-    pub intensity: f32,
     #[serde(default)]
     pub layers: Vec<Layer>,
 }
@@ -441,14 +482,13 @@ impl Zone {
             id,
             name: name.trim().to_string(),
             handle,
+            fixture: 0,
             rect,
             exclude: Vec::new(),
             bpm: default_bpm(),
             output: None,
             top: 1.0,
             gamma: 1.0,
-            white: None,
-            intensity: 0.0,
             layers: Vec::new(),
         }
     }
@@ -460,8 +500,6 @@ impl Zone {
             ZoneSet::Bpm(self.bpm),
             ZoneSet::Top(self.top),
             ZoneSet::Gamma(self.gamma),
-            ZoneSet::White(self.white),
-            ZoneSet::Intensity(self.intensity),
         ] {
             set.validate()?;
         }
@@ -493,7 +531,6 @@ pub enum ZoneSet {
     Output(Option<MapOutput>),
     Top(f32),
     Gamma(f32),
-    White(Option<f32>),
     Intensity(f32),
 }
 
@@ -505,12 +542,11 @@ impl ZoneSet {
             ZoneSet::Output(_) => Ok(()),
             ZoneSet::Top(v) => in_range("top", *v, 0.0, 1.0),
             ZoneSet::Gamma(v) => in_range("gamma", *v, 0.5, 3.0),
-            ZoneSet::White(Some(k)) => in_range("white", *k, 1000.0, 20000.0),
-            ZoneSet::White(None) => Ok(()),
             ZoneSet::Intensity(v) => in_range("intensity", *v, 0.0, 1.0),
         }
     }
 
+    /// The zone's own part; `Intensity` is the fixture's (ZON-08).
     pub fn apply(&self, z: &mut Zone) {
         match *self {
             ZoneSet::Rect(v) => z.rect = v,
@@ -518,8 +554,7 @@ impl ZoneSet {
             ZoneSet::Output(v) => z.output = v,
             ZoneSet::Top(v) => z.top = v,
             ZoneSet::Gamma(v) => z.gamma = v,
-            ZoneSet::White(v) => z.white = v,
-            ZoneSet::Intensity(v) => z.intensity = v,
+            ZoneSet::Intensity(_) => {}
         }
     }
 }
@@ -552,8 +587,6 @@ pub(crate) struct Placed {
     pub colour: bool,
 }
 
-/// What the layers of a zone need to compose a point: the clocks, the resolved palette colours
-/// and the images.
 /// ZON-13: the newest frame of a video layer; `rgba` has room for the largest frame, so a new
 /// one is copied in without allocating. No frame while `width` is 0.
 #[derive(Debug, Clone, Default)]
@@ -607,16 +640,180 @@ impl VideoFrame {
     }
 }
 
-#[derive(Debug, Clone)]
+/// ZON-08: the layer attributes of the zone profile, after `Ln `: group, kind and default level.
+const LAYER_ATTRIBUTES: [(&str, AttributeGroup, AttributeKind, f32); 9] = [
+    ("Opacity", AttributeGroup::I, AttributeKind::Htp, 1.0),
+    ("Content", AttributeGroup::G, AttributeKind::Ltp, 0.0),
+    ("Offset U", AttributeGroup::P, AttributeKind::Ltp, 0.5),
+    ("Offset V", AttributeGroup::P, AttributeKind::Ltp, 0.5),
+    ("Scale", AttributeGroup::P, AttributeKind::Ltp, 0.5),
+    ("Rotation", AttributeGroup::P, AttributeKind::Ltp, 0.0),
+    ("Tint", AttributeGroup::C, AttributeKind::Ltp, 1.0),
+    ("Speed", AttributeGroup::Fx, AttributeKind::Ltp, 0.625),
+    ("Brightness", AttributeGroup::B, AttributeKind::Ltp, 0.5),
+];
+
+/// ZON-08: the attribute `what` of layer `index` (0-based): `L1 Opacity`.
+pub fn layer_attribute(index: usize, what: &str) -> String {
+    format!("L{} {what}", index + 1)
+}
+
+/// ZON-08: the layer (0-based) and the part of a zone attribute name; `None` for `Intensity`.
+pub(crate) fn split_attribute(name: &str) -> Option<(usize, &str)> {
+    let rest = name.strip_prefix('L')?;
+    let (n, what) = rest.split_once(' ')?;
+    Some((n.parse::<usize>().ok()?.checked_sub(1)?, what))
+}
+
+/// ZON-08: the mode of a zone with `layers` layers.
+pub fn mode_name(layers: usize) -> String {
+    layers.to_string()
+}
+
+/// ZON-08: the profile the engine gives every zone's fixture: footprint 0, no output, a mode for
+/// 0 to 8 layers.
+pub fn zone_profile() -> Profile {
+    let attribute = |name: String, group, kind, default: f32, colour: bool| AttributeDef {
+        default,
+        colour,
+        ..AttributeDef::new(name, group, kind, 0)
+    };
+    let modes = (0..=MAX_LAYERS)
+        .map(|n| {
+            let mut attributes = vec![attribute(
+                INTENSITY.into(),
+                AttributeGroup::I,
+                AttributeKind::Htp,
+                0.0,
+                false,
+            )];
+            for i in 0..n {
+                for (what, group, kind, default) in LAYER_ATTRIBUTES {
+                    attributes.push(attribute(
+                        layer_attribute(i, what),
+                        group,
+                        kind,
+                        default,
+                        what == "Tint",
+                    ));
+                }
+            }
+            Mode {
+                name: mode_name(n),
+                footprint: 0,
+                attributes,
+                colour: None,
+                virtual_dimmer: false,
+                automix: false,
+                cells: Vec::new(),
+                pan_degrees: None,
+                tilt_degrees: None,
+                zoom_degrees: None,
+            }
+        })
+        .collect();
+    Profile {
+        manufacturer: "CMDMX".into(),
+        model: "Zone".into(),
+        source: "engine".into(),
+        modes,
+    }
+}
+
+/// ZON-09: which entries a layer draws: `a` alone, or `a` fading into `b` by `k` (0 < k < 1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Pick {
+    pub a: usize,
+    pub b: usize,
+    pub k: f32,
+}
+
+/// ZON-08: what a layer's attributes say this tick, decoded (offset −1..1, scale 0.1..10,
+/// rotation degrees, speed −4..4, brightness −1..1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct LayerVals {
+    pub opacity: f32,
+    pub pick: Pick,
+    pub offset: [f32; 2],
+    pub scale: f32,
+    pub rotation: f32,
+    pub tint: TargetColour,
+    pub speed: f32,
+    pub brightness: f32,
+}
+
+impl Default for LayerVals {
+    fn default() -> LayerVals {
+        LayerVals {
+            opacity: 1.0,
+            pick: Pick { a: 0, b: 0, k: 0.0 },
+            offset: [0.0, 0.0],
+            scale: 1.0,
+            rotation: 0.0,
+            tint: TargetColour::WHITE,
+            speed: 1.0,
+            brightness: 0.0,
+        }
+    }
+}
+
+impl LayerVals {
+    /// Take the level (or colour) of the attribute `what` of the layer.
+    pub(crate) fn set(&mut self, what: &str, v: Value) {
+        let l = v.level();
+        match what {
+            "Opacity" => self.opacity = l,
+            "Offset U" => self.offset[0] = 2.0 * l - 1.0,
+            "Offset V" => self.offset[1] = 2.0 * l - 1.0,
+            "Scale" => self.scale = 0.1 * 100.0_f32.powf(l),
+            "Rotation" => self.rotation = 360.0 * l,
+            "Tint" => {
+                self.tint = match v {
+                    Value::Colour(c) => c,
+                    Value::Level(_) => TargetColour::WHITE,
+                }
+            }
+            "Speed" => self.speed = 8.0 * l - 4.0,
+            "Brightness" => self.brightness = 2.0 * l - 1.0,
+            _ => {}
+        }
+    }
+}
+
+/// ZON-08: a zone's values of one tick.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ZoneVals {
+    pub intensity: f32,
+    pub layers: [LayerVals; MAX_LAYERS],
+}
+
+impl Default for ZoneVals {
+    fn default() -> ZoneVals {
+        ZoneVals {
+            intensity: 0.0,
+            layers: [LayerVals::default(); MAX_LAYERS],
+        }
+    }
+}
+
+/// What the layers of a zone need to compose a point: the clocks, this tick's values, the resolved
+/// palette colours of the two entries a layer draws, the images and the video frames.
+#[derive(Debug)]
 pub(crate) struct LayerState {
     clocks: [f64; MAX_LAYERS],
+    vals: [LayerVals; MAX_LAYERS],
     /// ZON-07: seconds of video, moved by Δt · speed.
     video_clocks: [f64; MAX_LAYERS],
-    /// The medium of each `Video` layer that can play (not missing).
-    video_of: [Option<MediaId>; MAX_LAYERS],
+    /// The video each layer plays now: the medium (not missing) of the entry it draws, or fades
+    /// into. ponytail: one stream per layer, so a video-to-video crossfade draws the old one as
+    /// nothing; a second frame per layer if that shows.
+    video_of: [Option<(MediaId, VideoMode)>; MAX_LAYERS],
     frames: [VideoFrame; MAX_LAYERS],
-    solid: [TargetColour; MAX_LAYERS],
-    content_image: [Option<Image>; MAX_LAYERS],
+    solid: [[TargetColour; 2]; MAX_LAYERS],
+    /// Per layer, per content entry.
+    content_image: Vec<Vec<Option<Image>>>,
+    /// Per layer, per content entry: the playable video (not missing).
+    content_video: Vec<Vec<Option<(MediaId, VideoMode)>>>,
     mask_image: [Option<Image>; MAX_LAYERS],
 }
 
@@ -628,63 +825,105 @@ impl LayerState {
         };
         let mut s = LayerState {
             clocks: [0.0; MAX_LAYERS],
+            vals: [LayerVals::default(); MAX_LAYERS],
             video_clocks: [0.0; MAX_LAYERS],
             video_of: [None; MAX_LAYERS],
             frames: std::array::from_fn(|_| VideoFrame::default()),
-            solid: [TargetColour::WHITE; MAX_LAYERS],
-            content_image: std::array::from_fn(|_| None),
+            solid: [[TargetColour::WHITE; 2]; MAX_LAYERS],
+            content_image: zone
+                .layers
+                .iter()
+                .map(|l| l.contents.iter().map(|c| find(c.image())).collect())
+                .collect(),
+            content_video: zone
+                .layers
+                .iter()
+                .map(|l| {
+                    (l.contents.iter())
+                        .map(|c| match c {
+                            Content::Video { media, mode } if !missing.contains(media) => {
+                                Some((*media, *mode))
+                            }
+                            _ => None,
+                        })
+                        .collect()
+                })
+                .collect(),
             mask_image: std::array::from_fn(|_| None),
         };
         for (i, l) in zone.layers.iter().enumerate() {
-            if let Some(slot) = s.content_image.get_mut(i) {
-                *slot = find(l.content.image());
-            }
             if let Some(slot) = s.mask_image.get_mut(i) {
                 *slot = find(l.mask.image());
             }
-            if let Content::Video { media, .. } = &l.content {
-                if let (false, Some(of), Some(f)) = (
-                    missing.contains(media),
-                    s.video_of.get_mut(i),
-                    s.frames.get_mut(i),
-                ) {
-                    *of = Some(*media);
-                    *f = VideoFrame::with_room();
-                }
+            let plays = (s.content_video.get(i)).is_some_and(|c| c.iter().any(Option::is_some));
+            if let (true, Some(f)) = (plays, s.frames.get_mut(i)) {
+                *f = VideoFrame::with_room();
             }
         }
         s
     }
 
     fn resolve_solid(&mut self, zone: &Zone, palettes: &BTreeMap<PaletteId, Palette>) {
-        resolve_solid(zone, palettes, &mut self.solid);
+        resolve_solid(zone, palettes, &self.vals, &mut self.solid);
     }
-}
 
-/// A `Solid` layer's colour: the palette's global Colour while it resolves, else its own.
-fn resolve_solid(
-    zone: &Zone,
-    palettes: &BTreeMap<PaletteId, Palette>,
-    solid: &mut [TargetColour; MAX_LAYERS],
-) {
-    for (l, slot) in zone.layers.iter().zip(solid.iter_mut()) {
-        if let Content::Solid { colour, palette } = &l.content {
-            let global = palette
-                .and_then(|id| palettes.get(&id))
-                .and_then(|p| p.global.get(COLOUR));
-            *slot = match global {
-                Some(GlobalValue::Value(Value::Colour(c))) => *c,
-                _ => *colour,
-            };
+    /// ZON-13: the video layer `i` plays is the one of the entry it draws (or fades into); a
+    /// change starts it from 0 with no frame. Allocation-free.
+    fn follow_video(&mut self, i: usize) {
+        let Some(lv) = self.vals.get(i) else {
+            return;
+        };
+        let drawn = if lv.pick.k > 0.0 {
+            lv.pick.b
+        } else {
+            lv.pick.a
+        };
+        let now = (self.content_video.get(i))
+            .and_then(|c| c.get(drawn))
+            .copied()
+            .flatten();
+        if let (Some(of), Some(clock), Some(frame)) = (
+            self.video_of.get_mut(i),
+            self.video_clocks.get_mut(i),
+            self.frames.get_mut(i),
+        ) {
+            if *of != now {
+                *of = now;
+                *clock = 0.0;
+                frame.width = 0;
+            }
         }
     }
 }
 
-/// ZON-05, 06: the composite (colour, alpha) of a zone at canvas point (u, v). Allocation-free.
+/// A `Solid` entry's colour: the palette's global Colour while it resolves, else its own; for the
+/// entry each layer draws (and the one it fades into).
+fn resolve_solid(
+    zone: &Zone,
+    palettes: &BTreeMap<PaletteId, Palette>,
+    vals: &[LayerVals; MAX_LAYERS],
+    solid: &mut [[TargetColour; 2]; MAX_LAYERS],
+) {
+    for ((l, slots), v) in zone.layers.iter().zip(solid.iter_mut()).zip(vals) {
+        for (slot, entry) in slots.iter_mut().zip([v.pick.a, v.pick.b]) {
+            if let Some(Content::Solid { colour, palette }) = l.contents.get(entry) {
+                let global = palette
+                    .and_then(|id| palettes.get(&id))
+                    .and_then(|p| p.global.get(COLOUR));
+                *slot = match global {
+                    Some(GlobalValue::Value(Value::Colour(c))) => *c,
+                    _ => *colour,
+                };
+            }
+        }
+    }
+}
+
+/// ZON-05, 06, 09: the composite (colour, alpha) of a zone at canvas point (u, v). Allocation-free.
 pub(crate) fn compose(
     zone: &Zone,
     st: &LayerState,
-    solid: &[TargetColour; MAX_LAYERS],
+    solid: &[[TargetColour; 2]; MAX_LAYERS],
     (u, v): (f32, f32),
 ) -> (TargetColour, f32) {
     let mut acc = (
@@ -696,16 +935,19 @@ pub(crate) fn compose(
         0.0_f32,
     );
     for (i, l) in zone.layers.iter().enumerate() {
-        let [ox, oy] = l.offset;
-        let (s, c) = l.rotation.to_radians().sin_cos();
+        let lv = st.vals.get(i).copied().unwrap_or_default();
+        let [ox, oy] = lv.offset;
+        let (s, c) = lv.rotation.to_radians().sin_cos();
         let (x, y) = (u - 0.5 - ox, v - 0.5 - oy);
         let p = (
-            (x * c - y * s) / l.scale + 0.5,
-            (x * s + y * c) / l.scale + 0.5,
+            (x * c - y * s) / lv.scale + 0.5,
+            (x * s + y * c) / lv.scale + 0.5,
         );
         let clock = st.clocks.get(i).copied().unwrap_or(0.0);
-        let picked = match &l.content {
-            Content::Solid { .. } => solid.get(i).map(|c| (*c, 1.0)),
+        // The colour and alpha entry `entry` draws at this point, `slot` its palette colour;
+        // `None` draws nothing.
+        let picked = |entry: usize, slot: usize| match l.contents.get(entry)? {
+            Content::Solid { .. } => solid.get(i)?.get(slot).map(|c| (*c, 1.0)),
             Content::Generator {
                 source,
                 map,
@@ -713,22 +955,46 @@ pub(crate) fn compose(
                 crossfade,
             } => {
                 let seed = u64::from(zone.id) << 8 | i as u64;
-                let image = st.content_image.get(i).and_then(Option::as_ref);
+                let image = (st.content_image.get(i))
+                    .and_then(|c| c.get(entry))
+                    .and_then(Option::as_ref);
                 sample_map(*source, map, (colours, *crossfade, seed), image, p, clock)
                     .map(|c| (c, 1.0))
             }
             Content::Video { .. } => st.frames.get(i).and_then(|f| f.sample(p)),
             Content::Ndi { .. } => None,
         };
+        let Pick { a, b, k } = lv.pick;
+        let first = picked(a, 0);
+        // ZON-09: a fade between two entries draws both; one that draws nothing has alpha 0 and
+        // takes the other's colour.
+        let lerp = |x: f32, y: f32| x + (y - x) * k;
+        let picked = if k > 0.0 && a != b {
+            match (first, picked(b, 1)) {
+                (Some((x, ax)), Some((y, ay))) => Some((
+                    TargetColour {
+                        r: lerp(x.r, y.r),
+                        g: lerp(x.g, y.g),
+                        b: lerp(x.b, y.b),
+                    },
+                    lerp(ax, ay),
+                )),
+                (Some((x, ax)), None) => Some((x, ax * (1.0 - k))),
+                (None, Some((y, ay))) => Some((y, ay * k)),
+                (None, None) => None,
+            }
+        } else {
+            first
+        };
         let Some((col, content_alpha)) = picked else {
             continue;
         };
         let shaped =
-            |x: f32, t: f32| ((x * t - 0.5) * l.contrast + 0.5 + l.brightness).clamp(0.0, 1.0);
+            |x: f32, t: f32| ((x * t - 0.5) * l.contrast + 0.5 + lv.brightness).clamp(0.0, 1.0);
         let col = TargetColour {
-            r: shaped(col.r, l.tint.r),
-            g: shaped(col.g, l.tint.g),
-            b: shaped(col.b, l.tint.b),
+            r: shaped(col.r, lv.tint.r),
+            g: shaped(col.g, lv.tint.g),
+            b: shaped(col.b, lv.tint.b),
         };
         let keep = |m: f32, invert: bool| if invert { 1.0 - m } else { m };
         let m = match &l.mask {
@@ -770,7 +1036,7 @@ pub(crate) fn compose(
                 keep(m, *invert)
             }
         };
-        let alpha = content_alpha * l.opacity * m;
+        let alpha = content_alpha * lv.opacity * m;
         if alpha > 0.0 {
             acc = blend(acc, col, alpha, l.blend);
         }
@@ -840,8 +1106,16 @@ impl Live {
                 }
             }
             let mut layers = LayerState::new(zone, images, missing);
+            let mut intensity = 0.0;
             if let Some(o) = old.runs.iter().find(|r| r.id == zone.id) {
                 layers.clocks = o.layers.clocks;
+                layers.vals = o.layers.vals;
+                intensity = o.intensity;
+            }
+            for i in 0..MAX_LAYERS {
+                layers.follow_video(i);
+            }
+            if let Some(o) = old.runs.iter().find(|r| r.id == zone.id) {
                 // A layer that keeps its video keeps its clock and its frame.
                 for i in 0..MAX_LAYERS {
                     let same = layers.video_of.get(i).copied().flatten().is_some()
@@ -877,7 +1151,7 @@ impl Live {
                 members,
                 has_colour,
                 layers,
-                intensity: zone.intensity,
+                intensity,
                 top: zone.top,
                 gamma: zone.gamma,
                 output: MapOutput::Colour,
@@ -886,24 +1160,38 @@ impl Live {
         live
     }
 
-    /// ZON-07, 10: one tick: the clocks move by Δt · bpm / 60 · speed (the first tick by 0), the
-    /// palette colours are looked up again, and every member's composite is refilled.
-    /// Allocation-free.
+    /// ZON-07, 08, 10: one tick: the zones take their values of this tick, the clocks move by
+    /// Δt · bpm / 60 · speed (the first tick by 0), the palette colours are looked up again, and
+    /// every member's composite is refilled. Allocation-free.
     pub(crate) fn advance(
         &mut self,
         zones: &[Zone],
         palettes: &BTreeMap<PaletteId, Palette>,
         now: Timestamp,
+        vals: &[(ZoneId, ZoneVals)],
     ) {
         let dt = self.prev.map_or(0.0, |p| (now - p).max(0.0));
         self.prev = Some(now);
         for (run, zone) in self.runs.iter_mut().zip(zones) {
-            let beat = dt * f64::from(zone.bpm) / 60.0;
-            for (l, clock) in zone.layers.iter().zip(run.layers.clocks.iter_mut()) {
-                *clock += beat * f64::from(l.speed);
+            if let Some((_, v)) = vals.iter().find(|(id, _)| *id == run.id) {
+                run.intensity = v.intensity;
+                run.layers.vals = v.layers;
             }
-            for (l, clock) in zone.layers.iter().zip(run.layers.video_clocks.iter_mut()) {
-                *clock += dt * f64::from(l.speed);
+            let beat = dt * f64::from(zone.bpm) / 60.0;
+            let moving = run.layers.vals.iter().zip(run.layers.clocks.iter_mut());
+            for (_, (lv, clock)) in zone.layers.iter().zip(moving) {
+                *clock += beat * f64::from(lv.speed);
+            }
+            for i in 0..zone.layers.len() {
+                run.layers.follow_video(i);
+            }
+            let videos = run
+                .layers
+                .vals
+                .iter()
+                .zip(run.layers.video_clocks.iter_mut());
+            for (_, (lv, clock)) in zone.layers.iter().zip(videos) {
+                *clock += dt * f64::from(lv.speed);
             }
         }
         self.refill(zones, palettes);
@@ -913,7 +1201,6 @@ impl Live {
     /// with the clocks as they are. Allocation-free.
     pub(crate) fn refill(&mut self, zones: &[Zone], palettes: &BTreeMap<PaletteId, Palette>) {
         for (run, zone) in self.runs.iter_mut().zip(zones) {
-            run.intensity = zone.intensity;
             run.top = zone.top;
             run.gamma = zone.gamma;
             run.output = zone.output.unwrap_or(if run.has_colour.iter().all(|&c| c) {
@@ -960,18 +1247,15 @@ impl Live {
         media: &'a [Media],
     ) -> impl Iterator<Item = VideoWant> + 'a {
         (self.runs.iter().zip(zones)).flat_map(move |(run, zone)| {
-            zone.layers.iter().enumerate().filter_map(move |(i, l)| {
-                let Content::Video { media: id, mode } = &l.content else {
-                    return None;
-                };
-                run.layers.video_of.get(i).copied().flatten()?;
-                let m = media.iter().find(|m| m.id == *id)?;
+            (0..zone.layers.len()).filter_map(move |i| {
+                let (id, mode) = run.layers.video_of.get(i).copied().flatten()?;
+                let m = media.iter().find(|m| m.id == id)?;
                 let t = run.layers.video_clocks.get(i).copied().unwrap_or(0.0);
                 Some(VideoWant {
                     zone: zone.id,
                     layer: i,
-                    media: *id,
-                    position: video_position(*mode, t, m.duration, m.fps),
+                    media: id,
+                    position: video_position(mode, t, m.duration, m.fps),
                     max_side: FRAME_MAX_SIDE,
                 })
             })
@@ -995,7 +1279,7 @@ impl Live {
         let run = self.runs.iter().find(|r| r.id == id)?;
         // The palette is looked up again, so a command shows before the next tick.
         let mut solid = run.layers.solid;
-        resolve_solid(zone, palettes, &mut solid);
+        resolve_solid(zone, palettes, &run.layers.vals, &mut solid);
         Some(compose(zone, &run.layers, &solid, uv))
     }
 

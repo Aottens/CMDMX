@@ -152,7 +152,11 @@ impl<'a> LogicalAttribute<'a> {
             kind: a.kind,
             emitter: a.emitter,
             sixteen_bit: a.fine_channel.is_some(),
-            default: Value::Level(a.default),
+            default: if a.colour {
+                Value::Colour(TargetColour::WHITE)
+            } else {
+                Value::Level(a.default)
+            },
         }
     }
 

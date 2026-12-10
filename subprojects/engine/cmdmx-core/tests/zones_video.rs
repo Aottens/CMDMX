@@ -228,8 +228,10 @@ fn zon_13_a_video_position_follows_the_layer_clock_in_seconds() {
         (wants(&e)[0].position - 2.0).abs() < 1e-6,
         "12 s loops to 2 s"
     );
+    // ZON-09: the new entry is picked through the programmer, so it plays from the next tick.
     e.zone_layer_set(z, 0, LayerSet::Content(video(m, VideoMode::Hold)))
         .unwrap();
+    e.tick(6.05);
     assert_eq!(wants(&e)[0].position, 0.0);
 }
 

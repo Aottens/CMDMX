@@ -60,6 +60,13 @@ pub struct Fixture {
     pub place: Option<Place>,
 }
 
+impl Fixture {
+    /// ZON-08: the fixture a zone owns: no DMX, no number, never in the patch.
+    pub fn is_zone(&self) -> bool {
+        self.profile == crate::zone::ZONE_PROFILE
+    }
+}
+
 /// PLN-01: metres from the plan's origin (x right, y towards the back, z up) and degrees.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Place {
