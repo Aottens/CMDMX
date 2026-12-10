@@ -171,8 +171,8 @@ private struct NumberField: View {
     }
 }
 
-/// A slider that shows the engine's value, except while it is dragged. `live: false` sends once, on release (a layer's
-/// own parameters are one undo step, not a hundred).
+/// A slider that shows the engine's value, except while it is dragged; it holds the sent value until the engine echoes
+/// it (FIX-34). `live: false` sends once, on release (a layer's own parameters are one undo step, not a hundred).
 private struct ParamSlider: View {
     @Environment(\.theme) private var t
     var title = ""
@@ -184,13 +184,14 @@ private struct ParamSlider: View {
     var shown: ((Double) -> String)?
     let onSet: (Double) -> Void
     @State private var dragging: Double?
+    @State private var held: Double?
     @State private var last = Date.distantPast
 
     private func to(_ v: Double) -> Double { log ? log10(max(v, 1e-6)) : v }
     private func from(_ s: Double) -> Double { log ? pow(10, s) : s }
 
     var body: some View {
-        let current = dragging ?? value
+        let current = dragging ?? held ?? value
         HStack(spacing: 6) {
             if !title.isEmpty {
                 Text(title).font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
@@ -200,10 +201,16 @@ private struct ParamSlider: View {
                 dragging = v
                 if live, Date().timeIntervalSince(last) >= 0.05 { last = Date(); onSet(v) }
             }), in: to(range.lowerBound)...to(range.upperBound), onEditingChanged: { editing in
-                if !editing, let v = dragging { onSet(v); dragging = nil }
+                if !editing, let v = dragging {
+                    onSet(v); held = v; dragging = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if held == v { held = nil } }
+                }
             }).controlSize(.small)
             Text(shown?(current) ?? String(format: format, current))
                 .font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).frame(width: 40, alignment: .trailing)
+        }
+        .onChange(of: value) { _, v in
+            if let h = held, abs(v - h) <= 0.005 * (range.upperBound - range.lowerBound) { held = nil }
         }
     }
 }
