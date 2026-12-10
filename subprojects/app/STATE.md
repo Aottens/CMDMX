@@ -1,8 +1,15 @@
 # app — State
 
-_Last updated: 2026-12-09 (PLB-06)_
+_Last updated: 2026-12-10 (ZNB-04)_
 
 ## Current step
+ZNB-04 (2026-12-10, ZON-13): a second executable, `cmdmx-media` (`Sources/cmdmx-media/main.swift`), the daemon's video
+helper: `--probe` (size, duration, fps, codec) and, on stdin, `open`/`close` of streams into the mmap rings that
+`cmdmx-daemon/src/media.rs` describes. One thread per stream, `AVAssetReader` forward at ≤ 30 fps, 32BGRA scaled by
+AVFoundation to ≤ 256 px, a ~2 s cache for backwards play, the same picture again every 0.5 s. `bundle-app.sh` builds,
+copies and signs it into `Contents/MacOS`; `make-dmg.sh`/`check-dmg.sh` sign and check it. The app's own sources are
+untouched. Limits: `preferredTransform` is not applied (ZNB-05's row); a jump re-reads from the previous keyframe.
+
 PLB-06 (2026-12-09, PLN-28..32): a second scene `Window("Plan", id: "plan")` (⇧⌘P on the scene, so Window › Plan is
 SwiftUI's own item) showing `PlanScreen` → `PlanWindow(popOut: true)`: no switch, Expand or Pop out, Edit in
 `UIState.planWindowEdit` (the Plan edit softkeys follow it), its own canvas and so its own zoom. **Pop out** in the

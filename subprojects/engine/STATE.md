@@ -1,8 +1,18 @@
 # engine — State
 
-_Last updated: 2026-12-10 (ZNB-01)_
+_Last updated: 2026-12-10 (ZNB-04)_
 
 ## Current step
+ZNB-04 (2026-12-10, ZON-07 `Video`, 12, 13): `zone::Frame`, `VideoWant`, `video_position`; `LayerState` keeps per layer
+a seconds clock (Δt · speed) and a `VideoFrame` with room for 256² RGBA, sampled bilinearly in `compose` (content
+alpha × opacity × mask). `Engine::media_add/rename/remove/relink`, `media_set_missing` (live, one warning),
+`zone_status`, `zone_videos`, `zone_video_frame`. Daemon `media.rs`: `Helper` (stepped before each tick) spawns
+`cmdmx-media`, one mmap ring per (zone, layer, media, file), JSON lines on its stdin, hang/death/malformed → kill, one
+warning, backoff 1..30 s; `import`/`relink` on a worker thread, back through `run` as `MediaAdded`/`MediaRelinked`
+(undo steps). `--media-helper`, media dir `<show-dir>/Media`. Snapshot `media[].missing`, a `media` delta, zone
+`status`. Tests `cmdmx-core/tests/zones_video.rs`, `zones_alloc.rs`, `media::tests` against `tests/fake-media.py`,
+`zon_12_…` in `ipc.rs`. Ceiling: `Helper::step` allocates its want list each tick (daemon side, not the core).
+
 ZNB-01 (2026-12-10, ZON-01..07, 10, 11, 15 without previews, 16; SHW-43, IPC-72): `cmdmx_core::zone` holds the
 types (`Zone`, `Rect`, `Layer`, `Content` {Solid, Generator, Video, Ndi}, `Mask`, `Blend`, `ZoneSet`, `LayerSet`,
 `Media`), `blend()` and `compose()`, and `Live`: per zone the members with canvas points, an item → member lookup,
