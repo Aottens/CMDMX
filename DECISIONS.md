@@ -5,6 +5,26 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — Zones in the engine: what ZNB-01 chose where the criteria were silent (ZON-01..07, 10, 11)
+
+**Decision:** Until ZNB-02 makes a zone a fixture (ZON-08), a zone's Intensity and its layers' values are plain zone
+state, set by `zone.set` / `zone.layer_set`, saved in the show and undone as one step each; ZNB-02 moves them into the
+programmer and cues. A new zone starts at Intensity 0, so nothing lights until it is raised (as ZON-19's templates).
+Layers are 0-based on the wire, bottom first. A layer's clock counts cycles, Δt · BPM / 60 · speed per tick. The
+transform samples the content at R(−rotation)·((u, v) − ½ − offset) / scale + ½; a layer's colour is
+clamp((c · tint − ½) · contrast + ½ + brightness). A Shape mask fades linearly over the outer `softness` of the shape
+(2·max(|u−½|, |v−½|) for a rectangle, 2·hypot for an ellipse); an Image mask and Below take the brightest component.
+A parked fixture leaves the members; the canvas stays. A Solid palette reference reads the palette's global Colour,
+else its own colour. `white` (ZON-10) is stored and checked but acts from ZNB-02, which owns the zone's attributes.
+Deleting a zone only removes it: zones hold no programmer, cue or palette values before ZNB-02.
+
+**Alternatives considered:** the zone fixture first (ZNB-02 would then be the larger build and the merge untested
+without it); 1-based layers (`L1` is the attribute name in ZON-08, the wire keeps indexes).
+
+**Reasoning:** ZNB-01 can be tested whole on its own, and ZNB-02 replaces one source of the values, not the maths.
+
+**Reversal trigger:** the Composer's hand check (ZNB-03) finds the colour shaping or the soft edge feels wrong.
+
 ## 2026-12-10 — Zones: a composed picture on the rig, played as a fixture (P2-14, ADR-015, IDEA-63)
 The owner wants a DyLOS, extensive and easier to use, with NDI from the start, built now. Approved, every
 recommendation: zones on the plan with up to eight layers, a zone is a fixture recorded in cues, mapped between the
