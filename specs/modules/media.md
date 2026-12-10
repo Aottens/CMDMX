@@ -33,7 +33,7 @@ pictures as home.
   import. Same bytes as an entry already in the show return that entry instead of a second one. Tests `med_01_…`.
 - **MED-02** **Stills are files.** A still lives in the media folder as a file, like a video. The core gets a copy made
   once per still: at most 512 px on the long side for zones and masks, and FX-86's 256 × 256 for pixel effects, both
-  kept in memory and remade only when the file changes. Schema 28 (SHW-44) moves the images a show holds inside it into
+  kept in memory and remade only when the file changes. Schema 29 (SHW-44) moves the images a show holds inside it into
   the media folder on its first load as stills with the same ids, so every pixel effect and layer keeps working. Tests
   `med_02_…`.
 - **MED-03** **Sources.** `media.source_add {ndi_name, name?}` keeps an NDI source by name; picking an NDI source in the
@@ -71,7 +71,7 @@ pictures as home.
 - **MED-10** **Manual and run.** The manual gains *Media*: the library, importing, used by, replacing, sources and
   *Collect media*. `tests/manual/media.md` on a copy show under `--show-dir /tmp/…`: import stills and a video by drag,
   remove one in use (refused) and one not, replace a still under a running zone, a source going off and on, a show from
-  before schema 28 whose images become stills, and a collected show opened from its folder with the media folder renamed.
+  before schema 29 whose images become stills, and a collected show opened from its folder with the media folder renamed.
 
 ## Questions for the owner (P2-15)
 1. **Stills move out of the show into the media folder** (MED-02), as videos already are. *Recommended*: one rule for
@@ -87,7 +87,7 @@ pictures as home.
 
 ## Builds (P2-15)
 - **MLB-01** alone (M): core, show and daemon: entries of three kinds, stills as files with their copies, sources,
-  used by, rename, tags, remove, remove unused, replace, relink, missing files, collect media, schema 28
+  used by, rename, tags, remove, remove unused, replace, relink, missing files, collect media, schema 29
   (MED-01..08).
 - **MLB-02** alone (L): the app: the Media window, the Composer's browser and the Effect editor's picker on the library,
   with FIX-31 and FIX-32 in their own commits; the manual and the hand check (MED-09, 10). Needs MLB-01.

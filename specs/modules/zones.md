@@ -325,7 +325,7 @@ canvas that stands in space, then volumes. Every fixture's height is `place.z` (
 6. **Movers aimed from a picture** (pan and tilt from a zone) stay out: a different idea, captured only on your word.
 
 ## Builds (P2-16)
-- **ZDB-01** alone (M): core, show and daemon: planes, projection, depth range, schema 29, `zone.set` and the snapshot
+- **ZDB-01** alone (M): core, show and daemon: planes, projection, depth range, schema 28, `zone.set` and the snapshot
   (ZON-21, 22, 24 for planes, 25). Can run beside MLB-01.
 - **ZDB-02** alone (M): volumes, slices and the 3D contents `Plane3`, `Sphere`, `Noise3`, the benchmark (ZON-23, 24).
   Needs ZDB-01.

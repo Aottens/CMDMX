@@ -40,13 +40,13 @@ enum PlanZoneGeom {
         let opp = CGPoint(x: -sx * r.w / 2, y: -sy * r.h / 2)
         let w = max(Double(sx * (q.x - opp.x)), minSide), h = max(Double(sy * (q.y - opp.y)), minSide)
         let mid = turned(CGPoint(x: opp.x + sx * w / 2, y: opp.y + sy * h / 2), rot: r.rot)
-        return ZoneRect(x: r.x + Double(mid.x), y: r.y + Double(mid.y), w: w, h: h, rot: r.rot)
+        return ZoneRect(x: r.x + Double(mid.x), y: r.y + Double(mid.y), z: r.z, w: w, h: h, rot: r.rot)
     }
 
     /// Rounded to what goes on the wire: 1 mm and 0.1 degree.
     static func rounded(_ r: ZoneRect) -> ZoneRect {
         func mm(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
-        return ZoneRect(x: mm(r.x), y: mm(r.y), w: mm(r.w), h: mm(r.h), rot: (r.rot * 10).rounded() / 10)
+        return ZoneRect(x: mm(r.x), y: mm(r.y), z: r.z, w: mm(r.w), h: mm(r.h), rot: (r.rot * 10).rounded() / 10)
     }
 }
 

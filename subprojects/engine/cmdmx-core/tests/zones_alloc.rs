@@ -89,6 +89,7 @@ fn engine(zone: bool) -> Engine {
         let rect = Rect {
             x: 1.5,
             y: 0.0,
+            z: 0.0,
             w: 5.0,
             h: 2.0,
             rot: 10.0,
@@ -171,6 +172,25 @@ fn zon_11_a_zone_allocates_nothing_per_tick() {
     let (mut plain, mut zoned) = (engine(false), engine(true));
     let (p, z) = (steady(&mut plain), steady(&mut zoned));
     assert_eq!(z, p, "a zone: {z} allocations in 40 ticks, none: {p}");
+}
+
+/// ZON-24 (ZDB-01): a zone standing on a plane with a depth range allocates nothing per tick
+/// either; its points are made when it changes, not per tick.
+#[test]
+fn zon_24_a_front_zone_with_depth_allocates_nothing_per_tick() {
+    use cmdmx_core::zone::{Depth, Plane};
+    let (mut plain, mut zoned) = (engine(false), engine(true));
+    let z = zoned.zones()[0].id;
+    let depth = Depth {
+        near: Some(-1.0),
+        far: Some(1.0),
+    };
+    zoned
+        .zone_set(z, &[ZoneSet::Plane(Plane::Front), ZoneSet::Depth(depth)])
+        .unwrap();
+    assert_eq!(zoned.zone_members(z).unwrap().len(), 4);
+    let (p, f) = (steady(&mut plain), steady(&mut zoned));
+    assert_eq!(f, p, "a Front zone: {f} allocations in 40 ticks, none: {p}");
 }
 
 /// ZON-13: a video layer that gets a full-size frame every tick allocates nothing either.

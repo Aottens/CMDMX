@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — Zone planes: what ZDB-01 chose where the criteria were silent (ZON-21, 22, 25)
+
+**Decision:** Each plane has a frame (e_u, e_v, n) through the rect's centre: Top (x, y, +z), Front (x, z, +y towards
+the back), Side seen from stage left (y front to back, z, −x). `Tilted {pan, tilt}` turns Top's frame by `tilt` about x
+(a positive tilt lifts the back edge) and then by `pan` about z clockwise seen from above, as `rot`; pan and tilt lie in
+−360..=360. So `Tilted {0, 0}` is Top and `Tilted {pan, 0}` is Top with `rot` = pan; `Tilted {0, 90}` gives Front's
+(u, v) but measures depth towards the audience (along its own normal, as ZON-22 says). With d = place − centre:
+a = d·e_u, b = d·e_v, distance = d·n, then (a, b) is turned by −`rot` as ZON-03 does. A depth bound left out does not
+limit; near ≤ far. A cell takes its fixture's z. The snapshot always carries `plane` and `depth` (`{}` for none); the
+show writes them, and a rect's z, only when they differ from Top, none and 0, so older shows keep their bytes. The app
+now sends a zone's z back when it drags the rect, so a height set through the assistant is not lost before ZDB-03.
+Schema 28 (ZDB-01 merges before MLB-01, which takes 29).
+**Alternatives:** a right-handed Front frame (depth towards the audience, as Tilted 90): the spec says towards the back.
+**Why:** one frame per plane gives one projection for all four, and Top keeps ZON-03's arithmetic exactly.
+**Reversal trigger:** the run on *Kerk* (ZDB-03) shows a plane mirrored against what the owner expects.
 ## 2026-12-10 — A zone's Dimmer opens the Dimmer its cells hang on (ZON-10, FIX-35)
 **Decision:** under `Dimmer` or `Both` a fixture that takes part as its cells has its own Dimmer opened to full by the
 highest intensity × alpha of its cells; the cells' virtual Dimmers keep the brightness × `top`, so `top` acts once.

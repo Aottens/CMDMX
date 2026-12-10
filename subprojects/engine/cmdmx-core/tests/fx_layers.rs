@@ -406,11 +406,11 @@ fn layered_cue(e: &mut Engine) {
 
 #[test]
 fn shw_38_layers_save_as_schema_22_and_round_trip() {
-    assert_eq!(SCHEMA_VERSION, 27);
+    assert_eq!(SCHEMA_VERSION, 28);
     let mut e = rig();
     layered_cue(&mut e);
     let v = as_json(&e);
-    assert_eq!(v["schema_version"], json!(27));
+    assert_eq!(v["schema_version"], json!(28));
     let effects = &v["playbacks"]["playbacks"][0]["cues"][0]["effects"];
     assert_eq!(effects[0]["stack"], json!("Replace"));
     assert_eq!(effects[1]["stack"], json!("Add"));
@@ -435,7 +435,7 @@ fn shw_38_a_schema_21_show_loads_with_every_entry_replacing() {
         x.as_object_mut().unwrap().remove("stack");
     }
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 6, "{migrations:?}");
+    assert_eq!(migrations.len(), 7, "{migrations:?}");
     assert!(migrations[0].starts_with("21 -> 22"), "{migrations:?}");
     let (loaded, _) = Engine::from_show(&show);
     let cue = &loaded.playback(1).unwrap().cues[0];

@@ -9514,7 +9514,7 @@ impl Engine {
                 continue;
             };
             eat(u64::from(*id));
-            for v in [p.x, p.y, p.rot, p.cell_pitch] {
+            for v in [p.x, p.y, p.z, p.rot, p.cell_pitch] {
                 eat(u64::from(v.to_bits()));
             }
             eat(self.cell_count(*id) as u64);

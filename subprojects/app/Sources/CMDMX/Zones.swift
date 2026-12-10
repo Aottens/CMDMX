@@ -87,9 +87,18 @@ struct ZoneContent: Decodable, Equatable {
 }
 
 struct ZoneRect: Decodable, Equatable {
-    var x = 0.0, y = 0.0, w = 1.0, h = 1.0, rot = 0.0
-    init(x: Double, y: Double, w: Double, h: Double, rot: Double) { self.x = x; self.y = y; self.w = w; self.h = h; self.rot = rot }
-    var json: [String: Any] { ["x": x, "y": y, "w": w, "h": h, "rot": rot] }
+    var x = 0.0, y = 0.0, z = 0.0, w = 1.0, h = 1.0, rot = 0.0
+    init(x: Double, y: Double, z: Double = 0, w: Double, h: Double, rot: Double) { self.x = x; self.y = y; self.z = z; self.w = w; self.h = h; self.rot = rot }
+    private enum CodingKeys: String, CodingKey { case x, y, z, w, h, rot }
+    // z is absent from the wire at 0 (ZON-21), and the app hands it back untouched on every edit.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        x = try c.decode(Double.self, forKey: .x); y = try c.decode(Double.self, forKey: .y)
+        z = try c.decodeIfPresent(Double.self, forKey: .z) ?? 0
+        w = try c.decode(Double.self, forKey: .w); h = try c.decode(Double.self, forKey: .h)
+        rot = try c.decode(Double.self, forKey: .rot)
+    }
+    var json: [String: Any] { ["x": x, "y": y, "z": z, "w": w, "h": h, "rot": rot] }
 }
 
 struct ZoneLayer: Decodable, Equatable {

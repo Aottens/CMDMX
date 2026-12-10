@@ -121,6 +121,7 @@ fn stage() -> (Engine, u32, FixtureId) {
             Rect {
                 x: 1.0,
                 y: 0.0,
+                z: 0.0,
                 w: 4.0,
                 h: 2.0,
                 rot: 0.0,
@@ -243,6 +244,7 @@ fn zon_08_a_zone_is_patched_as_a_fixture_with_its_handle_and_no_output() {
             Rect {
                 x: 0.0,
                 y: 9.0,
+                z: 0.0,
                 w: 1.0,
                 h: 1.0,
                 rot: 0.0,

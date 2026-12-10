@@ -78,6 +78,7 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect {
         x,
         y,
+        z: 0.0,
         w,
         h,
         rot: 0.0,
