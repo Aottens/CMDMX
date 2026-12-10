@@ -1991,6 +1991,10 @@ final class EngineClient: ObservableObject {
     @Published private(set) var fixtures: [FixtureInfo] = []
     /// IPC-58 / UI-60: live output per fixture or cell; the app draws it and animates nothing (FX-41).
     let live = LiveOutput()
+    /// ZON-15: the zones and the media library; their previews are not published (UI-71), they go through `liveZones`.
+    @Published private(set) var zones: [ZoneInfo] = []
+    @Published private(set) var media: [MediaInfo] = []
+    let liveZones = LiveZones()
     /// IPC-59 / UI-61: the watched view's last replies, cleared when the watch changes and when offline.
     private var watching: OutputWatch?
     /// `patch.profile` replies in full, by profile key: the DMX view names a channel from them (UI-61).
@@ -2090,6 +2094,7 @@ final class EngineClient: ObservableObject {
 
     init() {
         rebuildSlots()
+        liveZones.send = { [weak self] cmd, fields in self?.sendJSON(cmd, fields, ask: true) }   // ZON-15: not an edit
         // UI-39: the launcher's notes (REL-12, 24..28); the sheet gets a line per change of text, not per attempt (REL-28).
         launcherNotes = DaemonLauncher.shared.$note.removeDuplicates().compactMap { $0 }
             .sink { [weak self] in self?.addMessage(level: "warning", message: $0, at: Date()) }
@@ -2530,6 +2535,50 @@ final class EngineClient: ObservableObject {
     func patchAlign(ids: [Int], edge: String) { patch("patch.align", ["ids": ids, "edge": edge]) }
     func patchDistribute(ids: [Int], axis: String) { patch("patch.distribute", ["ids": ids, "axis": axis]) }
     func settingsPlan(grid: Double) { patch("settings.plan", ["plan_grid": grid]) }
+
+    // ZON-01..19: zones. Edits like `patch.place`; `zone.preview` is not an edit and goes through `liveZones`.
+    func zoneCreate(name: String, rect: ZoneRect? = nil, template: String? = nil, media: Int? = nil) {
+        var f: [String: Any] = ["name": name]
+        if let rect { f["rect"] = rect.json }
+        if let template { f["template"] = template }
+        if let media { f["media"] = media }
+        patch("zone.create", f)
+    }
+    func zoneFromSelection(name: String, template: String? = nil) {
+        var f: [String: Any] = ["name": name]
+        if let template { f["template"] = template }
+        patch("zone.from_selection", f)
+    }
+    /// One `zone.set` carries the given fields only (a drag on the Plan is one undo step).
+    func zoneSet(_ zone: Int, rect: ZoneRect? = nil, bpm: Double? = nil, output: String? = nil, top: Double? = nil,
+                 gamma: Double? = nil, intensity: Double? = nil) {
+        var f: [String: Any] = ["zone": zone]
+        if let rect { f["rect"] = rect.json }
+        if let bpm { f["bpm"] = bpm }
+        if let output { f["output"] = output == "Auto" ? NSNull() : output }   // "Auto" is the engine's null
+        if let top { f["top"] = top }
+        if let gamma { f["gamma"] = gamma }
+        if let intensity { f["intensity"] = intensity }
+        patch("zone.set", f)
+    }
+    func zoneRename(_ zone: Int, name: String) { patch("zone.rename", ["zone": zone, "name": name]) }
+    func zoneOrder(_ zone: Int, before: Int) { patch("zone.order", ["zone": zone, "before": before]) }
+    func zoneDelete(_ zone: Int) { patch("zone.delete", ["zone": zone]) }
+    func zoneLayerAdd(_ zone: Int, content: [String: Any], at: Int? = nil) {
+        var f: [String: Any] = ["zone": zone, "content": content]
+        if let at { f["at"] = at }
+        patch("zone.layer_add", f)
+    }
+    func zoneLayerRemove(_ zone: Int, layer: Int) { patch("zone.layer_remove", ["zone": zone, "layer": layer]) }
+    func zoneLayerMove(_ zone: Int, layer: Int, to: Int) { patch("zone.layer_move", ["zone": zone, "layer": layer, "to": to]) }
+    /// `param`: content, opacity, blend, offset [u, v], scale, rotation, tint {r, g, b}, brightness, contrast, speed, mask.
+    func zoneLayerSet(_ zone: Int, layer: Int, param: String, value: Any) {
+        patch("zone.layer_set", ["zone": zone, "layer": layer, "param": param, "value": value])
+    }
+    func zoneContentAdd(_ zone: Int, layer: Int, content: [String: Any]) {
+        patch("zone.content_add", ["zone": zone, "layer": layer, "content": content])
+    }
+    func mediaImport(path: String) { patch("media.import", ["path": path]) }
 
     func patchChangeMode(ids: [Int], mode: String) { patch("patch.change_mode", ["ids": ids, "mode": mode]) }
 
@@ -2994,7 +3043,7 @@ final class EngineClient: ObservableObject {
                 DaemonLauncher.shared.engineLost()   // REL-27
             }
             connection = .offline
-            outputs = []; live.resetWatched()
+            outputs = []; live.resetWatched(); liveZones.reset()
             control = ControlState(); controlMapping = nil; remote = RemoteState()
             assistantAllowed = false; assistantConnected = 0
             try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -3050,6 +3099,8 @@ final class EngineClient: ObservableObject {
         fileprivate let id: Tolerant<Int>?
         fileprivate let palettes: Tolerant<[Tolerant<PaletteInfo>]>?
         fileprivate let images: Tolerant<[Tolerant<ShowImage>]>?
+        fileprivate let zones: Tolerant<[Tolerant<ZoneInfo>]>?
+        fileprivate let media: Tolerant<[Tolerant<MediaInfo>]>?
         fileprivate let paletteSettings: Tolerant<PaletteSettings>?
         fileprivate let planSettings: Tolerant<PlanSettings>?
         fileprivate let planGrid: Double?   // the `plan_settings` delta carries it at top level
@@ -3067,7 +3118,7 @@ final class EngineClient: ObservableObject {
         fileprivate let path: String?
 
         enum CodingKeys: String, CodingKey {
-            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, images, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant
+            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, images, zones, media, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant
             case fadersPerPage = "faders_per_page"
             case grandMaster = "grand_master"
             case paletteSettings = "palette_settings"
@@ -3132,6 +3183,10 @@ final class EngineClient: ObservableObject {
             programmer = incoming.programmer ?? ProgrammerState()
             effectCatalogue = incoming.effectCatalogue?.value ?? EffectCatalogue()
             images = (incoming.images?.value ?? []).compactMap(\.value)
+            zones = (incoming.zones?.value ?? []).compactMap(\.value)
+            media = (incoming.media?.value ?? []).compactMap(\.value)
+            liveZones.prune(keeping: Set(zones.map(\.id)))
+            liveZones.resubscribe()   // ZON-15: a new connection watches nothing yet
             if effectWheelsWanted { sendJSON("effect.wheels", ["on": true]) }   // FX-17: a new daemon starts with them off
             sendJSON("library.gels", ["range": "Lee"])   // IPC-47
             outputs = incoming.outputs?.value ?? []
@@ -3269,6 +3324,16 @@ final class EngineClient: ObservableObject {
             if let state = try? JSONDecoder().decode(ProgrammerSettings.self, from: data) { programmerSettings = state }
         case "images":
             if let list = incoming.images?.value { images = list.compactMap(\.value) }
+        case "zones":
+            if let list = incoming.zones?.value {
+                zones = list.compactMap(\.value)
+                liveZones.prune(keeping: Set(zones.map(\.id)))
+            }
+        case "media":
+            if let list = incoming.media?.value { media = list.compactMap(\.value) }
+        case "zone_preview":
+            // ZON-15: up to 10 a second per watched zone; straight to the layers, nothing is republished.
+            if let msg = try? JSONDecoder().decode(ZonePreviewMessage.self, from: data) { liveZones.set(msg) }
         case "palettes":
             if let list = incoming.palettes?.value { palettes = list.compactMap(\.value); objectsChanged() }
         case "playback":

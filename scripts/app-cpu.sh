@@ -3,31 +3,35 @@
 # beside a live app) and the release app in console mode, waits 12 s, then averages the app's %cpu over 20 s, for two
 # loads: idle (budget 5 %) and --demo (budget 15 %). Exit 1 if either is over budget. Opens the app window for ~70 s
 # and uses the owner's UserDefaults (no isolation).
-# Usage: scripts/app-cpu.sh [--no-build] [--views intensity|grid|dmx | --plan | --plan-window]
+# Usage: scripts/app-cpu.sh [--no-build] [--views intensity|grid|dmx | --plan | --plan-window | --composer]
 # --views X starts the app with the Views screen open on tab X (`-screen views -viewsTab X`) and measures that.
 # --plan places the Demo rig in a grid (`patch.arrange` over IPC) and starts the app on the Fixtures + Groups workspace
 # with its Fixtures window on Plan (PLN-11), as launch arguments, so the owner's remembered switch stays as it is.
 # --plan-window (PLN-31): the same rig, and the app opens its Plan window (`-planWindowOpen YES`).
+# --composer (ZON-18): the same rig with a *Colour wave* zone over it (moving, at Intensity 0), and the app opens its
+# Plan and Composer windows (`-planWindowOpen YES -composerWindowOpen YES`): the previews run at 10 a second.
 # APP_CPU_PORT=n runs the daemon and the app on IPC port n (default 7319), beside an app already on 7319.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 PORT=${APP_CPU_PORT:-7319}
 
-BUILD=1; VIEWS=""; PLAN=0; PLANWIN=0; TAG="app-cpu"; APPARGS=()
+BUILD=1; VIEWS=""; PLAN=0; PLANWIN=0; COMPOSER=0; TAG="app-cpu"; APPARGS=()
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-build) BUILD=0 ;;
     --views) VIEWS=${2:?--views needs intensity|grid|dmx}; shift ;;
     --plan) PLAN=1 ;;
     --plan-window) PLAN=1; PLANWIN=1 ;;
-    *) echo "usage: scripts/app-cpu.sh [--no-build] [--views intensity|grid|dmx | --plan | --plan-window]" >&2; exit 2 ;;
+    --composer) PLAN=1; PLANWIN=1; COMPOSER=1 ;;
+    *) echo "usage: scripts/app-cpu.sh [--no-build] [--views intensity|grid|dmx | --plan | --plan-window | --composer]" >&2; exit 2 ;;
   esac
   shift
 done
 if [[ -n $VIEWS ]]; then TAG="app-cpu (views $VIEWS)"; APPARGS=(-screen views -viewsTab "$VIEWS"); fi
 if [[ $PLAN == 1 ]]; then TAG="app-cpu (plan)"; APPARGS=(-workspace 1 "-fixturesView.Fixtures + Groups" plan); fi
 if [[ $PLANWIN == 1 ]]; then TAG="app-cpu (plan window)"; APPARGS=(-workspace 1 -planWindowOpen YES); fi
+if [[ $COMPOSER == 1 ]]; then TAG="app-cpu (composer)"; APPARGS=(-workspace 1 -planWindowOpen YES -composerWindowOpen YES); fi
 
 if [[ $BUILD == 1 ]]; then
   (cd subprojects/engine && cargo build --release -p cmdmx-daemon --quiet)
@@ -45,6 +49,7 @@ cleanup() {
   kill $DP $AP 2>/dev/null || true; wait 2>/dev/null || true; rm -rf "$TMP"
   # PLN-30: the Plan window remembers it was open; a later run of another case must not open it.
   if [[ $PLANWIN == 1 ]]; then defaults delete CMDMX planWindowOpen 2>/dev/null || true; fi
+  if [[ $COMPOSER == 1 ]]; then defaults delete CMDMX composerWindowOpen 2>/dev/null || true; fi
 }
 trap cleanup EXIT
 
@@ -54,6 +59,9 @@ measure() { # label budget [daemon args]
   sleep 2
   if [[ $PLAN == 1 ]]; then
     python3 "$ROOT/scripts/ipc-send.py" --port "$PORT" '{"cmd":"patch.arrange","ids":[1,2,3,4,5,6,7,8,101,102,103,104,201,202,203,204,205,206,207,208,211,212,213,214,215,216,221,222,223,224,225,226,301,302,303,304,305,306],"shape":"grid","columns":8,"spacing_x":1,"spacing_y":1.5}' >&2
+  fi
+  if [[ $COMPOSER == 1 ]]; then
+    python3 "$ROOT/scripts/ipc-send.py" --port "$PORT" '{"cmd":"zone.create","name":"Wave","template":"ColourWave"}' >&2
   fi
   "$ROOT/subprojects/app/.build/release/CMDMX" --ipc-port "$PORT" -consoleMode YES ${APPARGS[@]+"${APPARGS[@]}"} >"$TMP/app-$label.log" 2>&1 & AP=$!
   sleep 12

@@ -1,0 +1,819 @@
+import AppKit
+import Combine
+import SwiftUI
+
+// ZON-18, ZON-19: the Composer window. The app draws no picture and holds no lighting logic: the pictures are the
+// engine's previews (UI-71: on CALayers through subjects), the values shown are the zone fixture's live values, and
+// every change is a command.
+
+// MARK: - Contents the browser drags
+
+/// The default contents of the browser's tiles. A drag carries one as a JSON string.
+private enum ComposerContent {
+    static let solid: [String: Any] = ["kind": "Solid", "colour": ["r": 1, "g": 1, "b": 1]]
+    static let generators = ["Linear", "Radial", "Sweep", "Noise", "Text"]
+
+    static func generator(_ source: String, image: Int? = nil) -> [String: Any] {
+        var map: [String: Any] = [:]
+        if source == "Text" { map["text"] = "TEXT" }
+        if let image { map["image"] = image }
+        return ["kind": "Generator", "source": source, "map": map,
+                "colours": [["r": 1, "g": 0.5, "b": 0], ["r": 0, "g": 0.1, "b": 0.6]], "crossfade": 1]
+    }
+    static func video(_ media: Int) -> [String: Any] { ["kind": "Video", "media": media, "mode": "Loop"] }
+
+    static func json(_ c: [String: Any]) -> String {
+        (try? JSONSerialization.data(withJSONObject: c, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    }
+}
+
+private extension ZoneContent {
+    func title(_ media: [MediaInfo]) -> String {
+        switch kind {
+        case "Generator": return source ?? "Generator"
+        case "Video": return media.first { $0.id == self.media }?.name ?? "Video"
+        case "Ndi": return "NDI"
+        default: return kind
+        }
+    }
+}
+
+private extension ZoneRGB {
+    private static let linear = CGColorSpace(name: CGColorSpace.linearSRGB).flatMap { NSColorSpace(cgColorSpace: $0) }
+    /// The engine's colours are linear, as the previews are.
+    var color: Color { Color(.sRGBLinear, red: r, green: g, blue: b) }
+    init(_ c: Color) {
+        let ns = Self.linear.flatMap { NSColor(c).usingColorSpace($0) }
+        self.init(r: max(0, min(1, Double(ns?.redComponent ?? 1))), g: max(0, min(1, Double(ns?.greenComponent ?? 1))),
+                  b: max(0, min(1, Double(ns?.blueComponent ?? 1))))
+    }
+    var json: [String: Any] { ["r": r, "g": g, "b": b] }
+}
+
+private extension JSONValue {
+    subscript(key: String) -> JSONValue? { if case .object(let o) = self { return o[key] }; return nil }
+    var string: String? { if case .string(let s) = self { return s }; return nil }
+    var double: Double? { if case .number(let d) = self { return d }; return nil }
+    var bool: Bool? { if case .bool(let b) = self { return b }; return nil }
+}
+
+// MARK: - Live values (UI-71)
+
+/// The zone fixture's values of the last tick, from the preview subject: changes only, at most 10 a second, and
+/// without the pictures, so the controls re-draw when a value moved and not on every frame.
+private struct LiveValues: Equatable {
+    struct Layer: Equatable {
+        var opacity = 1.0, scale = 1.0, rotation = 0.0, speed = 1.0, brightness = 0.0
+        var content = 0
+        var offset = [0.0, 0.0]
+        var tint = ZoneRGB()
+    }
+    var intensity = 0.0
+    var layers: [Layer] = []
+
+    init(_ p: ZonePreview) {
+        intensity = p.intensity
+        layers = p.layers.map { Layer(opacity: $0.opacity, scale: $0.scale, rotation: $0.rotation, speed: $0.speed,
+                                      brightness: $0.brightness, content: $0.content, offset: $0.offset, tint: $0.tint) }
+    }
+    init() {}
+}
+
+private final class ZoneLive: ObservableObject {
+    @Published var values = LiveValues()
+    private var sub: AnyCancellable?
+
+    func follow(_ subject: CurrentValueSubject<ZonePreview?, Never>) {
+        sub = subject.compactMap { $0 }.map(LiveValues.init).removeDuplicates()
+            .throttle(for: .milliseconds(100), scheduler: DispatchQueue.main, latest: true)
+            .sink { [weak self] in self?.values = $0 }
+    }
+}
+
+// MARK: - A picture on a CALayer (UI-71)
+
+private final class PictureView: NSView {
+    let picture = CALayer()
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        picture.contentsGravity = .resize
+        picture.magnificationFilter = .linear
+        picture.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]   // no cross-fade between frames
+        layer?.addSublayer(picture)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func layout() { super.layout(); picture.frame = bounds }
+}
+
+/// The composite of a zone, or one of its layers, straight from the subject onto a layer.
+private struct LivePicture: NSViewRepresentable {
+    enum Pick: Equatable { case composite, layer(Int) }
+    let subject: CurrentValueSubject<ZonePreview?, Never>
+    let pick: Pick
+
+    final class Coordinator { var sub: AnyCancellable?; var subject: AnyObject?; var pick: Pick? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> PictureView {
+        let v = PictureView(frame: .zero)
+        bind(v, context.coordinator)
+        return v
+    }
+    func updateNSView(_ v: PictureView, context: Context) {
+        if context.coordinator.subject !== subject || context.coordinator.pick != pick { bind(v, context.coordinator) }
+    }
+
+    private func bind(_ v: PictureView, _ c: Coordinator) {
+        c.subject = subject; c.pick = pick
+        let pick = pick
+        c.sub = subject.sink { [weak v] p in
+            switch pick {
+            case .composite: v?.picture.contents = p?.composite
+            case .layer(let i): v?.picture.contents = p.flatMap { $0.layers.indices.contains(i) ? $0.layers[i].image : nil }
+            }
+        }
+    }
+}
+
+// MARK: - Small controls
+
+/// A text field that sends on Return and shows the engine's value otherwise.
+private struct CommitField: View {
+    let text: String
+    var width: CGFloat = 54
+    let onCommit: (String) -> Void
+    @State private var draft = ""
+    @FocusState private var focus: Bool
+
+    var body: some View {
+        TextField("", text: $draft)
+            .textFieldStyle(.roundedBorder).font(Typo.mono(Typo.small)).frame(width: width)
+            .focused($focus)
+            .onSubmit { onCommit(draft); draft = text }
+            .onAppear { draft = text }
+            .onChange(of: text) { _, t in if !focus { draft = t } }
+            .onChange(of: focus) { _, f in if !f { draft = text } }
+    }
+}
+
+private struct NumberField: View {
+    let value: Double
+    var format = "%.0f"
+    var width: CGFloat = 54
+    let onCommit: (Double) -> Void
+    var body: some View {
+        CommitField(text: String(format: format, value), width: width) { s in
+            if let d = Double(s.replacingOccurrences(of: ",", with: ".")), d.isFinite { onCommit(d) }
+        }
+    }
+}
+
+/// A slider that shows the engine's value, except while it is dragged. `live: false` sends once, on release (a layer's
+/// own parameters are one undo step, not a hundred).
+private struct ParamSlider: View {
+    @Environment(\.theme) private var t
+    var title = ""
+    let value: Double
+    let range: ClosedRange<Double>
+    var log = false
+    var live = true
+    var format = "%.2f"
+    var shown: ((Double) -> String)?
+    let onSet: (Double) -> Void
+    @State private var dragging: Double?
+    @State private var last = Date.distantPast
+
+    private func to(_ v: Double) -> Double { log ? log10(max(v, 1e-6)) : v }
+    private func from(_ s: Double) -> Double { log ? pow(10, s) : s }
+
+    var body: some View {
+        let current = dragging ?? value
+        HStack(spacing: 6) {
+            if !title.isEmpty {
+                Text(title).font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
+            }
+            Slider(value: Binding(get: { to(current) }, set: { s in
+                let v = from(s)
+                dragging = v
+                if live, Date().timeIntervalSince(last) >= 0.05 { last = Date(); onSet(v) }
+            }), in: to(range.lowerBound)...to(range.upperBound), onEditingChanged: { editing in
+                if !editing, let v = dragging { onSet(v); dragging = nil }
+            }).controlSize(.small)
+            Text(shown?(current) ?? String(format: format, current))
+                .font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).frame(width: 40, alignment: .trailing)
+        }
+    }
+}
+
+/// A colour well in the engine's linear space; sends while it is dragged, at most 10 a second.
+private struct ColourWell: View {
+    let colour: ZoneRGB
+    let onSet: (ZoneRGB) -> Void
+    @State private var last = Date.distantPast
+    var body: some View {
+        ColorPicker("", selection: Binding(get: { colour.color }, set: { c in
+            guard Date().timeIntervalSince(last) >= 0.1 else { return }
+            last = Date(); onSet(ZoneRGB(c))
+        }), supportsOpacity: false).labelsHidden()
+    }
+}
+
+// MARK: - The window
+
+struct ComposerScreen: View {
+    @AppStorage("dayTheme") private var day = false
+    @EnvironmentObject private var engine: EngineClient
+
+    var body: some View {
+        let t: Theme = day ? .day : .dark
+        return Composer()
+            .disabled(engine.locked)
+            .accessibilityHidden(engine.locked)
+            .overlay { if engine.locked { LockCover() } }
+            .background(t.bg)
+            .foregroundStyle(t.fg)
+            .navigationTitle(engine.show.name.isEmpty ? "Composer" : "Composer · \(engine.show.name)")
+            .background(PlanWindowMemory.composer)
+            .environment(\.theme, t)
+            .preferredColorScheme(day ? .light : .dark)
+    }
+}
+
+private struct Composer: View {
+    @Environment(\.theme) private var t
+    @EnvironmentObject private var engine: EngineClient
+    @AppStorage("composerZone") private var chosenID = -1
+    @State private var layerOf: [Int: Int] = [:]   // the chosen layer per zone, kept for this run only
+    @State private var retained: Set<Int> = []
+    @State private var wishFrom: Set<Int>?          // a Video zone waits for the movie it imported: the media ids before
+    @State private var renaming: ZoneInfo?
+    @State private var newName = ""
+
+    private var zones: [ZoneInfo] { engine.zones.sorted { $0.order < $1.order } }
+    private var chosen: ZoneInfo? { zones.first { $0.id == chosenID } ?? zones.first }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            zoneColumn.frame(width: 210)
+            VLine()
+            Group {
+                if let zone = chosen {
+                    ZoneEditor(zone: zone, layer: Binding(
+                        get: { min(layerOf[zone.id] ?? 0, max(zone.layers.count - 1, 0)) },
+                        set: { layerOf[zone.id] = $0 }))
+                        .id(zone.id)
+                } else {
+                    Text("No zones yet. Make one with New zone.").font(Typo.ui()).foregroundStyle(t.fg3)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            VLine()
+            Browser(importMovie: { pickMovie(thenVideo: false) }).frame(width: 200)
+        }
+        .onAppear(perform: syncPreviews)
+        .onDisappear(perform: releaseAll)
+        .onChange(of: engine.zones.map(\.id)) { _, _ in syncPreviews() }
+        .onChange(of: engine.media.map(\.id)) { _, ids in videoArrived(ids) }
+        // SwiftUI may reuse the window without a new appear (PLB-06 run): a visible window watches, a hidden one does not.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
+            guard let w = n.object as? NSWindow, w.identifier == PlanWindowMemory.composerIdentifier else { return }
+            if w.occlusionState.contains(.visible) { syncPreviews() } else { releaseAll() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { n in
+            if (n.object as? NSWindow)?.identifier == PlanWindowMemory.composerIdentifier { releaseAll() }
+        }
+        .alert("Rename zone", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Rename") { if let z = renaming, !newName.isEmpty { engine.zoneRename(z.id, name: newName) } }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    // ZON-15: the Composer retains every zone's preview while it is open.
+    private func syncPreviews() {
+        let ids = Set(engine.zones.map(\.id))
+        for z in ids.subtracting(retained) { engine.liveZones.retain(z) }
+        retained = ids   // a zone that is gone lost its count with the list (LiveZones.prune)
+    }
+    private func releaseAll() {
+        for z in retained { engine.liveZones.release(z) }
+        retained = []
+    }
+
+    // MARK: Zones
+
+    private var zoneColumn: some View {
+        let inProgrammer = Set(engine.programmer.inProgrammer)
+        return PanelWindow(title: "Zones", info: "\(zones.count)", framed: false, accessory: {
+            Menu("New zone") {
+                Button("Empty") { newZone(nil) }
+                Button("Colour wave") { newZone("ColourWave") }
+                Button("Ripple from the centre") { newZone("Ripple") }
+                Button("Text") { newZone("Text") }
+                Button("Video") { newZone("Video") }
+            }.menuStyle(.borderlessButton).fixedSize().font(Typo.ui(Typo.small))
+        }) {
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(zones) { z in
+                        ZoneRow(zone: z, chosen: z.id == chosen?.id, inProgrammer: inProgrammer.contains(Item(fixture: z.fixture)),
+                                subject: engine.liveZones.subject(z.id))
+                            .contentShape(Rectangle())
+                            .onTapGesture { chosenID = z.id }
+                            .contextMenu {
+                                Button("Rename…") { newName = z.name; renaming = z }
+                                Button("Delete", role: .destructive) { engine.zoneDelete(z.id) }
+                            }
+                    }
+                }.padding(6)
+            }
+        }
+    }
+
+    private func nextName() -> String {
+        let names = Set(engine.zones.map(\.name))
+        var n = 1
+        while names.contains("Zone \(n)") { n += 1 }
+        return "Zone \(n)"
+    }
+
+    private func newZone(_ template: String?, media: Int? = nil) {
+        if template == "Video", media == nil, engine.media.isEmpty { return pickMovie(thenVideo: true) }
+        let placed = engine.programmer.selection.contains { s in engine.fixtures.first { $0.id == s.fixture }?.place != nil }
+        if placed { engine.zoneFromSelection(name: nextName(), template: template) }   // the daemon takes the library's first video
+        else { engine.zoneCreate(name: nextName(), template: template, media: media) }
+    }
+
+    /// ZON-19: Video with an empty library asks for a file; the zone is made once the movie is in the library.
+    private func pickMovie(thenVideo: Bool) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.quickTimeMovie, .mpeg4Movie, .movie]
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a movie (MOV, MP4 or M4V)"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        wishFrom = thenVideo ? Set(engine.media.map(\.id)) : nil
+        engine.mediaImport(path: url.path)
+    }
+
+    private func videoArrived(_ ids: [Int]) {
+        guard let before = wishFrom, let new = ids.first(where: { !before.contains($0) }) else { return }
+        wishFrom = nil
+        newZone("Video", media: new)
+    }
+}
+
+private struct ZoneRow: View {
+    @Environment(\.theme) private var t
+    let zone: ZoneInfo
+    let chosen: Bool
+    let inProgrammer: Bool
+    let subject: CurrentValueSubject<ZonePreview?, Never>
+
+    var body: some View {
+        HStack(spacing: 8) {
+            LivePicture(subject: subject, pick: .composite)
+                .aspectRatio(max(zone.rect.w, 0.01) / max(zone.rect.h, 0.01), contentMode: .fit)
+                .frame(width: 64, height: 64)
+                .overlay(Rectangle().strokeBorder(t.line2, lineWidth: hairline))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(zone.name).font(Typo.ui()).lineLimit(1)
+                    if inProgrammer { Circle().fill(t.red).frame(width: 6, height: 6) }
+                }
+                Text("Zone \(zone.id)").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: radius).fill(chosen ? t.surf2 : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(chosen ? t.blue : Color.clear, lineWidth: 1))
+    }
+}
+
+// MARK: - The chosen zone
+
+private struct ZoneEditor: View {
+    @Environment(\.theme) private var t
+    @EnvironmentObject private var engine: EngineClient
+    let zone: ZoneInfo
+    @Binding var layer: Int
+    @StateObject private var live = ZoneLive()
+
+    private static let maxLayers = 8
+    private var subject: CurrentValueSubject<ZonePreview?, Never> { engine.liveZones.subject(zone.id) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            settings
+            HLine()
+            cards
+            HLine()
+            if zone.layers.indices.contains(layer) {
+                LayerControls(zone: zone, index: layer, values: live.values.layers[safe: layer] ?? LiveValues.Layer(), select: { layer = $0 })
+            } else {
+                Text("Add a layer with +, or drag a generator or a video from the browser.")
+                    .font(Typo.ui()).foregroundStyle(t.fg3).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onAppear { live.follow(subject) }
+    }
+
+    // The zone's own values: Intensity goes into the programmer, the rest is the zone's.
+    private var settings: some View {
+        // One row when the column is wide enough, else name and intensity above the rest (never clipped).
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { settingsHead; settingsRest; Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 12) { settingsHead; Spacer(minLength: 0) }
+                HStack(spacing: 12) { settingsRest; Spacer(minLength: 0) }
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 4).frame(minHeight: 34)
+    }
+
+    @ViewBuilder private var settingsHead: some View {
+        Text(zone.name).font(Typo.legend(Typo.body, .semibold)).lineLimit(1).frame(maxWidth: 140, alignment: .leading)
+        ParamSlider(title: "Intensity", value: live.values.intensity, range: 0...1, shown: { "\(Int(($0 * 100).rounded())) %" }) {
+            engine.zoneSet(zone.id, intensity: $0)
+        }.frame(minWidth: 160, maxWidth: 230)
+    }
+
+    @ViewBuilder private var settingsRest: some View {
+        Text("BPM").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
+        NumberField(value: zone.bpm ?? 30, format: "%.1f", width: 52) { engine.zoneSet(zone.id, bpm: max(0, $0)) }
+        Text("Output").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
+        Menu(zone.output ?? "Auto") {
+            ForEach(["Auto", "Colour", "Dimmer", "Both"], id: \.self) { o in Button(o) { engine.zoneSet(zone.id, output: o) } }
+        }.menuStyle(.borderlessButton).fixedSize().font(Typo.ui(Typo.small))
+        Text("Top").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
+        NumberField(value: zone.top ?? 1, format: "%.2f", width: 48) { engine.zoneSet(zone.id, top: $0) }
+        Text("Gamma").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
+        NumberField(value: zone.gamma ?? 1, format: "%.2f", width: 48) { engine.zoneSet(zone.id, gamma: $0) }
+    }
+
+    // MARK: Layer cards, bottom layer on the left
+
+    private var cards: some View {
+        let aspect = max(zone.rect.w, 0.01) / max(zone.rect.h, 0.01)
+        return ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(Array(zone.layers.enumerated()), id: \.offset) { i, l in
+                    strip(at: i)
+                    card(i, l, aspect: aspect)
+                }
+                strip(at: zone.layers.count)
+                addCard
+            }.padding(8)
+        }
+        .frame(height: 200)
+    }
+
+    private func card(_ i: Int, _ l: ZoneLayer, aspect: Double) -> some View {
+        let v = live.values.layers[safe: i]
+        let opacity = v?.opacity ?? l.opacity ?? 1
+        let drawn = l.contents[safe: v?.content ?? l.content ?? 0]
+        return VStack(alignment: .leading, spacing: 4) {
+            LivePicture(subject: subject, pick: .layer(i))
+                .aspectRatio(aspect, contentMode: .fit)
+                .frame(maxWidth: .infinity).frame(height: 74)
+                .overlay(Rectangle().strokeBorder(t.line2, lineWidth: hairline))
+                .opacity(opacity == 0 ? 0.4 : 1)
+            HStack(spacing: 4) {
+                Text("L\(i + 1) · \(drawn?.title(engine.media) ?? "empty")").font(Typo.ui(Typo.small)).lineLimit(1)
+                Spacer(minLength: 0)
+                Button { engine.zoneLayerSet(zone.id, layer: i, param: "opacity", value: opacity == 0 ? 1.0 : 0.0) } label: {
+                    Image(systemName: opacity == 0 ? "eye.slash" : "eye")
+                }.buttonStyle(.plain).help(opacity == 0 ? "Show" : "Hide")
+            }
+            ParamSlider(value: opacity, range: 0...1, live: true, shown: { "\(Int(($0 * 100).rounded()))" }) {
+                engine.zoneLayerSet(zone.id, layer: i, param: "opacity", value: $0)
+            }
+            Menu(l.blend) {
+                ForEach(["Over", "Add", "Max", "Multiply", "Screen"], id: \.self) { b in
+                    Button(b) { engine.zoneLayerSet(zone.id, layer: i, param: "blend", value: b) }
+                }
+            }.menuStyle(.borderlessButton).fixedSize().font(Typo.ui(Typo.small))
+        }
+        .padding(6).frame(width: 150)
+        .background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
+        .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(i == layer ? t.blue : t.line, lineWidth: i == layer ? 2 : hairline))
+        .contentShape(Rectangle())
+        .onTapGesture { layer = i }
+        .onDrop(of: [.plainText], isTargeted: nil) { providers in
+            takeContent(providers) { engine.zoneLayerSet(zone.id, layer: i, param: "content", value: $0); layer = i }
+        }
+    }
+
+    /// A thin drop strip between cards: a drop adds a layer there.
+    private func strip(at i: Int) -> some View {
+        DropStrip { providers in
+            takeContent(providers) { addLayer($0, at: i) }
+        }
+    }
+
+    private var addCard: some View {
+        Menu {
+            Button("Solid white") { addLayer(ComposerContent.solid, at: nil) }
+            ForEach(ComposerContent.generators, id: \.self) { s in Button(s) { addLayer(ComposerContent.generator(s), at: nil) } }
+            if !engine.media.isEmpty { Divider() }
+            ForEach(engine.media) { m in Button(m.name) { addLayer(ComposerContent.video(m.id), at: nil) } }
+        } label: {
+            Image(systemName: "plus").font(.system(size: 18))
+                .frame(width: 60, height: 150)
+                .background(RoundedRectangle(cornerRadius: radius).strokeBorder(t.line2, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 60)
+    }
+
+    private func addLayer(_ content: [String: Any], at: Int?) {
+        guard zone.layers.count < Self.maxLayers else { return engine.say("A zone has at most \(Self.maxLayers) layers.") }
+        engine.zoneLayerAdd(zone.id, content: content, at: at)
+        layer = at ?? zone.layers.count
+    }
+}
+
+private struct DropStrip: View {
+    @Environment(\.theme) private var t
+    let drop: ([NSItemProvider]) -> Bool
+    @State private var targeted = false
+    var body: some View {
+        Rectangle().fill(targeted ? t.blue : Color.clear).frame(width: 12, height: 150)
+            .contentShape(Rectangle())
+            .onDrop(of: [.plainText], isTargeted: $targeted, perform: drop)
+    }
+}
+
+/// Reads a dropped content (its JSON as text) and hands it on, on the main queue.
+private func takeContent(_ providers: [NSItemProvider], _ then: @escaping ([String: Any]) -> Void) -> Bool {
+    guard let p = providers.first else { return false }
+    _ = p.loadObject(ofClass: NSString.self) { s, _ in
+        guard let text = s as? String, let data = text.data(using: .utf8),
+              let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], o["kind"] is String else { return }
+        DispatchQueue.main.async { then(o) }
+    }
+    return true
+}
+
+// MARK: - The chosen layer
+
+private struct LayerControls: View {
+    @Environment(\.theme) private var t
+    @EnvironmentObject private var engine: EngineClient
+    let zone: ZoneInfo
+    let index: Int
+    let values: LiveValues.Layer
+    let select: (Int) -> Void
+
+    private var layer: ZoneLayer { zone.layers[index] }
+    private func set(_ param: String, _ value: Any) { engine.zoneLayerSet(zone.id, layer: index, param: param, value: value) }
+    private var drawn: ZoneContent? { layer.contents[safe: values.content] }
+
+    @ViewBuilder private var controlColumns: some View {
+            VStack(spacing: 4) {
+                ParamSlider(title: "Offset U", value: values.offset[safe: 0] ?? 0, range: -1...1) { set("offset", [$0, values.offset[safe: 1] ?? 0]) }
+                ParamSlider(title: "Offset V", value: values.offset[safe: 1] ?? 0, range: -1...1) { set("offset", [values.offset[safe: 0] ?? 0, $0]) }
+                ParamSlider(title: "Scale", value: values.scale, range: 0.1...10, log: true) { set("scale", $0) }
+                ParamSlider(title: "Rotation", value: values.rotation, range: 0...360, format: "%.0f°") { set("rotation", $0) }
+            }.frame(minWidth: 220, alignment: .leading)
+            VStack(spacing: 4) {
+                ParamSlider(title: "Brightness", value: values.brightness, range: -1...1) { set("brightness", $0) }
+                ParamSlider(title: "Contrast", value: layer.contrast, range: 0...2, live: false) { set("contrast", $0) }
+                ParamSlider(title: "Speed", value: values.speed, range: -4...4) { set("speed", $0) }
+                HStack(spacing: 6) {
+                    Text("Tint").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
+                    ColourWell(colour: values.tint) { set("tint", $0.json) }
+                    Spacer(minLength: 0)
+                }
+            }.frame(minWidth: 220, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) { maskControls; entryControls }.frame(minWidth: 220, alignment: .leading)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                chips
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 20) { controlColumns }
+                    VStack(alignment: .leading, spacing: 10) { controlColumns }
+                }
+                HStack(spacing: 6) {
+                    Button("Move left") { engine.zoneLayerMove(zone.id, layer: index, to: index - 1); select(index - 1) }
+                        .disabled(index == 0)
+                    Button("Move right") { engine.zoneLayerMove(zone.id, layer: index, to: index + 1); select(index + 1) }
+                        .disabled(index >= zone.layers.count - 1)
+                    Button("Remove layer") { engine.zoneLayerRemove(zone.id, layer: index) }
+                }.buttonStyle(FlatButton(compact: true))
+            }.padding(10)
+        }
+    }
+
+    // The content list: a click picks (and reuses) an entry; the one drawn is lit.
+    private var chips: some View {
+        HStack(spacing: 4) {
+            Text("Content").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(Array(layer.contents.enumerated()), id: \.offset) { i, c in
+                        let on = i == values.content
+                        Button(c.title(engine.media)) { set("content", c.json) }
+                            .buttonStyle(.plain).font(Typo.ui(Typo.small))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: radius).fill(on ? t.blue : t.surf2))
+                            .foregroundStyle(on ? Color.white : t.fg)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Mask (ZON-06)
+
+    private var maskKey: String {
+        switch layer.maskKind {
+        case "Shape": return layer.mask["shape"]?.string == "Ellipse" ? "Ellipse" : "Rect"
+        default: return layer.maskKind
+        }
+    }
+    private var invert: Bool { layer.mask["invert"]?.bool ?? false }
+    private var softness: Double { layer.mask["softness"]?.double ?? 0 }
+
+    private func setMask(_ key: String, softness s: Double? = nil, invert i: Bool? = nil, image: Int? = nil) {
+        let inv = i ?? invert
+        switch key {
+        case "None": set("mask", ["kind": "None"])
+        case "Below": set("mask", ["kind": "Below", "invert": inv])
+        case "Image":
+            guard let id = image ?? layer.mask["image"].flatMap({ $0.double }).map(Int.init) ?? engine.images.first?.id else {
+                return engine.say("No images in the show: add one in Shapes first.")
+            }
+            set("mask", ["kind": "Image", "image": id, "invert": inv])
+        default: set("mask", ["kind": "Shape", "shape": key, "softness": s ?? softness, "invert": inv])
+        }
+    }
+
+    private var maskControls: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("Mask").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
+                Menu([("None", "None"), ("Below", "Below"), ("Rect", "Rectangle"), ("Ellipse", "Ellipse"), ("Image", "Image")]
+                    .first { $0.0 == maskKey }?.1 ?? "None") {
+                    Button("None") { setMask("None") }
+                    Button("Below") { setMask("Below") }
+                    Button("Rectangle") { setMask("Rect") }
+                    Button("Ellipse") { setMask("Ellipse") }
+                    Button("Image") { setMask("Image") }
+                }.menuStyle(.borderlessButton).fixedSize().font(Typo.ui(Typo.small))
+                if maskKey != "None" {
+                    Toggle("Invert", isOn: Binding(get: { invert }, set: { setMask(maskKey, invert: $0) }))
+                        .toggleStyle(.checkbox).font(Typo.ui(Typo.small))
+                }
+            }
+            if layer.maskKind == "Shape" {
+                ParamSlider(title: "Softness", value: softness, range: 0...1, live: false, shown: { "\(Int(($0 * 100).rounded())) %" }) {
+                    setMask(maskKey, softness: $0)
+                }
+            }
+            if layer.maskKind == "Image" {
+                let current = layer.mask["image"]?.double.map(Int.init)
+                Picker("Image", selection: Binding(get: { current ?? -1 }, set: { setMask("Image", image: $0) })) {
+                    ForEach(engine.images) { Text($0.name).tag($0.id) }
+                }.font(Typo.ui(Typo.small)).frame(maxWidth: 200)
+            }
+        }
+    }
+
+    // MARK: The entry drawn
+
+    /// Edits a copy of the drawn entry and sends it as the layer's content: the engine lists it and picks it.
+    private func change(_ e: ZoneContent, _ edit: (inout [String: Any]) -> Void) {
+        var j = e.json
+        edit(&j)
+        set("content", j)
+    }
+
+    @ViewBuilder private var entryControls: some View {
+        if let e = drawn {
+            switch e.kind {
+            case "Video":
+                HStack(spacing: 6) {
+                    Text("Mode").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
+                    Menu(e.mode ?? "Loop") {
+                        ForEach(["Loop", "Once", "Bounce", "Hold"], id: \.self) { m in Button(m) { change(e) { $0["mode"] = m } } }
+                    }.menuStyle(.borderlessButton).fixedSize().font(Typo.ui(Typo.small))
+                }
+            case "Solid":
+                HStack(spacing: 6) {
+                    Text("Colour").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
+                    ColourWell(colour: e.colour ?? ZoneRGB()) { c in change(e) { $0["colour"] = c.json; $0["palette"] = nil } }
+                }
+            case "Generator":
+                HStack(spacing: 6) {
+                    Text("Colours").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
+                    ForEach(0..<2, id: \.self) { k in
+                        ColourWell(colour: e.colours[safe: k] ?? ZoneRGB()) { c in
+                            change(e) { j in
+                                var all = e.colours.map(\.json)
+                                while all.count < 2 { all.append(ZoneRGB().json) }
+                                all[k] = c.json
+                                j["colours"] = all
+                            }
+                        }
+                    }
+                }
+                if e.source == "Text" {
+                    HStack(spacing: 6) {
+                        Text("Text").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
+                        CommitField(text: e.map?.text ?? "", width: 150) { s in
+                            change(e) { j in var m = (j["map"] as? [String: Any]) ?? [:]; m["text"] = s; j["map"] = m }
+                        }
+                    }
+                }
+                if e.source == "Image" {
+                    Picker("Image", selection: Binding(get: { e.map?.image ?? -1 }, set: { id in
+                        change(e) { j in var m = (j["map"] as? [String: Any]) ?? [:]; m["image"] = id; j["map"] = m }
+                    })) { ForEach(engine.images) { Text($0.name).tag($0.id) } }
+                        .font(Typo.ui(Typo.small)).frame(maxWidth: 200)
+                }
+            default: EmptyView()
+            }
+        }
+    }
+}
+
+// MARK: - The browser
+
+private struct Browser: View {
+    @Environment(\.theme) private var t
+    @EnvironmentObject private var engine: EngineClient
+    let importMovie: () -> Void
+
+    private func thumb(_ b64: String?) -> NSImage? { b64.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:)) }
+
+    var body: some View {
+        PanelWindow(title: "Browser", framed: false, accessory: { EmptyView() }) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    section("Generators") {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                            tile("Solid", ComposerContent.solid)
+                            ForEach(ComposerContent.generators, id: \.self) { tile($0, ComposerContent.generator($0)) }
+                        }
+                    }
+                    section("Images") {
+                        if engine.images.isEmpty { Text("None in the show").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                            ForEach(engine.images) { im in
+                                VStack(spacing: 2) {
+                                    Group {
+                                        if let ns = thumb(im.thumbnail) { Image(nsImage: ns).resizable().interpolation(.none).aspectRatio(contentMode: .fit) }
+                                        else { Rectangle().fill(t.surf2) }
+                                    }.frame(height: 56)
+                                    Text(im.name).font(Typo.ui(Typo.small)).lineLimit(1)
+                                }
+                                .padding(4).background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
+                                .onDrag { NSItemProvider(object: ComposerContent.json(ComposerContent.generator("Image", image: im.id)) as NSString) }
+                            }
+                        }
+                    }
+                    section("Videos", accessory: { Button("Import…", action: importMovie).buttonStyle(FlatButton(compact: true)) }) {
+                        if engine.media.isEmpty { Text("None in the show").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
+                        ForEach(engine.media) { m in
+                            HStack(spacing: 6) {
+                                Group {
+                                    if let ns = thumb(m.thumbnail) { Image(nsImage: ns).resizable().aspectRatio(contentMode: .fit) }
+                                    else { Image(systemName: "film").foregroundStyle(t.fg3) }
+                                }.frame(width: 40, height: 40).background(t.surf2)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(m.name).font(Typo.ui(Typo.small)).lineLimit(1)
+                                    if m.missing { Text("missing").font(Typo.ui(Typo.small)).foregroundStyle(t.red) }
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(4).background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
+                            .onDrag { NSItemProvider(object: ComposerContent.json(ComposerContent.video(m.id)) as NSString) }
+                        }
+                    }
+                }.padding(8)
+            }
+        }
+    }
+
+    private func section<C: View, A: View>(_ title: String, @ViewBuilder accessory: () -> A = { EmptyView() }, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title.uppercased()).font(Typo.legend(Typo.small, .semibold)).foregroundStyle(t.fg2)
+                Spacer(minLength: 0)
+                accessory()
+            }
+            content()
+        }
+    }
+
+    private func tile(_ title: String, _ content: [String: Any]) -> some View {
+        Text(title).font(Typo.ui(Typo.small)).frame(maxWidth: .infinity).padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: radius).fill(t.surf2))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(t.line2, lineWidth: hairline))
+            .onDrag { NSItemProvider(object: ComposerContent.json(content) as NSString) }
+    }
+}

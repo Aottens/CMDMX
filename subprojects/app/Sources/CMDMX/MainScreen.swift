@@ -679,6 +679,7 @@ private struct Frame: View {
         .onAppear {
             // PLN-30: the Plan window was open when the app last ran.
             if UserDefaults.standard.bool(forKey: "planWindowOpen") { openWindow(id: "plan") }
+            if UserDefaults.standard.bool(forKey: "composerWindowOpen") { openWindow(id: "composer") }   // ZON-18
             engine.isArmed = { [ui] in MainActor.assumeIsolated { ui.modesOpen } }
             engine.onStore = { [ui] page, slot, before in MainActor.assumeIsolated { ui.storedMark = (page, slot, before) } }
             // Mac keys (UI-19): the monitor stays installed; the handler checks the Keys toggle.

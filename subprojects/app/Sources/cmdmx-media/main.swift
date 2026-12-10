@@ -4,6 +4,8 @@
 //   cmdmx-media                  JSON lines on stdin (open / close); frames go into each stream's ring
 import AVFoundation
 import CoreVideo
+import ImageIO
+import UniformTypeIdentifiers
 import Darwin
 import Foundation
 
@@ -48,6 +50,26 @@ func probe(path: String) -> Probe? {
         }
         box.value = Probe(track: track, asset: asset, natural: size, width: Int(abs(r.width)), height: Int(abs(r.height)),
                           duration: dur.seconds.isFinite ? dur.seconds : 0, fps: Double(fps), codec: codec)
+    }
+    sem.wait()
+    return box.value
+}
+
+/// ZON-15: base64 PNG of the first frame fitted into 64 x 64 (aspect kept); nil when it cannot be made.
+func thumbnail(of asset: AVURLAsset) -> String? {
+    let box = Box<String>()
+    let sem = DispatchSemaphore(value: 0)
+    Task {
+        defer { sem.signal() }
+        let g = AVAssetImageGenerator(asset: asset)
+        g.appliesPreferredTrackTransform = true
+        g.maximumSize = CGSize(width: 64, height: 64)
+        guard let (image, _) = try? await g.image(at: .zero) else { return }
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(dest, image, nil)
+        guard CGImageDestinationFinalize(dest) else { return }
+        box.value = (data as Data).base64EncodedString()
     }
     sem.wait()
     return box.value
@@ -209,7 +231,8 @@ final class Stream {
 let args = CommandLine.arguments
 if args.count >= 3 && args[1] == "--probe" {
     guard let p = probe(path: args[2]) else { warn("cannot read a video track from \(args[2])"); exit(1) }
-    let j: [String: Any] = ["width": p.width, "height": p.height, "duration": p.duration, "fps": p.fps, "codec": p.codec]
+    var j: [String: Any] = ["width": p.width, "height": p.height, "duration": p.duration, "fps": p.fps, "codec": p.codec]
+    if let t = thumbnail(of: p.asset) { j["thumbnail"] = t }
     print(String(data: (try? JSONSerialization.data(withJSONObject: j, options: [.sortedKeys])) ?? Data(), encoding: .utf8) ?? "{}")
     exit(0)
 }

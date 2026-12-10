@@ -57,5 +57,14 @@ struct CMDMXApp: App {
         .defaultSize(width: 1000, height: 700)
         .windowResizability(.contentMinSize)
         .keyboardShortcut("p", modifiers: [.command, .shift])   // PLN-28: SwiftUI's own Window › Plan item, ⇧⌘P
+
+        // ZON-18: the Composer; a window of its own (⇧⌘Z is redo, UNDO-18).
+        Window("Composer", id: "composer") {
+            ComposerScreen()
+                .environmentObject(engine)
+                .frame(minWidth: 900, minHeight: 600)
+        }
+        .defaultSize(width: 1100, height: 700)
+        .keyboardShortcut("z", modifiers: [.command, .option])
     }
 }

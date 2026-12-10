@@ -22,6 +22,8 @@ struct PlanWindow: View {
     /// PLN-16: "Other…" asks for a grid size typed.
     @State private var askGrid = false
     @State private var gridText = ""
+    /// ZON-17: Zone is on; the next drag on an empty plan draws a zone.
+    @State private var drawZone = false
 
     var body: some View {
         let programmer = engine.programmer
@@ -59,6 +61,10 @@ struct PlanWindow: View {
                                   fg2: NSColor(t.fg2).cgColor, fg3: NSColor(t.fg3).cgColor, line: NSColor(t.line).cgColor,
                                   bg: NSColor(t.bg).cgColor)
         let placed = symbols.count
+        let selectedItems = Set(programmer.selection)
+        let planZones: [PlanZone] = engine.zones.sorted { $0.order < $1.order }.map {
+            PlanZone(id: $0.id, fixture: $0.fixture, name: $0.name, rect: $0.rect, selected: selectedItems.contains(Item(fixture: $0.fixture)))
+        }
 
         return PanelWindow(
             title: "Plan",   // as Groups shows its own title (UI-88)
@@ -77,6 +83,16 @@ struct PlanWindow: View {
                         }
                         .menuStyle(.borderlessButton)
                     }
+                    // ZON-17: draw a zone with a drag, or make one around the selection.
+                    if editing {
+                        Button("Zone") { drawZone.toggle() }
+                            .buttonStyle(FlatButton(fill: drawZone ? .blue : nil, compact: true))
+                        Button("Zone from selection") { engine.zoneFromSelection(name: nextZoneName()) }
+                            .buttonStyle(FlatButton(compact: true))
+                            .disabled(programmer.selection.isEmpty)
+                    }
+                    // ZON-18: the Composer, in a window of its own.
+                    Button("Composer") { openWindow(id: "composer") }.buttonStyle(FlatButton(compact: true))
                     // PLN-13: Edit unlocks the plan; it changes nothing in the programmer.
                     Button("Edit") { if popOut { ui.planWindowEdit = !editing } else { ui.planEdit = editing ? nil : workspace } }
                         .buttonStyle(FlatButton(fill: editing ? .blue : nil, compact: true))
@@ -95,6 +111,9 @@ struct PlanWindow: View {
             ZStack {
                 PlanCanvas(symbols: symbols, unplaced: strip, marks: marks, colours: colours, fitRequest: fitRequest,
                            edit: editing, grid: engine.planGrid,
+                           zones: planZones, previews: engine.liveZones, zoneDraw: editing && drawZone,
+                           onZoneTap: zoneTap, onZoneSet: { engine.zoneSet($0, rect: $1) },
+                           onZoneCreate: { r in drawZone = false; engine.zoneCreate(name: nextZoneName(), rect: r) },
                            cell: { engine.live.cell($0) }, onTap: tap, onBox: box,
                            onMove: { engine.patchPlaceEach($0) }, onUnplace: { engine.patchUnplace(ids: $0) },
                            onPlace: { engine.patchPlace(ids: [$0], x: $1, y: $2) })
@@ -119,6 +138,20 @@ struct PlanWindow: View {
             if ui.planEdit == workspace { ui.planEdit = nil }
             if ui.planExpand == workspace { ui.planExpand = nil }
         }
+    }
+
+    /// ZON-17: "Zone N", N the lowest number no zone is named so.
+    private func nextZoneName() -> String {
+        let names = Set(engine.zones.map(\.name))
+        var n = 1
+        while names.contains("Zone \(n)") { n += 1 }
+        return "Zone \(n)"
+    }
+
+    /// ZON-17: a tap on a zone's name selects its fixture, as a tap on a symbol would.
+    private func zoneTap(_ fixture: Int) {
+        if ui.function == .move { return engine.say("Move: tap the fixture buttons in Fixtures.") }
+        engine.selectFixture(fixture)
     }
 
     /// PLN-12: a tap on a symbol is a tile tap (UI-11).
@@ -171,6 +204,12 @@ struct PlanCanvas: NSViewRepresentable {
     let fitRequest: Int
     let edit: Bool
     let grid: Double
+    let zones: [PlanZone]
+    let previews: LiveZones
+    let zoneDraw: Bool
+    let onZoneTap: (Int) -> Void
+    let onZoneSet: (Int, ZoneRect) -> Void
+    let onZoneCreate: (ZoneRect) -> Void
     let cell: (Item) -> OutputCell
     let onTap: (Int) -> Void
     let onBox: ([Int]) -> Void
@@ -182,7 +221,10 @@ struct PlanCanvas: NSViewRepresentable {
     func updateNSView(_ v: PlanCanvasView, context: Context) {
         v.cellFor = cell; v.onTap = onTap; v.onBox = onBox
         v.onMove = onMove; v.onUnplace = onUnplace; v.onPlace = onPlace
-        v.update(symbols, unplaced: unplaced, marks: marks, colours: colours, fitRequest: fitRequest, edit: edit, grid: grid)
+        v.onZoneTap = onZoneTap; v.onZoneSet = onZoneSet; v.onZoneCreate = onZoneCreate
+        v.previews = previews
+        v.update(symbols, unplaced: unplaced, marks: marks, colours: colours, fitRequest: fitRequest, edit: edit, grid: grid,
+                 zones: zones, zoneDraw: zoneDraw)
     }
 }
 
@@ -430,6 +472,19 @@ final class PlanCanvasView: NSView {
     /// A strip symbol being dragged onto the plan.
     private var placing: Int?
 
+    // ZON-17: zones, below the symbols. `localZone`: rects (metres) shown while dragging and until the engine's delta arrives.
+    private var zoneNodes: [Int: PlanZoneNode] = [:]
+    private var zoneList: [PlanZone] = []
+    private var zoneRects: [Int: ZoneRect] = [:]
+    private var localZone: [Int: ZoneRect] = [:]
+    private var zoneDraw = false
+    private var retained: Set<Int> = []
+    private var zoneStart = ZoneRect(x: 0, y: 0, w: 1, h: 1, rot: 0)
+    var previews = LiveZones()
+    var onZoneTap: (Int) -> Void = { _ in }
+    var onZoneSet: (Int, ZoneRect) -> Void = { _, _ in }
+    var onZoneCreate: (ZoneRect) -> Void = { _ in }
+
     var cellFor: (Item) -> OutputCell = { _ in OutputCell() }
     var onTap: (Int) -> Void = { _ in }
     var onBox: ([Int]) -> Void = { _ in }
@@ -437,7 +492,7 @@ final class PlanCanvasView: NSView {
     var onUnplace: ([Int]) -> Void = { _ in }
     var onPlace: (Int, Double, Double) -> Void = { _, _, _ in }
 
-    private enum Drag { case tap(Int), pan, box, move, strip(Int) }
+    private enum Drag { case tap(Int), pan, box, move, strip(Int), zoneLabel(Int), zoneMove(Int), zoneResize(Int, Int), zoneTurn(Int), zoneDraw }
     private var drag: Drag?
     private var start = CGPoint.zero, last = CGPoint.zero
     private var moved = false
@@ -454,6 +509,7 @@ final class PlanCanvasView: NSView {
         gridLayer.fillColor = nil
         gridLayer.lineWidth = 1
         gridLayer.isHidden = true
+        gridLayer.zPosition = -20_000   // under the zones
         planLayer.addSublayer(gridLayer)
         planLayer.addSublayer(boxLayer)
         layer?.addSublayer(planLayer)
@@ -470,14 +526,29 @@ final class PlanCanvasView: NSView {
         super.viewDidChangeBackingProperties()
         for n in nodes.values { for t in n.texts { t.contentsScale = backing } }
         for n in stripNodes.values { for t in n.texts { t.contentsScale = backing } }
+        for n in zoneNodes.values { n.setContentsScale(backing) }
+    }
+
+    /// ZON-17: the previews of the zones on the plan run while this canvas is in a window.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        syncPreviews()
+    }
+
+    private func syncPreviews() {
+        let wanted: Set<Int> = window == nil ? [] : Set(zoneNodes.keys)
+        for id in wanted.subtracting(retained) { previews.retain(id) }
+        for id in retained.subtracting(wanted) { previews.release(id) }
+        retained = wanted
     }
 
     // MARK: Update from SwiftUI
 
     func update(_ symbols: [PlanSymbol], unplaced: [PlanUnplaced], marks: [Int: PlanMarks], colours: PlanColours,
-                fitRequest: Int, edit: Bool, grid: Double) {
+                fitRequest: Int, edit: Bool, grid: Double, zones: [PlanZone], zoneDraw: Bool) {
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        self.marks = marks; self.edit = edit; self.grid = grid
+        self.marks = marks; self.edit = edit; self.grid = grid; self.zoneDraw = zoneDraw
+        updateZones(zones)
         let ids = Set(symbols.map(\.id))
         let structureChanged = ids != Set(nodes.keys)
         for id in nodes.keys where !ids.contains(id) { nodes[id]?.container.removeFromSuperlayer(); nodes[id] = nil }
@@ -527,6 +598,26 @@ final class PlanCanvasView: NSView {
         if structureChanged { NSAccessibility.post(element: self, notification: .layoutChanged) }
     }
 
+    private func updateZones(_ zones: [PlanZone]) {
+        zoneList = zones
+        let ids = Set(zones.map(\.id))
+        for id in zoneNodes.keys where !ids.contains(id) { zoneNodes[id]?.container.removeFromSuperlayer(); zoneNodes[id] = nil; localZone[id] = nil; zoneRects[id] = nil }
+        for (z, zone) in zones.enumerated() {
+            if let n = zoneNodes[zone.id] { n.update(zone) } else {
+                let n = PlanZoneNode(zone, preview: previews.subject(zone.id), scale: backing)
+                zoneNodes[zone.id] = n
+                planLayer.addSublayer(n.container)
+            }
+            zoneNodes[zone.id]?.container.zPosition = CGFloat(z) - 10_000   // under every symbol; a later zone over an earlier one
+            // The engine moved it (or confirmed our drag): the local rect is done with.
+            var dragging = false
+            switch drag { case .zoneMove(zone.id)?, .zoneResize(zone.id, _)?, .zoneTurn(zone.id)?: dragging = true; default: break }
+            if !dragging, let l = localZone[zone.id], l == zone.rect || zoneRects[zone.id].map({ $0 != zone.rect }) == true { localZone[zone.id] = nil }
+            zoneRects[zone.id] = zone.rect
+        }
+        syncPreviews()
+    }
+
     // MARK: View transform
 
     /// The strip's height; 0 when every fixture is placed (PLN-14).
@@ -542,6 +633,9 @@ final class PlanCanvasView: NSView {
         return CGPoint(x: x, y: y)
     }
 
+    private func screen(_ m: CGPoint) -> CGPoint { CGPoint(x: mid.x + (m.x - centre.x) * scale, y: mid.y + (m.y - centre.y) * scale) }
+    private func metres(_ p: CGPoint) -> CGPoint { CGPoint(x: centre.x + (p.x - mid.x) / scale, y: centre.y + (p.y - mid.y) / scale) }
+
     private func reposition() {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         planLayer.frame = bounds
@@ -550,6 +644,12 @@ final class PlanCanvasView: NSView {
         stripLayer.isHidden = stripH == 0
         stripLine.frame = CGRect(x: 0, y: stripH - 1, width: bounds.width, height: 1)
         for n in nodes.values { n.setScale(scale); n.position(point(n.symbol)) }   // PLN-20: sizes follow the zoom
+        if let c = colours {
+            for (id, n) in zoneNodes {
+                let r = localZone[id] ?? n.zone.rect
+                n.place(r, centre: screen(CGPoint(x: r.x, y: r.y)), scale: scale, edit: edit, colours: c)
+            }
+        }
         layoutStrip()
         drawGrid()
         CATransaction.commit()
@@ -644,17 +744,52 @@ final class PlanCanvasView: NSView {
         return nil
     }
 
+    /// ZON-17: zones, topmost (last) first.
+    private var zonesTopDown: [PlanZoneNode] { zoneList.reversed().compactMap { zoneNodes[$0.id] } }
+
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         start = p; last = p; moved = false
         moving = [:]
-        if !local.isEmpty { local = [:]; reposition() }   // a drag the engine refused shows its real place again
+        if !local.isEmpty || !localZone.isEmpty { local = [:]; localZone = [:]; reposition() }   // a drag the engine refused shows its real place again
         if event.modifierFlags.contains(.option) { drag = .pan }
         else if stripH > 0, p.y < stripH {
             drag = stripOrder.first(where: { stripNodes[$0]?.touches(p) == true }).map { Drag.strip($0) }
         }
+        else if let (n, h) = zonesTopDown.lazy.compactMap({ n in n.handle(at: p).map { (n, $0) } }).first {
+            // ZON-17: handles come first (Edit only).
+            zoneStart = n.zone.rect
+            switch h { case .corner(let i): drag = .zoneResize(n.zone.id, i); case .turn: drag = .zoneTurn(n.zone.id) }
+        }
         else if let n = node(at: p) { drag = .tap(n.symbol.id) }
+        else if let z = zonesTopDown.first(where: { $0.labelRect.contains(p) }) { zoneStart = z.zone.rect; drag = .zoneLabel(z.zone.id) }
+        else if edit, let z = zonesTopDown.first(where: { $0.nearOutline(p) }) { zoneStart = z.zone.rect; drag = .zoneMove(z.zone.id) }
+        else if edit, zoneDraw { drag = .zoneDraw }
         else { drag = .box }
+    }
+
+    /// ZON-17: the zone follows the drag; shown locally, sent once on mouse-up.
+    private func dragZone(_ drag: Drag, _ p: CGPoint, _ event: NSEvent) {
+        let r0 = zoneStart
+        var r: ZoneRect
+        switch drag {
+        case .zoneMove(let id):
+            let m = CGPoint(x: r0.x + Double(p.x - start.x) / Double(scale), y: r0.y + Double(p.y - start.y) / Double(scale))
+            let q = PlanSnap.place(.zero, by: PlanSnap.offset(held: .zero, drop: m, grid: grid, snap: !event.modifierFlags.contains(.command)))
+            r = ZoneRect(x: Double(q.x), y: Double(q.y), w: r0.w, h: r0.h, rot: r0.rot)
+            localZone[id] = r
+        case .zoneResize(let id, let corner):
+            localZone[id] = PlanZoneGeom.rounded(PlanZoneGeom.resized(r0, corner: corner, to: metres(p)))
+        case .zoneTurn(let id):
+            let m = metres(p)
+            var deg = atan2(Double(m.x) - r0.x, Double(m.y) - r0.y) * 180 / .pi
+            if event.modifierFlags.contains(.shift) { deg = (deg / 15).rounded() * 15 }
+            deg = deg.truncatingRemainder(dividingBy: 360); if deg < 0 { deg += 360 }
+            r = ZoneRect(x: r0.x, y: r0.y, w: r0.w, h: r0.h, rot: (deg * 10).rounded() / 10)
+            localZone[id] = r
+        default: return
+        }
+        reposition()
     }
 
     /// PLN-13: the symbol held and, when it is selected, every selected placed fixture start moving.
@@ -705,6 +840,16 @@ final class PlanCanvasView: NSView {
             dragMove(p, snap: !event.modifierFlags.contains(.command))
         case .move: dragMove(p, snap: !event.modifierFlags.contains(.command))
         case .strip(let id) where moved && edit: follow(id, p)
+        case .zoneLabel(let id) where moved && edit:
+            drag = .zoneMove(id)
+            dragZone(.zoneMove(id), p, event)
+        case .zoneMove, .zoneResize, .zoneTurn:
+            if let d = drag { dragZone(d, p, event) }
+        case .zoneDraw where moved:
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            boxLayer.path = CGPath(rect: Self.rect(start, p), transform: nil)
+            boxLayer.isHidden = false
+            CATransaction.commit()
         default: break
         }
         last = p
@@ -745,6 +890,18 @@ final class PlanCanvasView: NSView {
             CATransaction.begin(); CATransaction.setDisableActions(true)
             layoutStrip()   // back to its slot until the engine's delta moves it to the plan
             CATransaction.commit()
+        case .zoneLabel(let id) where !moved:
+            if let z = zoneNodes[id]?.zone { onZoneTap(z.fixture) }
+        case .zoneMove(let id), .zoneResize(let id, _), .zoneTurn(let id):
+            // ZON-17: one `zone.set`, so the drag is one undo step.
+            if moved, let r = localZone[id], r != zoneStart { onZoneSet(id, PlanZoneGeom.rounded(r)) } else { localZone[id] = nil; reposition() }
+        case .zoneDraw where moved:
+            // Both corners snap to the plan grid (⌘: not); at least 0.1 m a side.
+            let snap = !event.modifierFlags.contains(.command)
+            func at(_ q: CGPoint) -> CGPoint { PlanSnap.place(.zero, by: PlanSnap.offset(held: .zero, drop: metres(q), grid: grid, snap: snap)) }
+            let a = at(start), b = at(p)
+            let w = max(Double(abs(a.x - b.x)), 0.1), h = max(Double(abs(a.y - b.y)), 0.1)
+            onZoneCreate(PlanZoneGeom.rounded(ZoneRect(x: Double(a.x + b.x) / 2, y: Double(a.y + b.y) / 2, w: w, h: h, rot: 0)))
         case .box where moved:
             let box = Self.rect(start, p)
             let hits = drawOrder.compactMap { nodes[$0] }.filter { !$0.symbol.parked && $0.touches(box) }
@@ -801,7 +958,18 @@ final class PlanCanvasView: NSView {
             e.press = { if !parked { tap(id) } }
             return e
         }
-        return placed + notPlaced
+        // ZON-17: a zone is a button that selects its fixture.
+        let zones: [Element] = zoneList.compactMap { z in zoneNodes[z.id] }.map { n in
+            let e = Element()
+            e.setAccessibilityRole(.button)
+            e.setAccessibilityLabel("Zone \(n.zone.name)")
+            e.setAccessibilityParent(self)
+            e.setAccessibilityFrameInParentSpace(n.hit)
+            let fixture = n.zone.fixture, tap = onZoneTap
+            e.press = { tap(fixture) }
+            return e
+        }
+        return placed + notPlaced + zones
     }
 }
 
@@ -831,6 +999,15 @@ struct PlanScreen: View {
 /// moves a window whose screen is gone onto a visible one), full screen. Also tags the window for Esc (PLN-29).
 struct PlanWindowMemory: NSViewRepresentable {
     static let identifier = NSUserInterfaceItemIdentifier("cmdmx.plan")
+    static let composerIdentifier = NSUserInterfaceItemIdentifier("cmdmx.composer")
+    // What differs per window; the defaults are the Plan's. ZON-18: the Composer remembers itself the same way.
+    var tag = PlanWindowMemory.identifier
+    var autosave = "PlanWindow"
+    var openKey = "planWindowOpen"
+    var fullScreenKey = "planWindowFullScreen"
+    static var composer: PlanWindowMemory {
+        PlanWindowMemory(tag: composerIdentifier, autosave: "ComposerWindow", openKey: "composerWindowOpen", fullScreenKey: "composerWindowFullScreen")
+    }
     /// Set when a quit is going ahead: the windows close then, but the Plan window was still open.
     nonisolated(unsafe) static var quitting = false
 
@@ -839,30 +1016,31 @@ struct PlanWindowMemory: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         let view = Probe()
+        let (tag, autosave, openKey, fullScreenKey) = (tag, autosave, openKey, fullScreenKey)
         view.onWindow = { [coordinator = context.coordinator] w in
             guard coordinator.window !== w else { return }
             coordinator.window = w
             let d = UserDefaults.standard, center = NotificationCenter.default
-            w.identifier = Self.identifier
+            w.identifier = tag
             Self.allowFullScreen(w)
-            w.setFrameAutosaveName("PlanWindow")
-            _ = w.setFrameUsingName("PlanWindow")   // SwiftUI sized it first
-            d.set(true, forKey: "planWindowOpen"); coordinator.open = true
-            if d.bool(forKey: "planWindowFullScreen"), !w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
+            w.setFrameAutosaveName(autosave)
+            _ = w.setFrameUsingName(autosave)   // SwiftUI sized it first
+            d.set(true, forKey: openKey); coordinator.open = true
+            if d.bool(forKey: fullScreenKey), !w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
             // SwiftUI makes the window auxiliary again a moment after it opens again (PLB-06 run).
             coordinator.behaviour = w.observe(\.collectionBehavior) { w, _ in MainActor.assumeIsolated { Self.allowFullScreen(w) } }
             coordinator.observers = [
                 // SwiftUI reuses the window when it opens again, without a new attach (PLB-06 run): open again when it shows.
                 center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: w, queue: .main) { [weak w] _ in
                     MainActor.assumeIsolated {
-                        if !coordinator.open, w?.isVisible == true { coordinator.open = true; d.set(true, forKey: "planWindowOpen") }
+                        if !coordinator.open, w?.isVisible == true { coordinator.open = true; d.set(true, forKey: openKey) }
                     }
                 },
-                center.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: w, queue: .main) { _ in d.set(true, forKey: "planWindowFullScreen") },
-                center.addObserver(forName: NSWindow.didExitFullScreenNotification, object: w, queue: .main) { _ in d.set(false, forKey: "planWindowFullScreen") },
+                center.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: w, queue: .main) { _ in d.set(true, forKey: fullScreenKey) },
+                center.addObserver(forName: NSWindow.didExitFullScreenNotification, object: w, queue: .main) { _ in d.set(false, forKey: fullScreenKey) },
                 center.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
                     coordinator.open = false
-                    if !Self.quitting { d.set(false, forKey: "planWindowOpen") }
+                    if !Self.quitting { d.set(false, forKey: openKey) }
                 },
             ]
         }
