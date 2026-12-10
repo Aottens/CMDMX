@@ -11,6 +11,9 @@ struct PlanWindow: View {
     var switcher: Binding<FixturesView>?
     /// PLN-13: Edit is per window, kept in `UIState.planEdit` under this workspace's name.
     var workspace = ""
+    /// PLN-28: in the Plan window; its Edit is `UIState.planWindowEdit`, and it has no switch, Expand or Pop out.
+    var popOut = false
+    @Environment(\.openWindow) private var openWindow
     @EnvironmentObject private var engine: EngineClient
     @EnvironmentObject private var ui: UIState
     @Environment(\.theme) private var t
@@ -50,7 +53,7 @@ struct PlanWindow: View {
         }
         let strip: [PlanUnplaced] = unplaced.sorted(by: before)
             .map { PlanUnplaced(id: $0.f.id, number: $0.f.number, cells: $0.f.cells, kind: $0.f.kind, parked: $0.f.parked) }
-        let editing = ui.planEdit == workspace
+        let editing = popOut ? ui.planWindowEdit : ui.planEdit == workspace
         let expanded = ui.planExpand == workspace
         let colours = PlanColours(blue: NSColor(t.blue).cgColor, red: NSColor(t.red).cgColor, amber: NSColor(t.amber).cgColor,
                                   fg2: NSColor(t.fg2).cgColor, fg3: NSColor(t.fg3).cgColor, line: NSColor(t.line).cgColor,
@@ -63,7 +66,7 @@ struct PlanWindow: View {
             accessory: {
                 // The switch and the buttons never shrink; the info gives way first (the Plan's row is the fullest).
                 HStack(spacing: 8) {
-                    if let switcher { WindowSwitch(view: switcher) }
+                    if !popOut, let switcher { WindowSwitch(view: switcher) }
                     // PLN-16: the plan grid; it only matters while placing, so it shows in Edit.
                     if editing {
                         Menu("Grid \(planNumber(engine.planGrid)) m") {
@@ -75,12 +78,16 @@ struct PlanWindow: View {
                         .menuStyle(.borderlessButton)
                     }
                     // PLN-13: Edit unlocks the plan; it changes nothing in the programmer.
-                    Button("Edit") { ui.planEdit = editing ? nil : workspace }
+                    Button("Edit") { if popOut { ui.planWindowEdit = !editing } else { ui.planEdit = editing ? nil : workspace } }
                         .buttonStyle(FlatButton(fill: editing ? .blue : nil, compact: true))
                     Button("Fit") { fitRequest += 1 }.buttonStyle(FlatButton(compact: true))
-                    // PLN-25: the Plan takes the whole window grid of this workspace.
-                    Button("Expand") { ui.planExpand = expanded ? nil : workspace }
-                        .buttonStyle(FlatButton(fill: expanded ? .blue : nil, compact: true))
+                    if !popOut {
+                        // PLN-25: the Plan takes the whole window grid of this workspace.
+                        Button("Expand") { ui.planExpand = expanded ? nil : workspace }
+                            .buttonStyle(FlatButton(fill: expanded ? .blue : nil, compact: true))
+                        // PLN-28: the Plan window; open already, this brings it to the front.
+                        Button("Pop out") { openWindow(id: "plan") }.buttonStyle(FlatButton(compact: true))
+                    }
                 }
                 .fixedSize()
             }
@@ -108,6 +115,7 @@ struct PlanWindow: View {
             Button("Cancel", role: .cancel) {}
         }
         .onDisappear {   // PLN-13, PLN-25: switching this window to Fixtures or Groups gives the grid back
+            if popOut { ui.planWindowEdit = false; return }   // PLN-29
             if ui.planEdit == workspace { ui.planEdit = nil }
             if ui.planExpand == workspace { ui.planExpand = nil }
         }
@@ -794,5 +802,88 @@ final class PlanCanvasView: NSView {
             return e
         }
         return placed + notPlaced
+    }
+}
+
+// MARK: - The Plan in a window of its own (PLN-28..31)
+
+/// The content of the "plan" window scene. Observes no live value: the canvas draws colours on layers (PLN-31, UI-71).
+struct PlanScreen: View {
+    @AppStorage("dayTheme") private var day = false
+    @EnvironmentObject private var engine: EngineClient
+
+    var body: some View {
+        let t: Theme = day ? .day : .dark   // set below for the content, so read here, not from the environment
+        return PlanWindow(popOut: true)
+            .disabled(engine.locked)   // PLN-31: no input under the cover
+            .accessibilityHidden(engine.locked)
+            .overlay { if engine.locked { LockCover() } }
+            .background(t.bg)
+            .foregroundStyle(t.fg)
+            .navigationTitle(engine.show.name.isEmpty ? "Plan" : "Plan · \(engine.show.name)")
+            .background(PlanWindowMemory())
+            .environment(\.theme, t)
+            .preferredColorScheme(day ? .light : .dark)
+    }
+}
+
+/// PLN-30: where the Plan window was, per Mac in UserDefaults: open or closed, frame (AppKit's frame autosave, which also
+/// moves a window whose screen is gone onto a visible one), full screen. Also tags the window for Esc (PLN-29).
+struct PlanWindowMemory: NSViewRepresentable {
+    static let identifier = NSUserInterfaceItemIdentifier("cmdmx.plan")
+    /// Set when a quit is going ahead: the windows close then, but the Plan window was still open.
+    nonisolated(unsafe) static var quitting = false
+
+    final class Coordinator { var observers: [NSObjectProtocol] = []; var window: NSWindow?; var open = false; var behaviour: NSKeyValueObservation? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = Probe()
+        view.onWindow = { [coordinator = context.coordinator] w in
+            guard coordinator.window !== w else { return }
+            coordinator.window = w
+            let d = UserDefaults.standard, center = NotificationCenter.default
+            w.identifier = Self.identifier
+            Self.allowFullScreen(w)
+            w.setFrameAutosaveName("PlanWindow")
+            _ = w.setFrameUsingName("PlanWindow")   // SwiftUI sized it first
+            d.set(true, forKey: "planWindowOpen"); coordinator.open = true
+            if d.bool(forKey: "planWindowFullScreen"), !w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
+            // SwiftUI makes the window auxiliary again a moment after it opens again (PLB-06 run).
+            coordinator.behaviour = w.observe(\.collectionBehavior) { w, _ in MainActor.assumeIsolated { Self.allowFullScreen(w) } }
+            coordinator.observers = [
+                // SwiftUI reuses the window when it opens again, without a new attach (PLB-06 run): open again when it shows.
+                center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: w, queue: .main) { [weak w] _ in
+                    MainActor.assumeIsolated {
+                        if !coordinator.open, w?.isVisible == true { coordinator.open = true; d.set(true, forKey: "planWindowOpen") }
+                    }
+                },
+                center.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: w, queue: .main) { _ in d.set(true, forKey: "planWindowFullScreen") },
+                center.addObserver(forName: NSWindow.didExitFullScreenNotification, object: w, queue: .main) { _ in d.set(false, forKey: "planWindowFullScreen") },
+                center.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+                    coordinator.open = false
+                    if !Self.quitting { d.set(false, forKey: "planWindowOpen") }
+                },
+            ]
+        }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    @MainActor static func allowFullScreen(_ w: NSWindow) {
+        // SwiftUI makes a second Window scene auxiliary, which cannot go full screen (PLN-28).
+        var b = w.collectionBehavior
+        b.remove([.auxiliary, .fullScreenNone, .fullScreenAuxiliary])
+        b.insert([.primary, .fullScreenPrimary])
+        if b != w.collectionBehavior { w.collectionBehavior = b }   // one set, so the observer of it sees it done
+    }
+
+    private final class Probe: NSView {
+        var onWindow: ((NSWindow) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { DispatchQueue.main.async { self.onWindow?(window) } }
+        }
     }
 }

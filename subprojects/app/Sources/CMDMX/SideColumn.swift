@@ -315,6 +315,7 @@ private struct Softkeys: View {
         }
         if let current = engine.programmer.fan { return fanContext(current) }
         if ui.screen == nil, let ws = Workspace.all[safe: ui.workspace]?.name, ui.planEdit == ws { return planEditContext }   // PLN-15
+        if ui.screen == nil, ui.planWindowEdit { return planEditContext }   // PLN-15, PLN-29: the Plan window's Edit
         if ui.screen == nil, ui.workspace == Workspace.shapes { return shapesContext }   // FX-39
         if !engine.programmer.selection.isEmpty {
             return ("Selection", [
@@ -998,6 +999,7 @@ private struct Softkeys: View {
         .background(t.panel)
         .onChange(of: engine.programmer.selection.isEmpty) { _, empty in if empty { ui.selectionMenu = nil } }
         .onChange(of: ui.planEdit) { _, e in if e == nil, ui.selectionMenu == "Align" || ui.selectionMenu == "Distribute" { ui.selectionMenu = nil } }
+        .onChange(of: ui.planWindowEdit) { _, e in if !e, ui.selectionMenu == "Align" || ui.selectionMenu == "Distribute" { ui.selectionMenu = nil } }
         .sheet(item: $arrange) { ArrangeSheet(request: $0) }
         .onChange(of: engine.programmer.selection) { _, _ in ui.storedMark = nil }   // PBK-54: a new look ends Legend
         .onChange(of: ui.function) { _, f in if f == .update { engine.askUpdateTargets() } }

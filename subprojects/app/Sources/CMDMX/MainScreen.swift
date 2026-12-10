@@ -113,6 +113,8 @@ final class UIState: ObservableObject {
     @Published var addLayer = false
     /// FX-75: the step the Effect editor's strip and the Update step key act on (clamp where used).
     @Published var selectedStep: Int?
+    /// PLN-29: Edit of the Plan window, apart from the Fixtures Plan's; ends when that window closes, not with the workspace.
+    @Published var planWindowEdit = false
     /// PLN-25: the name of the workspace whose Plan takes the whole window grid.
     @Published var planExpand: String?
     /// UI-86: what softkeys A...G show now (nil = empty or disabled); set by the Softkeys view, read by the Console menu.
@@ -532,6 +534,7 @@ private struct Frame: View {
     @EnvironmentObject private var ui: UIState
     @EnvironmentObject private var line: TokenLine
     @EnvironmentObject private var engine: EngineClient
+    @Environment(\.openWindow) private var openWindow
     @AppStorage("keypadVisible") private var keypad = true
     @AppStorage("dayTheme") private var day = false
     @State private var keyMonitor: Any?
@@ -674,6 +677,8 @@ private struct Frame: View {
         .onChange(of: SurfaceKeys.armedName(ui)) { _, name in engine.surfaceArmed(name) }
         .onReceive(engine.surfaceEvents) { SurfaceKeys.handle($0, ui: ui, line: line, engine: engine) }
         .onAppear {
+            // PLN-30: the Plan window was open when the app last ran.
+            if UserDefaults.standard.bool(forKey: "planWindowOpen") { openWindow(id: "plan") }
             engine.isArmed = { [ui] in MainActor.assumeIsolated { ui.modesOpen } }
             engine.onStore = { [ui] page, slot, before in MainActor.assumeIsolated { ui.storedMark = (page, slot, before) } }
             // Mac keys (UI-19): the monitor stays installed; the handler checks the Keys toggle.
@@ -1015,7 +1020,7 @@ private struct MessagesSheet: View {
 
 // MARK: - Lock (UI-38)
 
-private struct CodeKeypad: View {
+struct CodeKeypad: View {
     @EnvironmentObject private var engine: EngineClient
     @EnvironmentObject private var ui: UIState
 
@@ -1036,7 +1041,7 @@ private struct CodeKeypad: View {
 }
 
 /// The code as typed: dots on the cover, digits in the prompt.
-private struct CodeBox: View {
+struct CodeBox: View {
     @Environment(\.theme) private var t
     let text: String
 
@@ -1048,7 +1053,7 @@ private struct CodeBox: View {
     }
 }
 
-private struct LockCover: View {
+struct LockCover: View {
     @Environment(\.theme) private var t
     @EnvironmentObject private var engine: EngineClient
     @EnvironmentObject private var ui: UIState

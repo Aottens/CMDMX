@@ -230,7 +230,7 @@ struct WindowSwitch: View {
             ForEach([(FixturesView.fixtures, "Fixtures"), (.groups, "Groups"), (.plan, "Plan")], id: \.0) { v, label in
                 Button(label) { view = v }.buttonStyle(FlatButton(fill: view == v ? .blue : nil, compact: true))
             }
-        }
+        }.fixedSize() // FIX-27, UI-88: the switch never truncates; Find gives way first
     }
 }
 
@@ -405,7 +405,7 @@ struct FixturesWindow: View {
             accessory: {
                 if let switcher { WindowSwitch(view: switcher) }
                 TextField("Find", text: $find).textFieldStyle(.plain).font(Typo.mono(Typo.small))
-                    .frame(width: 110).focused($findFocused)
+                    .frame(minWidth: 40, idealWidth: 110, maxWidth: 110).focused($findFocused)
                     .onSubmit { selectMatches(sorted) }
                     .onChange(of: find) { _, _ in
                         // UI-59: the window goes to the first match's page, in display order, and scrolls it into view.

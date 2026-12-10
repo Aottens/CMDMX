@@ -39,7 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Return must not quit by accident during a show: Cancel is the default button.
         alert.buttons.first?.keyEquivalent = ""
         alert.buttons.last?.keyEquivalent = "\r"
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        let quit = alert.runModal() == .alertFirstButtonReturn
+        if quit { PlanWindowMemory.quitting = true }   // PLN-30: the Plan window closing with the app stays "open"
+        return quit ? .terminateNow : .terminateCancel
     }
 }
 

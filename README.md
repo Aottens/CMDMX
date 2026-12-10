@@ -39,8 +39,8 @@ window with each fixture's values; cyan means the value comes from a palette.*
 
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
-`kill -9` mid-show dropped no DMX frame. Phase 2 is well under way: the rig plan, effect layers, pixel effects and now
-programming by asking an assistant. Next: the Christmas show programmed with the assistant, then VS4-07 (with VS8-01)
+`kill -9` mid-show dropped no DMX frame. Phase 2 is well under way: the rig plan, now also on a second screen, effect
+layers, pixel effects and programming by asking an assistant. Next: the Christmas show, then VS4-07 (with VS8-01)
 and VS4-03, the first service. The open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it
 (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
 [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
@@ -138,6 +138,8 @@ and VS4-03, the first service. The open-hardware desk ([`hardware.md`](specs/mod
   box sets the order a Fan follows. Edit places the rig: drag fixtures in from the Not placed strip, snap to a grid
   (the held fixture snaps, a selection keeps its shape), Line, Grid, Circle, Align and Distribute on the softkeys, and
   X, Y, Z and Rot in the Patch table.
+- The Plan window: Pop out (or ⇧⌘P) puts the rig plan in a Mac window of its own, for a second screen or full screen,
+  with its own zoom and Edit; keys typed there go to the command line, and it reopens where it was.
 - Every workspace keeps what you left in it (Find text, page, scroll positions, Shapes' Raw) while you are in another
   workspace or on a screen such as Patch or Output.
 - Blind: the Blind button (or a surface key) keeps the stage as the programmer was while you go on programming,
