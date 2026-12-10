@@ -9,6 +9,11 @@ The first argument after `--fake` sets how it behaves:
   hang_after:N   stops writing after N frames in all, but stays alive and reads stdin
   malformed      its first frame says it is 999 pixels wide
   probe:<codec>  for --probe: the codec it reports (default h264)
+  ndi:<a;b>      for --ndi-find: the NDI sources it finds, `;` between names; `ndi:none` is no
+                 NDI runtime (it prints `available` false once and exits)
+An NDI stream (ZON-14, `source.kind` "ndi") whose name has SILENT sends nothing: ring status 2 and
+a 1 x 1 transparent frame every 0.5 s; one whose name has NORUNTIME cannot be had: status 1, no
+frames. Any other NDI source sends red frames as a file does.
 """
 import json
 import mmap
@@ -40,15 +45,27 @@ def probe(args):
     sys.exit(0)
 
 
+def ndi_find(mode):
+    if mode == "ndi:none":
+        print(json.dumps({"available": False, "sources": []}), flush=True)
+        sys.exit(0)
+    names = mode.split(":", 1)[1].split(";") if mode.startswith("ndi:") else []
+    while True:
+        print(json.dumps({"available": True, "sources": names}), flush=True)
+        time.sleep(0.2)
+
+
 def main():
     args = sys.argv[1:]
     if "--probe" in args:
         probe(args)
+    if "--ndi-find" in args:
+        ndi_find(args[args.index("--fake") + 1] if "--fake" in args else "")
     mode = "ok"
     if "--fake" in args:
         mode = args[args.index("--fake") + 1]
     limit = None
-    if ":" in mode and not mode.startswith("probe"):
+    if ":" in mode and not mode.startswith(("probe", "ndi")):
         mode, n = mode.split(":", 1)
         limit = int(n)
     streams = {}  # id -> [mmap, next slot, last write]
@@ -68,15 +85,33 @@ def main():
                 if msg["op"] == "open":
                     f = open(msg["ring"], "r+b")
                     m = mmap.mmap(f.fileno(), 0)
-                    streams[msg["stream"]] = [m, 0, 0.0]
+                    name = msg["source"].get("name", "") if msg["source"].get("kind") == "ndi" else ""
+                    streams[msg["stream"]] = [m, 0, 0.0, name]
                 elif msg["op"] == "close":
                     streams.pop(msg["stream"], None)
         if mode == "hang_after" and written >= limit:
             continue
         for s in streams.values():
-            m, slot, _ = s
+            m, slot, last, name = s
             (magic,) = struct.unpack_from("<I", m, 0)
             if magic != MAGIC:
+                continue
+            if "NORUNTIME" in name:
+                struct.pack_into("<I", m, 24, 1)
+                continue
+            if "SILENT" in name:
+                now = time.monotonic()
+                if now - last < 0.5:
+                    continue
+                s[2] = now
+                struct.pack_into("<I", m, 24, 2)
+                seq += 1
+                off = HEADER + slot * (SLOT_HEADER + SLOT_BYTES)
+                struct.pack_into("<Q", m, off, 0)
+                struct.pack_into("<IIdI", m, off + 8, 1, 1, 0.0, 4)
+                m[off + SLOT_HEADER:off + SLOT_HEADER + 4] = bytes([0, 0, 0, 0])
+                struct.pack_into("<Q", m, off, seq)
+                s[1] = (slot + 1) % SLOTS
                 continue
             (want,) = struct.unpack_from("<d", m, 16)
             seq += 1

@@ -132,6 +132,19 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
   reaches DMX within 100 ms of arriving at 30 fps (measured in the home run). The NDI picker, the About window and the
   manual's NDI section carry "NDI® is a registered trademark of Vizrt NDI AB" and a link to ndi.video. Tests `zon_14_…`
   (daemon side) and `tests/manual/zones.md`.
+  *How (ZNB-05):* the helper looks for `libndi.dylib` in `$NDI_RUNTIME_DIR_V6`, `$NDI_RUNTIME_DIR_V5`, `/usr/local/lib`
+  and `/Library/NDI SDK for Apple/lib/macOS`, and loads it with `dlopen`. `open` takes `source {"kind":"ndi","name":…}`;
+  the helper receives it at the lowest bandwidth in RGBA, audio dropped, and writes each new frame fitted into
+  `max_side`. While the source sends nothing for 1 s the ring's `status` is 2 (silent) and the helper writes a 1 × 1
+  transparent frame every 0.5 s, so a hang stays a hang; a frame clears it. `status` 1 on an NDI stream is a source
+  that cannot be had (no runtime). Either way the core's `ndi_set_silent` makes the layer transparent and warns once,
+  and the zone's `status` says `NDI source silent: <name>`; the helper is not restarted for it.
+  `cmdmx-media --ndi-find` prints `{"available":…,"sources":[…]}` once a second (`available` false: no runtime, printed
+  once, then it exits). The daemon runs it while a client sent `ndi.sources` in the last 10 s (the picker sends it every
+  2 s while open) and keeps the last list as live state, which the snapshot and an `ndi` delta carry.
+  *Ambilight* is `template: "Ambilight"` with an optional `ndi` source name; without one it takes the first source of
+  that list, and with none it is refused, "No NDI source found". A video's `preferredTransform` turns its frames
+  upright (a phone's portrait clip plays portrait).
 
 ## On the wire and in the show
 - **ZON-15** **Zones on the wire** (IPC-72). The snapshot and deltas carry `zones` (id, name, handle, rect, order,

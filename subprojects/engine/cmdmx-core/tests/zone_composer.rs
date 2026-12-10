@@ -424,3 +424,47 @@ fn zon_19_a_template_from_the_selection() {
     assert_eq!(e.zone(z).unwrap().rect, rect(0.5, 0.0, 1.5, 0.5));
     assert_eq!(e.zone(z).unwrap().layers.len(), 1);
 }
+
+// ---- ZNB-05: Ambilight (ZON-19) -----------------------------------------------------------------
+
+#[test]
+fn zon_19_ambilight_is_one_ndi_layer_with_colour_output_on_the_first_source() {
+    let mut e = rig(3);
+    let none = e.zone_create_with("A", None, Some(Template::Ambilight { source: None }));
+    assert!(
+        none.unwrap_err().to_string().contains("No NDI source found"),
+        "no source known is refused"
+    );
+    assert!(e.zones().is_empty(), "and makes no zone");
+    e.ndi_set(true, vec!["STUDIO (Screen)".into(), "STUDIO (Cam)".into()]);
+    let z = e
+        .zone_create_with("A", None, Some(Template::Ambilight { source: None }))
+        .unwrap();
+    let zone = e.zone(z).unwrap();
+    assert_eq!(zone.layers.len(), 1);
+    assert_eq!(
+        zone.layers[0].contents,
+        vec![Content::Ndi {
+            source: "STUDIO (Screen)".into()
+        }]
+    );
+    assert_eq!(zone.output, Some(cmdmx_core::effect::MapOutput::Colour));
+    let f = zone.fixture;
+    assert_eq!(level(&e, f, "Intensity"), Some(0.0), "Intensity 0");
+    let y = e
+        .zone_create_with(
+            "B",
+            None,
+            Some(Template::Ambilight {
+                source: Some("STUDIO (Cam)".into()),
+            }),
+        )
+        .unwrap();
+    assert_eq!(
+        e.zone(y).unwrap().layers[0].contents,
+        vec![Content::Ndi {
+            source: "STUDIO (Cam)".into()
+        }],
+        "a source named is taken even when it is not in the list"
+    );
+}

@@ -926,4 +926,173 @@ mod tests {
         );
         assert_eq!(std::fs::read(media.join("clip.mov")).unwrap(), b"abc");
     }
+
+    // ---- ZON-14 NDI (ZNB-05) ----------------------------------------------------------------
+    //
+    // API under test: `Helper::step` also streams every `Engine::zone_ndi()` layer, with
+    // `source {"kind":"ndi","name":…}`; ring `status` 2 is a silent source (the helper still writes
+    // a 1 × 1 transparent frame every 0.5 s, so it is no hang) and, for an NDI stream, 1 is one that
+    // cannot be received (no runtime): both `Engine::ndi_set_silent(name, true)`, never a restart.
+    // `NdiFinder::new(cmd)`, `request(now)` (from `ndi.sources`), `step(&mut Engine, now) -> bool`
+    // (true when `Engine::ndi()` changed), `pid()`: runs `<cmd> --ndi-find` while a request is
+    // under 10 s old and puts each line it prints (`{"available":…,"sources":[…]}`) into the engine.
+    // The fake's NDI sources: a name with `SILENT` is silent, one with `NORUNTIME` cannot be had.
+
+    /// An engine with one zone (Intensity 100 %): a blue Solid with an NDI layer on top.
+    fn ndi_show(source: &str) -> (Engine, u32) {
+        let mut e = Engine::new(Settings::default());
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            rot: 0.0,
+        };
+        let z = e.zone_create("N", rect).unwrap();
+        e.zone_set(z, &[ZoneSet::Intensity(1.0)]).unwrap();
+        let blue = cmdmx_core::colour::TargetColour {
+            r: 0.0,
+            g: 0.0,
+            b: 1.0,
+        };
+        e.zone_layer_add(
+            z,
+            Content::Solid {
+                colour: blue,
+                palette: None,
+            },
+            None,
+        )
+        .unwrap();
+        e.zone_layer_add(
+            z,
+            Content::Ndi {
+                source: source.into(),
+            },
+            None,
+        )
+        .unwrap();
+        (e, z)
+    }
+
+    fn blue(e: &Engine, z: u32) -> bool {
+        let (c, _) = e.zone_composite(z, 0.5, 0.5).unwrap();
+        c.b > 0.99 && c.r < 0.01
+    }
+
+    #[test]
+    fn zon_14_an_ndi_layer_is_streamed_and_its_frames_reach_the_zone() {
+        let dir = tmp("ndi-ok");
+        let (mut e, z) = ndi_show("STUDIO (Screen)");
+        let mut h = Helper::new(fake("ok"), dir.join("rings"), dir.clone());
+        let start = Instant::now();
+        let mut pids = Vec::new();
+        let warned = run(&mut h, &mut e, start, 1.0, &mut pids);
+        assert!(warned.is_empty(), "{warned:?}");
+        assert_eq!(pids.len(), 1, "the helper starts for an NDI layer alone");
+        assert!(red(&e, z), "the fake's red frame reached the zone");
+        e.zone_layer_remove(z, 1).unwrap();
+        run(&mut h, &mut e, start, 0.5, &mut pids);
+        assert_eq!(h.pid(), None, "and stops with the last one");
+    }
+
+    #[test]
+    fn zon_14_a_silent_source_is_transparent_warns_once_and_is_no_hang() {
+        let dir = tmp("ndi-silent");
+        let (mut e, z) = ndi_show("STUDIO (SILENT)");
+        let mut h = Helper::new(fake("ok"), dir.join("rings"), dir.clone());
+        let start = Instant::now();
+        let mut pids = Vec::new();
+        let warned = run(&mut h, &mut e, start, 2.6, &mut pids);
+        assert!(warned.is_empty(), "no helper warning: {warned:?}");
+        assert_eq!(pids.len(), 1, "never restarted");
+        assert!(blue(&e, z), "the layer below shows through");
+        let core: Vec<_> = (e.drain_warnings().into_iter())
+            .map(|w| w.message)
+            .filter(|m| m.contains("NDI"))
+            .collect();
+        assert_eq!(core.len(), 1, "said once: {core:?}");
+        assert_eq!(
+            e.zone_status(z),
+            vec!["NDI source silent: STUDIO (SILENT)".to_string()]
+        );
+    }
+
+    #[test]
+    fn zon_14_without_the_runtime_ndi_is_transparent_and_video_still_plays() {
+        let dir = tmp("ndi-none");
+        let (mut e, v, _) = video_show(&dir, true);
+        let rect = Rect {
+            x: 5.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            rot: 0.0,
+        };
+        let n = e.zone_create("N", rect).unwrap();
+        e.zone_set(n, &[ZoneSet::Intensity(1.0)]).unwrap();
+        e.zone_layer_add(
+            n,
+            Content::Ndi {
+                source: "STUDIO (NORUNTIME)".into(),
+            },
+            None,
+        )
+        .unwrap();
+        let mut h = Helper::new(fake("ok"), dir.join("rings"), dir.clone());
+        let start = Instant::now();
+        let mut pids = Vec::new();
+        let warned = run(&mut h, &mut e, start, 2.6, &mut pids);
+        assert!(warned.len() <= 1, "{warned:?}");
+        assert_eq!(pids.len(), 1, "never restarted");
+        assert!(red(&e, v), "the video plays");
+        assert_eq!(e.zone_composite(n, 0.5, 0.5).unwrap().1, 0.0, "transparent");
+        assert!(!e.zone_status(n).is_empty(), "the zone says so");
+    }
+
+    /// Steps the finder (and nothing else) every 10 ms until `until` seconds after `start`.
+    fn find(f: &mut NdiFinder, e: &mut Engine, start: Instant, until: f64) -> bool {
+        let mut changed = false;
+        while start.elapsed().as_secs_f64() < until {
+            changed |= f.step(e, start.elapsed().as_secs_f64());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        changed
+    }
+
+    #[test]
+    fn zon_14_the_finder_lists_the_sources_and_stops_10_s_after_the_last_request() {
+        let mut e = Engine::new(Settings::default());
+        let mut f = NdiFinder::new(fake("ndi:STUDIO (Screen);STUDIO (Cam)"));
+        let start = Instant::now();
+        assert!(!find(&mut f, &mut e, start, 0.2), "nobody asked: nothing runs");
+        assert_eq!(f.pid(), None);
+        f.request(start.elapsed().as_secs_f64());
+        assert!(find(&mut f, &mut e, start, 2.0), "a change to send");
+        let (available, sources) = e.ndi();
+        assert!(available);
+        assert_eq!(
+            sources,
+            &["STUDIO (Screen)".to_string(), "STUDIO (Cam)".to_string()][..]
+        );
+        let pid = f.pid().expect("the finder runs while asked");
+        // Ten seconds after the last request it is stopped; the list stays.
+        assert!(!f.step(&mut e, 5.0), "the same list is no change");
+        assert_eq!(f.pid(), Some(pid), "still asked within 10 s");
+        f.step(&mut e, 12.5);
+        assert_eq!(f.pid(), None);
+        assert!(!alive(pid), "stopped and reaped");
+        assert!(e.ndi().0);
+    }
+
+    #[test]
+    fn zon_14_without_the_runtime_the_finder_says_ndi_is_not_available() {
+        let mut e = Engine::new(Settings::default());
+        e.ndi_set(true, vec!["OLD (1)".into()]);
+        let mut f = NdiFinder::new(fake("ndi:none"));
+        let start = Instant::now();
+        f.request(0.0);
+        assert!(find(&mut f, &mut e, start, 1.5));
+        assert_eq!(e.ndi(), (false, &[][..]));
+    }
 }

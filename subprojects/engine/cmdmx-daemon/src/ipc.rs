@@ -13609,7 +13609,7 @@ mod tests {
             }
         );
         for bad in [
-            r#"{"v":1,"cmd":"zone.create","name":"X","template":"Ambilight"}"#,
+            r#"{"v":1,"cmd":"zone.create","name":"X","template":"Sunset"}"#,
             r#"{"v":1,"cmd":"zone.create","name":"X","template":3}"#,
             r#"{"v":1,"cmd":"zone.create","name":"X","template":"Video","media":"a"}"#,
         ] {
@@ -13780,6 +13780,74 @@ mod tests {
         e.tick(0.1);
         let d = published.diff(&e, &[], &show_state());
         assert_eq!(deltas(&d, "zones")[0]["zones"][0]["name"], json!("Back"));
+    }
+
+    // ---- ZNB-05: NDI on the wire (ZON-14, 15, 19) --------------------------------------------
+    //
+    // API under test: `Command::NdiSources` (`ndi.sources`, not an undo step: the main loop asks
+    // the finder for 10 s more); `"template":"Ambilight"` with an optional `"ndi"` source name,
+    // `Template::Ambilight { source }`. The snapshot's `ndi` is `Engine::ndi()`; an `ndi` delta
+    // carries it whole after a change.
+
+    #[test]
+    fn zon_14_ndi_sources_parses() {
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"ndi.sources"}"#).unwrap(),
+            Command::NdiSources
+        );
+    }
+
+    #[test]
+    fn zon_14_the_snapshot_and_a_delta_carry_what_the_finder_found() {
+        let mut e = zone_engine();
+        let mut published = Published::new(&e, &[], &show_state());
+        e.ndi_set(true, vec!["STUDIO (Screen)".into()]);
+        e.tick(0.025);
+        let d = published.diff(&e, &[], &show_state());
+        let ndi = deltas(&d, "ndi");
+        assert_eq!(ndi.len(), 1, "{d:?}");
+        let want = json!({"available": true, "sources": ["STUDIO (Screen)"]});
+        assert_eq!(ndi[0]["ndi"], want);
+        assert_eq!(snapshot_of(&e)["ndi"], want);
+        e.tick(0.05);
+        assert!(deltas(&published.diff(&e, &[], &show_state()), "ndi").is_empty());
+    }
+
+    #[test]
+    fn zon_19_ambilight_parses_and_takes_the_first_source() {
+        use cmdmx_core::zone::Template;
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"zone.create","name":"A","template":"Ambilight"}"#)
+                .unwrap(),
+            Command::ZoneCreate {
+                name: "A".into(),
+                rect: None,
+                template: Some(Template::Ambilight { source: None }),
+            }
+        );
+        assert_eq!(
+            parse_command(
+                r#"{"v":1,"cmd":"zone.from_selection","name":"A","template":"Ambilight","ndi":"PC (1)"}"#
+            )
+            .unwrap(),
+            Command::ZoneFromSelection {
+                name: "A".into(),
+                template: Some(Template::Ambilight {
+                    source: Some("PC (1)".into())
+                }),
+            }
+        );
+        let mut e = zone_engine();
+        let json = r#"{"v":1,"cmd":"zone.create","name":"A","template":"Ambilight"}"#;
+        assert!(run_json(&mut e, json).is_err(), "no source found yet");
+        e.ndi_set(true, vec!["PC (1)".into()]);
+        run_json(&mut e, json).unwrap();
+        assert_eq!(
+            e.zones()[0].layers[0].contents,
+            vec![cmdmx_core::zone::Content::Ndi {
+                source: "PC (1)".into()
+            }]
+        );
     }
 
     // ---- ZNB-04: the media library on the wire (ZON-12, 15) ---------------------------------
