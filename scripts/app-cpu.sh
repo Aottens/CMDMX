@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# UI-70: the app's CPU budget. Starts the release daemon (temp show folder, no sACN/serial) and the release app in
-# console mode, waits 12 s, then averages the app's %cpu over 20 s, for two loads: idle (budget 5 %) and --demo
-# (budget 15 %). Exit 1 if either is over budget. Opens the app window for ~70 s and uses the owner's UserDefaults
-# (no isolation). Usage: scripts/app-cpu.sh [--no-build] [--views intensity|grid|dmx | --plan | --plan-window]
+# UI-70: the app's CPU budget. Starts the release daemon (temp show folder, no Art-Net, sACN or serial: it may run
+# beside a live app) and the release app in console mode, waits 12 s, then averages the app's %cpu over 20 s, for two
+# loads: idle (budget 5 %) and --demo (budget 15 %). Exit 1 if either is over budget. Opens the app window for ~70 s
+# and uses the owner's UserDefaults (no isolation).
+# Usage: scripts/app-cpu.sh [--no-build] [--views intensity|grid|dmx | --plan | --plan-window]
 # --views X starts the app with the Views screen open on tab X (`-screen views -viewsTab X`) and measures that.
 # --plan places the Demo rig in a grid (`patch.arrange` over IPC) and starts the app on the Fixtures + Groups workspace
 # with its Fixtures window on Plan (PLN-11), as launch arguments, so the owner's remembered switch stays as it is.
@@ -49,7 +50,7 @@ trap cleanup EXIT
 
 measure() { # label budget [daemon args]
   local label=$1 budget=$2; shift 2
-  "$ROOT/subprojects/engine/target/release/cmdmx-daemon" --show-dir "$TMP" --no-sacn --no-serial --ipc-port "$PORT" "$@" >"$TMP/daemon-$label.log" 2>&1 & DP=$!
+  "$ROOT/subprojects/engine/target/release/cmdmx-daemon" --show-dir "$TMP" --no-artnet --no-sacn --no-serial --ipc-port "$PORT" "$@" >"$TMP/daemon-$label.log" 2>&1 & DP=$!
   sleep 2
   if [[ $PLAN == 1 ]]; then
     python3 "$ROOT/scripts/ipc-send.py" --port "$PORT" '{"cmd":"patch.arrange","ids":[1,2,3,4,5,6,7,8,101,102,103,104,201,202,203,204,205,206,207,208,211,212,213,214,215,216,221,222,223,224,225,226,301,302,303,304,305,306],"shape":"grid","columns":8,"spacing_x":1,"spacing_y":1.5}' >&2

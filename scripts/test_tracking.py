@@ -109,6 +109,14 @@ def trk_08_failing_source_keeps_last_good_data():
     assert snapshot["sources"]["prs"] == {"at": 100, "error": "offline"}
 
 
+def trk_ui_70_app_cpu_daemon_sends_no_dmx():
+    # UI-70 (#422 review): the measuring daemon may run beside a live app, so it sends nothing to any lamp.
+    lines = [l for l in (ROOT / "scripts/app-cpu.sh").read_text().splitlines() if "cmdmx-daemon\"" in l]
+    assert lines, "no daemon line in app-cpu.sh"
+    for flag in ("--no-artnet", "--no-sacn", "--no-serial"):
+        assert all(flag in l for l in lines), f"daemon line lacks {flag}"
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in list(globals().items()) if n.startswith("trk_")]
     failed = 0
