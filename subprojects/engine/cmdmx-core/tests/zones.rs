@@ -1258,6 +1258,63 @@ fn zon_10_cells_take_their_own_point() {
     assert_eq!((dmx(&e, 67), dmx(&e, 68), dmx(&e, 69)), (0, 0, 255));
 }
 
+/// A mover as the Shehds Beam+Wash (FIX-35): Dimmer on the fixture (1), three RGB cells (2–4,
+/// 5–7, 8–10) with no Dimmer of their own.
+const MOVER: &str = r#"{ "manufacturer": "T", "model": "Mover", "source": "channel-list", "modes": [ {
+  "name": "10ch", "footprint": 10,
+  "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 } ],
+  "cells": [
+    { "colour": { "system": "RGB", "components": [ { "channel": 2 }, { "channel": 3 }, { "channel": 4 } ] }, "attributes": [] },
+    { "colour": { "system": "RGB", "components": [ { "channel": 5 }, { "channel": 6 }, { "channel": 7 } ] }, "attributes": [] },
+    { "colour": { "system": "RGB", "components": [ { "channel": 8 }, { "channel": 9 }, { "channel": 10 } ] }, "attributes": [] } ] } ] }"#;
+
+#[test]
+fn zon_10_a_zone_dimmer_opens_the_dimmer_its_cells_hang_on() {
+    // FIX-35: the zone's Dimmer reaches the cells' virtual Dimmers, but the light also passes the
+    // fixture's own Dimmer; left at 0 the mover stayed dark while the pars lit.
+    let mut e = rig();
+    e.add_profile("mover", Profile::from_json(MOVER).unwrap())
+        .unwrap();
+    patch(&mut e, 950, "mover", 201);
+    at(&mut e, 950, 0.0, 0.0);
+    let z = e.zone_create("Z", rect(0.0, 0.0, 1.0, 1.0)).unwrap();
+    e.zone_set(
+        z,
+        &[
+            ZoneSet::Intensity(1.0),
+            ZoneSet::Output(Some(MapOutput::Both)),
+            ZoneSet::Top(0.5),
+        ],
+    )
+    .unwrap();
+    e.zone_layer_add(z, solid(RED), None).unwrap();
+    e.tick(0.0);
+    assert_eq!(dmx(&e, 201), 255, "the fixture's Dimmer opens");
+    let cell: Vec<u8> = (202..=204).map(|a| dmx(&e, a)).collect();
+    assert!(
+        near(cell[0], 128) && cell[1] == 0 && cell[2] == 0,
+        "{cell:?}"
+    );
+    e.zone_set(z, &[ZoneSet::Intensity(0.5)]).unwrap();
+    e.tick(TICK);
+    assert!(near(dmx(&e, 201), 128), "{}", dmx(&e, 201));
+    e.zone_set(
+        z,
+        &[
+            ZoneSet::Intensity(1.0),
+            ZoneSet::Output(Some(MapOutput::Colour)),
+        ],
+    )
+    .unwrap();
+    e.tick(2.0 * TICK);
+    assert_eq!(dmx(&e, 201), 0, "Colour leaves every dimmer as below");
+    e.zone_set(z, &[ZoneSet::Output(Some(MapOutput::Both))])
+        .unwrap();
+    e.set_programmer_value(950, "Dimmer", 0.25).unwrap();
+    e.tick(3.0 * TICK);
+    assert!(near(dmx(&e, 201), 64), "the programmer wins");
+}
+
 #[test]
 fn zon_10_nothing_opaque_leaves_the_members() {
     let (mut e, z) = three(Some(MapOutput::Both));

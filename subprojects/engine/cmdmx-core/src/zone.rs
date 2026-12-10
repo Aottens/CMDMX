@@ -1504,9 +1504,44 @@ impl Live {
             .filter(|i| i.cell.is_some())
     }
 
+    /// ZON-10: the fixture's own Dimmer, which gates its member cells, opens by the strongest cell.
+    fn fixture_dimmer(
+        &self,
+        item: Item,
+        name: &str,
+        base: Value,
+        programmer: &Programmer,
+    ) -> Value {
+        let Value::Level(below) = base else {
+            return base;
+        };
+        if item.cell.is_some() || name != DIMMER {
+            return base;
+        }
+        let cells = self
+            .lookup
+            .range(Item::cell(item.fixture, 0)..=Item::cell(item.fixture, u16::MAX));
+        let w = cells
+            .filter_map(|(_, &(zi, mi))| {
+                let run = self.runs.get(zi)?;
+                let (_, a) = *run.composite.get(mi)?;
+                let has_colour = run.has_colour.get(mi).copied().unwrap_or(false);
+                let counts =
+                    matches!(run.output, MapOutput::Dimmer | MapOutput::Both) || !has_colour;
+                counts.then_some(run.intensity * a)
+            })
+            .fold(0.0_f32, f32::max);
+        if w <= 0.0 || programmer.stored_item(item, name).is_some() {
+            return base;
+        }
+        Value::Level((below + w * (1.0 - below)).clamp(0.0, 1.0))
+    }
+
     /// ZON-10: `base`, the value of `name` for `item` after the effects, as its zone has it: the
     /// colour moves towards the composite by intensity × alpha, the dimmer towards its brightness ×
-    /// top. A value the programmer holds is left alone. Allocation-free.
+    /// top. A value the programmer holds is left alone. A fixture whose cells are members but not
+    /// the fixture itself has its own Dimmer opened fully by the strongest cell (ZON-10).
+    /// Allocation-free.
     pub(crate) fn apply(
         &self,
         item: Item,
@@ -1515,7 +1550,7 @@ impl Live {
         programmer: &Programmer,
     ) -> Value {
         let Some(&(zi, mi)) = self.lookup.get(&item) else {
-            return base;
+            return self.fixture_dimmer(item, name, base, programmer);
         };
         let Some(run) = self.runs.get(zi) else {
             return base;

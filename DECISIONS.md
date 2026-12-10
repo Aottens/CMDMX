@@ -5,6 +5,15 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — A zone's Dimmer opens the Dimmer its cells hang on (ZON-10, FIX-35)
+**Decision:** under `Dimmer` or `Both` a fixture that takes part as its cells has its own Dimmer opened to full by the
+highest intensity × alpha of its cells; the cells' virtual Dimmers keep the brightness × `top`, so `top` acts once.
+`Colour` still leaves every dimmer as below, and a programmer value for the fixture's Dimmer wins.
+**Alternatives considered:** the fixture's Dimmer to the brightest cell × `top` (brightness and `top` twice); making the
+fixture a member (loses the cells' own points).
+**Reasoning:** the mover's light passes both dimmers; with its own left at 0 no zone could light it (owner, *Kerk*).
+**Reversal trigger:** a fixture whose fixture Dimmer should stay with the playbacks under a Dimmer zone.
+
 ## 2026-12-10 — A media library and zones in 3D (P2-15, P2-16, IDEA-64, IDEA-65, every recommendation accepted)
 After trying the Composer the owner asked for one library of stills, video and sources, and for zones in 3D (movers on
 the stage floor, the rest in the truss). Approved: stills become files in the media folder as videos are, sources are

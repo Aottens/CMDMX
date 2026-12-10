@@ -99,7 +99,8 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
   every member has a colour, else `Both`). With *e*, *A* the composite at a member's point and *m* the zone's
   `Intensity`: `Colour` sets the member's colour to lerp(*below*, *e*, *m*·*A*); `Dimmer` sets its dimmer to
   lerp(*below*, *l*·`top`, *m*·*A*), *l* the brightness of *e* (its highest component) and `top` 0–100 % (default
-  100 %); `Both` does both. A member without colour takes `Dimmer` alone. `gamma` (0.5–3, default 1) shapes *l* and
+  100 %); `Both` does both. A member without colour takes `Dimmer` alone. Under `Dimmer` or `Both` a fixture that takes part as its cells has its own Dimmer, which
+  the cells' light passes, opened to full by the highest *m*·*A* of its cells (lerp(*below*, 1, …)); the cells keep *l*·`top` (FIX-35). `gamma` (0.5–3, default 1) shapes *l* and
   each colour component before mapping. The member's colour then goes through the fixture's own colour handling (its
   profile, ENG-21), so a lamp with a white emitter makes the picture's white with it, at the emitter's own colour
   temperature; a zone has no white setting (owner decision 10). *below* is the member's value from the playbacks and
