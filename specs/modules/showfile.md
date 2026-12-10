@@ -275,6 +275,9 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
 - **SHW-42** **Schema 26** (SHW-04 migration from 25; P2-11, approved by owner 2026-12-09). An effect entry
   gains `blend` (`Over`), as `effects.md` FX-91 says; an older show loads with every entry on `Over`, so it plays as
   before, and an older release refuses a show of schema 26 with SHW-04's message. Tests `shw_42_…`.
+- **SHW-43** **Schema 27** (SHW-04 migration from 26; P2-14, proposed). The show gains `zones` and `media`, as
+  `zones.md` ZON-16 says; an older show loads with none, and an older release refuses a show of schema 27 with SHW-04's
+  message. Tests `shw_43_…`.
 
 ## Schema sketch (v1)
 

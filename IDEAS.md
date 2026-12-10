@@ -88,7 +88,7 @@ the backlog, not the whole idea.
 | IDEA-60 | Effect wheels for a pixel effect: angle, zoom and repeat instead of spread, phase and wings (PIX-03 run) | triaged; spec P2-11 (2026-12-09) | 2 (owner 2026-12-09) | `effects.md` (FX-17, 82, 90) |
 | IDEA-61 | Fuller argument examples for the assistant's command list (MCP-03 run) | captured | 2 (proposed) | `assistant.md`, `ipc.md` |
 | IDEA-62 | The Plan as a view of its own: large, torn off into its own window or onto a second screen | captured | 1 (owner 2026-12-09) | `plan.md` (PLN-10), `ui.md` (UI-88) |
-| IDEA-63 | A pixel and media engine like Onyx DyLOS: zones on the plan, each a canvas with layers of content, mapped onto the fixtures | triaged | 2, right after Christmas (owner 2026-12-10) | `effects.md`, ADR-014, `plan.md`, OUT, UI |
+| IDEA-63 | A pixel and media engine like Onyx DyLOS: zones on the plan, each a canvas with layers of content, mapped onto the fixtures | planned | 2, now (owner 2026-12-10); spec P2-14 | `zones.md`, ADR-015, `plan.md`, OUT, UI |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1180,7 +1180,9 @@ generators such a zone would stack, and the plan's places are what it maps onto.
   into a cue as any look is, so it fades, times, releases and stacks with the rest from any playback or cue list.
 - Video from the start: NDI in, and a choice of source: moving images (video files) or stills. NDI makes the church rig
   an ambilight of the projector picture (e.g. a presentation program's NDI output).
-- Phase: not before Christmas, but soon after.
+- Phase: not needed for Christmas, but soon; then "we gaan wel gewoon bouwen": build it now (P2-14).
+- Answer 2 confirmed (2026-12-10): a Composer window per zone (option A), not the effect layers.
+- Later: *Save with media*, one folder with the show and its video files (P2-14 question 5).
 **Open questions (for the spec):**
 - NDI: the SDK is free but not open source; check its licence terms against this project's licence (IDEA-21) and how
   it is shipped in the DMG.
