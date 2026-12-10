@@ -221,14 +221,15 @@ private struct MediaWindow: View {
     }
 
     private var list: some View {
-        Table(visible, selection: $selection) {
-            TableColumn("Name") { m in
-                Text(m.name).onDrag { drag(m) } preview: { Text(m.name) }
-            }
+        // The drag sits on the row, not on the name: an .onDrag on a cell eats the click that selects the row.
+        Table(of: MediaInfo.self, selection: $selection) {
+            TableColumn("Name") { m in Text(m.name) }
             TableColumn("Kind") { m in Text(m.kind) }.width(60)
             TableColumn("Size") { m in Text(sizeText(m)) }.width(90)
             TableColumn("Length") { m in Text(m.kind == "Video" ? clock(m.duration) : "") }.width(60)
             TableColumn("Used by") { m in Text(m.users.isEmpty ? "" : String(m.users.count)) }.width(60)
+        } rows: {
+            ForEach(visible) { m in TableRow(m).itemProvider { drag(m) } }
         }
     }
 
