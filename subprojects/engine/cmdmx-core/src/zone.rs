@@ -361,7 +361,7 @@ impl Content {
     }
 
     /// The image a generator shows.
-    fn image(&self) -> Option<ImageId> {
+    pub(crate) fn image(&self) -> Option<ImageId> {
         match self {
             Content::Generator { map, .. } => map.image,
             _ => None,
@@ -407,7 +407,7 @@ impl Mask {
         }
     }
 
-    fn image(&self) -> Option<ImageId> {
+    pub(crate) fn image(&self) -> Option<ImageId> {
         match self {
             Mask::Image { image, .. } => Some(*image),
             _ => None,
@@ -694,20 +694,91 @@ pub struct Member {
     pub v: f32,
 }
 
-/// ZON-07, SHW-43: a video file of the show (ZNB-04 plays it).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// MED-01: what an entry of the media library is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MediaKind {
+    /// A picture file; the core keeps copies of its pixels (MED-02).
+    Still,
+    /// A video file (ZNB-04 plays it).
+    #[default]
+    Video,
+    /// An NDI source, kept by its NDI name (MED-03).
+    Source,
+}
+
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
+}
+
+fn is_zero_u64(n: &u64) -> bool {
+    *n == 0
+}
+
+fn is_zero_f64(n: &f64) -> bool {
+    *n == 0.0
+}
+
+fn is_zero_f32(n: &f32) -> bool {
+    *n == 0.0
+}
+
+/// ZON-07, SHW-43, MED-01: an entry of the media library. Only the fields of its kind are set
+/// and saved: a still has no duration, a source no file.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Media {
     pub id: MediaId,
+    #[serde(default)]
+    pub kind: MediaKind,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub file: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sha256: String,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub bytes: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub width: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub height: u32,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub duration: f64,
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub fps: f32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub codec: String,
+    /// A source's NDI name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub ndi_name: String,
     /// ZON-15: a 64 x 64 PNG, base64; empty until the helper made one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub thumbnail: String,
+}
+
+/// MED-04: what a user of an entry is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum UserKind {
+    Layer,
+    Mask,
+    Effect,
+}
+
+/// MED-04: one place that uses an entry; only what applies to its kind is set.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MediaUser {
+    pub kind: UserKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zone: Option<ZoneId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layer: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub playback: Option<crate::playback::PlaybackId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cue: Option<crate::playback::CueNumber>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub palette: Option<u32>,
+    pub label: String,
 }
 
 /// ZON-19: what *New zone* in the Composer fills a zone with.

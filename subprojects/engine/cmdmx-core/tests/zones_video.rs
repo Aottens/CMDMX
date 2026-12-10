@@ -69,12 +69,13 @@ fn media(name: &str, file: &str) -> Media {
         id: 0,
         name: name.into(),
         file: file.into(),
-        sha256: "ab".repeat(32),
+        sha256: format!("{file:0>64}"), // one hash per file: the same hash is the same entry
         width: 1920,
         height: 1080,
         duration: 10.0,
         fps: 25.0,
         thumbnail: String::new(),
+        ..Media::default()
     }
 }
 

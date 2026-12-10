@@ -185,7 +185,22 @@ fn main() {
         cli.media_dir.clone(),
     );
     let mut ndi_finder = media::NdiFinder::new(media_helper_cmd.clone());
-    let (media_tx, media_done) = std::sync::mpsc::channel::<Result<ipc::Command, String>>();
+    let (media_tx, media_done) = std::sync::mpsc::channel::<Worked>();
+    // MED-02, 06: the open show's number (results of an earlier show are dropped), whether its
+    // missing files were searched for, and what was handed to a worker or written already.
+    let mut show_gen: u64 = 0;
+    let mut resolved = false;
+    let mut still_tried: std::collections::HashSet<(cmdmx_core::zone::MediaId, String)> =
+        Default::default();
+    let mut write_tried: std::collections::HashSet<cmdmx_core::zone::MediaId> = Default::default();
+    spawn_resolve(
+        &engine,
+        &shows,
+        &opened.name,
+        &cli.media_dir,
+        show_gen,
+        &media_tx,
+    );
 
     // IPC-01: a bound port that is already taken most likely means another daemon runs.
     let library: ipc::SharedLibrary = Default::default();
@@ -382,16 +397,43 @@ fn main() {
                     continue;
                 }
                 // ZON-12: a 2 GB copy never holds up the tick; the worker answers on `media_done`.
-                ipc::Event::Command(ipc::Command::MediaImport { path }) => {
+                ipc::Event::Command(ipc::Command::MediaImport { paths }) => {
                     let (dir, helper, tx) = (
                         cli.media_dir.clone(),
                         media_helper_cmd.clone(),
                         media_tx.clone(),
                     );
                     std::thread::spawn(move || {
-                        let r = media::import(Path::new(&path), &dir, &helper)
-                            .map(ipc::Command::MediaAdded);
-                        drop(tx.send(r));
+                        let (added, warnings) = media::import_many(&paths, &dir, &helper);
+                        for w in warnings {
+                            drop(tx.send(Worked::Command(Err(w))));
+                        }
+                        if !added.is_empty() {
+                            let cmd = ipc::Command::MediaAddedMany(added);
+                            drop(tx.send(Worked::Command(Ok(cmd))));
+                        }
+                    });
+                    continue;
+                }
+                ipc::Event::Command(ipc::Command::MediaReplace { media, path }) => {
+                    if !engine.media().iter().any(|m| m.id == media) {
+                        warn(&mut clients, &format!("media {media} (not in the show)"));
+                        continue;
+                    }
+                    let (dir, helper, tx) = (
+                        cli.media_dir.clone(),
+                        media_helper_cmd.clone(),
+                        media_tx.clone(),
+                    );
+                    std::thread::spawn(move || {
+                        let (mut added, warnings) = media::import_many(&[path], &dir, &helper);
+                        for w in warnings {
+                            drop(tx.send(Worked::Command(Err(w))));
+                        }
+                        if let Some(new) = added.pop() {
+                            let cmd = ipc::Command::MediaReplaced { media, new };
+                            drop(tx.send(Worked::Command(Ok(cmd))));
+                        }
                     });
                     continue;
                 }
@@ -402,7 +444,7 @@ fn main() {
                             std::thread::spawn(move || {
                                 let r = media::relink(&m, Path::new(&path), &dir)
                                     .map(|file| ipc::Command::MediaRelinked { media, file });
-                                drop(tx.send(r));
+                                drop(tx.send(Worked::Command(r)));
                             });
                         }
                         None => warn(&mut clients, &format!("media {media} (not in the show)")),
@@ -561,6 +603,28 @@ fn main() {
                         write_library_file(&library, profile, fixtures, reply, &library_tx);
                     })
                 }
+                // MED-07: the show and its media files into one folder, on a worker thread.
+                ipc::Event::Command(ipc::Command::Show(shows::ShowRequest::Collect { path })) => {
+                    let name = autosave.state().name.clone();
+                    let json = engine.to_show(shows::new_meta(&name, &wall)).to_json();
+                    let files: Vec<String> = (engine.media().iter())
+                        .filter(|m| !m.file.is_empty() && !engine.media_missing(m.id))
+                        .map(|m| m.file.clone())
+                        .collect();
+                    let (dir, tx) = (cli.media_dir.clone(), media_tx.clone());
+                    std::thread::spawn(move || {
+                        let dest = PathBuf::from(path);
+                        let free = media::free_bytes(&dest);
+                        let mut progress =
+                            |done, total| drop(tx.send(Worked::Collect(Ok((done, total)))));
+                        let r =
+                            media::collect(&json, &name, &files, &dir, &dest, free, &mut progress);
+                        if let Err(e) = r {
+                            drop(tx.send(Worked::Collect(Err(e))));
+                        }
+                    });
+                    Ok(())
+                }
                 // SHW-21: write a copy under another name; nothing else changes.
                 ipc::Event::Command(ipc::Command::Show(shows::ShowRequest::SaveCopy { name })) => {
                     if name.to_lowercase() == autosave.state().name.to_lowercase() {
@@ -703,6 +767,16 @@ fn main() {
                             new_engine.use_output_of(&engine); // SHW-24
                         }
                         engine = new_engine;
+                        show_gen += 1;
+                        (resolved, still_tried, write_tried) = Default::default();
+                        spawn_resolve(
+                            &engine,
+                            &shows,
+                            &next.name,
+                            &cli.media_dir,
+                            show_gen,
+                            &media_tx,
+                        );
                         outputs.reconcile(engine.nodes());
                         shows.set_open(&next.name, next.stamp);
                         autosave =
@@ -849,12 +923,61 @@ fn main() {
         // ZON-12: what the media workers finished, as an undo step like the image commands.
         while let Ok(done) = media_done.try_recv() {
             match done {
-                Ok(cmd) => {
+                Worked::Command(Ok(cmd)) => {
                     if let Err(e) = run(&mut engine, &mut history, cmd, now) {
                         warn(&mut clients, &e.to_string());
                     }
                 }
-                Err(e) => warn(&mut clients, &e),
+                Worked::Command(Err(e)) | Worked::Collect(Err(e)) => warn(&mut clients, &e),
+                // MED-02, 06: live state, not an undo step; a result of an earlier show is dropped.
+                Worked::Still {
+                    show,
+                    id,
+                    sha256,
+                    pixels,
+                } if show == show_gen => match pixels {
+                    Ok((w, h, rgb)) => {
+                        if let Err(e) = engine.media_still_pixels(id, &sha256, w, h, &rgb) {
+                            warn(&mut clients, &e.to_string());
+                        }
+                    }
+                    Err(e) => warn(&mut clients, &e),
+                },
+                Worked::Resolved(show, found) if show == show_gen => {
+                    media::apply_search(&mut engine, &found);
+                    resolved = true;
+                }
+                Worked::Collect(Ok((done, total))) => clients.broadcast(
+                    &serde_json::json!({"v": 1, "type": "collect", "done": done, "total": total})
+                        .to_string(),
+                ),
+                Worked::Still { .. } | Worked::Resolved(..) => {}
+            }
+        }
+        // MED-02: decode the stills the core wants on worker threads, once per file; never on the
+        // tick. They wait for the search for missing files.
+        if resolved {
+            for (id, file, sha256) in engine.media_stills_wanted() {
+                if still_tried.insert((id, sha256.clone())) {
+                    let (path, tx) = (cli.media_dir.join(file), media_tx.clone());
+                    std::thread::spawn(move || {
+                        let pixels = media::decode_still(&path);
+                        drop(tx.send(Worked::Still {
+                            show: show_gen,
+                            id,
+                            sha256,
+                            pixels,
+                        }));
+                    });
+                }
+            }
+        }
+        // SHW-44: stills that only live in the show get their file (small: at most 256 px).
+        let unwritten = engine.media_unwritten();
+        if unwritten.iter().any(|(id, _)| !write_tried.contains(id)) {
+            write_tried.extend(unwritten.iter().map(|(id, _)| *id));
+            for w in media::write_stills(&mut engine, &cli.media_dir) {
+                warn(&mut clients, &w);
             }
         }
         // ZON-13: the helper's frames reach the core just before the tick that uses them.
@@ -1216,6 +1339,41 @@ fn rdm_targets(
     Ok((targets, warnings))
 }
 
+/// What a worker thread of the media library hands back to the loop (MLB-01).
+enum Worked {
+    /// An import or relink: a command to run (one undo step), or a warning.
+    Command(Result<ipc::Command, String>),
+    /// MED-02: a still's pixels (fitted to 512), for the show with this number.
+    Still {
+        show: u64,
+        id: cmdmx_core::zone::MediaId,
+        sha256: String,
+        pixels: Result<(u32, u32, Vec<u8>), String>,
+    },
+    /// MED-06: where the files of the show with this number are.
+    Resolved(u64, Vec<(cmdmx_core::zone::MediaId, media::Found)>),
+    /// MED-07: `(done, total)` of a collect, or why it failed.
+    Collect(Result<(usize, usize), String>),
+}
+
+/// MED-06: look for the missing files of the open show on a worker thread.
+fn spawn_resolve(
+    engine: &Engine,
+    shows: &shows::Shows,
+    name: &str,
+    media_dir: &Path,
+    show: u64,
+    tx: &Sender<Worked>,
+) {
+    let entries = media::search_entries(engine);
+    let show_media = shows.path(name).parent().map(|d| d.join("Media"));
+    let (dir, tx) = (media_dir.to_path_buf(), tx.clone());
+    std::thread::spawn(move || {
+        let found = media::search(&entries, show_media.as_deref(), &dir);
+        drop(tx.send(Worked::Resolved(show, found)));
+    });
+}
+
 fn warn(clients: &mut ipc::Clients, msg: &str) {
     eprintln!("warning: {msg}");
     clients.last_warning = msg.to_string();
@@ -1570,10 +1728,36 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         }
         ImageRename { id, name } => engine.image_rename(id, &name),
         ImageRemove { id } => engine.image_remove(id),
-        MediaImport { .. } | MediaRelink { .. } => Err(CoreError::InvalidOption(
-            "media (copied on a worker thread, not here)".into(),
-        )),
-        MediaAdded(m) => engine.media_add(m).map(|_| ()),
+        MediaImport { .. } | MediaRelink { .. } | MediaReplace { .. } => Err(
+            CoreError::InvalidOption("media (copied on a worker thread, not here)".into()),
+        ),
+        MediaAddedMany(list) => {
+            // One undo step for the whole drop; a refused entry is a warning, not the drop's end.
+            let (mut added, mut refused) = (0, None);
+            for m in list {
+                match engine.media_add(m) {
+                    Ok(_) => added += 1,
+                    Err(e) => refused = Some(e),
+                }
+            }
+            match refused {
+                Some(e) if added == 0 => Err(e),
+                Some(e) => {
+                    eprintln!("warning: {e}");
+                    Ok(())
+                }
+                None => Ok(()),
+            }
+        }
+        MediaReplaced { media, new } => engine.media_replace(media, new),
+        MediaSourceAdd { ndi_name, name } => engine
+            .media_source_add(&ndi_name, name.as_deref())
+            .map(|_| ()),
+        MediaTag { media, tags } => engine.media_tag(media, &tags),
+        MediaRemoveUnused => {
+            engine.media_remove_unused();
+            Ok(())
+        }
         MediaRelinked { media, file } => engine.media_relink(media, &file),
         MediaRename { media, name } => engine.media_rename(media, &name),
         MediaRemove { media } => engine.media_remove(media),
@@ -1760,7 +1944,9 @@ enum Class {
 /// UNDO-04: no wildcard, so a new command must be classed here to compile.
 fn class(cmd: &ipc::Command) -> Class {
     use ipc::Command::*;
-    use shows::ShowRequest::{Delete, List, Merge, MergeRead, New, Open, Rename, SaveAs, SaveCopy};
+    use shows::ShowRequest::{
+        Collect, Delete, List, Merge, MergeRead, New, Open, Rename, SaveAs, SaveCopy,
+    };
     match cmd {
         Confirmed(cmd) => class(cmd),
         FaderSet { .. }
@@ -1798,6 +1984,7 @@ fn class(cmd: &ipc::Command) -> Class {
             | Rename { .. }
             | Delete { .. }
             | MergeRead { .. }
+            | Collect { .. }
             | Merge { .. },
         )
         | CueView { .. }
@@ -1852,8 +2039,13 @@ fn class(cmd: &ipc::Command) -> Class {
         | ImageRename { .. }
         | ImageRemove { .. }
         | MediaImport { .. }
+        | MediaSourceAdd { .. }
+        | MediaTag { .. }
+        | MediaRemoveUnused
+        | MediaReplace { .. }
         | MediaRelink { .. }
-        | MediaAdded(_)
+        | MediaAddedMany(_)
+        | MediaReplaced { .. }
         | MediaRelinked { .. }
         | MediaRename { .. }
         | MediaRemove { .. }
@@ -2061,10 +2253,14 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         ImageImport { .. } => ("Import image".into(), None),
         ImageRename { .. } => ("Rename image".into(), None),
         ImageRemove { .. } => ("Remove image".into(), None),
-        MediaImport { .. } | MediaAdded(_) => ("Import video".into(), None),
-        MediaRelink { .. } | MediaRelinked { .. } => ("Relink video".into(), None),
-        MediaRename { .. } => ("Rename video".into(), None),
-        MediaRemove { .. } => ("Remove video".into(), None),
+        MediaImport { .. } | MediaAddedMany(_) => ("Import media".into(), None),
+        MediaRelink { .. } | MediaRelinked { .. } => ("Relink media".into(), None),
+        MediaReplace { .. } | MediaReplaced { .. } => ("Replace media".into(), None),
+        MediaSourceAdd { .. } => ("Add source".into(), None),
+        MediaTag { .. } => ("Tag media".into(), None),
+        MediaRemoveUnused => ("Remove unused media".into(), None),
+        MediaRename { .. } => ("Rename media".into(), None),
+        MediaRemove { .. } => ("Remove media".into(), None),
         ZoneCreate { name, .. } => (format!("Create zone {name}"), None),
         ZoneFromSelection { name, .. } => (format!("Create zone {name}"), None),
         ZoneSet { .. } => ("Zone set".into(), None),

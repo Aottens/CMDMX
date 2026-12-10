@@ -453,9 +453,9 @@ fn image_show() -> Json {
 
 #[test]
 fn shw_41_maps_images_and_pitches_save_as_schema_25_and_round_trip() {
-    assert_eq!(SCHEMA_VERSION, 28);
+    assert_eq!(SCHEMA_VERSION, 29);
     let v = image_show();
-    assert_eq!(v["schema_version"], json!(28));
+    assert_eq!(v["schema_version"], json!(29));
     assert_eq!(v["images"][0]["name"], json!("rb"));
     assert_eq!(v["images"][0]["pixels"], json!("/wAAAAD/"));
     let saved = &v["playbacks"]["playbacks"][0]["cues"][0]["effects"][0];
@@ -485,7 +485,7 @@ fn shw_41_a_schema_24_show_loads_with_one_migration_no_images_and_pitch_0_1() {
     let mut v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
     v["schema_version"] = json!(24);
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 4, "{migrations:?}");
+    assert_eq!(migrations.len(), 5, "{migrations:?}");
     assert!(migrations[0].starts_with("24 -> 25"), "{migrations:?}");
     let (loaded, _) = Engine::from_show(&show);
     assert!(loaded.images().is_empty());

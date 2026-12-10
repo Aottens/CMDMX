@@ -47,8 +47,9 @@
 //! file's hash against the media's and copies it into the folder as `media.file`. Both run on a
 //! worker thread: a 2 GB copy never holds up the tick.
 
+use crate::images;
 use cmdmx_core::engine::Engine;
-use cmdmx_core::zone::{Frame, Media, FRAME_MAX_SIDE};
+use cmdmx_core::zone::{Frame, Media, MediaId, MediaKind, FRAME_MAX_SIDE};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
@@ -688,6 +689,41 @@ fn probe(src: &Path, helper: &[String]) -> Result<serde_json::Value, String> {
     serde_json::from_slice(&out.stdout).map_err(|e| format!("the media helper's answer: {e}"))
 }
 
+fn file_stem(p: &Path) -> String {
+    (p.file_stem())
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Copies `src` into the media folder as `stem.ext` and returns the name. The same bytes reuse
+/// the file; other bytes of that name get `stem-2.ext`, `stem-3.ext` ….
+fn place(
+    src: &Path,
+    stem: &str,
+    ext: &str,
+    sha256: &str,
+    media_dir: &Path,
+) -> Result<String, String> {
+    let mut n = 1;
+    loop {
+        let name = match (n, ext.is_empty()) {
+            (1, true) => stem.to_string(),
+            (1, false) => format!("{stem}.{ext}"),
+            (_, true) => format!("{stem}-{n}"),
+            (_, false) => format!("{stem}-{n}.{ext}"),
+        };
+        let dst = media_dir.join(&name);
+        if !dst.exists() {
+            copy_into(src, &dst)?;
+            return Ok(name);
+        }
+        if sha256_hex(&dst).is_ok_and(|h| h == sha256) {
+            return Ok(name);
+        }
+        n += 1;
+    }
+}
+
 /// ZON-12: copy a video into the media folder and describe it.
 pub fn import(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, String> {
     let ext = src
@@ -729,32 +765,12 @@ pub fn import(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, 
         ));
     };
     let sha256 = sha256_hex(src)?;
-    let stem = src
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let stem = file_stem(src);
     let orig = src
         .extension()
         .map(|e| e.to_string_lossy().into_owned())
         .unwrap_or_default();
-    // The same bytes reuse the file; other bytes of that name get -2, -3 ….
-    let mut n = 1;
-    let file = loop {
-        let name = if n == 1 {
-            format!("{stem}.{orig}")
-        } else {
-            format!("{stem}-{n}.{orig}")
-        };
-        let dst = media_dir.join(&name);
-        if !dst.exists() {
-            copy_into(src, &dst)?;
-            break name;
-        }
-        if sha256_hex(&dst).is_ok_and(|h| h == sha256) {
-            break name;
-        }
-        n += 1;
-    };
+    let file = place(src, &stem, &orig, &sha256, media_dir)?;
     Ok(Media {
         id: 0,
         name: stem,
@@ -767,6 +783,7 @@ pub fn import(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, 
         thumbnail: (facts.get("thumbnail").and_then(|t| t.as_str()))
             .unwrap_or_default()
             .to_string(),
+        ..Media::default()
     })
 }
 
@@ -784,6 +801,408 @@ pub fn relink(media: &Media, src: &Path, media_dir: &Path) -> Result<String, Str
     }
     copy_into(src, &media_dir.join(&media.file))?;
     Ok(media.file.clone())
+}
+
+// ---------- MLB-01: stills, many files, missing files, collect ----------
+
+/// MED-01: a still of at most this many bytes is taken.
+const MAX_STILL_BYTES: u64 = 50 * 1024 * 1024;
+/// MED-01: a still is scaled down to this on its long side.
+const STILL_MAX_SIDE: u32 = 4096;
+/// MED-02: the pixels the core gets of a still (zones, masks).
+const STILL_COPY_SIDE: u32 = 512;
+
+/// A scratch file in the temp folder; unique per call.
+fn scratch(ext: &str) -> PathBuf {
+    static N: AtomicU64 = AtomicU64::new(0);
+    std::env::temp_dir().join(format!(
+        "cmdmx-media-{}-{}.{ext}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ))
+}
+
+/// `sips -g pixelWidth -g pixelHeight`: the size of a picture the decoders cannot read.
+fn sips_size(src: &Path) -> Result<(u32, u32), String> {
+    let out = Command::new("sips")
+        .args(["-g", "pixelWidth", "-g", "pixelHeight"])
+        .arg(src)
+        .output()
+        .map_err(|e| format!("cannot run sips: {e}"))?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let get = |key: &str| {
+        (text.lines()).find_map(|l| {
+            l.trim()
+                .strip_prefix(key)?
+                .strip_prefix(':')?
+                .trim()
+                .parse()
+                .ok()
+        })
+    };
+    get("pixelWidth")
+        .zip(get("pixelHeight"))
+        .ok_or_else(|| format!("{}: sips cannot read its size", src.display()))
+}
+
+/// `sips`: `src` as `format` (`jpeg` or `png`), at most `max_side` on the long side when given.
+fn sips_convert(src: &Path, format: &str, max_side: Option<u32>, out: &Path) -> Result<(), String> {
+    let mut cmd = Command::new("sips");
+    cmd.args(["-s", "format", format]);
+    if let Some(side) = max_side {
+        cmd.arg("-Z").arg(side.to_string());
+    }
+    let done = cmd.arg(src).arg("--out").arg(out).output();
+    match done {
+        Ok(o) if o.status.success() && out.is_file() => Ok(()),
+        Ok(o) => Err(format!(
+            "{}: sips failed: {}",
+            src.display(),
+            String::from_utf8_lossy(&o.stderr).trim()
+        )),
+        Err(e) => Err(format!("{}: cannot run sips: {e}", src.display())),
+    }
+}
+
+/// MED-01: copy a still into the media folder and describe it. PNG and JPEG up to 4096 on the
+/// long side are copied as they are; larger ones are scaled down, HEIC and TIFF become JPEG and
+/// PNG (macOS `sips`), so the folder only holds PNG and JPEG.
+pub fn import_still(src: &Path, media_dir: &Path) -> Result<Media, String> {
+    let ext = (src.extension())
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let named = |why: &str| format!("{}: {why}", src.display());
+    let bytes = images::read_bytes(src, MAX_STILL_BYTES, "still")
+        .map_err(|_| named("over 50 MB or unreadable"))?;
+    // The output format of a conversion, and the extension of the copy.
+    let (format, out_ext) = match ext.as_str() {
+        "png" | "tif" | "tiff" => ("png", "png"),
+        "jpg" | "jpeg" => ("jpeg", if ext == "jpeg" { "jpeg" } else { "jpg" }),
+        "heic" => ("jpeg", "jpg"),
+        _ => return Err(named("only PNG, JPEG, HEIC and TIFF stills")),
+    };
+    let size = if matches!(ext.as_str(), "heic" | "tif" | "tiff") {
+        None
+    } else {
+        Some(images::size_of(&bytes).map_err(|e| named(&e))?)
+    };
+    let big = size.is_some_and(|(w, h)| w.max(h) > STILL_MAX_SIDE);
+    let convert = size.is_none() || big;
+    // `made` is the file to copy: the source, or sips' result.
+    let (made, bytes) = if convert {
+        let (w, h) = match size {
+            Some(s) => s,
+            None => sips_size(src)?,
+        };
+        let tmp = scratch(out_ext);
+        let cap = (w.max(h) > STILL_MAX_SIDE).then_some(STILL_MAX_SIDE);
+        sips_convert(src, format, cap, &tmp)?;
+        let done = images::read_bytes(&tmp, MAX_STILL_BYTES, "still");
+        match done {
+            Ok(b) => (tmp, b),
+            Err(e) => {
+                drop(std::fs::remove_file(&tmp));
+                return Err(named(&e));
+            }
+        }
+    } else {
+        (src.to_path_buf(), bytes)
+    };
+    let result = describe_still(src, &made, &bytes, out_ext, media_dir);
+    if convert {
+        drop(std::fs::remove_file(&made));
+    }
+    result
+}
+
+fn describe_still(
+    src: &Path,
+    made: &Path,
+    bytes: &[u8],
+    out_ext: &str,
+    media_dir: &Path,
+) -> Result<Media, String> {
+    let (width, height, rgb) =
+        images::decode(bytes).map_err(|e| format!("{}: {e}", src.display()))?;
+    let sha256 = sha256_hex(made)?;
+    let stem = file_stem(src);
+    let file = place(made, &stem, out_ext, &sha256, media_dir)?;
+    Ok(Media {
+        kind: MediaKind::Still,
+        name: stem,
+        file,
+        sha256,
+        bytes: bytes.len() as u64,
+        width,
+        height,
+        thumbnail: images::thumbnail_of(width, height, &rgb, 96),
+        ..Media::default()
+    })
+}
+
+/// MED-01: import each file by its extension; every refused or failed file is one warning
+/// naming it. The files that came in keep the order given.
+pub fn import_many(
+    paths: &[String],
+    media_dir: &Path,
+    helper: &[String],
+) -> (Vec<Media>, Vec<String>) {
+    let (mut added, mut warnings) = (Vec::new(), Vec::new());
+    for path in paths {
+        let src = Path::new(path);
+        let ext = (src.extension())
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let done = match ext.as_str() {
+            "png" | "jpg" | "jpeg" | "heic" | "tif" | "tiff" => import_still(src, media_dir),
+            "mov" | "mp4" | "m4v" => import(src, media_dir, helper),
+            _ => Err(format!(
+                "{path}: only PNG, JPEG, HEIC, TIFF, MOV, MP4 and M4V files"
+            )),
+        };
+        match done {
+            Ok(m) => added.push(m),
+            Err(e) => warnings.push(e),
+        }
+    }
+    (added, warnings)
+}
+
+/// MED-02: a still's file as pixels fitted to 512; run on a worker thread.
+pub fn decode_still(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
+    let bytes = images::read_bytes(path, MAX_STILL_BYTES, "still")?;
+    let (w, h, rgb) = images::decode(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let (w, h, rgb) = cmdmx_core::image::fit(w, h, &rgb, STILL_COPY_SIDE)
+        .ok_or_else(|| format!("{}: no pixels", path.display()))?;
+    Ok((u32::from(w), u32::from(h), rgb))
+}
+
+/// MED-02: decode every still the core wants and hand it the pixels; a file that cannot be read
+/// is a warning. (The daemon's loop does this on worker threads with `decode_still`.)
+#[cfg_attr(not(test), allow(dead_code))] // the loop uses `decode_still` on workers
+pub fn load_stills(engine: &mut Engine, media_dir: &Path) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for (id, file, sha) in engine.media_stills_wanted() {
+        let done = decode_still(&media_dir.join(&file)).and_then(|(w, h, rgb)| {
+            engine
+                .media_still_pixels(id, &sha, w, h, &rgb)
+                .map_err(|e| e.to_string())
+        });
+        if let Err(e) = done {
+            warnings.push(e);
+        }
+    }
+    warnings
+}
+
+/// SHW-44: write the stills that only live in the show as PNG files in the media folder.
+pub fn write_stills(engine: &mut Engine, media_dir: &Path) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for (id, image) in engine.media_unwritten() {
+        let tmp = scratch("png");
+        let written = (|| {
+            let png = images::png_bytes(
+                u32::from(image.width),
+                u32::from(image.height),
+                &image.pixels,
+            )
+            .ok_or("cannot encode the picture")?;
+            std::fs::write(&tmp, &png).map_err(|e| e.to_string())?;
+            let sha = sha256_hex(&tmp)?;
+            let stem: String = (image.name.chars())
+                .map(|c| {
+                    if matches!(c, '/' | ':' | '\\') {
+                        '-'
+                    } else {
+                        c
+                    }
+                })
+                .collect();
+            let stem = if stem.trim().is_empty() {
+                "Image".into()
+            } else {
+                stem
+            };
+            let file = place(&tmp, &stem, "png", &sha, media_dir)?;
+            let (w, h) = (u32::from(image.width), u32::from(image.height));
+            let thumb = images::thumbnail_of(w, h, &image.pixels, 96);
+            engine
+                .media_still_written(id, &file, &sha, png.len() as u64, &thumb)
+                .map_err(|e| e.to_string())
+        })();
+        drop(std::fs::remove_file(&tmp));
+        if let Err(e) = written {
+            warnings.push(format!("{}: {e}", image.name));
+        }
+    }
+    warnings
+}
+
+/// What the search for one missing file found.
+#[derive(Debug, PartialEq)]
+pub enum Found {
+    /// The file is in the media folder under this name.
+    File(String),
+    Missing,
+}
+
+/// MED-06: for every `(id, file, sha256, bytes)` whose file is not in `media_dir`: the file of the
+/// same hash, in `show_media` first, then in `media_dir`; found in `show_media` it is copied into
+/// `media_dir`. Only files of `bytes` length are hashed (any length when `bytes` is 0). Pure of
+/// the engine, so a worker thread can run it.
+pub fn search(
+    entries: &[(MediaId, String, String, u64)],
+    show_media: Option<&Path>,
+    media_dir: &Path,
+) -> Vec<(MediaId, Found)> {
+    let show_media = show_media.filter(|d| *d != media_dir);
+    let dirs: Vec<&Path> = show_media.into_iter().chain([media_dir]).collect();
+    let mut out = Vec::new();
+    for (id, file, sha, bytes) in entries {
+        if media_dir.join(file).is_file() {
+            continue;
+        }
+        let hit = dirs.iter().find_map(|dir| {
+            std::fs::read_dir(dir).ok()?.flatten().find_map(|e| {
+                let meta = e.metadata().ok()?;
+                let same = meta.is_file() && (*bytes == 0 || meta.len() == *bytes);
+                (same && !sha.is_empty() && sha256_hex(&e.path()).ok()?.eq_ignore_ascii_case(sha))
+                    .then(|| (*dir, e.path()))
+            })
+        });
+        let found = match hit {
+            Some((dir, path)) if Some(dir) == show_media => {
+                let name = Path::new(file);
+                let (stem, ext) = (
+                    file_stem(name),
+                    name.extension()
+                        .map(|e| e.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                );
+                place(&path, &stem, &ext, &sha.to_lowercase(), media_dir)
+                    .map_or(Found::Missing, Found::File)
+            }
+            Some((_, path)) => path.file_name().map_or(Found::Missing, |n| {
+                Found::File(n.to_string_lossy().into_owned())
+            }),
+            None => Found::Missing,
+        };
+        out.push((*id, found));
+    }
+    out
+}
+
+/// MED-06: the entries `search` takes: stills and videos with a file.
+pub fn search_entries(engine: &Engine) -> Vec<(MediaId, String, String, u64)> {
+    (engine.media().iter())
+        .filter(|m| m.kind != MediaKind::Source && !m.file.is_empty())
+        .map(|m| (m.id, m.file.clone(), m.sha256.clone(), m.bytes))
+        .collect()
+}
+
+/// MED-06: relink what was found, mark the rest missing (one warning).
+pub fn apply_search(engine: &mut Engine, found: &[(MediaId, Found)]) {
+    let mut gone = Vec::new();
+    for (id, f) in found {
+        match f {
+            Found::File(name) => {
+                if let Err(e) = engine.media_relink(*id, name) {
+                    eprintln!("warning: {e}");
+                }
+            }
+            Found::Missing => gone.push(*id),
+        }
+    }
+    engine.media_mark_missing(&gone);
+}
+
+/// MED-06: `search` and `apply_search` in one go.
+#[cfg_attr(not(test), allow(dead_code))] // the loop splits it over a worker
+pub fn resolve(engine: &mut Engine, show_media: Option<&Path>, media_dir: &Path) {
+    let found = search(&search_entries(engine), show_media, media_dir);
+    apply_search(engine, &found);
+}
+
+/// MED-07: the show and its files in one folder: `dest/<show>.cmdmx.json` and `dest/Media/<file>`.
+/// Refused, with nothing written, when they need more than `free_bytes`; a copy that fails takes
+/// back what it made. `progress(done, total)` after each file.
+pub fn collect(
+    show_json: &str,
+    show: &str,
+    files: &[String],
+    media_dir: &Path,
+    dest: &Path,
+    free_bytes: u64,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<(), String> {
+    let mut need = show_json.len() as u64;
+    for f in files {
+        if Path::new(f).file_name() != Some(f.as_ref()) {
+            return Err(format!("{f}: not a file name"));
+        }
+        let size = std::fs::metadata(media_dir.join(f))
+            .map_err(|e| format!("{f}: {e}"))?
+            .len();
+        need = need.saturating_add(size);
+    }
+    if need > free_bytes {
+        return Err(format!(
+            "not enough room for {}: {} MB needed, {} MB free",
+            dest.display(),
+            need / 1_000_000,
+            free_bytes / 1_000_000
+        ));
+    }
+    let made_dest = !dest.exists();
+    let mut made: Vec<PathBuf> = Vec::new();
+    let done = (|| {
+        for (i, f) in files.iter().enumerate() {
+            let to = dest.join("Media").join(f);
+            let existed = to.exists();
+            copy_into(&media_dir.join(f), &to)?;
+            if !existed {
+                made.push(to);
+            }
+            progress(i + 1, files.len());
+        }
+        if files.is_empty() {
+            progress(0, 0);
+        }
+        let json = dest.join(format!("{show}.cmdmx.json"));
+        let part = dest.join(format!("{show}.cmdmx.json.part"));
+        std::fs::write(&part, show_json)
+            .and_then(|()| std::fs::rename(&part, &json))
+            .map_err(|e| format!("{}: {e}", json.display()))?;
+        Ok(())
+    })();
+    if done.is_err() {
+        for f in &made {
+            drop(std::fs::remove_file(f));
+        }
+        drop(std::fs::remove_dir(dest.join("Media")));
+        if made_dest {
+            drop(std::fs::remove_dir(dest));
+        }
+    }
+    done
+}
+
+/// MED-07: the free space of the volume `path` is on (its nearest existing ancestor).
+pub fn free_bytes(path: &Path) -> u64 {
+    let Some(dir) = path.ancestors().find(|d| d.exists()) else {
+        return 0;
+    };
+    let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) else {
+        return 0;
+    };
+    // SAFETY: `c` is a valid C string and `st` is a zeroed statvfs the call fills.
+    unsafe {
+        let mut st: libc::statvfs = std::mem::zeroed();
+        if libc::statvfs(c.as_ptr(), &mut st) != 0 {
+            return 0;
+        }
+        (st.f_bavail as u64).saturating_mul(st.f_frsize as u64)
+    }
 }
 
 #[cfg(test)]
@@ -837,6 +1256,7 @@ mod tests {
                 duration: 4.0,
                 fps: 25.0,
                 thumbnail: String::new(),
+                ..Media::default()
             })
             .unwrap();
         let rect = Rect {
@@ -1078,6 +1498,7 @@ mod tests {
             duration: 4.0,
             fps: 25.0,
             thumbnail: String::new(),
+            ..Media::default()
         };
         std::fs::write(dir.join("wrong.mov"), b"xyz").unwrap();
         assert!(relink(&m, &dir.join("wrong.mov"), &media).is_err());
@@ -1263,3 +1684,13 @@ mod tests {
         assert_eq!(e.ndi(), (false, &[][..]));
     }
 }
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+#[path = "media_library_tests.rs"]
+mod library_tests;

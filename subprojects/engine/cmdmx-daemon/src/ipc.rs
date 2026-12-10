@@ -216,7 +216,23 @@ pub enum Command {
         id: cmdmx_core::image::ImageId,
     },
     /// ZON-12: the media library; import and relink copy a file on a worker thread.
+    /// MED-01: the files of one drop; a worker thread imports them, one undo step.
     MediaImport {
+        paths: Vec<String>,
+    },
+    /// MED-03: a library entry for an NDI source.
+    MediaSourceAdd {
+        ndi_name: String,
+        name: Option<String>,
+    },
+    MediaTag {
+        media: cmdmx_core::zone::MediaId,
+        tags: Vec<String>,
+    },
+    MediaRemoveUnused,
+    /// MED-05: a worker thread imports the new file.
+    MediaReplace {
+        media: cmdmx_core::zone::MediaId,
         path: String,
     },
     MediaRename {
@@ -230,8 +246,13 @@ pub enum Command {
         media: cmdmx_core::zone::MediaId,
         path: String,
     },
-    /// ZON-12: what the worker made of `MediaImport`; not from the wire.
-    MediaAdded(cmdmx_core::zone::Media),
+    /// MED-01: what the worker made of `MediaImport`; not from the wire.
+    MediaAddedMany(Vec<cmdmx_core::zone::Media>),
+    /// MED-05: what the worker made of `MediaReplace`; not from the wire.
+    MediaReplaced {
+        media: cmdmx_core::zone::MediaId,
+        new: cmdmx_core::zone::Media,
+    },
     /// ZON-12: what the worker made of `MediaRelink`; not from the wire.
     MediaRelinked {
         media: cmdmx_core::zone::MediaId,
@@ -1331,6 +1352,17 @@ fn string(v: &serde_json::Value, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("missing or invalid \"{key}\""))
 }
 
+/// A JSON array of strings; `key` names it in the error. `media.import` needs at least one.
+fn string_list(v: &serde_json::Value, key: &str) -> Result<Vec<String>, String> {
+    let list: Option<Vec<String>> = v
+        .as_array()
+        .and_then(|a| a.iter().map(|s| s.as_str().map(String::from)).collect());
+    match list {
+        Some(l) if key != "paths" || !l.is_empty() => Ok(l),
+        _ => Err(format!("invalid \"{key}\" (expected an array of strings)")),
+    }
+}
+
 /// An optional string field: absent is `None`, present but not a string is an error.
 fn opt_string(v: &serde_json::Value, key: &str) -> Result<Option<String>, String> {
     v.get(key).map(|_| string(v, key)).transpose()
@@ -2076,6 +2108,25 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             id: uint(&v, "id")?,
         }),
         Some("media.import") => Ok(Command::MediaImport {
+            paths: match v.get("paths") {
+                None => vec![string(&v, "path")?],
+                Some(p) => string_list(p, "paths")?,
+            },
+        }),
+        Some("media.source_add") => Ok(Command::MediaSourceAdd {
+            ndi_name: string(&v, "ndi_name")?,
+            name: opt_string(&v, "name")?,
+        }),
+        Some("media.tag") => Ok(Command::MediaTag {
+            media: uint(&v, "media")?,
+            tags: v.get("tags").map_or_else(
+                || Err("missing \"tags\"".into()),
+                |t| string_list(t, "tags"),
+            )?,
+        }),
+        Some("media.remove_unused") => Ok(Command::MediaRemoveUnused),
+        Some("media.replace") => Ok(Command::MediaReplace {
+            media: uint(&v, "media")?,
             path: string(&v, "path")?,
         }),
         Some("media.rename") => Ok(Command::MediaRename {
@@ -2350,6 +2401,9 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
         })),
         Some("show.delete") => Ok(Command::Show(ShowRequest::Delete {
             name: string(&v, "name")?,
+        })),
+        Some("show.collect") => Ok(Command::Show(ShowRequest::Collect {
+            path: string(&v, "path")?,
         })),
         Some("show.save_as") => Ok(Command::Show(ShowRequest::SaveAs {
             name: string(&v, "name")?,
@@ -3724,10 +3778,37 @@ fn zones_same(
         && (zones.iter().zip(status)).all(|(z, s)| engine.zone_status(z.id) == *s)
 }
 
-fn media_keys(engine: &Engine) -> Vec<(cmdmx_core::zone::Media, bool)> {
+/// MED-01: a library entry as the delta compares it: the entry, its users, missing, live.
+type MediaKey = (
+    cmdmx_core::zone::Media,
+    Vec<cmdmx_core::zone::MediaUser>,
+    bool,
+    bool,
+);
+
+fn media_keys(engine: &Engine) -> Vec<MediaKey> {
     (engine.media().iter())
-        .map(|m| (m.clone(), engine.media_missing(m.id)))
+        .map(|m| {
+            (
+                m.clone(),
+                engine.media_users(m.id),
+                engine.media_missing(m.id),
+                engine.media_live(m.id),
+            )
+        })
         .collect()
+}
+
+/// MED-01: whether the library is as `keys` has it, without cloning an entry. MED-04: the users
+/// are worked out again only after an edit (`Engine::edits`), never every tick.
+fn media_same(engine: &Engine, keys: &[MediaKey], edited: bool) -> bool {
+    engine.media().len() == keys.len()
+        && (engine.media().iter().zip(keys)).all(|(m, k)| {
+            *m == k.0
+                && engine.media_missing(m.id) == k.2
+                && engine.media_live(m.id) == k.3
+                && (!edited || engine.media_users(m.id) == k.1)
+        })
 }
 
 fn ndi_key(engine: &Engine) -> (bool, Vec<String>) {
@@ -3747,19 +3828,24 @@ fn zone_status_lists(engine: &Engine) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// ZON-12: a library entry as the show saves it, and whether its file is gone.
+/// MED-01: a library entry as the show saves it, with where it is used, whether its file is
+/// gone and, for a source, whether it is on the air.
 #[derive(Serialize)]
 struct MediaInfo<'a> {
     #[serde(flatten)]
     media: &'a cmdmx_core::zone::Media,
+    users: Vec<cmdmx_core::zone::MediaUser>,
     missing: bool,
+    live: bool,
 }
 
 fn media_infos(engine: &Engine) -> Vec<MediaInfo<'_>> {
     (engine.media().iter())
         .map(|m| MediaInfo {
             media: m,
+            users: engine.media_users(m.id),
             missing: engine.media_missing(m.id),
+            live: engine.media_live(m.id),
         })
         .collect()
 }
@@ -4916,7 +5002,9 @@ pub struct Published {
     zone_members: Vec<Vec<cmdmx_core::zone::Member>>,
     zone_status: Vec<Vec<String>>,
     /// ZON-12: the library and which files are gone.
-    media: Vec<(cmdmx_core::zone::Media, bool)>,
+    media: Vec<MediaKey>,
+    /// MED-04: `Engine::edits` when the users were last compared.
+    media_edits: u64,
     /// ZON-14: what the finder last found.
     ndi: (bool, Vec<String>),
     fixtures: Vec<Fixture>,
@@ -4974,6 +5062,7 @@ impl Published {
             zone_members: zone_member_lists(engine),
             zone_status: zone_status_lists(engine),
             media: media_keys(engine),
+            media_edits: engine.edits(),
             ndi: ndi_key(engine),
             fixtures: engine.fixtures().cloned().collect(),
             kinds: fixture_kinds(engine).collect(),
@@ -5166,10 +5255,9 @@ impl Published {
             }));
         }
         // ZON-12: the whole list, once, after any change of the library or a file going missing.
-        if !(engine.media().iter())
-            .map(|m| (m, engine.media_missing(m.id)))
-            .eq(self.media.iter().map(|(m, x)| (m, *x)))
-        {
+        let edited = engine.edits() != self.media_edits;
+        self.media_edits = engine.edits();
+        if !media_same(engine, &self.media, edited) {
             self.media = media_keys(engine);
             out.push(to_json(&MediaDelta {
                 v: PROTOCOL,
@@ -5588,9 +5676,10 @@ fn show_event(shows: &Shows, req: ShowRequest) -> Event {
             Ok(()) => Event::Command(Command::Show(req)),
             Err(e) => Event::Warning(e),
         },
-        ShowRequest::List | ShowRequest::MergeRead { .. } | ShowRequest::Merge { .. } => {
-            Event::Command(Command::Show(req))
-        }
+        ShowRequest::List
+        | ShowRequest::MergeRead { .. }
+        | ShowRequest::Merge { .. }
+        | ShowRequest::Collect { .. } => Event::Command(Command::Show(req)),
     }
 }
 
@@ -14015,6 +14104,7 @@ mod tests {
             duration: 4.0,
             fps: 25.0,
             thumbnail: String::new(),
+            ..cmdmx_core::zone::Media::default()
         }
     }
 
@@ -14024,7 +14114,7 @@ mod tests {
         assert_eq!(
             ok(r#"{"v":1,"cmd":"media.import","path":"/tmp/a.mov"}"#),
             Command::MediaImport {
-                path: "/tmp/a.mov".into()
+                paths: vec!["/tmp/a.mov".into()]
             }
         );
         assert_eq!(
@@ -14118,5 +14208,190 @@ mod tests {
             status[0].as_str().unwrap().contains("clouds.mov"),
             "{status}"
         );
+    }
+
+    // ---- MLB-01: the media library on the wire (IPC-73, MED-08) -----------------------------
+    //
+    // API under test: `Command::MediaImport { paths: Vec<String> }` (`paths`, or one `path` as
+    // before), `MediaSourceAdd { ndi_name, name: Option<String> }`, `MediaTag { media, tags }`,
+    // `MediaRemoveUnused`, `MediaReplace { media, path }` and `Show(ShowRequest::Collect { path })`.
+    // Each snapshot and `media` delta entry carries the show's fields plus `users` (the core's
+    // `MediaUser`s), `missing`, `live` (a source's) and the 96 x 96 `thumbnail`.
+
+    #[test]
+    fn ipc_73_the_new_media_commands_parse() {
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"media.import","paths":["/tmp/a.png","/tmp/b.mov"]}"#),
+            Command::MediaImport {
+                paths: vec!["/tmp/a.png".into(), "/tmp/b.mov".into()]
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"media.import","path":"/tmp/a.mov"}"#),
+            Command::MediaImport {
+                paths: vec!["/tmp/a.mov".into()]
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"media.source_add","ndi_name":"PC (Beamer)"}"#),
+            Command::MediaSourceAdd {
+                ndi_name: "PC (Beamer)".into(),
+                name: None
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"media.source_add","ndi_name":"PC (Beamer)","name":"Beamer"}"#),
+            Command::MediaSourceAdd {
+                ndi_name: "PC (Beamer)".into(),
+                name: Some("Beamer".into())
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"media.tag","media":3,"tags":["Kerst"]}"#),
+            Command::MediaTag {
+                media: 3,
+                tags: vec!["Kerst".into()]
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"media.remove_unused"}"#),
+            Command::MediaRemoveUnused
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"media.replace","media":3,"path":"/tmp/c.png"}"#),
+            Command::MediaReplace {
+                media: 3,
+                path: "/tmp/c.png".into()
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"show.collect","path":"/tmp/Kerk"}"#),
+            Command::Show(ShowRequest::Collect {
+                path: "/tmp/Kerk".into()
+            })
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"media.import","paths":[]}"#,
+            r#"{"v":1,"cmd":"media.source_add"}"#,
+            r#"{"v":1,"cmd":"media.tag","media":3}"#,
+            r#"{"v":1,"cmd":"media.replace","media":3}"#,
+            r#"{"v":1,"cmd":"show.collect"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ipc_73_source_add_tag_and_remove_unused_act_on_the_engine() {
+        let mut e = engine();
+        run_json(
+            &mut e,
+            r#"{"v":1,"cmd":"media.source_add","ndi_name":"PC (Beamer)","name":"Beamer"}"#,
+        )
+        .unwrap();
+        let id = e.media()[0].id;
+        run_json(
+            &mut e,
+            &format!(r#"{{"v":1,"cmd":"media.tag","media":{id},"tags":["Kerst"]}}"#),
+        )
+        .unwrap();
+        assert_eq!(e.media()[0].tags, vec!["Kerst".to_string()]);
+        run_json(&mut e, r#"{"v":1,"cmd":"media.remove_unused"}"#).unwrap();
+        assert!(e.media().is_empty());
+    }
+
+    #[test]
+    fn ipc_73_the_snapshot_carries_kind_users_missing_live_and_the_thumbnail() {
+        let mut e = zone_engine();
+        let mut published = Published::new(&e, &[], &show_state());
+        let mut c = clouds();
+        c.thumbnail = "iVBORw0KGgo=".into();
+        let m = e.media_add(c).unwrap();
+        let n = e.media_source_add("PC (Beamer)", None).unwrap();
+        e.ndi_set(true, vec!["PC (Beamer)".into()]);
+        let rect = cmdmx_core::zone::Rect {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            w: 2.0,
+            h: 1.0,
+            rot: 0.0,
+        };
+        let z = e.zone_create("Stage", rect).unwrap();
+        e.zone_layer_add(
+            z,
+            cmdmx_core::zone::Content::Video {
+                media: m,
+                mode: cmdmx_core::zone::VideoMode::Loop,
+            },
+            None,
+        )
+        .unwrap();
+        e.tick(0.025);
+        let v = snapshot_of(&e);
+        let video = &v["media"][0];
+        assert_eq!(video["kind"], json!("Video"));
+        assert_eq!(video["thumbnail"], json!("iVBORw0KGgo="));
+        assert_eq!(video["missing"], json!(false));
+        assert_eq!(video["users"][0]["kind"], json!("Layer"));
+        assert_eq!(video["users"][0]["zone"], json!(z));
+        assert_eq!(video["users"][0]["layer"], json!(0));
+        assert!(video["users"][0]["label"]
+            .as_str()
+            .unwrap()
+            .contains("Stage"));
+        let source = &v["media"][1];
+        assert_eq!(source["id"], json!(n));
+        assert_eq!(source["kind"], json!("Source"));
+        assert_eq!(source["live"], json!(true));
+        assert_eq!(source["users"], json!([]));
+        let d = published.diff(&e, &[], &show_state());
+        assert_eq!(deltas(&d, "media")[0]["media"], v["media"]);
+        e.ndi_set_silent("PC (Beamer)", true);
+        e.tick(0.05);
+        let d = published.diff(&e, &[], &show_state());
+        assert_eq!(deltas(&d, "media")[0]["media"][1]["live"], json!(false));
+    }
+
+    #[test]
+    fn ipc_73_med_04_users_follow_an_edit_and_are_not_worked_out_every_tick() {
+        let mut e = zone_engine();
+        let m = e.media_add(clouds()).unwrap();
+        let mut published = Published::new(&e, &[], &show_state());
+        let rect = cmdmx_core::zone::Rect {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            w: 2.0,
+            h: 1.0,
+            rot: 0.0,
+        };
+        let mut h = cmdmx_core::undo::History::default();
+        h.edit(&mut e, "Layer", None, |e| {
+            let z = e.zone_create("Stage", rect)?;
+            e.zone_layer_add(
+                z,
+                cmdmx_core::zone::Content::Video {
+                    media: m,
+                    mode: cmdmx_core::zone::VideoMode::Loop,
+                },
+                None,
+            )
+        })
+        .unwrap();
+        e.tick(0.025);
+        let d = published.diff(&e, &[], &show_state());
+        assert_eq!(
+            deltas(&d, "media")[0]["media"][0]["users"][0]["kind"],
+            json!("Layer")
+        );
+        assert_eq!(published.media_edits, e.edits());
+        e.tick(0.05);
+        assert!(deltas(&published.diff(&e, &[], &show_state()), "media").is_empty());
+        h.undo(&mut e).unwrap();
+        e.tick(0.075);
+        let d = published.diff(&e, &[], &show_state());
+        assert_eq!(deltas(&d, "media")[0]["media"][0]["users"], json!([]));
     }
 }

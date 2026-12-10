@@ -1,8 +1,21 @@
 # engine — State
 
-_Last updated: 2026-12-10 (ZDB-01)_
+_Last updated: 2026-12-10 (MLB-01)_
 
 ## Current step
+MLB-01 (2026-12-10, MED-01..08; IPC-73, SHW-44): `zone::Media` gains `kind` {Still, Video, Source}, `tags`, `bytes`,
+`codec`, `ndi_name` (unset fields absent from JSON); `MediaUser`/`UserKind`. One id counter for all kinds, saved as
+`media_next_id`. Stills' 512 and 256 px copies are live state (`media_still_pixels`, `media_stills_wanted`, keyed by
+hash); `images()` is now a derived list of the 256 copies. `image_import` makes a still without a file, which the
+daemon writes (`write_stills`); until then the show keeps its pixels in `images`. `media_users`, `media_tag`,
+`media_remove_unused`, `media_replace`, `media_source_add`, `media_live`, `media_mark_missing`; `Engine::edits()`
+counts edits so the snapshot works out users only after one. Schema 29 (28 -> 29 gives media a kind, moves a video
+whose id an image has). Daemon `media.rs`: `import_many`/`import_still` (`sips` for HEIC, TIFF and over 4096 px),
+`decode_still` on workers, `search`/`apply_search` after a show opens (the show's `Media` folder first), `collect`.
+IPC: `media.import {paths}`, `media.source_add`, `media.tag`, `media.remove_unused`, `media.replace`, `show.collect`
+(message `collect` with done/total); `image.*` stay until MLB-02. Tests `cmdmx-core/tests/media.rs`,
+`cmdmx-daemon/src/media_library_tests.rs`, `ipc_73_…`.
+
 ZDB-01 (2026-12-10, ZON-21, 22, 24 for planes, 25; IPC-74, SHW-45): `zone::Plane` {Top, Front, Side, Tilted {pan,
 tilt}}, `zone::Depth` {near?, far?}, `Rect.z`; `Zone.plane`/`depth` (absent from JSON at their defaults), `ZoneSet::Plane`
 and `Depth`. `Rect::project` gives (u, v, distance) from a plane's frame, Top through `canvas_point` unchanged; `Live::build`

@@ -5,6 +5,16 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — The media library: what MLB-01 chose where the criteria were silent (MED-01..08)
+
+**Decision:** Stills over 4096 px, HEIC and TIFF go through macOS `sips` on import, so the media folder only holds PNG and JPEG the daemon decodes itself. A still the show held inside it (schema 28 and before, or `image.import`) stays in the show's `images` until the daemon has written it as a PNG, so a failed write loses nothing. A source is live while the NDI finder lists it and it is not silent. Users (MED-04) are worked out again only after an edit, counted by `Engine::edits()`. `image.*` and `media.import {path}` keep working until the app moves to the library (MLB-02). `show.collect` is not an undo step and is not refused while locked: it changes nothing in the show.
+
+**Alternatives considered:** decoding HEIC in the media helper; keeping big stills as decoded PNGs; working out users every tick.
+
+**Reasoning:** `sips` ships with macOS and needs no new dependency; a PNG of a photo is several times its JPEG.
+
+**Reversal trigger:** CMDMX runs where `sips` is not; a user edit that changes users without an undo step.
+
 ## 2026-12-10 — Zone planes: what ZDB-01 chose where the criteria were silent (ZON-21, 22, 25)
 
 **Decision:** Each plane has a frame (e_u, e_v, n) through the rect's centre: Top (x, y, +z), Front (x, z, +y towards

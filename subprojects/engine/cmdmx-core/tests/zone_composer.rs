@@ -345,6 +345,7 @@ fn video(e: &mut Engine, name: &str) -> u32 {
         duration: 4.0,
         fps: 25.0,
         thumbnail: String::new(),
+        ..Media::default()
     })
     .unwrap()
 }

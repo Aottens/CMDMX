@@ -27,7 +27,7 @@ use crate::zone::{Media, Zone};
 use crate::{CoreError, UniverseId};
 
 /// SHW-04: every change to the schema raises this and comes with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 28;
+pub const SCHEMA_VERSION: u32 = 29;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -245,6 +245,13 @@ pub struct Show {
     /// SHW-43: the video files the zones' layers play; absent while there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub media: Vec<Media>,
+    /// MED-01: above every media id ever used; absent while no media was ever added.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub media_next_id: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 impl Show {
@@ -484,7 +491,68 @@ fn migrate(value: &mut serde_json::Value, version: u64) -> Vec<String> {
         }
         migrations.push("27 -> 28: zones may stand on a plane (Top, Front, Side, Tilted) with a depth range, nothing else changes".into());
     }
+    if version < 29 {
+        migrate_28_to_29(value);
+        migrations.push(
+            "28 -> 29: media entries gain a kind (Video); a video whose id an image has moves to a free id, the images become stills"
+                .into(),
+        );
+    }
     migrations
+}
+
+/// MED-01, SHW-44: media entries are `Video`s; images become stills with their ids, so a video
+/// that shares an id with an image takes the next free one, and the layers that play it follow.
+fn migrate_28_to_29(value: &mut serde_json::Value) {
+    use serde_json::Value;
+    if let Some(show) = value.as_object_mut() {
+        show.insert("schema_version".into(), 29.into());
+    }
+    let ids = |v: &Value, key: &str| -> Vec<u64> {
+        let list = v.get(key).and_then(Value::as_array);
+        (list.into_iter().flatten())
+            .filter_map(|m| m.get("id").and_then(Value::as_u64))
+            .collect()
+    };
+    let images = ids(value, "images");
+    let mut top = images
+        .iter()
+        .chain(&ids(value, "media"))
+        .copied()
+        .max()
+        .unwrap_or(0);
+    let mut moved: Vec<(u64, u64)> = Vec::new();
+    if let Some(list) = value.get_mut("media").and_then(Value::as_array_mut) {
+        for m in list.iter_mut().filter_map(Value::as_object_mut) {
+            m.insert("kind".into(), "Video".into());
+            let id = m.get("id").and_then(Value::as_u64).unwrap_or(0);
+            if images.contains(&id) {
+                top += 1;
+                m.insert("id".into(), top.into());
+                moved.push((id, top));
+            }
+        }
+    }
+    if !moved.is_empty() {
+        fn follow(v: &mut Value, moved: &[(u64, u64)]) {
+            match v {
+                Value::Object(o) => {
+                    if o.get("kind").and_then(Value::as_str) == Some("Video") {
+                        let old = o.get("media").and_then(Value::as_u64);
+                        if let Some(&(_, new)) = moved.iter().find(|(from, _)| Some(*from) == old) {
+                            o.insert("media".into(), new.into());
+                        }
+                    }
+                    o.values_mut().for_each(|c| follow(c, moved));
+                }
+                Value::Array(a) => a.iter_mut().for_each(|c| follow(c, moved)),
+                _ => {}
+            }
+        }
+        if let Some(zones) = value.get_mut("zones") {
+            follow(zones, &moved);
+        }
+    }
 }
 
 /// CUE-58: a fade out equal to its fade in becomes As In (the key goes), any other stays a number.

@@ -251,6 +251,10 @@ open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (
   cue crossfades one entry into the next. A zone can stand in space: on the floor plan (Top), across the stage facing
   the audience (Front), along its side (Side) or tilted, with the picture upright and a depth range that takes only
   the truss or only the floor (set through the assistant or the API for now; the Plan's views follow).
+- A media library in the engine: stills (PNG, JPEG, HEIC, TIFF), videos and NDI sources kept by name, imported
+  several at once into `~/Documents/CMDMX/Media`; each entry knows which zone layers, masks, cues and palettes use it,
+  can be renamed, tagged, replaced or removed (not while used), and a file that moved is found again by its contents.
+  *Collect media* writes a show and its files into one folder for another Mac (the Media window follows in the app).
 - Zones in the app: each zone is a named frame on the Plan with a faint fill of its picture; in Edit a *Zone* tool
   draws one, *Zone from selection* puts one around the selected fixtures, and handles move, resize and turn it. The
   *Composer* window (⌥⌘Z, or *Composer* on the Plan) lists the zones with live pictures, shows each layer as a card

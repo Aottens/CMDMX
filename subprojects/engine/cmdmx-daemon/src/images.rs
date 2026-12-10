@@ -13,36 +13,69 @@ pub type Picture = (String, u32, u32, Vec<u8>);
 /// FX-86: read a PNG or JPEG (by its content, not its extension) of at most 4 MB.
 pub fn read(path: &str) -> Result<Picture, String> {
     let file = std::path::Path::new(path);
-    let meta = std::fs::metadata(file).map_err(|e| format!("image {path}: {e}"))?;
-    if !meta.is_file() {
-        return Err(format!("image {path} is not a file"));
-    }
-    if meta.len() > MAX_BYTES {
-        return Err(format!("image {path} is over 4 MB"));
-    }
-    // A file can grow after the check: never read more than the limit plus one byte.
-    let mut bytes = Vec::new();
-    Read::take(
-        std::fs::File::open(file).map_err(|e| format!("image {path}: {e}"))?,
-        MAX_BYTES + 1,
-    )
-    .read_to_end(&mut bytes)
-    .map_err(|e| format!("image {path}: {e}"))?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err(format!("image {path} is over 4 MB"));
-    }
-    let (w, h, rgb) = if bytes.starts_with(b"\x89PNG") {
-        png(&bytes)
-    } else if bytes.starts_with(&[0xFF, 0xD8]) {
-        jpeg(&bytes)
-    } else {
-        Err("not a PNG or JPEG".to_string())
-    }
-    .map_err(|why| format!("image {path}: {why}"))?;
+    let bytes = read_bytes(file, MAX_BYTES, "image")?;
+    let (w, h, rgb) = decode(&bytes).map_err(|why| format!("image {path}: {why}"))?;
     let name = file
         .file_stem()
         .map_or_else(|| "Image".into(), |s| s.to_string_lossy().into_owned());
     Ok((name, w, h, rgb))
+}
+
+/// MED-01: the bytes of a file of at most `max` bytes; a larger one is refused before it is read.
+pub fn read_bytes(file: &std::path::Path, max: u64, what: &str) -> Result<Vec<u8>, String> {
+    let path = file.display();
+    let over = || format!("{what} {path} is over {} MB", max / (1024 * 1024));
+    let meta = std::fs::metadata(file).map_err(|e| format!("{what} {path}: {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("{what} {path} is not a file"));
+    }
+    if meta.len() > max {
+        return Err(over());
+    }
+    // A file can grow after the check: never read more than the limit plus one byte.
+    let mut bytes = Vec::new();
+    Read::take(
+        std::fs::File::open(file).map_err(|e| format!("{what} {path}: {e}"))?,
+        max + 1,
+    )
+    .read_to_end(&mut bytes)
+    .map_err(|e| format!("{what} {path}: {e}"))?;
+    if bytes.len() as u64 > max {
+        return Err(over());
+    }
+    Ok(bytes)
+}
+
+/// A PNG or JPEG, by its content, as width, height and 8-bit RGB pixels.
+pub fn decode(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
+    if bytes.starts_with(b"\x89PNG") {
+        png(bytes)
+    } else if bytes.starts_with(&[0xFF, 0xD8]) {
+        jpeg(bytes)
+    } else {
+        Err("not a PNG or JPEG".to_string())
+    }
+}
+
+/// MED-01: the size of a PNG or JPEG from its header, without decoding the pixels.
+pub fn size_of(bytes: &[u8]) -> Result<(u32, u32), String> {
+    if bytes.starts_with(b"\x89PNG") {
+        let be = |r: std::ops::Range<usize>| {
+            let b: [u8; 4] = bytes.get(r)?.try_into().ok()?;
+            Some(u32::from_be_bytes(b))
+        };
+        be(16..20)
+            .zip(be(20..24))
+            .ok_or_else(|| "a PNG without a header".to_string())
+    } else if bytes.starts_with(&[0xFF, 0xD8]) {
+        use zune_jpeg::zune_core::bytestream::ZCursor;
+        let mut d = zune_jpeg::JpegDecoder::new(ZCursor::new(bytes));
+        d.decode_headers().map_err(|e| format!("{e:?}"))?;
+        let i = d.info().ok_or("no size")?;
+        Ok((u32::from(i.width), u32::from(i.height)))
+    } else {
+        Err("not a PNG or JPEG".to_string())
+    }
 }
 
 fn png(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
@@ -86,21 +119,31 @@ fn jpeg(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
 
 /// FX-90: the image fitted into 64 x 64 as a PNG, base64; empty when it cannot be made.
 pub fn thumbnail(image: &Image) -> String {
+    thumbnail_of(
+        u32::from(image.width),
+        u32::from(image.height),
+        &image.pixels,
+        64,
+    )
+}
+
+/// The pixels fitted into `side` x `side` as a PNG, base64; empty when it cannot be made.
+pub fn thumbnail_of(width: u32, height: u32, rgb: &[u8], side: u32) -> String {
     let make = || -> Option<Vec<u8>> {
-        let (w, h, rgb) = fit(
-            u32::from(image.width),
-            u32::from(image.height),
-            &image.pixels,
-            64,
-        )?;
-        let mut out = Vec::new();
-        let mut encoder = png::Encoder::new(&mut out, u32::from(w), u32::from(h));
-        encoder.set_color(png::ColorType::Rgb);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().ok()?;
-        writer.write_image_data(&rgb).ok()?;
-        writer.finish().ok()?;
-        Some(out)
+        let (w, h, rgb) = fit(width, height, rgb, side)?;
+        png_bytes(u32::from(w), u32::from(h), &rgb)
     };
     make().map(|png| base64_encode(&png)).unwrap_or_default()
+}
+
+/// 8-bit RGB pixels as a PNG file.
+pub fn png_bytes(width: u32, height: u32, rgb: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().ok()?;
+    writer.write_image_data(rgb).ok()?;
+    writer.finish().ok()?;
+    Some(out)
 }
