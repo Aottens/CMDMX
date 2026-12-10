@@ -5,6 +5,12 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — Zones: a composed picture on the rig, played as a fixture (P2-14, ADR-015, IDEA-63)
+The owner wants a DyLOS, extensive and easier to use, with NDI from the start, built now. Approved, every
+recommendation: zones on the plan with up to eight layers, a zone is a fixture recorded in cues, mapped between the
+playbacks and the programmer; video and NDI in a Swift helper; the NDI runtime is the user's install; video files in a
+media folder; pixel effects stay (`zones.md` ZON-01..20). The service candidate is tagged before ZNB-01 merges.
+
 ## 2026-12-09 — The Plan in a window of its own (P2-13, IDEA-62)
 The owner found the Plan too small to use while programming *Kerk*, even with Expand. Approved, every recommendation:
 a Pop out Plan window (⇧⌘P) on any screen, kept beside the Fixtures window's Plan, with its own zoom, keys going to the

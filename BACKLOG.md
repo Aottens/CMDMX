@@ -677,6 +677,21 @@ Builds: PLB-01 alone (M; core, show and daemon); PLB-02 alone (L; the Plan view)
 | P2-13 | Spec the Plan as a window of its own (IDEA-62, owner 2026-12-09: the Plan is too small to use): `plan.md` PLN-28..32, build row PLB-06; owner approves. | PLN, UI | S | done (2026-12-09, #420; every recommendation accepted) |
 | PLB-06 | App: Pop out and ⇧⌘P open a Plan window on any screen, with its own zoom, keys to the command line, reopening where it was, the lock cover, `scripts/app-cpu.sh --plan-window`; the manual and the hand check on a copy of *Kerk*; with FIX-27 in its own commit. Needs P2-13. | PLN-28..32 | M | done (2026-12-10, #422) |
 
+### Zones, a composed picture on the rig (IDEA-63; spec P2-14)
+The owner wants a pixel and media engine like Onyx DyLOS, extensive and easier to use, with NDI so the church rig can be
+an ambilight of the projector (2026-12-10: build it now, not needed for Christmas). Spec `zones.md` ZON-01..20, ADR-015,
+IPC-72, SHW-43 (schema 27). Approved by the owner 2026-12-10, every recommendation accepted (`zones.md`, *Owner decisions*).
+Builds: ZNB-01 alone (L); ZNB-02 alone (M); ZNB-03 alone (L); ZNB-04 alone (L), beside ZNB-03; ZNB-05 alone (M).
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| P2-14 | Spec zones (IDEA-63, owner 2026-12-10): research DyLOS and NDI, `zones.md` ZON-01..20, ADR-015, IPC-72, SHW-43, build rows ZNB-01..05; owner approves. | ZON, IPC, SHW | S | done (2026-12-10, #424; every recommendation accepted) |
+| ZNB-01 | Core, show and daemon: zones, members, canvas points, layers with solid, generator and image content, compositing, masks, mapping in the merge, schema 27, zone commands and snapshot; tests `zon_01_…` to `zon_07_…`, `zon_10_…`, `zon_11_…`, `shw_43_…`, `ipc_72_…`. Needs P2-14. | ZON-01..07, 10, 11, 15, 16 | L | todo |
+| ZNB-02 | The zone as a fixture: its profile and handle, programmer, cues, palettes, fades, release and the content crossfade; tests `zon_08_…`, `zon_09_…`. Needs ZNB-01. | ZON-08, 09 | M | todo |
+| ZNB-03 | App: zones on the Plan, the Composer window with daemon previews, templates, the manual's zones page without video, the hand check, `scripts/app-cpu.sh --composer`. Needs ZNB-02. | ZON-15, 17..20 | L | todo |
+| ZNB-04 | `cmdmx-media` (Swift, AVFoundation) with video files, the media library and the daemon's helper watch with restart; tests `zon_12_…`, `zon_13_…`. Needs ZNB-01. | ZON-07, 12, 13 | L | todo |
+| ZNB-05 | NDI in the helper (runtime loaded at run time), the NDI picker with the trademark line, the *Ambilight* template, the manual's video and NDI part and the home run `tests/manual/zones.md` on Art-Net; tests `zon_14_…`. Needs ZNB-03, ZNB-04. | ZON-14, 19, 20 | M | todo |
+
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
 `effects.md` FX-49..53 (forms and looks), `cuelists.md` CUE-75..79 (Move In Dark), SHW-34/35. Approved by the owner 2026-12-07, every recommendation accepted.
