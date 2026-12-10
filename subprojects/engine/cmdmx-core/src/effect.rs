@@ -319,6 +319,109 @@ fn gradient(colours: &[TargetColour], n: f32) -> Option<TargetColour> {
     Some(lerp_colour(a, b, p - i as f32))
 }
 
+/// FX-84: the colour of a `Text` or `Image` map at the offset (du, dv) from its centre. Rows
+/// run from the back (row 0) to the front; outside them is the background (the second colour).
+/// A gone image (`None`) shows black (FX-86). Allocation-free.
+fn picture(
+    source: MapSource,
+    m: &Map,
+    colours: &[TargetColour],
+    image: Option<&Image>,
+    (du, dv): (f64, f64),
+    t: f64,
+) -> Option<TargetColour> {
+    let (s, c) = f64::from(m.angle).to_radians().sin_cos();
+    let zoom = f64::from(m.zoom);
+    let along = 0.5 + ((du * c - dv * s) / zoom) * 0.9999;
+    let back = 0.5 - ((du * s + dv * c) / zoom) * 0.9999; // 1 - q'
+    let background = colours.get(1).copied();
+    if source == MapSource::Image {
+        let Some(img) = image else {
+            return Some(TargetColour {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+            });
+        };
+        let x = frac(along * f64::from(m.repeat) - t) * f64::from(img.width);
+        let y = (back * f64::from(img.height)).floor();
+        let px = if y >= 0.0 {
+            img.at(x as usize, y as usize)
+        } else {
+            None
+        };
+        return match px {
+            Some([r, g, b]) => Some(TargetColour {
+                r: f32::from(r) / 255.0,
+                g: f32::from(g) / 255.0,
+                b: f32::from(b) / 255.0,
+            }),
+            None => background,
+        };
+    }
+    let row = (back * 7.0).floor();
+    let n = m.text.chars().count();
+    let width = 6.0 * n as f64;
+    let p = frac(t);
+    let col = ((along - 1.0 + p * (1.0 + width / 7.0)) * 7.0).floor();
+    let lit = (|| {
+        if !(0.0..7.0).contains(&row) || !(0.0..width).contains(&col) {
+            return None;
+        }
+        let (ci, within) = (col as usize / 6, col as usize % 6);
+        let rows = glyph(m.text.chars().nth(ci)?)?;
+        let bits = *rows.get(row as usize)?;
+        (within < 5 && bits >> (4 - within) & 1 == 1).then_some(())
+    })();
+    match lit {
+        Some(()) => colours.first().copied(),
+        None => background,
+    }
+}
+
+/// FX-84, ZON-07: the colour of a map source at canvas point (u, v) at clock `t` (cycles), shared
+/// by an entry's map and a zone's generator layer. `settings` is the colours, the crossfade and
+/// the noise seed. Allocation-free.
+pub(crate) fn sample_map(
+    source: MapSource,
+    m: &Map,
+    (colours, crossfade, seed): (&[TargetColour], f32, u64),
+    image: Option<&Image>,
+    (u, v): (f32, f32),
+    t: f64,
+) -> Option<TargetColour> {
+    let (du, dv) = (
+        f64::from(u) - f64::from(m.centre[0]),
+        f64::from(v) - f64::from(m.centre[1]),
+    );
+    let (repeat, zoom) = (f64::from(m.repeat), f64::from(m.zoom));
+    match source {
+        MapSource::Linear => {
+            let (s, c) = f64::from(m.angle).to_radians().sin_cos();
+            // The canvas is half-open: the far edge lies in the last band.
+            let band = 0.5 + ((du * c - dv * s) / zoom) * 0.9999;
+            colour_mix(colours, band * repeat - t, crossfade)
+        }
+        MapSource::Radial => {
+            let ring = 0.9999 * 2.0 * du.hypot(dv) / zoom;
+            colour_mix(colours, ring * repeat - t, crossfade)
+        }
+        MapSource::Sweep => {
+            let turn = (-dv).atan2(du) / TAU - f64::from(m.angle) / 360.0 - t;
+            colour_mix(colours, repeat * turn, crossfade)
+        }
+        MapSource::Noise => {
+            let at = (
+                f64::from(u) * 4.0 / zoom,
+                f64::from(v) * 4.0 / zoom,
+                sane(t),
+            );
+            gradient(colours, value_noise(seed, at))
+        }
+        MapSource::Text | MapSource::Image => picture(source, m, colours, image, (du, dv), sane(t)),
+    }
+}
+
 /// FX-70: how a step's fade eases.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Ease {
@@ -1412,66 +1515,6 @@ impl Entry {
         })
     }
 
-    /// FX-84: the colour of a `Text` or `Image` map at the offset (du, dv) from its centre. Rows
-    /// run from the back (row 0) to the front; outside them is the background (the second colour).
-    /// Allocation-free.
-    fn picture_at(
-        &self,
-        source: MapSource,
-        m: &Map,
-        (du, dv): (f64, f64),
-        t: f64,
-    ) -> Option<TargetColour> {
-        let (s, c) = f64::from(m.angle).to_radians().sin_cos();
-        let zoom = f64::from(m.zoom);
-        let along = 0.5 + ((du * c - dv * s) / zoom) * 0.9999;
-        let back = 0.5 - ((du * s + dv * c) / zoom) * 0.9999; // 1 - q'
-        let background = self.colours.get(1).copied();
-        if source == MapSource::Image {
-            // FX-86: a gone image shows black.
-            let Some(img) = &self.canvas.image else {
-                return Some(TargetColour {
-                    r: 0.0,
-                    g: 0.0,
-                    b: 0.0,
-                });
-            };
-            let x = frac(along * f64::from(m.repeat) - t) * f64::from(img.width);
-            let y = (back * f64::from(img.height)).floor();
-            let px = if y >= 0.0 {
-                img.at(x as usize, y as usize)
-            } else {
-                None
-            };
-            return match px {
-                Some([r, g, b]) => Some(TargetColour {
-                    r: f32::from(r) / 255.0,
-                    g: f32::from(g) / 255.0,
-                    b: f32::from(b) / 255.0,
-                }),
-                None => background,
-            };
-        }
-        let row = (back * 7.0).floor();
-        let n = m.text.chars().count();
-        let width = 6.0 * n as f64;
-        let p = frac(t);
-        let col = ((along - 1.0 + p * (1.0 + width / 7.0)) * 7.0).floor();
-        let lit = (|| {
-            if !(0.0..7.0).contains(&row) || !(0.0..width).contains(&col) {
-                return None;
-            }
-            let (ci, within) = (col as usize / 6, col as usize % 6);
-            let rows = glyph(m.text.chars().nth(ci)?)?;
-            let bits = *rows.get(row as usize)?;
-            (within < 5 && bits >> (4 - within) & 1 == 1).then_some(())
-        })();
-        match lit {
-            Some(()) => self.colours.first().copied(),
-            None => background,
-        }
-    }
-
     /// FX-83..85: member `i` of a map at clock `theta`. Spread, phase, wings, groups, blocks, flip,
     /// size_to and speed_to do not apply; a member without a place stays at `base`.
     /// Allocation-free.
@@ -1483,7 +1526,7 @@ impl Entry {
         (i, theta): (usize, f64),
         base: Value,
     ) -> Option<Value> {
-        let Some(&Some((u, v))) = self.canvas.points.get(i) else {
+        let Some(&Some(uv)) = self.canvas.points.get(i) else {
             return None;
         };
         // FX-58: cycles count the clock; the member rests at its base after them.
@@ -1491,37 +1534,15 @@ impl Entry {
             return None;
         }
         let t = member_theta(p.direction, theta, 0.0, 0.0);
-        let (du, dv) = (
-            f64::from(u) - f64::from(m.centre[0]),
-            f64::from(v) - f64::from(m.centre[1]),
+        let sampled = sample_map(
+            source,
+            m,
+            (&self.colours, p.crossfade, self.seed),
+            self.canvas.image.as_ref(),
+            uv,
+            t,
         );
-        let (repeat, zoom) = (f64::from(m.repeat), f64::from(m.zoom));
-        let picked = match source {
-            MapSource::Linear => {
-                let (s, c) = f64::from(m.angle).to_radians().sin_cos();
-                // The canvas is half-open: the far edge lies in the last band.
-                let band = 0.5 + ((du * c - dv * s) / zoom) * 0.9999;
-                colour_mix(&self.colours, band * repeat - t, p.crossfade)
-            }
-            MapSource::Radial => {
-                let ring = 0.9999 * 2.0 * du.hypot(dv) / zoom;
-                colour_mix(&self.colours, ring * repeat - t, p.crossfade)
-            }
-            MapSource::Sweep => {
-                let turn = (-dv).atan2(du) / TAU - f64::from(m.angle) / 360.0 - t;
-                colour_mix(&self.colours, repeat * turn, p.crossfade)
-            }
-            MapSource::Noise => {
-                let at = (
-                    f64::from(u) * 4.0 / zoom,
-                    f64::from(v) * 4.0 / zoom,
-                    sane(t),
-                );
-                gradient(&self.colours, value_noise(self.seed, at))
-            }
-            MapSource::Text | MapSource::Image => self.picture_at(source, m, (du, dv), sane(t)),
-        };
-        let e = picked?;
+        let e = sampled?;
         Some(match base {
             Value::Colour(b) => Value::Colour(colour_absolute(b, e, p.size)),
             Value::Level(_) => Value::Level(p.top - p.size * (1.0 - e.r.max(e.g).max(e.b))),

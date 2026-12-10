@@ -23,10 +23,11 @@ use crate::programmer::Grid;
 use crate::programmer::{
     default_lowlight, ChannelLevels, ClearLtp, ClearPrecedence, GroupId, Item,
 };
+use crate::zone::{Media, Zone};
 use crate::{CoreError, UniverseId};
 
 /// SHW-04: every change to the schema raises this and comes with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 26;
+pub const SCHEMA_VERSION: u32 = 27;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -238,6 +239,12 @@ pub struct Show {
     /// FX-86, SHW-41: the images effects use; absent while there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<Image>,
+    /// ZON-16, SHW-43: the zones, in zone order; absent while there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<Zone>,
+    /// SHW-43: the video files the zones' layers play; absent while there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub media: Vec<Media>,
 }
 
 impl Show {
@@ -274,6 +281,7 @@ impl Show {
         let mut migrations = migrate(&mut value, version);
         migrations.extend(lenient_effects(&mut value));
         migrations.extend(lenient_images(&mut value));
+        migrations.extend(lenient_zones(&mut value));
         let show =
             serde_json::from_value(value).map_err(|e| CoreError::InvalidShow(e.to_string()))?;
         Ok((show, migrations))
@@ -464,6 +472,12 @@ fn migrate(value: &mut serde_json::Value, version: u64) -> Vec<String> {
         }
         migrations.push("25 -> 26: effect entries gain blend (Over), nothing else changes".into());
     }
+    if version < 27 {
+        if let Some(show) = value.as_object_mut() {
+            show.insert("schema_version".into(), 27.into());
+        }
+        migrations.push("26 -> 27: the show may hold zones and media, nothing else changes".into());
+    }
     migrations
 }
 
@@ -591,6 +605,26 @@ fn lenient_images(value: &mut serde_json::Value) -> Vec<String> {
             lines.push(format!("image {id} left out: {why}"));
             false
         }
+    });
+    lines
+}
+
+/// ZON-11, SHW-43: leave out each zone that does not read as one or does not validate, so the
+/// rest of the show loads. One line each.
+fn lenient_zones(value: &mut serde_json::Value) -> Vec<String> {
+    let mut lines = Vec::new();
+    let Some(list) = value.get_mut("zones").and_then(|v| v.as_array_mut()) else {
+        return lines;
+    };
+    list.retain(|raw| {
+        let read = serde_json::from_value::<Zone>(raw.clone())
+            .map_err(|e| e.to_string())
+            .and_then(|z| z.validate().map_err(|e| e.to_string()));
+        if let Err(why) = &read {
+            let name = raw.get("name").and_then(|n| n.as_str()).unwrap_or("?");
+            lines.push(format!("zone {name:?} left out: {why}"));
+        }
+        read.is_ok()
     });
     lines
 }

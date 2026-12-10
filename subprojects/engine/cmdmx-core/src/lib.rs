@@ -19,6 +19,7 @@
 //! - [`show`]       the show file: schema, (de)serialisation, migrations (`specs/modules/showfile.md`)
 //! - [`image`]      images in the show (`specs/modules/effects.md` FX-86)
 //! - [`effect`]     effects: shapes, member positions, phase, clock, looks (`specs/modules/effects.md`)
+//! - [`zone`]       zones: a composed picture over a rectangle of the plan (`specs/modules/zones.md`)
 //! - [`engine`]     the merge (`specs/modules/engine-merge.md`)
 //! - [`scenario`]   JSON scenario format used by `tests/scenarios/*.json`
 
@@ -43,6 +44,7 @@ pub mod scenario;
 pub mod show;
 pub mod undo;
 pub mod value;
+pub mod zone;
 
 /// Seconds on the caller's clock. Never read from the system clock inside core.
 pub type Timestamp = f64;

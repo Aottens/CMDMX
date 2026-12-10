@@ -960,7 +960,7 @@ fn fx_28_a_malformed_entry_is_refused_at_load_and_the_rest_loads() {
 
 #[test]
 fn fx_29_schema_8_and_a_show_without_effects_has_no_effects_key() {
-    assert_eq!(SCHEMA_VERSION, 26);
+    assert_eq!(SCHEMA_VERSION, 27);
     let mut e = rig();
     select(&mut e, &[201]);
     e.set_programmer_value(201, "Dimmer", 0.7).unwrap();
@@ -968,12 +968,12 @@ fn fx_29_schema_8_and_a_show_without_effects_has_no_effects_key() {
     e.record_palette(&Record::at(Cell::new(Window::Beams, 1)))
         .unwrap();
     let json = e.to_show(meta()).to_json();
-    assert!(json.contains("\"schema_version\": 26"));
+    assert!(json.contains("\"schema_version\": 27"));
     assert!(!json.contains("\"effects\""), "{json}");
     assert!(!json.contains("\"palette\": null"));
 
     // The same show as schema 7 loads unchanged and saves byte-identical apart from the version.
-    let seven = json.replace("\"schema_version\": 26", "\"schema_version\": 7");
+    let seven = json.replace("\"schema_version\": 27", "\"schema_version\": 7");
     let (show, migrations) = Show::from_json(&seven).unwrap();
     assert!(
         migrations.iter().any(|m| m.starts_with("7 -> 8")),
@@ -996,10 +996,10 @@ fn new_forms_show() -> (Engine, u32) {
 
 #[test]
 fn shw_34_new_forms_save_as_schema_18_and_round_trip() {
-    assert_eq!(SCHEMA_VERSION, 26);
+    assert_eq!(SCHEMA_VERSION, 27);
     let (e, pb) = new_forms_show();
     let json = e.to_show(meta()).to_json();
-    assert!(json.contains("\"schema_version\": 26"));
+    assert!(json.contains("\"schema_version\": 27"));
     for form in ["Flicker", "Spiral", "Fire", "Candle"] {
         assert!(
             json.contains(&format!("\"{form}\"")),
@@ -1021,9 +1021,9 @@ fn shw_34_new_forms_save_as_schema_18_and_round_trip() {
 fn shw_34_a_schema_17_show_loads_with_steps_that_only_raise_the_number() {
     let (e, pb) = new_forms_show();
     let json = e.to_show(meta()).to_json();
-    let seventeen = json.replace("\"schema_version\": 26", "\"schema_version\": 17");
+    let seventeen = json.replace("\"schema_version\": 27", "\"schema_version\": 17");
     let (show, migrations) = Show::from_json(&seventeen).unwrap();
-    assert_eq!(migrations.len(), 9, "{migrations:?}");
+    assert_eq!(migrations.len(), 10, "{migrations:?}");
     assert!(migrations[0].starts_with("17 -> 18"), "{migrations:?}");
     let (loaded, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -1038,7 +1038,7 @@ fn shw_34_a_schema_17_show_loads_with_steps_that_only_raise_the_number() {
 fn shw_34_a_newer_schema_is_refused() {
     let (e, _) = new_forms_show();
     let json = e.to_show(meta()).to_json();
-    let nineteen = json.replace("\"schema_version\": 26", "\"schema_version\": 27");
+    let nineteen = json.replace("\"schema_version\": 27", "\"schema_version\": 28");
     assert!(Show::from_json(&nineteen).is_err());
 }
 

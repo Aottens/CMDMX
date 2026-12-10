@@ -776,7 +776,7 @@ fn shw_35_a_schema_18_show_loads_with_every_list_off() {
         c.as_object_mut().unwrap().remove("mid");
     }
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 8, "{migrations:?}");
+    assert_eq!(migrations.len(), 9, "{migrations:?}");
     assert!(migrations[0].starts_with("18 -> 19"), "{migrations:?}");
     let (loaded, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");

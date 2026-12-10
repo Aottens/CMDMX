@@ -1,8 +1,21 @@
 # engine — State
 
-_Last updated: 2026-12-09 (FIX-26, FIX-28, FIX-29)_
+_Last updated: 2026-12-10 (ZNB-01)_
 
 ## Current step
+ZNB-01 (2026-12-10, ZON-01..07, 10, 11, 15 without previews, 16; SHW-43, IPC-72): `cmdmx_core::zone` holds the
+types (`Zone`, `Rect`, `Layer`, `Content` {Solid, Generator, Video, Ndi}, `Mask`, `Blend`, `ZoneSet`, `LayerSet`,
+`Media`), `blend()` and `compose()`, and `Live`: per zone the members with canvas points, an item → member lookup,
+per-layer clocks and a preallocated composite per member. `engine/zones.rs` holds `Engine::zone_*`; members are rebuilt
+by each zone command, `restore_edit_state`, load, and a tick whose zone fingerprint (places, parked, profiles, images,
+rects, order) changed. `tick_zones` runs after `refresh_maps`; `Pass::fixture_value`/`cell_value` call
+`ZoneLive::apply` after the effect and before the masters, skipped where the programmer stores the attribute (a
+whole-fixture value counts for its cells). FX-84 sampling is the shared `effect::sample_map`. Intensity and
+layer values are zone state until ZNB-02 (DECISIONS 2026-12-10); `white` is stored only. Schema 27: `Show.zones`,
+`Show.media`, a bad zone left out at load. IPC: twelve `zone.*` commands (Edit class), snapshot `zones`/`media`/`ndi`, a `zones`
+delta. Tests `cmdmx-core/tests/zones.rs`, `zones_alloc.rs`, `ipc_72_…`; benchmark 8 layers × 2000 points ≈ 0.8 ms a
+tick in release.
+
 FIX-26, 28, 29 (2026-12-09): `cmdmx-mcp`'s `Link::connected()` waits for the link thread's first attempt (at most 2 s
 from start); a deck `group <id>` key takes `Engine::group_legend`; `deck_image::drawable` draws ◀ ← as `<`, ▶ → as `>`
 and leaves out any other character the font lacks, in the legend and the sub text (`KeyLook` keeps the label).

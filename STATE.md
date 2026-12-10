@@ -16,7 +16,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`; the manual's
    *Programming with an assistant*); the Plan window can go on a second screen while programming. Then the service
    candidate is cut from main on the owner's word (REL-26).
-3. Zones (IDEA-63, `zones.md`): ZNB-01 is building; the service candidate is tagged before it merges (schema 27).
+3. Zones (IDEA-63): the engine's zones (schema 27) are in review; then ZNB-02 and ZNB-04, beside each other.
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 5. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 

@@ -40,10 +40,10 @@ window with each fixture's values; cyan means the value comes from a palette.*
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Phase 2 is well under way: the rig plan, now also on a second screen, effect
-layers, pixel effects and programming by asking an assistant. Next: the Christmas show, then VS4-07 (with VS8-01)
-and VS4-03, the first service. The open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it
-(HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
-[aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+layers, pixel effects, zones in the engine and programming by asking an assistant. Next: the Christmas show, then
+VS4-07 (with VS8-01) and VS4-03, the first service; zones go on with ZNB-02. The open-hardware desk
+([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
+[`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
 
@@ -237,6 +237,11 @@ and VS4-03, the first service. The open-hardware desk ([`hardware.md`](specs/mod
   it, so a cyan and a magenta layer both show, a dimmer wave dims a cue's look and a ripple lays its rings over a wash.
   The effect wheels follow the effect: what it does not use is left out, and a pixel effect turns Angle (endless),
   Zoom and Repeat on the wheels. In the app: the *Blend* chips under *Stack*, in the map editor too.
+- Zones in the engine: a rectangle on the rig plan holding a stack of up to eight layers (a colour, bands, rings,
+  noise, text or an image), each with opacity, a blend (Over, Add, Max, Multiply, Screen), a move, turn and scale,
+  tint, brightness, contrast and a mask, composed into one picture that every fixture or bar cell inside the
+  rectangle takes as colour, dimmer or both, on top of the playbacks and under the programmer. Saved in the show and
+  undoable; the app's Composer and recording a zone in cues come next (ZNB-02, ZNB-03).
 
 **Playbacks, cue lists and chases**
 - Record the programmer onto a handle; Replace/Merge/Update, Copy/Move/Delete, Titan paging
