@@ -1,8 +1,15 @@
 # engine — State
 
-_Last updated: 2026-12-10 (FIX-30)_
+_Last updated: 2026-12-10 (ZNB-05)_
 
 ## Current step
+ZNB-05 (2026-12-10, ZON-14, 19): `zone::NdiWant`, `Engine::zone_ndi` (layers drawing an `Ndi` entry); their frames go
+through `zone_video_frame` as a video's. `ndi_set_silent` (live set: a silent source draws nothing, warns once, zone
+`status` "NDI source silent"), `ndi_set` / `ndi` (what the finder found, live, the snapshot's `ndi` and an `ndi`
+delta). `Template::Ambilight { source }` (first source found, else "No NDI source found"; output Colour). Daemon:
+`media::Helper` streams NDI layers (ring status 2 = silent, 1 on NDI = cannot be received; no restart for either);
+`media::NdiFinder` runs `cmdmx-media --ndi-find` while `ndi.sources` was asked in the last 10 s.
+
 FIX-30 (2026-12-10, ZON-08): a cue list makes a fade for an HTP 0 it does not hold yet when the attribute's
 default is not 0, so a recorded `Ln Opacity 0` hides the layer (`cuelist.rs`, the `same` test); an unset layer stays 100 %.
 

@@ -184,6 +184,7 @@ fn main() {
         std::env::temp_dir().join(format!("cmdmx-media-{}", std::process::id())),
         cli.media_dir.clone(),
     );
+    let mut ndi_finder = media::NdiFinder::new(media_helper_cmd.clone());
     let (media_tx, media_done) = std::sync::mpsc::channel::<Result<ipc::Command, String>>();
 
     // IPC-01: a bound port that is already taken most likely means another daemon runs.
@@ -494,6 +495,11 @@ fn main() {
                     if let Err(e) = watchers.set(client, reply, view, &engine, &lines) {
                         warn(&mut clients, &e);
                     }
+                    continue;
+                }
+                // ZON-14: passes the lock; the finder runs 10 s more.
+                ipc::Event::NdiSources => {
+                    ndi_finder.request(now);
                     continue;
                 }
                 // ZON-15: passes the lock (it changes nothing); an unknown zone is a warning.
@@ -855,6 +861,7 @@ fn main() {
         for w in media_helper.step(&mut engine, now) {
             warn(&mut clients, &w);
         }
+        ndi_finder.step(&mut engine, now);
         if cli.demo {
             // Demo motion: fader 1 breathes so the output visibly changes.
             let level = ((now * 0.5).sin() * 0.5 + 0.5) as f32;
@@ -1651,7 +1658,9 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         // Answered through `Event::CueView` (IPC-24).
         CueView { .. } => Ok(()),
         // Answered through `Event::Usage` (IPC-54).
-        Usage(_) | Why(_) | OutputWatch(_) | ZonePreview { .. } | UpdateTargets => Ok(()),
+        Usage(_) | Why(_) | OutputWatch(_) | ZonePreview { .. } | NdiSources | UpdateTargets => {
+            Ok(())
+        }
         // Answered through `Event::RdmDiscover`, and handed to the worker (IPC-69).
         RdmDiscover { .. } | Rdm { .. } => Ok(()),
         // PAT-51: all or nothing, so a clash (PAT-03) patches none of them.
@@ -1797,6 +1806,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | RdmDiscover { .. }
         | OutputWatch(_)
         | ZonePreview { .. }
+        | NdiSources
         | SurfaceFollow { .. }
         | SurfaceArmed { .. }
         | UpdateTargets

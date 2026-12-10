@@ -41,7 +41,7 @@ Phase 1, under active development, not yet trusted for a full service: the churc
 driven the real church rig through the Eurolite: fades comparable with Lightkey, replugging needs no restart, and
 `kill -9` mid-show dropped no DMX frame. Phase 2 is well under way: the rig plan, now also on a second screen, effect
 layers, pixel effects, zones with video and their Composer, and programming by asking an assistant. Next: the
-Christmas show, then VS4-07 (with VS8-01) and VS4-03, the first service; zones go on with ZNB-05 (NDI). The
+Christmas show, then VS4-07 (with VS8-01) and VS4-03, the first service; zones take NDI, ZNB-06 waits on the owner. The
 open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress:
 [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
@@ -242,7 +242,9 @@ open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (
   noise, text, an image or a video file), each with opacity, a blend (Over, Add, Max, Multiply, Screen), a move, turn and scale,
   tint, brightness, contrast and a mask, composed into one picture that every fixture or bar cell inside the
   rectangle takes as colour, dimmer or both, on top of the playbacks and under the programmer. Saved in the show and
-  undoable. Videos (MOV, MP4, M4V) are copied into `~/Documents/CMDMX/Media` and decoded by a helper process; if it
+  undoable. A layer can show a live NDI picture from the network (NDI Tools installed on the Mac; CMDMX ships no NDI
+  library): a source that goes silent turns transparent and comes back by itself. Videos (MOV, MP4, M4V; a phone's
+  portrait clip plays upright) are copied into `~/Documents/CMDMX/Media` and decoded by a helper process; if it
   stops, the lamps hold the last picture and it comes back by itself. A zone is a fixture on its own handle (`Zone 1`
   on the keypad): its Intensity and each layer's opacity, content, move, turn, scale, tint, speed and brightness are
   recorded in cues and palettes, fade on a Go, release and answer to masters; each layer keeps a content list, and a
@@ -251,8 +253,9 @@ open-hardware desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (
   draws one, *Zone from selection* puts one around the selected fixtures, and handles move, resize and turn it. The
   *Composer* window (⌥⌘Z, or *Composer* on the Plan) lists the zones with live pictures, shows each layer as a card
   with its preview, opacity, blend and an eye, the chosen layer's controls and content list, and a browser of
-  generators and videos (with thumbnails) to drag onto a card. *New zone* offers *Colour wave*, *Ripple from the
-  centre*, *Text* and *Video*, each at Intensity 0. Changes go through the programmer; the window reopens where it was.
+  generators, videos (with thumbnails) and NDI sources to drag onto a card. *New zone* offers *Ambilight* (the rig
+  follows an NDI picture such as the presentation screen), *Colour wave*, *Ripple from the centre*, *Text* and *Video*,
+  each at Intensity 0. Changes go through the programmer; the window reopens where it was.
 
 **Playbacks, cue lists and chases**
 - Record the programmer onto a handle; Replace/Merge/Update, Copy/Move/Delete, Titan paging

@@ -49,6 +49,15 @@ pub struct VideoWant {
     pub max_side: u32,
 }
 
+/// ZON-14: an NDI source the core wants frames of.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NdiWant<'a> {
+    pub zone: ZoneId,
+    pub layer: usize,
+    pub source: &'a str,
+    pub max_side: u32,
+}
+
 /// ZON-07: where a video stands (seconds) when its layer's video clock reads `t`.
 pub fn video_position(mode: VideoMode, t: f64, duration: f64, fps: f32) -> f64 {
     if !t.is_finite() || !duration.is_finite() || duration <= 0.0 {
@@ -584,8 +593,12 @@ pub struct Media {
 }
 
 /// ZON-19: what *New zone* in the Composer fills a zone with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Template {
+    /// One `Ndi` layer with `Colour` output; `None`: the first source the finder found.
+    Ambilight {
+        source: Option<String>,
+    },
     ColourWave,
     Ripple,
     Text,
@@ -843,17 +856,26 @@ pub(crate) struct LayerState {
     /// into. ponytail: one stream per layer, so a video-to-video crossfade draws the old one as
     /// nothing; a second frame per layer if that shows.
     video_of: [Option<(MediaId, VideoMode)>; MAX_LAYERS],
+    /// ZON-14: the entry of each layer that is an NDI source and drawn (or faded into) now.
+    ndi_of: [Option<usize>; MAX_LAYERS],
     frames: [VideoFrame; MAX_LAYERS],
     solid: [[TargetColour; 2]; MAX_LAYERS],
     /// Per layer, per content entry.
     content_image: Vec<Vec<Option<Image>>>,
     /// Per layer, per content entry: the playable video (not missing).
     content_video: Vec<Vec<Option<(MediaId, VideoMode)>>>,
+    /// Per layer, per content entry: the NDI source and whether it is silent (ZON-14).
+    content_ndi: Vec<Vec<Option<(String, bool)>>>,
     mask_image: [Option<Image>; MAX_LAYERS],
 }
 
 impl LayerState {
-    fn new(zone: &Zone, images: &[Image], missing: &BTreeSet<MediaId>) -> LayerState {
+    fn new(
+        zone: &Zone,
+        images: &[Image],
+        missing: &BTreeSet<MediaId>,
+        silent: &BTreeSet<String>,
+    ) -> LayerState {
         let find = |id: Option<ImageId>| {
             id.and_then(|id| images.iter().find(|i| i.id == id))
                 .cloned()
@@ -863,6 +885,7 @@ impl LayerState {
             vals: [LayerVals::default(); MAX_LAYERS],
             video_clocks: [0.0; MAX_LAYERS],
             video_of: [None; MAX_LAYERS],
+            ndi_of: [None; MAX_LAYERS],
             frames: std::array::from_fn(|_| VideoFrame::default()),
             solid: [[TargetColour::WHITE; 2]; MAX_LAYERS],
             content_image: zone
@@ -884,13 +907,28 @@ impl LayerState {
                         .collect()
                 })
                 .collect(),
+            content_ndi: zone
+                .layers
+                .iter()
+                .map(|l| {
+                    (l.contents.iter())
+                        .map(|c| match c {
+                            Content::Ndi { source } => {
+                                Some((source.clone(), silent.contains(source)))
+                            }
+                            _ => None,
+                        })
+                        .collect()
+                })
+                .collect(),
             mask_image: std::array::from_fn(|_| None),
         };
         for (i, l) in zone.layers.iter().enumerate() {
             if let Some(slot) = s.mask_image.get_mut(i) {
                 *slot = find(l.mask.image());
             }
-            let plays = (s.content_video.get(i)).is_some_and(|c| c.iter().any(Option::is_some));
+            let plays = (s.content_video.get(i)).is_some_and(|c| c.iter().any(Option::is_some))
+                || (s.content_ndi.get(i)).is_some_and(|c| c.iter().any(Option::is_some));
             if let (true, Some(f)) = (plays, s.frames.get_mut(i)) {
                 *f = VideoFrame::with_room();
             }
@@ -925,6 +963,30 @@ impl LayerState {
             if *of != now {
                 *of = now;
                 *clock = 0.0;
+                frame.width = 0;
+            }
+        }
+    }
+}
+
+impl LayerState {
+    /// ZON-14: the NDI layer `i` follows the entry it draws (or fades into); a change of entry
+    /// starts with no frame. Allocation-free.
+    fn follow_ndi(&mut self, i: usize) {
+        let Some(lv) = self.vals.get(i) else {
+            return;
+        };
+        let drawn = if lv.pick.k > 0.0 {
+            lv.pick.b
+        } else {
+            lv.pick.a
+        };
+        let now = (self.content_ndi.get(i))
+            .and_then(|c| c.get(drawn))
+            .and_then(|c| c.as_ref().map(|_| drawn));
+        if let (Some(of), Some(frame)) = (self.ndi_of.get_mut(i), self.frames.get_mut(i)) {
+            if *of != now {
+                *of = now;
                 frame.width = 0;
             }
         }
@@ -1012,7 +1074,16 @@ pub(crate) fn compose_only(
                     .map(|c| (c, 1.0))
             }
             Content::Video { .. } => st.frames.get(i).and_then(|f| f.sample(p)),
-            Content::Ndi { .. } => None,
+            Content::Ndi { .. } => {
+                let silent = (st.content_ndi.get(i))
+                    .and_then(|c| c.get(entry))
+                    .is_some_and(|c| c.as_ref().is_some_and(|(_, s)| *s));
+                if silent {
+                    None
+                } else {
+                    st.frames.get(i).and_then(|f| f.sample(p))
+                }
+            }
         };
         let Pick { a, b, k } = lv.pick;
         let first = picked(a, 0);
@@ -1141,6 +1212,7 @@ impl Live {
         placed: &[Placed],
         images: &[Image],
         missing: &BTreeSet<MediaId>,
+        silent: &BTreeSet<String>,
         old: &Live,
     ) -> Live {
         let mut claimed: BTreeSet<Item> = BTreeSet::new();
@@ -1168,7 +1240,7 @@ impl Live {
                     has_colour.push(p.colour);
                 }
             }
-            let mut layers = LayerState::new(zone, images, missing);
+            let mut layers = LayerState::new(zone, images, missing, silent);
             let mut intensity = 0.0;
             if let Some(o) = old.runs.iter().find(|r| r.id == zone.id) {
                 layers.clocks = o.layers.clocks;
@@ -1177,12 +1249,18 @@ impl Live {
             }
             for i in 0..MAX_LAYERS {
                 layers.follow_video(i);
+                layers.follow_ndi(i);
             }
             if let Some(o) = old.runs.iter().find(|r| r.id == zone.id) {
                 // A layer that keeps its video keeps its clock and its frame.
                 for i in 0..MAX_LAYERS {
-                    let same = layers.video_of.get(i).copied().flatten().is_some()
-                        && layers.video_of.get(i) == o.layers.video_of.get(i);
+                    let ndi = |l: &LayerState| {
+                        let e = l.ndi_of.get(i).copied().flatten()?;
+                        l.content_ndi.get(i)?.get(e)?.as_ref().map(|c| c.0.clone())
+                    };
+                    let same = (layers.video_of.get(i).copied().flatten().is_some()
+                        && layers.video_of.get(i) == o.layers.video_of.get(i))
+                        || (ndi(&layers).is_some() && ndi(&layers) == ndi(&o.layers));
                     if let (true, Some(c), Some(f), Some(oc), Some(of)) = (
                         same,
                         layers.video_clocks.get_mut(i),
@@ -1247,6 +1325,7 @@ impl Live {
             }
             for i in 0..zone.layers.len() {
                 run.layers.follow_video(i);
+                run.layers.follow_ndi(i);
             }
             let videos = run
                 .layers
@@ -1323,6 +1402,35 @@ impl Live {
                 })
             })
         })
+    }
+
+    /// ZON-14: the NDI layers and their sources, in zone order, bottom first. Allocation-free.
+    pub(crate) fn ndi<'a>(&'a self, zones: &'a [Zone]) -> impl Iterator<Item = NdiWant<'a>> + 'a {
+        (self.runs.iter().zip(zones)).flat_map(move |(run, zone)| {
+            (0..zone.layers.len()).filter_map(move |i| {
+                let e = run.layers.ndi_of.get(i).copied().flatten()?;
+                let (source, _) = run.layers.content_ndi.get(i)?.get(e)?.as_ref()?;
+                Some(NdiWant {
+                    zone: zone.id,
+                    layer: i,
+                    source,
+                    max_side: FRAME_MAX_SIDE,
+                })
+            })
+        })
+    }
+
+    /// ZON-14: a source went silent or sends again; its layers draw nothing while it is silent.
+    pub(crate) fn set_silent(&mut self, name: &str, silent: bool) {
+        for c in (self.runs.iter_mut())
+            .flat_map(|r| r.layers.content_ndi.iter_mut())
+            .flatten()
+            .flatten()
+        {
+            if c.0 == name {
+                c.1 = silent;
+            }
+        }
     }
 
     pub(crate) fn members(&self, id: ZoneId) -> Option<&[Member]> {

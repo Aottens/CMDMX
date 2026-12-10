@@ -174,6 +174,19 @@ struct ZoneInfo: Decodable, Identifiable, Equatable {
     }
 }
 
+/// ZON-14: the daemon's answer to `ndi.sources`.
+struct NdiState: Decodable, Equatable {
+    var available = false
+    var sources: [String] = []
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        available = (try? c.decode(Bool.self, forKey: .available)) ?? false
+        sources = (try? c.decode([String].self, forKey: .sources)) ?? []
+    }
+    private enum CodingKeys: String, CodingKey { case available, sources }
+}
+
 /// One entry of the media library (ZON-13). `thumbnail` is a base64 PNG, absent for some.
 struct MediaInfo: Decodable, Identifiable, Equatable {
     let id: Int

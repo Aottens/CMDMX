@@ -36,6 +36,16 @@ struct CMDMXApp: App {
         }
         .commands {
             ConsoleCommands(ui: ui, line: line, engine: engine)
+            // ZON-14: the standard About panel with NDI's trademark line and link in its credits.
+            CommandGroup(replacing: .appInfo) {
+                Button("About CMDMX") {
+                    let credits = NSMutableAttributedString(string: "NDI® is a registered trademark of Vizrt NDI AB. ",
+                                                            attributes: [.font: NSFont.systemFont(ofSize: 11)])
+                    credits.append(NSAttributedString(string: "ndi.video", attributes: [
+                        .font: NSFont.systemFont(ofSize: 11), .link: URL(string: "https://ndi.video") as Any]))
+                    NSApplication.shared.orderFrontStandardAboutPanel(options: [.credits: credits])
+                }
+            }
             // UI-55: replaces the default "CMDMX Help".
             CommandGroup(replacing: .help) {
                 Button("CMDMX Manual") { engine.openManual() }.keyboardShortcut("?", modifiers: .command)

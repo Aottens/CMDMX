@@ -249,6 +249,8 @@ pub enum Command {
         name: String,
         template: Option<cmdmx_core::zone::Template>,
     },
+    /// ZON-14: handed to the main loop as `Event::NdiSources`, never applied.
+    NdiSources,
     /// ZON-15: handed to the tick as `Event::Preview`, never applied.
     ZonePreview {
         zone: ZoneId,
@@ -1156,6 +1158,8 @@ pub enum Event {
         view: Option<crate::live::View>,
         reply: SyncSender<String>,
     },
+    /// ZON-14: a client wants the NDI sources for 10 s more.
+    NdiSources,
     /// ZON-15: this client's preview of a zone, on or off.
     Preview {
         client: u64,
@@ -1354,13 +1358,19 @@ fn zone_template(v: &serde_json::Value) -> Result<Option<cmdmx_core::zone::Templ
         return Ok(None);
     };
     Ok(Some(match t.as_str() {
+        Some("Ambilight") => Template::Ambilight {
+            source: match v.get("ndi") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(_) => Some(string(v, "ndi")?),
+            },
+        },
         Some("ColourWave") => Template::ColourWave,
         Some("Ripple") => Template::Ripple,
         Some("Text") => Template::Text,
         Some("Video") => Template::Video {
             media: opt_uint(v, "media")?,
         },
-        _ => return Err("\"template\" is ColourWave, Ripple, Text or Video".into()),
+        _ => return Err("\"template\" is Ambilight, ColourWave, Ripple, Text or Video".into()),
     }))
 }
 
@@ -1963,6 +1973,7 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             name: string(&v, "name")?,
             template: zone_template(&v)?,
         }),
+        Some("ndi.sources") => Ok(Command::NdiSources),
         Some("zone.preview") => match v.get("on") {
             Some(serde_json::Value::Bool(on)) => Ok(Command::ZonePreview {
                 zone: uint(&v, "zone")?,
@@ -3702,6 +3713,17 @@ fn media_keys(engine: &Engine) -> Vec<(cmdmx_core::zone::Media, bool)> {
         .collect()
 }
 
+fn ndi_key(engine: &Engine) -> (bool, Vec<String>) {
+    let (available, sources) = engine.ndi();
+    (available, sources.to_vec())
+}
+
+/// ZON-14: the snapshot's `ndi` and its delta's.
+fn ndi_json(engine: &Engine) -> serde_json::Value {
+    let (available, sources) = engine.ndi();
+    serde_json::json!({"available": available, "sources": sources})
+}
+
 fn zone_status_lists(engine: &Engine) -> Vec<Vec<String>> {
     (engine.zones().iter())
         .map(|z| engine.zone_status(z.id))
@@ -3731,6 +3753,14 @@ struct MediaDelta<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
     media: &'a [MediaInfo<'a>],
+}
+
+#[derive(Serialize)]
+struct NdiDelta {
+    v: u64,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    ndi: serde_json::Value,
 }
 
 #[derive(Serialize)]
@@ -3850,7 +3880,7 @@ struct Snapshot<'a> {
     zones: Vec<ZoneInfo<'a>>,
     /// IPC-72: the video files of the show (none can be imported yet).
     media: Vec<MediaInfo<'a>>,
-    /// IPC-72: NDI discovery arrives with ZNB-05.
+    /// IPC-72, ZON-14: what the NDI finder last found; deltas follow as `ndi`.
     ndi: serde_json::Value,
     programmer: &'a ProgrammerView,
     /// FX-32: the look gallery and the shapes; constant, so never in a delta.
@@ -4343,7 +4373,7 @@ pub fn snapshot_with_assistant(
         images: image_infos(engine),
         zones: zone_infos(engine),
         media: media_infos(engine),
-        ndi: serde_json::json!({"available": false, "sources": []}),
+        ndi: ndi_json(engine),
         programmer: &engine.programmer_view(),
         effect_catalogue: effect_catalogue(),
         outputs: output_jsons(outputs),
@@ -4870,6 +4900,8 @@ pub struct Published {
     zone_status: Vec<Vec<String>>,
     /// ZON-12: the library and which files are gone.
     media: Vec<(cmdmx_core::zone::Media, bool)>,
+    /// ZON-14: what the finder last found.
+    ndi: (bool, Vec<String>),
     fixtures: Vec<Fixture>,
     /// PLN-19: the kinds sent with `fixtures`; a profile update can change one without a `Fixture`.
     kinds: Vec<FixtureKind>,
@@ -4925,6 +4957,7 @@ impl Published {
             zone_members: zone_member_lists(engine),
             zone_status: zone_status_lists(engine),
             media: media_keys(engine),
+            ndi: ndi_key(engine),
             fixtures: engine.fixtures().cloned().collect(),
             kinds: fixture_kinds(engine).collect(),
             outputs: outputs.to_vec(),
@@ -5125,6 +5158,15 @@ impl Published {
                 v: PROTOCOL,
                 kind: "media",
                 media: &media_infos(engine),
+            }));
+        }
+        // ZON-14: the whole state, once, after the finder found something else.
+        if engine.ndi() != (self.ndi.0, self.ndi.1.as_slice()) {
+            self.ndi = ndi_key(engine);
+            out.push(to_json(&NdiDelta {
+                v: PROTOCOL,
+                kind: "ndi",
+                ndi: ndi_json(engine),
             }));
         }
         // IPC-72: the whole list, once, after any change of the zones or their members.
@@ -5896,6 +5938,11 @@ fn serve_client(
                         })
                         .is_err()
                     {
+                        return;
+                    }
+                }
+                Ok(Command::NdiSources) => {
+                    if events.send(Event::NdiSources).is_err() {
                         return;
                     }
                 }
@@ -13609,7 +13656,7 @@ mod tests {
             }
         );
         for bad in [
-            r#"{"v":1,"cmd":"zone.create","name":"X","template":"Ambilight"}"#,
+            r#"{"v":1,"cmd":"zone.create","name":"X","template":"Sunset"}"#,
             r#"{"v":1,"cmd":"zone.create","name":"X","template":3}"#,
             r#"{"v":1,"cmd":"zone.create","name":"X","template":"Video","media":"a"}"#,
         ] {
@@ -13780,6 +13827,74 @@ mod tests {
         e.tick(0.1);
         let d = published.diff(&e, &[], &show_state());
         assert_eq!(deltas(&d, "zones")[0]["zones"][0]["name"], json!("Back"));
+    }
+
+    // ---- ZNB-05: NDI on the wire (ZON-14, 15, 19) --------------------------------------------
+    //
+    // API under test: `Command::NdiSources` (`ndi.sources`, not an undo step: the main loop asks
+    // the finder for 10 s more); `"template":"Ambilight"` with an optional `"ndi"` source name,
+    // `Template::Ambilight { source }`. The snapshot's `ndi` is `Engine::ndi()`; an `ndi` delta
+    // carries it whole after a change.
+
+    #[test]
+    fn zon_14_ndi_sources_parses() {
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"ndi.sources"}"#).unwrap(),
+            Command::NdiSources
+        );
+    }
+
+    #[test]
+    fn zon_14_the_snapshot_and_a_delta_carry_what_the_finder_found() {
+        let mut e = zone_engine();
+        let mut published = Published::new(&e, &[], &show_state());
+        e.ndi_set(true, vec!["STUDIO (Screen)".into()]);
+        e.tick(0.025);
+        let d = published.diff(&e, &[], &show_state());
+        let ndi = deltas(&d, "ndi");
+        assert_eq!(ndi.len(), 1, "{d:?}");
+        let want = json!({"available": true, "sources": ["STUDIO (Screen)"]});
+        assert_eq!(ndi[0]["ndi"], want);
+        assert_eq!(snapshot_of(&e)["ndi"], want);
+        e.tick(0.05);
+        assert!(deltas(&published.diff(&e, &[], &show_state()), "ndi").is_empty());
+    }
+
+    #[test]
+    fn zon_19_ambilight_parses_and_takes_the_first_source() {
+        use cmdmx_core::zone::Template;
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"zone.create","name":"A","template":"Ambilight"}"#)
+                .unwrap(),
+            Command::ZoneCreate {
+                name: "A".into(),
+                rect: None,
+                template: Some(Template::Ambilight { source: None }),
+            }
+        );
+        assert_eq!(
+            parse_command(
+                r#"{"v":1,"cmd":"zone.from_selection","name":"A","template":"Ambilight","ndi":"PC (1)"}"#
+            )
+            .unwrap(),
+            Command::ZoneFromSelection {
+                name: "A".into(),
+                template: Some(Template::Ambilight {
+                    source: Some("PC (1)".into())
+                }),
+            }
+        );
+        let mut e = zone_engine();
+        let json = r#"{"v":1,"cmd":"zone.create","name":"A","template":"Ambilight"}"#;
+        assert!(run_json(&mut e, json).is_err(), "no source found yet");
+        e.ndi_set(true, vec!["PC (1)".into()]);
+        run_json(&mut e, json).unwrap();
+        assert_eq!(
+            e.zones()[0].layers[0].contents,
+            vec![cmdmx_core::zone::Content::Ndi {
+                source: "PC (1)".into()
+            }]
+        );
     }
 
     // ---- ZNB-04: the media library on the wire (ZON-12, 15) ---------------------------------

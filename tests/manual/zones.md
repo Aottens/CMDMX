@@ -3,7 +3,7 @@
 ZON-20's hand check, by hand because there is no Swift test target (CLAUDE.md). Copy to
 `tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step and listens to Art-Net; each step
 message shows done/total ("Stap 3/14"). Art-Net goes to 127.0.0.1 only and the Demo show is never opened on output.
-ZNB-03 runs the steps without NDI; ZNB-05 adds *Ambilight* and the latency (the last section).
+ZNB-03 runs the steps without NDI; ZNB-05 adds the upright video, NDI, *Ambilight* and the latency (Stap 15–20).
 
 Setup, with a temp shows folder so the real shows stay untouched:
 - `rm -rf /tmp/cmdmx-zones && mkdir -p /tmp/cmdmx-zones/Shows /tmp/cmdmx-zones/Profiles`; a new empty show *Zones*
@@ -55,9 +55,22 @@ Setup, with a temp shows folder so the real shows stay untouched:
 - [ ] Stap 14: the Composer moved and resized, the app quit and started again: the Composer opens at the same place
       and size, on the zone it showed. `scripts/app-cpu.sh --composer` within UI-70 (idle 5 %, demo 15 %).
 
-## NDI (ZNB-05)
-- [ ] An NDI test pattern sender on this Mac; **New zone › Ambilight**: the zone takes the first source, the pars follow
-      the picture; latency from a frame's change to DMX measured, at most 100 ms (ZON-14).
+## Video upright and NDI (ZNB-05: ZON-14, 19, 20)
+- [ ] Stap 15: a portrait clip (a landscape H.264 file with a 90° rotation in its metadata) imported: its thumbnail
+      and the zone's preview stand upright, taller than wide.
+- [ ] Stap 16: without the NDI runtime: the browser's NDI section says "Install the NDI runtime to use NDI sources"
+      with a link to ndi.video and "NDI® is a registered trademark of Vizrt NDI AB"; the About window carries the same
+      line and link. Video and generators work as before.
+- [ ] Stap 17 (NDI Tools installed): NDI Tools' *Test Patterns* sending on this Mac; the browser lists its source
+      within 2 s, and refreshes while the Composer is open.
+- [ ] Stap 18: **New zone › Ambilight**: one NDI layer over the rig on the first source, `Colour` output, Intensity 0;
+      `@ 100 Enter` and the pars follow the test pattern on Art-Net.
+- [ ] Stap 19: the sender stopped: within about a second the layer goes transparent (the pars show what the cues
+      give), the zone says "NDI source silent: …" once and the helper is not restarted; the sender back: the picture
+      returns.
+- [ ] Stap 20: latency (ZON-14: at most 100 ms at 30 fps): a sender at 30 fps that flips its whole picture between
+      black and white, each flip time-stamped; Claude time-stamps the first Art-Net packet that shows the flip on a
+      member par. At least 20 flips: median and maximum noted, the maximum at most 100 ms.
 
 ## After
 - [ ] `swift build` clean; the daemon log has no panic; the run's processes stopped, the test bundle, its UserDefaults
