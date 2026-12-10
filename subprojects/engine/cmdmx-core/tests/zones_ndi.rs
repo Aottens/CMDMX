@@ -131,7 +131,10 @@ fn zon_14_a_silent_source_is_transparent_and_warns_once() {
         vec!["NDI source silent: STUDIO (Screen)".to_string()]
     );
     let (c, _) = e.zone_composite(z, 0.5, 0.5).unwrap();
-    assert!(near(c.b, 1.0) && near(c.r, 0.0), "silent shows below: {c:?}");
+    assert!(
+        near(c.b, 1.0) && near(c.r, 0.0),
+        "silent shows below: {c:?}"
+    );
     e.ndi_set_silent("STUDIO (Screen)", false);
     e.zone_video_frame(z, 1, f).unwrap();
     e.tick(3.0 * TICK);

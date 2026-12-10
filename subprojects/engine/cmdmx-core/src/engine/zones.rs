@@ -119,15 +119,54 @@ impl Engine {
         let Some(zone) = self.zone(id) else {
             return Vec::new();
         };
-        (zone.layers.iter().flat_map(|l| &l.contents))
-            .filter_map(|c| match c {
-                Content::Video { media, .. } if self.media_missing.contains(media) => {
-                    self.media.iter().find(|m| m.id == *media)
+        let mut out: Vec<String> = Vec::new();
+        for c in zone.layers.iter().flat_map(|l| &l.contents) {
+            let line = match c {
+                Content::Video { media, .. } if self.media_missing.contains(media) => self
+                    .media
+                    .iter()
+                    .find(|m| m.id == *media)
+                    .map(|m| format!("Video file missing: {}", m.file)),
+                Content::Ndi { source } if self.ndi_silent.contains(source) => {
+                    Some(format!("NDI source silent: {source}"))
                 }
                 _ => None,
-            })
-            .map(|m| format!("Video file missing: {}", m.file))
-            .collect()
+            };
+            if let Some(l) = line.filter(|l| !out.contains(l)) {
+                out.push(l);
+            }
+        }
+        out
+    }
+
+    /// ZON-14: the NDI sources the core wants frames of. Allocation-free.
+    pub fn zone_ndi(&self) -> impl Iterator<Item = zone::NdiWant<'_>> + '_ {
+        self.zone_live.ndi(&self.zones)
+    }
+
+    /// ZON-14: a source sends nothing (or sends again). Live state; the first time it goes silent
+    /// the engine warns once.
+    pub fn ndi_set_silent(&mut self, source: &str, silent: bool) {
+        if silent {
+            if self.ndi_silent.insert(source.to_string()) {
+                self.warnings.push(Warning {
+                    at: self.last_tick.unwrap_or(0.0),
+                    message: format!("NDI source silent: {source}"),
+                });
+            }
+        } else {
+            self.ndi_silent.remove(source);
+        }
+        self.zone_live.set_silent(source, silent);
+    }
+
+    /// ZON-14: what the daemon's finder last found. Live state: not saved, not undone.
+    pub fn ndi_set(&mut self, available: bool, sources: Vec<String>) {
+        self.ndi_found = (available, sources);
+    }
+
+    pub fn ndi(&self) -> (bool, &[String]) {
+        (self.ndi_found.0, &self.ndi_found.1)
     }
 
     /// ZON-13: the frames the core wants, for the helper. Allocation-free.
@@ -395,8 +434,9 @@ impl Engine {
         let Some(template) = template else {
             return self.zone_create(name, rect);
         };
-        let layers = self.template_layers(name, template)?;
         let bpm = (template == Template::ColourWave).then_some(10.0);
+        let ambilight = matches!(template, Template::Ambilight { .. });
+        let layers = self.template_layers(name, template)?;
         let id = self.zone_create(name, rect)?;
         let made = (|| {
             for (content, blend) in layers {
@@ -406,6 +446,9 @@ impl Engine {
                 }
             }
             let mut sets = vec![ZoneSet::Intensity(0.0)];
+            if ambilight {
+                sets.push(ZoneSet::Output(Some(crate::effect::MapOutput::Colour)));
+            }
             sets.extend(bpm.map(ZoneSet::Bpm));
             self.zone_set(id, &sets)
         })();
@@ -459,6 +502,14 @@ impl Engine {
             crossfade,
         };
         let layers = match template {
+            Template::Ambilight { source } => {
+                let source = match source {
+                    Some(s) => s,
+                    None => (self.ndi_found.1.first().cloned())
+                        .ok_or_else(|| CoreError::InvalidOption("No NDI source found".into()))?,
+                };
+                vec![(Content::Ndi { source }, zone::Blend::Over)]
+            }
             Template::ColourWave => vec![(
                 generator(MapSource::Linear, colours.to_vec(), Map::default(), 1.0),
                 zone::Blend::Over,
@@ -751,6 +802,7 @@ impl Engine {
             &placed,
             &self.images,
             &self.media_missing,
+            &self.ndi_silent,
             &self.zone_live,
         );
         live.fingerprint = self.zone_fingerprint();

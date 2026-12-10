@@ -432,7 +432,9 @@ fn zon_19_ambilight_is_one_ndi_layer_with_colour_output_on_the_first_source() {
     let mut e = rig(3);
     let none = e.zone_create_with("A", None, Some(Template::Ambilight { source: None }));
     assert!(
-        none.unwrap_err().to_string().contains("No NDI source found"),
+        none.unwrap_err()
+            .to_string()
+            .contains("No NDI source found"),
         "no source known is refused"
     );
     assert!(e.zones().is_empty(), "and makes no zone");

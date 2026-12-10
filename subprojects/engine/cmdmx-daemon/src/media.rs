@@ -1,9 +1,9 @@
 //! ZON-12, 13 (ZNB-04, `specs/modules/zones.md`): the media library on disk and the media helper.
 //!
 //! The daemon is the only one to talk to `cmdmx-media` (Swift, AVFoundation, in the app bundle).
-//! It starts the helper when the show first wants a video (`Engine::zone_videos`) and stops it
-//! when none is left, asks it for one stream per video layer and copies each stream's newest frame
-//! into the core (`Engine::zone_video_frame`). If the helper exits, hangs (no new frame for 2 s on
+//! It starts the helper when the show first wants a video or an NDI source (`Engine::zone_videos`,
+//! `Engine::zone_ndi`) and stops it when none is left, asks it for one stream per such layer and
+//! copies each stream's newest frame into the core (`Engine::zone_video_frame`). If the helper exits, hangs (no new frame for 2 s on
 //! a stream that is open and not failed) or writes a malformed frame, the layers keep their last
 //! frame, one warning is logged for the failure, and the helper is started again after
 //! `backoff(n)` seconds: 1, 2, 4 … 30. The count goes back to 0 once a helper has run 30 s.
@@ -15,15 +15,19 @@
 //!   on stderr and exits non-zero.
 //! - `cmdmx-media`: reads JSON lines on stdin and exits when stdin closes:
 //!   - `{"op":"open","stream":N,"ring":"/abs/path","source":{"kind":"file","path":"/abs"},
-//!     "max_side":256}`; `source.kind` will also be `ndi` (ZNB-05, `{"kind":"ndi","name":…}`).
+//!     "max_side":256}`; `source.kind` is `file` or `ndi` (`{"kind":"ndi","name":…}`, ZON-14).
 //!   - `{"op":"close","stream":N}`.
+//! - `cmdmx-media --ndi-find`: prints `{"available":bool,"sources":[names]}` once a second until
+//!   killed; `available` false (no NDI runtime) is printed once and the helper exits. The daemon's
+//!   [`NdiFinder`] runs it while a client asked in the last 10 s.
 //!
 //! # The ring (one file per stream, created and sized by the daemon, mapped by both)
 //!
 //! Little-endian. Header, 64 bytes: `magic` u32 at 0 = 0x47524D43 ("CMRG"), `version` u32 at 4 =
 //! 1, `slots` u32 at 8 = 3, `slot_bytes` u32 at 12 = 256·256·4, `want` f64 at 16 (the position in
-//! seconds the daemon wants now, written every tick), `status` u32 at 24 (the helper's: 0 fine, 1
-//! the source cannot be opened). Then `slots` slots, slot *i* at 64 + *i*·(32 + `slot_bytes`):
+//! seconds the daemon wants now, written every tick, video only), `status` u32 at 24 (the helper's:
+//! 0 fine, 1 the source cannot be opened, 2 an NDI source that sends nothing: the helper then
+//! writes a 1 x 1 transparent frame every 0.5 s, so a silent stream is no hang). Then `slots` slots, slot *i* at 64 + *i*·(32 + `slot_bytes`):
 //! `seq` u64 at 0 (0 while written), `width` u32 at 8, `height` u32 at 12, `position` f64 at 16,
 //! `len` u32 at 24, pixels at 32: `len` bytes of 8-bit RGBA, rows top first (the top is the back
 //! of the zone). The helper writes into the slot after its last one: `seq` = 0, the fields and
@@ -44,7 +48,7 @@
 //! worker thread: a 2 GB copy never holds up the tick.
 
 use cmdmx_core::engine::Engine;
-use cmdmx_core::zone::{Frame, Media, VideoWant, FRAME_MAX_SIDE};
+use cmdmx_core::zone::{Frame, Media, FRAME_MAX_SIDE};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
@@ -172,15 +176,27 @@ impl Drop for Ring {
     }
 }
 
+/// One stream's identity: zone, layer, the medium (`None`: an NDI source) and the file or source.
+type Key = (u32, usize, Option<u32>, String);
+
+/// What the core wants of the helper: a video file at a position, or an NDI source.
+struct Want {
+    key: Key,
+    position: f64,
+    max_side: u32,
+}
+
 struct Stream {
     id: u64,
-    key: (u32, usize, u32, String),
+    key: Key,
     ring: Ring,
     opened: f64,
     last_seq: u64,
     last_new: f64,
     buf: Vec<u8>,
     cannot_play: bool,
+    /// The core was told this NDI source is silent.
+    silent: bool,
 }
 
 /// ZON-13: the media helper process and its streams, stepped once per tick by the daemon.
@@ -198,7 +214,7 @@ pub struct Helper {
     failures: u32,
     next_start: f64,
     /// The wanted set the files were last checked for.
-    checked: Vec<(u32, usize, u32, String)>,
+    checked: Vec<Key>,
 }
 
 impl Helper {
@@ -228,16 +244,14 @@ impl Helper {
     pub fn step(&mut self, engine: &mut Engine, now: f64) -> Vec<String> {
         let mut warns = Vec::new();
         let mut wants = self.collect(engine);
-        let keys = |w: &[(VideoWant, String)]| -> Vec<_> {
-            (w.iter())
-                .map(|(v, f)| (v.zone, v.layer, v.media, f.clone()))
-                .collect()
-        };
+        let keys = |w: &[Want]| -> Vec<Key> { w.iter().map(|v| v.key.clone()).collect() };
         if keys(&wants) != self.checked {
             // ZON-12: a file that is gone is marked missing (the core warns once) and not streamed.
-            for (v, file) in &wants {
-                let exists = self.media_dir.join(file).is_file();
-                engine.media_set_missing(v.media, !exists);
+            for (_, _, media, file) in wants.iter().map(|w| &w.key) {
+                if let Some(media) = media {
+                    let exists = self.media_dir.join(file).is_file();
+                    engine.media_set_missing(*media, !exists);
+                }
             }
             wants = self.collect(engine);
             self.checked = keys(&wants);
@@ -268,26 +282,33 @@ impl Helper {
                 return warns;
             }
         }
-        self.reconcile(&wants, now);
+        self.reconcile(engine, &wants, now);
         if let Some(w) = self.read(engine, &wants, now) {
             warns.extend(w);
         }
         warns
     }
 
-    fn collect(&self, engine: &Engine) -> Vec<(VideoWant, String)> {
-        engine
-            .zone_videos()
-            .filter_map(|v| {
-                let file = engine
-                    .media()
-                    .iter()
-                    .find(|m| m.id == v.media)?
-                    .file
-                    .clone();
-                Some((v, file))
+    fn collect(&self, engine: &Engine) -> Vec<Want> {
+        let videos = engine.zone_videos().filter_map(|v| {
+            let file = engine
+                .media()
+                .iter()
+                .find(|m| m.id == v.media)?
+                .file
+                .clone();
+            Some(Want {
+                key: (v.zone, v.layer, Some(v.media), file),
+                position: v.position,
+                max_side: v.max_side,
             })
-            .collect()
+        });
+        let ndi = engine.zone_ndi().map(|n| Want {
+            key: (n.zone, n.layer, None, n.source.to_string()),
+            position: 0.0,
+            max_side: n.max_side,
+        });
+        videos.chain(ndi).collect()
     }
 
     fn spawn(&mut self, now: f64) -> Result<(), String> {
@@ -352,21 +373,23 @@ impl Helper {
     }
 
     /// One stream per wanted (zone, layer, media); closes the ones that went away.
-    fn reconcile(&mut self, wants: &[(VideoWant, String)], now: f64) {
+    fn reconcile(&mut self, engine: &mut Engine, wants: &[Want], now: f64) {
         let gone: Vec<_> = (self.streams.iter())
-            .filter(|s| {
-                !(wants.iter()).any(|(v, f)| s.key == (v.zone, v.layer, v.media, f.clone()))
-            })
+            .filter(|s| !wants.iter().any(|w| s.key == w.key))
             .map(|s| s.id)
             .collect();
         for id in gone {
             self.send(&serde_json::json!({"op": "close", "stream": id}));
             self.streams.retain(|s| s.id != id);
         }
-        for (v, file) in wants {
-            let key = (v.zone, v.layer, v.media, file.clone());
+        for w in wants {
+            let key = w.key.clone();
             if self.streams.iter().any(|s| s.key == key) {
                 continue;
+            }
+            if key.2.is_none() {
+                // A new stream starts unsilenced; it says again if the source still sends nothing.
+                engine.ndi_set_silent(&key.3, false);
             }
             let id = self.next_stream;
             self.next_stream += 1;
@@ -375,12 +398,18 @@ impl Helper {
                 continue; // tried again next step; the layer holds its last frame
             };
             let abs = |p: &Path| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+            let source = match key.2 {
+                Some(_) => {
+                    serde_json::json!({"kind": "file", "path": abs(&self.media_dir.join(&key.3))})
+                }
+                None => serde_json::json!({"kind": "ndi", "name": key.3}),
+            };
             self.send(&serde_json::json!({
                 "op": "open",
                 "stream": id,
                 "ring": abs(&path),
-                "source": {"kind": "file", "path": abs(&self.media_dir.join(file))},
-                "max_side": v.max_side,
+                "source": source,
+                "max_side": w.max_side,
             }));
             self.streams.push(Stream {
                 id,
@@ -391,30 +420,36 @@ impl Helper {
                 last_new: now,
                 buf: Vec::new(),
                 cannot_play: false,
+                silent: false,
             });
         }
     }
 
     /// Positions out, frames in; `Some(warnings)` also means the helper was failed.
-    fn read(
-        &mut self,
-        engine: &mut Engine,
-        wants: &[(VideoWant, String)],
-        now: f64,
-    ) -> Option<Vec<String>> {
+    fn read(&mut self, engine: &mut Engine, wants: &[Want], now: f64) -> Option<Vec<String>> {
         let mut warns = Vec::new();
         let mut failed = false;
         for s in &mut self.streams {
-            if let Some((v, _)) = wants
-                .iter()
-                .find(|(v, f)| s.key == (v.zone, v.layer, v.media, f.clone()))
-            {
-                s.ring.put(16, v.position);
+            let ndi = s.key.2.is_none();
+            if let (Some(w), false) = (wants.iter().find(|w| s.key == w.key), ndi) {
+                s.ring.put(16, w.position);
             }
-            if s.ring.get::<u32>(24) == 1 {
+            // ZON-14: status 2, or 1 on an NDI stream, is a source that sends nothing: the core
+            // draws it transparent and says so; the helper is left alone.
+            let status = s.ring.get::<u32>(24);
+            if ndi && (status == 2 || status == 1) && !s.silent {
+                s.silent = true;
+                engine.ndi_set_silent(&s.key.3, true);
+            }
+            if status == 1 {
                 if !s.cannot_play {
                     s.cannot_play = true;
-                    warns.push(format!("the video file cannot be played: {}", s.key.3));
+                    let what = if ndi {
+                        "the NDI source cannot be had"
+                    } else {
+                        "the video file cannot be played"
+                    };
+                    warns.push(format!("{what}: {}", s.key.3));
                 }
                 continue;
             }
@@ -447,6 +482,10 @@ impl Helper {
                 }
                 s.last_seq = seq;
                 s.last_new = now;
+                if ndi && status == 0 && s.silent {
+                    s.silent = false;
+                    engine.ndi_set_silent(&s.key.3, false);
+                }
                 // An Err is a layer that changed since the want was read; ignored.
                 drop(engine.zone_video_frame(
                     s.key.0,
@@ -477,6 +516,128 @@ impl Drop for Helper {
     fn drop(&mut self) {
         self.stop();
         drop(std::fs::remove_dir(&self.ring_dir));
+    }
+}
+
+/// ZON-14: how long the finder keeps running after the last `ndi.sources` request.
+const FINDER_SECS: f64 = 10.0;
+
+/// ZON-14: runs `cmdmx-media --ndi-find` while a client asked for the sources in the last 10 s and
+/// puts what it prints into the engine (`Engine::ndi_set`); the last list stays when it stops.
+pub struct NdiFinder {
+    cmd: Vec<String>,
+    child: Option<Child>,
+    lines: Option<std::sync::mpsc::Receiver<(bool, Vec<String>)>>,
+    last_request: Option<f64>,
+    /// The finder exited by itself since the last request: it is started again by the next one.
+    spent: bool,
+}
+
+impl NdiFinder {
+    pub fn new(cmd: Vec<String>) -> NdiFinder {
+        NdiFinder {
+            cmd,
+            child: None,
+            lines: None,
+            last_request: None,
+            spent: false,
+        }
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn pid(&self) -> Option<u32> {
+        self.child.as_ref().map(Child::id)
+    }
+
+    /// A client wants the list (`ndi.sources`).
+    pub fn request(&mut self, now: f64) {
+        self.last_request = Some(now);
+        self.spent = false;
+    }
+
+    fn kill(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            drop(child.kill());
+            drop(child.wait());
+        }
+    }
+
+    fn spawn(&mut self) {
+        let Some((prog, args)) = self.cmd.split_first() else {
+            self.spent = true;
+            return;
+        };
+        let child = Command::new(prog)
+            .args(args)
+            .arg("--ndi-find")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn();
+        let Ok(mut child) = child else {
+            self.spent = true;
+            return;
+        };
+        if let Some(out) = child.stdout.take() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                for line in
+                    std::io::BufRead::lines(std::io::BufReader::new(out)).map_while(Result::ok)
+                {
+                    let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else {
+                        continue;
+                    };
+                    let available = v
+                        .get("available")
+                        .and_then(|a| a.as_bool())
+                        .unwrap_or(false);
+                    let sources = (v
+                        .get("sources")
+                        .and_then(|s| s.as_array())
+                        .into_iter()
+                        .flatten())
+                    .filter_map(|n| n.as_str().map(str::to_string))
+                    .collect();
+                    if tx.send((available, sources)).is_err() {
+                        break;
+                    }
+                }
+            });
+            self.lines = Some(rx);
+        }
+        self.child = Some(child);
+    }
+
+    /// One tick's work; true when what `Engine::ndi` returns changed.
+    pub fn step(&mut self, engine: &mut Engine, now: f64) -> bool {
+        let asked = self.last_request.is_some_and(|r| now - r < FINDER_SECS);
+        if !asked {
+            self.kill();
+            return false;
+        }
+        if self.child.is_none() && !self.spent {
+            self.spawn();
+        }
+        let mut changed = false;
+        while let Some((available, sources)) = self.lines.as_ref().and_then(|r| r.try_recv().ok()) {
+            if engine.ndi() != (available, sources.as_slice()) {
+                engine.ndi_set(available, sources);
+                changed = true;
+            }
+        }
+        if let Some(child) = self.child.as_mut() {
+            if matches!(child.try_wait(), Ok(Some(_)) | Err(_)) {
+                self.child = None;
+                self.spent = true;
+            }
+        }
+        changed
+    }
+}
+
+impl Drop for NdiFinder {
+    fn drop(&mut self) {
+        self.kill();
     }
 }
 
@@ -1065,7 +1226,10 @@ mod tests {
         let mut e = Engine::new(Settings::default());
         let mut f = NdiFinder::new(fake("ndi:STUDIO (Screen);STUDIO (Cam)"));
         let start = Instant::now();
-        assert!(!find(&mut f, &mut e, start, 0.2), "nobody asked: nothing runs");
+        assert!(
+            !find(&mut f, &mut e, start, 0.2),
+            "nobody asked: nothing runs"
+        );
         assert_eq!(f.pid(), None);
         f.request(start.elapsed().as_secs_f64());
         assert!(find(&mut f, &mut e, start, 2.0), "a change to send");

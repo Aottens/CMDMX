@@ -362,6 +362,10 @@ pub struct Engine {
     media: Vec<Media>,
     /// ZON-12: media whose file the daemon cannot find. Live state: not saved, not undone.
     media_missing: BTreeSet<MediaId>,
+    /// ZON-14: NDI sources that send nothing. Live state: not saved, not undone.
+    ndi_silent: BTreeSet<String>,
+    /// ZON-14: what the finder found (runtime available, source names). Live state.
+    ndi_found: (bool, Vec<String>),
     /// ZON-02: members, clocks and composites. Live state: not saved, not undone.
     zone_live: ZoneLive,
     /// ZON-08: the values of the zones' fixtures this tick (the buffer is kept, so a tick
@@ -1016,6 +1020,8 @@ impl Engine {
             zone_next_id: 1,
             media: Vec::new(),
             media_missing: BTreeSet::new(),
+            ndi_silent: BTreeSet::new(),
+            ndi_found: (false, Vec::new()),
             zone_live: ZoneLive::default(),
             zone_vals: Vec::new(),
             gels: GelTable::lee(),
