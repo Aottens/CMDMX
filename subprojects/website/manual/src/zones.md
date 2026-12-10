@@ -99,7 +99,7 @@ An NDI layer shows a live picture from the network: a presentation computer, a v
 CMDMX takes it in at NDI's lowest bandwidth, picture only, so it costs the network little.
 
 CMDMX does not include NDI itself. Install the free **NDI Tools** (or the NDI runtime) from
-[ndi.video](https://ndi.video) on the Mac that runs CMDMX. Without it the browser's NDI section says "Install the NDI
+ndi.video on the Mac that runs CMDMX. Without it the browser's NDI section says "Install the NDI
 runtime to use NDI sources", and everything else works as before. The first time CMDMX looks for sources, macOS asks
 whether it may find devices on your local network: allow it (or later in System Settings › Privacy & Security › Local
 Network), or no source shows.
@@ -121,4 +121,4 @@ Make the rig follow the picture on the screen, as a television's ambilight does:
 4. Turn the layer's **scale** and **offset** until the part of the picture you want lies over the rig; the colours
    follow the screen within a few hundredths of a second.
 
-NDI® is a registered trademark of Vizrt NDI AB. See [ndi.video](https://ndi.video).
+NDI® is a registered trademark of Vizrt NDI AB. See ndi.video.
