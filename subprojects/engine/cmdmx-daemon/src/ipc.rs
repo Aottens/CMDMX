@@ -274,6 +274,12 @@ pub enum Command {
         content: Content,
         at: Option<usize>,
     },
+    /// ZON-09: add an entry to a layer's content list (its index is the list's last).
+    ZoneContentAdd {
+        zone: ZoneId,
+        layer: usize,
+        content: Content,
+    },
     ZoneLayerRemove {
         zone: ZoneId,
         layer: usize,
@@ -1976,6 +1982,15 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             )?,
             at: opt_uint(&v, "at")?,
         }),
+        Some("zone.content_add") => Ok(Command::ZoneContentAdd {
+            zone: uint(&v, "zone")?,
+            layer: uint(&v, "layer")?,
+            content: field(
+                &v,
+                "content",
+                "an object with a kind (Solid, Generator, Video, Ndi)",
+            )?,
+        }),
         Some("zone.layer_remove") => Ok(Command::ZoneLayerRemove {
             zone: uint(&v, "zone")?,
             layer: uint(&v, "layer")?,
@@ -3604,7 +3619,8 @@ struct ZoneInfo<'a> {
     top: f32,
     gamma: f32,
     white: Option<f32>,
-    intensity: f32,
+    /// ZON-08: the fixture that carries the zone's intensity and layer values.
+    fixture: FixtureId,
     layers: &'a [cmdmx_core::zone::Layer],
     /// ZNB-04, 05: what a layer lacks (a video file, an NDI source), one line each.
     status: Vec<String>,
@@ -3627,7 +3643,7 @@ fn zone_infos(engine: &Engine) -> Vec<ZoneInfo<'_>> {
             top: z.top,
             gamma: z.gamma,
             white: z.white,
-            intensity: z.intensity,
+            fixture: z.fixture,
             layers: &z.layers,
             status: engine.zone_status(z.id),
         })
@@ -13571,10 +13587,12 @@ mod tests {
         assert_eq!(zone["exclude"], json!([]));
         assert_eq!(zone["bpm"], json!(30.0));
         assert_eq!(zone["output"], Value::Null);
-        assert_eq!(zone["intensity"], json!(0.0));
+        // ZON-08: the intensity is the zone fixture's, not a key of the zone.
+        assert!(zone.get("intensity").is_none());
+        assert_eq!(zone["fixture"], json!(e.zone(z).unwrap().fixture));
         assert_eq!(
-            zone["layers"][0]["content"],
-            json!({"kind":"Ndi","source":"PC"})
+            zone["layers"][0]["contents"],
+            json!([{"kind":"Ndi","source":"PC"}])
         );
         assert_eq!(zone["layers"][0]["blend"], json!("Over"));
         assert_eq!(zone["status"], json!([]));

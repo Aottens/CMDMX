@@ -283,6 +283,19 @@ impl ListRun {
         Some((fade.value(self.clock(now), resolve), fade.order))
     }
 
+    /// ZON-09: where an attribute's fade comes from and goes to, and how far it is (0..=1).
+    pub(crate) fn fade_parts(
+        &self,
+        item: Item,
+        name: &str,
+        now: Timestamp,
+        resolve: impl Fn(Stored) -> Value,
+    ) -> Option<(Value, Value, f32)> {
+        let fade = self.fades.get(&item).and_then(|a| a.get(name))?;
+        let k = fade_progress((self.clock(now) - fade.start) as f32, fade.fade);
+        Some((fade.from, resolve(fade.to), k))
+    }
+
     /// FX-48: does the list have a fade for any item of `fixture`?
     pub(crate) fn holds(&self, fixture: FixtureId) -> bool {
         self.fades.keys().any(|i| i.fixture == fixture)

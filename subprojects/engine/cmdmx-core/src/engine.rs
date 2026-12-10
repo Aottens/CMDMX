@@ -67,7 +67,9 @@ use crate::show::{
     ShowPlaybacks, ShowSettings, SCHEMA_VERSION,
 };
 use crate::value::{Reference, Stored, Value};
-use crate::zone::{Live as ZoneLive, Media, MediaId, Zone, ZoneId};
+use crate::zone::{
+    zone_profile, Live as ZoneLive, Media, MediaId, Zone, ZoneId, ZoneVals, ZONE_PROFILE,
+};
 use crate::{CoreError, Timestamp, UniverseId, Warning, UNIVERSE_SIZE};
 
 /// One universe's output, 512 slots. Start code is added by the transport.
@@ -362,6 +364,9 @@ pub struct Engine {
     media_missing: BTreeSet<MediaId>,
     /// ZON-02: members, clocks and composites. Live state: not saved, not undone.
     zone_live: ZoneLive,
+    /// ZON-08: the values of the zones' fixtures this tick (the buffer is kept, so a tick
+    /// allocates nothing).
+    zone_vals: Vec<(ZoneId, ZoneVals)>,
     /// PRG-67: the gel table `Lee n` reads.
     gels: GelTable,
     /// OUT-13: where each line is sent, by id.
@@ -979,7 +984,7 @@ impl Engine {
     pub fn new(settings: Settings) -> Self {
         Engine {
             settings,
-            profiles: BTreeMap::new(),
+            profiles: BTreeMap::from([(ZONE_PROFILE.to_string(), zone_profile())]),
             fixtures: BTreeMap::new(),
             numbers: BTreeMap::new(),
             next_id: 1,
@@ -1012,6 +1017,7 @@ impl Engine {
             media: Vec::new(),
             media_missing: BTreeSet::new(),
             zone_live: ZoneLive::default(),
+            zone_vals: Vec::new(),
             gels: GelTable::lee(),
             // OUT-25: line 1 goes out on Art-Net, sACN and the first serial interface.
             nodes: [
@@ -1071,8 +1077,14 @@ impl Engine {
         key: impl Into<String>,
         profile: Profile,
     ) -> Result<(), CoreError> {
+        let key = key.into();
+        if key == ZONE_PROFILE {
+            return Err(CoreError::InvalidOption(format!(
+                "profile {key} (reserved for zones)"
+            )));
+        }
         profile.validate()?;
-        self.profiles.insert(key.into(), profile);
+        self.profiles.insert(key, profile);
         Ok(())
     }
 
@@ -1651,7 +1663,9 @@ impl Engine {
             if !fixture.parked {
                 self.clear_channels(fixture.universe, fixture.address, footprint);
             }
-            self.numbers.remove(&fixture.number);
+            if !fixture.is_zone() {
+                self.numbers.remove(&fixture.number);
+            }
             self.held.retain(|i, _| i.fixture != id);
             self.programmer.remove_fixture(id);
             for members in self.groups.values_mut() {
@@ -2989,6 +3003,7 @@ impl Engine {
         if let Some(f) = self.fixtures.get_mut(&id) {
             f.handle = Some(handle);
         }
+        self.sync_zone_handles(); // ZON-08: a zone has its fixture's handle
         Ok(())
     }
 
@@ -2999,7 +3014,9 @@ impl Engine {
             fixture.handle = self.first_free_handle();
         }
         self.init_held(&fixture)?;
-        self.numbers.insert(fixture.number, fixture.id);
+        if !fixture.is_zone() {
+            self.numbers.insert(fixture.number, fixture.id);
+        }
         self.next_id = self.next_id.max(fixture.id.saturating_add(1));
         self.fixtures.insert(fixture.id, fixture);
         Ok(())
@@ -3008,7 +3025,13 @@ impl Engine {
     /// Held LTP values and frame slots of a fixture start at the mode defaults (LIB-03).
     fn init_held(&mut self, fixture: &Fixture) -> Result<(), CoreError> {
         let mode = lookup_mode(&self.profiles, &fixture.profile, fixture.mode.as_deref())?;
-        let frame = self.frames.entry(fixture.universe).or_default();
+        // ZON-08: a zone's fixture has no output, so no frame.
+        let mut none = Frame::default();
+        let frame = if fixture.is_zone() {
+            &mut none
+        } else {
+            self.frames.entry(fixture.universe).or_default()
+        };
         let held = self.held.entry(Item::fixture(fixture.id)).or_default();
         held.clear();
         // A virtual dimmer starts dark: its Dimmer is HTP, so nothing proposes it yet.
@@ -3187,6 +3210,7 @@ impl Engine {
             .fixtures
             .values()
             .filter(|f| !f.parked && s.fixtures.get(&f.id).is_none_or(|n| !same_place(f, n)))
+            .filter(|f| !f.is_zone())
             .map(|f| (f.universe, f.address, self.footprint_of(f).unwrap_or(0)))
             .collect();
         for (universe, address, footprint) in gone {
@@ -3215,7 +3239,9 @@ impl Engine {
             .retain(|item, _| self.fixtures.contains_key(&item.fixture));
         let fixtures: Vec<Fixture> = self.fixtures.values().cloned().collect();
         for f in fixtures {
-            self.frames.entry(f.universe).or_default();
+            if !f.is_zone() {
+                self.frames.entry(f.universe).or_default();
+            }
             let kept = old_fixtures
                 .get(&f.id)
                 .is_some_and(|o| (&o.profile, &o.mode) == (&f.profile, &f.mode));
@@ -3353,12 +3379,12 @@ impl Engine {
             profiles: self
                 .profiles
                 .iter()
-                .filter(|(key, _)| self.fixtures.values().any(|f| &f.profile == *key))
+                .filter(|(key, _)| self.fixtures().any(|f| &f.profile == *key))
                 .map(|(key, profile)| (key.clone(), profile.clone()))
                 .collect(),
             patch: ShowPatch {
                 next_id: self.next_id,
-                fixtures: self.fixtures.values().cloned().collect(),
+                fixtures: self.fixtures().cloned().collect(),
             },
             groups: self
                 .groups
@@ -3565,6 +3591,7 @@ impl Engine {
             }
         }
         engine.next_id = engine.next_id.max(show.patch.next_id);
+        engine.load_zones(show, &mut warnings); // SHW-43, ZON-08: their fixtures come first
         for group in &show.groups {
             let mut members = Vec::new();
             for &item in &group.items {
@@ -3634,7 +3661,7 @@ impl Engine {
             }
         }
         engine.images.sort_by_key(|i| i.id);
-        engine.load_zones(show, &mut warnings); // SHW-43
+        engine.rebuild_zones(); // the images and palettes are there now
         engine.nodes.clear();
         for entry in &show.output.nodes {
             let node = match entry {
@@ -10582,6 +10609,12 @@ impl Engine {
                     .filter(|id| self.fixtures.get(id).is_some_and(|f| !f.parked)) // PAT-30
                     .collect(),
             ),
+            Kind::Zone => ordered(
+                (self.zones.iter())
+                    .filter(|z| (lo..=hi).contains(&z.id))
+                    .map(|z| z.fixture)
+                    .collect(),
+            ),
             Kind::Group => {
                 let ids = ordered(self.groups.range(lo..=hi).map(|(id, _)| *id).collect());
                 return ids
@@ -11806,39 +11839,16 @@ impl Engine {
         self.tick_effects(now);
         self.tick_cue_effects(now);
         self.refresh_maps();
-        // ZON-02, 07: the zones' members when the places moved, their clocks and composites.
-        self.tick_zones(now);
-        // PRG-105: in Blind the output reads the frozen programmer.
-        let stage = self.blind.as_ref().unwrap_or(&self.programmer);
-        let sources = MergeSources {
-            playbacks: &self.playbacks,
-            states: &self.states,
-            programmer: stage,
-            palettes: &self.palettes,
-            swop_owner: self.swop_owner,
-        };
-        let masters = GroupMasters {
-            sources: &sources,
-            groups: &self.groups,
-            any: self
-                .playbacks
-                .values()
-                .any(|p| p.kind == PlaybackKind::GroupMaster),
-        };
-        let highlight = Highlight::new(self.highlight, stage, self.settings.lowlight_level);
+        // ZON-08: the zones' fixtures merge like any (with no zone acting on them), then ZON-02,
+        // 07: the zones' members when the places moved, their clocks and composites.
+        self.mid_lit.clear();
+        let mut zone_vals = std::mem::take(&mut self.zone_vals);
+        zone_vals.clear();
+        self.zone_values(now, &mut zone_vals);
+        self.tick_zones(now, &zone_vals);
+        self.zone_vals = zone_vals;
+        merge_parts!(self, stage, sources, masters, highlight, effects);
         let cells = self.cells_in_play(&highlight);
-        let effects = EffectSources {
-            programmer: &stage.effects,
-            live: &self.effect_live,
-            programmer_activated: stage.activated(),
-            palettes: &self.palettes,
-            playbacks: &self.playbacks,
-            states: &self.states,
-            cue_fx: &self.cue_fx,
-            swop_owner: self.swop_owner,
-            swop_shapes: self.settings.swop_shapes,
-            size_factors: self.size_factors(),
-        };
         let pass = Pass {
             sources: &sources,
             masters: &masters,
@@ -11849,12 +11859,11 @@ impl Engine {
             dbo: self.dbo,
             now,
         };
-        self.mid_lit.clear();
         // GRM-10: (Take Over master, fixture, level) of the passes this tick.
         let mut pickups: Vec<(PlaybackId, FixtureId, f32)> = Vec::new();
         for (fixture_id, fixture) in &self.fixtures {
-            if fixture.parked {
-                continue; // PAT-29: off the output map
+            if fixture.parked || fixture.is_zone() {
+                continue; // PAT-29: off the output map; ZON-08: a zone's fixture has no output
             }
             let Some(mode) = resolve_mode(&self.profiles, fixture) else {
                 self.warnings.push(Warning {
@@ -12317,9 +12326,9 @@ impl Engine {
         &self.programmer
     }
 
-    /// Patched fixtures, sorted by id.
+    /// Patched fixtures, sorted by id (the fixtures zones own, ZON-08, are not in the patch).
     pub fn fixtures(&self) -> impl Iterator<Item = &Fixture> {
-        self.fixtures.values()
+        self.fixtures.values().filter(|f| !f.is_zone())
     }
 
     pub fn fixture(&self, id: FixtureId) -> Option<&Fixture> {
@@ -12946,6 +12955,42 @@ impl GroupMasters<'_> {
         }
     }
 }
+
+/// What the tick and the zones' values both merge from, for the stage the output reads (PRG-105).
+macro_rules! merge_parts {
+    ($self:ident, $stage:ident, $sources:ident, $masters:ident, $highlight:ident, $effects:ident) => {
+        let $stage = $self.blind.as_ref().unwrap_or(&$self.programmer);
+        let $sources = MergeSources {
+            playbacks: &$self.playbacks,
+            states: &$self.states,
+            programmer: $stage,
+            palettes: &$self.palettes,
+            swop_owner: $self.swop_owner,
+        };
+        let $masters = GroupMasters {
+            sources: &$sources,
+            groups: &$self.groups,
+            any: $self
+                .playbacks
+                .values()
+                .any(|p| p.kind == PlaybackKind::GroupMaster),
+        };
+        let $highlight = Highlight::new($self.highlight, $stage, $self.settings.lowlight_level);
+        let $effects = EffectSources {
+            programmer: &$stage.effects,
+            live: &$self.effect_live,
+            programmer_activated: $stage.activated(),
+            palettes: &$self.palettes,
+            playbacks: &$self.playbacks,
+            states: &$self.states,
+            cue_fx: &$self.cue_fx,
+            swop_owner: $self.swop_owner,
+            swop_shapes: $self.settings.swop_shapes,
+            size_factors: $self.size_factors(),
+        };
+    };
+}
+use merge_parts;
 
 /// ENG-25: what the value of one attribute needs, for the tick and for `explain` alike, so the
 /// two cannot drift apart.

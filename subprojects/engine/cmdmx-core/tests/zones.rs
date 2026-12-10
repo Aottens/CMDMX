@@ -1,7 +1,7 @@
 //! Zones (P2-14, IDEA-63, ADR-015): `specs/modules/zones.md` ZON-01..07, 10, 11, 16 (ZNB-01) and
-//! `showfile.md` SHW-43. The zone as a fixture (ZON-08, 09) is ZNB-02's: until then a zone's
-//! Intensity and layer values are plain zone state set by `zone_set` / `zone_layer_set`
-//! (DECISIONS 2026-12-10). The allocation check of ZON-11 is `tests/zones_alloc.rs`; its old bytes
+//! `showfile.md` SHW-43. The zone as a fixture (ZON-08, 09, ZNB-02) is `tests/zone_fixture.rs`:
+//! `zone_set` Intensity and `zone_layer_set` of the attribute values now go through the programmer
+//! on the zone's fixture (DECISIONS 2026-12-10). The allocation check of ZON-11 is `tests/zones_alloc.rs`; its old bytes
 //! are the golden scenario tests (`fx_67_golden.rs`).
 //!
 //! API under test (`cmdmx_core::zone` unless noted):
@@ -76,7 +76,7 @@ use cmdmx_core::profile::Profile;
 use cmdmx_core::programmer::Item;
 use cmdmx_core::show::{Meta, Show, SCHEMA_VERSION};
 
-use cmdmx_core::value::Value;
+use cmdmx_core::value::{Stored, Value};
 use cmdmx_core::zone::{
     blend, Blend, Content, LayerSet, Mask, MaskShape, Media, Rect, VideoMode, ZoneSet, MAX_LAYERS,
     MAX_ZONES,
@@ -260,7 +260,11 @@ fn zon_01_a_zone_is_made_named_and_patched_with_the_next_free_handle() {
         (zone.bpm, zone.output, zone.top, zone.gamma, zone.white),
         (30.0, None, 1.0, 1.0, None)
     );
-    assert_eq!(zone.intensity, 0.0, "nothing lights until it is raised");
+    let fixture = Item::fixture(zone.fixture);
+    assert!(
+        e.programmer().stored_item(fixture, "Intensity").is_none(),
+        "nothing lights until it is raised"
+    );
     let taken: Vec<_> = e.fixtures().filter_map(|f| f.handle).collect();
     assert!(!taken.contains(&zone.handle), "a free handle");
     let z2 = e.zone_create("Back", rect(0.0, 3.0, 2.0, 1.0)).unwrap();
@@ -513,12 +517,10 @@ fn zon_04_up_to_eight_layers_with_their_defaults() {
         Err(CoreError::InvalidOption(_))
     ));
     let l = &e.zone(z).unwrap().layers[0];
-    assert_eq!(l.opacity, 1.0);
+    // ZON-08: opacity, offset, scale, rotation, tint, speed and brightness are the zone fixture's
+    // attributes now (their defaults are tests/zone_fixture.rs's).
     assert_eq!(l.blend, Blend::Over);
-    assert_eq!(l.offset, [0.0, 0.0]);
-    assert_eq!((l.scale, l.rotation), (1.0, 0.0));
-    assert_eq!(l.tint, TargetColour::WHITE);
-    assert_eq!((l.brightness, l.contrast, l.speed), (0.0, 1.0, 1.0));
+    assert_eq!(l.contrast, 1.0);
     assert_eq!(l.mask, Mask::None);
 }
 
@@ -534,7 +536,7 @@ fn zon_04_add_at_move_and_remove_keep_the_stack_bottom_first() {
             .unwrap()
             .layers
             .iter()
-            .map(|l| match &l.content {
+            .map(|l| match &l.contents[0] {
                 Content::Solid { colour, .. } => *colour,
                 other => panic!("{other:?}"),
             })
@@ -573,16 +575,23 @@ fn zon_04_layer_set_takes_each_value_in_its_range() {
             .unwrap_or_else(|err| panic!("{set:?}: {err}"));
     }
     let l = e.zone(z).unwrap().layers[0].clone();
+    // ZON-08: the values the programmer holds on the zone's fixture (levels, tests/zone_fixture.rs).
+    let f = Item::fixture(e.zone(z).unwrap().fixture);
+    let held = |name: &str| e.programmer().stored_item(f, name);
+    let lv = |v: f32| Some(Stored::Value(Value::Level(v)));
+    assert_eq!(held("L1 Opacity"), lv(0.5));
     assert_eq!(
-        (l.opacity, l.blend, l.offset, l.scale, l.rotation),
-        (0.5, Blend::Screen, [-1.0, 1.0], 10.0, 360.0)
+        (held("L1 Offset U"), held("L1 Offset V")),
+        (lv(0.0), lv(1.0))
     );
+    assert_eq!((held("L1 Scale"), held("L1 Rotation")), (lv(1.0), lv(1.0)));
     assert_eq!(
-        (l.tint, l.brightness, l.contrast, l.speed),
-        (GREEN, -1.0, 2.0, -4.0)
+        (held("L1 Tint"), held("L1 Brightness"), held("L1 Speed")),
+        (Some(Stored::Value(Value::Colour(GREEN))), lv(0.0), lv(0.0))
     );
+    assert_eq!((l.blend, l.contrast), (Blend::Screen, 2.0));
     assert_eq!(l.mask, Mask::Below { invert: true });
-    assert_eq!(l.content, solid(BLUE));
+    assert_eq!(l.contents, vec![solid(RED), solid(BLUE)]);
     let bad = [
         LayerSet::Opacity(1.5),
         LayerSet::Opacity(f32::NAN),
@@ -639,9 +648,17 @@ fn zon_04_zone_set_takes_its_values_in_range() {
             zone.top,
             zone.gamma,
             zone.white,
-            zone.intensity
+            e.programmer()
+                .stored_item(Item::fixture(zone.fixture), "Intensity")
         ),
-        (120.0, Some(MapOutput::Both), 0.5, 2.2, Some(5600.0), 0.75)
+        (
+            120.0,
+            Some(MapOutput::Both),
+            0.5,
+            2.2,
+            Some(5600.0),
+            Some(Stored::Value(Value::Level(0.75)))
+        )
     );
     for bad in [
         ZoneSet::Bpm(0.0),
@@ -1323,7 +1340,7 @@ fn shw_43_schema_27_saves_and_loads_zones_and_media() {
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(v["zones"][0]["name"], json!("Stage"));
     assert_eq!(
-        v["zones"][0]["layers"][0]["content"]["kind"],
+        v["zones"][0]["layers"][0]["contents"][0]["kind"],
         json!("Generator")
     );
     assert_eq!(v["zones"][0]["layers"][0]["mask"]["kind"], json!("Shape"));

@@ -77,6 +77,10 @@ pub struct AttributeDef {
     /// Named DMX ranges: wheel slots, macros (LIB-15).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub slots: Vec<Slot>,
+    /// ZNB-02: a colour-valued attribute under a name other than Colour (the zone's `Ln Tint`).
+    /// Made by the engine only: never read from or written to a file.
+    #[serde(skip)]
+    pub colour: bool,
 }
 
 fn one() -> f32 {
@@ -118,6 +122,7 @@ impl AttributeDef {
             cie: None,
             output: 1.0,
             slots: Vec::new(),
+            colour: false,
         }
     }
 

@@ -3,8 +3,9 @@
 
 use super::*;
 use crate::zone::{
-    self, Content, Frame, Layer, LayerSet, Live, Media, MediaId, Member, Placed, Rect, VideoWant,
-    Zone, ZoneId, ZoneSet, FRAME_MAX_SIDE, MAX_LAYERS, MAX_ZONES,
+    self, content_index, layer_attribute, split_attribute, Content, Frame, Layer, LayerSet, Live,
+    Media, MediaId, Member, Pick, Placed, Rect, VideoWant, Zone, ZoneId, ZoneSet, ZoneVals,
+    FRAME_MAX_SIDE, INTENSITY, MAX_CONTENTS, MAX_LAYERS, MAX_ZONES, ZONE_PROFILE,
 };
 
 fn missing(id: ZoneId) -> CoreError {
@@ -63,7 +64,9 @@ impl Engine {
     pub fn media_remove(&mut self, id: MediaId) -> Result<(), CoreError> {
         self.media_find(id)?;
         let uses = |c: &Content| matches!(c, Content::Video { media, .. } if *media == id);
-        if let Some(z) = (self.zones.iter()).find(|z| z.layers.iter().any(|l| uses(&l.content))) {
+        if let Some(z) =
+            (self.zones.iter()).find(|z| z.layers.iter().any(|l| l.contents.iter().any(uses)))
+        {
             return Err(CoreError::InvalidOption(format!(
                 "media {id} is used by zone {:?}",
                 z.name
@@ -115,8 +118,8 @@ impl Engine {
         let Some(zone) = self.zone(id) else {
             return Vec::new();
         };
-        (zone.layers.iter())
-            .filter_map(|l| match &l.content {
+        (zone.layers.iter().flat_map(|l| &l.contents))
+            .filter_map(|c| match c {
                 Content::Video { media, .. } if self.media_missing.contains(media) => {
                     self.media.iter().find(|m| m.id == *media)
                 }
@@ -186,7 +189,7 @@ impl Engine {
         self.zones.iter().map(|z| z.handle)
     }
 
-    /// ZON-07: what a layer's content names must exist in the show.
+    /// ZON-07: what a layer's contents and mask name must exist in the show.
     fn check_refs(&self, layer: &Layer) -> Result<(), CoreError> {
         for id in layer.images() {
             if !self.images.iter().any(|i| i.id == id) {
@@ -195,14 +198,65 @@ impl Engine {
                 )));
             }
         }
-        if let Content::Video { media, .. } = &layer.content {
-            if !self.media.iter().any(|m| m.id == *media) {
-                return Err(CoreError::InvalidOption(format!(
-                    "media {media} (not in the show)"
-                )));
+        layer.contents.iter().try_for_each(|c| self.check_media(c))
+    }
+
+    fn check_media(&self, content: &Content) -> Result<(), CoreError> {
+        match content {
+            Content::Video { media, .. } if !self.media.iter().any(|m| m.id == *media) => Err(
+                CoreError::InvalidOption(format!("media {media} (not in the show)")),
+            ),
+            _ => Ok(()),
+        }
+    }
+
+    /// ZON-08: the fixture a zone owns: its handle, no number, no output.
+    fn zone_fixture(zone: &Zone) -> Fixture {
+        Fixture {
+            id: zone.fixture,
+            number: 0,
+            name: zone.name.clone(),
+            profile: ZONE_PROFILE.into(),
+            mode: Some(zone::mode_name(zone.layers.len())),
+            universe: 0,
+            address: 1,
+            handle: Some(zone.handle),
+            parked: false,
+            behaviour: Default::default(),
+            frozen_cells: Default::default(),
+            swap_pan_tilt: false,
+            place: None,
+        }
+    }
+
+    /// ZON-08: a zone has its fixture's handle (the fixture's can move, PAT-14).
+    pub(super) fn sync_zone_handles(&mut self) {
+        for z in &mut self.zones {
+            if let Some(h) = self.fixtures.get(&z.fixture).and_then(|f| f.handle) {
+                z.handle = h;
             }
         }
-        Ok(())
+    }
+
+    /// ZON-08: the fixture's mode follows the zone's number of layers; the values of attributes
+    /// it keeps stay (they sit at their layer's position).
+    fn sync_zone_mode(&mut self, id: ZoneId) {
+        let Some(zone) = self.zones.iter().find(|z| z.id == id) else {
+            return;
+        };
+        let (fixture, mode) = (zone.fixture, zone::mode_name(zone.layers.len()));
+        let old =
+            (self.fixtures.get(&fixture)).and_then(|f| resolve_mode(&self.profiles, f).cloned());
+        if let Some(f) = self.fixtures.get_mut(&fixture) {
+            f.mode = Some(mode);
+        }
+        self.refresh_held(fixture, old.as_ref());
+    }
+
+    /// ZON-08: put a level on one of the zone's attributes in the programmer.
+    fn zone_put(&mut self, id: ZoneId, name: &str, value: Value) -> Result<(), CoreError> {
+        let fixture = self.zone(id).ok_or_else(|| missing(id))?.fixture;
+        self.set_item_value(Item::fixture(fixture), name, value)
     }
 
     pub fn zone_create(&mut self, name: &str, rect: Rect) -> Result<ZoneId, CoreError> {
@@ -217,7 +271,10 @@ impl Engine {
             .ok_or_else(|| CoreError::InvalidOption("no free handle for a zone".into()))?;
         let id = self.zone_next_id;
         self.zone_next_id = id.saturating_add(1);
-        self.zones.push(Zone::new(id, name, handle, rect));
+        let mut zone = Zone::new(id, name, handle, rect);
+        zone.fixture = self.next_id;
+        self.install(Self::zone_fixture(&zone))?; // ZON-08
+        self.zones.push(zone);
         self.rebuild_zones();
         Ok(id)
     }
@@ -267,13 +324,23 @@ impl Engine {
         for set in sets {
             set.apply(zone);
         }
+        for set in sets {
+            if let ZoneSet::Intensity(v) = set {
+                self.zone_put(id, INTENSITY, Value::Level(*v))?; // ZON-08
+            }
+        }
         self.rebuild_zones();
         Ok(())
     }
 
     pub fn zone_rename(&mut self, id: ZoneId, name: &str) -> Result<(), CoreError> {
         zone::check_name(name)?;
-        self.zone_mut(id)?.name = name.trim().to_string();
+        let zone = self.zone_mut(id)?;
+        zone.name = name.trim().to_string();
+        let (fixture, name) = (zone.fixture, zone.name.clone());
+        if let Some(f) = self.fixtures.get_mut(&fixture) {
+            f.name = name;
+        }
         Ok(())
     }
 
@@ -294,7 +361,11 @@ impl Engine {
 
     pub fn zone_delete(&mut self, id: ZoneId) -> Result<(), CoreError> {
         let at = self.zone_at(id)?;
-        self.zones.remove(at);
+        let zone = self.zones.remove(at);
+        // ZON-08: its values leave the programmer, the cues and the palettes as a fixture's do.
+        if self.fixtures.contains_key(&zone.fixture) {
+            self.patch_remove(&[zone.fixture])?;
+        }
         self.rebuild_zones();
         Ok(())
     }
@@ -342,6 +413,7 @@ impl Engine {
             )));
         }
         zone.layers.insert(at, layer);
+        self.sync_zone_mode(id);
         self.rebuild_zones();
         Ok(at)
     }
@@ -361,6 +433,7 @@ impl Engine {
         let zone = self.zone_mut(id)?;
         Self::layer_check(zone, layer)?;
         zone.layers.remove(layer);
+        self.sync_zone_mode(id);
         self.rebuild_zones();
         Ok(())
     }
@@ -375,6 +448,31 @@ impl Engine {
         Ok(())
     }
 
+    /// ZON-09: add an entry to a layer's content list; its index.
+    pub fn zone_content_add(
+        &mut self,
+        id: ZoneId,
+        layer: usize,
+        content: Content,
+    ) -> Result<usize, CoreError> {
+        content.validate()?;
+        self.check_media(&content)?;
+        let zone = self.zone_mut(id)?;
+        Self::layer_check(zone, layer)?;
+        let entry = (zone.layers.get_mut(layer)).ok_or_else(|| missing(id))?;
+        if entry.contents.len() >= MAX_CONTENTS {
+            return Err(CoreError::InvalidOption(format!(
+                "contents (at most {MAX_CONTENTS})"
+            )));
+        }
+        entry.contents.push(content);
+        let index = entry.contents.len() - 1;
+        self.rebuild_zones();
+        Ok(index)
+    }
+
+    /// ZON-08, 09: Blend, Contrast and Mask are the layer's; the rest goes to the zone fixture's
+    /// attributes in the programmer, a content as the level of its entry (listed first if new).
     pub fn zone_layer_set(
         &mut self,
         id: ZoneId,
@@ -386,8 +484,18 @@ impl Engine {
         let current = (zone.layers.get(layer)).ok_or_else(|| missing(id))?;
         let changed = set.applied(current)?;
         self.check_refs(&changed)?;
-        if let Some(slot) = self.zone_mut(id)?.layers.get_mut(layer) {
+        let mut levels = set.levels();
+        if let LayerSet::Content(c) = &set {
+            let at = match changed.contents.iter().position(|e| e == c) {
+                Some(at) => at,
+                None => self.zone_content_add(id, layer, c.clone())?,
+            };
+            levels.push(("Content", Value::Level(zone::content_level(at))));
+        } else if let Some(slot) = self.zone_mut(id)?.layers.get_mut(layer) {
             *slot = changed;
+        }
+        for (what, value) in levels {
+            self.zone_put(id, &layer_attribute(layer, what), value)?;
         }
         self.rebuild_zones();
         Ok(())
@@ -485,14 +593,113 @@ impl Engine {
 
     /// ZON-02, 07, 10: the zones' part of a tick: the members when the places moved, then the
     /// clocks and composites. Allocates nothing while the places stand still.
-    pub(super) fn tick_zones(&mut self, now: Timestamp) {
+    pub(super) fn tick_zones(&mut self, now: Timestamp, vals: &[(ZoneId, ZoneVals)]) {
         if self.zones.is_empty() && self.zone_live.fingerprint == 0 {
             return;
         }
         if self.zone_live.fingerprint != self.zone_fingerprint() {
             self.rebuild_zones();
         }
-        self.zone_live.advance(&self.zones, &self.palettes, now);
+        self.zone_live
+            .advance(&self.zones, &self.palettes, now, vals);
+    }
+
+    /// ZON-08, 09: what each zone's fixture says this tick: merged like any fixture (with no zone
+    /// acting on it): the sources, held values, effects, masters and the Grand Master. Opacity is
+    /// the merge winner alone (nobody proposing it is 100 %). A `Ln Content` that a cue list is
+    /// fading between two entries is the pair and how far the fade is (the entries between are
+    /// never drawn). Allocates nothing once `out` has room.
+    pub(super) fn zone_values(&mut self, now: Timestamp, out: &mut Vec<(ZoneId, ZoneVals)>) {
+        if self.zones.is_empty() {
+            return;
+        }
+        let empty = Live::default();
+        merge_parts!(self, stage, sources, masters, highlight, effects);
+        let pass = Pass {
+            sources: &sources,
+            masters: &masters,
+            highlight: &highlight,
+            effects: &effects,
+            zones: &empty,
+            grand_master: self.grand_master,
+            dbo: self.dbo,
+            now,
+        };
+        for zone in &self.zones {
+            let Some(fixture) = self.fixtures.get(&zone.fixture) else {
+                continue;
+            };
+            let Some(mode) = resolve_mode(&self.profiles, fixture) else {
+                continue;
+            };
+            let item = Item::fixture(fixture.id);
+            let held = self.held.entry(item).or_default();
+            let mut vals = ZoneVals::default();
+            for l in mode.logical_attributes() {
+                let layer = split_attribute(l.name);
+                let merge =
+                    || merge_attribute(&sources, fixture, mode, &l, now, (None, &|_| false), None);
+                if let Some((i, "Opacity")) = layer {
+                    let v = merge().map_or(Value::Level(1.0), |c| c.value);
+                    if let Some(lv) = vals.layers.get_mut(i) {
+                        lv.set("Opacity", v);
+                    }
+                    continue;
+                }
+                let o = pass.fixture_value(fixture, mode, &l, 1.0, held, None);
+                if let Some(v) = o.held {
+                    match held.get_mut(l.name) {
+                        Some(slot) => *slot = v,
+                        None => {
+                            held.insert(l.name.to_string(), v);
+                        }
+                    }
+                }
+                let Some((i, what)) = layer else {
+                    if l.name == INTENSITY {
+                        vals.intensity = o.value.level();
+                        if o.after_masters.is_some_and(|v| v > 0.0) {
+                            self.mid_lit.push(fixture.id);
+                        }
+                    }
+                    continue;
+                };
+                let Some(lv) = vals.layers.get_mut(i) else {
+                    continue;
+                };
+                lv.set(what, o.value);
+                if what == "Content" {
+                    let single = content_index(o.value.level());
+                    lv.pick = Pick {
+                        a: single,
+                        b: single,
+                        k: 0.0,
+                    };
+                    let fade = merge().and_then(|c| match c.via.playback {
+                        Some((id, true)) => {
+                            sources
+                                .states
+                                .get(&id)?
+                                .run
+                                .fade_parts(item, l.name, now, |s| {
+                                    resolve_stored(&self.palettes, item, fixture, mode, l.name, s)
+                                })
+                        }
+                        _ => None,
+                    });
+                    if let Some((from, to, k)) = fade {
+                        let (a, b) = (content_index(from.level()), content_index(to.level()));
+                        lv.pick = match (a == b, k) {
+                            (true, _) => Pick { a, b: a, k: 0.0 },
+                            (_, k) if k <= 0.0 => Pick { a, b: a, k: 0.0 },
+                            (_, k) if k >= 1.0 => Pick { a: b, b, k: 0.0 },
+                            (_, k) => Pick { a, b, k },
+                        };
+                    }
+                }
+            }
+            out.push((zone.id, vals));
+        }
     }
 
     /// SHW-43: zones as the show file has them: invalid ones, repeated ids and handles that clash
@@ -521,6 +728,14 @@ impl Engine {
                 continue;
             }
             let mut z = z.clone();
+            // ZON-08: the fixture keeps its id unless a fixture already has it (or the file has
+            // none, as one made before there were fixtures).
+            if z.fixture == 0 || self.fixtures.contains_key(&z.fixture) {
+                if z.fixture != 0 {
+                    warnings.push(format!("zone {name:?}: its fixture id was taken, moved"));
+                }
+                z.fixture = self.next_id;
+            }
             let taken = |engine: &Engine, h: Handle| {
                 (engine.fixtures.values().any(|f| f.handle == Some(h)))
                     || engine.zone_handles().any(|o| o == h)
@@ -530,6 +745,10 @@ impl Engine {
                     warnings.push(format!("zone {name:?}: its handle was taken, moved"));
                     z.handle = h;
                 }
+            }
+            if let Err(e) = self.install(Self::zone_fixture(&z)) {
+                warnings.push(format!("zone {name:?} left out: {e}"));
+                continue;
             }
             self.zone_next_id = self.zone_next_id.max(z.id.saturating_add(1));
             self.zones.push(z);

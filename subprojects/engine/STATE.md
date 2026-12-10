@@ -1,8 +1,18 @@
 # engine — State
 
-_Last updated: 2026-12-10 (ZNB-04)_
+_Last updated: 2026-12-10 (ZNB-02)_
 
 ## Current step
+ZNB-02 (2026-12-10, ZON-08, 09, ZON-01's deleted zone): each zone owns a fixture (`Zone::fixture`, profile
+`zone::ZONE_PROFILE` = `cmdmx:zone` made by `Engine::new`, mode = layer count, number 0, no frame, no DMX, not in
+`fixtures()` or the saved patch; `Fixture::is_zone`). `engine/zones.rs::zone_values` merges the zone fixtures with the
+tick's sources (`merge_parts!` shared with the output pass) before `tick_zones`, into `ZoneVals`/`LayerVals`; `Ln
+Content` reads a cue list's `fade_parts` for the crossfade (`Pick`). `Layer` holds `contents`, blend, contrast, mask;
+`zone_set` Intensity and `zone_layer_set` go to the programmer; `zone_content_add` and IPC `zone.content_add`;
+`Zone n` on the keypad. Encodings in DECISIONS 2026-12-10. Tests `cmdmx-core/tests/zone_fixture.rs`.
+A layer plays the video of
+the entry it draws (`follow_video`), one stream per layer.
+
 ZNB-04 (2026-12-10, ZON-07 `Video`, 12, 13): `zone::Frame`, `VideoWant`, `video_position`; `LayerState` keeps per layer
 a seconds clock (Δt · speed) and a `VideoFrame` with room for 256² RGBA, sampled bilinearly in `compose` (content
 alpha × opacity × mask). `Engine::media_add/rename/remove/relink`, `media_set_missing` (live, one warning),
