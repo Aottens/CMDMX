@@ -215,6 +215,28 @@ pub enum Command {
     ImageRemove {
         id: cmdmx_core::image::ImageId,
     },
+    /// ZON-12: the media library; import and relink copy a file on a worker thread.
+    MediaImport {
+        path: String,
+    },
+    MediaRename {
+        media: cmdmx_core::zone::MediaId,
+        name: String,
+    },
+    MediaRemove {
+        media: cmdmx_core::zone::MediaId,
+    },
+    MediaRelink {
+        media: cmdmx_core::zone::MediaId,
+        path: String,
+    },
+    /// ZON-12: what the worker made of `MediaImport`; not from the wire.
+    MediaAdded(cmdmx_core::zone::Media),
+    /// ZON-12: what the worker made of `MediaRelink`; not from the wire.
+    MediaRelinked {
+        media: cmdmx_core::zone::MediaId,
+        file: String,
+    },
     /// IPC-72, ZON-01..07: the zone commands, one per `Engine::zone_*`; layers are 0-based,
     /// bottom first.
     ZoneCreate {
@@ -1978,6 +2000,20 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
         Some("image.remove") => Ok(Command::ImageRemove {
             id: uint(&v, "id")?,
         }),
+        Some("media.import") => Ok(Command::MediaImport {
+            path: string(&v, "path")?,
+        }),
+        Some("media.rename") => Ok(Command::MediaRename {
+            media: uint(&v, "media")?,
+            name: string(&v, "name")?,
+        }),
+        Some("media.remove") => Ok(Command::MediaRemove {
+            media: uint(&v, "media")?,
+        }),
+        Some("media.relink") => Ok(Command::MediaRelink {
+            media: uint(&v, "media")?,
+            path: string(&v, "path")?,
+        }),
         Some("effect.select") => Ok(Command::EffectSelect {
             entry: uint(&v, "entry")?,
         }),
@@ -3570,8 +3606,8 @@ struct ZoneInfo<'a> {
     white: Option<f32>,
     intensity: f32,
     layers: &'a [cmdmx_core::zone::Layer],
-    /// ZNB-04, 05: what a layer lacks (a video file, an NDI source); none yet.
-    status: [u8; 0],
+    /// ZNB-04, 05: what a layer lacks (a video file, an NDI source), one line each.
+    status: Vec<String>,
 }
 
 fn zone_infos(engine: &Engine) -> Vec<ZoneInfo<'_>> {
@@ -3593,7 +3629,7 @@ fn zone_infos(engine: &Engine) -> Vec<ZoneInfo<'_>> {
             white: z.white,
             intensity: z.intensity,
             layers: &z.layers,
-            status: [],
+            status: engine.zone_status(z.id),
         })
         .collect()
 }
@@ -3603,9 +3639,48 @@ fn zones_same(
     engine: &Engine,
     zones: &[cmdmx_core::zone::Zone],
     members: &[Vec<cmdmx_core::zone::Member>],
+    status: &[Vec<String>],
 ) -> bool {
     engine.zones() == zones
         && (zones.iter().zip(members)).all(|(z, m)| engine.zone_members(z.id) == Some(m.as_slice()))
+        && (zones.iter().zip(status)).all(|(z, s)| engine.zone_status(z.id) == *s)
+}
+
+fn media_keys(engine: &Engine) -> Vec<(cmdmx_core::zone::Media, bool)> {
+    (engine.media().iter())
+        .map(|m| (m.clone(), engine.media_missing(m.id)))
+        .collect()
+}
+
+fn zone_status_lists(engine: &Engine) -> Vec<Vec<String>> {
+    (engine.zones().iter())
+        .map(|z| engine.zone_status(z.id))
+        .collect()
+}
+
+/// ZON-12: a library entry as the show saves it, and whether its file is gone.
+#[derive(Serialize)]
+struct MediaInfo<'a> {
+    #[serde(flatten)]
+    media: &'a cmdmx_core::zone::Media,
+    missing: bool,
+}
+
+fn media_infos(engine: &Engine) -> Vec<MediaInfo<'_>> {
+    (engine.media().iter())
+        .map(|m| MediaInfo {
+            media: m,
+            missing: engine.media_missing(m.id),
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
+struct MediaDelta<'a> {
+    v: u64,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    media: &'a [MediaInfo<'a>],
 }
 
 #[derive(Serialize)]
@@ -3724,7 +3799,7 @@ struct Snapshot<'a> {
     /// IPC-72, ZON-15: the zones, their members and layers; deltas follow as `zones`.
     zones: Vec<ZoneInfo<'a>>,
     /// IPC-72: the video files of the show (none can be imported yet).
-    media: &'a [cmdmx_core::zone::Media],
+    media: Vec<MediaInfo<'a>>,
     /// IPC-72: NDI discovery arrives with ZNB-05.
     ndi: serde_json::Value,
     programmer: &'a ProgrammerView,
@@ -4217,7 +4292,7 @@ pub fn snapshot_with_assistant(
         plan_settings: plan_settings(engine),
         images: image_infos(engine),
         zones: zone_infos(engine),
-        media: engine.media(),
+        media: media_infos(engine),
         ndi: serde_json::json!({"available": false, "sources": []}),
         programmer: &engine.programmer_view(),
         effect_catalogue: effect_catalogue(),
@@ -4742,6 +4817,9 @@ pub struct Published {
     /// IPC-72: compared in place every tick; the JSON is only made when this changed.
     zones: Vec<cmdmx_core::zone::Zone>,
     zone_members: Vec<Vec<cmdmx_core::zone::Member>>,
+    zone_status: Vec<Vec<String>>,
+    /// ZON-12: the library and which files are gone.
+    media: Vec<(cmdmx_core::zone::Media, bool)>,
     fixtures: Vec<Fixture>,
     /// PLN-19: the kinds sent with `fixtures`; a profile update can change one without a `Fixture`.
     kinds: Vec<FixtureKind>,
@@ -4795,6 +4873,8 @@ impl Published {
             images: image_keys(engine),
             zones: engine.zones().to_vec(),
             zone_members: zone_member_lists(engine),
+            zone_status: zone_status_lists(engine),
+            media: media_keys(engine),
             fixtures: engine.fixtures().cloned().collect(),
             kinds: fixture_kinds(engine).collect(),
             outputs: outputs.to_vec(),
@@ -4985,10 +5065,23 @@ impl Published {
                 images: &image_infos(engine),
             }));
         }
+        // ZON-12: the whole list, once, after any change of the library or a file going missing.
+        if !(engine.media().iter())
+            .map(|m| (m, engine.media_missing(m.id)))
+            .eq(self.media.iter().map(|(m, x)| (m, *x)))
+        {
+            self.media = media_keys(engine);
+            out.push(to_json(&MediaDelta {
+                v: PROTOCOL,
+                kind: "media",
+                media: &media_infos(engine),
+            }));
+        }
         // IPC-72: the whole list, once, after any change of the zones or their members.
-        if !zones_same(engine, &self.zones, &self.zone_members) {
+        if !zones_same(engine, &self.zones, &self.zone_members, &self.zone_status) {
             self.zones = engine.zones().to_vec();
             self.zone_members = zone_member_lists(engine);
+            self.zone_status = zone_status_lists(engine);
             out.push(to_json(&ZonesDelta {
                 v: PROTOCOL,
                 kind: "zones",
@@ -13518,5 +13611,126 @@ mod tests {
         e.tick(0.1);
         let d = published.diff(&e, &[], &show_state());
         assert_eq!(deltas(&d, "zones")[0]["zones"][0]["name"], json!("Back"));
+    }
+
+    // ---- ZNB-04: the media library on the wire (ZON-12, 15) ---------------------------------
+    //
+    // API under test: `Command::MediaImport { path }`, `MediaRename { media, name }`,
+    // `MediaRemove { media }`, `MediaRelink { media, path }`. The snapshot's `media` is the
+    // library as the show saves it, each with `missing` (bool); a `media` delta carries the whole
+    // list after any change; a zone's `status` names a missing file.
+
+    fn clouds() -> cmdmx_core::zone::Media {
+        cmdmx_core::zone::Media {
+            id: 0,
+            name: "Clouds".into(),
+            file: "clouds.mov".into(),
+            sha256: "ab".repeat(32),
+            width: 1280,
+            height: 720,
+            duration: 4.0,
+            fps: 25.0,
+        }
+    }
+
+    #[test]
+    fn zon_12_the_media_commands_parse() {
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"media.import","path":"/tmp/a.mov"}"#),
+            Command::MediaImport {
+                path: "/tmp/a.mov".into()
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"media.rename","media":2,"name":"Sea"}"#),
+            Command::MediaRename {
+                media: 2,
+                name: "Sea".into()
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"media.remove","media":2}"#),
+            Command::MediaRemove { media: 2 }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"media.relink","media":2,"path":"/tmp/b.mov"}"#),
+            Command::MediaRelink {
+                media: 2,
+                path: "/tmp/b.mov".into()
+            }
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"media.import"}"#,
+            r#"{"v":1,"cmd":"media.rename","media":2}"#,
+            r#"{"v":1,"cmd":"media.remove"}"#,
+            r#"{"v":1,"cmd":"media.relink","media":2}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn zon_12_rename_and_remove_act_on_the_engine() {
+        let mut e = engine();
+        let m = e.media_add(clouds()).unwrap();
+        run_json(
+            &mut e,
+            &format!(r#"{{"v":1,"cmd":"media.rename","media":{m},"name":"Sky"}}"#),
+        )
+        .unwrap();
+        assert_eq!(e.media()[0].name, "Sky");
+        run_json(
+            &mut e,
+            &format!(r#"{{"v":1,"cmd":"media.remove","media":{m}}}"#),
+        )
+        .unwrap();
+        assert!(e.media().is_empty());
+    }
+
+    #[test]
+    fn zon_12_the_snapshot_and_a_delta_carry_the_media() {
+        let mut e = zone_engine();
+        let mut published = Published::new(&e, &[], &show_state());
+        let m = e.media_add(clouds()).unwrap();
+        e.tick(0.025);
+        let d = published.diff(&e, &[], &show_state());
+        let media = deltas(&d, "media");
+        assert_eq!(media.len(), 1, "{d:?}");
+        assert_eq!(media[0]["media"], snapshot_of(&e)["media"]);
+        let v = snapshot_of(&e);
+        assert_eq!(v["media"][0]["id"], json!(m));
+        assert_eq!(v["media"][0]["name"], json!("Clouds"));
+        assert_eq!(v["media"][0]["file"], json!("clouds.mov"));
+        assert_eq!(v["media"][0]["duration"], json!(4.0));
+        assert_eq!(v["media"][0]["missing"], json!(false));
+        e.tick(0.05);
+        assert!(deltas(&published.diff(&e, &[], &show_state()), "media").is_empty());
+        let rect = cmdmx_core::zone::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 2.0,
+            h: 1.0,
+            rot: 0.0,
+        };
+        let z = e.zone_create("Stage", rect).unwrap();
+        e.zone_layer_add(
+            z,
+            cmdmx_core::zone::Content::Video {
+                media: m,
+                mode: cmdmx_core::zone::VideoMode::Loop,
+            },
+            None,
+        )
+        .unwrap();
+        e.media_set_missing(m, true);
+        e.tick(0.075);
+        let d = published.diff(&e, &[], &show_state());
+        assert_eq!(deltas(&d, "media")[0]["media"][0]["missing"], json!(true));
+        let status = &deltas(&d, "zones")[0]["zones"][0]["status"];
+        assert!(
+            status[0].as_str().unwrap().contains("clouds.mov"),
+            "{status}"
+        );
     }
 }

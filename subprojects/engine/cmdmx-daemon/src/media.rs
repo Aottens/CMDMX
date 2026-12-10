@@ -1,0 +1,915 @@
+//! ZON-12, 13 (ZNB-04, `specs/modules/zones.md`): the media library on disk and the media helper.
+//!
+//! The daemon is the only one to talk to `cmdmx-media` (Swift, AVFoundation, in the app bundle).
+//! It starts the helper when the show first wants a video (`Engine::zone_videos`) and stops it
+//! when none is left, asks it for one stream per video layer and copies each stream's newest frame
+//! into the core (`Engine::zone_video_frame`). If the helper exits, hangs (no new frame for 2 s on
+//! a stream that is open and not failed) or writes a malformed frame, the layers keep their last
+//! frame, one warning is logged for the failure, and the helper is started again after
+//! `backoff(n)` seconds: 1, 2, 4 … 30. The count goes back to 0 once a helper has run 30 s.
+//!
+//! # The helper's protocol
+//!
+//! - `cmdmx-media --probe <path>`: prints one JSON line `{"width", "height", "duration", "fps",
+//!   "codec"}` (codec `h264`, `hevc` or `prores`, else what the file has) and exits 0; or a message
+//!   on stderr and exits non-zero.
+//! - `cmdmx-media`: reads JSON lines on stdin and exits when stdin closes:
+//!   - `{"op":"open","stream":N,"ring":"/abs/path","source":{"kind":"file","path":"/abs"},
+//!     "max_side":256}`; `source.kind` will also be `ndi` (ZNB-05, `{"kind":"ndi","name":…}`).
+//!   - `{"op":"close","stream":N}`.
+//!
+//! # The ring (one file per stream, created and sized by the daemon, mapped by both)
+//!
+//! Little-endian. Header, 64 bytes: `magic` u32 at 0 = 0x47524D43 ("CMRG"), `version` u32 at 4 =
+//! 1, `slots` u32 at 8 = 3, `slot_bytes` u32 at 12 = 256·256·4, `want` f64 at 16 (the position in
+//! seconds the daemon wants now, written every tick), `status` u32 at 24 (the helper's: 0 fine, 1
+//! the source cannot be opened). Then `slots` slots, slot *i* at 64 + *i*·(32 + `slot_bytes`):
+//! `seq` u64 at 0 (0 while written), `width` u32 at 8, `height` u32 at 12, `position` f64 at 16,
+//! `len` u32 at 24, pixels at 32: `len` bytes of 8-bit RGBA, rows top first (the top is the back
+//! of the zone). The helper writes into the slot after its last one: `seq` = 0, the fields and
+//! pixels, then `seq` = its next number (1, 2, 3 … over all slots). It writes at most 30 frames a
+//! second and at least one every 0.5 s while a stream is open (the same picture again when nothing
+//! changed). The daemon reads the slot with the highest `seq`, copies it, and keeps the copy only
+//! if `seq` is unchanged after the copy. A frame with a side of 0 or over 256 or a `len` other than
+//! width·height·4 is malformed.
+//!
+//! # The library
+//!
+//! `import` copies a MOV, MP4 or M4V file of at most 2 GB with a codec of H.264, HEVC or ProRes
+//! (probed by the helper) into the media folder (`~/Documents/CMDMX/Media`, `<show-dir>/Media`
+//! with `--show-dir`) and returns its `Media` (id 0, the core gives one): the name is the file's
+//! stem, `file` the copy's name in the folder (`clip.mov`, or `clip-2.mov` when a different file of
+//! that name is there; the same bytes reuse the file), `sha256` lowercase hex. `relink` checks a
+//! file's hash against the media's and copies it into the folder as `media.file`. Both run on a
+//! worker thread: a 2 GB copy never holds up the tick.
+
+use cmdmx_core::engine::Engine;
+use cmdmx_core::zone::{Frame, Media, VideoWant, FRAME_MAX_SIDE};
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+use std::os::fd::AsRawFd;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{fence, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+const MAGIC: u32 = 0x4752_4D43;
+const SLOTS: usize = 3;
+const SLOT_BYTES: usize = (FRAME_MAX_SIDE * FRAME_MAX_SIDE * 4) as usize;
+const SLOT_STRIDE: usize = 32 + SLOT_BYTES;
+const RING_BYTES: usize = 64 + SLOTS * SLOT_STRIDE;
+/// A stream with no new frame for this long (status fine) is a hang.
+const HANG_SECS: f64 = 2.0;
+/// A helper that ran this long counts as healthy: the backoff starts over.
+const HEALTHY_SECS: f64 = 30.0;
+const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+/// ZON-13: seconds to wait before start number `failures + 1`: 1, 2, 4 … 30.
+pub fn backoff(failures: u32) -> f64 {
+    f64::from(1u32 << failures.min(5)).min(30.0)
+}
+
+/// One stream's ring file, mapped read/write; unmapped and deleted on drop.
+struct Ring {
+    ptr: *mut u8,
+    path: PathBuf,
+}
+
+impl Ring {
+    fn create(path: &Path) -> std::io::Result<Ring> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(path)?;
+        file.set_len(RING_BYTES as u64)?;
+        // SAFETY: a fresh shared mapping of a file we just sized to RING_BYTES; the result is
+        // checked before use and the mapping outlives the file handle.
+        let ptr = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                RING_BYTES,
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_SHARED,
+                file.as_raw_fd(),
+                0,
+            )
+        };
+        if ptr == libc::MAP_FAILED {
+            drop(std::fs::remove_file(path));
+            return Err(std::io::Error::last_os_error());
+        }
+        let ring = Ring {
+            ptr: ptr.cast(),
+            path: path.to_path_buf(),
+        };
+        ring.put(0, MAGIC);
+        ring.put(4, 1u32);
+        ring.put(8, SLOTS as u32);
+        ring.put(12, SLOT_BYTES as u32);
+        ring.put(16, 0.0f64);
+        Ok(ring)
+    }
+
+    fn in_bounds<T>(off: usize) -> bool {
+        off.checked_rem(std::mem::align_of::<T>()) == Some(0)
+            && off
+                .checked_add(std::mem::size_of::<T>())
+                .is_some_and(|e| e <= RING_BYTES)
+    }
+
+    fn get<T: Copy + Default>(&self, off: usize) -> T {
+        if !Self::in_bounds::<T>(off) {
+            return T::default();
+        }
+        // SAFETY: in bounds of the live mapping and aligned for T; volatile because the helper
+        // process writes the same memory.
+        unsafe { std::ptr::read_volatile(self.ptr.add(off).cast::<T>()) }
+    }
+
+    fn put<T: Copy>(&self, off: usize, v: T) {
+        if Self::in_bounds::<T>(off) {
+            // SAFETY: as `get`.
+            unsafe { std::ptr::write_volatile(self.ptr.add(off).cast::<T>(), v) }
+        }
+    }
+
+    fn seq(&self, slot: usize) -> u64 {
+        let off = 64 + slot * SLOT_STRIDE;
+        if !Self::in_bounds::<u64>(off) {
+            return 0;
+        }
+        // SAFETY: in bounds, 8-aligned (the mapping is page-aligned, the stride a multiple of 8).
+        unsafe { AtomicU64::from_ptr(self.ptr.add(off).cast::<u64>()) }.load(Ordering::Acquire)
+    }
+
+    /// Copies `len` bytes at `off` into `buf` (reused); false when out of bounds.
+    fn copy_out(&self, off: usize, len: usize, buf: &mut Vec<u8>) -> bool {
+        if off.checked_add(len).is_none_or(|e| e > RING_BYTES) {
+            return false;
+        }
+        buf.clear();
+        buf.reserve(len);
+        // SAFETY: the source range is inside the mapping (checked), the destination has room for
+        // `len` bytes after `reserve`, and u8 has no invalid values.
+        unsafe {
+            std::ptr::copy_nonoverlapping(self.ptr.add(off), buf.as_mut_ptr(), len);
+            buf.set_len(len);
+        }
+        true
+    }
+}
+
+impl Drop for Ring {
+    fn drop(&mut self) {
+        // SAFETY: the pointer and length are those mmap returned and nothing uses them after this.
+        unsafe { libc::munmap(self.ptr.cast(), RING_BYTES) };
+        drop(std::fs::remove_file(&self.path));
+    }
+}
+
+struct Stream {
+    id: u64,
+    key: (u32, usize, u32, String),
+    ring: Ring,
+    opened: f64,
+    last_seq: u64,
+    last_new: f64,
+    buf: Vec<u8>,
+    cannot_play: bool,
+}
+
+/// ZON-13: the media helper process and its streams, stepped once per tick by the daemon.
+pub struct Helper {
+    cmd: Vec<String>,
+    ring_dir: PathBuf,
+    media_dir: PathBuf,
+    child: Option<Child>,
+    stdin: Option<ChildStdin>,
+    /// A write to the helper failed: treated as its death on the next step.
+    broken: bool,
+    started_at: f64,
+    streams: Vec<Stream>,
+    next_stream: u64,
+    failures: u32,
+    next_start: f64,
+    /// The wanted set the files were last checked for.
+    checked: Vec<(u32, usize, u32, String)>,
+}
+
+impl Helper {
+    pub fn new(cmd: Vec<String>, ring_dir: PathBuf, media_dir: PathBuf) -> Helper {
+        Helper {
+            cmd,
+            ring_dir,
+            media_dir,
+            child: None,
+            stdin: None,
+            broken: false,
+            started_at: 0.0,
+            streams: Vec::new(),
+            next_stream: 1,
+            failures: 0,
+            next_start: 0.0,
+            checked: Vec::new(),
+        }
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn pid(&self) -> Option<u32> {
+        self.child.as_ref().map(Child::id)
+    }
+
+    /// One tick's work; returns the warnings to log.
+    pub fn step(&mut self, engine: &mut Engine, now: f64) -> Vec<String> {
+        let mut warns = Vec::new();
+        let mut wants = self.collect(engine);
+        let keys = |w: &[(VideoWant, String)]| -> Vec<_> {
+            (w.iter())
+                .map(|(v, f)| (v.zone, v.layer, v.media, f.clone()))
+                .collect()
+        };
+        if keys(&wants) != self.checked {
+            // ZON-12: a file that is gone is marked missing (the core warns once) and not streamed.
+            for (v, file) in &wants {
+                let exists = self.media_dir.join(file).is_file();
+                engine.media_set_missing(v.media, !exists);
+            }
+            wants = self.collect(engine);
+            self.checked = keys(&wants);
+        }
+        if wants.is_empty() {
+            self.stop();
+            self.failures = 0;
+            return warns;
+        }
+        if let Some(child) = self.child.as_mut() {
+            let gone = match child.try_wait() {
+                Ok(Some(status)) => Some(format!("the media helper stopped ({status})")),
+                Ok(None) if self.broken => Some("the media helper stopped answering".to_string()),
+                _ => None,
+            };
+            if let Some(w) = gone {
+                warns.push(w);
+                self.fail(now);
+            }
+        }
+        if self.child.is_none() {
+            if now < self.next_start {
+                return warns;
+            }
+            if let Err(e) = self.spawn(now) {
+                warns.push(format!("cannot start the media helper: {e}"));
+                self.fail(now);
+                return warns;
+            }
+        }
+        self.reconcile(&wants, now);
+        if let Some(w) = self.read(engine, &wants, now) {
+            warns.extend(w);
+        }
+        warns
+    }
+
+    fn collect(&self, engine: &Engine) -> Vec<(VideoWant, String)> {
+        engine
+            .zone_videos()
+            .filter_map(|v| {
+                let file = engine
+                    .media()
+                    .iter()
+                    .find(|m| m.id == v.media)?
+                    .file
+                    .clone();
+                Some((v, file))
+            })
+            .collect()
+    }
+
+    fn spawn(&mut self, now: f64) -> Result<(), String> {
+        let (prog, args) = self.cmd.split_first().ok_or("no helper command")?;
+        let mut child = Command::new(prog)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .map_err(|e| format!("{prog}: {e}"))?;
+        self.stdin = child.stdin.take();
+        self.child = Some(child);
+        self.broken = false;
+        self.started_at = now;
+        Ok(())
+    }
+
+    /// Stops the helper if it runs: stdin closed, up to 200 ms to leave, then killed; always reaped.
+    fn stop(&mut self) {
+        self.stdin = None;
+        if let Some(mut child) = self.child.take() {
+            let until = Instant::now() + Duration::from_millis(200);
+            while Instant::now() < until {
+                if matches!(child.try_wait(), Ok(Some(_))) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            drop(child.kill());
+            drop(child.wait());
+        }
+        self.streams.clear();
+    }
+
+    /// The helper failed: kill it, forget the streams, wait longer before the next start.
+    fn fail(&mut self, now: f64) {
+        self.stdin = None;
+        if let Some(mut child) = self.child.take() {
+            drop(child.kill());
+            drop(child.wait());
+        }
+        self.streams.clear();
+        if now - self.started_at >= HEALTHY_SECS {
+            self.failures = 0;
+        }
+        self.next_start = now + backoff(self.failures);
+        self.failures += 1;
+    }
+
+    fn send(&mut self, msg: &serde_json::Value) {
+        let ok = self.stdin.as_mut().is_some_and(|w| {
+            let mut line = msg.to_string();
+            line.push('\n');
+            w.write_all(line.as_bytes())
+                .and_then(|()| w.flush())
+                .is_ok()
+        });
+        if !ok {
+            self.broken = true;
+        }
+    }
+
+    /// One stream per wanted (zone, layer, media); closes the ones that went away.
+    fn reconcile(&mut self, wants: &[(VideoWant, String)], now: f64) {
+        let gone: Vec<_> = (self.streams.iter())
+            .filter(|s| {
+                !(wants.iter()).any(|(v, f)| s.key == (v.zone, v.layer, v.media, f.clone()))
+            })
+            .map(|s| s.id)
+            .collect();
+        for id in gone {
+            self.send(&serde_json::json!({"op": "close", "stream": id}));
+            self.streams.retain(|s| s.id != id);
+        }
+        for (v, file) in wants {
+            let key = (v.zone, v.layer, v.media, file.clone());
+            if self.streams.iter().any(|s| s.key == key) {
+                continue;
+            }
+            let id = self.next_stream;
+            self.next_stream += 1;
+            let path = self.ring_dir.join(format!("stream-{id}.ring"));
+            let Ok(ring) = Ring::create(&path) else {
+                continue; // tried again next step; the layer holds its last frame
+            };
+            let abs = |p: &Path| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+            self.send(&serde_json::json!({
+                "op": "open",
+                "stream": id,
+                "ring": abs(&path),
+                "source": {"kind": "file", "path": abs(&self.media_dir.join(file))},
+                "max_side": v.max_side,
+            }));
+            self.streams.push(Stream {
+                id,
+                key,
+                ring,
+                opened: now,
+                last_seq: 0,
+                last_new: now,
+                buf: Vec::new(),
+                cannot_play: false,
+            });
+        }
+    }
+
+    /// Positions out, frames in; `Some(warnings)` also means the helper was failed.
+    fn read(
+        &mut self,
+        engine: &mut Engine,
+        wants: &[(VideoWant, String)],
+        now: f64,
+    ) -> Option<Vec<String>> {
+        let mut warns = Vec::new();
+        let mut failed = false;
+        for s in &mut self.streams {
+            if let Some((v, _)) = wants
+                .iter()
+                .find(|(v, f)| s.key == (v.zone, v.layer, v.media, f.clone()))
+            {
+                s.ring.put(16, v.position);
+            }
+            if s.ring.get::<u32>(24) == 1 {
+                if !s.cannot_play {
+                    s.cannot_play = true;
+                    warns.push(format!("the video file cannot be played: {}", s.key.3));
+                }
+                continue;
+            }
+            let newest = (0..SLOTS).map(|i| (s.ring.seq(i), i)).max();
+            if let Some((seq, slot)) = newest.filter(|(q, _)| *q > s.last_seq) {
+                let off = 64 + slot * SLOT_STRIDE;
+                let (w, h): (u32, u32) = (s.ring.get(off + 8), s.ring.get(off + 12));
+                let len: u32 = s.ring.get(off + 24);
+                fence(Ordering::Acquire);
+                if s.ring.seq(slot) != seq {
+                    continue; // overwritten while read: next step
+                }
+                let sane = (1..=FRAME_MAX_SIDE).contains(&w)
+                    && (1..=FRAME_MAX_SIDE).contains(&h)
+                    && u64::from(len) == u64::from(w) * u64::from(h) * 4
+                    && len as usize <= SLOT_BYTES;
+                if !sane {
+                    warns.push(format!(
+                        "the media helper wrote a malformed frame ({w} x {h}, {len} bytes)"
+                    ));
+                    failed = true;
+                    break;
+                }
+                if !s.ring.copy_out(off + 32, len as usize, &mut s.buf) {
+                    continue;
+                }
+                fence(Ordering::Acquire);
+                if s.ring.seq(slot) != seq {
+                    continue;
+                }
+                s.last_seq = seq;
+                s.last_new = now;
+                // An Err is a layer that changed since the want was read; ignored.
+                drop(engine.zone_video_frame(
+                    s.key.0,
+                    s.key.1,
+                    Frame {
+                        width: w,
+                        height: h,
+                        rgba: &s.buf,
+                    },
+                ));
+            } else if now - s.last_new >= HANG_SECS && now - s.opened >= HANG_SECS {
+                warns.push(format!(
+                    "the media helper sent no frame for 2 s ({})",
+                    s.key.3
+                ));
+                failed = true;
+                break;
+            }
+        }
+        if failed {
+            self.fail(now);
+        }
+        (!warns.is_empty()).then_some(warns)
+    }
+}
+
+impl Drop for Helper {
+    fn drop(&mut self) {
+        self.stop();
+        drop(std::fs::remove_dir(&self.ring_dir));
+    }
+}
+
+fn sha256_hex(path: &Path) -> Result<String, String> {
+    let mut f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut hash = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = f
+            .read(&mut buf)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if n == 0 {
+            break;
+        }
+        hash.update(buf.get(..n).unwrap_or_default());
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Copies `src` to `dst` through a `.part` file, so a half copy never has the final name.
+fn copy_into(src: &Path, dst: &Path) -> Result<(), String> {
+    if let Some(dir) = dst.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let mut part = dst.as_os_str().to_owned();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    let copied = std::fs::copy(src, &part).and_then(|_| std::fs::rename(&part, dst));
+    copied.map_err(|e| {
+        drop(std::fs::remove_file(&part));
+        format!("{}: {e}", dst.display())
+    })
+}
+
+fn probe(src: &Path, helper: &[String]) -> Result<serde_json::Value, String> {
+    let (prog, args) = helper.split_first().ok_or("no media helper")?;
+    let out = Command::new(prog)
+        .args(args)
+        .arg("--probe")
+        .arg(src)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("cannot run the media helper: {e}"))?;
+    if !out.status.success() {
+        let why = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("cannot read {}: {}", src.display(), why.trim()));
+    }
+    serde_json::from_slice(&out.stdout).map_err(|e| format!("the media helper's answer: {e}"))
+}
+
+/// ZON-12: copy a video into the media folder and describe it.
+pub fn import(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, String> {
+    let ext = src
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if !["mov", "mp4", "m4v"].contains(&ext.as_str()) {
+        return Err(format!("{}: only MOV, MP4 and M4V files", src.display()));
+    }
+    let size = std::fs::metadata(src)
+        .map_err(|e| format!("{}: {e}", src.display()))?
+        .len();
+    if size > MAX_FILE_BYTES {
+        return Err(format!("{}: over 2 GB", src.display()));
+    }
+    let facts = probe(src, helper)?;
+    let codec = facts
+        .get("codec")
+        .and_then(|c| c.as_str())
+        .unwrap_or("unknown");
+    if !["h264", "hevc", "prores"].contains(&codec) {
+        return Err(format!(
+            "{}: codec {codec} (H.264, HEVC or ProRes only)",
+            src.display()
+        ));
+    }
+    let num = |k: &str| {
+        facts
+            .get(k)
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite() && *v > 0.0)
+    };
+    let (Some(width), Some(height), Some(duration), Some(fps)) =
+        (num("width"), num("height"), num("duration"), num("fps"))
+    else {
+        return Err(format!(
+            "{}: the helper could not read its size",
+            src.display()
+        ));
+    };
+    let sha256 = sha256_hex(src)?;
+    let stem = src
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let orig = src
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    // The same bytes reuse the file; other bytes of that name get -2, -3 ….
+    let mut n = 1;
+    let file = loop {
+        let name = if n == 1 {
+            format!("{stem}.{orig}")
+        } else {
+            format!("{stem}-{n}.{orig}")
+        };
+        let dst = media_dir.join(&name);
+        if !dst.exists() {
+            copy_into(src, &dst)?;
+            break name;
+        }
+        if sha256_hex(&dst).is_ok_and(|h| h == sha256) {
+            break name;
+        }
+        n += 1;
+    };
+    Ok(Media {
+        id: 0,
+        name: stem,
+        file,
+        sha256,
+        width: width as u32,
+        height: height as u32,
+        duration,
+        fps: fps as f32,
+    })
+}
+
+/// ZON-12: put a found file back as `media.file`, if it is the same file; returns the name.
+pub fn relink(media: &Media, src: &Path, media_dir: &Path) -> Result<String, String> {
+    if Path::new(&media.file).file_name() != Some(media.file.as_ref()) {
+        return Err(format!("{}: not a file name", media.file));
+    }
+    if !sha256_hex(src)?.eq_ignore_ascii_case(&media.sha256) {
+        return Err(format!(
+            "{} is not the file of {}",
+            src.display(),
+            media.name
+        ));
+    }
+    copy_into(src, &media_dir.join(&media.file))?;
+    Ok(media.file.clone())
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod tests {
+    use super::*;
+    use cmdmx_core::engine::{Engine, Settings};
+    use cmdmx_core::zone::{Content, Media, Rect, VideoMode, ZoneSet};
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
+
+    const ABC_SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+    fn fake(mode: &str) -> Vec<String> {
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-media.py");
+        vec![
+            script.to_string_lossy().into_owned(),
+            "--fake".into(),
+            mode.into(),
+        ]
+    }
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("cmdmx-media-{}-{name}", std::process::id()));
+        drop(std::fs::remove_dir_all(&d));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// An engine with one zone (Intensity 100 %) whose only layer plays `clouds.mov`, which is in
+    /// `media_dir` when `present`.
+    fn video_show(media_dir: &Path, present: bool) -> (Engine, u32, u32) {
+        if present {
+            std::fs::write(media_dir.join("clouds.mov"), b"movie").unwrap();
+        }
+        let mut e = Engine::new(Settings::default());
+        let m = e
+            .media_add(Media {
+                id: 0,
+                name: "Clouds".into(),
+                file: "clouds.mov".into(),
+                sha256: "ab".repeat(32),
+                width: 1280,
+                height: 720,
+                duration: 4.0,
+                fps: 25.0,
+            })
+            .unwrap();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            rot: 0.0,
+        };
+        let z = e.zone_create("Z", rect).unwrap();
+        e.zone_set(z, &[ZoneSet::Intensity(1.0)]).unwrap();
+        e.zone_layer_add(
+            z,
+            Content::Video {
+                media: m,
+                mode: VideoMode::Loop,
+            },
+            None,
+        )
+        .unwrap();
+        (e, z, m)
+    }
+
+    /// Ticks the engine and steps the helper every 10 ms for `secs`, from `start`; the warnings,
+    /// and every pid the helper had, in order.
+    fn run(
+        h: &mut Helper,
+        e: &mut Engine,
+        start: Instant,
+        secs: f64,
+        pids: &mut Vec<u32>,
+    ) -> Vec<String> {
+        let mut warned = Vec::new();
+        let until = start.elapsed().as_secs_f64() + secs;
+        loop {
+            let now = start.elapsed().as_secs_f64();
+            if now > until {
+                return warned;
+            }
+            warned.extend(h.step(e, now));
+            e.tick(now);
+            if let Some(p) = h.pid() {
+                if pids.last() != Some(&p) {
+                    pids.push(p);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn red(e: &Engine, z: u32) -> bool {
+        let (c, a) = e.zone_composite(z, 0.5, 0.5).unwrap();
+        a > 0.99 && c.r > 0.99 && c.g < 0.01 && c.b < 0.01
+    }
+
+    fn alive(pid: u32) -> bool {
+        // SAFETY: signal 0 only checks that the process exists.
+        unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
+    }
+
+    // ---- ZON-13 the helper ------------------------------------------------------------------
+
+    #[test]
+    fn zon_13_the_restart_waits_1_2_4_up_to_30_s() {
+        let got: Vec<f64> = (0..7).map(backoff).collect();
+        assert_eq!(got, vec![1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 30.0]);
+    }
+
+    #[test]
+    fn zon_13_the_helper_starts_with_the_first_video_and_stops_with_the_last() {
+        let dir = tmp("start-stop");
+        let mut e = Engine::new(Settings::default());
+        let mut h = Helper::new(fake("ok"), dir.join("rings"), dir.clone());
+        let start = Instant::now();
+        let mut pids = Vec::new();
+        run(&mut h, &mut e, start, 0.3, &mut pids);
+        assert!(pids.is_empty(), "no video: no helper");
+        let (mut e, z, _) = video_show(&dir, true);
+        let warned = run(&mut h, &mut e, start, 1.0, &mut pids);
+        assert!(warned.is_empty(), "{warned:?}");
+        assert_eq!(pids.len(), 1);
+        assert!(red(&e, z), "the fake's red frame reached the zone");
+        e.zone_layer_remove(z, 0).unwrap();
+        run(&mut h, &mut e, start, 0.5, &mut pids);
+        assert_eq!(h.pid(), None);
+        assert!(!alive(pids[0]), "the helper was stopped and reaped");
+    }
+
+    #[test]
+    fn zon_13_a_helper_that_dies_is_restarted_and_the_last_frame_holds() {
+        let dir = tmp("dies");
+        let (mut e, z, _) = video_show(&dir, true);
+        let mut h = Helper::new(fake("die_after:5"), dir.join("rings"), dir.clone());
+        let start = Instant::now();
+        let mut pids = Vec::new();
+        let warned = run(&mut h, &mut e, start, 0.8, &mut pids);
+        assert_eq!(warned.len(), 1, "logged once: {warned:?}");
+        assert!(red(&e, z), "the last frame holds");
+        assert_eq!(pids.len(), 1, "not restarted before 1 s");
+        let warned = run(&mut h, &mut e, start, 1.2, &mut pids);
+        assert!(pids.len() >= 2, "restarted after 1 s");
+        assert!(warned.len() <= 2, "{warned:?}");
+        assert!(red(&e, z));
+    }
+
+    #[test]
+    fn zon_13_a_helper_that_hangs_is_restarted_after_2_s() {
+        let dir = tmp("hangs");
+        let (mut e, z, _) = video_show(&dir, true);
+        let mut h = Helper::new(fake("hang_after:3"), dir.join("rings"), dir.clone());
+        let start = Instant::now();
+        let mut pids = Vec::new();
+        let warned = run(&mut h, &mut e, start, 1.5, &mut pids);
+        assert!(warned.is_empty(), "{warned:?}");
+        let warned = run(&mut h, &mut e, start, 2.2, &mut pids);
+        assert_eq!(warned.len(), 1, "{warned:?}");
+        assert!(!alive(pids[0]), "the hung helper was stopped");
+        run(&mut h, &mut e, start, 1.0, &mut pids);
+        assert_eq!(pids.len(), 2, "started again after 1 s");
+        assert!(red(&e, z), "the last frame held throughout");
+    }
+
+    #[test]
+    fn zon_13_a_malformed_frame_stops_the_helper_and_is_not_shown() {
+        let dir = tmp("malformed");
+        let (mut e, z, _) = video_show(&dir, true);
+        let mut h = Helper::new(fake("malformed"), dir.join("rings"), dir.clone());
+        let start = Instant::now();
+        let mut pids = Vec::new();
+        let warned = run(&mut h, &mut e, start, 0.7, &mut pids);
+        assert_eq!(warned.len(), 1, "{warned:?}");
+        assert!(warned[0].contains("malformed"), "{warned:?}");
+        assert_eq!(e.zone_composite(z, 0.5, 0.5).unwrap().1, 0.0);
+        assert!(!alive(pids[0]));
+    }
+
+    #[test]
+    fn zon_13_a_helper_that_cannot_start_is_retried_with_backoff() {
+        let dir = tmp("cannot-start");
+        let (mut e, _, _) = video_show(&dir, true);
+        let missing = vec![dir.join("no-such-helper").to_string_lossy().into_owned()];
+        let mut h = Helper::new(missing, dir.join("rings"), dir.clone());
+        let start = Instant::now();
+        let mut pids = Vec::new();
+        let warned = run(&mut h, &mut e, start, 1.5, &mut pids);
+        assert!(
+            (1..=2).contains(&warned.len()),
+            "once per attempt, not per tick: {warned:?}"
+        );
+    }
+
+    // ---- ZON-12 the library ------------------------------------------------------------------
+
+    #[test]
+    fn zon_12_a_missing_file_asks_for_no_stream_and_warns_once() {
+        let dir = tmp("missing");
+        let (mut e, z, m) = video_show(&dir, false);
+        let mut h = Helper::new(fake("ok"), dir.join("rings"), dir.clone());
+        let start = Instant::now();
+        let mut pids = Vec::new();
+        run(&mut h, &mut e, start, 0.5, &mut pids);
+        assert!(pids.is_empty(), "no stream, no helper");
+        assert!(e.media_missing(m));
+        let warned: Vec<_> = e.drain_warnings().into_iter().map(|w| w.message).collect();
+        assert_eq!(warned.len(), 1, "{warned:?}");
+        assert!(warned[0].contains("clouds.mov"));
+        assert!(!e.zone_status(z).is_empty());
+    }
+
+    #[test]
+    fn zon_12_import_copies_the_file_and_records_its_hash() {
+        let dir = tmp("import");
+        let (src, media) = (dir.join("src"), dir.join("Media"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("clip.mov"), b"abc").unwrap();
+        let m = import(&src.join("clip.mov"), &media, &fake("ok")).unwrap();
+        assert_eq!(m.name, "clip");
+        assert_eq!(m.file, "clip.mov");
+        assert_eq!(m.sha256, ABC_SHA256);
+        assert_eq!(
+            (m.width, m.height, m.duration, m.fps),
+            (1280, 720, 4.0, 25.0)
+        );
+        assert_eq!(std::fs::read(media.join("clip.mov")).unwrap(), b"abc");
+        // The same bytes again use the same file; other bytes of the same name get their own.
+        assert_eq!(
+            import(&src.join("clip.mov"), &media, &fake("ok"))
+                .unwrap()
+                .file,
+            "clip.mov"
+        );
+        let other = dir.join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("clip.mov"), b"abcd").unwrap();
+        let m2 = import(&other.join("clip.mov"), &media, &fake("ok")).unwrap();
+        assert_eq!(m2.file, "clip-2.mov");
+        assert_eq!(std::fs::read(media.join("clip-2.mov")).unwrap(), b"abcd");
+    }
+
+    #[test]
+    fn zon_12_import_refuses_other_files_and_codecs() {
+        let dir = tmp("refuse");
+        let media = dir.join("Media");
+        std::fs::write(dir.join("clip.avi"), b"abc").unwrap();
+        std::fs::write(dir.join("clip.mp4"), b"abc").unwrap();
+        assert!(import(&dir.join("clip.avi"), &media, &fake("ok")).is_err());
+        assert!(import(&dir.join("gone.mov"), &media, &fake("ok")).is_err());
+        let vp9 = fake("probe:vp9");
+        let err = import(&dir.join("clip.mp4"), &media, &vp9).unwrap_err();
+        assert!(err.contains("vp9"), "{err}");
+        assert!(!media.join("clip.mp4").exists(), "nothing copied");
+        for ext in ["mov", "MP4", "m4v"] {
+            let p = dir.join(format!("ok.{ext}"));
+            std::fs::write(&p, b"abc").unwrap();
+            assert!(import(&p, &media, &fake("ok")).is_ok(), "{ext}");
+        }
+    }
+
+    #[test]
+    fn zon_12_relink_checks_the_hash() {
+        let dir = tmp("relink");
+        let media = dir.join("Media");
+        let m = Media {
+            id: 1,
+            name: "Clip".into(),
+            file: "clip.mov".into(),
+            sha256: ABC_SHA256.into(),
+            width: 1280,
+            height: 720,
+            duration: 4.0,
+            fps: 25.0,
+        };
+        std::fs::write(dir.join("wrong.mov"), b"xyz").unwrap();
+        assert!(relink(&m, &dir.join("wrong.mov"), &media).is_err());
+        std::fs::write(dir.join("found.mov"), b"abc").unwrap();
+        assert_eq!(
+            relink(&m, &dir.join("found.mov"), &media).unwrap(),
+            "clip.mov"
+        );
+        assert_eq!(std::fs::read(media.join("clip.mov")).unwrap(), b"abc");
+    }
+}

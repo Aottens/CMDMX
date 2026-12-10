@@ -38,6 +38,7 @@ mod images;
 mod ipc;
 mod library;
 mod live;
+mod media;
 mod midi_io;
 mod migrate;
 mod osc_io;
@@ -50,7 +51,7 @@ mod serial_out;
 mod shows;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -164,6 +165,25 @@ fn main() {
             std::process::exit(2);
         }
     };
+
+    // ZON-12, 13: the media helper and the workers that copy files for the library.
+    let media_helper_cmd = vec![cli
+        .media_helper
+        .clone()
+        .unwrap_or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(|d| d.join("cmdmx-media")))
+                .unwrap_or_else(|| PathBuf::from("cmdmx-media"))
+        })
+        .to_string_lossy()
+        .into_owned()];
+    let mut media_helper = media::Helper::new(
+        media_helper_cmd.clone(),
+        std::env::temp_dir().join(format!("cmdmx-media-{}", std::process::id())),
+        cli.media_dir.clone(),
+    );
+    let (media_tx, media_done) = std::sync::mpsc::channel::<Result<ipc::Command, String>>();
 
     // IPC-01: a bound port that is already taken most likely means another daemon runs.
     let library: ipc::SharedLibrary = Default::default();
@@ -355,6 +375,34 @@ fn main() {
                 ipc::Event::Command(ipc::Command::Control(req)) => {
                     if let Err(e) = control.request(req) {
                         warn(&mut clients, &e);
+                    }
+                    continue;
+                }
+                // ZON-12: a 2 GB copy never holds up the tick; the worker answers on `media_done`.
+                ipc::Event::Command(ipc::Command::MediaImport { path }) => {
+                    let (dir, helper, tx) = (
+                        cli.media_dir.clone(),
+                        media_helper_cmd.clone(),
+                        media_tx.clone(),
+                    );
+                    std::thread::spawn(move || {
+                        let r = media::import(Path::new(&path), &dir, &helper)
+                            .map(ipc::Command::MediaAdded);
+                        drop(tx.send(r));
+                    });
+                    continue;
+                }
+                ipc::Event::Command(ipc::Command::MediaRelink { media, path }) => {
+                    match engine.media().iter().find(|m| m.id == media).cloned() {
+                        Some(m) => {
+                            let (dir, tx) = (cli.media_dir.clone(), media_tx.clone());
+                            std::thread::spawn(move || {
+                                let r = media::relink(&m, Path::new(&path), &dir)
+                                    .map(|file| ipc::Command::MediaRelinked { media, file });
+                                drop(tx.send(r));
+                            });
+                        }
+                        None => warn(&mut clients, &format!("media {media} (not in the show)")),
                     }
                     continue;
                 }
@@ -778,6 +826,21 @@ fn main() {
             }
         }
         outputs.reconcile(engine.nodes());
+        // ZON-12: what the media workers finished, as an undo step like the image commands.
+        while let Ok(done) = media_done.try_recv() {
+            match done {
+                Ok(cmd) => {
+                    if let Err(e) = run(&mut engine, &mut history, cmd, now) {
+                        warn(&mut clients, &e.to_string());
+                    }
+                }
+                Err(e) => warn(&mut clients, &e),
+            }
+        }
+        // ZON-13: the helper's frames reach the core just before the tick that uses them.
+        for w in media_helper.step(&mut engine, now) {
+            warn(&mut clients, &w);
+        }
         if cli.demo {
             // Demo motion: fader 1 breathes so the output visibly changes.
             let level = ((now * 0.5).sin() * 0.5 + 0.5) as f32;
@@ -1485,6 +1548,13 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         }
         ImageRename { id, name } => engine.image_rename(id, &name),
         ImageRemove { id } => engine.image_remove(id),
+        MediaImport { .. } | MediaRelink { .. } => Err(CoreError::InvalidOption(
+            "media (copied on a worker thread, not here)".into(),
+        )),
+        MediaAdded(m) => engine.media_add(m).map(|_| ()),
+        MediaRelinked { media, file } => engine.media_relink(media, &file),
+        MediaRename { media, name } => engine.media_rename(media, &name),
+        MediaRemove { media } => engine.media_remove(media),
         ZoneCreate { name, rect } => engine.zone_create(&name, rect).map(|_| ()),
         ZoneFromSelection { name } => engine.zone_from_selection(&name).map(|_| ()),
         ZoneSet { zone, sets } => engine.zone_set(zone, &sets),
@@ -1744,6 +1814,12 @@ fn class(cmd: &ipc::Command) -> Class {
         | ImageImport { .. }
         | ImageRename { .. }
         | ImageRemove { .. }
+        | MediaImport { .. }
+        | MediaRelink { .. }
+        | MediaAdded(_)
+        | MediaRelinked { .. }
+        | MediaRename { .. }
+        | MediaRemove { .. }
         | ZoneCreate { .. }
         | ZoneFromSelection { .. }
         | ZoneSet { .. }
@@ -1947,6 +2023,10 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         ImageImport { .. } => ("Import image".into(), None),
         ImageRename { .. } => ("Rename image".into(), None),
         ImageRemove { .. } => ("Remove image".into(), None),
+        MediaImport { .. } | MediaAdded(_) => ("Import video".into(), None),
+        MediaRelink { .. } | MediaRelinked { .. } => ("Relink video".into(), None),
+        MediaRename { .. } => ("Rename video".into(), None),
+        MediaRemove { .. } => ("Remove video".into(), None),
         ZoneCreate { name, .. } => (format!("Create zone {name}"), None),
         ZoneFromSelection { name } => (format!("Create zone {name}"), None),
         ZoneSet { .. } => ("Zone set".into(), None),
@@ -2231,6 +2311,7 @@ usage: cmdmx-daemon [options]
   --qlcplus-dir <path>    QLC+ fixture files (default: bundled vendor/qlcplus/fixtures)
   --profiles-dir <path>   saved profiles (default ~/Library/Application Support/CMDMX/profiles)
   --show-dir <path>       shows folder (default ~/Documents/CMDMX/Shows)
+  --media-helper <path>   the video helper (default: cmdmx-media beside the daemon)
   -h, --help              print this and exit
 ";
 
@@ -2258,6 +2339,10 @@ struct Cli {
     state_file: PathBuf,
     /// Mapping files of the control layer (CTL-23); `<show-dir>/control` with `--show-dir`.
     control_dir: PathBuf,
+    /// ZON-12: the video files; `<show-dir>/Media` with `--show-dir`.
+    media_dir: PathBuf,
+    /// `--media-helper <path>` (ZON-13); none: `cmdmx-media` beside this executable.
+    media_helper: Option<PathBuf>,
     /// `--show-dir` / `--profiles-dir` were given: BRD-08 leaves those paths alone.
     show_dir_flag: bool,
     profiles_dir_flag: bool,
@@ -2283,6 +2368,8 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Cli, String> {
         trash_dir: home.join(".Trash"),
         state_file: home.join("Library/Application Support/CMDMX/state.json"),
         control_dir: home.join("Library/Application Support/CMDMX/control"),
+        media_dir: home.join("Documents/CMDMX/Media"),
+        media_helper: None,
         show_dir_flag: false,
         profiles_dir_flag: false,
     };
@@ -2321,6 +2408,9 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Cli, String> {
                     .map_err(|_| format!("--rdm-node-port: '{v}' is not a port number"))?;
             }
             "--demo" => cli.demo = true,
+            "--media-helper" => {
+                cli.media_helper = Some(args.next().ok_or("--media-helper: missing path")?.into());
+            }
             "--qlcplus-dir" => {
                 cli.qlcplus_dir = args.next().ok_or("--qlcplus-dir: missing path")?.into();
             }
@@ -2333,6 +2423,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 cli.state_file = cli.show_dir.join("state.json");
                 cli.trash_dir = cli.show_dir.join("Trash");
                 cli.control_dir = cli.show_dir.join("control");
+                cli.media_dir = cli.show_dir.join("Media");
                 cli.show_dir_flag = true;
             }
             other => return Err(format!("unknown argument '{other}'")),
@@ -2585,6 +2676,17 @@ mod tests {
     }
 
     #[test]
+    fn zon_12_the_media_folder_and_helper_flags() {
+        let cli = parse_args(args("")).unwrap();
+        assert!(cli.media_dir.ends_with("Documents/CMDMX/Media"));
+        assert_eq!(cli.media_helper, None);
+        let cli = parse_args(args("--show-dir /tmp/shows --media-helper /x/cmdmx-media")).unwrap();
+        assert_eq!(cli.media_dir, PathBuf::from("/tmp/shows/Media"));
+        assert_eq!(cli.media_helper, Some(PathBuf::from("/x/cmdmx-media")));
+        assert!(parse_args(args("--media-helper")).is_err());
+    }
+
+    #[test]
     fn shw_22_the_trash_follows_the_shows_folder() {
         let cli = parse_args(args("")).unwrap();
         assert!(cli.trash_dir.ends_with(".Trash"), "{:?}", cli.trash_dir);
@@ -2593,7 +2695,7 @@ mod tests {
     }
 
     /// Every flag `parse_args` knows, `--help` included.
-    const FLAGS: [&str; 12] = [
+    const FLAGS: [&str; 13] = [
         "--help",
         "--ticks",
         "--no-artnet",
@@ -2605,6 +2707,7 @@ mod tests {
         "--qlcplus-dir",
         "--profiles-dir",
         "--show-dir",
+        "--media-helper",
         "-h",
     ];
 
