@@ -49,6 +49,7 @@ use cmdmx_core::programmer::{
     GroupId, GroupRecordMode, Item, ProgrammerSettingsChange, ProgrammerView, Resolution,
 };
 use cmdmx_core::value::{Stored, Value};
+use cmdmx_core::zone::{Content, LayerSet, Rect, ZoneId, ZoneSet};
 use cmdmx_core::CoreError;
 use cmdmx_core::UniverseId;
 use serde::{Deserialize, Serialize};
@@ -213,6 +214,57 @@ pub enum Command {
     },
     ImageRemove {
         id: cmdmx_core::image::ImageId,
+    },
+    /// IPC-72, ZON-01..07: the zone commands, one per `Engine::zone_*`; layers are 0-based,
+    /// bottom first.
+    ZoneCreate {
+        name: String,
+        rect: Rect,
+    },
+    ZoneFromSelection {
+        name: String,
+    },
+    ZoneSet {
+        zone: ZoneId,
+        sets: Vec<ZoneSet>,
+    },
+    ZoneRename {
+        zone: ZoneId,
+        name: String,
+    },
+    ZoneOrder {
+        zone: ZoneId,
+        before: Option<ZoneId>,
+    },
+    ZoneDelete {
+        zone: ZoneId,
+    },
+    ZoneExclude {
+        zone: ZoneId,
+        items: Vec<Item>,
+    },
+    ZoneInclude {
+        zone: ZoneId,
+        items: Vec<Item>,
+    },
+    ZoneLayerAdd {
+        zone: ZoneId,
+        content: Content,
+        at: Option<usize>,
+    },
+    ZoneLayerRemove {
+        zone: ZoneId,
+        layer: usize,
+    },
+    ZoneLayerMove {
+        zone: ZoneId,
+        layer: usize,
+        to: usize,
+    },
+    ZoneLayerSet {
+        zone: ZoneId,
+        layer: usize,
+        set: LayerSet,
     },
     EffectSelect {
         entry: cmdmx_core::effect::EntryId,
@@ -1146,6 +1198,34 @@ fn wire_item(v: &serde_json::Value, key: &str) -> Result<Item, String> {
     }
 }
 
+/// IPC-42, 72: an array of wire items (`251`, `"901.2"`).
+fn wire_items(v: &serde_json::Value, key: &str) -> Result<Vec<Item>, String> {
+    let bad = || format!("invalid \"{key}\" (expected an array of items: 251 or \"901.2\")");
+    (v.get(key).and_then(|a| a.as_array()))
+        .ok_or_else(bad)?
+        .iter()
+        .map(|i| match i {
+            serde_json::Value::String(s) => s.parse::<Item>().map_err(|_| bad()),
+            n => n
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .map(Item::fixture)
+                .ok_or_else(bad),
+        })
+        .collect()
+}
+
+/// IPC-72: `param` and `value` as the externally tagged `{param: value}` of `T`.
+fn param_value<T: serde::de::DeserializeOwned>(
+    v: &serde_json::Value,
+    what: &str,
+) -> Result<T, String> {
+    let param = string(v, "param")?;
+    let value = (v.get("value")).ok_or_else(|| "missing \"value\"".to_string())?;
+    serde_json::from_value(serde_json::json!({ param.as_str(): value }))
+        .map_err(|e| format!("invalid {what} \"{param}\": {e}"))
+}
+
 /// IPC-40: exactly one of `id` (one fixture) or `ids` (an array of fixture ids).
 fn ids_or_id(v: &serde_json::Value) -> Result<Vec<FixtureId>, String> {
     match (v.get("id"), v.get("ids")) {
@@ -1811,6 +1891,83 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             set.map(Command::EffectSet)
                 .map_err(|e| format!("invalid effect.set \"{param}\": {e}"))
         }
+        Some("zone.create") => Ok(Command::ZoneCreate {
+            name: string(&v, "name")?,
+            rect: field(&v, "rect", "an object of x, y, w, h and rot")?,
+        }),
+        Some("zone.from_selection") => Ok(Command::ZoneFromSelection {
+            name: string(&v, "name")?,
+        }),
+        Some("zone.set") => {
+            let keys = [
+                "rect",
+                "bpm",
+                "output",
+                "top",
+                "gamma",
+                "white",
+                "intensity",
+            ];
+            let sets = (keys.iter())
+                .filter_map(|k| v.get(*k).map(|value| (k, value)))
+                .map(|(k, value)| {
+                    serde_json::from_value(serde_json::json!({ *k: value }))
+                        .map_err(|e| format!("invalid \"{k}\": {e}"))
+                })
+                .collect::<Result<Vec<ZoneSet>, String>>()?;
+            if sets.is_empty() {
+                return Err(format!("expected at least one of {}", keys.join(", ")));
+            }
+            Ok(Command::ZoneSet {
+                zone: uint(&v, "zone")?,
+                sets,
+            })
+        }
+        Some("zone.rename") => Ok(Command::ZoneRename {
+            zone: uint(&v, "zone")?,
+            name: string(&v, "name")?,
+        }),
+        Some("zone.order") => Ok(Command::ZoneOrder {
+            zone: uint(&v, "zone")?,
+            before: match v.get("before") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(_) => Some(uint(&v, "before")?),
+            },
+        }),
+        Some("zone.delete") => Ok(Command::ZoneDelete {
+            zone: uint(&v, "zone")?,
+        }),
+        Some("zone.exclude") => Ok(Command::ZoneExclude {
+            zone: uint(&v, "zone")?,
+            items: wire_items(&v, "fixtures")?,
+        }),
+        Some("zone.include") => Ok(Command::ZoneInclude {
+            zone: uint(&v, "zone")?,
+            items: wire_items(&v, "fixtures")?,
+        }),
+        Some("zone.layer_add") => Ok(Command::ZoneLayerAdd {
+            zone: uint(&v, "zone")?,
+            content: field(
+                &v,
+                "content",
+                "an object with a kind (Solid, Generator, Video, Ndi)",
+            )?,
+            at: opt_uint(&v, "at")?,
+        }),
+        Some("zone.layer_remove") => Ok(Command::ZoneLayerRemove {
+            zone: uint(&v, "zone")?,
+            layer: uint(&v, "layer")?,
+        }),
+        Some("zone.layer_move") => Ok(Command::ZoneLayerMove {
+            zone: uint(&v, "zone")?,
+            layer: uint(&v, "layer")?,
+            to: uint(&v, "to")?,
+        }),
+        Some("zone.layer_set") => Ok(Command::ZoneLayerSet {
+            zone: uint(&v, "zone")?,
+            layer: uint(&v, "layer")?,
+            set: param_value(&v, "zone.layer_set")?,
+        }),
         Some("image.import") => Ok(Command::ImageImport {
             path: string(&v, "path")?,
         }),
@@ -3380,11 +3537,83 @@ fn image_infos(engine: &Engine) -> Vec<ImageInfo> {
         .collect()
 }
 
+fn zone_member_lists(engine: &Engine) -> Vec<Vec<cmdmx_core::zone::Member>> {
+    (engine.zones().iter())
+        .map(|z| engine.zone_members(z.id).unwrap_or_default().to_vec())
+        .collect()
+}
+
 /// What an image list shows apart from the thumbnails, cheap enough to compare every tick.
 fn image_keys(engine: &Engine) -> Vec<(cmdmx_core::image::ImageId, String, u16, u16)> {
     (engine.images().iter())
         .map(|i| (i.id, i.name.clone(), i.width, i.height))
         .collect()
+}
+
+/// IPC-72, ZON-15: one zone of the show with its members and layers as the show saves them.
+#[derive(Serialize)]
+struct ZoneInfo<'a> {
+    id: ZoneId,
+    name: &'a str,
+    handle: Handle,
+    rect: Rect,
+    /// 0-based position in the zone order.
+    order: usize,
+    /// `[fixture, cell | null, u, v]`.
+    members: Vec<(FixtureId, Option<u16>, f32, f32)>,
+    #[serde(serialize_with = "serialize_wire_items")]
+    exclude: &'a [Item],
+    bpm: f32,
+    output: Option<effect::MapOutput>,
+    top: f32,
+    gamma: f32,
+    white: Option<f32>,
+    intensity: f32,
+    layers: &'a [cmdmx_core::zone::Layer],
+    /// ZNB-04, 05: what a layer lacks (a video file, an NDI source); none yet.
+    status: [u8; 0],
+}
+
+fn zone_infos(engine: &Engine) -> Vec<ZoneInfo<'_>> {
+    (engine.zones().iter().enumerate())
+        .map(|(order, z)| ZoneInfo {
+            id: z.id,
+            name: &z.name,
+            handle: z.handle,
+            rect: z.rect,
+            order,
+            members: (engine.zone_members(z.id).unwrap_or_default().iter())
+                .map(|m| (m.item.fixture, m.item.cell, m.u, m.v))
+                .collect(),
+            exclude: &z.exclude,
+            bpm: z.bpm,
+            output: z.output,
+            top: z.top,
+            gamma: z.gamma,
+            white: z.white,
+            intensity: z.intensity,
+            layers: &z.layers,
+            status: [],
+        })
+        .collect()
+}
+
+/// Whether the zones and their members are what `zones` and `members` hold; allocates nothing.
+fn zones_same(
+    engine: &Engine,
+    zones: &[cmdmx_core::zone::Zone],
+    members: &[Vec<cmdmx_core::zone::Member>],
+) -> bool {
+    engine.zones() == zones
+        && (zones.iter().zip(members)).all(|(z, m)| engine.zone_members(z.id) == Some(m.as_slice()))
+}
+
+#[derive(Serialize)]
+struct ZonesDelta<'a> {
+    v: u64,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    zones: &'a [ZoneInfo<'a>],
 }
 
 #[derive(Serialize)]
@@ -3492,6 +3721,12 @@ struct Snapshot<'a> {
     plan_settings: PlanSettings,
     /// FX-90
     images: Vec<ImageInfo>,
+    /// IPC-72, ZON-15: the zones, their members and layers; deltas follow as `zones`.
+    zones: Vec<ZoneInfo<'a>>,
+    /// IPC-72: the video files of the show (none can be imported yet).
+    media: &'a [cmdmx_core::zone::Media],
+    /// IPC-72: NDI discovery arrives with ZNB-05.
+    ndi: serde_json::Value,
     programmer: &'a ProgrammerView,
     /// FX-32: the look gallery and the shapes; constant, so never in a delta.
     effect_catalogue: EffectCatalogue,
@@ -3981,6 +4216,9 @@ pub fn snapshot_with_assistant(
         programmer_settings: programmer_settings(engine),
         plan_settings: plan_settings(engine),
         images: image_infos(engine),
+        zones: zone_infos(engine),
+        media: engine.media(),
+        ndi: serde_json::json!({"available": false, "sources": []}),
         programmer: &engine.programmer_view(),
         effect_catalogue: effect_catalogue(),
         outputs: output_jsons(outputs),
@@ -4501,6 +4739,9 @@ pub struct Published {
     plan_settings: PlanSettings,
     /// FX-90: compared every tick; the thumbnails are only made when this changed.
     images: Vec<(cmdmx_core::image::ImageId, String, u16, u16)>,
+    /// IPC-72: compared in place every tick; the JSON is only made when this changed.
+    zones: Vec<cmdmx_core::zone::Zone>,
+    zone_members: Vec<Vec<cmdmx_core::zone::Member>>,
     fixtures: Vec<Fixture>,
     /// PLN-19: the kinds sent with `fixtures`; a profile update can change one without a `Fixture`.
     kinds: Vec<FixtureKind>,
@@ -4552,6 +4793,8 @@ impl Published {
             programmer_settings: programmer_settings(engine),
             plan_settings: plan_settings(engine),
             images: image_keys(engine),
+            zones: engine.zones().to_vec(),
+            zone_members: zone_member_lists(engine),
             fixtures: engine.fixtures().cloned().collect(),
             kinds: fixture_kinds(engine).collect(),
             outputs: outputs.to_vec(),
@@ -4740,6 +4983,16 @@ impl Published {
                 v: PROTOCOL,
                 kind: "images",
                 images: &image_infos(engine),
+            }));
+        }
+        // IPC-72: the whole list, once, after any change of the zones or their members.
+        if !zones_same(engine, &self.zones, &self.zone_members) {
+            self.zones = engine.zones().to_vec();
+            self.zone_members = zone_member_lists(engine);
+            out.push(to_json(&ZonesDelta {
+                v: PROTOCOL,
+                kind: "zones",
+                zones: &zone_infos(engine),
             }));
         }
         // PAT-09: the whole list, once, after any patch change.
@@ -12962,5 +13215,308 @@ mod tests {
         assert_eq!(options["shape_speed_source"], json!({"Bpm": 2}));
         assert_eq!(options["shape_size_source"], json!({"Size": 1}));
         assert_eq!(options["shape_speed"], json!("Fader"));
+    }
+
+    // ---- ZNB-01: zones on the wire (IPC-72, ZON-15 without previews) ------------------------
+    //
+    // API under test: `Command::ZoneCreate { name, rect }`, `ZoneFromSelection { name }`,
+    // `ZoneSet { zone, sets: Vec<ZoneSet> }` (the keys given, in the order rect, bpm, output, top,
+    // gamma, white, intensity; at least one), `ZoneRename { zone, name }`, `ZoneOrder { zone,
+    // before: Option<ZoneId> }`, `ZoneDelete { zone }`, `ZoneExclude { zone, items }` and
+    // `ZoneInclude` (`fixtures`: wire items, IPC-42), `ZoneLayerAdd { zone, content, at:
+    // Option<usize> }`, `ZoneLayerRemove { zone, layer }`, `ZoneLayerMove { zone, layer, to }`,
+    // `ZoneLayerSet { zone, layer, set: LayerSet }` (`param` + `value` as `effect.set`). Layers are
+    // 0-based, bottom first. The snapshot carries `zones` (each: id, name, handle, rect, order
+    // (0-based), members `[fixture, cell|null, u, v]`, exclude (wire items), bpm, output, top,
+    // gamma, white, intensity, layers as the show saves them, status []), `media` [] and `ndi`
+    // {available: false, sources: []}; a `zones` delta carries the whole list after any change.
+
+    fn zone_engine() -> Engine {
+        let mut e = engine();
+        let edit = cmdmx_core::patch::PlaceEdit {
+            x: Some(0.5),
+            y: Some(0.0),
+            ..Default::default()
+        };
+        e.patch_place(&[1], &edit).unwrap();
+        e
+    }
+
+    #[test]
+    fn ipc_72_the_zone_commands_parse() {
+        use cmdmx_core::colour::TargetColour;
+        use cmdmx_core::effect::MapOutput;
+        use cmdmx_core::zone::{Blend, Content, LayerSet, Rect, ZoneSet};
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        let rect = Rect {
+            x: 1.0,
+            y: 2.0,
+            w: 4.0,
+            h: 3.0,
+            rot: 15.0,
+        };
+        assert_eq!(
+            ok(
+                r#"{"v":1,"cmd":"zone.create","name":"Stage","rect":{"x":1,"y":2,"w":4,"h":3,"rot":15}}"#
+            ),
+            Command::ZoneCreate {
+                name: "Stage".into(),
+                rect
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.from_selection","name":"Front"}"#),
+            Command::ZoneFromSelection {
+                name: "Front".into()
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.set","zone":2,"intensity":0.5,"bpm":60,"output":null}"#),
+            Command::ZoneSet {
+                zone: 2,
+                sets: vec![
+                    ZoneSet::Bpm(60.0),
+                    ZoneSet::Output(None),
+                    ZoneSet::Intensity(0.5)
+                ]
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.set","zone":2,"output":"Both","white":3200}"#),
+            Command::ZoneSet {
+                zone: 2,
+                sets: vec![
+                    ZoneSet::Output(Some(MapOutput::Both)),
+                    ZoneSet::White(Some(3200.0))
+                ]
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.rename","zone":2,"name":"Back"}"#),
+            Command::ZoneRename {
+                zone: 2,
+                name: "Back".into()
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.order","zone":2,"before":1}"#),
+            Command::ZoneOrder {
+                zone: 2,
+                before: Some(1)
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.order","zone":2,"before":null}"#),
+            Command::ZoneOrder {
+                zone: 2,
+                before: None
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.delete","zone":2}"#),
+            Command::ZoneDelete { zone: 2 }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.exclude","zone":2,"fixtures":[251,"901.2"]}"#),
+            Command::ZoneExclude {
+                zone: 2,
+                items: vec![Item::fixture(251), Item::cell(901, 2)]
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.include","zone":2,"fixtures":[251]}"#),
+            Command::ZoneInclude {
+                zone: 2,
+                items: vec![Item::fixture(251)]
+            }
+        );
+        let red = TargetColour {
+            r: 1.0,
+            g: 0.0,
+            b: 0.0,
+        };
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.layer_add","zone":2,
+                   "content":{"kind":"Solid","colour":{"r":1,"g":0,"b":0}},"at":0}"#),
+            Command::ZoneLayerAdd {
+                zone: 2,
+                content: Content::Solid {
+                    colour: red,
+                    palette: None
+                },
+                at: Some(0)
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.layer_add","zone":2,
+                   "content":{"kind":"Ndi","source":"PC (OBS)"}}"#),
+            Command::ZoneLayerAdd {
+                zone: 2,
+                content: Content::Ndi {
+                    source: "PC (OBS)".into()
+                },
+                at: None
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.layer_remove","zone":2,"layer":1}"#),
+            Command::ZoneLayerRemove { zone: 2, layer: 1 }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"zone.layer_move","zone":2,"layer":1,"to":0}"#),
+            Command::ZoneLayerMove {
+                zone: 2,
+                layer: 1,
+                to: 0
+            }
+        );
+        assert_eq!(
+            ok(
+                r#"{"v":1,"cmd":"zone.layer_set","zone":2,"layer":0,"param":"blend","value":"Screen"}"#
+            ),
+            Command::ZoneLayerSet {
+                zone: 2,
+                layer: 0,
+                set: LayerSet::Blend(Blend::Screen)
+            }
+        );
+        assert_eq!(
+            ok(
+                r#"{"v":1,"cmd":"zone.layer_set","zone":2,"layer":0,"param":"offset","value":[0.5,-0.5]}"#
+            ),
+            Command::ZoneLayerSet {
+                zone: 2,
+                layer: 0,
+                set: LayerSet::Offset([0.5, -0.5])
+            }
+        );
+        for bad in [
+            r#"{"v":1,"cmd":"zone.create","name":"Z"}"#,
+            r#"{"v":1,"cmd":"zone.set","zone":2}"#,
+            r#"{"v":1,"cmd":"zone.set","zone":2,"bpm":"fast"}"#,
+            r#"{"v":1,"cmd":"zone.exclude","zone":2,"fixtures":["x"]}"#,
+            r#"{"v":1,"cmd":"zone.layer_add","zone":2,"content":{"kind":"Hologram"}}"#,
+            r#"{"v":1,"cmd":"zone.layer_set","zone":2,"layer":0,"param":"wobble","value":1}"#,
+            r#"{"v":1,"cmd":"zone.layer_set","zone":2,"layer":0,"param":"blend","value":"Burn"}"#,
+        ] {
+            assert!(parse_command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ipc_72_the_commands_act_on_the_engine() {
+        let mut e = zone_engine();
+        run_json(
+            &mut e,
+            r#"{"v":1,"cmd":"zone.create","name":"Stage","rect":{"x":0,"y":0,"w":2,"h":1,"rot":0}}"#,
+        )
+        .unwrap();
+        let z = e.zones()[0].id;
+        for json in [
+            format!(r#"{{"v":1,"cmd":"zone.set","zone":{z},"intensity":1,"output":"Dimmer"}}"#),
+            format!(
+                r#"{{"v":1,"cmd":"zone.layer_add","zone":{z},"content":{{"kind":"Solid","colour":{{"r":1,"g":1,"b":1}}}}}}"#
+            ),
+            format!(
+                r#"{{"v":1,"cmd":"zone.layer_set","zone":{z},"layer":0,"param":"opacity","value":0.5}}"#
+            ),
+        ] {
+            run_json(&mut e, &json).unwrap();
+        }
+        e.tick(0.0);
+        assert!(
+            e.frame(1).unwrap().channel(1).unwrap().abs_diff(64) <= 1,
+            "brightness 0.5 at alpha 0.5: a quarter"
+        );
+        let refused = format!(
+            r#"{{"v":1,"cmd":"zone.layer_set","zone":{z},"layer":0,"param":"opacity","value":2}}"#
+        );
+        assert!(run_json(&mut e, &refused).is_err());
+        run_json(
+            &mut e,
+            &format!(r#"{{"v":1,"cmd":"zone.delete","zone":{z}}}"#),
+        )
+        .unwrap();
+        assert!(e.zones().is_empty());
+    }
+
+    #[test]
+    fn ipc_72_the_snapshot_carries_zones_media_and_ndi() {
+        let mut e = zone_engine();
+        let v = snapshot_of(&e);
+        assert_eq!(v["zones"], json!([]));
+        assert_eq!(v["media"], json!([]));
+        assert_eq!(v["ndi"], json!({"available": false, "sources": []}));
+        let rect = cmdmx_core::zone::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 2.0,
+            h: 1.0,
+            rot: 0.0,
+        };
+        let z = e.zone_create("Stage", rect).unwrap();
+        e.zone_layer_add(
+            z,
+            cmdmx_core::zone::Content::Ndi {
+                source: "PC".into(),
+            },
+            None,
+        )
+        .unwrap();
+        e.tick(0.0);
+        let v = snapshot_of(&e);
+        let zone = &v["zones"][0];
+        assert_eq!(zone["id"], json!(z));
+        assert_eq!(zone["name"], json!("Stage"));
+        assert!(zone["handle"]["page"].is_u64() && zone["handle"]["slot"].is_u64());
+        assert_eq!(
+            zone["rect"],
+            json!({"x":0.0,"y":0.0,"w":2.0,"h":1.0,"rot":0.0})
+        );
+        assert_eq!(zone["order"], json!(0));
+        assert_eq!(zone["members"], json!([[1, null, 0.75, 0.5]]));
+        assert_eq!(zone["exclude"], json!([]));
+        assert_eq!(zone["bpm"], json!(30.0));
+        assert_eq!(zone["output"], Value::Null);
+        assert_eq!(zone["intensity"], json!(0.0));
+        assert_eq!(
+            zone["layers"][0]["content"],
+            json!({"kind":"Ndi","source":"PC"})
+        );
+        assert_eq!(zone["layers"][0]["blend"], json!("Over"));
+        assert_eq!(zone["status"], json!([]));
+    }
+
+    #[test]
+    fn ipc_72_a_zones_delta_follows_a_change() {
+        let mut e = zone_engine();
+        let mut published = Published::new(&e, &[], &show_state());
+        let rect = cmdmx_core::zone::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 2.0,
+            h: 1.0,
+            rot: 0.0,
+        };
+        let z = e.zone_create("Stage", rect).unwrap();
+        e.tick(0.025);
+        let d = published.diff(&e, &[], &show_state());
+        let zones = deltas(&d, "zones");
+        assert_eq!(zones.len(), 1, "{d:?}");
+        assert_eq!(zones[0]["zones"], snapshot_of(&e)["zones"]);
+        e.tick(0.05);
+        assert!(deltas(&published.diff(&e, &[], &show_state()), "zones").is_empty());
+        let edit = cmdmx_core::patch::PlaceEdit {
+            x: Some(5.0),
+            ..Default::default()
+        };
+        e.patch_place(&[1], &edit).unwrap(); // the member leaves
+        e.tick(0.075);
+        let d = published.diff(&e, &[], &show_state());
+        assert_eq!(deltas(&d, "zones")[0]["zones"][0]["members"], json!([]));
+        e.zone_rename(z, "Back").unwrap();
+        e.tick(0.1);
+        let d = published.diff(&e, &[], &show_state());
+        assert_eq!(deltas(&d, "zones")[0]["zones"][0]["name"], json!("Back"));
     }
 }

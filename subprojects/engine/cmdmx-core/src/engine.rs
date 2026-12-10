@@ -24,6 +24,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 mod merge;
+mod zones;
 
 use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
 use crate::colour::{self, ColourModel, CtStep, TargetColour};
@@ -66,6 +67,7 @@ use crate::show::{
     ShowPlaybacks, ShowSettings, SCHEMA_VERSION,
 };
 use crate::value::{Reference, Stored, Value};
+use crate::zone::{Live as ZoneLive, Media, Zone, ZoneId};
 use crate::{CoreError, Timestamp, UniverseId, Warning, UNIVERSE_SIZE};
 
 /// One universe's output, 512 slots. Start code is added by the transport.
@@ -350,6 +352,14 @@ pub struct Engine {
     images: Vec<Image>,
     /// Above every image id ever used, so ids are never reused (UNDO-11).
     image_next_id: ImageId,
+    /// ZON-01: the zones, in zone order.
+    zones: Vec<Zone>,
+    /// Above every zone id ever used, so ids are never reused.
+    zone_next_id: ZoneId,
+    /// SHW-43: the video files of the show.
+    media: Vec<Media>,
+    /// ZON-02: members, clocks and composites. Live state: not saved, not undone.
+    zone_live: ZoneLive,
     /// PRG-67: the gel table `Lee n` reads.
     gels: GelTable,
     /// OUT-13: where each line is sent, by id.
@@ -815,6 +825,8 @@ pub struct EditState {
     palettes: BTreeMap<PaletteId, Palette>,
     /// FX-86, UNDO-04: the pixels are shared, not copied.
     images: Vec<Image>,
+    zones: Vec<Zone>,
+    media: Vec<Media>,
     nodes: BTreeMap<NodeId, Node>,
     programmer: EditPart,
 }
@@ -993,6 +1005,10 @@ impl Engine {
             palette_next_id: 1,
             images: Vec::new(),
             image_next_id: 1,
+            zones: Vec::new(),
+            zone_next_id: 1,
+            media: Vec::new(),
+            zone_live: ZoneLive::default(),
             gels: GelTable::lee(),
             // OUT-25: line 1 goes out on Art-Net, sACN and the first serial interface.
             nodes: [
@@ -3101,6 +3117,7 @@ impl Engine {
             .fixtures
             .values()
             .filter_map(|f| f.handle)
+            .chain(self.zone_handles())
             .map(|h| (h.page, h.slot))
             .collect();
         (1..=u16::MAX)
@@ -3144,6 +3161,8 @@ impl Engine {
             group_legends: self.group_legends.clone(),
             palettes: self.palettes.clone(),
             images: self.images.clone(),
+            zones: self.zones.clone(),
+            media: self.media.clone(),
             nodes: self.nodes.clone(),
             // PAL-36: while editing, the programmer set aside is the operator's.
             programmer: match &self.editing {
@@ -3179,6 +3198,8 @@ impl Engine {
         self.group_legends = s.group_legends;
         self.palettes = s.palettes;
         self.images = s.images;
+        self.zones = s.zones;
+        self.media = s.media;
         self.nodes = s.nodes;
         let old_fixtures = std::mem::replace(&mut self.fixtures, s.fixtures);
         let patched = old_fixtures.len() != self.fixtures.len()
@@ -3248,6 +3269,7 @@ impl Engine {
             Some(e) => e.set_aside = s.programmer,
             None => self.swap_programmer_part(s.programmer),
         }
+        self.rebuild_zones(); // ZON-01: the members follow the zones and places as they are now
         self.follow_active_group();
     }
 
@@ -3385,6 +3407,8 @@ impl Engine {
                 nodes: self.nodes.values().cloned().map(ShowNode::Node).collect(),
             },
             images: self.images.clone(),
+            zones: self.zones.clone(),
+            media: self.media.clone(),
         }
     }
 
@@ -3607,6 +3631,7 @@ impl Engine {
             }
         }
         engine.images.sort_by_key(|i| i.id);
+        engine.load_zones(show, &mut warnings); // SHW-43
         engine.nodes.clear();
         for entry in &show.output.nodes {
             let node = match entry {
@@ -11495,6 +11520,10 @@ impl Engine {
                 .find(|p| p.effects.iter().any(uses))
                 .map(|p| format!("palette {}", p.number))
         };
+        let user = user.or_else(|| {
+            // ZON-07: a zone layer's content or mask
+            self.zone_using_image(id).map(|z| format!("zone {z}"))
+        });
         if let Some(user) = user {
             return Err(CoreError::InvalidOption(format!(
                 "image {id} is used by {user}"
@@ -11774,6 +11803,8 @@ impl Engine {
         self.tick_effects(now);
         self.tick_cue_effects(now);
         self.refresh_maps();
+        // ZON-02, 07: the zones' members when the places moved, their clocks and composites.
+        self.tick_zones(now);
         // PRG-105: in Blind the output reads the frozen programmer.
         let stage = self.blind.as_ref().unwrap_or(&self.programmer);
         let sources = MergeSources {
@@ -11810,6 +11841,7 @@ impl Engine {
             masters: &masters,
             highlight: &highlight,
             effects: &effects,
+            zones: &self.zone_live,
             grand_master: self.grand_master,
             dbo: self.dbo,
             now,
@@ -12019,6 +12051,8 @@ impl Engine {
         for f in self.fixtures.values() {
             items.extend(f.frozen_cells.keys().map(|&c| Item::cell(f.id, c)));
         }
+        // ZON-10: so do the cells of a zone that is up.
+        items.extend(self.zone_live.cells());
         // FX-82: the cells a map drives speak for themselves.
         let runs = self
             .cue_fx
@@ -12149,6 +12183,7 @@ impl Engine {
             masters: &masters,
             highlight: &highlight,
             effects: &effects,
+            zones: &self.zone_live,
             grand_master: self.grand_master,
             dbo: self.dbo,
             now: self.last_tick.unwrap_or(0.0),
@@ -12916,6 +12951,8 @@ struct Pass<'a> {
     masters: &'a GroupMasters<'a>,
     highlight: &'a Highlight,
     effects: &'a EffectSources<'a>,
+    /// ZON-10: the zones' composites of this tick.
+    zones: &'a ZoneLive,
     grand_master: f32,
     dbo: bool,
     now: Timestamp,
@@ -12983,7 +13020,9 @@ impl Pass<'_> {
                 ),
             );
             effected.set(v.is_some());
-            v.unwrap_or(base)
+            // ZON-10: a zone sits on the value after the effect, before the masters.
+            self.zones
+                .apply(item, l.name, v.unwrap_or(base), self.sources.programmer)
         };
         let winner = merged.map(|c| c.value);
         // ENG-07: an HTP attribute nobody proposes is 0; LTP holds its last value (LIB-03).
@@ -13079,7 +13118,9 @@ impl Pass<'_> {
                 ),
             );
             effected.set(v.is_some());
-            v.unwrap_or(base)
+            // ZON-10: a zone sits on the value after the effect, before the masters.
+            self.zones
+                .apply(item, l.name, v.unwrap_or(base), self.sources.programmer)
         };
         let (value, held, unproposed, masters) = match (winner, l.kind) {
             (Some(v), AttributeKind::Ltp) => (

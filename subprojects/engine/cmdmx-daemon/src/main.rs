@@ -1485,6 +1485,18 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         }
         ImageRename { id, name } => engine.image_rename(id, &name),
         ImageRemove { id } => engine.image_remove(id),
+        ZoneCreate { name, rect } => engine.zone_create(&name, rect).map(|_| ()),
+        ZoneFromSelection { name } => engine.zone_from_selection(&name).map(|_| ()),
+        ZoneSet { zone, sets } => engine.zone_set(zone, &sets),
+        ZoneRename { zone, name } => engine.zone_rename(zone, &name),
+        ZoneOrder { zone, before } => engine.zone_order(zone, before),
+        ZoneDelete { zone } => engine.zone_delete(zone),
+        ZoneExclude { zone, items } => engine.zone_exclude(zone, &items),
+        ZoneInclude { zone, items } => engine.zone_include(zone, &items),
+        ZoneLayerAdd { zone, content, at } => engine.zone_layer_add(zone, content, at).map(|_| ()),
+        ZoneLayerRemove { zone, layer } => engine.zone_layer_remove(zone, layer),
+        ZoneLayerMove { zone, layer, to } => engine.zone_layer_move(zone, layer, to),
+        ZoneLayerSet { zone, layer, set } => engine.zone_layer_set(zone, layer, set),
         EffectSelect { entry } => engine.effect_select(entry),
         EffectRemove { entry } => engine.effect_remove(entry),
         EffectStop { group } => engine.effect_stop(group),
@@ -1732,6 +1744,18 @@ fn class(cmd: &ipc::Command) -> Class {
         | ImageImport { .. }
         | ImageRename { .. }
         | ImageRemove { .. }
+        | ZoneCreate { .. }
+        | ZoneFromSelection { .. }
+        | ZoneSet { .. }
+        | ZoneRename { .. }
+        | ZoneOrder { .. }
+        | ZoneDelete { .. }
+        | ZoneExclude { .. }
+        | ZoneInclude { .. }
+        | ZoneLayerAdd { .. }
+        | ZoneLayerRemove { .. }
+        | ZoneLayerMove { .. }
+        | ZoneLayerSet { .. }
         | EffectSelect { .. }
         | EffectRemove { .. }
         | EffectStop { .. }
@@ -1923,6 +1947,24 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         ImageImport { .. } => ("Import image".into(), None),
         ImageRename { .. } => ("Rename image".into(), None),
         ImageRemove { .. } => ("Remove image".into(), None),
+        ZoneCreate { name, .. } => (format!("Create zone {name}"), None),
+        ZoneFromSelection { name } => (format!("Create zone {name}"), None),
+        ZoneSet { .. } => ("Zone set".into(), None),
+        ZoneRename { .. } => ("Rename zone".into(), None),
+        ZoneOrder { .. } => ("Order zone".into(), None),
+        ZoneDelete { .. } => ("Delete zone".into(), None),
+        ZoneExclude { .. } => ("Zone exclude".into(), None),
+        ZoneInclude { .. } => ("Zone include".into(), None),
+        ZoneLayerAdd { .. } => ("Add layer".into(), None),
+        ZoneLayerRemove { .. } => ("Remove layer".into(), None),
+        ZoneLayerMove { .. } => ("Move layer".into(), None),
+        ZoneLayerSet { set, .. } => {
+            let name = serde_json::to_value(set)
+                .ok()
+                .and_then(|v| v.as_object()?.keys().next().cloned())
+                .unwrap_or_default();
+            (format!("Layer {name}"), None)
+        }
         EffectSelect { .. } => ("Select effect".into(), None),
         EffectRemove { .. } => ("Remove effect".into(), None),
         EffectStop { .. } => ("Stop effect".into(), None),
@@ -4344,6 +4386,49 @@ mod tests {
 
     /// UNDO-04: one sample per command name; `class` is the table under test.
     const CLASSES: &[(&str, Class)] = &[
+        // IPC-72, UNDO-04: every zone command is an undo step (ZNB-01).
+        (
+            r#"{"v":1,"cmd":"zone.create","name":"Z","rect":{"x":0,"y":0,"w":1,"h":1,"rot":0}}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"zone.from_selection","name":"Z"}"#,
+            Class::Edit,
+        ),
+        (r#"{"v":1,"cmd":"zone.set","zone":1,"bpm":60}"#, Class::Edit),
+        (
+            r#"{"v":1,"cmd":"zone.rename","zone":1,"name":"Y"}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"zone.order","zone":1,"before":null}"#,
+            Class::Edit,
+        ),
+        (r#"{"v":1,"cmd":"zone.delete","zone":1}"#, Class::Edit),
+        (
+            r#"{"v":1,"cmd":"zone.exclude","zone":1,"fixtures":[101]}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"zone.include","zone":1,"fixtures":[101]}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"zone.layer_add","zone":1,"content":{"kind":"Ndi","source":"PC"}}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"zone.layer_remove","zone":1,"layer":0}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"zone.layer_move","zone":1,"layer":0,"to":1}"#,
+            Class::Edit,
+        ),
+        (
+            r#"{"v":1,"cmd":"zone.layer_set","zone":1,"layer":0,"param":"opacity","value":0.5}"#,
+            Class::Edit,
+        ),
         (
             r#"{"v":1,"cmd":"effect.apply","look":"Circle"}"#,
             Class::Edit,
@@ -4861,6 +4946,31 @@ mod tests {
         );
         undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"redo"}"#).unwrap();
         assert_eq!(e.edit_state(), after);
+    }
+
+    #[test]
+    fn ipc_72_undo_01_a_zone_change_is_undone_and_redone() {
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        let before = e.edit_state();
+        undo_run(
+            &mut e,
+            &mut h,
+            r#"{"v":1,"cmd":"zone.create","name":"Stage","rect":{"x":0,"y":0,"w":4,"h":2,"rot":0}}"#,
+        )
+        .unwrap();
+        let z = e.zones()[0].id;
+        assert_eq!(h.undo_label(), Some("Create zone Stage"));
+        let json = format!(r#"{{"v":1,"cmd":"zone.rename","zone":{z},"name":"Back"}}"#);
+        undo_run(&mut e, &mut h, &json).unwrap();
+        assert_eq!(h.undo_label(), Some("Rename zone"));
+        undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"undo"}"#).unwrap();
+        assert_eq!(e.zones()[0].name, "Stage");
+        undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"undo"}"#).unwrap();
+        assert_eq!(e.edit_state(), before);
+        assert!(e.zones().is_empty());
+        undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"redo"}"#).unwrap();
+        assert_eq!(e.zones().len(), 1);
     }
 
     #[test]
