@@ -12,14 +12,20 @@ if [ "${UNIVERSAL:-}" = 1 ]; then
   lipo -create -output "$BIN" \
     "$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)/CMDMX" \
     "$(swift build -c "$CONFIG" --arch x86_64 --show-bin-path)/CMDMX"
+  MEDIA_BIN=".build/cmdmx-media-universal"
+  lipo -create -output "$MEDIA_BIN" \
+    "$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)/cmdmx-media" \
+    "$(swift build -c "$CONFIG" --arch x86_64 --show-bin-path)/cmdmx-media"
 else
   swift build -c "$CONFIG"
   BIN="$(swift build -c "$CONFIG" --show-bin-path)/CMDMX"
+  MEDIA_BIN="$(swift build -c "$CONFIG" --show-bin-path)/cmdmx-media"
 fi
 APP=".build/CMDMX.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/CMDMX"
+cp "$MEDIA_BIN" "$APP/Contents/MacOS/cmdmx-media"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -39,5 +45,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 # Ad-hoc signature so Gatekeeper lets it run locally.
+codesign --force --sign - "$APP/Contents/MacOS/cmdmx-media" >/dev/null 2>&1 || true
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 echo "Built $APP"
