@@ -11,6 +11,11 @@ let package = Package(
             name: "CMDMX",
             path: "Sources/CMDMX"
         ),
+        // ZON-13: the video helper the daemon starts (probe + frames into a shared ring).
+        .executableTarget(
+            name: "cmdmx-media",
+            path: "Sources/cmdmx-media"
+        ),
         // No test target: neither XCTest nor Swift Testing ships with the Command
         // Line Tools. The app is a thin client; behaviour is tested in the engine.
         // Add a test target again only with a toolchain that provides one

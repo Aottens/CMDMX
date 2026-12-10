@@ -5,6 +5,32 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — Video in zones: what ZNB-04 chose where the criteria were silent (ZON-07, 12, 13)
+
+**Decision:** A video's clock counts seconds, Δt · the layer's speed per tick; the zone's BPM moves generators, not
+videos. `Loop` is t mod d (Euclidean, so a negative speed runs backwards), `Once` holds between 0 and the last frame
+(d − 1/fps), `Bounce` runs forward and back with period 2d, `Hold` shows the first frame. A frame is sampled bilinearly
+between pixel centres, clamped at the edges, row 0 at the back, colours /255 as FX-86's images; a point the transform
+puts outside the picture is transparent. The daemon talks to `cmdmx-media` over its stdin (JSON lines: `open`,
+`close`) and one memory-mapped ring file per stream (three slots, a sequence number per slot, the wanted position in
+the header, written by the daemon every tick); `cmdmx-media --probe` gives a file's size, duration, fps and codec.
+The helper republishes its picture at least every 0.5 s, so "no new frame for 2 s" is a hang in every mode; a stream
+whose file cannot be opened says so in the header and does not count. The restart count goes back to 0 once a helper
+has run 30 s. The media folder is `~/Documents/CMDMX/Media`, `<show-dir>/Media` with `--show-dir`, as Trash and
+control; `--media-helper <path>` names the helper (default: beside the daemon). Imports and relinks copy on a worker
+thread; the same bytes under the same name reuse the file, other bytes get `name-2.ext`. `media.remove` leaves the file
+on disk (another show may use it). The 64 × 64 video thumbnail of ZON-15 waits for the Composer (ZNB-03).
+
+**Alternatives considered:** frames over a pipe (simpler, but ZON-13 names shared memory and a pipe copies every frame
+twice); the helper running its own clock (a restart or a cue jump would drift from the show); a heartbeat field
+instead of republishing (a helper stuck in a decoder would still beat).
+
+**Reasoning:** the core stays deterministic and only ever samples the newest frame; every timing decision is the
+daemon's, which already owns time; the ring layout is small enough to write in Swift and in the Python fake the
+daemon's tests run against.
+
+**Reversal trigger:** the home run (ZNB-05) shows Bounce or a jump stalls the helper, or the latency is over 100 ms.
+
 ## 2026-12-10 — Zones do not wait for the service candidate (amends P2-14's decision 9)
 
 **Decision:** ZNB-01 and the later zone builds merge when they are ready; the service candidate is cut from main,

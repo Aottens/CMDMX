@@ -54,10 +54,11 @@ if [ -z "$IDENTITY" ]; then
   # REL-05: daemon first, then the app.
   codesign --force --sign - "$APP/Contents/MacOS/cmdmx-daemon"
   codesign --force --sign - "$APP/Contents/MacOS/cmdmx-mcp"
+  codesign --force --sign - "$APP/Contents/MacOS/cmdmx-media"
   codesign --force --sign - "$APP"
 else
   # REL-17: Developer ID, hardened runtime, no entitlements, no --deep.
-  for f in "$APP/Contents/MacOS/cmdmx-daemon" "$APP/Contents/MacOS/cmdmx-mcp" "$APP"; do
+  for f in "$APP/Contents/MacOS/cmdmx-daemon" "$APP/Contents/MacOS/cmdmx-mcp" "$APP/Contents/MacOS/cmdmx-media" "$APP"; do
     codesign --force --timestamp --options runtime --sign "$IDENTITY" "$f"
   done
 fi
