@@ -89,8 +89,8 @@ the backlog, not the whole idea.
 | IDEA-61 | Fuller argument examples for the assistant's command list (MCP-03 run) | captured | 2 (proposed) | `assistant.md`, `ipc.md` |
 | IDEA-62 | The Plan as a view of its own: large, torn off into its own window or onto a second screen | captured | 1 (owner 2026-12-09) | `plan.md` (PLN-10), `ui.md` (UI-88) |
 | IDEA-63 | A pixel and media engine like Onyx DyLOS: zones on the plan, each a canvas with layers of content, mapped onto the fixtures | planned | 2, now (owner 2026-12-10); spec P2-14 | `zones.md`, ADR-015, `plan.md`, OUT, UI |
-| IDEA-64 | One media library for stills, video and live sources: a window of its own with import, preview, remove, rename, replace, where each is used, and media that travels with the show | captured | 2 (proposed) | `zones.md` ZON-12, 18, `effects.md` FX-86, SHW, UI |
-| IDEA-65 | Zones in 3D: a canvas that stands up (front or side view) or a volume, so movers on the stage floor and fixtures in the truss take different parts of the picture | captured | 2 (proposed) | `zones.md` ZON-01..03, `plan.md` (z), ADR-015 |
+| IDEA-64 | One media library for stills, video and live sources: a window of its own with import, preview, remove, rename, replace, where each is used, and media that travels with the show | planned | 2, now (owner 2026-12-10); spec P2-15 | `zones.md` ZON-12, 18, `effects.md` FX-86, SHW, UI |
+| IDEA-65 | Zones in 3D: a canvas that stands up (front or side view) or a volume, so movers on the stage floor and fixtures in the truss take different parts of the picture | planned | 2, now (owner 2026-12-10); spec P2-16 | `zones.md` ZON-01..03, `plan.md` (z), ADR-015 |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.

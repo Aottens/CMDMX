@@ -53,6 +53,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- P2-15 media library (`media.md`, 5 questions) and P2-16 zones in 3D (`zones.md` ZON-21..28, 6 questions): approve.
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
@@ -66,5 +67,4 @@ Programming and small checks:
   Stream Deck Original (15 keys); the BCF2000 over DIN MIDI (H4MIDI-WC; its USB out is dead on this Mac).
 - Manual runs use `--show-dir /tmp/…`, so real shows stay untouched. The owner is walked through them step by step.
 - The app has a CPU budget (UI-70): `scripts/app-cpu.sh` in every app PR; live values go on layers, not SwiftUI (UI-71).
-- CI runs a newer Rust than the Mac: check PR CI. Disk is nearly full: `cargo clean` after a task. No `git checkout`
-  in the owner's tree while subagents work.
+- CI runs a newer Rust than the Mac: check PR CI. Disk is nearly full: `cargo clean` after a task.
