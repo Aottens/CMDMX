@@ -702,14 +702,14 @@ Builds: ZNB-01 alone (L); ZNB-02 alone (M); ZNB-03 alone (L); ZNB-04 alone (L), 
 ### The media library (IDEA-64; spec P2-15) and zones in 3D (IDEA-65; spec P2-16)
 The owner, after trying the Composer (2026-12-10): one library for stills, video and sources, and zones in 3D for movers
 on the stage floor and fixtures in the truss; both phase 2, now. Specs `media.md` MED-01..10 (IPC-73, SHW-44) and
-`zones.md` ZON-21..28 (IPC-74, SHW-45). Proposed, waiting for the owner's approval.
+`zones.md` ZON-21..28 (IPC-74, SHW-45). Approved by the owner 2026-12-10, every recommendation accepted.
 Builds: MLB-01 alone (M), beside ZDB-01; MLB-02 alone (L), with FIX-31, FIX-32 and FIX-34 in their own commits; ZDB-01 alone (M);
 ZDB-02 alone (M); ZDB-03 alone (L), with FIX-33 in its own commit.
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
-| P2-15 | Spec the media library (IDEA-64, owner 2026-12-10): `media.md` MED-01..10, IPC-73, SHW-44, build rows MLB-01..02; owner approves. | MED, IPC, SHW | S | doing |
-| P2-16 | Spec zones in 3D (IDEA-65, owner 2026-12-10): `zones.md` ZON-21..28, IPC-74, SHW-45, build rows ZDB-01..03; owner approves. | ZON, IPC, SHW | S | doing |
+| P2-15 | Spec the media library (IDEA-64, owner 2026-12-10): `media.md` MED-01..10, IPC-73, SHW-44, build rows MLB-01..02; owner approves. | MED, IPC, SHW | S | done (2026-12-10, #432; every recommendation accepted) |
+| P2-16 | Spec zones in 3D (IDEA-65, owner 2026-12-10): `zones.md` ZON-21..28, IPC-74, SHW-45, build rows ZDB-01..03; owner approves. | ZON, IPC, SHW | S | done (2026-12-10, #432; every recommendation accepted) |
 | MLB-01 | Core, show and daemon: media entries of three kinds, stills as files with their copies, sources, used by, rename, tags, remove, remove unused, replace, relink, missing files, collect media, schema 28; tests `med_01_…` to `med_08_…`, `ipc_73_…`, `shw_44_…`. Needs P2-15. | MED-01..08 | M | todo |
 | MLB-02 | App: the Media window, the Composer's browser and the Effect editor's picker on the library, with FIX-31, FIX-32 and FIX-34 in their own commits; the manual's *Media*, `tests/manual/media.md`, `scripts/app-cpu.sh --media`. Needs MLB-01. | MED-09, 10 | L | todo |
 | ZDB-01 | Core, show and daemon: zone planes (Top, Front, Side, Tilted), projection, depth range, schema 29, `zone.set` and the snapshot; tests `zon_21_…`, `zon_22_…`, `zon_24_…`, `ipc_74_…`, `shw_45_…`. Needs P2-16. | ZON-21, 22, 24, 25 | M | todo |

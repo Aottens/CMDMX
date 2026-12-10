@@ -530,8 +530,8 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
 - **IPC-72** **Zones on the wire** (`zones.md` ZON-15). The snapshot and deltas carry `zones`, `media` and `ndi`;
   `zone.*`, `media.*` and `ndi.sources` are new, and `zone.preview` subscribes to a zone's previews (class live, answered
   while locked, as `output.watch`; its message `zone_preview` as ZON-15 gives it). Tests `ipc_72_…`.
-- **IPC-73** **The media library on the wire** (`media.md` MED-08; P2-15, proposed). Tests `ipc_73_…`.
-- **IPC-74** **Zones in 3D on the wire** (`zones.md` ZON-25; P2-16, proposed). Tests `ipc_74_…`.
+- **IPC-73** **The media library on the wire** (`media.md` MED-08; P2-15, approved by owner 2026-12-10). Tests `ipc_73_…`.
+- **IPC-74** **Zones in 3D on the wire** (`zones.md` ZON-25; P2-16, approved by owner 2026-12-10). Tests `ipc_74_…`.
 
 ## Owner decision (P1-26, 2026-11-02: the recommendation accepted)
 1. **IPC-53, a Flash or Swop held when the lock comes:** it stays, and letting go ends it. The stage does not change by

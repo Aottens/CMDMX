@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core` (zones, layers, compositing, mapping), `cmdmx-daemon` (commands, snapshot, the media helper),
 `cmdmx-media` (new: a Swift helper that decodes video and NDI) and `subprojects/app` (zones on the Plan, the Composer
-window). Status: **ZON-01..20 approved by owner 2026-12-10 (P2-14, IDEA-63, every recommendation accepted).** **ZON-21..28 proposed (P2-16, IDEA-65), waiting for the owner's approval.** Builds on `plan.md`
+window). Status: **ZON-01..20 approved by owner 2026-12-10 (P2-14, IDEA-63, every recommendation accepted).** **ZON-21..28 approved by owner 2026-12-10 (P2-16, IDEA-65, every recommendation accepted).** Builds on `plan.md`
 (PLN-01, PLN-27), `effects.md` (FX-84, FX-86, FX-91), `patch.md`, `programmer.md`, `cuelists.md`, `engine-merge.md`
 (ENG-13, ENG-16), `ipc.md`, `showfile.md` (SHW-04), `undo.md` (UNDO-01) and `ui.md` (UI-70, UI-71). Amends ADR-014 by
 ADR-015.
@@ -261,7 +261,7 @@ over the whole rig fed by the presentation's NDI output makes the lamps an ambil
     not a zone setting; a member's colour goes through the fixture's own conversion, so a lamp with a white emitter
     uses it for the picture's white.
 
-## Zones in 3D (IDEA-65, P2-16; proposed, waiting for the owner's approval)
+## Zones in 3D (IDEA-65, P2-16; approved by owner 2026-12-10)
 A zone above is a rectangle on the top view: height plays no part, so a mover on the stage floor and a par above it in
 the truss take the same pixel. DyLOS places a zone's canvas in 3D space (*Placing the Canvas in 3D Space*: rotation,
 position and size per axis); Madrix maps volumes with generators that live in 3D. CMDMX takes both in two steps: a
@@ -331,3 +331,11 @@ canvas that stands in space, then volumes. Every fixture's height is `place.z` (
 - **ZDB-03** alone (L): the app: the Plan's Front and Side views, Arrange › Height, drawing zones in a view, the
   Composer's plane, depth, volume and 3D contents; the manual and the run on *Kerk*'s copy (ZON-26..28). Needs ZDB-02. With **FIX-33**
   (the Plan's title row is too cramped) in its own commit: the view switch lands in the same row.
+
+## Owner decisions (P2-16, 2026-12-10: every recommendation accepted)
+1. A zone's canvas stands on a plane (Top, Front, Side, Tilted) before free 3D placement (ZON-21).
+2. A depth range takes only the truss or only the floor (ZON-22).
+3. The Plan gets Front and Side views (ZON-26).
+4. Volumes come in a second build, ZDB-02 (ZON-23).
+5. The owner gives *Kerk*'s truss and stage heights; the assistant sets them before ZDB-03's run.
+6. Movers aimed from a picture stay out; captured only on the owner's word.

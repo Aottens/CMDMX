@@ -1,8 +1,8 @@
 # Module spec: the media library (MED)
 
 Owner: `cmdmx-core` (entries, users), `cmdmx-daemon` (files, commands, snapshot, the media helper's thumbnails) and
-`subprojects/app` (the Media window, the Composer's browser, the Effect editor's picker). Status: **MED-01..10 proposed
-(P2-15, IDEA-64), waiting for the owner's approval.** Builds on `zones.md` (ZON-07, ZON-12..15, ZON-18), `effects.md`
+`subprojects/app` (the Media window, the Composer's browser, the Effect editor's picker). Status: **MED-01..10 approved by owner
+2026-12-10 (P2-15, IDEA-64, every recommendation accepted).** Builds on `zones.md` (ZON-07, ZON-12..15, ZON-18), `effects.md`
 (FX-86, FX-90), `showfile.md` (SHW-04), `ipc.md`, `undo.md` (UNDO-01) and `ui.md` (UI-70, UI-71). Takes in FIX-31.
 
 Behavioural reference: Onyx DyLOS keeps media in numbered library slots (0–255 per folder), imported by holding EDIT on
@@ -91,3 +91,10 @@ pictures as home.
   (MED-01..08).
 - **MLB-02** alone (L): the app: the Media window, the Composer's browser and the Effect editor's picker on the library,
   with FIX-31 and FIX-32 in their own commits; the manual and the hand check (MED-09, 10). Needs MLB-01.
+
+## Owner decisions (P2-15, 2026-12-10: every recommendation accepted)
+1. Stills move out of the show into the media folder, as videos are (MED-02); *Collect media* is how a show travels.
+2. Sources are entries kept by name (MED-03).
+3. Tags, no folders.
+4. A camera on the Mac as a source comes later, as its own idea.
+5. FIX-31 is built with MLB-02 in its own commit (with FIX-32 and FIX-34).
