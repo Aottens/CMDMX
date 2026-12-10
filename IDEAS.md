@@ -88,7 +88,7 @@ the backlog, not the whole idea.
 | IDEA-60 | Effect wheels for a pixel effect: angle, zoom and repeat instead of spread, phase and wings (PIX-03 run) | triaged; spec P2-11 (2026-12-09) | 2 (owner 2026-12-09) | `effects.md` (FX-17, 82, 90) |
 | IDEA-61 | Fuller argument examples for the assistant's command list (MCP-03 run) | captured | 2 (proposed) | `assistant.md`, `ipc.md` |
 | IDEA-62 | The Plan as a view of its own: large, torn off into its own window or onto a second screen | captured | 1 (owner 2026-12-09) | `plan.md` (PLN-10), `ui.md` (UI-88) |
-| IDEA-63 | A pixel and media engine like Onyx DyLOS: zones on the plan, each a canvas with layers of content, mapped onto the fixtures | captured | 2 later or 3 (proposed) | `effects.md`, ADR-014, `plan.md`, UI |
+| IDEA-63 | A pixel and media engine like Onyx DyLOS: zones on the plan, each a canvas with layers of content, mapped onto the fixtures | triaged | 2, right after Christmas (owner 2026-12-10) | `effects.md`, ADR-014, `plan.md`, OUT, UI |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1172,9 +1172,19 @@ intensity and opacity onto the fixtures in the zone.
 canvas of their own.
 **What it touches now:** nothing forced. FX-82..90's sources (Linear, Radial, Sweep, Noise, Text, Image) are the
 generators such a zone would stack, and the plan's places are what it maps onto.
-**Open questions:**
-- Zones as their own objects on the plan (several per show, each with fixtures), or one canvas over the whole rig?
-- Layers in a zone as a stack of their own (a composer window), or the existing effect layers with blends (FX-91..94)?
-- How it reaches a cue or playback: a zone's composition stored like a palette, or played on a playback of its own?
-- Video files and live video (IDEA-58) in the first step, or generators and images first?
+**Owner's answers (2026-12-10):**
+- Several zones per show.
+- Extensive: a real competitor to DyLOS, and easier to use. So each zone gets a layer stack of its own in a composer
+  window (content, transform, opacity, blend, masks, live preview), not only the effect layers of FX-91..94.
+- It plays from a playback; asked what is wise. Recommended (to confirm in the spec): a zone's composition is recorded
+  into a cue as any look is, so it fades, times, releases and stacks with the rest from any playback or cue list.
+- Video from the start: NDI in, and a choice of source: moving images (video files) or stills. NDI makes the church rig
+  an ambilight of the projector picture (e.g. a presentation program's NDI output).
+- Phase: not before Christmas, but soon after.
+**Open questions (for the spec):**
+- NDI: the SDK is free but not open source; check its licence terms against this project's licence (IDEA-21) and how
+  it is shipped in the DMG.
+- Video decoding on the Mac (AVFoundation) in the daemon or the app, with the daemon the only crate with I/O
+  (ARCHITECTURE); CPU budget and latency for an ambilight.
+- ADR-014 (pixel effects as a shape kind) is amended or superseded by a zone ADR.
 
