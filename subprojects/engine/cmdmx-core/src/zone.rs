@@ -1096,7 +1096,12 @@ pub(crate) fn compose_only(
         let opacity = if only.is_some() { 1.0 } else { lv.opacity };
         let alpha = content_alpha * opacity * m;
         if alpha > 0.0 {
-            acc = blend(acc, col, alpha, l.blend);
+            acc = blend(
+                acc,
+                col,
+                alpha,
+                if only.is_some() { Blend::Over } else { l.blend },
+            );
         }
     }
     acc

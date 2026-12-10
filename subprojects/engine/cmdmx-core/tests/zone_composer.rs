@@ -213,6 +213,24 @@ fn zon_15_a_layer_preview_is_the_layer_alone_at_full_opacity() {
 }
 
 #[test]
+fn zon_15_a_layer_preview_ignores_the_layers_blend() {
+    // Found in the ZNB-03 hand check: a Multiply layer drawn alone over black was black.
+    let mut e = rig(3);
+    let z = e.zone_create("Stage", rect(1.0, 0.0, 4.0, 2.0)).unwrap();
+    e.zone_layer_add(z, solid(RED), None).unwrap();
+    e.zone_layer_add(z, solid(BLUE), None).unwrap();
+    e.zone_layer_set(z, 1, LayerSet::Blend(Blend::Multiply))
+        .unwrap();
+    e.tick(0.0);
+    let mut top = Vec::new();
+    assert!(e.zone_preview(z, Some(1), 8, &mut top));
+    assert_eq!(pixel(&top, 8, 3, 3), [0, 0, 255, 255], "the layer alone");
+    let mut all = Vec::new();
+    assert!(e.zone_preview(z, None, 8, &mut all));
+    assert_eq!(pixel(&all, 8, 3, 3), [0, 0, 0, 255], "red times blue");
+}
+
+#[test]
 fn zon_15_an_unknown_zone_or_layer_has_no_preview() {
     let mut e = rig(3);
     let z = e.zone_create("Stage", rect(1.0, 0.0, 4.0, 2.0)).unwrap();
