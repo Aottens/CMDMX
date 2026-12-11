@@ -36,7 +36,6 @@ Runs only the owner can do (gate 3):
   stand can be tested now with an acrylic stand-in, the rest needs the screen below.
 
 Programming and small checks:
-- Add `visualiser (Rust)` to the ruleset *main: required checks* (ARV-10, VIS-02): its workflow has run on #443.
 - Program the service in *Kerk* at home on Art-Net as `tests/hardware/church.md` asks (steady looks, *Front band*,
   *Front spreker*), by asking the assistant, and say which fresnels are band and speaker. Say the word to cut the
   service candidate once the show is there (REL-26): a show of a newer schema does not open on an older release.
