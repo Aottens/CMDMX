@@ -1,8 +1,13 @@
 # engine — State
 
-_Last updated: 2026-12-11 (VZE-02)_
+_Last updated: 2026-12-11 (VZE-03)_
 
 ## Current step
+VZE-03 (2026-12-11, IPC-75): `live::View::DmxAll`, parsed from `output.watch {"view":"dmx","lines":"all"}` (any other
+`lines` is an error). The watcher keeps the last frame sent per line and, each look (at most 25 a second), sends one
+`output_dmx` for every line of `engine.universes()` that changed, in line order; every line once at the start, and a
+line that appears later is new, so it goes too. Tests `ipc_75_…` in `live.rs` and `ipc.rs`.
+
 VZE-02 (2026-12-11, PAT-52, SHW-47; IPC-71): `Fixture.uuid` (absent from JSON when none). Core never makes one:
 `Engine::give_uuids(make)` fills the missing ones in id order and gives a later duplicate a new one, returning its id;
 zones get none. The daemon's `uuid_v4()` (from `/dev/urandom`) feeds it inside `run`'s edit step (so undo of a removal

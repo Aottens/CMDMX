@@ -216,6 +216,8 @@ impl Feed {
 pub enum View {
     Grid,
     Dmx(UniverseId),
+    /// IPC-75: every line the engine produces, also one that appears later.
+    DmxAll,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -277,6 +279,8 @@ struct Watcher {
     /// What was last sent; `None` until the first (whole) message.
     grid: Option<Vec<GridFixture>>,
     dmx: Option<Vec<u8>>,
+    /// IPC-75: the slots last sent per line.
+    dmx_all: BTreeMap<UniverseId, Vec<u8>>,
     next: f64,
 }
 
@@ -313,6 +317,7 @@ impl Watchers {
                 view,
                 grid: None,
                 dmx: None,
+                dmx_all: BTreeMap::new(),
                 next: f64::NEG_INFINITY,
             },
         );
@@ -327,6 +332,30 @@ impl Watchers {
                 return true;
             }
             let sent = match w.view {
+                View::DmxAll => {
+                    let mut result = Ok(());
+                    let mut any = false;
+                    for (&line, f) in engine.universes() {
+                        if w.dmx_all.get(&line).map(Vec::as_slice) == Some(f.slots()) {
+                            continue;
+                        }
+                        let msg = to_json(&serde_json::json!(
+                            {"v": PROTOCOL, "type": "output_dmx", "line": line, "channels": f.slots().to_vec()}
+                        ));
+                        result = w.reply.try_send(msg);
+                        if result.is_err() {
+                            break;
+                        }
+                        any = true;
+                        w.dmx_all.insert(line, f.slots().to_vec());
+                    }
+                    // A full queue after some lines went still counts as a look (the rate cap);
+                    // the rest go at the next one.
+                    match result {
+                        Err(TrySendError::Full(_)) if any => Ok(()),
+                        r => r,
+                    }
+                }
                 View::Grid => {
                     let all = grid(engine);
                     let changed: Vec<_> = match &w.grid {
@@ -766,6 +795,115 @@ mod tests {
             w.set(1, tx, Some(View::Dmx(9)), &e, &[9]).is_ok(),
             "a node's line is known before the engine has a frame for it"
         );
+    }
+
+    /// The lines of `m`'s `output_dmx` messages, in order.
+    fn lines_of(m: &[Value]) -> Vec<u64> {
+        m.iter()
+            .map(|x| {
+                assert_eq!(x["type"], "output_dmx");
+                assert_eq!(x["channels"].as_array().unwrap().len(), 512);
+                x["line"].as_u64().unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn ipc_75_every_line_once_then_only_the_line_that_changed() {
+        let mut e = engine();
+        e.patch(fixture(5, "dimmer", 2, 10)).unwrap();
+        e.set_programmer_value(5, "Dimmer", 1.0).unwrap();
+        e.tick(0.025);
+        let mut w = Watchers::default();
+        let (tx, rx) = sync_channel(16);
+        w.set(1, tx, Some(View::DmxAll), &e, &[]).unwrap();
+        w.send(&e, 0.025);
+        let m = drain(&rx);
+        assert_eq!(
+            lines_of(&m),
+            vec![1, 2],
+            "every line once when the watch starts"
+        );
+        assert_eq!(m[1]["channels"][9], 255);
+        w.send(&e, 0.1);
+        assert!(drain(&rx).is_empty(), "nothing changed");
+        e.set_fader(1, 0.0, 0.1).unwrap();
+        e.tick(0.2);
+        w.send(&e, 0.2);
+        let m = drain(&rx);
+        assert_eq!(lines_of(&m), vec![1], "only line 1 changed");
+        assert_eq!(m[0]["channels"][0], 0);
+    }
+
+    #[test]
+    fn ipc_75_a_line_patched_while_watched_is_included() {
+        let mut e = engine();
+        let mut w = Watchers::default();
+        let (tx, rx) = sync_channel(16);
+        w.set(1, tx, Some(View::DmxAll), &e, &[]).unwrap();
+        w.send(&e, 0.0);
+        assert_eq!(lines_of(&drain(&rx)), vec![1]);
+        e.patch(fixture(5, "dimmer", 3, 1)).unwrap();
+        e.set_programmer_value(5, "Dimmer", 1.0).unwrap();
+        e.tick(0.1);
+        w.send(&e, 0.1);
+        let m = drain(&rx);
+        assert_eq!(
+            lines_of(&m),
+            vec![3],
+            "the new line, and line 1 did not change"
+        );
+        assert_eq!(m[0]["channels"][0], 255);
+    }
+
+    #[test]
+    fn ipc_75_unwatch_and_another_view_end_it() {
+        let mut e = engine();
+        let mut w = Watchers::default();
+        let (tx, rx) = sync_channel(16);
+        w.set(1, tx.clone(), Some(View::DmxAll), &e, &[]).unwrap();
+        w.send(&e, 0.0);
+        drain(&rx);
+        w.set(1, tx.clone(), None, &e, &[]).unwrap();
+        assert_eq!(w.len(), 0);
+        e.set_fader(1, 0.0, 0.1).unwrap();
+        e.tick(0.1);
+        w.send(&e, 0.1);
+        assert!(drain(&rx).is_empty(), "unwatched");
+        w.set(1, tx.clone(), Some(View::DmxAll), &e, &[]).unwrap();
+        w.set(1, tx, Some(View::Grid), &e, &[]).unwrap();
+        w.send(&e, 0.2);
+        let m = drain(&rx);
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0]["type"], "output_grid", "one view at a time");
+    }
+
+    #[test]
+    fn ipc_75_the_rate_cap() {
+        // At most 25 a second per line: a change 0.025 s after the last message waits.
+        let mut e = engine();
+        e.patch(fixture(5, "dimmer", 2, 1)).unwrap();
+        e.tick(0.0);
+        let mut w = Watchers::default();
+        let (tx, rx) = sync_channel(16);
+        w.set(1, tx, Some(View::DmxAll), &e, &[]).unwrap();
+        w.send(&e, 0.0);
+        assert_eq!(lines_of(&drain(&rx)), vec![1, 2]);
+        e.set_fader(1, 0.5, 0.025).unwrap();
+        e.set_programmer_value(5, "Dimmer", 1.0).unwrap();
+        e.tick(0.025);
+        w.send(&e, 0.025);
+        assert!(drain(&rx).is_empty(), "less than 0.04 s after the last");
+        e.set_fader(1, 0.4, 0.05).unwrap();
+        e.tick(0.05);
+        w.send(&e, 0.05);
+        let m = drain(&rx);
+        assert_eq!(
+            lines_of(&m),
+            vec![1, 2],
+            "both changed lines, the newest frame"
+        );
+        assert_eq!(m[0]["channels"][0], 102);
     }
 
     /// A wash with a master Dimmer on 1 and three RGBW cells (2–5, 6–9, 10–13).
