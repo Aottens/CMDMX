@@ -2259,6 +2259,21 @@ impl Engine {
                 p.rot
             )));
         }
+        for (name, v) in [("tilt", p.tilt), ("roll", p.roll)] {
+            if !v.is_finite() {
+                return Err(CoreError::InvalidPlace(format!(
+                    "{name} {v} is out of range (a finite angle)"
+                )));
+            }
+        }
+        let wrap = |v: f32| {
+            let w = (v + 180.0).rem_euclid(360.0) - 180.0;
+            if w == -180.0 && v > 0.0 {
+                180.0
+            } else {
+                w
+            }
+        };
         if !(0.01..=2.0).contains(&p.cell_pitch) {
             return Err(CoreError::InvalidPlace(format!(
                 "cell_pitch {} is out of range (0.01 to 2 m)",
@@ -2268,6 +2283,8 @@ impl Engine {
         let rot = p.rot.rem_euclid(360.0);
         Ok(Place {
             rot: if rot >= 360.0 { 0.0 } else { rot },
+            tilt: wrap(p.tilt),
+            roll: wrap(p.roll),
             ..p
         })
     }
@@ -2295,6 +2312,8 @@ impl Engine {
                 y: e.y.unwrap_or(p.y),
                 z: e.z.unwrap_or(p.z),
                 rot: e.rot.unwrap_or(p.rot),
+                tilt: e.tilt.unwrap_or(p.tilt),
+                roll: e.roll.unwrap_or(p.roll),
                 cell_pitch: e.cell_pitch.unwrap_or(p.cell_pitch),
             },
         )
@@ -2407,6 +2426,8 @@ impl Engine {
                             y: cy - r * theta.cos(),
                             z: first.z,
                             rot: 180.0 + 360.0 * i as f32 / n,
+                            tilt: first.tilt,
+                            roll: first.roll,
                             cell_pitch: self.place_of(id).map_or(0.1, |p| p.cell_pitch),
                         },
                     ));

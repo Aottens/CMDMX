@@ -74,6 +74,11 @@ pub struct Place {
     pub y: f32,
     pub z: f32,
     pub rot: f32,
+    /// PLN-33: degrees about the fixture's own axes, -180..=180; absent from a saved show at 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tilt: f32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub roll: f32,
     /// PLN-27: metres between the cells of the fixture, which lie in a line through the place;
     /// absent from a saved show at 0.1.
     #[serde(default = "default_pitch", skip_serializing_if = "is_default_pitch")]
@@ -95,6 +100,8 @@ impl Default for Place {
             y: 0.0,
             z: 0.0,
             rot: 0.0,
+            tilt: 0.0,
+            roll: 0.0,
             cell_pitch: 0.1,
         }
     }
@@ -118,6 +125,9 @@ pub struct PlaceEdit {
     pub y: Option<f32>,
     pub z: Option<f32>,
     pub rot: Option<f32>,
+    /// PLN-33: wrapped into -180..=180.
+    pub tilt: Option<f32>,
+    pub roll: Option<f32>,
     /// PLN-27: refused unless 0.01..=2.
     pub cell_pitch: Option<f32>,
 }

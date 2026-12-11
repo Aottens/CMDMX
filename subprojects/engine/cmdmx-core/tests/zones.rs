@@ -1421,7 +1421,7 @@ fn zon_11_eight_layers_over_2000_points_stay_within_a_tick() {
 
 #[test]
 fn shw_43_schema_27_saves_and_loads_zones_and_media() {
-    assert_eq!(SCHEMA_VERSION, 29);
+    assert_eq!(SCHEMA_VERSION, 30);
     let (mut e, z) = three(Some(MapOutput::Both));
     e.zone_layer_add(z, split(), None).unwrap();
     e.zone_layer_set(
@@ -1490,7 +1490,7 @@ fn shw_43_an_older_show_loads_with_no_zones() {
     let mut v: serde_json::Value = serde_json::from_str(&rig().to_show(meta()).to_json()).unwrap();
     v["schema_version"] = json!(26);
     let (show, lines) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(show.schema_version, 29);
+    assert_eq!(show.schema_version, 30);
     assert!(show.zones.is_empty() && show.media.is_empty());
     assert!(lines.iter().any(|l| l.starts_with("26 -> 27")), "{lines:?}");
 }
@@ -1498,6 +1498,6 @@ fn shw_43_an_older_show_loads_with_no_zones() {
 #[test]
 fn shw_43_a_newer_schema_is_refused() {
     let mut v: serde_json::Value = serde_json::from_str(&rig().to_show(meta()).to_json()).unwrap();
-    v["schema_version"] = json!(30);
+    v["schema_version"] = json!(31);
     assert!(Show::from_json(&v.to_string()).is_err());
 }
