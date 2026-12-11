@@ -96,6 +96,8 @@ the backlog, not the whole idea.
 | IDEA-68 | Zones that drive more than colour and dimmer: aim movers (pan and tilt), zoom, strobe or any attribute from the picture | captured | 3 (proposed) | `zones.md` ZON-10, ADR-015 |
 | IDEA-69 | Large rigs: more compute (more cores, output processors or nodes on the network), redundancy (a backup engine that takes over) and the maturity to run a big show | captured | 5 or later (proposed) | ARCHITECTURE, daemon, OUT, ENG |
 | IDEA-70 | Scribble strips on the desk, as on a Behringer X32: a small colour display above each fader with its legend, colour and state | triaged | 10, with the desk (owner 2026-12-11) | `hardware.md` (HW-05, 10, 11, 20), CTL |
+| IDEA-71 | Pre-vis by hand in CMDMXVIZ: select a fixture or a stage part in the 3D window, drag it and type its numbers, so lamps are placed and the stage is built without the assistant | captured | CMDMXVIZ track, after V3 (proposed) | `visualiser.md` (V3 out of scope: no panel), PLN-01, PLN-33, IPC (`patch.place`) |
+| IDEA-72 | Plots and paperwork for riggers from CMDMXVIZ: a top and front view with fixture symbols, numbers, addresses and truss names, and a fixture schedule, as PDF | captured | CMDMXVIZ track, after V4 (proposed) | brief section 5 (plots ruled out at first), `visualiser.md`, SHW-25 (the show report) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1292,3 +1294,27 @@ in-or-out decision comes before HWB-02 starts. **Open:** on the playback strips 
 display per fader or one wide display per strip; how text reaches the desk over USB-MIDI (HW-20: SysEx, as Mackie
 Control does for the X-Touch's scribble strips) and whether CMDMX then also drives an X-Touch's strips through the MCU
 profile; RS485 load at a page change (HW-37: frames ≤ 1 ms).
+
+### IDEA-71 — Pre-vis by hand in CMDMXVIZ (2026-12-11)
+**Owner's intent:** "Is het straks ook mogelijk om de lampen zelf te positioneren en de stage enzo ook te bouwen?
+Zodat we ook echte pre-vis dingen kunnen gaan doen." Today a lamp is placed in CMDMX's Plan or by the assistant
+(`patch.place_each`), and CMDMXVIZ follows; V3 builds the stage only through the assistant (`visualiser.md`, V3
+owner decision 2: a panel only if missed).
+**Proposed:** in the 3D window, a click selects a fixture or a part, a drag moves it on the deck plane (⌥ for height),
+and a small panel shows its numbers to type. A fixture's move goes to the daemon as `patch.place` (one position
+model: CMDMX keeps the places, PLN-01) and is an undo step there; a part's move is a scene command (VIS-32) and an
+undo step in the stage (VIS-28). Adding parts from a palette (deck, truss, screen…). Together with V5's *select in
+3D* it makes CMDMXVIZ a pre-vis tool like Capture. **Phase:** CMDMXVIZ track, a step after V3 (proposed), before V4.
+**What it touches now:** nothing yet; V3's server already gives the commands a panel needs. **Open:** a fixture
+moved in 3D while the Plan window is open (both follow the daemon, so it should just work); snapping to a truss.
+
+### IDEA-72 — Plots and paperwork for riggers (2026-12-11)
+**Owner's intent:** "En plots renderen voor riggers etc.?" The brief rules plots and paperwork out at first
+(`specs/visualiser-brief.md`, section 5: Vectorworks and WYSIWYG do that).
+**Proposed:** CMDMXVIZ draws a plot from the stage and the patch: a top view and a front view to scale (1:50, 1:100),
+each fixture as a symbol by kind with its number, address, mode and orientation, trusses and pipes with their names
+and heights, a legend and a title block; plus a fixture schedule (number, type, mode, address, truss, position) and a
+power and weight sum where profiles carry it. Exported as PDF; the show report (SHW-25) can link it. Needs the stage
+(V3) and is best with GDTF bodies and real names (V4). **Phase:** CMDMXVIZ track, after V4 (proposed). **What it
+touches now:** nothing; the brief's section 5 line changes when the phase is set. **Open:** DWG or DXF too, or PDF
+only; symbols of our own or a standard set; the paper sizes the riggers at the church use.
