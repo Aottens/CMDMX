@@ -857,9 +857,9 @@ private struct FlowChips<T: Equatable>: View {
     let selected: T?
     let pick: (T) -> Void
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 2, alignment: .leading)], alignment: .leading, spacing: 2) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 2, alignment: .leading)], alignment: .leading, spacing: 2) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                Button(item.0) { pick(item.1) }.buttonStyle(ChipStyle(on: selected == item.1)).frame(maxWidth: .infinity, alignment: .leading)
+                Button { pick(item.1) } label: { Text(item.0).lineLimit(1).fixedSize() }.buttonStyle(ChipStyle(on: selected == item.1)).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
