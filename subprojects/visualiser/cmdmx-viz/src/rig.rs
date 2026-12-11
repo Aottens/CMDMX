@@ -5,9 +5,9 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use cmdmx_scene::{Body, Deck, Kind, Light, Scene, DEFAULT_PITCH};
+use cmdmx_scene::{aim, Body, Deck, Kind, Light, Scene, DEFAULT_PITCH};
 
-use crate::view::{to_bevy, turn};
+use crate::view::{head_tilt, mover_lens, orientation, to_bevy, yoke, PIVOT};
 use crate::Current;
 
 /// The ambient light (cd/m²): low, so pools of light show.
@@ -30,6 +30,12 @@ pub struct Emit {
     body: usize,
     cell: Option<usize>,
 }
+/// A mover's yoke (the arms), turned by its body's pan; holds the body's index.
+#[derive(Component)]
+pub struct Yoke(usize);
+/// A mover's head, turned by its body's tilt inside the yoke; holds the body's index.
+#[derive(Component)]
+pub struct HeadPart(usize);
 #[derive(Component)]
 pub struct Lens;
 #[derive(Component)]
@@ -89,14 +95,27 @@ pub fn setup(
 }
 
 /// VIS-03: "CMDMX is not running" big in the middle without a scene, small at the top over a
-/// dimmed last scene after a drop; gone while connected.
+/// dimmed last scene after a drop; gone while connected. VIS-22: the network source's status
+/// (a silent line) small at the top.
 pub fn status(
     current: Res<Current>,
     mut boxed: Single<(&mut Visibility, &mut Node), With<StatusBox>>,
-    mut font: Single<&mut TextFont, With<StatusText>>,
+    mut text: Single<(&mut Text, &mut TextFont), With<StatusText>>,
 ) {
     let (vis, node) = &mut *boxed;
-    let (visible, big) = (!current.connected, current.scene.is_none());
+    let (text, font) = &mut *text;
+    let (visible, big) = (
+        !current.connected || !current.status.is_empty(),
+        !current.connected && current.scene.is_none(),
+    );
+    let said = if current.connected {
+        current.status.as_str()
+    } else {
+        "CMDMX is not running"
+    };
+    if text.0 != said {
+        said.clone_into(&mut text.0);
+    }
     **vis = if visible {
         Visibility::Inherited
     } else {
@@ -116,9 +135,11 @@ fn same_structure(a: &Scene, b: &Scene) -> bool {
     a.deck == b.deck
         && a.bodies.len() == b.bodies.len()
         && a.bodies.iter().zip(&b.bodies).all(|(x, y)| {
-            (x.id, x.number, x.kind, x.placed, x.at, x.rot)
-                == (y.id, y.number, y.kind, y.placed, y.at, y.rot)
-                && x.cells.len() == y.cells.len()
+            (
+                x.id, x.number, x.kind, x.placed, x.at, x.rot, x.tilt, x.roll,
+            ) == (
+                y.id, y.number, y.kind, y.placed, y.at, y.rot, y.tilt, y.roll,
+            ) && x.cells.len() == y.cells.len()
                 && x.cells.iter().zip(&y.cells).all(|(c, d)| c.at == d.at)
         })
 }
@@ -141,15 +162,7 @@ pub fn rebuild(
     }
     spawn_stage(&mut commands, &mut meshes, &mut materials, &scene.deck);
     for (i, b) in scene.bodies.iter().enumerate() {
-        spawn_body(
-            &mut commands,
-            &mut meshes,
-            &mut materials,
-            &look,
-            &scene.deck,
-            i,
-            b,
-        );
+        spawn_body(&mut commands, &mut meshes, &mut materials, &look, i, b);
     }
     *built = Some(scene.clone());
 }
@@ -193,12 +206,8 @@ fn pitch(b: &Body) -> f32 {
 fn shape(b: &Body) -> Vec<(Mesh, Vec3)> {
     let at = |x, y, z| Vec3::new(x, y, z);
     match b.kind {
-        Kind::Mover => vec![
-            (Cylinder::new(0.13, 0.3).into(), at(0.0, 0.16, 0.0)),
-            (Cuboid::new(0.03, 0.36, 0.08).into(), at(-0.17, 0.26, 0.0)),
-            (Cuboid::new(0.03, 0.36, 0.08).into(), at(0.17, 0.26, 0.0)),
-            (Cuboid::new(0.36, 0.1, 0.22).into(), at(0.0, 0.49, 0.0)),
-        ],
+        // The base, on the truss side; the yoke and the head are spawned apart, they turn.
+        Kind::Mover => vec![(Cuboid::new(0.36, 0.1, 0.22).into(), at(0.0, 0.49, 0.0))],
         Kind::Wash => vec![(Cylinder::new(0.14, 0.3).into(), at(0.0, 0.16, 0.0))],
         Kind::Bar => {
             let len = if b.cells.is_empty() {
@@ -218,18 +227,17 @@ fn spawn_body(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     look: &Look,
-    deck: &Deck,
     index: usize,
     b: &Body,
 ) {
     let root = Transform {
         translation: to_bevy(b.at),
-        rotation: turn(b.rot),
+        rotation: orientation(b.rot, b.tilt, b.roll),
         ..default()
     };
     // (where the lens sits along the body's axis, the plan point it shines from, its lens)
     let p = pitch(b);
-    let (sin, cos) = b.rot.to_radians().sin_cos();
+    let n = b.cells.len() as f32;
     let emitters: Vec<(Emit, f32, [f32; 3], Mesh)> = if b.cells.is_empty() {
         let lens = match b.kind {
             Kind::Bar => Cuboid::new(0.9, 0.01, 0.06).into(),
@@ -249,7 +257,8 @@ fn spawn_body(
     } else {
         (b.cells.iter().enumerate())
             .map(|(k, c)| {
-                let dx = (c.at[0] - b.at[0]) * cos - (c.at[1] - b.at[1]) * sin;
+                // PLN-27: along the body's own axis, as the scene lays the cells out.
+                let dx = (k as f32 - (n - 1.0) / 2.0) * p;
                 let lens = Cuboid::new((p * 0.8).max(0.02), 0.01, 0.06).into();
                 (
                     Emit {
@@ -263,19 +272,12 @@ fn spawn_body(
             })
             .collect()
     };
-    // The cells of any body shine as a bar's do.
-    let angle = if b.cells.is_empty() {
-        b.kind
-    } else {
-        Kind::Bar
-    }
-    .beam_angle();
-    let half = angle.to_radians() / 2.0;
     let beam = |g: f32| StandardMaterial {
         base_color: Color::linear_rgb(g, g, g),
         unlit: true,
         ..default()
     };
+    let mut beams = Vec::new();
     let mut root = commands.spawn((Rig, root, Visibility::default()));
     root.with_children(|c| {
         for (m, at) in shape(b) {
@@ -285,9 +287,9 @@ fn spawn_body(
                 Transform::from_translation(at),
             ));
         }
-        for (emit, dx, from, lens) in emitters {
-            let off = Vec3::new(dx, 0.0, 0.0);
-            c.spawn((
+        let mut lenses = Vec::new();
+        for (emit, dx, _, lens) in emitters {
+            lenses.push((
                 Lens,
                 emit,
                 Mesh3d(meshes.add(lens)),
@@ -296,44 +298,82 @@ fn spawn_body(
                     unlit: true,
                     ..default()
                 })),
-                Transform::from_translation(off),
+                Transform::from_translation(Vec3::new(dx, 0.0, 0.0)),
             ));
-            let len = deck.beam_length(from);
-            if len <= 0.0 {
-                continue;
-            }
-            let r = len * half.tan();
-            c.spawn((
-                BeamCone,
-                emit,
-                NotShadowCaster,
-                Mesh3d(look.cone.clone()),
-                MeshMaterial3d(materials.add(StandardMaterial {
-                    alpha_mode: AlphaMode::Add,
-                    double_sided: true,
-                    cull_mode: None,
-                    ..beam(0.0)
-                })),
-                Transform::from_translation(off - Vec3::Y * (len / 2.0))
-                    .with_scale(Vec3::new(r, len, r)),
-                Visibility::Hidden,
-            ));
-            c.spawn((
-                Pool,
-                emit,
-                SpotLight {
-                    intensity: 0.0,
-                    range: len + 1.0,
-                    outer_angle: half,
-                    inner_angle: half * 0.8,
-                    shadow_maps_enabled: false,
-                    ..default()
-                },
-                Transform::from_translation(off).looking_to(Vec3::NEG_Y, Vec3::X),
-                Visibility::Hidden,
-            ));
+            beams.push(emit);
         }
+        if b.kind != Kind::Mover {
+            for l in lenses {
+                c.spawn(l);
+            }
+            return;
+        }
+        // A mover: the arms turn with pan about the beam axis (local Y); the head, with its lens,
+        // turns with tilt about the arms' pivot (local X at their height).
+        let pivot = PIVOT;
+        let arm = |x| (Cuboid::new(0.03, 0.36, 0.08), Vec3::new(x, pivot, 0.0));
+        c.spawn((Yoke(index), Transform::default(), Visibility::default()))
+            .with_children(|y| {
+                for (m, at) in [arm(-0.17), arm(0.17)] {
+                    y.spawn((
+                        Mesh3d(meshes.add(m)),
+                        MeshMaterial3d(look.metal.clone()),
+                        Transform::from_translation(at),
+                    ));
+                }
+                y.spawn((
+                    HeadPart(index),
+                    Transform::from_xyz(0.0, pivot, 0.0),
+                    Visibility::default(),
+                ))
+                .with_children(|h| {
+                    h.spawn((
+                        Mesh3d(meshes.add(Cylinder::new(0.13, 0.3))),
+                        MeshMaterial3d(look.metal.clone()),
+                        Transform::from_xyz(0.0, 0.16 - pivot, 0.0),
+                    ));
+                    for (lens, emit, mesh, mat, t) in lenses {
+                        h.spawn((
+                            lens,
+                            emit,
+                            mesh,
+                            mat,
+                            t.with_translation(t.translation - Vec3::Y * pivot),
+                        ));
+                    }
+                });
+            });
     });
+    // Beams and pools are top level: `aim_beams` sets their world place and size.
+    for emit in beams {
+        commands.spawn((
+            Rig,
+            BeamCone,
+            emit,
+            NotShadowCaster,
+            Mesh3d(look.cone.clone()),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                alpha_mode: AlphaMode::Add,
+                double_sided: true,
+                cull_mode: None,
+                ..beam(0.0)
+            })),
+            Transform::default(),
+            Visibility::Hidden,
+        ));
+        commands.spawn((
+            Rig,
+            Pool,
+            emit,
+            SpotLight {
+                intensity: 0.0,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::default(),
+            Visibility::Hidden,
+        ));
+    }
     if !b.placed {
         commands.spawn((
             Rig,
@@ -353,60 +393,152 @@ fn spawn_body(
     }
 }
 
-fn light_of(scene: &Scene, e: &Emit) -> Light {
+fn light_of(scene: &Scene, e: &Emit, t: f64) -> Light {
     let body = scene.bodies.get(e.body);
     match e.cell {
-        None => body.map(|b| b.light),
-        Some(k) => body.and_then(|b| b.cells.get(k)).map(|c| c.light),
+        None => body.map(|b| b.light_at(t)),
+        Some(k) => body.and_then(|b| b.cells.get(k)).map(|c| c.light_at(t)),
     }
     .unwrap_or(Light::DARK)
 }
 
-/// VIS-09, 11: lens, cone and pool follow the light state, in place; dimmed after a drop.
+/// Where an emitter's beam starts (plan), where it points (plan, unit), its length and full angle.
+fn beam_of(scene: &Scene, e: &Emit) -> Option<([f32; 3], [f32; 3], f32, f32)> {
+    let b = scene.bodies.get(e.body)?;
+    let (from, head, kind) = match e.cell {
+        None => (b.at, b.head, b.kind),
+        // The cells of any body shine as a bar's do.
+        Some(k) => {
+            let c = b.cells.get(k)?;
+            (c.at, c.head, Kind::Bar)
+        }
+    };
+    let (pan, tilt, zoom) = head.map_or((0.0, 0.0, kind.beam_angle()), |h| (h.pan, h.tilt, h.zoom));
+    let dir = aim(b.rot, b.tilt, b.roll, pan, tilt);
+    // A mover's lens turns with its head, away from the body's point.
+    let from = match (e.cell, kind) {
+        (None, Kind::Mover) => mover_lens(from, b.rot, b.tilt, b.roll, pan, tilt),
+        _ => from,
+    };
+    Some((from, dir, scene.deck.throw(from, dir), zoom))
+}
+
+/// VIS-23: the yoke turns with pan, the head with tilt (0 without a head); no smoothing.
+pub fn pose(
+    current: Res<Current>,
+    mut yokes: Query<(&Yoke, &mut Transform), Without<HeadPart>>,
+    mut heads: Query<(&HeadPart, &mut Transform), Without<Yoke>>,
+) {
+    let Some(scene) = &current.scene else { return };
+    let head = |i: usize| scene.bodies.get(i).and_then(|b| b.head);
+    for (Yoke(i), mut t) in &mut yokes {
+        t.rotation = yoke(head(*i).map_or(0.0, |h| h.pan));
+    }
+    for (HeadPart(i), mut t) in &mut heads {
+        t.rotation = head_tilt(head(*i).map_or(0.0, |h| h.tilt));
+    }
+}
+
+/// VIS-23: cones and pools follow their emitter's aim and zoom and land on the deck or the
+/// floor; a beam of length 0 gets scale 0, which `relight` hides.
+pub fn aim_beams(
+    current: Res<Current>,
+    mut cones: Query<(&Emit, &mut Transform), (With<BeamCone>, Without<Pool>)>,
+    mut pools: Query<(&Emit, &mut Transform, &mut SpotLight), (With<Pool>, Without<BeamCone>)>,
+) {
+    let Some(scene) = &current.scene else { return };
+    for (e, mut t) in &mut cones {
+        let Some((from, dir, len, angle)) = beam_of(scene, e) else {
+            continue;
+        };
+        let d = to_bevy(dir);
+        let r = len * (angle.to_radians() / 2.0).tan();
+        t.translation = to_bevy(from) + d * (len / 2.0);
+        t.rotation = Quat::from_rotation_arc(Vec3::NEG_Y, d);
+        t.scale = if len > 0.0 {
+            Vec3::new(r, len, r)
+        } else {
+            Vec3::ZERO
+        };
+    }
+    for (e, mut t, mut s) in &mut pools {
+        let Some((from, dir, len, angle)) = beam_of(scene, e) else {
+            continue;
+        };
+        let d = to_bevy(dir);
+        let up = if d.y.abs() > 0.99 { Vec3::X } else { Vec3::Y };
+        *t = Transform::from_translation(to_bevy(from)).looking_to(d, up);
+        let half = angle.to_radians() / 2.0;
+        s.range = len + 1.0;
+        s.outer_angle = half;
+        s.inner_angle = half * 0.8;
+    }
+}
+
+/// VIS-09, 11, 23: lens, cone and pool follow the light state (strobing by the clock), in place;
+/// dimmed after a drop. Runs every frame; a material or light is written only when it differs.
 pub fn relight(
     current: Res<Current>,
+    time: Res<Time>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     lenses: Query<(&Emit, &MeshMaterial3d<StandardMaterial>), With<Lens>>,
     mut cones: Query<
-        (&Emit, &MeshMaterial3d<StandardMaterial>, &mut Visibility),
+        (
+            &Emit,
+            &MeshMaterial3d<StandardMaterial>,
+            &Transform,
+            &mut Visibility,
+        ),
         (With<BeamCone>, Without<Pool>),
     >,
     mut pools: Query<(&Emit, &mut SpotLight, &mut Visibility), (With<Pool>, Without<BeamCone>)>,
 ) {
     let Some(scene) = &current.scene else { return };
+    let t = time.elapsed_secs_f64();
     let dim = if current.connected { 1.0 } else { DIMMED };
-    let shown = |l: &Light| {
-        if l.is_lit() {
+    let shown = |on: bool| {
+        if on {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         }
     };
+    let mut paint = |m: &Handle<StandardMaterial>, color: Color| {
+        if materials.get(m).is_some_and(|m| m.base_color != color) {
+            if let Some(mut m) = materials.get_mut(m) {
+                m.base_color = color;
+            }
+        }
+    };
     for (e, m) in &lenses {
-        let l = light_of(scene, e);
-        if let Some(mut m) = materials.get_mut(&m.0) {
-            m.base_color = if l.is_lit() {
+        let l = light_of(scene, e, t);
+        paint(
+            &m.0,
+            if l.is_lit() {
                 let [r, g, b] = l.beam().map(|c| c * dim);
                 Color::srgb(r, g, b)
             } else {
                 DARK_LENS
-            };
-        }
+            },
+        );
     }
-    for (e, m, mut v) in &mut cones {
-        let l = light_of(scene, e);
-        if let Some(mut m) = materials.get_mut(&m.0) {
-            let [r, g, b] = l.beam().map(|c| c * dim * BEAM_GAIN);
-            m.base_color = Color::linear_rgb(r, g, b);
-        }
-        v.set_if_neq(shown(&l));
+    for (e, m, tf, mut v) in &mut cones {
+        let l = light_of(scene, e, t);
+        let [r, g, b] = l.beam().map(|c| c * dim * BEAM_GAIN);
+        paint(&m.0, Color::linear_rgb(r, g, b));
+        v.set_if_neq(shown(l.is_lit() && tf.scale.y > 0.0));
     }
     for (e, mut s, mut v) in &mut pools {
-        let l = light_of(scene, e);
+        let l = light_of(scene, e, t);
         let [r, g, b] = l.rgb;
-        s.color = Color::srgb(r, g, b);
-        s.intensity = POOL_LUMENS * l.i * dim;
-        v.set_if_neq(shown(&l));
+        let (color, intensity) = (Color::srgb(r, g, b), POOL_LUMENS * l.i * dim);
+        if s.color != color {
+            s.color = color;
+        }
+        if s.intensity != intensity {
+            s.intensity = intensity;
+        }
+        v.set_if_neq(shown(l.is_lit()));
     }
 }
 
@@ -451,6 +583,7 @@ mod tests {
             universe: 0,
             address: 0,
             light: Light::DARK,
+            head: None,
             cells: Vec::new(),
         };
         let mut a = Scene::new(Deck::default());

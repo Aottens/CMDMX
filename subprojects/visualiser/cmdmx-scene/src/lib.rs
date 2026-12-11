@@ -14,8 +14,10 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod head;
+mod net;
 use cmdmx_core::profile::Profile;
 pub use head::{aim, decode, orient, Decoded, Head, Shutter};
+pub use net::Network;
 
 /// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white.
 pub const WARM_WHITE: [f32; 3] = [1.0, 0.72, 0.48];
@@ -83,11 +85,33 @@ impl Deck {
         }
     }
 
+    /// VIS-23: how far from `from` along the unit vector `dir` a beam lands: on the deck's top
+    /// when that point is inside its outline, else on the room floor; [`MAX_THROW`] when it
+    /// meets neither.
+    // ponytail: the deck's side faces are ignored; a beam grazing one lands on the floor behind it.
+    pub fn throw(&self, from: [f32; 3], dir: [f32; 3]) -> f32 {
+        let [x, y, z] = from;
+        let dz = dir[2];
+        if dz >= 0.0 {
+            return MAX_THROW;
+        }
+        if z >= 0.0 {
+            let t = -z / dz;
+            if self.landing_z(x + t * dir[0], y + t * dir[1]) == 0.0 {
+                return t.min(MAX_THROW);
+            }
+        }
+        ((-self.height - z) / dz).clamp(0.0, MAX_THROW)
+    }
+
     /// VIS-11: how far a beam from a lens at `at` runs straight down; never below 0.
     pub fn beam_length(&self, at: [f32; 3]) -> f32 {
         (at[2] - self.landing_z(at[0], at[1])).max(0.0)
     }
 }
+
+/// VIS-23: how far a beam runs when it meets neither deck nor floor (up, level), in metres.
+pub const MAX_THROW: f32 = 30.0;
 
 /// PLN-19: what a fixture is, for its body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -143,6 +167,22 @@ impl Light {
 pub struct Cell {
     pub at: [f32; 3],
     pub light: Light,
+    /// VIS-16: decoded from the DMX; `None` until it is.
+    pub head: Option<Head>,
+}
+
+impl Cell {
+    /// VIS-23: the light at time `t` (seconds): dark while a strobe is in its dark part.
+    pub fn light_at(&self, t: f64) -> Light {
+        flash(self.light, self.head, t)
+    }
+}
+
+fn flash(light: Light, head: Option<Head>, t: f64) -> Light {
+    match head {
+        Some(h) if !h.shutter.lit(t) => Light { i: 0.0, ..light },
+        _ => light,
+    }
 }
 
 /// VIS-05: one patched, unparked fixture.
@@ -161,6 +201,8 @@ pub struct Body {
     pub tilt: f32,
     pub roll: f32,
     pub light: Light,
+    /// VIS-16: decoded from the DMX; `None` until it is.
+    pub head: Option<Head>,
     /// What VIS-15 asks the daemon for and VIS-16 decodes with.
     pub profile: String,
     pub mode: Option<String>,
@@ -168,6 +210,13 @@ pub struct Body {
     pub address: u16,
     /// One per cell in cell order; empty without cells.
     pub cells: Vec<Cell>,
+}
+
+impl Body {
+    /// VIS-23: the light at time `t` (seconds): dark while a strobe is in its dark part.
+    pub fn light_at(&self, t: f64) -> Light {
+        flash(self.light, self.head, t)
+    }
 }
 
 /// VIS-04: a kind of bad input, skipped and logged once per kind.
@@ -198,6 +247,9 @@ pub struct Scene {
     profiles: BTreeMap<String, Profile>,
     #[serde(skip)]
     asked: BTreeSet<String>,
+    /// VIS-21: the last frame of each DMX line, as the daemon sent it.
+    #[serde(skip)]
+    lines: BTreeMap<u16, Vec<u8>>,
 }
 
 impl Scene {
@@ -207,6 +259,7 @@ impl Scene {
             bodies: Vec::new(),
             profiles: BTreeMap::new(),
             asked: BTreeSet::new(),
+            lines: BTreeMap::new(),
         }
     }
 
@@ -232,6 +285,62 @@ impl Scene {
         let b = self.body(id)?;
         let mode = self.profiles.get(&b.profile)?.mode(b.mode.as_deref())?;
         Some(head::decode(mode, b.address, line))
+    }
+
+    /// VIS-21: the DMX of `line` (a short frame reads 0 past its end): decodes every body on it.
+    /// True when the frame differs from the last one and a body is on the line.
+    pub fn set_line(&mut self, line: u16, dmx: &[u8]) -> bool {
+        let dmx = dmx.get(..512).unwrap_or(dmx);
+        let same = self.lines.get(&line).is_some_and(|l| l == dmx);
+        self.lines.insert(line, dmx.to_vec());
+        self.redecode(Some(line));
+        !same && self.bodies.iter().any(|b| b.universe == line)
+    }
+
+    /// VIS-22: replaces the bodies and profiles with the patch, places and profiles of a CMDMX show
+    /// (read only), as a snapshot and its profile answers would; the line frames held stay. A show
+    /// that does not parse is refused with a message and changes nothing.
+    pub fn load_show(&mut self, json: &str) -> Result<(), String> {
+        let (show, _) = cmdmx_core::show::Show::from_json(json).map_err(|e| e.to_string())?;
+        let fixtures: Vec<Value> = (show.patch.fixtures.iter())
+            .filter(|f| !f.is_zone())
+            .map(|f| {
+                let mode = show
+                    .profiles
+                    .get(&f.profile)
+                    .and_then(|p| p.mode(f.mode.as_deref()));
+                serde_json::json!({
+                    "id": f.id, "number": f.number, "parked": f.parked, "profile": f.profile,
+                    "mode": f.mode, "universe": f.universe, "address": f.address, "place": f.place,
+                    "kind": mode.map_or(cmdmx_core::profile::FixtureKind::Other, |m| m.kind()), "cells": mode.map_or(0, |m| m.cells.len()),
+                })
+            })
+            .collect();
+        self.apply(&serde_json::json!({"type": "snapshot", "fixtures": fixtures}).to_string());
+        for (key, profile) in &show.profiles {
+            let answer = serde_json::json!({"type": "patch.profile", "profile_key": key, "profile": profile});
+            self.apply(&answer.to_string());
+        }
+        Ok(())
+    }
+
+    /// Decodes the bodies on `only` (all when `None`) from the lines held, where their profile is in.
+    fn redecode(&mut self, only: Option<u16>) {
+        let found: Vec<(usize, Decoded)> = (self.bodies.iter().enumerate())
+            .filter(|(_, b)| only.is_none_or(|l| b.universe == l))
+            .filter_map(|(i, b)| Some((i, self.decode(b.id, self.lines.get(&b.universe)?)?)))
+            .collect();
+        for (i, d) in found {
+            let Some(b) = self.bodies.get_mut(i) else {
+                continue;
+            };
+            b.head = Some(d.head);
+            b.light = lit(&d.head);
+            for (c, h) in b.cells.iter_mut().zip(d.cells) {
+                c.head = Some(h);
+                c.light = lit(&h);
+            }
+        }
     }
 
     /// One text message from the daemon: a `snapshot` replaces the scene whole, a `fixtures`
@@ -273,6 +382,7 @@ impl Scene {
                     }
                 }
                 out.changed = true;
+                self.redecode(None);
                 if let (true, Some(v)) = (kind == "snapshot", msg.get("output")) {
                     self.set_output(v, &mut out);
                 }
@@ -281,6 +391,17 @@ impl Scene {
                 Some(v) => self.set_output(v, &mut out),
                 None => out.faults.push(Fault::WrongType),
             },
+            "output_dmx" => {
+                let line =
+                    (msg.get("line").and_then(Value::as_u64)).and_then(|l| u16::try_from(l).ok());
+                let dmx = msg
+                    .get("channels")
+                    .and_then(|v| Vec::<u8>::deserialize(v).ok());
+                match (line, dmx) {
+                    (Some(l), Some(d)) => out.changed = self.set_line(l, &d),
+                    _ => out.faults.push(Fault::WrongType),
+                }
+            }
             "patch.profile" => {
                 let key = msg.get("profile_key").and_then(Value::as_str);
                 let profile = msg
@@ -289,6 +410,7 @@ impl Scene {
                 match (key, profile) {
                     (Some(k), Some(p)) => {
                         self.profiles.insert(k.to_string(), p);
+                        self.redecode(None);
                         out.changed = true;
                     }
                     _ => out.faults.push(Fault::WrongType),
@@ -307,13 +429,14 @@ impl Scene {
         };
         for e in entries {
             match self.set_light(e) {
-                Ok(()) => out.changed = true,
+                Ok(changed) => out.changed |= changed,
                 Err(f) => out.faults.push(f),
             }
         }
     }
 
-    fn set_light(&mut self, entry: &Value) -> Result<(), Fault> {
+    /// Whether the entry changed anything: a decoded body or cell takes its light from the DMX.
+    fn set_light(&mut self, entry: &Value) -> Result<bool, Fault> {
         let e = Entry::deserialize(entry).map_err(|_| Fault::WrongType)?;
         let (id, cell) = match &e.id {
             Value::Number(n) => (n.as_u64().ok_or(Fault::WrongType)?, None),
@@ -330,22 +453,28 @@ impl Scene {
         };
         let body =
             (self.bodies.iter_mut().find(|b| u64::from(b.id) == id)).ok_or(Fault::UnknownId)?;
-        match cell {
-            None => body.light = light,
+        let (slot, decoded) = match cell {
+            None => (&mut body.light, body.head.is_some()),
             Some(n) => {
                 let k = n.checked_sub(1).ok_or(Fault::UnknownId)?;
-                body.cells
-                    .get_mut(k as usize)
-                    .ok_or(Fault::UnknownId)?
-                    .light = light;
+                let c = body.cells.get_mut(k as usize).ok_or(Fault::UnknownId)?;
+                (&mut c.light, c.head.is_some())
             }
+        };
+        let changed = !decoded && *slot != light;
+        if changed {
+            *slot = light;
         }
-        Ok(())
+        Ok(changed)
     }
 
     pub fn body(&self, id: u32) -> Option<&Body> {
         self.bodies.iter().find(|b| b.id == id)
     }
+}
+
+fn lit(h: &Head) -> Light {
+    Light { i: h.i, rgb: h.rgb }
 }
 
 fn unreadable(mut out: Applied) -> Applied {
@@ -437,6 +566,7 @@ fn build(deck: &Deck, mut list: Vec<Wire>, old: &[Body]) -> Vec<Body> {
                         at[2] + off * axis[2],
                     ],
                     light: (before.and_then(|b| b.cells.get(k))).map_or(Light::DARK, |c| c.light),
+                    head: None,
                 }
             })
             .collect();
@@ -460,6 +590,7 @@ fn build(deck: &Deck, mut list: Vec<Wire>, old: &[Body]) -> Vec<Body> {
             universe: f.universe,
             address: f.address,
             light: before.map_or(Light::DARK, |b| b.light),
+            head: None,
             cells,
         });
     }

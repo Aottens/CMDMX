@@ -19,6 +19,38 @@ pub fn turn(rot_degrees: f32) -> Quat {
     Quat::from_rotation_y(-rot_degrees.to_radians())
 }
 
+/// VIS-23: a body as `cmdmx_scene::orient` hangs it: roll about its beam-facing z, then tilt about x,
+/// then `rot` clockwise from above; `rot` alone is [`turn`].
+pub fn orientation(rot: f32, tilt: f32, roll: f32) -> Quat {
+    turn(rot) * Quat::from_rotation_x(tilt.to_radians()) * Quat::from_rotation_z(roll.to_radians())
+}
+
+/// VIS-23: the yoke turned by `pan` degrees about the body's beam axis, as `cmdmx_scene::aim`.
+pub fn yoke(pan: f32) -> Quat {
+    turn(pan)
+}
+
+/// VIS-23: the head turned by `tilt` degrees about the yoke's arms (its x axis).
+pub fn head_tilt(tilt: f32) -> Quat {
+    Quat::from_rotation_x(tilt.to_radians())
+}
+
+/// How far a mover's tilt pivot sits above its hanging point (and its lens below the pivot), in metres.
+pub const PIVOT: f32 = 0.26;
+
+/// VIS-23: where a mover's lens is, in plan: the head turns about the pivot, so the lens sits
+/// PIVOT along the aim from a point PIVOT above the body's point.
+pub fn mover_lens(at: [f32; 3], rot: f32, tilt: f32, roll: f32, pan: f32, head: f32) -> [f32; 3] {
+    let up = cmdmx_scene::orient(rot, tilt, roll, [0.0, 0.0, PIVOT]);
+    let d = cmdmx_scene::aim(rot, tilt, roll, pan, head);
+    let [x, y, z] = at;
+    [
+        x + up[0] + PIVOT * d[0],
+        y + up[1] + PIVOT * d[1],
+        z + up[2] + PIVOT * d[2],
+    ]
+}
+
 /// VIS-12: (eye, target) of the front view: from the audience on the room floor, 12 m from the
 /// front edge, 1.7 m up, looking at the deck's centre.
 pub fn front_view(deck: &Deck) -> (Vec3, Vec3) {
@@ -65,6 +97,67 @@ mod tests {
                 q * Vec3::X
             );
             assert!(close(q * Vec3::Y, Vec3::Y), "rot {rot} keeps up");
+        }
+    }
+
+    #[test]
+    fn vis_23_the_drawn_body_hangs_as_orient_says() {
+        for (rot, tilt, roll) in [(0.0, 0.0, 0.0), (90.0, 0.0, 0.0), (30.0, 45.0, -20.0)] {
+            let q = orientation(rot, tilt, roll);
+            for v in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]] {
+                assert!(
+                    close(
+                        q * to_bevy(v),
+                        to_bevy(cmdmx_scene::orient(rot, tilt, roll, v))
+                    ),
+                    "rot {rot} tilt {tilt} roll {roll}, {v:?}"
+                );
+            }
+        }
+        assert!(
+            orientation(37.0, 0.0, 0.0).angle_between(turn(37.0)) < 1e-4,
+            "rot alone is V1's turn"
+        );
+    }
+
+    #[test]
+    fn vis_23_the_drawn_head_points_where_aim_says() {
+        // The yoke turns with pan, the head inside it with tilt; the lens looks along the head's -Y.
+        for (rot, tilt, roll, pan, head) in [
+            (0.0, 0.0, 0.0, 0.0, 90.0),
+            (0.0, 0.0, 0.0, 90.0, 90.0),
+            (45.0, 180.0, 0.0, -120.0, 60.0),
+            (10.0, 30.0, 15.0, 200.0, -100.0),
+        ] {
+            let q = orientation(rot, tilt, roll) * yoke(pan) * head_tilt(head);
+            let want = to_bevy(cmdmx_scene::aim(rot, tilt, roll, pan, head));
+            assert!(
+                close(q * Vec3::NEG_Y, want),
+                "{rot} {tilt} {roll} pan {pan} tilt {head}: {:?}, want {want:?}",
+                q * Vec3::NEG_Y
+            );
+        }
+    }
+
+    #[test]
+    fn vis_23_a_mover_beam_starts_at_its_drawn_lens() {
+        // The head turns about the arms' pivot, PIVOT above the hanging point, so a tilted head
+        // carries its lens away from the body's point; the beam starts where the lens is drawn.
+        let at = [1.0, 2.0, 5.0];
+        for (rot, tilt, roll, pan, head) in [
+            (0.0, 0.0, 0.0, 0.0, 0.0),
+            (0.0, 0.0, 0.0, 0.0, 90.0),
+            (45.0, 180.0, 0.0, -120.0, 60.0),
+            (10.0, 30.0, 15.0, 200.0, -100.0),
+        ] {
+            let drawn = to_bevy(at)
+                + orientation(rot, tilt, roll)
+                    * (yoke(pan) * (Vec3::Y * PIVOT + head_tilt(head) * (Vec3::NEG_Y * PIVOT)));
+            let want = to_bevy(mover_lens(at, rot, tilt, roll, pan, head));
+            assert!(
+                close(drawn, want),
+                "{rot} {tilt} {roll} pan {pan} tilt {head}: drawn {drawn:?}, beam from {want:?}"
+            );
         }
     }
 
