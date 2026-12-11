@@ -1,8 +1,15 @@
 # engine — State
 
-_Last updated: 2026-12-11 (VZE-06)_
+_Last updated: 2026-12-11 (VZE-05)_
 
 ## Current step
+VZE-05 (2026-12-11, AST-10): `cmdmx-mcp` has a second link, to CMDMXVIZ's scene server on `127.0.0.1:7321`
+(`--scene-port`), same hello and retry; its state types add `part` and `part_removed`. Tools `scene_state` (a fresh
+scene snapshot), `scene_command` (the `command` path on that link), `scene_commands` (`build.rs` from `visualiser.md`:
+backticked `scene.*`/`camera.*`), `scene_snapshot` (waits for `scene.snapshot`, answers MCP image content). While the
+scene link is down they answer "CMDMXVIZ is not running: open it from CMDMX"; the show tools only watch the daemon
+link. Tests `ast_10_…` in `cmdmx-mcp/tests/mcp.rs` against a scripted scene server (VZB-11 is not built yet).
+
 VZE-06 (2026-12-11, SHW-48): a show's stage file `<name>.mvr` follows it. `shows::stage` maps a show file to its
 `.mvr`, `carry_stage` moves or copies it (a copy via `.tmp`); no stage file does nothing, a failure is a warning and
 never fails the show operation. `Shows::rename` and `trash` return that warning; the saver moves it with the open

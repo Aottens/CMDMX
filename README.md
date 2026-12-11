@@ -364,6 +364,8 @@ drag onto a card.*
 - It changes nothing until you switch **Allow the assistant to change the show** on (off at every start), with a banner
   and **Off** while it may. It never opens, renames or deletes a show, touches outputs, RDM or the remote, or locks;
   each change is one Undo step and a line in the engine log.
+- With CMDMXVIZ open, it builds the stage too: it reads the parts, adds, edits and removes room, decks, trusses and
+  screens by their numbers, and looks at a picture of the scene to check its work, under the same switch.
 
 **The visualiser**
 - CMDMXVIZ comes with the app: **Window › CMDMXVIZ** opens it on the open show and quitting CMDMX quits it too

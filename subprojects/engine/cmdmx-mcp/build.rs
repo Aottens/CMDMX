@@ -50,8 +50,26 @@ fn main() {
         }
     }
 
-    let mut out = Vec::new();
-    for text in &files {
+    let out = extract(&files, |n| known.contains(n) && !refused(n));
+    let viz_path = specs.join("visualiser.md");
+    println!("cargo:rerun-if-changed={}", viz_path.display());
+    let viz = fs::read_to_string(&viz_path).unwrap_or_default();
+    let scene = extract(&[viz], |n| {
+        n.starts_with("scene.") || n.starts_with("camera.")
+    });
+    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap_or_default());
+    let _ = fs::write(
+        out_dir.join("scene_commands.json"),
+        serde_json::Value::Array(scene).to_string(),
+    );
+    let dest = out_dir.join("commands.json");
+    let _ = fs::write(dest, serde_json::Value::Array(out).to_string());
+}
+
+/// The commands the backticked names in `files` make, those `accept` takes (AST-03, AST-10).
+fn extract(files: &[String], accept: impl Fn(&str) -> bool) -> Vec<serde_json::Value> {
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    for text in files {
         // One block per bullet or paragraph, so an example wrapped over two lines stays whole.
         let mut blocks: Vec<String> = Vec::new();
         for l in text.lines() {
@@ -82,13 +100,11 @@ fn main() {
                     Some(_) => continue,
                     None => (tok, None),
                 };
-                if !is_name(name) || !known.contains(name) || refused(name) {
+                if !is_name(name) || !accept(name) {
                     continue;
                 }
                 // The first mention wins, unless a later one gives the arguments and it did not.
-                let at = out
-                    .iter()
-                    .position(|c: &serde_json::Value| c["cmd"] == name);
+                let at = out.iter().position(|c| c["cmd"] == name);
                 if at.is_some_and(|i| !out[i]["args"].is_null() || args.is_none()) {
                     continue;
                 }
@@ -108,6 +124,5 @@ fn main() {
             }
         }
     }
-    let dest = PathBuf::from(env::var("OUT_DIR").unwrap_or_default()).join("commands.json");
-    let _ = fs::write(dest, serde_json::Value::Array(out).to_string());
+    out
 }

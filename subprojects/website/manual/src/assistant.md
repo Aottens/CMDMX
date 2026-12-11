@@ -71,3 +71,12 @@ well:
 - "Undo your last two changes."
 
 Read through the cues it made before the service, as you would for someone else's programming.
+
+## Building the stage
+
+With CMDMXVIZ open (**Window › CMDMXVIZ**), the assistant can build the stage around the rig as well: it reads
+the parts, adds, edits and removes a room, decks, trusses, screens and the rest by their sizes in metres, and asks
+CMDMXVIZ for a picture of the scene to check what it built. The same switch allows it: with **Allow the assistant
+to change the show** off, each change is refused with "The assistant may not change the stage: allow it in
+CMDMX". Without CMDMXVIZ, it hears "CMDMXVIZ is not running: open it from CMDMX", and the show itself works as
+before.
