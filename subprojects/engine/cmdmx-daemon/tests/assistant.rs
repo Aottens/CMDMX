@@ -462,18 +462,20 @@ fn ast_07_a_flood_of_1000_commands_in_one_second_leaves_every_tick_on_time() {
     });
 
     // The app asks the tick every 50 ms during the flood; every answer comes within a few ticks.
+    // FIX-42: `update.targets` is answered by the tick itself; `show.report` wrote a file off the tick,
+    // so its answer timed the disk under CI load, not the tick.
     let mut worst = Duration::ZERO;
     let mut last = None;
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(1100) {
         let asked = Instant::now();
-        send(&mut app, json!({"cmd": "show.report"}));
+        send(&mut app, json!({"cmd": "update.targets"}));
         loop {
             let m = recv(&mut app);
             if m["type"] == "grand_master" {
                 last = m["level"].as_f64();
             }
-            if m["type"] == "show.report" {
+            if m["type"] == "update.targets" {
                 break;
             }
         }
