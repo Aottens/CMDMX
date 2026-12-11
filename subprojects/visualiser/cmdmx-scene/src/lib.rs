@@ -1,0 +1,340 @@
+//! CMDMXVIZ scene: the rig as bodies from the daemon's JSON (`specs/modules/visualiser.md`).
+//!
+//! Pure: no I/O, no renderer. The show-proof rules of CLAUDE.md apply. Plan coordinates: x to the
+//! right as the audience sees it, y from the front edge to the back, z up, metres.
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white.
+pub const WARM_WHITE: [f32; 3] = [1.0, 0.72, 0.48];
+/// VIS-08 / PLN-27: the cell pitch when the place does not give one.
+pub const DEFAULT_PITCH: f32 = 0.1;
+/// VIS-06: the space between two unplaced fixtures in the row.
+pub const ROW_SPACING: f32 = 0.5;
+
+/// VIS-07: the deck, `width` × `depth` metres, its top at z = 0; the room floor `height` below.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Deck {
+    pub width: f32,
+    pub depth: f32,
+    pub height: f32,
+}
+
+impl Default for Deck {
+    fn default() -> Self {
+        Deck {
+            width: 8.0,
+            depth: 6.0,
+            height: 0.6,
+        }
+    }
+}
+
+impl Deck {
+    /// VIS-07: the deck from `--deck <w>x<d>` and `--deck-height <m>`; `None` takes the default.
+    /// Width or depth outside 1 … 100 or a height outside 0 … 5 is refused with a message that
+    /// names the flag.
+    pub fn from_flags(deck: Option<&str>, height: Option<&str>) -> Result<Deck, String> {
+        let d = Deck::default();
+        let (width, depth) = match deck {
+            None => (d.width, d.depth),
+            Some(s) => s
+                .split_once('x')
+                .and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?)))
+                .filter(|(w, h)| (1.0..=100.0).contains(w) && (1.0..=100.0).contains(h))
+                .ok_or_else(|| format!("--deck: {s:?} is not <w>x<d> with both 1 ... 100 m"))?,
+        };
+        let height = match height {
+            None => d.height,
+            Some(s) => s
+                .parse::<f32>()
+                .ok()
+                .filter(|h| (0.0..=5.0).contains(h))
+                .ok_or_else(|| format!("--deck-height: {s:?} is not a number of 0 ... 5 m"))?,
+        };
+        Ok(Deck {
+            width,
+            depth,
+            height,
+        })
+    }
+}
+
+/// PLN-19: what a fixture is, for its body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Mover,
+    Wash,
+    Bar,
+    Dimmer,
+    Other,
+}
+
+/// VIS-09: a body's or cell's light state from IPC-58.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Light {
+    pub i: f32,
+    /// The colour shown; `rgb: null` on the wire is [`WARM_WHITE`].
+    pub rgb: [f32; 3],
+}
+
+impl Light {
+    pub const DARK: Light = Light {
+        i: 0.0,
+        rgb: WARM_WHITE,
+    };
+
+    /// The beam colour: `rgb` scaled by `i`.
+    pub fn beam(&self) -> [f32; 3] {
+        self.rgb.map(|c| c * self.i)
+    }
+
+    /// No beam and a dark lens at `i = 0`.
+    pub fn is_lit(&self) -> bool {
+        self.i > 0.0
+    }
+}
+
+/// VIS-08: one emitter of a fixture with cells.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Cell {
+    pub at: [f32; 3],
+    pub light: Light,
+}
+
+/// VIS-05: one patched, unparked fixture.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Body {
+    pub id: u32,
+    pub number: u32,
+    pub kind: Kind,
+    /// False for a fixture in the unplaced row (VIS-06), which carries its number as a label.
+    pub placed: bool,
+    /// Its place, or its spot in the row.
+    pub at: [f32; 3],
+    /// Degrees, as PLN-01 (0 in the row).
+    pub rot: f32,
+    pub light: Light,
+    /// One per cell in cell order; empty without cells.
+    pub cells: Vec<Cell>,
+}
+
+/// VIS-04: a kind of bad input, skipped and logged once per kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Fault {
+    /// Not JSON, or not an object with a `type`.
+    Unreadable,
+    /// A field of the wrong type, or a missing one.
+    WrongType,
+    /// An output entry for a fixture or cell the scene does not have.
+    UnknownId,
+}
+
+/// What [`Scene::apply`] did.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Applied {
+    pub changed: bool,
+    pub faults: Vec<Fault>,
+}
+
+/// The stage and one body per patched, unparked fixture, in number order.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Scene {
+    pub deck: Deck,
+    pub bodies: Vec<Body>,
+}
+
+impl Scene {
+    pub fn new(deck: Deck) -> Scene {
+        Scene {
+            deck,
+            bodies: Vec::new(),
+        }
+    }
+
+    /// One text message from the daemon: a `snapshot` replaces the scene whole, a `fixtures`
+    /// delta replaces the bodies (keeping each id's light), an `output` delta sets light states.
+    /// Other types are ignored. Bad input is skipped and reported in `faults`.
+    pub fn apply(&mut self, text: &str) -> Applied {
+        let mut out = Applied::default();
+        let msg = match serde_json::from_str::<Value>(text) {
+            Ok(Value::Object(m)) => m,
+            _ => return unreadable(out),
+        };
+        let Some(Value::String(kind)) = msg.get("type") else {
+            return unreadable(out);
+        };
+        match kind.as_str() {
+            "snapshot" | "fixtures" => {
+                let list = msg
+                    .get("fixtures")
+                    .and_then(|v| Vec::<Wire>::deserialize(v).ok());
+                let Some(list) = list else {
+                    out.faults.push(Fault::WrongType);
+                    return out;
+                };
+                let old = if kind == "snapshot" {
+                    Vec::new()
+                } else {
+                    std::mem::take(&mut self.bodies)
+                };
+                self.bodies = build(&self.deck, list, &old);
+                out.changed = true;
+                if let (true, Some(v)) = (kind == "snapshot", msg.get("output")) {
+                    self.set_output(v, &mut out);
+                }
+            }
+            "output" => match msg.get("fixtures") {
+                Some(v) => self.set_output(v, &mut out),
+                None => out.faults.push(Fault::WrongType),
+            },
+            _ => {}
+        }
+        out
+    }
+
+    /// IPC-58 entries: each good one applies, each bad one is skipped with its fault.
+    fn set_output(&mut self, entries: &Value, out: &mut Applied) {
+        let Value::Array(entries) = entries else {
+            out.faults.push(Fault::WrongType);
+            return;
+        };
+        for e in entries {
+            match self.set_light(e) {
+                Ok(()) => out.changed = true,
+                Err(f) => out.faults.push(f),
+            }
+        }
+    }
+
+    fn set_light(&mut self, entry: &Value) -> Result<(), Fault> {
+        let e = Entry::deserialize(entry).map_err(|_| Fault::WrongType)?;
+        let (id, cell) = match &e.id {
+            Value::Number(n) => (n.as_u64().ok_or(Fault::WrongType)?, None),
+            Value::String(s) => {
+                let (id, n) = s.split_once('.').ok_or(Fault::WrongType)?;
+                let n = n.parse::<u32>().map_err(|_| Fault::WrongType)?;
+                (id.parse().map_err(|_| Fault::WrongType)?, Some(n))
+            }
+            _ => return Err(Fault::WrongType),
+        };
+        let light = Light {
+            i: e.i,
+            rgb: e.rgb.unwrap_or(WARM_WHITE),
+        };
+        let body =
+            (self.bodies.iter_mut().find(|b| u64::from(b.id) == id)).ok_or(Fault::UnknownId)?;
+        match cell {
+            None => body.light = light,
+            Some(n) => {
+                let k = n.checked_sub(1).ok_or(Fault::UnknownId)?;
+                body.cells
+                    .get_mut(k as usize)
+                    .ok_or(Fault::UnknownId)?
+                    .light = light;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn body(&self, id: u32) -> Option<&Body> {
+        self.bodies.iter().find(|b| b.id == id)
+    }
+}
+
+fn unreadable(mut out: Applied) -> Applied {
+    out.faults.push(Fault::Unreadable);
+    out
+}
+
+#[derive(Deserialize)]
+struct Wire {
+    id: u32,
+    number: u32,
+    #[serde(default)]
+    kind: String,
+    #[serde(default)]
+    cells: u32,
+    #[serde(default)]
+    parked: bool,
+    place: Option<WirePlace>,
+}
+
+#[derive(Deserialize)]
+struct WirePlace {
+    x: f32,
+    y: f32,
+    z: f32,
+    #[serde(default)]
+    rot: f32,
+    cell_pitch: Option<f32>,
+}
+
+#[derive(Deserialize)]
+struct Entry {
+    id: Value,
+    i: f32,
+    rgb: Option<[f32; 3]>,
+}
+
+/// One body per unparked fixture in number order (VIS-05, 06, 08); ids in `old` keep their light.
+fn build(deck: &Deck, mut list: Vec<Wire>, old: &[Body]) -> Vec<Body> {
+    list.retain(|f| !f.parked);
+    list.sort_by_key(|f| f.number);
+    let deepest =
+        (list.iter().filter_map(|f| f.place.as_ref())).fold(deck.depth, |m, p| m.max(p.y));
+    let unplaced = list.iter().filter(|f| f.place.is_none()).count();
+    let mut row = 0;
+    let mut bodies = Vec::with_capacity(list.len());
+    for f in list {
+        let (at, rot, pitch) = match &f.place {
+            Some(p) => (
+                [p.x, p.y, p.z],
+                p.rot,
+                p.cell_pitch.unwrap_or(DEFAULT_PITCH),
+            ),
+            None => {
+                let x = (row as f32 - (unplaced as f32 - 1.0) / 2.0) * ROW_SPACING;
+                row += 1;
+                ([x, deepest + 1.0, -deck.height], 0.0, DEFAULT_PITCH)
+            }
+        };
+        let before = old.iter().find(|b| b.id == f.id);
+        let (sin, cos) = rot.to_radians().sin_cos();
+        let cells = (0..f.cells as usize)
+            .map(|k| {
+                // PLN-27, as cmdmx-core's `Place::cell_xy`.
+                let off = (k as f32 - (f.cells as f32 - 1.0) / 2.0) * pitch;
+                Cell {
+                    at: [at[0] + off * cos, at[1] - off * sin, at[2]],
+                    light: (before.and_then(|b| b.cells.get(k))).map_or(Light::DARK, |c| c.light),
+                }
+            })
+            .collect();
+        bodies.push(Body {
+            id: f.id,
+            number: f.number,
+            kind: match f.kind.as_str() {
+                "mover" => Kind::Mover,
+                "wash" => Kind::Wash,
+                "bar" => Kind::Bar,
+                "dimmer" => Kind::Dimmer,
+                _ => Kind::Other,
+            },
+            placed: f.place.is_some(),
+            at,
+            rot,
+            light: before.map_or(Light::DARK, |b| b.light),
+            cells,
+        });
+    }
+    bodies
+}

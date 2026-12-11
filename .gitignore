@@ -1,5 +1,6 @@
 # Rust
 subprojects/engine/target/
+subprojects/visualiser/target/
 # Swift
 subprojects/app/.build/
 subprojects/app/.swiftpm/

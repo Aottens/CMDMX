@@ -1,0 +1,57 @@
+name: Visualiser
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  visualiser:
+    name: visualiser (Rust)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: subprojects/visualiser
+    steps:
+      - uses: actions/checkout@v4
+      - name: anything for the visualiser? (VIS-02)
+        id: changed
+        working-directory: .
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+            || ! git fetch -q --depth=1 origin "$base"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "no base to compare with: building"
+          elif git diff --quiet "$base" HEAD -- subprojects/visualiser .github/workflows/visualiser.yml; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "nothing under subprojects/visualiser/ changed: passing without a build"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "subprojects/visualiser/ changed: building"
+          fi
+      - if: steps.changed.outputs.run == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - if: steps.changed.outputs.run == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            subprojects/visualiser
+            subprojects/engine
+          shared-key: visualiser
+      - name: test daemon for VIS-03
+        if: steps.changed.outputs.run == 'true'
+        working-directory: subprojects/engine
+        run: cargo build -q -p cmdmx-daemon
+      - if: steps.changed.outputs.run == 'true'
+        run: cargo fmt --check
+      - if: steps.changed.outputs.run == 'true'
+        run: cargo clippy --all-targets -- -D warnings
+      - if: steps.changed.outputs.run == 'true'
+        run: cargo test

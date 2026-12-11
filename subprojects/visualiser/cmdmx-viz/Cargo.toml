@@ -1,0 +1,15 @@
+[package]
+name = "cmdmx-viz"
+description = "CMDMXVIZ, the 3D visualiser of CMDMX."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+cmdmx-scene = { path = "../cmdmx-scene" }
+serde_json = { workspace = true }
+tungstenite = { workspace = true }
+
+[lints]
+workspace = true
