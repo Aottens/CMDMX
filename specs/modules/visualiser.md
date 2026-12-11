@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -133,3 +133,120 @@ Each with a recommendation.
 5. The deck comes from command-line flags until V3's stage file.
 6. CMDMXVIZ gets a CI pipeline of its own, `visualiser.yml`, a required check that passes at once when the PR does not
    touch it (VIS-02, ARV-10; review of #441).
+
+## V2: movement and optics (VIZ-03; approved by owner 2026-12-11)
+V2 of the brief (section 11): the beams move. CMDMXVIZ reads the DMX every lamp gets and decodes it with the fixture's
+profile, so a mover points where the DMX sends it, a zoom widens, a strobe flashes, and a fixture hangs as PLN-33 says.
+The same decoder serves three sources: the daemon inside CMDMX, and Art-Net or sACN from any console with a CMDMX show
+file for the patch. Builds on `ipc.md` (IPC-37, 50, 59, and IPC-75 below), `plan.md` PLN-33, `fixture-library.md`
+(the profile model, LIB-08, LIB-15, LIB-16), `engine-merge.md` ENG-20 and `output-protocols.md` (OUT-13, OUT-25).
+
+### Definitions (V2)
+- **Decoder:** the pure function in `cmdmx-scene` from a fixture's mode, its address and the DMX of its line to its
+  **head state**: intensity, colour, pan, tilt, zoom angle and shutter, per cell where the mode has cells.
+- **Source:** where the DMX comes from: `ipc` (the daemon, default), `artnet` or `sacn`.
+- **Rest aim** (amends V1's): straight down, turned by the fixture's orientation `rot`, `tilt`, `roll` (PLN-33).
+
+### Decoding (cmdmx-scene)
+- **VIS-15** **Profiles from the show.** `cmdmx-scene` depends on `cmdmx-core` by path and decodes with its profile
+  model; the engine still never depends on the visualiser. Inside CMDMX the visualiser asks `patch.profile` (IPC-37)
+  once per profile the patch uses, and again when a patch delta changes a fixture's profile or mode; a query is
+  answered while locked (IPC-50). V1's "sends no command" (VIS-03) is amended: it sends queries and `output.watch`,
+  never a change. VIS-02's change filter is amended with it: `visualiser (Rust)` also builds and tests when a PR changes
+  the engine crates the visualiser uses or runs, `subprojects/engine/cmdmx-core/`, `cmdmx-protocols/` (VIS-22) and
+  `cmdmx-daemon/` (the tests that start it), so an engine change cannot break the visualiser unseen. Tests `vis_15_…`
+  (a profile asked once for several fixtures, again after a profile change).
+- **VIS-16** **The head state from DMX.** A value is the channel's byte over 255, or the 16-bit value over 65535 when
+  the attribute has `fine`. Intensity is Dimmer (1 when the mode has a virtual dimmer, LIB-08, or no intensity at all
+  but colour); colour is the colour IPC-58 gives for the same values (ENG-20, with cmdmx-core's functions; a colour
+  wheel's slot colour, LIB-15; warm white 3200 K without colour attributes); cells per cell (LIB-07). The light
+  replaces IPC-58 as the source of VIS-09's light state, in every source. A virtual dimmer is already in the colour's
+  DMX, so the decoder gives intensity 1 and a dimmed colour where IPC-58 gives the dimmer's level and a full colour:
+  what must agree is the visible light, intensity × colour. Output behaviour (PAT-45: invert, offset, limits, curves)
+  is in the DMX but not in IPC-58, so a fixture with behaviour may differ from IPC-58, and the decoder shows what the
+  lamp gets. Tests `vis_16_…`: for the Demo rig's fixtures without behaviour, virtual-dimmer pars included, at a set of
+  values the decoded intensity × colour equals IPC-58's `i` × `rgb` for the same frame.
+- **VIS-17** **Pan and tilt.** Pan is (value − 0.5) × `pan_degrees`, tilt (value − 0.5) × `tilt_degrees` (LIB-16;
+  540° and 270° when the mode has none). At 0° and 0° the head points along the rest aim. Pan turns the head about the
+  fixture's rest-beam axis, clockwise as seen looking along the rest beam (from above for a hung fixture); tilt then
+  tips it about the yoke towards the fixture's front. So a mover hung at orientation 0 (PLN-33) at pan 0°, tilt 90° aims at the back of the stage; at
+  pan 90°, tilt 90° at the audience's right. Every fixture type turns this way until GDTF bodies (V4) bring their own.
+  Tests `vis_17_…` (the two examples, 16-bit, no ranges, a mover standing on the floor at tilt 180).
+- **VIS-18** **Orientation.** A body hangs as its place's `rot`, `tilt` and `roll` say (PLN-33), and a fixture
+  without Pan and Tilt aims along its rest aim: rot 0, tilt 45 aims down and to the back (a front-truss par at the
+  stage). Tests `vis_18_…` with PLN-33's examples.
+- **VIS-19** **Zoom.** The beam angle runs linearly from `zoom_degrees`' first value at zoom 0 to its second at 1
+  (LIB-16, so the profile's order says which way); without `zoom_degrees` or without Zoom the kind's angle (VIS-10).
+  Tests `vis_19_…`.
+- **VIS-20** **Shutter and strobe.** The Strobe attribute (group I) is read from its slots (LIB-15) by name: a slot
+  named open shines, closed or blackout is dark, a strobe, pulse or random slot flashes at 1 Hz at its start to 20 Hz
+  at its end, a third of each period lit. Without slots, 0 is open and the rest flashes from 1 to 20 Hz. Time comes in
+  as a parameter, so the flashing is tested without a clock. Tests `vis_20_…` (open, closed, 5 Hz on and off at given
+  times, no slots).
+
+### Sources (cmdmx-viz)
+- **VIS-21** **Every line from the daemon.** Inside CMDMX the visualiser watches every line's DMX (IPC-75) and decodes
+  each fixture from its line. Tests `vis_21_…` against a test daemon: a fader up reaches the head state; a second
+  universe patched is watched without a restart.
+- **VIS-22** **Art-Net and sACN on their own.** `cmdmx-viz --show <file> --artnet` listens for ArtDmx on UDP 6454, with
+  Art-Net port-address *p* as line *p* + 1 (OUT-25); `--sacn` joins the multicast groups of the lines the show patches
+  and takes sACN universe *n* as line *n*, the highest priority winning (OUT-07). Both may run at once; the latest frame
+  of a line wins. The show file (a CMDMX show of any schema the visualiser's `cmdmx-core` reads, read only) gives the
+  patch, the places and the profiles; the visualiser re-reads it when it changes on disk. The sockets share their port
+  with CMDMX on the same Mac. A line that falls silent keeps its last frame, and the status line names it ("line 2: no
+  data for 5 s"). Without `--show` the network flags are refused at start. Tests `vis_22_…` (an ArtDmx and an sACN
+  packet built by `cmdmx-protocols`' framing reach the head state; the port-address and universe mapping).
+
+### Drawing (cmdmx-viz)
+- **VIS-23** **Heads, beams and flashes.** A mover's yoke turns with pan and its head with tilt; every beam, cone and
+  pool follows its aim and zoom angle and lands where it meets the deck or the floor (VIS-11); a strobe flashes. Values
+  are drawn as they arrive, without smoothing. Checked in the run.
+- **VIS-24** **Still fast enough.** VIS-13's bar holds with every mover of the Demo rig in a position effect and *Kerk*
+  all lit. Measured with **P** in the run.
+
+### Proof
+- **VIS-25** **A hand run**, `tests/manual/visualiser.md` extended, Claude drives: on a copy of the Demo show a circle
+  effect on the movers draws circles on the floor, a zoom fade widens the pools, a strobe flashes; a par set to tilt 45
+  with `patch.place` aims at the stage; then CMDMXVIZ on its own with `--show <copy> --artnet` beside CMDMX sending
+  Art-Net to 127.0.0.1, and again with `--sacn`, shows the same; the frame rate of VIS-24. The manual's *The
+  visualiser* page gains the sources, the flags and what still does not show (gobos, prisms, focus).
+
+### CMDMX criteria V2 needs (in their own specs)
+- `ipc.md` **IPC-75**, the DMX of every line in one watch (VZE-03).
+- The app's menu item and `CMDMXVIZ.app` in the bundle (VZE-04): `ui.md` and `release.md` criteria, written by the
+  CMDMX session with that task, because they change the app and the release.
+
+### Out of scope for V2
+Focus, gobos, prisms, iris, frost (V5); smoothing between DMX frames; per-type pan and tilt directions (GDTF, V4); MVR
+input (V4); stage parts and the assistant (V3); Windows.
+
+### Questions for the owner (V2)
+Each with a recommendation.
+1. **The light from DMX in every source**, not IPC-58 (VIS-16). *Recommended:* one decoder, tested once, and the
+   visualiser shows what the lamps get, output curves and inverts included; a test holds it equal to IPC-58.
+2. **Focus later, with gobos (V5).** *Recommended:* without a gobo the edge of a pool says little, and the profile has
+   no focus range to map.
+3. **The menu item and the bundle as CMDMX tasks** (VZE-04): `CMDMXVIZ.app` inside `CMDMX.app/Contents/Helpers/`,
+   opened from **Window › CMDMXVIZ**, quit with CMDMX. *Recommended:* it changes the app and the release, which are
+   the CMDMX session's, and a nested app gets its own name in the Dock and menu bar.
+4. **Strobe read from slot names** (VIS-20). *Recommended:* QLC+ names them well enough; GDTF bodies (V4) bring the
+   real values.
+5. **No smoothing** between DMX frames (VIS-23). *Recommended:* the run shows whether 25 frames a second looks jerky;
+   smoothing is added only then.
+6. **One pan and tilt direction for every type** until GDTF (VIS-17). *Recommended.*
+
+### Builds (V2, proposed)
+- **VZE-03** alone (S, the CMDMX session): IPC-75. VZB-06 needs it.
+- **VZB-05** alone (M): the decoder in `cmdmx-scene` with `cmdmx-core`, profiles through `patch.profile` (VIS-15..20).
+- **VZB-06 + VZB-07 + VZB-08**, one build (one M): the daemon source and the drawing (VIS-21, 23), Art-Net, sACN and
+  `--show` (VIS-22), then the manual and the run (VIS-24, 25). Needs VZB-05 and VZE-03.
+- **VZE-04** alone (M, the CMDMX session): the menu item and `CMDMXVIZ.app` in the bundle and the release; any time
+  after V1.
+
+### Owner decisions (VIZ-03, 2026-12-11: every recommendation accepted)
+1. The light comes from DMX in every source; IPC-58 is no longer the visualiser's source (VIS-16).
+2. Focus comes with gobos in V5.
+3. The menu item and `CMDMXVIZ.app` in the bundle are CMDMX tasks (VZE-04).
+4. Strobe is read from slot names until GDTF (V4).
+5. No smoothing between DMX frames unless the run shows it is jerky.
+6. One pan and tilt direction for every type until GDTF (V4).
