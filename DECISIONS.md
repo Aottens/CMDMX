@@ -5,6 +5,16 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-11 — CMDMXVIZ: the visualiser is a program of its own, Rust + Bevy, its stage in an MVR (VIZ-01)
+
+**Decision:** The 3D visualiser is CMDMXVIZ (`cmdmx-viz`), styled as CMDMX: a separate process in its own Cargo workspace `subprojects/visualiser/` in this repository, a client of the daemon inside CMDMX and an Art-Net/sACN/MVR listener on its own; Bevy renders (pinned); the stage lives in an MVR next to the show, the engine stays without 3D; its own window; orientation and a fixture uuid come to CMDMX early; a track of its own beside phase 1. Owner, 2026-12-11, every recommendation of `specs/visualiser-brief.md` accepted.
+
+**Alternatives considered:** a repository of its own; Godot, Swift/Metal, Unreal, a web view; the stage inside the show file; a view embedded in the app's window.
+
+**Reasoning:** shares the engine's crates and harness, runs on the Linux desk (IDEA-30), crashes never touch output, the stage opens in other visualisers.
+
+**Reversal trigger:** V1 cannot reach 60 fps with the church rig on the MacBook Air (then Godot), or the visualiser outgrows this repository.
+
 ## 2026-12-10 — The Media window: what MLB-02 chose where the criteria were silent (MED-09, FIX-32, FIX-34)
 
 **Decision:** The app learns the media folder from `show.list`'s new `media_dir`, so Reveal in Finder needs no path of its own. The Media window has a **Collect media…** button (it sends `show.collect`) because no other place in the app offered MED-07. The zone's status text stays "NDI source silent: …" (ZON-14); the app shows it as "No NDI source is sending: …". The Composer's sliders hold the sent value until the engine echoes it, at most 1 s.

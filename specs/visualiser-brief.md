@@ -1,6 +1,7 @@
 # The visualiser: product brief (VIZ-01)
 
-Status: **draft for the owner's approval** (VIZ-01, IDEA-41 as amended 2026-12-10). A brief, not a spec: no numbered
+Status: **approved by owner 2026-12-11, every recommendation accepted** (VIZ-01, IDEA-41 as amended 2026-12-10). The
+owner's answers are in section 13. A brief, not a spec: no numbered
 criteria and no code. Once approved, its first milestone gets a module spec (`specs/modules/visualiser.md`) with
 criteria `VIZ-nn`, as every module does.
 
@@ -228,6 +229,13 @@ Each with a recommendation.
 7. **A name?** Recommend: `cmdmx-viz` as the working name; a product name when it is worth showing.
 8. **Which Macs must run it?** Recommend: your home Mac is the target; the church Mac only if it keeps up (it is not
    needed during a service). Say which Mac the church has, so V1 measures there too.
+
+## 13. Owner decisions (2026-12-11)
+All eight recommendations of section 12 accepted, with these answers:
+- **The name is CMDMXVIZ**, styled the same way as CMDMX (`brand.md`: the same word mark, colours and type, "by
+  Colourmotion"). `cmdmx-viz` stays the name of the binary and the crate, as `cmdmx-daemon` is beside CMDMX.
+- **The church Mac is a Mac mini with the same chip as the owner's MacBook Air.** V1 measures its frame rate on the
+  MacBook Air; that result stands for the church Mac too.
 
 ## Sources
 1. Capture, *Connectivity*: https://www.capture.se/Support/Connectivity
