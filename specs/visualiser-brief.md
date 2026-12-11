@@ -66,7 +66,8 @@ What this says:
 8. **Runs on the Mac now and on the Linux desk later** (IDEA-30).
 
 ## 5. What it will not do at first
-- Draw plots, paperwork, cable plans or rigging loads (Vectorworks, WYSIWYG).
+- Draw plots, paperwork, cable plans or rigging loads (Vectorworks, WYSIWYG). Plots and a fixture schedule come after
+  V4 (IDEA-72, owner 2026-12-11); cable plans and rigging loads stay out.
 - Photoreal or raytraced rendering, offline movie renders, VR.
 - Lasers, pyro, particles, people.
 - Output DMX or act as a console. It only shows.
