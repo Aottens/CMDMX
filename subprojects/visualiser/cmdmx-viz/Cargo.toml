@@ -11,5 +11,15 @@ cmdmx-scene = { path = "../cmdmx-scene" }
 serde_json = { workspace = true }
 tungstenite = { workspace = true }
 
+# VIS-01: one exact Bevy, only the features the window uses (no audio, gamepad, glTF, picking, sprites, image loaders).
+[dependencies.bevy]
+version = "=0.20.1"
+default-features = false
+features = [
+    "std", "multi_threaded", "async_executor", "bevy_asset", "bevy_log", "bevy_winit", "bevy_window",
+    "bevy_render", "bevy_core_pipeline", "bevy_pbr", "bevy_light", "bevy_camera", "bevy_mesh", "bevy_color",
+    "bevy_text", "bevy_ui", "bevy_ui_render", "default_font", "mouse", "keyboard", "gestures", "x11", "wayland",
+]
+
 [lints]
 workspace = true
