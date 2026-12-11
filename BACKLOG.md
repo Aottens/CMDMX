@@ -611,6 +611,7 @@ build without asking (ARV-14): FIX-08 alone first (review workflow, before auto-
 | FIX-39 | Review of #443: VZB-01 is done while VIS-01's Bevy pin (one exact version, no audio) is not built and no later task named it (`BACKLOG.md:735`); the deferral sat only in VZB-01's status cell. Fixed in the tracking: VZB-03 carries VIS-01 for the pin. | VIS-01 | S | done (2026-12-11, #443) |
 | FIX-40 | Review of #447: ⇧-drag pans the wrong way vertically: the cursor delta is y-down, and the `-delta.y` flip moves the scene against the pointer (`subprojects/visualiser/cmdmx-viz/src/camera.rs:122`); the hand run saw ⇧-drag work, so check the direction first. Plausible. | VIS-12 | S | todo |
 | FIX-41 | Review of #447: an unplaced fixture's number label goes stale after a renumber that keeps the order: `same_structure` does not compare `number`, so the rig is not rebuilt (`subprojects/visualiser/cmdmx-viz/src/rig.rs:119`). Plausible. | VIS-06, VIS-10 | S | todo |
+| FIX-42 | The required `engine (Rust)` check failed twice on AST-07's timing test, on #427 (worst tick 253 ms against the 250 ms limit) and on #446's first run (`subprojects/engine/cmdmx-daemon/tests/assistant.rs:485`, `ast_07_a_flood_of_1000_commands_in_one_second_leaves_every_tick_on_time`): under CI load the bound is too tight or a tick really runs late. Plausible. | AST-07 | S | todo |
 
 ## Phase 10 track — hardware (parallel to phase 1)
 The open-hardware desk (IDEA-23) runs beside phase 1 (owner, 2026-10-25, DECISIONS): own sessions
