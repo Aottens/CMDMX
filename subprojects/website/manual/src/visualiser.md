@@ -20,15 +20,32 @@ It finds the console on its own. A window titled CMDMXVIZ opens; drag it to a se
 any window. Before CMDMX runs it says **CMDMX is not running** and keeps trying once a second. When CMDMX quits, the
 last picture stays, dimmed, until CMDMX is back; then it shows the show as it is.
 
-The stage comes from three settings, since a show does not yet say how big its stage is:
+## The stage
+
+Around the rig stands the show's stage: a room, decks, set pieces, stairs, projection screens, LED walls, trusses,
+pipes and imported 3D models. It is kept in a file next to the show, `<show name>.mvr` in the shows folder, so
+*Kerk*'s stage is `Kerk.mvr` beside `Kerk.cmdmx.json`. MVR is the exchange format of lighting visualisers, so another
+visualiser can open the stage too.
+
+- CMDMXVIZ opens the stage of the show CMDMX has open, and the other show's stage when you open another show.
+- When you rename a show in CMDMX, CMDMXVIZ keeps the stage on screen and saves it under the new name.
+- A change to the stage is saved a few seconds later.
+- A show without a stage file shows a plain deck, set by the options below; the first change to the stage writes the
+  file.
+- A stage file that cannot be read is never written over. CMDMXVIZ then shows the plain deck, says so at the top of
+  the window, and before it saves a new stage it renames the old file to `<show name> (unreadable).mvr`.
+
+How the stage is drawn: a truss with its four chords and diagonals, a screen matte white, an LED wall black, a room's
+walls only from the inside (so from outside you look in), the rest in greys or the part's own colour. The floor lies
+under the lowest room or deck. For now the stage is built by the assistant; building it is described with that step.
 
 | Option | What it sets | Default |
 | --- | --- | --- |
-| `--deck <width>x<depth>` | The deck in metres, its front edge where the Plan's front edge is, centred left to right. 1 to 100 each. | `8x6` |
-| `--deck-height <m>` | How far the room floor lies below the deck. 0 to 5. | `0.6` |
+| `--deck <width>x<depth>` | The plain deck without a stage file, in metres, its front edge where the Plan's front edge is, centred left to right. 1 to 100 each. | `8x6` |
+| `--deck-height <m>` | How far the room floor lies below that deck. 0 to 5. | `0.6` |
 | `--ipc-port <n>` | The console's port, when it runs on another than 7319. | `7319` |
 
-For *Kerk*: `cargo run --release -p cmdmx-viz -- --deck 10x5`.
+For *Kerk* without a stage file: `cargo run --release -p cmdmx-viz -- --deck 10x5`.
 
 ## On Art-Net or sACN, without CMDMX running
 
@@ -44,6 +61,7 @@ cargo run --release -p cmdmx-viz -- --show ~/Documents/CMDMX/Shows/Kerk.cmdmx.js
 | `--show <file>` | The show file to take the fixtures from. It is only read, and read again when it changes on disk, so a save in CMDMX shows at once. |
 | `--artnet` | Listens for Art-Net on port 6454. Art-Net universe (port-address) 0 is line 1, 1 is line 2, as CMDMX sends them. |
 | `--sacn` | Listens for sACN on port 5568 and joins the multicast group of every line the show patches. sACN universe 1 is line 1. When two consoles send the same universe, the higher priority wins. |
+| `--stage <file.mvr>` | The stage file to use. Without it, the stage is the show file's name with `.mvr`: `Kerk.mvr` for `Kerk.cmdmx.json`. |
 
 `--artnet` and `--sacn` may go together; the newest frame of a line wins. Without `--show` they are refused. Both
 share their port with CMDMX, so they work on the same Mac while CMDMX sends: point its Art-Net output at 127.0.0.1,
@@ -56,8 +74,10 @@ so, for example **line 2: no data for 5 s**.
 - **A body per fixture**, at its place in the Plan and its height (the place's z), turned as the Plan turns it: a mover
   as base, yoke and head, a wash as a can, a bar as long as its cells, a dimmer as a fresnel, anything else as a box.
   A parked fixture has none. Fixtures not yet placed stand in a row on the floor behind the stage, with their numbers.
-- **Light**: the lens glows in the fixture's colour and level. A lit fixture draws a cone of light to the deck or the
-  floor, and a pool where it lands; overlapping cones add up. A bar lights per cell. A fixture without colour shows
+- **Light**: the lens glows in the fixture's colour and level. A lit fixture draws a beam that leaves the lens as wide as
+  the lens and widens from there. It ends on the first part of the stage it meets (a wall, a screen, a deck, a truss),
+  or on the floor, with a pool lying on that surface; overlapping beams add up. An imported model does not stop light
+  yet. A bar lights per cell. A fixture without colour shows
   warm white. Master, grand master and blackout darken it as they darken the output. The light is what the lamp gets,
   so output curves, inverts and limits on a fixture show too.
 - **Movement**: a mover's yoke turns with pan and its head with tilt, and its beam goes where the head points. With pan
@@ -86,6 +106,9 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
 - **Each type's own pan and tilt.** Every fixture turns the same way round; a lamp that pans the other way shows
   mirrored until fixture types bring their own (GDTF).
 - **A menu item.** CMDMXVIZ is started from Terminal; the app does not start it yet.
-- **The stage.** Only a deck and the floor; no trusses, walls or set, and no stage file.
+- **Building the stage yourself.** The stage is built by the assistant; the window has no editing panel.
+- **The stage file following its show in CMDMX.** CMDMX does not yet rename, copy or delete `<show name>.mvr` with
+  its show; until it does, rename or copy the file by hand after a rename or *Save As* in CMDMX.
+- **Shadows.** A part stops a beam, but casts no shadow on what lies behind it.
 - **Haze.** The cones stand in for it.
 - **Selecting** a fixture in 3D, and screens and media.
