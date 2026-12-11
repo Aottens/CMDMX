@@ -295,6 +295,26 @@ fn spawn_saver(shared: Arc<Mutex<Shared>>) {
     });
 }
 
+/// VIS-31 / FIX-54: writes a change still waiting for its save when the world is cleared. It is a
+/// `Drop` because winit's `applicationWillTerminate` clears the world and exits: `run()` never returns.
+#[derive(Resource)]
+struct QuitSave(Arc<Mutex<Shared>>);
+
+impl Drop for QuitSave {
+    fn drop(&mut self) {
+        let mut s = lock(&self.0);
+        let s = &mut *s;
+        if !s.file.pending() {
+            return;
+        }
+        let saved = catch_unwind(AssertUnwindSafe(|| s.file.save(&s.stage)))
+            .unwrap_or_else(|_| Err("stage save panicked".to_string()));
+        if let Err(e) = saved {
+            warn(&e);
+        }
+    }
+}
+
 /// Once per frame: take the IPC thread's state when it changed; skip the frame when it is busy.
 fn pull(
     link: Res<Link>,
@@ -411,6 +431,7 @@ fn main() {
             brightness: rig::AMBIENT,
             ..default()
         })
+        .insert_resource(QuitSave(shared.clone()))
         .insert_resource(Link(shared))
         .insert_resource(camera::ViewDeck(deck))
         .init_resource::<Current>()
@@ -564,4 +585,56 @@ fn snapshot(
         );
     }
     snaps.live = waiting;
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+
+    fn truss() -> cmdmx_scene::Part {
+        serde_json::from_str(
+            r#"{"id":"00000000-0000-4000-8000-000000000054","name":"T","kind":"Truss","at":{"x":0,"y":0,"z":4.5},"length":10}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn vis_31_a_change_still_due_is_written_on_quit() {
+        let dir = std::env::temp_dir().join(format!("cmdmxviz-{}-quit", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Kerk.mvr");
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        {
+            let mut g = shared.lock().unwrap();
+            let s = &mut *g;
+            s.file.open(
+                Arc::make_mut(&mut s.stage),
+                Some(path.clone()),
+                &Deck::default(),
+            );
+        }
+        // Nothing changed: quitting writes nothing.
+        drop(QuitSave(Arc::clone(&shared)));
+        assert!(!path.exists());
+        {
+            let mut g = shared.lock().unwrap();
+            Arc::make_mut(&mut g.stage).add(truss(), None).unwrap();
+            g.file.changed(Instant::now());
+        }
+        // ⌘Q, or CMDMX quitting (UI-101), well within the few seconds before the save is due:
+        // winit clears Bevy's world, so the resource is dropped.
+        drop(QuitSave(Arc::clone(&shared)));
+        let saved = Stage::from_mvr(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved.parts().len(), 2, "the change is on disk");
+        assert!(
+            !shared
+                .lock()
+                .unwrap()
+                .file
+                .due(Instant::now() + stagefile::SAVE_AFTER),
+            "and no longer due"
+        );
+    }
 }

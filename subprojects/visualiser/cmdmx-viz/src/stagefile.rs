@@ -67,6 +67,11 @@ impl StageFile {
         self.due.get_or_insert(now + SAVE_AFTER);
     }
 
+    /// A change is waiting for its save, whatever the timer says.
+    pub fn pending(&self) -> bool {
+        self.due.is_some()
+    }
+
     pub fn due(&self, now: Instant) -> bool {
         self.due.is_some_and(|d| now >= d)
     }
