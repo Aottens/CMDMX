@@ -11,6 +11,7 @@ use crate::image::{Image, ImageId};
 use crate::palette::PaletteId;
 use crate::programmer::Item;
 use crate::value::{Stored, Value};
+use crate::zone::{Map3, Source3};
 use crate::CoreError;
 
 use std::f64::consts::TAU;
@@ -419,6 +420,51 @@ pub(crate) fn sample_map(
             gradient(colours, value_noise(seed, at))
         }
         MapSource::Text | MapSource::Image => picture(source, m, colours, image, (du, dv), sane(t)),
+    }
+}
+
+/// ZON-23: the colour of a 3D source at the point (u, v, w) of a volume at clock `t` (cycles).
+/// `settings` is the colours, the crossfade and the noise seed. Allocation-free.
+pub(crate) fn sample_volume(
+    source: Source3,
+    m: &Map3,
+    (colours, crossfade, seed): (&[TargetColour], f32, u64),
+    (u, v, w): (f32, f32, f32),
+    t: f64,
+) -> Option<TargetColour> {
+    let d = (
+        f64::from(u) - f64::from(m.centre[0]),
+        f64::from(v) - f64::from(m.centre[1]),
+        f64::from(w) - f64::from(m.centre[2]),
+    );
+    let (repeat, zoom) = (f64::from(m.repeat), f64::from(m.zoom));
+    match source {
+        Source3::Plane3 => {
+            let (sp, cp) = f64::from(m.pan).to_radians().sin_cos();
+            let (st, ct) = f64::from(m.tilt).to_radians().sin_cos();
+            let along = d.0 * (ct * cp) + d.1 * (-ct * sp) + d.2 * st;
+            let band = 0.5 + (along / zoom) * 0.9999;
+            colour_mix(colours, band * repeat - t, crossfade)
+        }
+        Source3::Sphere => {
+            let ring = 0.9999 * 2.0 * (d.0 * d.0 + d.1 * d.1 + d.2 * d.2).sqrt() / zoom;
+            colour_mix(colours, ring * repeat - t, crossfade)
+        }
+        Source3::Noise3 => {
+            // One new field per cycle, eased between the two the clock stands in.
+            let t = sane(t);
+            let cell = t.floor();
+            let k = (t - cell) as f32;
+            let k = k * k * (3.0 - 2.0 * k);
+            let at = (
+                f64::from(u) * 4.0 / zoom,
+                f64::from(v) * 4.0 / zoom,
+                f64::from(w) * 4.0 / zoom,
+            );
+            let field = |n: i64| value_noise(hash(seed, 0, n), at);
+            let (a, b) = (field(cell as i64), field((cell as i64).wrapping_add(1)));
+            gradient(colours, a + (b - a) * k)
+        }
     }
 }
 
