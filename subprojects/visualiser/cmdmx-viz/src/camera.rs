@@ -119,7 +119,7 @@ pub fn drive(
     *last = cursor;
     if mouse.pressed(MouseButton::Left) {
         if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
-            pan += Vec2::new(delta.x, -delta.y);
+            pan += delta;
         } else {
             orbit.yaw -= delta.x * ORBIT_SPEED;
             orbit.pitch = (orbit.pitch + delta.y * ORBIT_SPEED).clamp(-MAX_PITCH, MAX_PITCH);
@@ -135,10 +135,15 @@ pub fn drive(
     for p in pinch.read() {
         orbit.zoom((-p.0).exp());
     }
-    // Dragging moves the scene with the pointer, so the target goes the other way.
-    orbit.target += (up * pan.y - right * pan.x) * per_px;
+    orbit.target += pan_target(pan, *right, *up, per_px);
     camera.translation = orbit.eye();
     camera.look_at(orbit.target, Vec3::Y);
+}
+
+/// How far the target moves for a pan of `px` window pixels (x right, y down, as the cursor
+/// moves): the scene goes with the pointer, so the target goes the other way.
+fn pan_target(px: Vec2, right: Vec3, up: Vec3, per_px: f32) -> Vec3 {
+    (up * px.y - right * px.x) * per_px
 }
 
 /// **P** shows or hides the frame rate; it is smoothed by the diagnostics plugin.
@@ -161,5 +166,27 @@ pub fn keys(
         {
             text.0 = format!("{v:.0} fps");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vis_12_shift_drag_moves_the_scene_with_the_pointer() {
+        let cam = Transform::from_xyz(0.0, 2.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y);
+        let (right, up) = (*cam.right(), *cam.up());
+        // Drag down and to the right; the old target, seen from the moved camera, must follow.
+        let moved = pan_target(Vec2::new(10.0, 10.0), right, up, 0.01);
+        let seen = Vec3::ZERO - (cam.translation + moved);
+        assert!(
+            seen.dot(up) < 0.0,
+            "a drag down moves the scene down: {seen:?}"
+        );
+        assert!(
+            seen.dot(right) > 0.0,
+            "a drag right moves the scene right: {seen:?}"
+        );
     }
 }
