@@ -157,6 +157,11 @@ fn start(test: &str) -> (Daemon, u16, PathBuf, WebSocket<TcpStream>, Value) {
         &mut app,
         json!({"cmd": "show.save_copy", "name": "Kerk 9 nov"}),
     );
+    // FIX-43: the saver writes the file before the tick tells every client, so wait for the notice
+    // itself: a client that connects after the file appeared could still get it.
+    until(&mut app, "the copy's notice", |m| {
+        m["type"] == "notice" && m["message"] == "Saved a copy as Kerk 9 nov"
+    });
     read_soon(&shows.join("Kerk 9 nov.cmdmx.json"), |v| {
         v["schema_version"].is_number()
     });
