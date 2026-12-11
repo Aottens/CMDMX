@@ -186,11 +186,13 @@ def test_arv_05_path_table():
             "subprojects/app/scripts/bundle-app.sh", ".github/workflows/ci.yml", "scripts/risk-gate.py",
             "scripts/test_risk_gate.py", "CLAUDE.md", "tests/hardware/church.md", "tests/hardware/runs/x.md",
             "shows/kerk.json", "somewhere/new.txt", "subprojects/engine/Cargo.toml", ".claude/commands/x.md",
-            ".github/review-prompt.md"]
+            ".github/review-prompt.md", "subprojects/visualiser/Cargo.lock", ".github/workflows/visualiser.yml"]
     medium = ["subprojects/app/Sources/App/Main.swift", "subprojects/engine/cmdmx-control/src/lib.rs",
               "subprojects/engine/profiles/par.json", "touchosc/generate.py", "scripts/check-tracking.py",
               "scripts/dashboard.py", "DECISIONS.md", "subprojects/engine/INTERFACE.md",
-              "subprojects/app/INTERFACE.md", "specs/modules/autoreview.md", "specs/PRD.md"]
+              "subprojects/app/INTERFACE.md", "specs/modules/autoreview.md", "specs/PRD.md",
+              "subprojects/visualiser/cmdmx-viz/src/main.rs", "subprojects/visualiser/cmdmx-scene/src/stage.rs",
+              "subprojects/visualiser/Cargo.toml"]
     low = ["README.md", "STATE.md", "BACKLOG.md", "IDEAS.md", "subprojects/engine/STATE.md",
            "subprojects/website/manual/src/patch.md", "docs/research/x.md", "tests/manual/app-patch.md",
            "tests/fixtures/shows/church-demo.cmdmx.json", "tests/scenarios/eng-01-htp.json"]
