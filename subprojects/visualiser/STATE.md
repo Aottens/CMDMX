@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-11 (VZB-03, VZB-04)_
+_Last updated: 2026-12-11 (VZB-03, VZB-04; FIX-40, FIX-41)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -17,7 +17,7 @@ number order: unplaced ones in a row behind the deck (VIS-06), cells along the p
 no `hello`) and hands the latest scene to the window through a mutex the render loop only `try_lock`s. Files:
 `main.rs` (flags, IPC thread, app), `view.rs` (the only place that knows plan and Bevy axes; front view), `rig.rs`
 (stage, bodies, lenses, cones, pools, labels, status text; respawned when the structure changes, recoloured otherwise),
-`camera.rs` (orbit, pan, zoom, **F**, **P**). `--headless` prints the scene as before, for the `vis_03_…` tests.
+`camera.rs` (orbit, pan, zoom, **F**, **P**; pan in window pixels, y down, through the pure `pan_target`). `--headless` prints the scene as before, for the `vis_03_…` tests.
 
 ## Next
 VIZ-03: the V2 module spec (movement and optics, Art-Net and sACN input, the app's menu item and the bundle). PLN-33's
