@@ -17,8 +17,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
    candidate is cut from main on the owner's word (REL-26).
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ, the 3D visualiser: the rig at 60 fps on its drawn stage, the file next to the show; next VZB-11 +
-   VZB-12 (the scene server and the run). They wait on VZE-06 and VZE-05 here; VZE-04 (the app menu) any time.
+5. CMDMXVIZ, the 3D visualiser: next VZB-11 + VZB-12 (scene server, run) after VZE-06 and VZE-05; VZE-04's spec.
 6. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
@@ -53,6 +52,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- VZE-04's criteria (UI-100..102, REL-32..34): CMDMXVIZ from the app's Window menu; approve, with the questions there.
 - *Kerk*'s heights for 3D zones: front and back truss (floor to bar), stage height. Stage: 5 m deep, 10 m wide.
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.

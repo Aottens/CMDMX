@@ -14,6 +14,7 @@ the website, DECISIONS 2026-10-27 *own website*), IPC-01/08 (`ipc.md`), SHW-11
 
 REL-24, REL-25 and the amendment of REL-13: approved by owner 2026-11-01 (IDEA-35 batch A, P1-25).
 REL-26..28 and their amendment of REL-25: approved by owner 2026-11-02 (IDEA-35 batch A2, P1-26).
+REL-32..34 (CMDMXVIZ in the bundle, VZE-04): **draft for owner approval (2026-12-11)**.
 REL-31 (take over when the other engine goes): **approved by owner 2026-12-04 (P1-47, every recommendation accepted)** (IDEA-37).
 
 ## Purpose
@@ -240,6 +241,30 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   the bundle (it connects, the line shows), `kill -9` the hand-started daemon: within 5 s this app's engine runs and is
   connected, with the lines above; quitting the app then stops it (REL-13).
 
+### CMDMXVIZ in the bundle (VZE-04; draft for owner approval 2026-12-11)
+- **REL-32** **The helper app** (amends REL-04, REL-07). `CMDMX.app/Contents/Helpers/CMDMXVIZ.app` holds
+  `Contents/MacOS/cmdmx-viz`, the release build of `subprojects/visualiser/`, universal (both targets, then `lipo`, as
+  the daemon), and an `Info.plist` with `CFBundleName` and `CFBundleDisplayName` CMDMXVIZ, `CFBundleIdentifier`
+  `nl.colourmotion.dmx.viz`, `CFBundleExecutable` `cmdmx-viz`, `CFBundlePackageType` APPL, the same
+  `CFBundleShortVersionString` and `CFBundleVersion` as CMDMX (REL-02, REL-03), `LSMinimumSystemVersion` 14.0,
+  `NSHighResolutionCapable`, and `NSLocalNetworkUsageDescription` = "CMDMXVIZ receives Art-Net and sACN from your
+  network." (for running it on its own, VIS-22). `bundle-app.sh` builds and adds it when `VIZ=1`; `make-dmg.sh` sets it,
+  as it sets `UNIVERSAL=1`. Without `VIZ=1` a local bundle has no helper (UI-100 says so), so a quick app build needs
+  no Bevy build. Nothing under `subprojects/visualiser/` changes for this.
+- **REL-33** **Signed from the inside out** (amends REL-05, REL-17, REL-18). The helper is signed before `CMDMX.app`:
+  ad hoc with `codesign --force --sign - CMDMXVIZ.app`; with an identity with `--force --timestamp --options runtime`
+  and no `--deep`, as REL-17. No entitlements: Bevy draws with Metal, which the hardened runtime does not restrict
+  (REL-18: one is added only after a gate-3 denial). Notarising `CMDMX.app` covers the helper inside it (REL-19).
+- **REL-34** **The DMG check** (amends REL-08, REL-21). The DMG keeps its two items (REL-06). `check-dmg.sh` fails
+  unless `Contents/Helpers/CMDMXVIZ.app` is there with REL-32's bundle id and CMDMX's two versions, `cmdmx-viz` is
+  universal, and the bundled `cmdmx-viz --headless --ipc-port <port>`, started beside the bundled daemon (REL-08's
+  flags, without `--ticks`, both stopped afterwards), prints a `scene` line within 10 s. With `--notarised` also:
+  `cmdmx-viz` has the `runtime` flag and an `Authority=Developer ID Application` line, and
+  `spctl --assess --type execute -v` accepts `CMDMXVIZ.app` as `Notarized Developer ID`. `release.yml` changes only
+  where the visualiser needs it (its cache, the longer build). Test: a `workflow_dispatch` run of `release.yml` on the
+  PR's branch passes `check-dmg.sh` before the PR merges; `tests/hardware/release.md` gets one line for the church
+  Mac: Window › CMDMXVIZ opens and shows *Kerk*.
+
 ## Tests
 - REL-01: `subprojects/app/scripts/release-version.sh <tag>` (used by `release.yml`), and
   `subprojects/app/scripts/test-release-tag.sh` feeding it good and bad tags (runs in CI's engine
@@ -253,6 +278,7 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   REL-20's missing-secret path: a `workflow_dispatch` on a fork or with a secret removed shows the
   ad hoc warning in the summary (checked once, by hand).
 - REL-18: `check-dmg.sh` (the plist key); the denial check is REL-23 (gate 3).
+- REL-32..34: `check-dmg.sh` on a `workflow_dispatch` DMG of the PR's branch; UI-100..102's run.
 - REL-22: `subprojects/website/test-build.sh` (WEB-12 lines) and the manual link check.
 - REL-10..13, 15, 16, 23: no Swift tests (CLAUDE.md); `tests/hardware/release.md` (gate 3), and a
   local check on the owner's Mac with a `workflow_dispatch` DMG before the first tag.

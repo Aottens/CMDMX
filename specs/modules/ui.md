@@ -7,6 +7,7 @@ UI-29 (cells, Unfold): **approved by owner 2026-10-25 (P1-13)**.
 UI-30 (Fan): **approved by owner 2026-10-25 (P1-20)**.
 UI-98 (Unfold a cue list or chase): **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; its playback-page line approved by owner 2026-12-04 (UNF-03).
 UI-99 (a notice is not a warning): **approved by owner 2026-12-04 (P1-47, every recommendation accepted)** (IDEA-24).
+UI-100..102 (CMDMXVIZ from the Window menu, VZE-04): **draft for owner approval (2026-12-11)**.
 UI-26 quit text amended to match REL-13 (VS4-08, 2026-10-28; for owner approval in its PR).
 UI-26 (VS2-05) timed Clear from the keypad amended (FXB-07, 2026-10-29; for owner approval in its PR).
 UI-18 BPM / Rate Master take the next empty handle (FXB-10, 2026-10-29; for owner approval in its PR).
@@ -789,6 +790,38 @@ PAL-37 (`palettes.md`); the wire in IPC-67, the surface key in CTL-75. The quest
   Messages sheet already uses (UI-39). The app's own hints (`say`, UI-19) stay amber. With SHW-13's line a notice, "autosave of
   Kerk works again" no longer looks like a warning. Checked by hand: selecting a group (its notice, PRG-96) shows in the
   text colour, a refused command in amber.
+
+### CMDMXVIZ from the app (VZE-04; draft for owner approval 2026-12-11)
+CMDMXVIZ (`visualiser.md`) ships inside the app as `Contents/Helpers/CMDMXVIZ.app` (`release.md` REL-32). It stays a
+program of its own: its own window, its own name in the Dock and the menu bar, and ⌘Q in its menu quits only it.
+- **UI-100** **Window › CMDMXVIZ.** The Window menu has **CMDMXVIZ**, under the app's own windows (Plan, Composer,
+  Media), without a shortcut. It opens this app's `Contents/Helpers/CMDMXVIZ.app` with `--ipc-port <n>`, the port this
+  app talks to (IPC-08: 7319, or the app's own `--ipc-port`), so it watches the same engine; the show and the shows
+  folder it learns from that engine (VIS-03, VIS-31). When a CMDMXVIZ from this app's Helpers folder already runs, the
+  item brings it to the front and starts no second one. Without the helper (`swift run`, a local bundle built without
+  it, REL-32) the item is still there and the message zone says "CMDMXVIZ is not in this build"; when macOS cannot
+  start it, "CMDMXVIZ could not be started: <reason>". The app goes on in both cases. An engine that is offline is no
+  reason to refuse: CMDMXVIZ shows "CMDMX is not running" and tries again itself (VIS-03). It works while locked
+  (UI-38): it only looks, it changes nothing in the show.
+- **UI-101** **It quits with CMDMX.** When the app quits (after UI-36's confirmation, before the engine stops,
+  REL-13) it asks every CMDMXVIZ running from its own Helpers folder to quit, the standard quit as ⌘Q in its menu,
+  and forces the ones still running after 2 s. A quit that is cancelled (UI-36) or refused (UI-38) leaves it open. A
+  CMDMXVIZ started some other way (from Terminal, from the source) is left alone. If the app crashes, CMDMXVIZ stays
+  open, dimmed, and connects to the next engine (VIS-03); the next app's menu item brings it to the front and its quit
+  takes it along.
+- **UI-102** **The manual and the run.** The manual's *The visualiser* page (`visualiser.md`), *Starting it*, says
+  Window › CMDMXVIZ and that it quits with CMDMX; starting it from Terminal stays, for a build from the source and for
+  Art-Net or sACN on its own (VIS-22). `tests/manual/app-visualiser.md`, Claude drives, on a bundle built as REL-32
+  with a copy of the Demo show: the item opens it on that show, a fader lights a beam, a second click brings the same
+  window forward, a bundle without the helper says so, ⌘Q in CMDMX quits both, ⌘Q in CMDMXVIZ quits only it, and
+  after `kill -9` of the app CMDMXVIZ stays and the next app's item finds it.
+
+Questions for the owner (VZE-04), each with a recommendation:
+1. **Universal, as the rest** (REL-32). *Recommended:* the DMG runs on any Mac (REL-04); the price is a larger DMG
+   (Bevy, twice) and a longer release job. Not chosen: Apple silicon only for the helper.
+2. **No shortcut** for Window › CMDMXVIZ (UI-100). *Recommended:* it is opened once per session; a shortcut can come later.
+3. **Local bundles without the helper** unless `VIZ=1` (REL-32). *Recommended:* an app build stays quick; the menu
+   item says it is not in the build.
 
 ## Out of scope (this spec)
 Palette, cue and playback behaviour (their own specs fill in the disabled controls), undo
