@@ -13,7 +13,9 @@ use bevy::prelude::*;
 use cmdmx_scene::{
     aim, beam_edges, lamp_behind, Body, Deck, Kind, Light, Part, Scene, Shape, Stage, DEFAULT_PITCH,
 };
-use std::path::Path;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
 
 use crate::view::{head_tilt, mover_lens, orientation, to_bevy, yoke, PIVOT};
 use crate::Current;
@@ -208,6 +210,17 @@ fn parse_colour(c: &str) -> Option<Color> {
     Some(Color::srgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8))
 }
 
+/// The path a model is stored under: the bytes in the name, so other bytes load anew (VIS-31, FIX-51).
+fn model_path(file: &str, bytes: &[u8]) -> PathBuf {
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    let name = Path::new(file)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("model.glb");
+    PathBuf::from(format!("{:016x}-{name}", hasher.finish()))
+}
+
 /// VIS-30: the room floor (40 x 40 m, grey) just under the stage, and each of its parts.
 fn spawn_stage(
     commands: &mut Commands,
@@ -241,9 +254,12 @@ fn spawn_stage(
             let Some(bytes) = stage.model(file) else {
                 continue;
             };
-            models.insert_asset(Path::new(file), bytes.to_vec());
+            // ponytail: the memory Dir keeps every model it was given for the life of the
+            // window; upgrade is removing the unused ones on a stage switch.
+            let name = model_path(file, bytes);
+            models.insert_asset(&name, bytes.to_vec());
             at.scale = Vec3::splat(*scale);
-            let path = GltfAssetLabel::Scene(0).from_asset(format!("stage://{file}"));
+            let path = GltfAssetLabel::Scene(0).from_asset(format!("stage://{}", name.display()));
             commands.spawn((Rig, WorldAssetRoot(assets.load(path)), at));
             continue;
         }
@@ -733,5 +749,26 @@ mod tests {
         b.bodies[0].number = 3;
         b.bodies[0].light.i = 1.0;
         assert!(same_structure(&a, &b), "only the light changed");
+    }
+
+    #[test]
+    fn vis_31_a_same_named_model_of_another_show_loads_anew() {
+        // FIX-51: Bevy's AssetServer keeps what it loaded under a path, so the path must change
+        // with the bytes, or another show's chair.glb shows the first show's model.
+        let (a, b) = (
+            model_path("/m/chair.glb", b"one"),
+            model_path("/m/chair.glb", b"two"),
+        );
+        assert_ne!(a, b, "other bytes, same name");
+        assert_eq!(a, model_path("/m/chair.glb", b"one"), "the same model");
+        assert_eq!(
+            a.extension(),
+            Some("glb".as_ref()),
+            "the loader goes by the extension"
+        );
+        assert_eq!(
+            model_path("set/chair.gltf", b"one").extension(),
+            Some("gltf".as_ref())
+        );
     }
 }

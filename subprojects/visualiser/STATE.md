@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-11 (VZB-10)_
+_Last updated: 2026-12-11 (FIX-50, FIX-51)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -39,8 +39,9 @@ material only when it differs. The run: `tests/manual/runs/2026-12-11-VZB-08.md`
 V3's stage model (VIS-26..29, VZB-09) is in `cmdmx-scene/src/stage.rs`: `Part` (an `id`, `name`, `at`,
 `rot`/`tilt`/`roll`, `colour` and a `Shape`: Room, Deck, Box, Stairs, Screen, LedWall, Truss, Pipe, Mesh) reads and
 writes the spec's JSON with defaults left out; `Part::check(model)` refuses bad numbers naming the part, `extent()`
-gives its box in its own frame and `triangles()` its geometry (a truss with chords and diagonals). `Stage` holds the
-parts, each Mesh's model bytes by `file`, and 100 undo steps (`add`, `edit`, `remove`, `undo`, `redo`). `to_mvr()` /
+gives its box in its own frame and `triangles()` its geometry (a truss with chords and diagonals; one shorter than
+size/12 gets chords only, FIX-50). `Stage` holds the parts, each Mesh's model bytes by `file`, and 100 undo steps
+(`add`, `edit`, `remove`, `undo`, `redo`). `to_mvr()` /
 `from_mvr(bytes)` write and read MVR 1.6 (layer *CMDMXVIZ stage*, a `SceneObject` and a `.glb` per part, the numbers
 as JSON in `<Data provider="CMDMXVIZ"><Part uuid=…>`). `hit(from, dir)` gives where a beam first meets a part with
 the surface normal; `end(from, dir)` adds the floor under the lowest room or deck (`deck()`, what V1's rules see) and
@@ -58,7 +59,8 @@ VZB-10 draws it and keeps its file (VIS-30, 31, 36, FIX-45):
 - `main.rs`: the IPC client also sends `show.list`; `--stage <file.mvr>` with `--show`. `pull` gives the window's
   scene the stage's deck (`Scene::set_deck`), so the unplaced row stands behind the deepest deck.
 - `rig.rs`: each part a flat-shaded mesh from `triangles()`; a Mesh's glTF from the memory asset source `stage://`
-  (`Models`); the floor 5 mm under the lowest room or deck; F's front view follows `stage.deck()`. A beam is a
+  (`Models`), under a path keyed by its bytes (`model_path`, FIX-51: Bevy keeps what it
+  loaded under a path); the floor 5 mm under the lowest room or deck; F's front view follows `stage.deck()`. A beam is a
   frustum of its own (`beam_edges`), as wide as the lens (`Kind::lens`, `Body::cell_lens`) and ending on
   `Stage::end` with its far ring on that surface; its mesh is rewritten only when the beam changed (`BeamShape`). The
   pool's spot light sits `lamp_behind` the lens. The sanity run: 61–64 fps with the Demo rig on Art-Net, all channels

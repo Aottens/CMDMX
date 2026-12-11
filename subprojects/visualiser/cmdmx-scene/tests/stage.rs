@@ -1107,3 +1107,33 @@ fn vis_30_a_truss_is_drawn_with_its_chords_and_diagonals_inside_its_envelope() {
     );
     assert!(mesh.triangles().0.is_empty());
 }
+
+#[test]
+fn vis_26_a_truss_of_every_allowed_length_draws_and_saves() {
+    // FIX-50: a truss shorter than size/12 (0.02 m at 0.29) panicked in its diagonals.
+    for (length, size) in [
+        (0.02, 0.29),
+        (0.01, 0.29),
+        (0.01, 200.0),
+        (0.3, 200.0),
+        (200.0, 0.01),
+        (10.0, 0.29),
+    ] {
+        let p = part(
+            1,
+            &format!(
+                r#""kind":"Truss","at":{{"x":0,"y":0,"z":4.5}},"length":{length},"size":{size}"#
+            ),
+        );
+        let (lo, hi) = p.extent().unwrap();
+        let (pos, idx) = p.triangles();
+        assert!(!idx.is_empty(), "{length} at {size}: no triangles");
+        for v in &pos {
+            let inside = (0..3).all(|k| v[k] >= lo[k] - 1e-4 && v[k] <= hi[k] + 1e-4);
+            assert!(inside, "{length} at {size}: {v:?} outside {lo:?}..{hi:?}");
+        }
+        let s = stage_of(&[p]);
+        let back = Stage::from_mvr(&s.to_mvr().unwrap()).unwrap();
+        assert_eq!(back.parts(), s.parts());
+    }
+}

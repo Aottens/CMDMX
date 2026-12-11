@@ -507,9 +507,15 @@ impl Part {
                 let (m, s) = (e - c / 2.0, c / 4.0);
                 let bays = ((x1 - x0) / size).round().max(1.0);
                 let l = (x1 - x0) / bays;
-                for (on_y, sign) in [(true, -1.0), (true, 1.0), (false, -1.0), (false, 1.0)] {
+                // FIX-50: a truss shorter than two strut widths has no room for a diagonal: chords only.
+                let diagonals = if x1 - x0 < 2.0 * s {
+                    &[][..]
+                } else {
+                    &[(true, -1.0), (true, 1.0), (false, -1.0), (false, 1.0)][..]
+                };
+                for &(on_y, sign) in diagonals {
                     let pt = |x: f32, o: f32| {
-                        let x = x.clamp(x0 + s, x1 - s);
+                        let x = x.max(x0 + s).min(x1 - s);
                         if on_y {
                             [x, sign * m, o]
                         } else {

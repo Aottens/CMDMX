@@ -245,7 +245,9 @@ fn spawn_saver(shared: Arc<Mutex<Shared>>) {
             if !s.file.due(Instant::now()) {
                 continue;
             }
-            if let Err(e) = s.file.save(&s.stage) {
+            let saved = catch_unwind(AssertUnwindSafe(|| s.file.save(&s.stage)))
+                .unwrap_or_else(|_| Err("stage save panicked".to_string()));
+            if let Err(e) = saved {
                 if said != e {
                     warn(&e);
                     said.clone_from(&e);
