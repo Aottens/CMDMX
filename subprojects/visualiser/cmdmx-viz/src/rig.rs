@@ -3,9 +3,14 @@
 //! when just the light does. Plan coordinates are turned into Bevy's in `view.rs` only.
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+use bevy::asset::io::memory::Dir;
+use bevy::asset::RenderAssetUsages;
+use bevy::gltf::GltfAssetLabel;
 use bevy::light::NotShadowCaster;
+use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use cmdmx_scene::{aim, Body, Deck, Kind, Light, Scene, DEFAULT_PITCH};
+use cmdmx_scene::{aim, Body, Deck, Kind, Light, Part, Scene, Shape, Stage, DEFAULT_PITCH};
+use std::path::Path;
 
 use crate::view::{head_tilt, mover_lens, orientation, to_bevy, yoke, PIVOT};
 use crate::Current;
@@ -49,6 +54,10 @@ pub struct Label(Vec3);
 pub struct StatusBox;
 #[derive(Component)]
 pub struct StatusText;
+
+/// VIS-30: the glTF models of the stage's Meshes, read by the `stage://` asset source.
+#[derive(Resource)]
+pub struct Models(pub Dir);
 
 #[derive(Resource)]
 pub struct Look {
@@ -151,50 +160,130 @@ pub fn rebuild(
     mut commands: Commands,
     current: Res<Current>,
     look: Res<Look>,
-    mut built: Local<Option<Scene>>,
+    models: Res<Models>,
+    assets: Res<AssetServer>,
+    mut view: ResMut<crate::camera::ViewDeck>,
+    mut built: Local<Option<(Scene, Vec<Part>)>>,
     old: Query<Entity, With<Rig>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let Some(scene) = &current.scene else { return };
-    if built.as_ref().is_some_and(|b| same_structure(b, scene)) {
+    let parts = current.stage.parts();
+    if built
+        .as_ref()
+        .is_some_and(|b| b.1 == parts && same_structure(&b.0, scene))
+    {
         return;
+    }
+    let deck = current.stage.deck();
+    if view.0 != deck {
+        view.0 = deck;
     }
     for e in &old {
         commands.entity(e).despawn();
     }
-    spawn_stage(&mut commands, &mut meshes, &mut materials, &scene.deck);
+    spawn_stage(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &models.0,
+        &assets,
+        &current.stage,
+    );
     for (i, b) in scene.bodies.iter().enumerate() {
         spawn_body(&mut commands, &mut meshes, &mut materials, &look, i, b);
     }
-    *built = Some(scene.clone());
+    *built = Some((scene.clone(), parts.to_vec()));
 }
 
-/// The room floor (40 × 40 m, grey) and the deck box, top at plan z = 0.
+/// VIS-30: a part's colour, `#rrggbb`; anything else is ignored.
+fn parse_colour(c: &str) -> Option<Color> {
+    let h = c.strip_prefix('#').filter(|h| h.len() == 6)?;
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some(Color::srgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8))
+}
+
+/// VIS-30: the room floor (40 x 40 m, grey) just under the stage, and each of its parts.
 fn spawn_stage(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-    deck: &Deck,
+    models: &Dir,
+    assets: &AssetServer,
+    stage: &Stage,
 ) {
     let grey = |g: f32| StandardMaterial {
         base_color: Color::srgb(g, g, g),
         perceptual_roughness: 1.0,
         ..default()
     };
+    let deck: Deck = stage.deck();
+    // 5 mm lower, so it does not z-fight a room's floor or a deck's bottom.
     commands.spawn((
         Rig,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(40.0, 40.0))),
         MeshMaterial3d(materials.add(grey(0.3))),
-        Transform::from_translation(to_bevy([0.0, deck.depth / 2.0, -deck.height])),
+        Transform::from_translation(to_bevy([0.0, deck.depth / 2.0, -deck.height - 0.005])),
     ));
-    let h = deck.height.max(0.02);
-    commands.spawn((
-        Rig,
-        Mesh3d(meshes.add(Cuboid::new(deck.width, h, deck.depth))),
-        MeshMaterial3d(materials.add(grey(0.35))),
-        Transform::from_translation(to_bevy([0.0, deck.depth / 2.0, -h / 2.0])),
-    ));
+    for part in stage.parts() {
+        let mut at = Transform {
+            translation: to_bevy([part.at.x, part.at.y, part.at.z]),
+            rotation: orientation(part.rot, part.tilt, part.roll),
+            ..default()
+        };
+        if let Shape::Mesh { file, scale } = &part.shape {
+            // A missing model is skipped; a bad one is only logged by Bevy.
+            let Some(bytes) = stage.model(file) else {
+                continue;
+            };
+            models.insert_asset(Path::new(file), bytes.to_vec());
+            at.scale = Vec3::splat(*scale);
+            let path = GltfAssetLabel::Scene(0).from_asset(format!("stage://{file}"));
+            commands.spawn((Rig, WorldAssetRoot(assets.load(path)), at));
+            continue;
+        }
+        let (pos, idx) = part.triangles();
+        let mut mesh = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            pos.into_iter().map(to_bevy).collect::<Vec<_>>(),
+        )
+        .with_inserted_indices(Indices::U32(idx))
+        .with_duplicated_vertices();
+        mesh.compute_flat_normals();
+        let base = match part.shape {
+            Shape::Screen { .. } => grey(1.0),
+            Shape::LedWall { .. } => grey(0.02),
+            Shape::Truss { .. } | Shape::Pipe { .. } => StandardMaterial {
+                base_color: Color::srgb(0.3, 0.3, 0.32),
+                metallic: 0.8,
+                perceptual_roughness: 0.4,
+                ..default()
+            },
+            Shape::Room { .. } => grey(0.5),
+            Shape::Deck { .. } => grey(0.35),
+            Shape::Box { .. } => grey(0.42),
+            _ => grey(0.28),
+        };
+        let base = StandardMaterial {
+            base_color: part
+                .colour
+                .as_deref()
+                .and_then(parse_colour)
+                .unwrap_or(base.base_color),
+            ..base
+        };
+        commands.spawn((
+            Rig,
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(materials.add(base)),
+            at,
+        ));
+    }
 }
 
 /// Distance between a bar's cells, or the default pitch.

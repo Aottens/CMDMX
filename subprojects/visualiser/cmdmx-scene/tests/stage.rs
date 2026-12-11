@@ -1083,3 +1083,27 @@ fn vis_29_a_beam_ends_on_a_part_else_on_the_floor_else_runs_out() {
         "up, into nothing: {t} {n:?}"
     );
 }
+
+#[test]
+fn vis_30_a_truss_is_drawn_with_its_chords_and_diagonals_inside_its_envelope() {
+    let truss = part(
+        1,
+        r#""kind":"Truss","at":{"x":0,"y":0,"z":4.5},"length":3,"size":0.3"#,
+    );
+    let (pos, idx) = truss.triangles();
+    assert!(idx.len() % 3 == 0 && idx.iter().all(|&i| (i as usize) < pos.len()));
+    // Four chords alone are 4 boxes of 12 triangles; the diagonals add more.
+    assert!(idx.len() / 3 > 4 * 12, "{} triangles", idx.len() / 3);
+    for p in &pos {
+        assert!(
+            p[0].abs() <= 1.5 + 1e-4 && p[1].abs() <= 0.15 + 1e-4 && p[2].abs() <= 0.15 + 1e-4,
+            "{p:?} outside the truss's envelope"
+        );
+    }
+    // A Mesh has no triangles of its own: the window draws its model.
+    let mesh = part(
+        2,
+        r#""kind":"Mesh","at":{"x":0,"y":0,"z":0},"file":"a.glb""#,
+    );
+    assert!(mesh.triangles().0.is_empty());
+}

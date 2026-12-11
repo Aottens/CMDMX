@@ -22,6 +22,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
+use bevy::asset::io::memory::{Dir, MemoryAssetReader};
+use bevy::asset::io::AssetSourceBuilder;
 use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
 use bevy::light::GlobalAmbientLight;
 use bevy::prelude::*;
@@ -317,7 +319,19 @@ fn main() {
     }));
     spawn_source(shared.clone(), run);
     spawn_saver(shared.clone());
-    App::new()
+    // VIS-30: the stage's glTF models, read from memory as `stage://<file>`.
+    let models = Dir::default();
+    let reader = models.clone();
+    let mut app = App::new();
+    app.register_asset_source(
+        "stage",
+        AssetSourceBuilder::new(move || {
+            Box::new(MemoryAssetReader {
+                root: reader.clone(),
+            })
+        }),
+    );
+    app.insert_resource(rig::Models(models))
         .add_plugins((
             DefaultPlugins.set(WindowPlugin {
                 primary_window: Some(Window {
@@ -352,6 +366,6 @@ fn main() {
                 camera::keys,
             )
                 .chain(),
-        )
-        .run();
+        );
+    app.run();
 }
