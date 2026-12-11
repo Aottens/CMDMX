@@ -95,6 +95,7 @@ the backlog, not the whole idea.
 | IDEA-67 | Filters on zone layers and a corrected mapping: blur, keying, edge, mirror, kaleidoscope, colour grading per layer; gamma, white balance and brightness per zone output | captured | 2 late (proposed) | `zones.md` ZON-04..06, ZON-10 |
 | IDEA-68 | Zones that drive more than colour and dimmer: aim movers (pan and tilt), zoom, strobe or any attribute from the picture | captured | 3 (proposed) | `zones.md` ZON-10, ADR-015 |
 | IDEA-69 | Large rigs: more compute (more cores, output processors or nodes on the network), redundancy (a backup engine that takes over) and the maturity to run a big show | captured | 5 or later (proposed) | ARCHITECTURE, daemon, OUT, ENG |
+| IDEA-70 | Scribble strips on the desk, as on a Behringer X32: a small colour display above each fader with its legend, colour and state | triaged | 10, with the desk (owner 2026-12-11) | `hardware.md` (HW-05, 10, 11, 20), CTL |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1277,3 +1278,17 @@ engine that follows the main one and takes over without a blackout (tracking bac
 from long runs and load tests. **Phase:** 5 or later (proposed). **Open:** our own processor hardware (with IDEA-23's
 desk) or any Mac on the network; how a backup is told the main one is gone.
 
+### IDEA-70 — Scribble strips on the desk (2026-12-11)
+**Owner's intent:** "Ik had nog een HW idee wat we niet hebben meegenomen, scribble strips... a la behringer X32."
+On the X32 each channel strip has a small LCD with a name, an icon and a backlight colour; the desk's faders today
+carry only RGB keys, so the operator reads the legend off the touch screen.
+**Proposed:** a small colour display per fader (a 0.96" 80x160 IPS TFT or a 1.3" OLED fits the 33 mm pitch, HW-05)
+showing the playback's legend, its colour (halo) and its state (running cue, level, flash), driven by the strip's own
+RP2350 (HW-11). The engine already has the data: legends, icons and halos per playback (PBK-37), and the Stream Deck
+feedback that sends legend, colour and state to a key (CTL-50) is the same kind. **Phase:** 10, with the desk
+(owner, 2026-12-11). **What it touches now:** `hardware.md` lists "scribble strips or displays per fader" under *Out of scope*; the
+playback strip PCB (HWB-02, todo) and the top plate layout (HWB-07) need the display's footprint and window, so the
+in-or-out decision comes before HWB-02 starts. **Open:** on the playback strips only, or the preset strips too; one
+display per fader or one wide display per strip; how text reaches the desk over USB-MIDI (HW-20: SysEx, as Mackie
+Control does for the X-Touch's scribble strips) and whether CMDMX then also drives an X-Touch's strips through the MCU
+profile; RS485 load at a page change (HW-37: frames ≤ 1 ms).
