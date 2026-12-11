@@ -42,10 +42,10 @@ Phase 1, under active development, not yet trusted for a full service: the churc
 CMDMX has driven the real church rig through the Eurolite: fades comparable with Lightkey, and `kill -9` mid-show
 dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pixel effects, zones with video and NDI in
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
-the first service; the Plan's Front and Side views (ZDB-03). Beside it run the open-hardware desk
-([`hardware.md`](specs/modules/hardware.md); HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser (Window menu), with
-the rig lit and moving on stage ([spec](specs/modules/visualiser.md); next VZB-11). Progress: [`STATE.md`](STATE.md),
-plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+the first service; the Plan's Front and Side views (ZDB-03). Beside it run the open-hardware desk (HWB-10, HWB-11) and
+CMDMXVIZ, our 3D visualiser: the rig lit on a stage the assistant builds ([spec](specs/modules/visualiser.md); next
+VIZ-05). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
+[aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
 
@@ -364,8 +364,9 @@ drag onto a card.*
 - It changes nothing until you switch **Allow the assistant to change the show** on (off at every start), with a banner
   and **Off** while it may. It never opens, renames or deletes a show, touches outputs, RDM or the remote, or locks;
   each change is one Undo step and a line in the engine log.
-- With CMDMXVIZ open, it builds the stage too: it reads the parts, adds, edits and removes room, decks, trusses and
-  screens by their numbers, and looks at a picture of the scene to check its work, under the same switch.
+- With CMDMXVIZ open, it builds the stage too: it reads the parts, adds, edits and removes room, decks, trusses,
+  screens and glTF models by their numbers, and looks at a 1280 × 720 picture of the scene to check its work, under the
+  same switch (on its own, **A** in CMDMXVIZ allows it, with a banner).
 
 **The visualiser**
 - CMDMXVIZ comes with the app: **Window › CMDMXVIZ** opens it on the open show and quitting CMDMX quits it too
@@ -377,6 +378,8 @@ drag onto a card.*
 - A lit fixture glows in its colour and level and draws a see-through beam, as wide as its lens, to the first part it
   meets or the floor, with a pool of light lying on that surface; cells light apart, and masters, the GM and DBO darken
   it as they darken the output.
+- Every change to the stage is one undo step: ⌘Z and ⇧⌘Z in the window, the last 100; a change is written at once
+  when CMDMXVIZ quits.
 - Drag orbits, ⇧-drag or two fingers pan, scroll or pinch zoom, **F** is the front view and **P** the frame rate: 60 fps
   with *Kerk*'s rig and the Demo rig all lit on a MacBook Air. Without CMDMX it says so and waits; a drop keeps the
   last picture, dimmed, until CMDMX is back.

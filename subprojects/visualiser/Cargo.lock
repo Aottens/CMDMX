@@ -1880,12 +1880,15 @@ dependencies = [
 name = "cmdmx-viz"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "bevy",
  "cmdmx-protocols",
  "cmdmx-scene",
+ "image",
  "serde_json",
  "socket2",
  "tungstenite",
+ "uuid",
 ]
 
 [[package]]

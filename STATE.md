@@ -17,7 +17,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
    candidate is cut from main on the owner's word (REL-26).
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ, the 3D visualiser, opens from Window › CMDMXVIZ; next VZB-11 + VZB-12, the scene server and the run.
+5. CMDMXVIZ opens from Window › CMDMXVIZ and the assistant builds its stage; next VIZ-05, pre-vis by hand (IDEA-71).
 6. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
@@ -52,7 +52,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- *Kerk*'s heights for 3D zones: front and back truss (floor to bar), stage height. Stage: 5 m deep, 10 m wide.
+- CMDMXVIZ's unplaced row stands behind *Kerk*'s back wall, outside the room: keep it, or inside the room (VIS-30)?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
@@ -61,6 +61,7 @@ Programming and small checks:
   Colourmotion logo (VS8-02). Phases of IDEA-10, 29, 30, 47, 49. Licence (`BACKLOG.md`, open questions; IDEA-21).
 
 ## Good to know
+- *Kerk* (owner, 2026-12-11): deck 10 × 5 × 0.6 m (height assumed), trusses on both edges 4.5 m up, room ~16 × 20 × 4.5.
 - Never run the Demo show on the real rig: its demo fixtures on 9–150 light real lamps.
 - On the desk: Eurolite USB-DMX512 PRO MK2 (`--serial <path>`) with six dimmers (185–190) and an RGBL par (361–364);
   Stream Deck Original (15 keys); the BCF2000 over DIN MIDI (H4MIDI-WC; its USB out is dead on this Mac).

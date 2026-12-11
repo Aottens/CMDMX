@@ -23,6 +23,38 @@ const DISTANCE: (f32, f32) = (1.0, 200.0);
 #[derive(Resource)]
 pub struct ViewDeck(pub Deck);
 
+/// VIS-32: a named camera position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    /// Where the camera is now (a snapshot only; as a move it does nothing).
+    Current,
+    Front,
+    Top,
+    Side,
+    Home,
+}
+
+impl View {
+    pub fn parse(name: &str) -> Option<View> {
+        Some(match name {
+            "current" => View::Current,
+            "front" => View::Front,
+            "top" => View::Top,
+            "side" => View::Side,
+            "home" => View::Home,
+            _ => return None,
+        })
+    }
+}
+
+/// A `camera.view` the window has yet to apply.
+#[derive(Resource, Default)]
+pub struct PendingView(pub Option<View>);
+
+/// The camera a snapshot renders with, apart from the window's.
+#[derive(Component)]
+pub struct SnapCam;
+
 /// The camera as a point and a spherical offset from it.
 #[derive(Resource)]
 pub struct Orbit {
@@ -45,6 +77,28 @@ impl Orbit {
         }
     }
 
+    /// VIS-32: the camera of a named view; `None` for `Current`.
+    pub fn of(view: View, deck: &Deck) -> Option<Orbit> {
+        let mut o = Orbit::front(deck);
+        match view {
+            View::Current => return None,
+            View::Front | View::Home => {}
+            View::Top => {
+                o.yaw = 0.0;
+                o.pitch = MAX_PITCH;
+            }
+            View::Side => {
+                o.yaw = std::f32::consts::FRAC_PI_2;
+                o.pitch = 0.2;
+            }
+        }
+        Some(o)
+    }
+
+    pub fn pose(&self) -> Transform {
+        Transform::from_translation(self.eye()).looking_at(self.target, Vec3::Y)
+    }
+
     fn eye(&self) -> Vec3 {
         let (sp, cp) = self.pitch.sin_cos();
         let (sy, cy) = self.yaw.sin_cos();
@@ -59,9 +113,9 @@ impl Orbit {
 #[derive(Component)]
 pub struct FpsText;
 
-pub fn setup(mut commands: Commands, deck: Res<ViewDeck>) {
-    let orbit = Orbit::front(&deck.0);
-    commands.spawn((
+/// The window's camera, and a snapshot's: one look.
+pub fn rig_camera(at: Transform) -> impl Bundle {
+    (
         Camera3d::default(),
         // The default tonemapper needs LUT textures (more features); this one needs none.
         Tonemapping::AcesFitted,
@@ -69,8 +123,13 @@ pub fn setup(mut commands: Commands, deck: Res<ViewDeck>) {
             fov: FOV_Y,
             ..default()
         }),
-        Transform::from_translation(orbit.eye()).looking_at(orbit.target, Vec3::Y),
-    ));
+        at,
+    )
+}
+
+pub fn setup(mut commands: Commands, deck: Res<ViewDeck>) {
+    let orbit = Orbit::front(&deck.0);
+    commands.spawn(rig_camera(orbit.pose()));
     commands.insert_resource(orbit);
     commands.spawn((
         FpsText,
@@ -94,16 +153,21 @@ pub fn setup(mut commands: Commands, deck: Res<ViewDeck>) {
 pub fn drive(
     mut orbit: ResMut<Orbit>,
     deck: Res<ViewDeck>,
+    mut pending: ResMut<PendingView>,
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
     mut last: Local<Option<Vec2>>,
     mut wheel: MessageReader<MouseWheel>,
     mut pinch: MessageReader<PinchGesture>,
     window: Single<&Window, With<PrimaryWindow>>,
-    mut camera: Single<&mut Transform, With<Camera3d>>,
+    mut camera: Single<&mut Transform, (With<Camera3d>, Without<SnapCam>)>,
 ) {
     if keys.just_pressed(KeyCode::KeyF) {
         *orbit = Orbit::front(&deck.0);
+    }
+    // VIS-32: a `camera.view`, once.
+    if let Some(o) = pending.0.take().and_then(|v| Orbit::of(v, &deck.0)) {
+        *orbit = o;
     }
     // World metres per screen pixel at the target's distance.
     let per_px = 2.0 * orbit.dist * (FOV_Y / 2.0).tan() / window.height().max(1.0);
@@ -170,8 +234,45 @@ pub fn keys(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vis_32_the_views_by_name() {
+        for (name, view) in [
+            ("current", View::Current),
+            ("front", View::Front),
+            ("top", View::Top),
+            ("side", View::Side),
+            ("home", View::Home),
+        ] {
+            assert_eq!(View::parse(name), Some(view));
+        }
+        assert_eq!(View::parse("sideways"), None);
+    }
+
+    #[test]
+    fn vis_32_each_view_has_its_own_camera() {
+        let deck = Deck::default();
+        let eye = |v: View| Orbit::of(v, &deck).map(|o| o.eye());
+        assert_eq!(
+            eye(View::Current),
+            None,
+            "current keeps the camera where it is"
+        );
+        let (front, top, side, home) = (
+            eye(View::Front).unwrap(),
+            eye(View::Top).unwrap(),
+            eye(View::Side).unwrap(),
+            eye(View::Home).unwrap(),
+        );
+        assert_eq!(home, Orbit::front(&deck).eye(), "home is the start view");
+        assert!(front.z > 0.0, "front: from the audience: {front:?}");
+        assert!(top.y > 10.0, "top: high above the stage: {top:?}");
+        assert!(side.x > 5.0, "side: from the audience's right: {side:?}");
+        assert!(front != top && top != side && side != front);
+    }
 
     #[test]
     fn vis_12_shift_drag_moves_the_scene_with_the_pointer() {
