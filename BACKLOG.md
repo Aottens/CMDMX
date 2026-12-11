@@ -754,6 +754,8 @@ VZB-05 and VZE-03); VZE-04 alone (M, the CMDMX session).
 V3 spec `visualiser.md` VIS-26..36 with AST-10 and SHW-48 (VIZ-04). Builds: VZE-05 alone and VZE-06 alone (the CMDMX
 session; they share nothing); VZB-09 alone (M); VZB-10 alone (M, with FIX-45, the same beam drawing); VZB-11 + VZB-12
 (the scene server, then the manual and run; VZB-11 is the one M; needs VZB-10, VZE-05, VZE-06).
+V3b spec `visualiser.md` VIS-37..43, pre-vis by hand (VIZ-05, IDEA-71). Builds: VZB-13 alone (M); VZB-14 + VZB-15 (the
+panel and buttons, then the manual and run; VZB-14 is the one M; needs VZB-13). No CMDMX task.
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
@@ -779,7 +781,10 @@ session; they share nothing); VZB-09 alone (M); VZB-10 alone (M, with FIX-45, th
 | VZB-10 | `cmdmx-viz` draws the parts and glTF models, beams as wide as their lens and their pools on parts (and FIX-45), and opens and saves the stage file next to the show; tests `vis_31_…`, `vis_36_…`. Needs VZB-09. | VIS-30, 31, 36 | M | done (2026-12-11, #462) |
 | VZB-11 | `cmdmx-viz`'s scene server on 7321: the contract, the guard from the daemon or the **A** key, `scene.snapshot`; tests `vis_32_…` to `vis_34_…`. Needs VZB-10. | VIS-32..34 | M | done (2026-12-11, #470) |
 | VZB-12 | The manual's *Building the stage*, `tests/manual/visualiser.md` extended, the run where Claude builds *Kerk*'s stage. Needs VZB-11, VZE-05, VZE-06. | VIS-35 | S | done (2026-12-11, #470) |
-| VIZ-05 | Write the module spec for IDEA-71, pre-vis by hand in CMDMXVIZ (select a fixture or a stage part in the 3D window, drag it and type its numbers), with the `Builds:` line; the owner approves. Needs VZB-12. | IDEA-71 | S | todo |
+| VIZ-05 | Write the module spec for IDEA-71, pre-vis by hand (select, move and type fixtures and parts in the 3D window, hang lamps on a bar, add parts from buttons) with the `Builds:` line; the owner approves. Needs VZB-12. | IDEA-71 | S | done (2026-12-11, #PRNUM) |
+| VZB-13 | `cmdmx-viz` picks fixtures and parts, moves the edit selection on the grid, hangs lamps on a bar, sends one `patch.place_each` or `scene.edit_each` per drag, and refuses fixture moves on its own or while locked; tests `vis_37_…` to `vis_39_…`, `vis_42_…`. Needs VIZ-05. | VIS-37..39, 42 | M | todo |
+| VZB-14 | The panel with typed numbers for the edit selection, the buttons that add parts, Import model and ⌫; tests `vis_40_…`, `vis_41_…`. Needs VZB-13. | VIS-40, 41 | M | todo |
+| VZB-15 | The manual's *Placing by hand*, `tests/manual/visualiser.md` extended, the run. Needs VZB-14. | VIS-43 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
