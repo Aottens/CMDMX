@@ -91,6 +91,10 @@ fn follow(port: u16, deck: Deck, on: &mut impl FnMut(Event)) {
                     if applied.changed {
                         on(Event::Scene(&scene));
                     }
+                    // VIS-15: queries only, never a change.
+                    if (scene.queries().into_iter()).any(|q| ws.send(Message::text(q)).is_err()) {
+                        break;
+                    }
                 }
                 on(Event::Disconnected);
             }

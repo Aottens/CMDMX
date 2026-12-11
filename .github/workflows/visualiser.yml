@@ -18,7 +18,7 @@ jobs:
         working-directory: subprojects/visualiser
     steps:
       - uses: actions/checkout@v4
-      - name: anything for the visualiser? (VIS-02)
+      - name: anything for the visualiser? (VIS-02, VIS-15)
         id: changed
         working-directory: .
         env:
@@ -31,12 +31,13 @@ jobs:
             || ! git fetch -q --depth=1 origin "$base"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
             echo "no base to compare with: building"
-          elif git diff --quiet "$base" HEAD -- subprojects/visualiser .github/workflows/visualiser.yml; then
+          elif git diff --quiet "$base" HEAD -- subprojects/visualiser .github/workflows/visualiser.yml \
+            subprojects/engine/cmdmx-core subprojects/engine/cmdmx-protocols subprojects/engine/cmdmx-daemon; then
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "nothing under subprojects/visualiser/ changed: passing without a build"
+            echo "nothing the visualiser builds or runs changed: passing without a build"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "subprojects/visualiser/ changed: building"
+            echo "the visualiser or an engine crate it uses changed: building"
           fi
       - name: system libraries for Bevy
         if: steps.changed.outputs.run == 'true'
