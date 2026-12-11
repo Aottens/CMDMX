@@ -7,8 +7,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Now
 - Phase 1: a well-working general DMX console. Its finish line is a real Sunday service on CMDMX (VS4-03).
 - The church keeps running on Lightkey until Christmas, then on CMDMX (owner, 2026-11-06).
-- IDEA-35 batches D (working on many at once), E (patch and profiles), F (controls and small things), G (show files),
-  I (behaviour that differs from Titan) and J (input paths) are complete; schema 15 holds batch I's keys.
+- IDEA-35 batches D, E, F, G, I (behaviour that differs from Titan) and J are complete; schema 15 holds batch I's keys.
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
@@ -53,6 +52,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- Approve the visualiser's brief (`specs/visualiser-brief.md`, VIZ-01) and answer its eight questions (section 12).
 - Give *Kerk*'s heights for zones in 3D: the front and back truss (floor to bar) and the movers' stage height.
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
