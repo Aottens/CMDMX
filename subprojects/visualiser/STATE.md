@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-11 (VZB-11, VZB-12, FIX-54)_
+_Last updated: 2026-12-11 (FIX-53, FIX-55, FIX-57)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -86,8 +86,7 @@ VZB-11 is the scene server (VIS-32..34), `cmdmx-viz/src/server.rs`:
 The run: `tests/manual/runs/2026-12-11-VZB-12.md` (*Kerk*'s stage built through `cmdmx-mcp`, 58–63 fps).
 
 ## Next
-VIZ-05, the spec for pre-vis by hand (IDEA-71), by the CMDMXVIZ main session. Open fixes: FIX-53 (the app menu says
-cmdmx-viz), FIX-55 (a dot on the back of a lit fixture).
+VIZ-05, the spec for pre-vis by hand (IDEA-71), by the CMDMXVIZ main session. No open fixes.
 
 ## Good to know
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
