@@ -1,8 +1,14 @@
 # engine — State
 
-_Last updated: 2026-12-11 (MLB-02)_
+_Last updated: 2026-12-11 (VZE-01)_
 
 ## Current step
+VZE-01 (2026-12-11, PLN-33, SHW-46): `Place` and `PlaceEdit` gain `tilt` and `roll` (degrees, wrapped into -180..=180
+by `valid_place`; a non-finite value is `InvalidPlace` naming the field, and the call changes nothing), absent from JSON
+at 0. `patch.arrange` takes them from the first fixture; `place_edit` in `ipc.rs` reads them, the snapshot carries them
+in `place`. The engine only stores them. Schema 30 (29 -> 30 changes nothing else). Tests `pln_33_…`, `shw_46_…` in
+`cmdmx-core/tests/plan.rs`, `pln_33_patch_place_takes_tilt_and_roll_and_the_snapshot_carries_them`.
+
 MLB-02 (2026-12-10, MED-09): `ShowStore::with_media_dir`, and `show.list` answers `media_dir` so the app can reveal
 the media folder; test `med_09_show_list_answers_the_media_folder`.
 

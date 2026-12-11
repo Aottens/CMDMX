@@ -1458,6 +1458,8 @@ fn place_edit(v: &serde_json::Value) -> Result<PlaceEdit, String> {
         y: opt_f32(v, "y")?,
         z: opt_f32(v, "z")?,
         rot: opt_f32(v, "rot")?,
+        tilt: opt_f32(v, "tilt")?,
+        roll: opt_f32(v, "roll")?,
         cell_pitch: opt_f32(v, "cell_pitch")?,
     })
 }
@@ -8054,6 +8056,33 @@ mod tests {
         )
         .unwrap();
         assert!(e.images().is_empty());
+    }
+
+    #[test]
+    fn pln_33_patch_place_takes_tilt_and_roll_and_the_snapshot_carries_them() {
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        match ok(r#"{"v":1,"cmd":"patch.place","ids":[1],"tilt":45,"roll":-10}"#) {
+            Command::PatchPlace { edit, .. } => {
+                assert_eq!((edit.tilt, edit.roll), (Some(45.0), Some(-10.0)));
+            }
+            other => panic!("{other:?}"),
+        }
+        match ok(r#"{"v":1,"cmd":"patch.place_each","places":[{"id":1,"x":1,"y":2,"tilt":30}]}"#) {
+            Command::PatchPlaceEach { places } => assert_eq!(places[0].1.tilt, Some(30.0)),
+            other => panic!("{other:?}"),
+        }
+        let mut e = engine();
+        run_json(
+            &mut e,
+            r#"{"v":1,"cmd":"patch.place","ids":[1],"x":1,"tilt":45}"#,
+        )
+        .unwrap();
+        let v = snapshot_of(&e);
+        let f = (v["fixtures"].as_array().unwrap().iter())
+            .find(|f| f["id"] == json!(1))
+            .unwrap();
+        assert_eq!(f["place"]["tilt"], json!(45.0), "{f}");
+        assert!(f["place"].get("roll").is_none(), "left out at 0: {f}");
     }
 
     #[test]

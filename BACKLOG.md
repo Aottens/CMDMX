@@ -737,7 +737,7 @@ VZE-02 alone (before V4).
 | VZB-02 | `cmdmx-scene` (bodies, the unplaced row, the deck, cells, live light) and the IPC client that builds the scene from a test daemon, headless; tests `vis_03_…` to `vis_09_…`. Needs VZB-01. | VIS-03..09 | M | done (2026-12-11, #443) |
 | VZB-03 | The Bevy window: bodies by kind, cones and pools, the orbit camera, the frame-rate overlay, 60 fps with the church rig. Needs VZB-02. | VIS-01 (the Bevy pin), VIS-10..13 | M | todo |
 | VZB-04 | The CMDMXVIZ name in the window and docs, the manual page *The visualiser*, `tests/manual/visualiser.md` on Art-Net with a copy of *Kerk*. Needs VZB-03. | VIS-14, BRD-26 | S | todo |
-| VZE-01 | CMDMX core, show and daemon: `tilt` and `roll` in the place, the next schema; tests `pln_33_…`, `shw_46_…`. For the CMDMX session, before V2. Needs VIZ-02. | PLN-33, SHW-46 | S | todo |
+| VZE-01 | CMDMX core, show and daemon: `tilt` and `roll` in the place, the next schema; tests `pln_33_…`, `shw_46_…`. For the CMDMX session, before V2. Needs VIZ-02. | PLN-33, SHW-46 | S | done (2026-12-11, #446) |
 | VZE-02 | CMDMX core, show and daemon: a uuid per patched fixture, made by the daemon, the next schema; tests `pat_52_…`, `shw_47_…`. For the CMDMX session, before V4. Needs VIZ-02. | PAT-52, SHW-47 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)

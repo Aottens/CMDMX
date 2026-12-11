@@ -183,7 +183,7 @@ fn pln_01_a_copy_gets_no_place() {
 
 #[test]
 fn shw_33_place_and_plan_grid_are_saved_only_when_set_and_survive_a_reopen() {
-    assert_eq!(SCHEMA_VERSION, 29);
+    assert_eq!(SCHEMA_VERSION, 30);
     let (mut e, ids) = rig(2);
     let text: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
     let text = text.to_string();
@@ -197,7 +197,7 @@ fn shw_33_place_and_plan_grid_are_saved_only_when_set_and_survive_a_reopen() {
         .unwrap();
     e.set_plan_grid(0.25).unwrap();
     let v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
-    assert_eq!(v["schema_version"], json!(29));
+    assert_eq!(v["schema_version"], json!(30));
     assert_eq!(v["settings"]["plan_grid"], json!(0.25));
     let fixtures = v["patch"]["fixtures"].as_array().unwrap();
     assert_eq!(
@@ -221,7 +221,7 @@ fn shw_33_a_schema_16_show_loads_with_every_fixture_unplaced() {
     let mut v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
     v["schema_version"] = json!(16);
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 13, "{migrations:?}");
+    assert_eq!(migrations.len(), 14, "{migrations:?}");
     assert!(migrations[0].starts_with("16 -> 17"), "{migrations:?}");
     let (loaded, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -247,7 +247,7 @@ fn shw_33_a_place_out_of_range_in_the_file_loads_unplaced_with_a_warning() {
 fn shw_33_a_newer_schema_is_refused() {
     let (e, _) = rig(1);
     let mut v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
-    v["schema_version"] = json!(30);
+    v["schema_version"] = json!(31);
     assert!(Show::from_json(&v.to_string()).is_err());
 }
 
@@ -639,4 +639,93 @@ fn pln_19_anything_else_is_other() {
     let pan_only =
         r#"{ "attributes": [ { "name": "Pan", "group": "P", "kind": "Ltp", "channel": 1 } ] }"#;
     assert_eq!(kind_of(pan_only), FixtureKind::Other);
+}
+
+// ---------- PLN-33: tilt and roll in the place; SHW-46 ----------
+
+fn turn(tilt: f32, roll: f32) -> PlaceEdit {
+    PlaceEdit {
+        tilt: Some(tilt),
+        roll: Some(roll),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn pln_33_place_sets_tilt_and_roll_and_keeps_the_other_fields() {
+    let (mut e, ids) = rig(1);
+    e.patch_place(&ids, &full(1.0, 2.0, 3.0, 90.0)).unwrap();
+    e.patch_place(&ids, &turn(45.0, -30.0)).unwrap();
+    assert_at(&e, ids[0], 1.0, 2.0, 3.0, 90.0);
+    let p = place(&e, ids[0]).unwrap();
+    assert!(close(p.tilt, 45.0) && close(p.roll, -30.0), "{p:?}");
+    // A later edit without them keeps them.
+    e.patch_place(&ids, &xy(4.0, 4.0)).unwrap();
+    let p = place(&e, ids[0]).unwrap();
+    assert!(close(p.tilt, 45.0) && close(p.roll, -30.0), "{p:?}");
+}
+
+#[test]
+fn pln_33_a_value_outside_minus_180_to_180_is_wrapped() {
+    let (mut e, ids) = rig(1);
+    e.patch_place(&ids, &turn(190.0, -270.0)).unwrap();
+    let p = place(&e, ids[0]).unwrap();
+    assert!(close(p.tilt, -170.0) && close(p.roll, 90.0), "{p:?}");
+    e.patch_place(&ids, &turn(360.0, 180.0)).unwrap();
+    let p = place(&e, ids[0]).unwrap();
+    assert!(close(p.tilt, 0.0) && close(p.roll.abs(), 180.0), "{p:?}");
+    assert_refused(e.patch_place(&ids, &turn(f32::NAN, 0.0)), "tilt");
+}
+
+#[test]
+fn pln_33_tilt_and_roll_are_left_out_of_the_file_at_zero() {
+    let (mut e, ids) = rig(2);
+    e.patch_place(&ids[..1], &full(1.0, 1.0, 0.0, 0.0)).unwrap();
+    e.patch_place(&ids[1..], &full(2.0, 1.0, 0.0, 0.0)).unwrap();
+    e.patch_place(&ids[1..], &turn(45.0, 0.0)).unwrap();
+    let v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
+    let places: Vec<&Json> = (v["patch"]["fixtures"].as_array().unwrap().iter())
+        .map(|f| &f["place"])
+        .collect();
+    assert!(
+        places[0].get("tilt").is_none() && places[0].get("roll").is_none(),
+        "{:?}",
+        places[0]
+    );
+    assert_eq!(places[1]["tilt"], json!(45.0), "{:?}", places[1]);
+    assert!(places[1].get("roll").is_none(), "{:?}", places[1]);
+    let (show, _) = Show::from_json(&v.to_string()).unwrap();
+    let (loaded, _) = Engine::from_show(&show);
+    let p = place(&loaded, ids[1]).unwrap();
+    assert!(close(p.tilt, 45.0) && close(p.roll, 0.0), "{p:?}");
+}
+
+#[test]
+fn pln_33_arrange_takes_tilt_and_roll_from_the_first_fixture() {
+    let (mut e, ids) = rig(3);
+    e.patch_place(&ids[..1], &full(0.0, 0.0, 4.0, 0.0)).unwrap();
+    e.patch_place(&ids[..1], &turn(45.0, 10.0)).unwrap();
+    e.patch_arrange(&ids, &Arrangement::Line { spacing: Some(1.0) })
+        .unwrap();
+    for &id in &ids {
+        let p = place(&e, id).unwrap();
+        assert!(close(p.tilt, 45.0) && close(p.roll, 10.0), "{id}: {p:?}");
+    }
+}
+
+#[test]
+fn shw_46_an_older_show_loads_with_tilt_and_roll_at_zero() {
+    assert_eq!(SCHEMA_VERSION, 30);
+    let (mut e, ids) = rig(1);
+    e.patch_place(&ids, &full(1.0, 2.0, 3.0, 90.0)).unwrap();
+    let mut v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
+    v["schema_version"] = json!(29);
+    let (show, lines) = Show::from_json(&v.to_string()).unwrap();
+    assert_eq!(show.schema_version, SCHEMA_VERSION);
+    assert!(lines.iter().any(|l| l.starts_with("29 -> 30")), "{lines:?}");
+    let (loaded, warnings) = Engine::from_show(&show);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_at(&loaded, ids[0], 1.0, 2.0, 3.0, 90.0);
+    let p = place(&loaded, ids[0]).unwrap();
+    assert!(close(p.tilt, 0.0) && close(p.roll, 0.0), "{p:?}");
 }
