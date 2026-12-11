@@ -116,7 +116,8 @@ fn same_structure(a: &Scene, b: &Scene) -> bool {
     a.deck == b.deck
         && a.bodies.len() == b.bodies.len()
         && a.bodies.iter().zip(&b.bodies).all(|(x, y)| {
-            (x.id, x.kind, x.placed, x.at, x.rot) == (y.id, y.kind, y.placed, y.at, y.rot)
+            (x.id, x.number, x.kind, x.placed, x.at, x.rot)
+                == (y.id, y.number, y.kind, y.placed, y.at, y.rot)
                 && x.cells.len() == y.cells.len()
                 && x.cells.iter().zip(&y.cells).all(|(c, d)| c.at == d.at)
         })
@@ -426,5 +427,33 @@ pub fn labels(
                 v.set_if_neq(Visibility::Hidden);
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vis_06_a_renumber_rebuilds_the_unplaced_label() {
+        let body = Body {
+            id: 7,
+            number: 3,
+            kind: Kind::Dimmer,
+            placed: false,
+            at: [0.0, 7.0, -0.6],
+            rot: 0.0,
+            light: Light::DARK,
+            cells: Vec::new(),
+        };
+        let mut a = Scene::new(Deck::default());
+        a.bodies.push(body);
+        let mut b = a.clone();
+        b.bodies[0].number = 12;
+        assert!(!same_structure(&a, &b), "a new number needs a new label");
+        b.bodies[0].number = 3;
+        b.bodies[0].light.i = 1.0;
+        assert!(same_structure(&a, &b), "only the light changed");
     }
 }
