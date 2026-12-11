@@ -11,6 +11,8 @@ MIDI controller, or both.
 - **Out:** Art-Net, sACN and ENTTEC-Pro-compatible USB interfaces. **In:** any MIDI controller
   and any OSC app, mapped by Learn, with motor-fader and LED feedback; Mackie Control surfaces
   such as the Behringer BCF2000 work out of the box.
+- **Beyond the Titan basics:** a rig plan, layered and pixel effects, zones that lay video, NDI and stills over the
+  rig, and programming by asking Claude.
 - **Fixtures:** the whole open QLC+ library (about 1800 fixtures), plus profiles typed from a
   plain channel list for fixtures nobody has a file for.
 
@@ -24,26 +26,25 @@ The goal is a well-working general DMX console. Its first proof is a real Sunday
 owner's church run on it instead of Lightkey: moving-head washes, mixed RGBW / RGB+Lime / RGB
 pars and theatre spots.
 
-![The main screen: groups, colour palettes, function buttons, keypad, softkeys, attribute bar, the Undo and Redo keys and playback faders](docs/screenshots/main-screen.png)
+![The main screen: fixtures, groups, gel colour palettes, the programmer, function keys, keypad, softkeys and playback faders](docs/screenshots/main-screen.png)
 
-*The main screen, against a demo of the church rig: twelve colour palettes, ten pars in the
-programmer (red) on palette 5, three faders up, and softkey G ready to undo "Apply palette 5".
-Controls that are not built yet are greyed out.*
+*The main screen on a copy of the church show: LEE gel palettes, five pars in the programmer (red) at 80 % on L164
+Flame Red, four playbacks up on page 1.*
 
-![The Colour workspace: fixtures, colour picker, colour palettes and the Programmer window](docs/screenshots/colour-workspace.png)
+![The Plan window: the church rig from above in its live colours, with two zones drawn as frames](docs/screenshots/plan-window.png)
 
-*The Colour workspace (F3): the selected pars in blue, the colour picker, and the Programmer
-window with each fixture's values; cyan means the value comes from a palette.*
+*The Plan window: the rig from above in its live colours; the zones Kerstavond (a video) and Achterwand (a colour
+wave with a ripple on top) colour the fixtures inside their frames.*
 
 ## Status
 
-Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
-driven the real church rig through the Eurolite: fades comparable with Lightkey, and `kill -9` mid-show dropped no DMX
-frame. Phase 2 is well under way: the rig plan, effect layers, pixel effects, zones with video and NDI, in planes and
-volumes, a media library with its own window, and programming by asking an assistant. Next: the Christmas show, then
-VS4-07 (with VS8-01) and VS4-03, the first service; the Plan's zone views (ZDB-03) and FIX-36. The open-hardware desk
-([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
-[`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+Phase 1, under active development, not yet trusted for a full service: the church runs on Lightkey until Christmas.
+CMDMX has driven the real church rig through the Eurolite: fades comparable with Lightkey, and `kill -9` mid-show
+dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pixel effects, zones with video and NDI in
+planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
+the first service; the Plan's Front and Side views (ZDB-03), FIX-36 and the visualiser brief (VIZ-01). The open-hardware
+desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
+plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
 
@@ -237,6 +238,13 @@ VS4-07 (with VS8-01) and VS4-03, the first service; the Plan's zone views (ZDB-0
   it, so a cyan and a magenta layer both show, a dimmer wave dims a cue's look and a ripple lays its rings over a wash.
   The effect wheels follow the effect: what it does not use is left out, and a pixel effect turns Angle (endless),
   Zoom and Repeat on the wheels. In the app: the *Blend* chips under *Stack*, in the map editor too.
+
+![The Shapes workspace: the Pixel looks, the Effect editor on a Radial source and the effect wheels](docs/screenshots/effect-editor.png)
+
+*The Shapes workspace with the Ripple pixel look on eighteen pars: the Effect editor's source, output, stack and
+blend, and Size, Speed, Angle, Zoom and Repeat on the wheels.*
+
+**Zones and media**
 - Zones in the engine: a rectangle on the rig plan holding a stack of up to eight layers (a colour, bands, rings,
   noise, text, an image or a video file), each with opacity, a blend (Over, Add, Max, Multiply, Screen), a move, turn and scale,
   tint, brightness, contrast and a mask, composed into one picture that every fixture or bar cell inside the
@@ -267,6 +275,15 @@ VS4-07 (with VS8-01) and VS4-03, the first service; the Plan's zone views (ZDB-0
   generators, videos (with thumbnails) and NDI sources to drag onto a card. *New zone* offers *Ambilight* (the rig
   follows an NDI picture such as the presentation screen; with none sending it takes a source by name and says so), *Colour wave*, *Ripple from the centre*, *Text* and *Video*,
   each at Intensity 0. Changes go through the programmer; the window reopens where it was.
+
+![The Composer: the zones with live pictures, the Achterwand zone's two layers as cards, the chosen layer's controls and the media browser](docs/screenshots/composer.png)
+
+*The Composer: a Linear layer under a Radial one blended with Screen, and the library's stills and videos ready to
+drag onto a card.*
+
+![The Media window: stills and videos in a grid, with a video chosen and its facts, Used by and tags](docs/screenshots/media-window.png)
+
+*The Media window: the video under the Kerstavond zone, with its size, length, where it is used and its tag.*
 
 **Playbacks, cue lists and chases**
 - Record the programmer onto a handle; Replace/Merge/Update, Copy/Move/Delete, Titan paging
@@ -329,9 +346,9 @@ VS4-07 (with VS8-01) and VS4-03, the first service; the Plan's zone views (ZDB-0
   church iPad mini.
 - Elgato Stream Decks (Original, MK.2, Mini, XL, Neo, +, Pedal) driven by the engine itself, no
   Elgato app needed: a fresh deck gets playback keys, page and Go, each key drawn with the
-  playback's legend, colour, level and state. In the Control screen you link keys by dragging a
-  playback, Go, a page or the GM onto a key, by right-click or by Learn; a deck has its own pages. Keys copy and move
-  to any page, and a page clears in one go.
+  playback's legend, colour, level and state. The Control screen draws the deck on screen, where you link keys by
+  dragging a playback, Go, a page or the GM onto a key, by right-click or by Learn; a deck has its own pages. Keys copy
+  and move to any page, and a page clears in one go.
 - Mappings can be renamed and duplicated, a profile too, and their device pattern changed on the Control screen.
 - Programming from a surface: with the app open, a surface's keypad types into the app's one command line
   (`BCF2000 › 1 Thro 4 @`), its Record, Update, Copy, Move, Delete and other function keys arm the app's buttons,
@@ -420,12 +437,13 @@ Tests: `cargo test` in `subprojects/engine`.
 ```
 PROJECT.md ARCHITECTURE.md DECISIONS.md STATE.md BACKLOG.md IDEAS.md CLAUDE.md
 specs/              PRD, ADRs, module specs with numbered acceptance criteria, UX sketch
-subprojects/engine  Rust workspace: cmdmx-core, -protocols, -control, -daemon
-subprojects/app     SwiftPM app (Command Line Tools only, no Xcode.app)
+subprojects/engine  Rust workspace: cmdmx-core, -protocols, -control, -daemon, -mcp (the assistant's server)
+subprojects/app     SwiftPM app and its cmdmx-media helper (Command Line Tools only, no Xcode.app)
 subprojects/hardware  Open-hardware desk (phase 10 track): PCB, firmware, CAD, BOM
+subprojects/website  Download site and the user manual (mdBook)
 tests/              scenario tests, manual and hardware checklists
 touchosc/           TouchOSC Mk1 layout and its generator
-scripts/            tracking check (runs in CI)
+scripts/            tracking check and risk gate (run in CI), dashboard, IPC and CPU tools
 docs/screenshots/   README images
 ```
 
