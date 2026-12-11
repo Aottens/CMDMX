@@ -11,7 +11,8 @@ use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use cmdmx_scene::{
-    aim, beam_edges, lamp_behind, Body, Deck, Kind, Light, Part, Scene, Shape, Stage, DEFAULT_PITCH,
+    aim, beam_edges, pool_half_angle, Body, Deck, Kind, Light, Part, Scene, Shape, Stage,
+    DEFAULT_PITCH,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -623,13 +624,13 @@ pub fn aim_beams(
         };
         let d = to_bevy(b.dir);
         let up = if d.y.abs() > 0.99 { Vec3::X } else { Vec3::Y };
-        // As if the light came from the lamp behind the lens, so the pool is as wide as the cone.
-        let back = lamp_behind(b.lens, b.angle);
-        *t = Transform::from_translation(to_bevy(b.from) - d * back).looking_to(d, up);
-        let half = b.angle.to_radians() / 2.0;
-        s.range = b.len + back + 1.0;
-        s.outer_angle = half;
-        s.inner_angle = half * 0.8;
+        // The light sits at the lens (nothing behind it is lit); its cone gives the pool's width
+        // where the beam ends.
+        *t = Transform::from_translation(to_bevy(b.from)).looking_to(d, up);
+        let outer = pool_half_angle(b.lens, b.angle, b.len);
+        s.range = b.len + 1.0;
+        s.outer_angle = outer;
+        s.inner_angle = outer * 0.8;
     }
 }
 

@@ -64,7 +64,7 @@ VZB-10 draws it and keeps its file (VIS-30, 31, 36, FIX-45):
   loaded under a path); the floor 5 mm under the lowest room or deck; F's front view follows `stage.deck()`. A beam is a
   frustum of its own (`beam_edges`), as wide as the lens (`Kind::lens`, `Body::cell_lens`) and ending on
   `Stage::end` with its far ring on that surface; its mesh is rewritten only when the beam changed (`BeamShape`). The
-  pool's spot light sits `lamp_behind` the lens. The sanity run: 61–64 fps with the Demo rig on Art-Net, all channels
+  pool's spot light sits at the lens, its cone as wide as the pool where the beam ends (`pool_half_angle`, FIX-55). The sanity run: 61–64 fps with the Demo rig on Art-Net, all channels
   sweeping, and a stage of every kind plus a glTF model.
 
 VZB-11 is the scene server (VIS-32..34), `cmdmx-viz/src/server.rs`:
@@ -105,8 +105,8 @@ cmdmx-viz), FIX-55 (a dot on the back of a lit fixture).
   Stairs rise from the front edge to the back; a Truss stops light on its square envelope and a Pipe on its side
   only (no end caps); a Room is met only from the inside. Every number must be finite and a Mesh's scale above 0,
   since JSON cannot hold an infinity. A `.gltf` is copied in alone, so one with external buffers will not open.
-- Choices of VZB-10: a bar cell's lens is the distance between its cells (one cell: 0.04 m); the pool's light starts
-  `lamp_behind` the lens (angle at least 0.5°); `Stage::deck()` takes Rooms and Decks only, 0 without; V1's deck
+- Choices of VZB-10: a bar cell's lens is the distance between its cells (one cell: 0.04 m); the pool's light sits at
+  the lens, so nothing behind it is lit (FIX-55; angle 0.5–170°); `Stage::deck()` takes Rooms and Decks only, 0 without; V1's deck
   part has a fixed uuid; a failed save is tried again every 250 ms and logged once.
 - Keys (⌘Z, **A**, **P**) reach the window only while it is in front: a driven run needs full-screen control for them.
 - To screenshot the window in a driven run, wrap the binary in a run-only `.app` with its own bundle id
