@@ -17,7 +17,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
    candidate is cut from main on the owner's word (REL-26).
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ, the 3D visualiser, runs as a track of its own: next V1, VZB-01 (`specs/modules/visualiser.md`).
+5. CMDMXVIZ, the 3D visualiser, its own track: V1 runs headless; next the Bevy window, VZB-03 (`visualiser.md`).
 6. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
@@ -36,10 +36,10 @@ Runs only the owner can do (gate 3):
   stand can be tested now with an acrylic stand-in, the rest needs the screen below.
 
 Programming and small checks:
+- Add `visualiser (Rust)` to the ruleset *main: required checks* (ARV-10, VIS-02): its workflow has run on #443.
 - Program the service in *Kerk* at home on Art-Net as `tests/hardware/church.md` asks (steady looks, *Front band*,
-  *Front spreker*), by asking the assistant (Claude Code and Claude set it up together), and say which fresnels are band
-  and speaker. Say the word to cut the service candidate once the show is there (REL-26): a show saved with a newer
-  schema does not open on an older release.
+  *Front spreker*), by asking the assistant, and say which fresnels are band and speaker. Say the word to cut the
+  service candidate once the show is there (REL-26): a show of a newer schema does not open on an older release.
 - With a Stream Deck or the BCF2000 on the desk, tick *Programming from a surface* and *Lock from a surface* in
   `tests/hardware/streamdeck.md`, and its new Unfold line under *On-screen deck* (a ⌥-drop while unfolded).
 - Tick the open lines of `tests/manual/selection-orders.md`, Stap 2 and 10 of `tests/manual/plan.md` (⌘-drop,
