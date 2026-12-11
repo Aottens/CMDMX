@@ -11,11 +11,12 @@ such as an LED bar, takes part as its cells, each at its own place.
 
 ## Making a zone
 
-On the plan (the Fixtures window's Plan or the Plan window), press **Edit**, then:
+On the plan (the Fixtures window's Plan or the Plan window), press **Edit**, then, in the title row's **⋯** menu:
 
-- **Zone**, and drag a rectangle over the fixtures. The zone is called *Zone 1*, *Zone 2*, …; it snaps to the plan
+- **Draw Zone**, and drag a rectangle over the fixtures (a blue **Zone** in the title row shows it is on; press it to
+  stop). The zone is called *Zone 1*, *Zone 2*, …; it snaps to the plan
   grid (hold ⌘ for no snap).
-- Or select fixtures and press **Zone from selection**: the zone fits around them with a quarter metre to spare.
+- Or select fixtures and choose **Zone from Selection**: the zone fits around them with a quarter metre to spare.
 
 In Edit every zone has handles: drag a **corner** to resize it, its **frame** or **name** to move it, and the round
 **turn handle** above it to turn it (hold ⇧ for steps of 15°). Each drag is one step for ⌘Z. A fixture you move into a

@@ -54,7 +54,7 @@ struct PanelWindow<Accessory: View, Content: View>: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text(title.uppercased()).font(Typo.legend(Typo.body, .semibold)).tracking(0.7)
-                    .foregroundStyle(t.fg).lineLimit(1)
+                    .foregroundStyle(t.fg).lineLimit(1).fixedSize()   // FIX-33: the title never gives way
                 Spacer(minLength: 0)
                 accessory
                 Text(info).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).lineLimit(1)
