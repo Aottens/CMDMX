@@ -2932,6 +2932,15 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             Some(serde_json::Value::Null) => None,
             Some(serde_json::Value::String(s)) if s == "grid" => Some(crate::live::View::Grid),
             Some(serde_json::Value::String(s)) if s == "dmx" => {
+                // IPC-75: `"lines":"all"` watches every line.
+                if let Some(l) = v.get("lines") {
+                    return match l {
+                        serde_json::Value::String(s) if s == "all" => {
+                            Ok(Command::OutputWatch(Some(crate::live::View::DmxAll)))
+                        }
+                        _ => Err("\"lines\" is \"all\"".into()),
+                    };
+                }
                 let line: u16 = uint(&v, "line")?;
                 if line == 0 {
                     return Err("\"line\" starts at 1".into());
@@ -11592,6 +11601,18 @@ mod tests {
         assert_eq!(
             v["output"],
             json!([{"id":1,"i":1.0,"rgb":null,"source":"1.1","tracked":false,"effect":false}])
+        );
+    }
+
+    #[test]
+    fn ipc_75_output_watch_all_lines_parses() {
+        use crate::live::View;
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"output.watch","view":"dmx","lines":"all"}"#).unwrap(),
+            Command::OutputWatch(Some(View::DmxAll))
+        );
+        assert!(
+            parse_command(r#"{"v":1,"cmd":"output.watch","view":"dmx","lines":"some"}"#).is_err()
         );
     }
 
