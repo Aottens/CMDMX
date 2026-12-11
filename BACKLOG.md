@@ -741,7 +741,7 @@ VZE-02 alone (before V4).
 | VZB-04 | The CMDMXVIZ name in the window and docs, the manual page *The visualiser*, `tests/manual/visualiser.md` on Art-Net with a copy of *Kerk*. Needs VZB-03. | VIS-14, BRD-26 | S | done (2026-12-11, #447; 59–61 fps, Bevy stays) |
 | VIZ-03 | Write the module spec for V2 of the brief (movement and optics: DMX decoding with the profile, pan, tilt, zoom, focus and strobe; the IPC watch of all lines; Art-Net and sACN input; orientation from PLN-33; the app's menu item and `cmdmx-viz` in the bundle) with the `Builds:` line; the owner approves. Needs VZB-04. | IDEA-41 | S | todo |
 | VZE-01 | CMDMX core, show and daemon: `tilt` and `roll` in the place, the next schema; tests `pln_33_…`, `shw_46_…`. For the CMDMX session, before V2. Needs VIZ-02. | PLN-33, SHW-46 | S | done (2026-12-11, #446) |
-| VZE-02 | CMDMX core, show and daemon: a uuid per patched fixture, made by the daemon, the next schema; tests `pat_52_…`, `shw_47_…`. For the CMDMX session, before V4. Needs VIZ-02. | PAT-52, SHW-47 | S | todo |
+| VZE-02 | CMDMX core, show and daemon: a uuid per patched fixture, made by the daemon, the next schema; tests `pat_52_…`, `shw_47_…`. For the CMDMX session, before V4. Needs VIZ-02. | PAT-52, SHW-47 | S | done (2026-12-11, #448) |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),

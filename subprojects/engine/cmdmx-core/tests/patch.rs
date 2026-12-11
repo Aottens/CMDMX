@@ -423,6 +423,7 @@ fn pat_12_low_level_patch_numbers_fixtures_by_id() {
         swap_pan_tilt: false,
         frozen_cells: Default::default(),
         place: None,
+        uuid: None,
         id: 201,
         number: 0,
         name: String::new(),
@@ -575,6 +576,7 @@ fn pat_09_name_sets_the_legend_only() {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             name: String::new(),
             ..after
         },
@@ -889,4 +891,91 @@ fn pat_24_remove_refuses_repeated_unknown_or_empty_ids() {
     assert_eq!(snapshot(&e), before, "nothing changes");
     e.patch_remove(&ids_of(&e, &[221, 222])).unwrap();
     assert!(e.fixture(a).is_none());
+}
+
+// ---- PAT-52 a uuid per fixture (core side: it stores, never makes) ----------------------
+
+/// A deterministic stand-in for the daemon's maker: "u1", "u2", ...
+fn counter() -> impl FnMut() -> String {
+    let mut n = 0;
+    move || {
+        n += 1;
+        format!("u{n}")
+    }
+}
+
+fn uuid_of(e: &Engine, number: u32) -> Option<String> {
+    e.fixture_by_number(number).unwrap().uuid.clone()
+}
+
+#[test]
+fn pat_52_core_makes_no_uuid_and_give_uuids_fills_the_missing_ones_by_id() {
+    let mut e = six_pars();
+    assert!(e.fixtures().all(|f| f.uuid.is_none()), "core makes none");
+    let mut make = counter();
+    assert!(e.give_uuids(&mut make).is_empty(), "no duplicates");
+    let mut by_id: Vec<_> = e.fixtures().map(|f| (f.id, f.uuid.clone())).collect();
+    by_id.sort();
+    let uuids: Vec<_> = by_id.into_iter().map(|(_, u)| u.unwrap()).collect();
+    assert_eq!(uuids, ["u1", "u2", "u3", "u4", "u5", "u6", "u7"]);
+    // A second pass has nothing to fill: the maker is not called.
+    let mut never = || -> String { panic!("no fixture lacks a uuid") };
+    assert!(e.give_uuids(&mut never).is_empty());
+}
+
+#[test]
+fn pat_52_renumber_move_park_mode_and_name_keep_the_uuid() {
+    let mut e = engine();
+    e.patch_add(&add("mover", Some("Small"), 1, 1, Some(1), Some(5)))
+        .unwrap();
+    e.give_uuids(&mut counter());
+    let id = id_of(&e, 5);
+    e.patch_renumber(id, 50).unwrap();
+    e.patch_move(id, 2, 10).unwrap();
+    e.patch_change_mode(id, "Big").unwrap();
+    e.patch_name(id, "Spot").unwrap();
+    e.patch_park(&[id]).unwrap();
+    e.patch_unpark(&[id]).unwrap();
+    assert_eq!(uuid_of(&e, 50).as_deref(), Some("u1"));
+}
+
+#[test]
+fn pat_52_a_copy_starts_without_a_uuid_and_the_original_keeps_its_own() {
+    let mut e = six_pars();
+    e.give_uuids(&mut counter());
+    let before = uuid_of(&e, 221);
+    let copies = e.patch_copy(&[id_of(&e, 221)], Some(500)).unwrap();
+    assert_eq!(copies.len(), 1);
+    assert_eq!(
+        uuid_of(&e, 500),
+        None,
+        "the daemon gives the copy a new one"
+    );
+    assert_eq!(uuid_of(&e, 221), before);
+}
+
+#[test]
+fn pat_52_a_later_duplicate_by_id_gets_a_new_uuid_and_is_named() {
+    let mut e = six_pars();
+    e.give_uuids(&mut counter());
+    // Make 223 hold 221's uuid, as a hand-edited file would.
+    let mut f = e.fixture_by_number(223).unwrap().clone();
+    let first = id_of(&e, 221);
+    f.uuid = uuid_of(&e, 221);
+    e.patch_remove(&[f.id]).unwrap();
+    e.patch(f.clone()).unwrap();
+    let dup = e.give_uuids(&mut || "fresh".to_string());
+    assert_eq!(dup, vec![f.id], "the later one by id");
+    assert_eq!(uuid_of(&e, 223).as_deref(), Some("fresh"));
+    assert_eq!(e.fixture(first).unwrap().uuid.as_deref(), Some("u1"));
+}
+
+#[test]
+fn pat_52_the_uuid_survives_the_undo_state_of_a_removal() {
+    let mut e = six_pars();
+    e.give_uuids(&mut counter());
+    let state = e.edit_state();
+    e.patch_remove(&[id_of(&e, 222)]).unwrap();
+    e.restore_edit_state(state);
+    assert_eq!(uuid_of(&e, 222).as_deref(), Some("u2"));
 }

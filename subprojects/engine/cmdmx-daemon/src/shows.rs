@@ -504,7 +504,16 @@ impl Shows {
             e => format!("{name}: {e}"),
         })?;
         let stamp = stamp(&path);
-        let (engine, lost) = Engine::from_show(&show);
+        let (mut engine, lost) = Engine::from_show(&show);
+        // PAT-52: a missing uuid is filled without a word; a clash is named once.
+        let dup = engine.give_uuids(&mut crate::uuid_v4);
+        if !dup.is_empty() {
+            let list: Vec<String> = dup.iter().map(u32::to_string).collect();
+            warnings.push(format!(
+                "{name}: fixture(s) {} had a uuid another fixture holds; each got a new one",
+                list.join(", ")
+            ));
+        }
         if !lost.is_empty() || !migrations.is_empty() {
             let bak = suffixed(&path, ".bak");
             warnings.push(match fs::copy(&path, &bak) {
@@ -1650,5 +1659,64 @@ mod tests {
             iso_utc(UNIX_EPOCH + Duration::from_secs(951_782_400)),
             "2000-02-29T00:00:00Z"
         );
+    }
+
+    // ---- PAT-52 uuids on load --------------------------------------------------------------
+
+    fn uuids(e: &Engine) -> Vec<(u32, Option<String>)> {
+        e.fixtures().map(|f| (f.id, f.uuid.clone())).collect()
+    }
+
+    #[test]
+    fn pat_52_an_old_show_gets_a_uuid_per_fixture_on_load_saved_with_the_next_save() {
+        let s = shows("pat52-old");
+        let json = save(&s, "Kerk", &demo());
+        let mut v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        for f in v["patch"]["fixtures"].as_array_mut().unwrap() {
+            f.as_object_mut().unwrap().remove("uuid");
+        }
+        fs::write(s.path("Kerk"), v.to_string()).unwrap();
+        let opened = s.open("Kerk").unwrap();
+        let got = uuids(&opened.engine);
+        assert!(got.iter().all(|(_, u)| u.is_some()), "{got:?}");
+        let distinct: std::collections::BTreeSet<_> = got.iter().map(|(_, u)| u).collect();
+        assert_eq!(distinct.len(), got.len());
+        assert!(
+            !opened.warnings.iter().any(|w| w.contains("uuid")),
+            "missing uuids are no warning: {:?}",
+            opened.warnings
+        );
+        let saved = opened.engine.to_show(meta("Kerk")).to_json();
+        let v: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        assert!(v["patch"]["fixtures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| f["uuid"].is_string()));
+    }
+
+    #[test]
+    fn pat_52_a_duplicate_uuid_in_a_file_gets_a_new_one_for_the_later_fixture_and_one_warning() {
+        let s = shows("pat52-dup");
+        let json = save(&s, "Kerk", &demo());
+        let mut v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let fixtures = v["patch"]["fixtures"].as_array_mut().unwrap();
+        let first = fixtures[0]["uuid"].clone();
+        assert!(first.is_string(), "the demo has uuids");
+        let later_id = fixtures[1]["id"].as_u64().unwrap() as u32;
+        fixtures[1]["uuid"] = first.clone();
+        fs::write(s.path("Kerk"), v.to_string()).unwrap();
+        let opened = s.open("Kerk").unwrap();
+        let first_id = v["patch"]["fixtures"][0]["id"].as_u64().unwrap() as u32;
+        let e = &opened.engine;
+        assert_eq!(e.fixture(first_id).unwrap().uuid.as_deref(), first.as_str());
+        let later = e.fixture(later_id).unwrap().uuid.clone().unwrap();
+        assert_ne!(Some(later.as_str()), first.as_str());
+        let dup_warnings: Vec<_> = opened
+            .warnings
+            .iter()
+            .filter(|w| w.contains("uuid"))
+            .collect();
+        assert_eq!(dup_warnings.len(), 1, "{:?}", opened.warnings);
     }
 }

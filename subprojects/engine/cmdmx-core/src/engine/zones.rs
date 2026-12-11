@@ -702,6 +702,7 @@ impl Engine {
             frozen_cells: Default::default(),
             swap_pan_tilt: false,
             place: None,
+            uuid: None,
         }
     }
 

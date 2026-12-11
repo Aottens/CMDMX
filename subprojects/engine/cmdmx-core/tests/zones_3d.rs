@@ -383,7 +383,7 @@ fn zon_24_a_change_of_plane_recomputes_at_once() {
 
 #[test]
 fn shw_45_schema_28_saves_and_loads_planes_and_depth() {
-    assert_eq!(SCHEMA_VERSION, 30);
+    assert_eq!(SCHEMA_VERSION, 31);
     let mut e = rig(&[(0.0, 1.0, 2.0)]);
     let d = Depth {
         near: Some(0.5),
@@ -399,7 +399,7 @@ fn shw_45_schema_28_saves_and_loads_planes_and_depth() {
         d,
     );
     let show = e.to_show(meta());
-    assert_eq!(show.schema_version, 30);
+    assert_eq!(show.schema_version, 31);
     let json = show.to_json();
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(
@@ -437,7 +437,7 @@ fn shw_45_an_older_show_loads_on_top_without_depth_and_plays_as_before() {
     let mut v: serde_json::Value = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
     v["schema_version"] = json!(27);
     let (show, lines) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(show.schema_version, 30);
+    assert_eq!(show.schema_version, 31);
     assert!(lines.iter().any(|l| l.starts_with("27 -> 28")), "{lines:?}");
     let (loaded, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -452,7 +452,7 @@ fn shw_45_an_older_show_loads_on_top_without_depth_and_plays_as_before() {
 fn shw_45_a_newer_schema_is_refused() {
     let mut v: serde_json::Value =
         serde_json::from_str(&rig(&[]).to_show(meta()).to_json()).unwrap();
-    v["schema_version"] = json!(31);
+    v["schema_version"] = json!(32);
     assert!(Show::from_json(&v.to_string()).is_err());
 }
 

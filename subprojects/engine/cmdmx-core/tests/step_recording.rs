@@ -52,6 +52,7 @@ fn patch(e: &mut Engine, id: FixtureId, profile: &str, address: u16) {
         swap_pan_tilt: false,
         frozen_cells: Default::default(),
         place: None,
+        uuid: None,
         id,
         number: 0,
         name: String::new(),

@@ -668,10 +668,10 @@ fn schema_27() -> String {
 
 #[test]
 fn shw_44_schema_28() {
-    assert_eq!(SCHEMA_VERSION, 30);
+    assert_eq!(SCHEMA_VERSION, 31);
     let json = church().to_show(meta()).to_json();
     let v: Json = serde_json::from_str(&json).unwrap();
-    assert_eq!(v["schema_version"], json!(30));
+    assert_eq!(v["schema_version"], json!(31));
     assert!(v.get("media").is_none() && v.get("images").is_none());
     assert!(v.get("media_next_id").is_none());
 }
