@@ -19,6 +19,22 @@ pub fn turn(rot_degrees: f32) -> Quat {
     Quat::from_rotation_y(-rot_degrees.to_radians())
 }
 
+/// VIS-23: a body as `cmdmx_scene::orient` hangs it: roll about its beam-facing z, then tilt about x,
+/// then `rot` clockwise from above; `rot` alone is [`turn`].
+pub fn orientation(rot: f32, tilt: f32, roll: f32) -> Quat {
+    turn(rot) * Quat::from_rotation_x(tilt.to_radians()) * Quat::from_rotation_z(roll.to_radians())
+}
+
+/// VIS-23: the yoke turned by `pan` degrees about the body's beam axis, as `cmdmx_scene::aim`.
+pub fn yoke(pan: f32) -> Quat {
+    turn(pan)
+}
+
+/// VIS-23: the head turned by `tilt` degrees about the yoke's arms (its x axis).
+pub fn head_tilt(tilt: f32) -> Quat {
+    Quat::from_rotation_x(tilt.to_radians())
+}
+
 /// VIS-12: (eye, target) of the front view: from the audience on the room floor, 12 m from the
 /// front edge, 1.7 m up, looking at the deck's centre.
 pub fn front_view(deck: &Deck) -> (Vec3, Vec3) {
@@ -65,6 +81,45 @@ mod tests {
                 q * Vec3::X
             );
             assert!(close(q * Vec3::Y, Vec3::Y), "rot {rot} keeps up");
+        }
+    }
+
+    #[test]
+    fn vis_23_the_drawn_body_hangs_as_orient_says() {
+        for (rot, tilt, roll) in [(0.0, 0.0, 0.0), (90.0, 0.0, 0.0), (30.0, 45.0, -20.0)] {
+            let q = orientation(rot, tilt, roll);
+            for v in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]] {
+                assert!(
+                    close(
+                        q * to_bevy(v),
+                        to_bevy(cmdmx_scene::orient(rot, tilt, roll, v))
+                    ),
+                    "rot {rot} tilt {tilt} roll {roll}, {v:?}"
+                );
+            }
+        }
+        assert!(
+            orientation(37.0, 0.0, 0.0).angle_between(turn(37.0)) < 1e-4,
+            "rot alone is V1's turn"
+        );
+    }
+
+    #[test]
+    fn vis_23_the_drawn_head_points_where_aim_says() {
+        // The yoke turns with pan, the head inside it with tilt; the lens looks along the head's -Y.
+        for (rot, tilt, roll, pan, head) in [
+            (0.0, 0.0, 0.0, 0.0, 90.0),
+            (0.0, 0.0, 0.0, 90.0, 90.0),
+            (45.0, 180.0, 0.0, -120.0, 60.0),
+            (10.0, 30.0, 15.0, 200.0, -100.0),
+        ] {
+            let q = orientation(rot, tilt, roll) * yoke(pan) * head_tilt(head);
+            let want = to_bevy(cmdmx_scene::aim(rot, tilt, roll, pan, head));
+            assert!(
+                close(q * Vec3::NEG_Y, want),
+                "{rot} {tilt} {roll} pan {pan} tilt {head}: {:?}, want {want:?}",
+                q * Vec3::NEG_Y
+            );
         }
     }
 

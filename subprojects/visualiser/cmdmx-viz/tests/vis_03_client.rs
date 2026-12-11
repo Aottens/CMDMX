@@ -215,6 +215,72 @@ fn vis_07_a_bad_deck_is_refused_at_start() {
     }
 }
 
+// VIS-21: cmdmx-viz watches every line (IPC-75) and decodes each body from it.
+
+/// The body `id` of a printed scene, once it has a decoded head for which `pred` holds.
+fn head_until(lines: &Receiver<String>, what: &str, id: u64, pred: impl Fn(&Value) -> bool) {
+    until(lines, what, |l| {
+        let Some(json) = l.strip_prefix("scene ") else {
+            return false;
+        };
+        let s: Value = serde_json::from_str(json).unwrap();
+        (s["bodies"].as_array().unwrap().iter())
+            .find(|b| b["id"] == id)
+            .is_some_and(|b| !b["head"].is_null() && pred(&b["head"]))
+    });
+}
+
+#[test]
+fn vis_21_a_fader_up_reaches_the_head_state() {
+    let home = temp_home("lines");
+    let port = free_port();
+    let _daemon = daemon(&home, port);
+    let (_viz, lines) = viz(&["--ipc-port", &port.to_string()]);
+    // 101 is a Demo/Wash mover in group 1.
+    head_until(&lines, "101 decoded", 101, |_| true);
+
+    let mut c = Client::connect(port);
+    c.send(serde_json::json!({"v": 1, "cmd": "programmer.select_group", "group": 1}));
+    c.send(
+        serde_json::json!({"v": 1, "cmd": "programmer.set", "attribute": "Dimmer", "value": 0.6}),
+    );
+    c.send(serde_json::json!({"v": 1, "cmd": "programmer.set", "attribute": "Pan", "value": 1.0}));
+    head_until(&lines, "101 at 60 % and panned", 101, |h| {
+        (h["i"].as_f64().unwrap() - 0.6).abs() < 0.01 && h["pan"].as_f64().unwrap() > 100.0
+    });
+    let _ = std::fs::remove_dir_all(home);
+}
+
+#[test]
+fn vis_21_a_second_universe_patched_is_watched_without_a_restart() {
+    let home = temp_home("universe");
+    let port = free_port();
+    let _daemon = daemon(&home, port);
+    let (_viz, lines) = viz(&["--ipc-port", &port.to_string()]);
+    head_until(&lines, "the Demo rig decoded", 101, |_| true);
+
+    // The Demo show patches only universe 1.
+    let mut c = Client::connect(port);
+    c.send(
+        serde_json::json!({"v": 1, "cmd": "patch.add", "profile": "Demo/Dimmer",
+        "mode": "default", "count": 1, "universe": 3, "address": 1, "number": 900}),
+    );
+    c.settle("the new fixture", |c| {
+        c.scene.bodies.iter().any(|b| b.universe == 3)
+    });
+    let id = (c.scene.bodies.iter())
+        .find(|b| b.universe == 3)
+        .unwrap()
+        .id;
+    head_until(
+        &lines,
+        "the fixture on line 3 decoded",
+        u64::from(id),
+        |_| true,
+    );
+    let _ = std::fs::remove_dir_all(home);
+}
+
 // VIS-15, VIS-16: the scene asks the daemon for its profiles and decodes the line the daemon sends.
 
 /// A test client of the daemon: the scene, IPC-58's entries and line 1's DMX (IPC-59), kept current.

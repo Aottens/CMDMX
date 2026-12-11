@@ -80,7 +80,10 @@ fn follow(port: u16, deck: Deck, on: &mut impl FnMut(Event)) {
         match tungstenite::connect(format!("ws://127.0.0.1:{port}/")) {
             Ok((mut ws, _)) => {
                 said_down = false;
-                while let Ok(msg) = ws.read() {
+                // VIS-21 (IPC-75): every line's DMX; a watch changes nothing in the show.
+                let watch = r#"{"v":1,"cmd":"output.watch","view":"dmx","lines":"all"}"#;
+                let watching = ws.send(Message::text(watch)).is_ok();
+                while let Some(Ok(msg)) = watching.then(|| ws.read()) {
                     let Message::Text(text) = msg else { continue };
                     let applied = scene.apply(text.as_str());
                     for f in applied.faults {
@@ -211,7 +214,9 @@ fn main() {
             (
                 pull,
                 rig::rebuild.run_if(resource_changed::<Current>),
-                rig::relight.run_if(resource_changed::<Current>),
+                rig::pose.run_if(resource_changed::<Current>),
+                rig::aim_beams.run_if(resource_changed::<Current>),
+                rig::relight,
                 rig::status,
                 rig::labels,
                 camera::drive,
