@@ -90,7 +90,8 @@ jobs:
   app:
     name: app (Swift, macOS)
     needs: app-changed
-    if: needs.app-changed.outputs.run == 'true'
+    # Fail open: if app-changed fails, its output is empty and the app still builds.
+    if: ${{ !cancelled() && needs.app-changed.outputs.run != 'false' }}
     runs-on: macos-15
     defaults:
       run:
