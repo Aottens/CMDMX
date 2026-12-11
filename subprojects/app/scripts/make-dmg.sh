@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# REL-07: build the release DMG (universal app + daemon, QLC+ fixtures, the manual for offline use: REL-29).
-# Signing (REL-05, 17): ad hoc, or Developer ID when CMDMX_SIGN_IDENTITY is set (hardened runtime).
+# REL-07: build the release DMG (universal app + daemon, CMDMXVIZ in Contents/Helpers (REL-32), QLC+ fixtures, the manual for offline use: REL-29).
+# Signing (REL-05, 17, 33): CMDMXVIZ.app before the app; ad hoc, or Developer ID when CMDMX_SIGN_IDENTITY is set (hardened runtime).
 # Notarising (REL-19): also needs CMDMX_NOTARY_KEY (.p8 path), CMDMX_NOTARY_KEY_ID, CMDMX_NOTARY_ISSUER;
 # the app is notarised and stapled, then the DMG built from it is notarised and stapled too.
 # Usage: scripts/make-dmg.sh <version> <build>   -> .build/CMDMX-<version>.dmg
@@ -19,6 +19,7 @@ TARGETS=(aarch64-apple-darwin x86_64-apple-darwin)
 for t in "${TARGETS[@]}"; do
   (cd "$ENGINE" && cargo build --release -p cmdmx-daemon -p cmdmx-mcp --target "$t")
 done
+(cd ../visualiser && rustup target add "${TARGETS[@]}")
 mkdir -p .build
 DAEMON=.build/cmdmx-daemon-universal
 lipo -create -output "$DAEMON" "$ENGINE/target/${TARGETS[0]}/release/cmdmx-daemon" "$ENGINE/target/${TARGETS[1]}/release/cmdmx-daemon"
@@ -26,7 +27,7 @@ lipo -create -output "$DAEMON" "$ENGINE/target/${TARGETS[0]}/release/cmdmx-daemo
 MCP=.build/cmdmx-mcp-universal
 lipo -create -output "$MCP" "$ENGINE/target/${TARGETS[0]}/release/cmdmx-mcp" "$ENGINE/target/${TARGETS[1]}/release/cmdmx-mcp"
 
-UNIVERSAL=1 scripts/bundle-app.sh release "$VERSION" "$BUILD"
+UNIVERSAL=1 VIZ=1 scripts/bundle-app.sh release "$VERSION" "$BUILD"
 APP=.build/CMDMX.app
 cp "$DAEMON" "$APP/Contents/MacOS/cmdmx-daemon"
 cp "$MCP" "$APP/Contents/MacOS/cmdmx-mcp"
@@ -55,10 +56,11 @@ if [ -z "$IDENTITY" ]; then
   codesign --force --sign - "$APP/Contents/MacOS/cmdmx-daemon"
   codesign --force --sign - "$APP/Contents/MacOS/cmdmx-mcp"
   codesign --force --sign - "$APP/Contents/MacOS/cmdmx-media"
+  codesign --force --sign - "$APP/Contents/Helpers/CMDMXVIZ.app"
   codesign --force --sign - "$APP"
 else
   # REL-17: Developer ID, hardened runtime, no entitlements, no --deep.
-  for f in "$APP/Contents/MacOS/cmdmx-daemon" "$APP/Contents/MacOS/cmdmx-mcp" "$APP/Contents/MacOS/cmdmx-media" "$APP"; do
+  for f in "$APP/Contents/MacOS/cmdmx-daemon" "$APP/Contents/MacOS/cmdmx-mcp" "$APP/Contents/MacOS/cmdmx-media" "$APP/Contents/Helpers/CMDMXVIZ.app" "$APP"; do
     codesign --force --timestamp --options runtime --sign "$IDENTITY" "$f"
   done
 fi
