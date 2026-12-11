@@ -612,6 +612,7 @@ build without asking (ARV-14): FIX-08 alone first (review workflow, before auto-
 | FIX-40 | Review of #447: ⇧-drag pans the wrong way vertically: the cursor delta is y-down, and the `-delta.y` flip moves the scene against the pointer (`subprojects/visualiser/cmdmx-viz/src/camera.rs:122`); the hand run saw ⇧-drag work, so check the direction first. Plausible. A defect: the trackpad's pixel delta is y-down too and passed unflipped; the pan maths is now `pan_target`, test `vis_12_shift_drag_moves_the_scene_with_the_pointer`. | VIS-12 | S | done (2026-12-11, #449) |
 | FIX-41 | Review of #447: an unplaced fixture's number label goes stale after a renumber that keeps the order: `same_structure` does not compare `number`, so the rig is not rebuilt (`subprojects/visualiser/cmdmx-viz/src/rig.rs:119`). Plausible. Fixed: `same_structure` compares `number`; test `vis_06_a_renumber_rebuilds_the_unplaced_label`. | VIS-06, VIS-10 | S | done (2026-12-11, #449) |
 | FIX-42 | The required `engine (Rust)` check failed twice on AST-07's timing test, on #427 (worst tick 253 ms against the 250 ms limit) and on #446's first run (`subprojects/engine/cmdmx-daemon/tests/assistant.rs:485`, `ast_07_a_flood_of_1000_commands_in_one_second_leaves_every_tick_on_time`): under CI load the bound is too tight or a tick really runs late. Plausible. | AST-07 | S | todo |
+| FIX-43 | The required `engine (Rust)` check failed on #450 (a spec-only PR) in `shw_31_merge_answers_the_plan_tells_every_client_and_is_one_undo_step` (`subprojects/engine/cmdmx-daemon/tests/merge.rs:268`): the other client's 500 ms drain after the dry run caught the *Saved a copy as Kerk 9 nov* notice of the earlier `show.save_copy` step, which reached it late under CI load; the test should drain that client after the save before the dry run. Plausible; the run passed on the PR's four earlier pushes. | SHW-31 | S | todo |
 
 ## Phase 10 track — hardware (parallel to phase 1)
 The open-hardware desk (IDEA-23) runs beside phase 1 (owner, 2026-10-25, DECISIONS): own sessions
@@ -731,6 +732,9 @@ are CMDMX's and go to its session.
 Builds: VZB-01 + VZB-02 (the workspace and CI job, then the scene and the IPC client; VZB-02 is the one M); VZB-03 +
 VZB-04 (the window and drawing, then the brand line, manual and run; VZB-03 is the one M); VZE-01 alone (before V2);
 VZE-02 alone (before V4).
+V2 spec `visualiser.md` VIS-15..25 with IPC-75 (VIZ-03). Builds: VZE-03 alone (the CMDMX session); VZB-05 alone (M);
+VZB-06 + VZB-07 + VZB-08 (the daemon source and drawing, Art-Net and sACN, the manual and run; VZB-06 is the one M; needs
+VZB-05 and VZE-03); VZE-04 alone (M, the CMDMX session).
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
@@ -740,9 +744,15 @@ VZE-02 alone (before V4).
 | VZB-02 | `cmdmx-scene` (bodies, the unplaced row, the deck, cells, live light) and the IPC client that builds the scene from a test daemon, headless; tests `vis_03_…` to `vis_09_…`. Needs VZB-01. | VIS-03..09 | M | done (2026-12-11, #443) |
 | VZB-03 | The Bevy window: bodies by kind, cones and pools, the orbit camera, the frame-rate overlay, 60 fps with the church rig. Needs VZB-02. | VIS-01 (the Bevy pin), VIS-10..13 | M | done (2026-12-11, #447) |
 | VZB-04 | The CMDMXVIZ name in the window and docs, the manual page *The visualiser*, `tests/manual/visualiser.md` on Art-Net with a copy of *Kerk*. Needs VZB-03. | VIS-14, BRD-26 | S | done (2026-12-11, #447; 59–61 fps, Bevy stays) |
-| VIZ-03 | Write the module spec for V2 of the brief (movement and optics: DMX decoding with the profile, pan, tilt, zoom, focus and strobe; the IPC watch of all lines; Art-Net and sACN input; orientation from PLN-33; the app's menu item and `cmdmx-viz` in the bundle) with the `Builds:` line; the owner approves. Needs VZB-04. | IDEA-41 | S | todo |
+| VIZ-03 | Write the module spec for V2 of the brief (movement and optics: DMX decoding with the profile, pan, tilt, zoom, focus and strobe; the IPC watch of all lines; Art-Net and sACN input; orientation from PLN-33; the app's menu item and `cmdmx-viz` in the bundle) with the `Builds:` line; the owner approves. Needs VZB-04. | IDEA-41 | S | done (2026-12-11, #450; every recommendation accepted) |
 | VZE-01 | CMDMX core, show and daemon: `tilt` and `roll` in the place, the next schema; tests `pln_33_…`, `shw_46_…`. For the CMDMX session, before V2. Needs VIZ-02. | PLN-33, SHW-46 | S | done (2026-12-11, #446) |
 | VZE-02 | CMDMX core, show and daemon: a uuid per patched fixture, made by the daemon, the next schema; tests `pat_52_…`, `shw_47_…`. For the CMDMX session, before V4. Needs VIZ-02. | PAT-52, SHW-47 | S | done (2026-12-11, #448) |
+| VZE-03 | CMDMX daemon: `output.watch {view: "dmx", lines: "all"}`, one `output_dmx` per changed line, new lines included; tests `ipc_75_…`. For the CMDMX session, before VZB-06. Needs VIZ-03. | IPC-75 | S | todo |
+| VZB-05 | `cmdmx-scene` decodes a fixture's DMX with its profile (`cmdmx-core` by path): intensity and colour equal to IPC-58, pan, tilt, orientation, zoom, strobe; profiles asked with `patch.profile`; `visualiser.yml` also runs on changes to `cmdmx-core`, `cmdmx-protocols` and `cmdmx-daemon`; tests `vis_15_…` to `vis_20_…`. Needs VIZ-03. | VIS-15..20 | M | todo |
+| VZB-06 | `cmdmx-viz` watches every line (IPC-75) and draws turned heads, aimed and zoomed beams and flashes; tests `vis_21_…`. Needs VZB-05, VZE-03. | VIS-21, 23 | M | todo |
+| VZB-07 | `cmdmx-viz --show <file> --artnet / --sacn`: the network sources with the show file's patch, places and profiles; tests `vis_22_…`. Needs VZB-06. | VIS-22 | S | todo |
+| VZB-08 | The manual's sources and flags, `tests/manual/visualiser.md` extended, the run with movers, zoom, strobe, orientation, Art-Net and sACN, and the frame rate. Needs VZB-07. | VIS-24, 25 | S | todo |
+| VZE-04 | CMDMX app and release: `CMDMXVIZ.app` in `CMDMX.app/Contents/Helpers/`, **Window › CMDMXVIZ** opens it, quit with CMDMX; its `ui.md` and `release.md` criteria written first for the owner (gate 1), then the build and the manual. For the CMDMX session, any time after V1. Needs VIZ-03. | UI, REL (to write) | M | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
