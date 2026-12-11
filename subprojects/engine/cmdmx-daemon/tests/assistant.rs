@@ -35,9 +35,15 @@ impl Drop for Daemon {
 }
 
 /// As `lock.rs`: a block of 50 ports per process, below the ephemeral ranges.
+/// The first port for a test process. It stays under Linux's ephemeral range (32 768+): a port in
+/// it can be a client's source port when the daemon binds, and the daemon then exits (FIX-38).
+fn port_base(pid: u32) -> u16 {
+    30_000 + (pid % 50) as u16 * 50
+}
+
 fn free_port() -> u16 {
     static NEXT: AtomicU16 = AtomicU16::new(0);
-    let base = 30_000 + (std::process::id() % 200) as u16 * 50;
+    let base = port_base(std::process::id());
     loop {
         let port = base + NEXT.fetch_add(1, Ordering::Relaxed);
         if TcpStream::connect(("127.0.0.1", port)).is_err() {
@@ -484,4 +490,14 @@ fn ast_07_a_flood_of_1000_commands_in_one_second_leaves_every_tick_on_time() {
             m["type"] == "grand_master" && m["level"].as_f64() == Some(0.33)
         });
     }
+}
+
+#[test]
+fn ast_05_test_ports_stay_below_the_ephemeral_range() {
+    // FIX-38: a few dozen ports above the highest base must stay below 32 768.
+    let highest = (0..10_000).map(port_base).max().unwrap_or(0);
+    assert!(
+        highest + 100 < 32_768,
+        "port base {highest} reaches the ephemeral range"
+    );
 }

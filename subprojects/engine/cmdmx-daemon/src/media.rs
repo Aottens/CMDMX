@@ -780,6 +780,7 @@ pub fn import(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, 
         height: height as u32,
         duration,
         fps: fps as f32,
+        bytes: size,
         thumbnail: (facts.get("thumbnail").and_then(|t| t.as_str()))
             .unwrap_or_default()
             .to_string(),
@@ -1463,6 +1464,15 @@ mod tests {
         std::fs::write(dir.join("clip.mov"), b"abc").unwrap();
         let m = import(&dir.join("clip.mov"), &dir.join("Media"), &fake("ok")).unwrap();
         assert_eq!(m.thumbnail, "iVBORw0KGgo=");
+    }
+
+    #[test]
+    fn med_01_a_video_entry_carries_its_size_in_bytes() {
+        // FIX-36: MED-01 lists `bytes` for a video as for a still.
+        let dir = tmp("video-bytes");
+        std::fs::write(dir.join("clip.mov"), b"abcdef").unwrap();
+        let m = import(&dir.join("clip.mov"), &dir.join("Media"), &fake("ok")).unwrap();
+        assert_eq!(m.bytes, 6);
     }
 
     #[test]
