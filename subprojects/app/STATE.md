@@ -1,8 +1,16 @@
 # app — State
 
-_Last updated: 2026-12-10 (MLB-02)_
+_Last updated: 2026-12-11 (VZE-04)_
 
 ## Current step
+VZE-04 (2026-12-11, UI-100..102, REL-32..34): `VizLauncher.swift` opens `Contents/Helpers/CMDMXVIZ.app` from
+**Window › CMDMXVIZ** (`CommandGroup(after: .windowList)`, no shortcut, works locked) with `--ipc-port
+<EngineClient.ipcPort>` through `NSWorkspace.openApplication`, brings a running one from this bundle forward, says
+"CMDMXVIZ is not in this build" without it; `applicationWillTerminate` quits it (terminate, then forceTerminate after
+2 s, alive checked with `kill(pid, 0)`) before the engine stops. `bundle-app.sh` with `VIZ=1` builds `cmdmx-viz` and
+the helper app (its own Info.plist, CMDMX's versions); `make-dmg.sh` sets it and signs the helper first;
+`check-dmg.sh` checks it with a headless scene line. Hand run: `tests/manual/runs/2026-12-11-VZE-04.md`.
+
 MLB-02 (2026-12-10, MED-08..10, FIX-31, 32, 34): `MediaWindow.swift` is the Media scene (`Window("Media", id:
 "media")`, ⇧⌘M, on the rail; reopens when `mediaWindowOpen`): tabs, search, tag chips, grid or `Table` (the drag sits on
 the row), drop from Finder (`media.import {paths}`), the detail panel with an `AVPlayerView` loop, Used by (posts

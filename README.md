@@ -43,9 +43,9 @@ CMDMX has driven the real church rig through the Eurolite: fades comparable with
 dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pixel effects, zones with video and NDI in
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
 the first service; the Plan's Front and Side views (ZDB-03). Beside it run the open-hardware desk
-([`hardware.md`](specs/modules/hardware.md); HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, which shows the rig
-lit and moving on its stage ([spec](specs/modules/visualiser.md); next VZB-11). Progress: [`STATE.md`](STATE.md), plan:
-[`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+([`hardware.md`](specs/modules/hardware.md); HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser (Window menu), with
+the rig lit and moving on stage ([spec](specs/modules/visualiser.md); next VZB-11). Progress: [`STATE.md`](STATE.md),
+plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
 
@@ -366,7 +366,8 @@ drag onto a card.*
   each change is one Undo step and a line in the engine log.
 
 **The visualiser**
-- CMDMXVIZ (`cmdmx-viz`, started by hand beside the app) shows the rig in 3D: a body per patched fixture by kind
+- CMDMXVIZ comes with the app: **Window › CMDMXVIZ** opens it on the open show and quitting CMDMX quits it too
+  (`cmdmx-viz` from the source runs on its own). It shows the rig in 3D: a body per patched fixture by kind
   (mover, wash, bar, dimmer, other) where the Plan places it, the unplaced ones in a row behind the stage.
 - The stage around the rig: room, decks, boxes, stairs, screens, LED walls, trusses with their diagonals, pipes and
   imported glTF models, kept as `<show>.mvr` next to the show (an MVR file other visualisers open); it follows a switch

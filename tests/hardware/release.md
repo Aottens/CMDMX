@@ -38,6 +38,7 @@ first notarised tag instead; its prerequisites come first. The REL-15 part below
 - [ ] `kill -9` the daemon while the app runs: the status bar shows "Engine exited (code …)" and the engine is back after ~2 s (REL-12)
 - [ ] Start a different program on port 7319 (`nc -l 7319`), quit and open the app: the bar says "Another engine is running on port 7319" (REL-11)
 - [ ] Install a newer DMG over the app: the shows and settings are still there (REL-16)
+- [ ] With *Kerk* open, **Window › CMDMXVIZ** opens CMDMXVIZ on *Kerk*'s rig; ⌘Q in CMDMX quits both (REL-34, UI-101)
 
 ## Notarised install (REL-17..23)
 - [ ] Prerequisite: Apple Developer Program membership
