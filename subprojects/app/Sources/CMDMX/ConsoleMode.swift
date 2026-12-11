@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// REL-13: the bundled engine stops with the app (frees the serial port for Lightkey).
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { DaemonLauncher.shared.stop() }
+        MainActor.assumeIsolated { VizLauncher.shared.quitAll(); DaemonLauncher.shared.stop() }
     }
 
     /// Closing the only window quits (and so asks, UI-36), like Cmd+Q.

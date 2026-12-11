@@ -5,6 +5,25 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-11 — CMDMXVIZ inside the app: what VZE-04 chose (UI-100..102, REL-32..34)
+
+**Decision:** The owner approved VZE-04's criteria with every recommendation: the helper is universal as the rest, the
+menu item has no shortcut, and a local bundle carries the helper only with `VIZ=1`. Where the criteria were silent:
+the item sits at the end of the Window menu, where SwiftUI's `CommandGroup(after: .windowList)` puts it, below Plan,
+Composer and Media; it opens the helper with `NSWorkspace.openApplication`, so macOS owns the process (not a child of
+the app) and a crash of CMDMX leaves it open; "running from this bundle" is a running app with the helper's bundle id
+whose bundle URL is this app's helper; the quit waits by `kill(pid, 0)`, not `isTerminated`, which the main run loop
+updates and the wait blocks.
+
+**Alternatives considered:** a `Process` child (it would die or be orphaned with the app, and a second click needs our
+own bookkeeping); `NSRunningApplication.isTerminated` for the wait; the helper in every local bundle.
+
+**Reasoning:** macOS already gives a nested app its own Dock name, menu bar and activation; the run showed the
+standard quit ends it within 0.5 s.
+
+**Reversal trigger:** the church Mac's run (`tests/hardware/release.md`) shows the helper refused under the hardened
+runtime, or a second CMDMX on one Mac needs its own CMDMXVIZ.
+
 ## 2026-12-11 — CMDMXVIZ V1: Bevy stays, and what VZB-03 chose where the criteria were silent (VIS-03, 11, 12, 13)
 
 **Decision:** VIS-13 is met (59–61 fps at the MacBook Air's 60 Hz with *Kerk*'s 55 fixtures and the Demo rig all lit,

@@ -46,6 +46,10 @@ struct CMDMXApp: App {
                     NSApplication.shared.orderFrontStandardAboutPanel(options: [.credits: credits])
                 }
             }
+            // UI-100: CMDMXVIZ from the Window menu, beside Plan, Composer and Media; works locked, no shortcut.
+            CommandGroup(after: .windowList) {
+                Button("CMDMXVIZ") { VizLauncher.shared.open() }
+            }
             // UI-55: replaces the default "CMDMX Help".
             CommandGroup(replacing: .help) {
                 Button("CMDMX Manual") { engine.openManual() }.keyboardShortcut("?", modifiers: .command)

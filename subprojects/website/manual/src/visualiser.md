@@ -9,16 +9,25 @@ fixture's profile. It changes nothing in the show.
 
 ## Starting it
 
-CMDMXVIZ is a program of its own, `cmdmx-viz`. For now it does not come with the app and has no menu item: you build
-it from the source and start it from Terminal while CMDMX runs.
+Choose **Window › CMDMXVIZ** in CMDMX. CMDMXVIZ comes with the app and opens on the show CMDMX has open; it watches
+the same console, so it needs nothing set. A window titled CMDMXVIZ opens; drag it to a second screen or make it full
+screen as any window. CMDMXVIZ is a program of its own, with its own name in the Dock and the menu bar:
+
+- Choosing the item again brings the open window to the front; it never opens a second one.
+- ⌘Q in CMDMXVIZ quits only CMDMXVIZ. Quitting CMDMX quits CMDMXVIZ too.
+- When the console is not running it says **CMDMX is not running** and keeps trying once a second. If CMDMX stops
+  without quitting (a crash), the last picture stays, dimmed, until CMDMX is back; then **Window › CMDMXVIZ** finds the
+  same window.
+- The item works while the console is locked: CMDMXVIZ only looks.
+- A CMDMX built from the source without CMDMXVIZ says **CMDMXVIZ is not in this build**.
+
+From the source, or for the options and the network sources below, start it from Terminal:
 
 ```bash
 cd subprojects/visualiser && cargo run --release -p cmdmx-viz
 ```
 
-It finds the console on its own. A window titled CMDMXVIZ opens; drag it to a second screen or make it full screen as
-any window. Before CMDMX runs it says **CMDMX is not running** and keeps trying once a second. When CMDMX quits, the
-last picture stays, dimmed, until CMDMX is back; then it shows the show as it is.
+It finds the console on its own (port 7319). One started this way is left open when CMDMX quits.
 
 ## The stage
 
@@ -105,7 +114,6 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
 - **Focus, gobos, prisms, iris and frost.** A pool has a soft edge whatever the lamp is set to.
 - **Each type's own pan and tilt.** Every fixture turns the same way round; a lamp that pans the other way shows
   mirrored until fixture types bring their own (GDTF).
-- **A menu item.** CMDMXVIZ is started from Terminal; the app does not start it yet.
 - **Building the stage yourself.** The stage is built by the assistant; the window has no editing panel.
 - **The stage file following its show in CMDMX.** CMDMX does not yet rename, copy or delete `<show name>.mvr` with
   its show; until it does, rename or copy the file by hand after a rename or *Save As* in CMDMX.
