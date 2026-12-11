@@ -333,7 +333,8 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   patched (PAT-01, a copy PAT-40, RDM PAT-51) and hands it to core as a value, so core stays deterministic. Renumbering,
   moving, parking, a profile update and undo keep it; undoing a removal brings the same uuid back. A show without uuids
   gets one per fixture on load, saved with its next save. Two fixtures with the same uuid in a loaded file: the later one
-  (by id) gets a new uuid and one `warning` says so. The snapshot and patch deltas carry it (IPC-71). Schema step SHW-47.
+  (by id) gets a new uuid and one `warning` says so. The daemon makes these too, in a step between reading the show
+  (`Show::from_json`) and starting the engine with it; core's migration (SHW-47) treats `uuid` as optional and makes none. The snapshot and patch deltas carry it (IPC-71). Schema step SHW-47.
   Tests `pat_52_…` (patch, copy, renumber keeps it, undo of a removal, an old show, a duplicate).
 
 ### The church

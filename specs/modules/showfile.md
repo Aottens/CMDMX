@@ -285,8 +285,9 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
 - **SHW-46** **The next schema: orientation** (SHW-04 migration; VIZ-02, approved by owner 2026-12-11). A place may carry `tilt` and `roll`, as
   `plan.md` PLN-33 says; an older show loads with both at 0. The build that merges first takes the lower number. Tests
   `shw_46_…`.
-- **SHW-47** **The next schema: fixture uuids** (SHW-04 migration; VIZ-02, approved by owner 2026-12-11). A patch entry carries `uuid`, as
-  `patch.md` PAT-52 says; an older show gets them on load. The build that merges first takes the lower number. Tests
+- **SHW-47** **The next schema: fixture uuids** (SHW-04 migration; VIZ-02, approved by owner 2026-12-11). A patch entry may carry `uuid`, as
+  `patch.md` PAT-52 says; the migration only raises the schema and makes no uuid (the daemon gives the missing ones,
+  PAT-52), so core stays deterministic. The build that merges first takes the lower number. Tests
   `shw_47_…`.
 
 ## Schema sketch (v1)

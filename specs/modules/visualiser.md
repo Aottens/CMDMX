@@ -52,8 +52,8 @@ the daemon already sends. It decodes no DMX, so movers point straight down until
   cells. A parked fixture (PAT-29) has none. A placed fixture's body hangs at its `place {x, y, z}`, turned by `rot`
   (PLN-01). Tests `vis_05_…` (the Demo rig's snapshot: one body each, at its place; a delta adds, moves and removes one).
 - **VIS-06** **Unplaced fixtures in a row.** Unplaced fixtures stand in a row behind the stage so none is missing: in
-  number order, 0.5 m apart, centred on x = 0, at y = the deepest placed y + 1 m (the deck's depth + 1 m when none is
-  placed), z = 0; each carries its number as a label. Placing one (a delta) moves it to its place and closes the row.
+  number order, 0.5 m apart, centred on x = 0, at y = the larger of the deepest placed y and the deck's depth (VIS-07),
+  plus 1 m, standing on the room floor (z = −deck height); each carries its number as a label. Placing one (a delta) moves it to its place and closes the row.
   Tests `vis_06_…`.
 - **VIS-07** **The stage from two numbers.** A floor and a deck: the deck is `--deck <width>x<depth>` metres (default
   `8x6`) with its top at z = 0, front edge on y = 0, centred on x = 0; `--deck-height <m>` (default 0.6) sets how far the
