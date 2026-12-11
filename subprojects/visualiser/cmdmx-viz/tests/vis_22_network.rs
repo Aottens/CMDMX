@@ -162,3 +162,39 @@ fn vis_22_art_net_and_sacn_reach_the_head_state_and_the_show_is_read_again() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// The CPU seconds `ps` reports for `pid` (`[[dd-]hh:]mm:ss[.ff]` on Linux and macOS).
+fn cpu_seconds(pid: u32) -> f64 {
+    let out = Command::new("ps")
+        .args(["-o", "time=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    let text = text.trim();
+    let (days, clock) = text.split_once('-').unwrap_or(("0", text));
+    clock
+        .split(':')
+        .fold(days.parse::<f64>().unwrap() * 24.0, |acc, part| {
+            acc * 60.0 + part.parse::<f64>().unwrap()
+        })
+}
+
+#[test]
+fn vis_22_a_source_with_nothing_to_listen_on_waits_without_spinning() {
+    // `--show` alone is accepted (VIS-22 does not refuse it); with no listener the thread must still wait between
+    // its once-a-second show checks, not spin a core (FIX-46).
+    let dir = temp_dir("idle");
+    let show = dir.join("show.cmdmx.json");
+    write_show(&show, None);
+    let (child, lines) = viz(&["--show", show.to_str().unwrap()]);
+    lines
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the scene from the show file");
+    let before = cpu_seconds(child.0.id());
+    std::thread::sleep(Duration::from_secs(3));
+    let used = cpu_seconds(child.0.id()) - before;
+    assert!(
+        used < 1.0,
+        "{used} CPU seconds in 3 s with nothing to listen on"
+    );
+}

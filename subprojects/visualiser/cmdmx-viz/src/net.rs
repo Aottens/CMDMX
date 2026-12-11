@@ -60,7 +60,8 @@ pub fn follow(
     } else {
         None
     };
-    drop(tx);
+    // Held, so `recv_timeout` waits its 100 ms even when no listener runs (FIX-46).
+    let _tx = tx;
     let start = Instant::now();
     let mut net = Network::new(0.0);
     let mut scene = Scene::new(deck);
