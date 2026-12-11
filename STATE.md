@@ -17,7 +17,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
    candidate is cut from main on the owner's word (REL-26).
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ, the 3D visualiser: the rig lit and moving at 60 fps, from CMDMX, Art-Net or sACN; next VZE-04 (CMDMX).
+5. CMDMXVIZ, the 3D visualiser: the rig lit and moving at 60 fps; V3 (the stage) waits on its spec below, then VZB-09.
 6. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
@@ -54,7 +54,7 @@ Programming and small checks:
 ## Owner to decide
 - *Kerk*'s heights for 3D zones: front and back truss (floor to bar), stage height. Stage: 5 m deep, 10 m wide.
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
-- VIS-20 reads only the attribute named Strobe; Phantom 25 and beamZ Fuze call it Shutter: may CMDMXVIZ read it too?
+- Approve CMDMXVIZ V3 (`visualiser.md` VIS-26..35, AST-10, SHW-48): seven questions, Shutter read as Strobe among them.
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
 - Apple Developer Program: when, and as Colourmotion or as an individual; unlocks VS8-08 and VS8-10.
