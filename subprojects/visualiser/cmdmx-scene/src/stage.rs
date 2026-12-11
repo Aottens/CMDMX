@@ -761,6 +761,19 @@ impl Stage {
             .min_by(|a, b| a.t.total_cmp(&b.t))
     }
 
+    /// VIS-29: where a beam ends: (distance, normal facing it) on the first part, else on the
+    /// floor under the lowest deck, else [`MAX_THROW`] on.
+    pub fn end(&self, from: [f32; 3], dir: [f32; 3]) -> (f32, [f32; 3]) {
+        if let Some(h) = self.hit(from, dir) {
+            return (h.t, h.normal);
+        }
+        let floor = -self.deck().height;
+        if dir[2] < 0.0 {
+            return (((floor - from[2]) / dir[2]).max(0.0), [0.0, 0.0, 1.0]);
+        }
+        (crate::MAX_THROW, dir.map(|c| -c))
+    }
+
     /// VIS-27: the stage as MVR 1.6: a zip with the scene description and a geometry file per part.
     pub fn to_mvr(&self) -> Result<Vec<u8>, String> {
         let esc = |s: &str| quick_xml::escape::escape(s).into_owned();

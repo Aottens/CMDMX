@@ -108,7 +108,6 @@ fn vis_36_a_bar_cells_lens_is_its_pitch() {
 
 #[test]
 fn vis_36_the_beams_edges_start_at_the_lens_and_end_on_the_surface() {
-    let tan = (7.5_f32).to_radians().tan();
     // Straight down from 5 m onto a level floor: a ring of the pool's radius.
     let edges = beam_edges(
         [1.0, 2.0, 5.0],

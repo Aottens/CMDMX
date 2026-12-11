@@ -5,11 +5,14 @@
 
 use bevy::asset::io::memory::Dir;
 use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::NoFrustumCulling;
 use bevy::gltf::GltfAssetLabel;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use cmdmx_scene::{aim, Body, Deck, Kind, Light, Part, Scene, Shape, Stage, DEFAULT_PITCH};
+use cmdmx_scene::{
+    aim, beam_edges, lamp_behind, Body, Deck, Kind, Light, Part, Scene, Shape, Stage, DEFAULT_PITCH,
+};
 use std::path::Path;
 
 use crate::view::{head_tilt, mover_lens, orientation, to_bevy, yoke, PIVOT};
@@ -45,6 +48,14 @@ pub struct HeadPart(usize);
 pub struct Lens;
 #[derive(Component)]
 pub struct BeamCone;
+/// VIS-36: what a cone's mesh was last written for, and the beam's length (0 hides it).
+#[derive(Component, Default)]
+pub struct BeamShape {
+    key: Option<[f32; 12]>,
+    len: f32,
+}
+/// Sides of a beam's frustum.
+const SIDES: usize = 24;
 #[derive(Component)]
 pub struct Pool;
 /// The point (Bevy axes) an unplaced fixture's number label hangs on.
@@ -62,22 +73,15 @@ pub struct Models(pub Dir);
 #[derive(Resource)]
 pub struct Look {
     metal: Handle<StandardMaterial>,
-    cone: Handle<Mesh>,
 }
 
-pub fn setup(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
+pub fn setup(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
     commands.insert_resource(Look {
         metal: materials.add(StandardMaterial {
             base_color: Color::srgb(0.3, 0.3, 0.32),
             perceptual_roughness: 0.6,
             ..default()
         }),
-        // Apex up, base down, 1 m tall with a 1 m base radius: scaled per beam.
-        cone: meshes.add(Cone::new(1.0, 1.0)),
     });
     commands
         .spawn((
@@ -333,9 +337,7 @@ fn spawn_body(
     let emitters: Vec<(Emit, f32, [f32; 3], Mesh)> = if b.cells.is_empty() {
         let lens = match b.kind {
             Kind::Bar => Cuboid::new(0.9, 0.01, 0.06).into(),
-            Kind::Wash => Cylinder::new(0.12, 0.01).into(),
-            Kind::Other => Cylinder::new(0.08, 0.01).into(),
-            _ => Cylinder::new(0.1, 0.01).into(),
+            k => Cylinder::new(k.lens() / 2.0, 0.01).into(),
         };
         vec![(
             Emit {
@@ -443,7 +445,9 @@ fn spawn_body(
             BeamCone,
             emit,
             NotShadowCaster,
-            Mesh3d(look.cone.clone()),
+            BeamShape::default(),
+            NoFrustumCulling,
+            Mesh3d(meshes.add(frustum())),
             MeshMaterial3d(materials.add(StandardMaterial {
                 alpha_mode: AlphaMode::Add,
                 double_sided: true,
@@ -485,6 +489,32 @@ fn spawn_body(
     }
 }
 
+/// VIS-36: a frustum's mesh, its 24 + 24 ring points written by `aim_beams`.
+fn frustum() -> Mesh {
+    let n = SIDES as u32;
+    let idx = (0..n).flat_map(|i| {
+        let j = (i + 1) % n;
+        [i, n + i, n + j, i, n + j, j]
+    });
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0_f32; 3]; 2 * SIDES])
+    .with_inserted_indices(Indices::U32(idx.collect()))
+}
+
+/// Where an emitter's beam starts (plan), where it points (plan, unit), its length, the normal of
+/// the surface it ends on, its full angle and its lens diameter.
+struct Beam {
+    from: [f32; 3],
+    dir: [f32; 3],
+    len: f32,
+    normal: [f32; 3],
+    angle: f32,
+    lens: f32,
+}
+
 fn light_of(scene: &Scene, e: &Emit, t: f64) -> Light {
     let body = scene.bodies.get(e.body);
     match e.cell {
@@ -494,15 +524,14 @@ fn light_of(scene: &Scene, e: &Emit, t: f64) -> Light {
     .unwrap_or(Light::DARK)
 }
 
-/// Where an emitter's beam starts (plan), where it points (plan, unit), its length and full angle.
-fn beam_of(scene: &Scene, e: &Emit) -> Option<([f32; 3], [f32; 3], f32, f32)> {
+fn beam_of(scene: &Scene, stage: &Stage, e: &Emit) -> Option<Beam> {
     let b = scene.bodies.get(e.body)?;
-    let (from, head, kind) = match e.cell {
-        None => (b.at, b.head, b.kind),
+    let (from, head, kind, lens) = match e.cell {
+        None => (b.at, b.head, b.kind, b.kind.lens()),
         // The cells of any body shine as a bar's do.
         Some(k) => {
             let c = b.cells.get(k)?;
-            (c.at, c.head, Kind::Bar)
+            (c.at, c.head, Kind::Bar, b.cell_lens())
         }
     };
     let (pan, tilt, zoom) = head.map_or((0.0, 0.0, kind.beam_angle()), |h| (h.pan, h.tilt, h.zoom));
@@ -512,7 +541,15 @@ fn beam_of(scene: &Scene, e: &Emit) -> Option<([f32; 3], [f32; 3], f32, f32)> {
         (None, Kind::Mover) => mover_lens(from, b.rot, b.tilt, b.roll, pan, tilt),
         _ => from,
     };
-    Some((from, dir, scene.deck.throw(from, dir), zoom))
+    let (len, normal) = stage.end(from, dir);
+    Some(Beam {
+        from,
+        dir,
+        len,
+        normal,
+        angle: zoom,
+        lens,
+    })
 }
 
 /// VIS-23: the yoke turns with pan, the head with tilt (0 without a head); no smoothing.
@@ -531,37 +568,47 @@ pub fn pose(
     }
 }
 
-/// VIS-23: cones and pools follow their emitter's aim and zoom and land on the deck or the
-/// floor; a beam of length 0 gets scale 0, which `relight` hides.
+/// VIS-23, VIS-36: cones and pools follow their emitter's aim and zoom and end on the first part
+/// or the floor. A cone's mesh is written only when its beam changed; length 0 hides it.
 pub fn aim_beams(
     current: Res<Current>,
-    mut cones: Query<(&Emit, &mut Transform), (With<BeamCone>, Without<Pool>)>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut cones: Query<(&Emit, &mut BeamShape, &Mesh3d), (With<BeamCone>, Without<Pool>)>,
     mut pools: Query<(&Emit, &mut Transform, &mut SpotLight), (With<Pool>, Without<BeamCone>)>,
 ) {
     let Some(scene) = &current.scene else { return };
-    for (e, mut t) in &mut cones {
-        let Some((from, dir, len, angle)) = beam_of(scene, e) else {
+    for (e, mut shape, mesh) in &mut cones {
+        let Some(b) = beam_of(scene, &current.stage, e) else {
             continue;
         };
-        let d = to_bevy(dir);
-        let r = len * (angle.to_radians() / 2.0).tan();
-        t.translation = to_bevy(from) + d * (len / 2.0);
-        t.rotation = Quat::from_rotation_arc(Vec3::NEG_Y, d);
-        t.scale = if len > 0.0 {
-            Vec3::new(r, len, r)
-        } else {
-            Vec3::ZERO
-        };
+        let [fx, fy, fz] = b.from;
+        let [dx, dy, dz] = b.dir;
+        let [nx, ny, nz] = b.normal;
+        let key = [fx, fy, fz, dx, dy, dz, b.len, b.angle, b.lens, nx, ny, nz];
+        if shape.key != Some(key) {
+            let ring = beam_edges(b.from, b.dir, b.lens, b.angle, b.len, b.normal, SIDES);
+            let pos: Vec<Vec3> = (ring.iter().map(|r| r.0))
+                .chain(ring.iter().map(|r| r.1))
+                .map(to_bevy)
+                .collect();
+            if let Some(mut m) = meshes.get_mut(&mesh.0) {
+                m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+            }
+            shape.key = Some(key);
+            shape.len = b.len;
+        }
     }
     for (e, mut t, mut s) in &mut pools {
-        let Some((from, dir, len, angle)) = beam_of(scene, e) else {
+        let Some(b) = beam_of(scene, &current.stage, e) else {
             continue;
         };
-        let d = to_bevy(dir);
+        let d = to_bevy(b.dir);
         let up = if d.y.abs() > 0.99 { Vec3::X } else { Vec3::Y };
-        *t = Transform::from_translation(to_bevy(from)).looking_to(d, up);
-        let half = angle.to_radians() / 2.0;
-        s.range = len + 1.0;
+        // As if the light came from the lamp behind the lens, so the pool is as wide as the cone.
+        let back = lamp_behind(b.lens, b.angle);
+        *t = Transform::from_translation(to_bevy(b.from) - d * back).looking_to(d, up);
+        let half = b.angle.to_radians() / 2.0;
+        s.range = b.len + back + 1.0;
         s.outer_angle = half;
         s.inner_angle = half * 0.8;
     }
@@ -578,7 +625,7 @@ pub fn relight(
         (
             &Emit,
             &MeshMaterial3d<StandardMaterial>,
-            &Transform,
+            &BeamShape,
             &mut Visibility,
         ),
         (With<BeamCone>, Without<Pool>),
@@ -614,11 +661,11 @@ pub fn relight(
             },
         );
     }
-    for (e, m, tf, mut v) in &mut cones {
+    for (e, m, shape, mut v) in &mut cones {
         let l = light_of(scene, e, t);
         let [r, g, b] = l.beam().map(|c| c * dim * BEAM_GAIN);
         paint(&m.0, Color::linear_rgb(r, g, b));
-        v.set_if_neq(shown(l.is_lit() && tf.scale.y > 0.0));
+        v.set_if_neq(shown(l.is_lit() && shape.len > 0.0));
     }
     for (e, mut s, mut v) in &mut pools {
         let l = light_of(scene, e, t);
