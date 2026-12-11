@@ -119,11 +119,12 @@ impl Mcp {
     }
 }
 
-/// A port nothing listens on (yet): as `cmdmx-daemon/tests/lock.rs`, a block of 50 per process below the
-/// ephemeral range, so another test's client port can never be the one the test daemon binds later.
+/// A port nothing listens on (yet), for a test whose daemon starts after the server: as
+/// `cmdmx-daemon/tests/lock.rs`, a block of 50 per process below every ephemeral range (Linux starts at
+/// 32768), so another test's client port can never be the one the test daemon binds later (FIX-44).
 fn free_port() -> u16 {
     static NEXT: AtomicU16 = AtomicU16::new(0);
-    let base = 40_000 + (std::process::id() % 150) as u16 * 50;
+    let base = 10_000 + (std::process::id() % 200) as u16 * 50;
     loop {
         let port = base + NEXT.fetch_add(1, Ordering::Relaxed);
         if TcpStream::connect(("127.0.0.1", port)).is_err() {
@@ -163,9 +164,12 @@ fn snapshot() -> Value {
     })
 }
 
-/// The test daemon on `port`: a snapshot first, then the daemon's answers to a few commands.
-fn test_daemon(port: u16) -> Arc<Mutex<Seen>> {
+/// The test daemon on `port`, or on a port the kernel picks for 0 (FIX-44: nothing can take it
+/// first); the port it listens on, then what it saw. A snapshot first, then the daemon's answers to
+/// a few commands.
+fn test_daemon(port: u16) -> (u16, Arc<Mutex<Seen>>) {
     let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let port = listener.local_addr().unwrap().port();
     let seen = Arc::new(Mutex::new(Seen::default()));
     let keep = Arc::clone(&seen);
     std::thread::spawn(move || {
@@ -174,7 +178,7 @@ fn test_daemon(port: u16) -> Arc<Mutex<Seen>> {
             std::thread::spawn(move || serve(stream, &seen));
         }
     });
-    seen
+    (port, seen)
 }
 
 fn serve(stream: TcpStream, seen: &Mutex<Seen>) {
@@ -281,7 +285,7 @@ fn ast_01_it_keeps_trying_and_connects_without_an_origin_as_an_assistant() {
         NOT_RUNNING
     );
     // The daemon starts later: within a few retries the server is its client.
-    let seen = test_daemon(port);
+    let (_, seen) = test_daemon(port);
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let hello = seen
@@ -305,8 +309,7 @@ fn ast_01_it_keeps_trying_and_connects_without_an_origin_as_an_assistant() {
 fn ast_01_a_call_in_the_first_second_waits_for_the_first_connect_while_the_daemon_runs() {
     // FIX-26: the call goes out at once, before the link thread's first connect has finished.
     for _ in 0..5 {
-        let port = free_port();
-        let _seen = test_daemon(port);
+        let (port, _seen) = test_daemon(0);
         let mut mcp = Mcp::start(port);
         let (text, is_error) = mcp.call("show_state", json!({"section": "overview"}));
         assert_ne!(text, NOT_RUNNING);
@@ -316,8 +319,7 @@ fn ast_01_a_call_in_the_first_second_waits_for_the_first_connect_while_the_daemo
 
 /// A server with its test daemon running and connected.
 fn connected() -> (Mcp, Arc<Mutex<Seen>>) {
-    let port = free_port();
-    let seen = test_daemon(port);
+    let (port, seen) = test_daemon(0);
     let mut mcp = Mcp::start(port);
     mcp.initialize();
     let deadline = Instant::now() + Duration::from_secs(5);
