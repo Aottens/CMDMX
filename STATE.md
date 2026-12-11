@@ -52,7 +52,6 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- VZE-04's criteria (UI-100..102, REL-32..34): CMDMXVIZ from the app's Window menu; approve, with the questions there.
 - *Kerk*'s heights for 3D zones: front and back truss (floor to bar), stage height. Stage: 5 m deep, 10 m wide.
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.

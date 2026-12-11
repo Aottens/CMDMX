@@ -14,7 +14,7 @@ the website, DECISIONS 2026-10-27 *own website*), IPC-01/08 (`ipc.md`), SHW-11
 
 REL-24, REL-25 and the amendment of REL-13: approved by owner 2026-11-01 (IDEA-35 batch A, P1-25).
 REL-26..28 and their amendment of REL-25: approved by owner 2026-11-02 (IDEA-35 batch A2, P1-26).
-REL-32..34 (CMDMXVIZ in the bundle, VZE-04): **draft for owner approval (2026-12-11)**.
+REL-32..34 (CMDMXVIZ in the bundle, VZE-04): **approved by owner 2026-12-11 (every recommendation accepted)**.
 REL-31 (take over when the other engine goes): **approved by owner 2026-12-04 (P1-47, every recommendation accepted)** (IDEA-37).
 
 ## Purpose
@@ -241,7 +241,7 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   the bundle (it connects, the line shows), `kill -9` the hand-started daemon: within 5 s this app's engine runs and is
   connected, with the lines above; quitting the app then stops it (REL-13).
 
-### CMDMXVIZ in the bundle (VZE-04; draft for owner approval 2026-12-11)
+### CMDMXVIZ in the bundle (VZE-04; approved by owner 2026-12-11)
 - **REL-32** **The helper app** (amends REL-04, REL-07). `CMDMX.app/Contents/Helpers/CMDMXVIZ.app` holds
   `Contents/MacOS/cmdmx-viz`, the release build of `subprojects/visualiser/`, universal (both targets, then `lipo`, as
   the daemon), and an `Info.plist` with `CFBundleName` and `CFBundleDisplayName` CMDMXVIZ, `CFBundleIdentifier`

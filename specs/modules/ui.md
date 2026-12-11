@@ -7,7 +7,7 @@ UI-29 (cells, Unfold): **approved by owner 2026-10-25 (P1-13)**.
 UI-30 (Fan): **approved by owner 2026-10-25 (P1-20)**.
 UI-98 (Unfold a cue list or chase): **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; its playback-page line approved by owner 2026-12-04 (UNF-03).
 UI-99 (a notice is not a warning): **approved by owner 2026-12-04 (P1-47, every recommendation accepted)** (IDEA-24).
-UI-100..102 (CMDMXVIZ from the Window menu, VZE-04): **draft for owner approval (2026-12-11)**.
+UI-100..102 (CMDMXVIZ from the Window menu, VZE-04): **approved by owner 2026-12-11 (every recommendation accepted)**.
 UI-26 quit text amended to match REL-13 (VS4-08, 2026-10-28; for owner approval in its PR).
 UI-26 (VS2-05) timed Clear from the keypad amended (FXB-07, 2026-10-29; for owner approval in its PR).
 UI-18 BPM / Rate Master take the next empty handle (FXB-10, 2026-10-29; for owner approval in its PR).
@@ -791,7 +791,7 @@ PAL-37 (`palettes.md`); the wire in IPC-67, the surface key in CTL-75. The quest
   Kerk works again" no longer looks like a warning. Checked by hand: selecting a group (its notice, PRG-96) shows in the
   text colour, a refused command in amber.
 
-### CMDMXVIZ from the app (VZE-04; draft for owner approval 2026-12-11)
+### CMDMXVIZ from the app (VZE-04; approved by owner 2026-12-11)
 CMDMXVIZ (`visualiser.md`) ships inside the app as `Contents/Helpers/CMDMXVIZ.app` (`release.md` REL-32). It stays a
 program of its own: its own window, its own name in the Dock and the menu bar, and ⌘Q in its menu quits only it.
 - **UI-100** **Window › CMDMXVIZ.** The Window menu has **CMDMXVIZ**, under the app's own windows (Plan, Composer,
@@ -816,7 +816,7 @@ program of its own: its own window, its own name in the Dock and the menu bar, a
   window forward, a bundle without the helper says so, ⌘Q in CMDMX quits both, ⌘Q in CMDMXVIZ quits only it, and
   after `kill -9` of the app CMDMXVIZ stays and the next app's item finds it.
 
-Questions for the owner (VZE-04), each with a recommendation:
+Owner decisions (VZE-04, 2026-12-11: every recommendation accepted):
 1. **Universal, as the rest** (REL-32). *Recommended:* the DMG runs on any Mac (REL-04); the price is a larger DMG
    (Bevy, twice) and a longer release job. Not chosen: Apple silicon only for the helper.
 2. **No shortcut** for Window › CMDMXVIZ (UI-100). *Recommended:* it is opened once per session; a shortcut can come later.
