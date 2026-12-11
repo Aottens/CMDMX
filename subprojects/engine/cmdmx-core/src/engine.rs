@@ -1356,6 +1356,7 @@ impl Engine {
                 swap_pan_tilt: false,
                 frozen_cells: Default::default(),
                 place: None,
+                uuid: None,
                 id,
                 number,
                 name: String::new(),
@@ -2756,6 +2757,7 @@ impl Engine {
                     number: n,
                     handle: None,
                     place: None,
+                    uuid: None,
                     ..f.clone()
                 },
             ));
@@ -12362,6 +12364,24 @@ impl Engine {
     }
 
     /// Patched fixtures, sorted by id (the fixtures zones own, ZON-08, are not in the patch).
+    /// PAT-52: fill missing fixture uuids from `make` (core makes none); a fixture holding a uuid a
+    /// lower id already holds gets a new one and is returned.
+    pub fn give_uuids(&mut self, make: &mut dyn FnMut() -> String) -> Vec<FixtureId> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut changed = Vec::new();
+        for f in self.fixtures.values_mut().filter(|f| !f.is_zone()) {
+            match &f.uuid {
+                Some(u) if seen.insert(u.clone()) => continue,
+                Some(_) => changed.push(f.id),
+                None => {}
+            }
+            let u = make();
+            seen.insert(u.clone());
+            f.uuid = Some(u);
+        }
+        changed
+    }
+
     pub fn fixtures(&self) -> impl Iterator<Item = &Fixture> {
         self.fixtures.values().filter(|f| !f.is_zone())
     }
@@ -14221,6 +14241,7 @@ mod tests {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: 1,
             number: 0,
             name: String::new(),
@@ -14243,6 +14264,7 @@ mod tests {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: 1,
             number: 0,
             name: String::new(),
@@ -14265,6 +14287,7 @@ mod tests {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: 1,
             number: 0,
             name: String::new(),

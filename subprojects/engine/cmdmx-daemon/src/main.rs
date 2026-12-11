@@ -2419,6 +2419,45 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
     (label, key)
 }
 
+/// PAT-52: a random RFC 4122 version 4 uuid, lower-case; from `/dev/urandom`, else from hashing
+/// a counter and the time (never a panic).
+pub(crate) fn uuid_v4() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    use std::io::Read;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let mut bytes = [0u8; 16];
+    let read = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes));
+    if read.is_err() {
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let t = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        for (i, half) in bytes.chunks_mut(8).enumerate() {
+            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+            h.write_u64(n);
+            h.write_u128(t);
+            h.write_usize(i);
+            for (b, v) in half.iter_mut().zip(h.finish().to_le_bytes()) {
+                *b = v;
+            }
+        }
+    }
+    let mut out = String::with_capacity(36);
+    for (i, b) in bytes.iter().enumerate() {
+        let b = match i {
+            6 => (b & 0x0f) | 0x40,
+            8 => (b & 0x3f) | 0x80,
+            _ => *b,
+        };
+        if matches!(i, 4 | 6 | 8 | 10) {
+            out.push('-');
+        }
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
 /// UNDO-01, 04, 14, 15: run a command through the history by its class.
 fn run(
     engine: &mut Engine,
@@ -2451,7 +2490,9 @@ fn run(
                 label = format!("Off {}", group_name(&engine.active_group())); // IPC-34
             }
             history.edit(engine, &label, key.as_deref(), |e| {
-                e.guarded(confirm, |e| apply(e, cmd, now))
+                e.guarded(confirm, |e| apply(e, cmd, now))?;
+                e.give_uuids(&mut uuid_v4); // PAT-52: part of the same undo step
+                Ok(())
             })
         }
         (Class::Live, _) => {
@@ -2690,6 +2731,7 @@ fn demo_engine() -> Result<Engine, cmdmx_core::CoreError> {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: n,
             number: 0,
             name: String::new(),
@@ -2735,6 +2777,7 @@ fn demo_engine() -> Result<Engine, cmdmx_core::CoreError> {
                 swap_pan_tilt: false,
                 frozen_cells: Default::default(),
                 place: None,
+                uuid: None,
                 id,
                 number: 0,
                 name: String::new(),
@@ -2784,6 +2827,7 @@ fn demo_engine() -> Result<Engine, cmdmx_core::CoreError> {
         engine.record_group(group)?;
         engine.clear_selection();
     }
+    engine.give_uuids(&mut uuid_v4); // PAT-52
     Ok(engine)
 }
 
@@ -6046,6 +6090,7 @@ mod tests {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: 999,
             number: 0,
             name: String::new(),
@@ -6308,6 +6353,7 @@ mod tests {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: 1,
             number: 0,
             name: String::new(),
@@ -7793,5 +7839,87 @@ mod tests {
         }
         assert!(h.is_empty());
         assert_eq!(e.edit_state(), before);
+    }
+
+    // ---- PAT-52 a uuid per fixture, made by the daemon ------------------------------------
+
+    /// RFC 4122 version 4, lower-case: 8-4-4-4-12 hex, version nibble 4, variant 8..b.
+    fn is_v4(u: &str) -> bool {
+        let b = u.as_bytes();
+        b.len() == 36
+            && u.char_indices().all(|(i, c)| match i {
+                8 | 13 | 18 | 23 => c == '-',
+                _ => c.is_ascii_digit() || ('a'..='f').contains(&c),
+            })
+            && b[14] == b'4'
+            && matches!(b[19], b'8' | b'9' | b'a' | b'b')
+    }
+
+    #[test]
+    fn pat_52_uuid_v4_is_lower_case_rfc_4122_version_4_and_random() {
+        let a = uuid_v4();
+        let b = uuid_v4();
+        assert!(is_v4(&a), "{a}");
+        assert!(is_v4(&b), "{b}");
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn pat_52_the_demo_show_has_a_distinct_uuid_per_fixture() {
+        let e = demo_engine().unwrap();
+        let uuids: std::collections::BTreeSet<_> =
+            e.fixtures().map(|f| f.uuid.clone().unwrap()).collect();
+        assert!(uuids.iter().all(|u| is_v4(u)), "{uuids:?}");
+        assert_eq!(uuids.len(), e.fixtures().count(), "distinct");
+    }
+
+    #[test]
+    fn pat_52_patch_add_and_copy_through_the_daemon_give_new_uuids() {
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        let before: Vec<_> = e.fixtures().map(|f| f.id).collect();
+        undo_run(
+            &mut e,
+            &mut h,
+            r#"{"v":1,"cmd":"patch.add","profile":"Demo/Dimmer","mode":"default","count":2,"universe":3,"address":1,"number":900}"#,
+        )
+        .unwrap();
+        undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"patch.copy","ids":[201]}"#).unwrap();
+        let new: Vec<_> = e.fixtures().filter(|f| !before.contains(&f.id)).collect();
+        assert_eq!(new.len(), 3, "two added, one copy");
+        let original = e.fixture(201).unwrap().uuid.clone().unwrap();
+        let mut seen = std::collections::BTreeSet::from([original]);
+        for f in new {
+            let u = f
+                .uuid
+                .clone()
+                .unwrap_or_else(|| panic!("{} has no uuid", f.id));
+            assert!(is_v4(&u), "{u}");
+            assert!(seen.insert(u), "a copy gets its own uuid");
+        }
+    }
+
+    #[test]
+    fn pat_52_renumber_keeps_the_uuid_and_undo_of_a_removal_brings_it_back() {
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        let uuid = e.fixture(201).unwrap().uuid.clone();
+        assert!(uuid.is_some());
+        let number = e.fixture(201).unwrap().number;
+        let renumber = format!(
+            r#"{{"v":1,"cmd":"patch.renumber","id":201,"number":{}}}"#,
+            number + 5000
+        );
+        undo_run(&mut e, &mut h, &renumber).unwrap();
+        assert_eq!(e.fixture(201).unwrap().uuid, uuid);
+        undo_run(
+            &mut e,
+            &mut h,
+            r#"{"v":1,"cmd":"patch.remove","ids":[201]}"#,
+        )
+        .unwrap();
+        assert!(e.fixture(201).is_none());
+        undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"undo"}"#).unwrap();
+        assert_eq!(e.fixture(201).unwrap().uuid, uuid);
     }
 }

@@ -579,11 +579,11 @@ fn pat_47_the_show_file_has_them_only_when_set_and_they_survive_a_reopen() {
 #[test]
 fn pat_47_schema_12_migrates_and_changes_nothing() {
     let (e, a, _) = rig();
-    assert_eq!(SCHEMA_VERSION, 30);
+    assert_eq!(SCHEMA_VERSION, 31);
     let mut v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
     v["schema_version"] = json!(12);
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 18, "{migrations:?}");
+    assert_eq!(migrations.len(), 19, "{migrations:?}");
     assert!(migrations[0].starts_with("12 -> 13"), "{migrations:?}");
     let (loaded, _) = Engine::from_show(&show);
     assert!(loaded.fixture(a).unwrap().behaviour.is_empty());
@@ -986,7 +986,7 @@ fn pat_49_linear_leaves_no_entry() {
 
 #[test]
 fn shw_32_curve_and_frozen_are_saved_only_when_set_and_survive_a_reopen() {
-    assert_eq!(SCHEMA_VERSION, 30);
+    assert_eq!(SCHEMA_VERSION, 31);
     let (mut e, a, b) = rig();
     e.set_programmer_value(a, "Dimmer", 0.6).unwrap();
     e.tick(0.0);
@@ -1023,7 +1023,7 @@ fn shw_32_a_schema_15_show_loads_unchanged() {
     let mut v: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
     v["schema_version"] = json!(15);
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 15, "{migrations:?}");
+    assert_eq!(migrations.len(), 16, "{migrations:?}");
     assert!(migrations[0].starts_with("15 -> 16"), "{migrations:?}");
     let (loaded, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");

@@ -63,6 +63,7 @@ fn engine(stack: Stack) -> Engine {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: 400 + u32::from(n),
             number: 0,
             name: String::new(),

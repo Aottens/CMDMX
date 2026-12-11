@@ -98,6 +98,7 @@ fn stage() -> (Engine, u32, FixtureId) {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id,
             number: 0,
             name: String::new(),
