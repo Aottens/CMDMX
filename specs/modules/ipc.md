@@ -524,7 +524,7 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
 - **IPC-71** **The plan on the wire** (`plan.md` PLN-06). A patched fixture carries `place {x, y, z, rot}` in the snapshot
   and patch deltas, left out when unplaced; the show settings carry `plan_grid`. Commands: `patch.place`, `patch.place_each`,
   `patch.unplace`, `patch.arrange`, `patch.align`, `patch.distribute` (PLN-03..05) and
-  `settings.plan {plan_grid}`. Each fixture also carries `kind` (PLN-19, P2-04, approved by owner 2026-12-06). Tests `ipc_71_…`.
+  `settings.plan {plan_grid}`. Each fixture also carries `kind` (PLN-19, P2-04, approved by owner 2026-12-06). Tests `ipc_71_…`. With PLN-33 `place` may carry `tilt` and `roll`, and with PAT-52 each fixture carries `uuid` (VIZ-02, draft).
 
 ### Zones (IDEA-63, P2-14; approved by owner 2026-12-10)
 - **IPC-72** **Zones on the wire** (`zones.md` ZON-15). The snapshot and deltas carry `zones`, `media` and `ndi`;

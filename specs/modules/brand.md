@@ -92,6 +92,12 @@ so nothing has to be renamed twice, and before the website (`website.md`) is bui
 - **BRD-25** No resemblance to Avolites or Titan branding (IDEA-21 owner answer): no orange-on-black
   Avolites look, no use of their names in the logo.
 
+### CMDMXVIZ (VIZ-02, draft for owner approval; the name chosen by the owner 2026-12-11)
+- **BRD-26** The visualiser is **CMDMXVIZ**, always in capitals, styled as CMDMX: the same word mark, colours and type,
+  "by Colourmotion" in the brand line (`CMDMXVIZ by Colourmotion`). Lower case stays the identifier: the binary and crate
+  `cmdmx-viz`, the library `cmdmx-scene`. Its window title and its manual page say CMDMXVIZ (`visualiser.md` VIS-12,
+  VIS-14). A logo of its own is not in this criterion.
+
 ## Tests
 - BRD-01: `scripts/check-brand.sh` in CI; it fails on today's tree.
 - BRD-04: `check-dmg.sh` (REL-08 amended) in the release job and on `workflow_dispatch`.

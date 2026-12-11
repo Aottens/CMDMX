@@ -722,11 +722,22 @@ ZDB-02 alone (M); ZDB-03 alone (L), with FIX-33 in its own commit.
 ### The visualiser as a project of its own (IDEA-41)
 The owner moved the visualiser forward (2026-12-10): a project of its own that runs standalone or inside CMDMX, built in
 parallel; first a product brief.
+V1 spec `specs/modules/visualiser.md` VIS-01..14, with PLN-33, PAT-52, SHW-46, SHW-47 and BRD-26 (VIZ-02). The VZE rows
+are CMDMX's and go to its session.
+Builds: VZB-01 + VZB-02 (the workspace and CI job, then the scene and the IPC client; VZB-02 is the one M); VZB-03 +
+VZB-04 (the window and drawing, then the brand line, manual and run; VZB-03 is the one M); VZE-01 alone (before V2);
+VZE-02 alone (before V4).
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
 | VIZ-01 | Write the visualiser's product brief (`specs/visualiser-brief.md`): goal and users, the reference products (Capture, Depence, Vision, WYSIWYG, grandMA3D, Realizzer), how it couples to CMDMX's whole background structure (daemon, IPC, show file, fixture library and GDTF, plan places, zones, media) so it runs standalone or inside CMDMX, taking over the patch and creating the fixtures, building the stage model from a plot with an AI assistant, rendering and platform choices, phases and first milestone; the owner approves. | IDEA-41 | M | done (2026-12-11, #439) |
-| VIZ-02 | Write the module spec `specs/modules/visualiser.md` for V1 of the brief (the rig in 3D from IPC-58, the workspace and its CI job, the CMDMXVIZ name in `brand.md`) and the two early CMDMX criteria it asks for (orientation in the place, a fixture uuid), with the `Builds:` line; the owner approves. | IDEA-41 | S | todo |
+| VIZ-02 | Write the module spec `specs/modules/visualiser.md` for V1 of the brief (the rig in 3D from IPC-58, the workspace and its CI job, the CMDMXVIZ name in `brand.md`) and the two early CMDMX criteria it asks for (orientation in the place, a fixture uuid), with the `Builds:` line; the owner approves. | IDEA-41 | S | done (2026-12-11, #PRNUM) |
+| VZB-01 | `subprojects/visualiser/` as its own Cargo workspace with `cmdmx-scene` and `cmdmx-viz`, Bevy pinned, and the `visualiser (Rust)` job in `ci.yml` that skips when nothing there changed. Needs VIZ-02. | VIS-01, 02 | S | todo |
+| VZB-02 | `cmdmx-scene` (bodies, the unplaced row, the deck, cells, live light) and the IPC client that builds the scene from a test daemon, headless; tests `vis_03_…` to `vis_09_…`. Needs VZB-01. | VIS-03..09 | M | todo |
+| VZB-03 | The Bevy window: bodies by kind, cones and pools, the orbit camera, the frame-rate overlay, 60 fps with the church rig. Needs VZB-02. | VIS-10..13 | M | todo |
+| VZB-04 | The CMDMXVIZ name in the window and docs, the manual page *The visualiser*, `tests/manual/visualiser.md` on Art-Net with a copy of *Kerk*. Needs VZB-03. | VIS-14, BRD-26 | S | todo |
+| VZE-01 | CMDMX core, show and daemon: `tilt` and `roll` in the place, the next schema; tests `pln_33_…`, `shw_46_…`. For the CMDMX session, before V2. Needs VIZ-02. | PLN-33, SHW-46 | S | todo |
+| VZE-02 | CMDMX core, show and daemon: a uuid per patched fixture, made by the daemon, the next schema; tests `pat_52_…`, `shw_47_…`. For the CMDMX session, before V4. Needs VIZ-02. | PAT-52, SHW-47 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),

@@ -189,6 +189,21 @@ with external screens (Titan, grandMA3, Onyx) let a layout or plan window go to 
   row there and types `@ 50 Enter`, checks Undo, quits and restarts the app to see it reopen where it was, and locks the
   console.
 
+### Orientation (VIZ-02, for the visualiser; draft for owner approval)
+The visualiser (`visualiser.md`) and aiming from 3D (IDEA-68) need to know which way a fixture hangs: upside down under a
+truss, standing on the floor, a bar on its side, a par tilted at the stage. `rot` alone cannot say it.
+
+- **PLN-33** **Tilt and roll in the place.** A place gains `tilt` and `roll` in degrees, −180 … 180 (a value outside is
+  wrapped into it), default 0 and left out of the file and the wire at 0. Their meaning, shared by every reader: a
+  fixture at rest hangs with its beam straight down, its left-to-right axis along x and its front towards the back of
+  the stage; `roll` turns it about its front-to-back axis, then `tilt` about its left-to-right axis, then `rot` about the
+  vertical (PLN-01). So rot 0, tilt 45 aims the beam down and towards the back (a front-truss par at the stage); rot 180,
+  tilt 45 down and towards the audience; tilt 180 points it straight up (standing on the floor); roll 90 points it to the
+  audience's right and stands a bar's cells upright. `patch.place` and `patch.place_each` take `tilt` and `roll` as they
+  take `rot` (PLN-03); `patch.arrange` takes them from the first fixture as it takes z (PLN-04); a cell keeps its fixture's
+  (PLN-27). The engine only stores them: no output depends on them. The snapshot and patch deltas carry them in `place`
+  (IPC-71). Schema step SHW-46. Tests `pln_33_…` (set, wrap, left out at 0, arrange, the wire).
+
 ## Out of scope (this spec)
 - More than one Plan window, a Plan window per show, and the 3D visualiser's window (IDEA-41): a second screen may later
   hold both, decided with IDEA-41.
