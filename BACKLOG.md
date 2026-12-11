@@ -716,6 +716,14 @@ ZDB-02 alone (M); ZDB-03 alone (L), with FIX-33 in its own commit.
 | ZDB-02 | Volumes, slices and the 3D contents `Plane3`, `Sphere`, `Noise3`, the benchmark; tests `zon_23_…`, `zon_24_…`. Needs ZDB-01. | ZON-23, 24 | M | done (2026-12-10, #436) |
 | ZDB-03 | App: the Plan's Front and Side views, Arrange › Height, zones drawn in a view, the Composer's plane, depth, volume and 3D contents; the manual and `tests/manual/zones-3d.md` on a copy of *Kerk* with real heights; FIX-33 in its own commit. Needs ZDB-02. | ZON-26..28 | L | todo |
 
+### The visualiser as a project of its own (IDEA-41)
+The owner moved the visualiser forward (2026-12-10): a project of its own that runs standalone or inside CMDMX, built in
+parallel; first a product brief.
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| VIZ-01 | Write the visualiser's product brief (`specs/visualiser-brief.md`): goal and users, the reference products (Capture, Depence, Vision, WYSIWYG, grandMA3D, Realizzer), how it couples to CMDMX's whole background structure (daemon, IPC, show file, fixture library and GDTF, plan places, zones, media) so it runs standalone or inside CMDMX, taking over the patch and creating the fixtures, building the stage model from a plot with an AI assistant, rendering and platform choices, phases and first milestone; the owner approves. | IDEA-41 | M | todo |
+
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
 `effects.md` FX-49..53 (forms and looks), `cuelists.md` CUE-75..79 (Move In Dark), SHW-34/35. Approved by the owner 2026-12-07, every recommendation accepted.
