@@ -1,6 +1,6 @@
 [package]
 name = "cmdmx-mcp"
-description = "CMDMX MCP server (AST-01..03): lets an assistant read and program the show over the daemon's WebSocket."
+description = "CMDMX MCP server (AST-01..03, AST-10): lets an assistant read and program the show over the daemon's WebSocket."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

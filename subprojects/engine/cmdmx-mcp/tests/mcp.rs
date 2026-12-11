@@ -1,6 +1,7 @@
 //! The MCP server (AST-01..03): `specs/modules/assistant.md`. A scripted MCP session over the real
 //! binary's stdin and stdout, against a test daemon: a WebSocket server in this test that sends a
-//! snapshot and answers commands the way the daemon does (IPC-03..06).
+//! snapshot and answers commands the way the daemon does (IPC-03..06). AST-10: a scripted scene server
+//! that speaks CMDMXVIZ's contract (`visualiser.md` VIS-32..34).
 
 #![allow(
     clippy::unwrap_used,
@@ -23,6 +24,7 @@ use tungstenite::handshake::server::{Request, Response};
 use tungstenite::Message;
 
 const NOT_RUNNING: &str = "CMDMX is not running: open the app first";
+const VIZ_NOT_RUNNING: &str = "CMDMXVIZ is not running: open it from CMDMX";
 
 /// The MCP server, killed when the test ends.
 struct Mcp {
@@ -40,9 +42,20 @@ impl Drop for Mcp {
 }
 
 impl Mcp {
+    /// A server for the daemon on `port`; its scene port is one nothing listens on, so a CMDMXVIZ
+    /// running on this Mac (7321) never answers a test.
     fn start(port: u16) -> Mcp {
+        Mcp::start_with_scene(port, free_port())
+    }
+
+    fn start_with_scene(port: u16, scene_port: u16) -> Mcp {
         let mut child = Command::new(env!("CARGO_BIN_EXE_cmdmx-mcp"))
-            .args(["--ipc-port", &port.to_string()])
+            .args([
+                "--ipc-port",
+                &port.to_string(),
+                "--scene-port",
+                &scene_port.to_string(),
+            ])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -110,12 +123,17 @@ impl Mcp {
 
     /// A tool call: its text and whether it is an error.
     fn call(&mut self, tool: &str, args: Value) -> (String, bool) {
-        let r = self.request("tools/call", json!({"name": tool, "arguments": args}));
+        let r = self.call_raw(tool, args);
         let result = &r["result"];
         assert!(result.is_object(), "{r}");
         let text = result["content"][0]["text"].as_str().unwrap().to_string();
         assert_eq!(result["content"][0]["type"], "text");
         (text, result["isError"] == true)
+    }
+
+    /// A tool call's whole JSON-RPC answer.
+    fn call_raw(&mut self, tool: &str, args: Value) -> Value {
+        self.request("tools/call", json!({"name": tool, "arguments": args}))
     }
 }
 
@@ -240,7 +258,7 @@ fn names(list: &Value) -> Vec<String> {
 }
 
 #[test]
-fn ast_01_initialize_lists_three_tools_and_says_cmdmx_is_not_running_without_a_daemon() {
+fn ast_01_initialize_lists_the_tools_and_says_cmdmx_is_not_running_without_a_daemon() {
     let port = free_port();
     let mut mcp = Mcp::start(port);
     let init = mcp.initialize();
@@ -252,7 +270,18 @@ fn ast_01_initialize_lists_three_tools_and_says_cmdmx_is_not_running_without_a_d
     let tools = mcp.request("tools/list", json!({}));
     let mut got = names(&tools["result"]["tools"]);
     got.sort();
-    assert_eq!(got, ["command", "commands", "show_state"]);
+    assert_eq!(
+        got,
+        [
+            "command",
+            "commands",
+            "scene_command",
+            "scene_commands",
+            "scene_snapshot",
+            "scene_state",
+            "show_state"
+        ]
+    );
     for t in tools["result"]["tools"].as_array().unwrap() {
         assert_eq!(t["inputSchema"]["type"], "object", "{t}");
         assert!(t["description"].as_str().is_some_and(|d| !d.is_empty()));
@@ -501,5 +530,305 @@ fn ast_03_commands_lists_what_an_assistant_may_send_from_the_contract() {
             !["library.saved", "show.merge.plan"].contains(&name),
             "{name}"
         );
+    }
+}
+
+// AST-10: the stage tools on CMDMXVIZ's scene server.
+
+/// A tiny PNG's base64, as the scene server would send it (VIS-34).
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==";
+
+/// The scripted scene server on a port the kernel picks: the scene snapshot first (VIS-32), then
+/// answers to a few commands. The port and what it saw.
+fn scene_server() -> (u16, Arc<Mutex<Seen>>) {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen = Arc::new(Mutex::new(Seen::default()));
+    let keep = Arc::clone(&seen);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let seen = Arc::clone(&keep);
+            std::thread::spawn(move || serve_scene(stream, &seen));
+        }
+    });
+    (port, seen)
+}
+
+fn serve_scene(stream: TcpStream, seen: &Mutex<Seen>) {
+    let mut origin = None;
+    let mut ws = tungstenite::accept_hdr(stream, |req: &Request, resp: Response| {
+        origin = Some(
+            req.headers()
+                .get("origin")
+                .map(|o| o.to_str().unwrap().to_string()),
+        );
+        Ok(resp)
+    })
+    .unwrap();
+    seen.lock().unwrap().origins.push(origin.flatten());
+    let scene = json!({"v": 1, "type": "scene", "allowed": true, "file": "/tmp/Kerk.mvr",
+        "parts": [{"id": "deck-1", "kind": "Deck", "name": "Podium",
+                   "width": 10.0, "depth": 5.0, "height": 0.6, "at": {"x": 0, "y": 0, "z": -0.6}}]});
+    ws.send(Message::text(scene.to_string())).unwrap();
+    let reply = |ws: &mut tungstenite::WebSocket<TcpStream>, v: Value| {
+        ws.send(Message::text(v.to_string())).unwrap();
+    };
+    while let Ok(msg) = ws.read() {
+        let Message::Text(t) = msg else { continue };
+        let cmd: Value = serde_json::from_str(&t).unwrap();
+        seen.lock().unwrap().commands.push(cmd.clone());
+        match cmd["cmd"].as_str().unwrap_or("") {
+            "scene.add" => {
+                let mut part = cmd["part"].clone();
+                part["id"] = json!("truss-7");
+                reply(&mut ws, json!({"v": 1, "type": "part", "part": part}));
+                reply(&mut ws, json!({"v": 1, "type": "ok", "id": "truss-7"}));
+            }
+            "scene.remove" => reply(
+                &mut ws,
+                json!({"v": 1, "type": "warning",
+                       "message": "The assistant may not change the stage: allow it in CMDMX"}),
+            ),
+            "scene.snapshot" => reply(
+                &mut ws,
+                json!({"v": 1, "type": "scene.snapshot", "png": PNG}),
+            ),
+            "no.such" => reply(
+                &mut ws,
+                json!({"v": 1, "type": "error", "message": "unknown cmd \"no.such\""}),
+            ),
+            _ => {}
+        }
+    }
+}
+
+/// A server with both a test daemon and the scene server connected.
+fn with_stage() -> (Mcp, Arc<Mutex<Seen>>) {
+    let (port, _daemon) = test_daemon(0);
+    let (scene_port, seen) = scene_server();
+    let mut mcp = Mcp::start_with_scene(port, scene_port);
+    mcp.initialize();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let (text, is_error) = mcp.call("scene_state", json!({}));
+        if !is_error {
+            break;
+        }
+        assert_eq!(text, VIZ_NOT_RUNNING);
+        assert!(
+            Instant::now() < deadline,
+            "never connected to the scene server"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    (mcp, seen)
+}
+
+#[test]
+fn ast_10_the_tool_list_holds_the_four_stage_tools() {
+    let mut mcp = Mcp::start(free_port());
+    mcp.initialize();
+    let tools = mcp.request("tools/list", json!({}));
+    let list = tools["result"]["tools"].as_array().unwrap();
+    for name in [
+        "scene_state",
+        "scene_command",
+        "scene_commands",
+        "scene_snapshot",
+    ] {
+        let t = list
+            .iter()
+            .find(|t| t["name"] == name)
+            .unwrap_or_else(|| panic!("{name} missing: {tools}"));
+        assert_eq!(t["inputSchema"]["type"], "object", "{t}");
+        assert!(t["description"].as_str().is_some_and(|d| !d.is_empty()));
+    }
+    let command = list.iter().find(|t| t["name"] == "scene_command").unwrap();
+    assert_eq!(
+        command["inputSchema"]["required"],
+        json!(["cmd"]),
+        "{command}"
+    );
+}
+
+#[test]
+fn ast_10_it_says_hello_as_an_assistant_without_an_origin_and_reads_the_parts() {
+    let (mut mcp, seen) = with_stage();
+    let s = seen.lock().unwrap();
+    assert!(s
+        .commands
+        .iter()
+        .any(|c| c == &json!({"v": 1, "cmd": "hello", "client": "assistant"})));
+    assert!(s.origins.iter().all(Option::is_none));
+    drop(s);
+    let (text, is_error) = mcp.call("scene_state", json!({}));
+    assert!(!is_error, "{text}");
+    let state: Value = serde_json::from_str(&text).unwrap();
+    let parts = state["parts"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(parts.len(), 1, "{text}");
+    assert_eq!(parts[0]["kind"], "Deck", "{text}");
+    assert_eq!(parts[0]["name"], "Podium", "{text}");
+}
+
+#[test]
+fn ast_10_scene_command_passes_one_command_and_answers_as_command_does() {
+    let (mut mcp, seen) = with_stage();
+    let part = json!({"kind": "Truss", "name": "Front truss", "length": 10.0,
+                      "at": {"x": 0, "y": -1, "z": 4.5}});
+    let (text, is_error) = mcp.call(
+        "scene_command",
+        json!({"cmd": "scene.add", "args": {"part": part}}),
+    );
+    assert!(!is_error, "{text}");
+    let answer: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(answer["result"], "ok", "{text}");
+    assert!(answer["changed"].to_string().contains("part"), "{text}");
+    assert!(text.contains("truss-7"), "the new id: {text}");
+    let sent = seen
+        .lock()
+        .unwrap()
+        .commands
+        .iter()
+        .find(|c| c["cmd"] == "scene.add")
+        .cloned()
+        .unwrap();
+    assert_eq!(sent, json!({"v": 1, "cmd": "scene.add", "part": part}));
+
+    // The guard is the scene server's: its warning comes back as is.
+    let (text, is_error) = mcp.call(
+        "scene_command",
+        json!({"cmd": "scene.remove", "args": {"id": "deck-1"}}),
+    );
+    assert!(is_error, "{text}");
+    assert!(
+        text.contains("The assistant may not change the stage: allow it in CMDMX"),
+        "{text}"
+    );
+
+    let (text, is_error) = mcp.call("scene_command", json!({"cmd": "no.such"}));
+    assert!(is_error, "{text}");
+    assert!(text.contains("unknown cmd"), "{text}");
+
+    // `scene.undo` without args.
+    mcp.call("scene_command", json!({"cmd": "scene.undo"}));
+    assert!(seen
+        .lock()
+        .unwrap()
+        .commands
+        .contains(&json!({"v": 1, "cmd": "scene.undo"})));
+}
+
+#[test]
+fn ast_10_scene_commands_lists_the_scene_servers_commands_from_the_contract() {
+    let (mut mcp, _seen) = with_stage();
+    let (text, is_error) = mcp.call("scene_commands", json!({}));
+    assert!(!is_error, "{text}");
+    let list: Value = serde_json::from_str(&text).unwrap();
+    let list = list.as_array().unwrap();
+    let find = |name: &str| list.iter().find(|c| c["cmd"] == name);
+    for name in [
+        "scene.add",
+        "scene.edit",
+        "scene.remove",
+        "scene.undo",
+        "scene.redo",
+        "camera.view",
+        "scene.snapshot",
+    ] {
+        let c = find(name).unwrap_or_else(|| panic!("{name} missing: {text}"));
+        assert!(
+            c["does"].as_str().is_some_and(|d| !d.is_empty()),
+            "{name} has no line: {c}"
+        );
+    }
+    assert!(find("scene.add").unwrap()["args"]
+        .to_string()
+        .contains("part"));
+    assert!(find("camera.view").unwrap()["args"]
+        .to_string()
+        .contains("view"));
+    // Only the scene server's commands: none of the daemon's.
+    for c in list {
+        let name = c["cmd"].as_str().unwrap();
+        assert!(
+            name.starts_with("scene.") || name.starts_with("camera."),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn ast_10_scene_snapshot_gives_the_picture_as_an_image() {
+    let (mut mcp, seen) = with_stage();
+    let r = mcp.call_raw("scene_snapshot", json!({"view": "front"}));
+    let result = &r["result"];
+    assert_ne!(result["isError"], true, "{r}");
+    let image = result["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["type"] == "image")
+        .unwrap_or_else(|| panic!("no image: {r}"));
+    assert_eq!(image["mimeType"], "image/png", "{r}");
+    assert_eq!(image["data"], PNG, "{r}");
+    assert!(seen
+        .lock()
+        .unwrap()
+        .commands
+        .contains(&json!({"v": 1, "cmd": "scene.snapshot", "view": "front"})));
+}
+
+#[test]
+fn ast_10_without_cmdmxviz_the_stage_tools_say_so_and_the_show_tools_work() {
+    let (port, _daemon) = test_daemon(0);
+    let mut mcp = Mcp::start(port);
+    mcp.initialize();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while mcp.call("show_state", json!({"section": "overview"})).1 {
+        assert!(Instant::now() < deadline, "never connected to the daemon");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    for (tool, args) in [
+        ("scene_state", json!({})),
+        ("scene_command", json!({"cmd": "scene.undo"})),
+        ("scene_commands", json!({})),
+        ("scene_snapshot", json!({"view": "top"})),
+    ] {
+        let (text, is_error) = mcp.call(tool, args);
+        assert!(is_error, "{tool}: {text}");
+        assert_eq!(text, VIZ_NOT_RUNNING, "{tool}");
+    }
+    let (text, is_error) = mcp.call("show_state", json!({"section": "patch"}));
+    assert!(!is_error, "{text}");
+    assert!(text.contains("Par L"), "{text}");
+    assert!(mcp.request("ping", json!({}))["result"].is_object());
+}
+
+#[test]
+fn ast_10_it_keeps_trying_and_connects_when_cmdmxviz_starts_later() {
+    let scene_port = free_port();
+    let mut mcp = Mcp::start_with_scene(free_port(), scene_port);
+    mcp.initialize();
+    assert_eq!(mcp.call("scene_state", json!({})).0, VIZ_NOT_RUNNING);
+    let listener = TcpListener::bind(("127.0.0.1", scene_port)).unwrap();
+    let seen = Arc::new(Mutex::new(Seen::default()));
+    let keep = Arc::clone(&seen);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let seen = Arc::clone(&keep);
+            std::thread::spawn(move || serve_scene(stream, &seen));
+        }
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let (text, is_error) = mcp.call("scene_state", json!({}));
+        if !is_error {
+            assert!(text.contains("Podium"), "{text}");
+            break;
+        }
+        assert!(Instant::now() < deadline, "never connected: {text}");
+        std::thread::sleep(Duration::from_millis(100));
     }
 }

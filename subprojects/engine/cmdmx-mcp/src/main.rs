@@ -1,5 +1,5 @@
-//! The CMDMX MCP server (AST-01..03): MCP over stdio (newline-delimited JSON-RPC 2.0) in front of the
-//! daemon's WebSocket. No lighting logic: it reads the snapshot and passes IPC commands.
+//! The CMDMX MCP server (AST-01..03, AST-10): MCP over stdio (newline-delimited JSON-RPC 2.0) in front of the
+//! daemon's WebSocket and CMDMXVIZ's scene server. No lighting logic: it reads the snapshot and passes IPC commands.
 
 use std::collections::HashSet;
 use std::io::{BufRead, Write};
@@ -13,10 +13,13 @@ use serde_json::{json, Map, Value};
 use tungstenite::Message;
 
 const NOT_RUNNING: &str = "CMDMX is not running: open the app first";
+const VIZ_NOT_RUNNING: &str = "CMDMXVIZ is not running: open it from CMDMX";
+const SCENE_COMMANDS: &str = include_str!(concat!(env!("OUT_DIR"), "/scene_commands.json"));
 const COMMANDS: &str = include_str!(concat!(env!("OUT_DIR"), "/commands.json"));
 const INSTRUCTIONS: &str = "CMDMX is a lighting console. Read the show with show_state, list what you may send \
 with commands, change the show with command. Changes only work while the operator allows the assistant in CMDMX: \
-if a command is refused, ask the operator to allow it.";
+if a command is refused, ask the operator to allow it. The stage (CMDMXVIZ) has its own tools: scene_state, \
+scene_commands, scene_command and scene_snapshot (a picture of the stage).";
 
 /// What the link thread and the tools share.
 struct Shared {
@@ -25,6 +28,8 @@ struct Shared {
     first_done: AtomicBool,
     /// Message types that are state (snapshot keys), so deltas, not answers.
     state_types: Mutex<HashSet<String>>,
+    /// Delta types that are not snapshot keys: `playback` (IPC-05), `part` and `part_removed` (VIS-32).
+    deltas: &'static [&'static str],
 }
 
 struct Link {
@@ -87,8 +92,7 @@ fn session(
                     if let Ok(Value::Object(snap)) = serde_json::from_str::<Value>(t.as_str()) {
                         if let Ok(mut set) = shared.state_types.lock() {
                             *set = snap.keys().cloned().collect();
-                            // The per-playback delta of the `playbacks` key (IPC-05).
-                            set.insert("playback".into());
+                            set.extend(shared.deltas.iter().map(|d| (*d).to_string()));
                         }
                     }
                     shared.connected.store(true, Ordering::SeqCst);
@@ -114,11 +118,12 @@ fn session(
     }
 }
 
-fn start_link(port: u16) -> Link {
+fn start_link(port: u16, deltas: &'static [&'static str]) -> Link {
     let shared = Arc::new(Shared {
         connected: AtomicBool::new(false),
         first_done: AtomicBool::new(false),
         state_types: Mutex::new(HashSet::new()),
+        deltas,
     });
     let (out, out_rx) = channel();
     // Bounded: an idle server must not grow with every tick's deltas.
@@ -129,7 +134,7 @@ fn start_link(port: u16) -> Link {
         s.connected.store(false, Ordering::SeqCst);
         s.first_done.store(true, Ordering::SeqCst);
         if let Err(e) = r {
-            eprintln!("cmdmx-mcp: daemon link: {e}");
+            eprintln!("cmdmx-mcp: link to port {port}: {e}");
         }
         std::thread::sleep(Duration::from_secs(1));
     });
@@ -340,15 +345,65 @@ fn show_state(link: &Link, args: &Value) -> (String, bool) {
     }
 }
 
-fn tool(link: &Link, name: &str, args: &Value) -> (String, bool) {
+/// A tool's MCP content and whether it is an error.
+fn tool(links: &Links, name: &str, args: &Value) -> (Value, bool) {
+    let text = |(t, e): (String, bool)| (json!([{"type": "text", "text": t}]), e);
+    let (link, running) = if name.starts_with("scene_") {
+        (&links.scene, VIZ_NOT_RUNNING)
+    } else {
+        (&links.daemon, NOT_RUNNING)
+    };
     if !link.connected() {
-        return err_text(NOT_RUNNING);
+        return text(err_text(running));
     }
     match name {
-        "show_state" => show_state(link, args),
-        "command" => command(link, args),
-        "commands" => (COMMANDS.to_string(), false),
-        _ => err_text(&format!("unknown tool {name}")),
+        "show_state" => text(show_state(link, args)),
+        "command" | "scene_command" => text(command(link, args)),
+        "commands" => text((COMMANDS.to_string(), false)),
+        "scene_commands" => text((SCENE_COMMANDS.to_string(), false)),
+        "scene_state" => text(match link.snapshot() {
+            Ok(s) => ok_text(s),
+            Err(e) => err_text(&format!("cannot read the stage: {e}")),
+        }),
+        "scene_snapshot" => scene_snapshot(link, args),
+        _ => text(err_text(&format!("unknown tool {name}"))),
+    }
+}
+
+/// VIS-34: the picture arrives as one `scene.snapshot` message, answered as MCP image content.
+fn scene_snapshot(link: &Link, args: &Value) -> (Value, bool) {
+    let view = args.g("view").as_str().unwrap_or("current");
+    link.drain();
+    link.send("scene.snapshot", &json!({"view": view}));
+    let end = Instant::now() + Duration::from_secs(5);
+    loop {
+        let left = end.saturating_duration_since(Instant::now());
+        let Ok(text) = link.inbox.recv_timeout(left) else {
+            return (
+                json!([{"type": "text", "text": "no picture from CMDMXVIZ"}]),
+                true,
+            );
+        };
+        let Ok(v) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        match v.g("type").as_str() {
+            Some("scene.snapshot") => {
+                let png = v.g("png").clone();
+                return (
+                    json!([{"type": "image", "data": png, "mimeType": "image/png"}]),
+                    false,
+                );
+            }
+            Some("warning" | "error") => {
+                let m = v
+                    .g("message")
+                    .as_str()
+                    .unwrap_or("CMDMXVIZ refused the snapshot");
+                return (json!([{"type": "text", "text": m}]), true);
+            }
+            _ => {}
+        }
     }
 }
 
@@ -365,6 +420,21 @@ fn tools() -> Value {
     error, and what changed. Changes only work while the operator allows the assistant.",
          "inputSchema": {"type": "object", "required": ["cmd"], "properties": {
              "cmd": {"type": "string"}, "args": {"type": "object"}}}},
+        {"name": "scene_state",
+         "description": "Read the stage in CMDMXVIZ: its parts (decks, truss, ...), whether the assistant may change \
+    it, and the loaded file.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "scene_command",
+         "description": "Send one scene command to CMDMXVIZ (see scene_commands) and get its answer: ok, warning or \
+    error, and what changed. Changes only work while the operator allows the assistant.",
+         "inputSchema": {"type": "object", "required": ["cmd"], "properties": {
+             "cmd": {"type": "string"}, "args": {"type": "object"}}}},
+        {"name": "scene_commands",
+         "description": "List every scene command an assistant may send, with its arguments and what it does.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "scene_snapshot",
+         "description": "A picture of the stage as CMDMXVIZ renders it, from view front, top, side, home or current.",
+         "inputSchema": {"type": "object", "properties": {"view": {"type": "string"}}}},
         {"name": "commands",
          "description": "List every command an assistant may send, with its arguments and what it does.",
          "inputSchema": {"type": "object", "properties": {}}},
@@ -372,7 +442,7 @@ fn tools() -> Value {
 }
 
 /// One JSON-RPC message in, the answer out (none for notifications).
-fn handle(link: &Link, msg: &Value) -> Option<Value> {
+fn handle(links: &Links, msg: &Value) -> Option<Value> {
     let id = msg.get("id").cloned();
     let method = msg.g("method").as_str().unwrap_or("");
     let reply = |r: Result<Value, (i64, &str)>| {
@@ -395,42 +465,52 @@ fn handle(link: &Link, msg: &Value) -> Option<Value> {
         "tools/list" => reply(Ok(json!({"tools": tools()}))),
         "tools/call" => {
             let p = msg.g("params");
-            let (text, is_error) = tool(link, p.g("name").as_str().unwrap_or(""), p.g("arguments"));
-            reply(Ok(
-                json!({"content": [{"type": "text", "text": text}], "isError": is_error}),
-            ))
+            let (content, is_error) =
+                tool(links, p.g("name").as_str().unwrap_or(""), p.g("arguments"));
+            reply(Ok(json!({"content": content, "isError": is_error})))
         }
         _ if method.starts_with("notifications/") || id.is_none() => None,
         _ => reply(Err((-32601, "method not found"))),
     }
 }
 
+/// The two links: the daemon (IPC) and CMDMXVIZ's scene server.
+struct Links {
+    daemon: Link,
+    scene: Link,
+}
+
 fn main() {
     let mut port = 7319u16;
+    let mut scene_port = 7321u16;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
-            "--ipc-port" => match args.next().and_then(|p| p.parse().ok()) {
-                Some(p) => port = p,
+            "--ipc-port" | "--scene-port" => match args.next().and_then(|p| p.parse().ok()) {
+                Some(p) if a == "--ipc-port" => port = p,
+                Some(p) => scene_port = p,
                 None => {
-                    eprintln!("cmdmx-mcp: --ipc-port needs a port number");
+                    eprintln!("cmdmx-mcp: {a} needs a port number");
                     std::process::exit(2);
                 }
             },
             _ => {
-                println!("cmdmx-mcp [--ipc-port <n>]\nMCP server (stdio) for CMDMX; the daemon listens on 127.0.0.1:<n> (default 7319).");
+                println!("cmdmx-mcp [--ipc-port <n>] [--scene-port <n>]\nMCP server (stdio) for CMDMX; the daemon listens on 127.0.0.1:<n> (default 7319), CMDMXVIZ's scene server on 127.0.0.1:<n> (default 7321).");
                 return;
             }
         }
     }
-    let link = start_link(port);
+    let links = Links {
+        daemon: start_link(port, &["playback"]),
+        scene: start_link(scene_port, &["part", "part_removed"]),
+    };
     let mut stdout = std::io::stdout();
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         if line.trim().is_empty() {
             continue;
         }
         let answer = match serde_json::from_str::<Value>(&line) {
-            Ok(msg) => handle(&link, &msg),
+            Ok(msg) => handle(&links, &msg),
             Err(_) => Some(
                 json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "parse error"}}),
             ),
