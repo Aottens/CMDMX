@@ -189,7 +189,7 @@ with external screens (Titan, grandMA3, Onyx) let a layout or plan window go to 
   row there and types `@ 50 Enter`, checks Undo, quits and restarts the app to see it reopen where it was, and locks the
   console.
 
-### Orientation (VIZ-02, for the visualiser; draft for owner approval)
+### Orientation (VIZ-02, for the visualiser; approved by owner 2026-12-11, every recommendation accepted)
 The visualiser (`visualiser.md`) and aiming from 3D (IDEA-68) need to know which way a fixture hangs: upside down under a
 truss, standing on the floor, a bar on its side, a par tilted at the stage. `rot` alone cannot say it.
 

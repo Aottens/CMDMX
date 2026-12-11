@@ -282,10 +282,10 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   folder and `media` entries of three kinds, as `media.md` MED-01..02 and MED-08 say. Tests `shw_44_…`.
 - **SHW-45** **Schema 28** (SHW-04 migration from 27; P2-16, approved by owner 2026-12-10). Zones gain `plane`, `depth`, `box` and `slice`, as
   `zones.md` ZON-25 says; the build that merges first takes the lower number. Tests `shw_45_…`.
-- **SHW-46** **The next schema: orientation** (SHW-04 migration; VIZ-02, draft). A place may carry `tilt` and `roll`, as
+- **SHW-46** **The next schema: orientation** (SHW-04 migration; VIZ-02, approved by owner 2026-12-11). A place may carry `tilt` and `roll`, as
   `plan.md` PLN-33 says; an older show loads with both at 0. The build that merges first takes the lower number. Tests
   `shw_46_…`.
-- **SHW-47** **The next schema: fixture uuids** (SHW-04 migration; VIZ-02, draft). A patch entry carries `uuid`, as
+- **SHW-47** **The next schema: fixture uuids** (SHW-04 migration; VIZ-02, approved by owner 2026-12-11). A patch entry carries `uuid`, as
   `patch.md` PAT-52 says; an older show gets them on load. The build that merges first takes the lower number. Tests
   `shw_47_…`.
 

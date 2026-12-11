@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**draft for owner approval (VIZ-02).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -121,3 +121,10 @@ Each with a recommendation.
   brand line (BRD-26), the manual page and the run (VIS-14). Needs VZB-02.
 - **VZE-01** alone (S, the CMDMX session): orientation in the place (PLN-33, SHW-46), before V2.
 - **VZE-02** alone (S, the CMDMX session): a fixture uuid (PAT-52, SHW-47), before V4.
+
+## Owner decisions (VIZ-02, 2026-12-11: every recommendation accepted)
+1. V1 starts by hand; the app's menu item and the bundle come with V2.
+2. Criteria ids are `VIS-nn`; `VIZ-nn` stay the backlog's task ids.
+3. Orientation (PLN-33, VZE-01) is built before V2, the uuid (PAT-52, VZE-02) before V4.
+4. Tilt and roll are engine only for now; the Patch table's Tilt and Roll columns come with V2.
+5. The deck comes from command-line flags until V3's stage file.

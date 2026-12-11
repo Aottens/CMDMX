@@ -327,7 +327,7 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   current personality; a device with no single match is refused naming it, so the operator picks. Clashes refuse as PAT-03. One
   undo step for all. Tests `pat_51_…` on OUT-44's simulated node.
 
-### A fixture uuid (VIZ-02, for MVR; draft for owner approval)
+### A fixture uuid (VIZ-02, for MVR; approved by owner 2026-12-11, every recommendation accepted)
 - **PAT-52** **A uuid per fixture.** Each patched fixture holds `uuid`, a random RFC 4122 version 4 uuid as a lower-case
   string, which MVR uses to name fixtures (`visualiser.md`; brief section 10). The daemon makes it when the fixture is
   patched (PAT-01, a copy PAT-40, RDM PAT-51) and hands it to core as a value, so core stays deterministic. Renumbering,
