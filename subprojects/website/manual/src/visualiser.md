@@ -38,6 +38,9 @@ visualiser can open the stage too.
 
 - CMDMXVIZ opens the stage of the show CMDMX has open, and the other show's stage when you open another show.
 - When you rename a show in CMDMX, CMDMXVIZ keeps the stage on screen and saves it under the new name.
+- The stage file follows its show in CMDMX: **Rename** renames it, **Save As** and **Save Copy** copy it to the new
+  name, and **Delete** moves it to the Trash with the show. If the stage file cannot be moved or copied, a message
+  says so and the show itself is still renamed, saved or deleted.
 - A change to the stage is saved a few seconds later.
 - A show without a stage file shows a plain deck, set by the options below; the first change to the stage writes the
   file.
@@ -115,8 +118,6 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
 - **Each type's own pan and tilt.** Every fixture turns the same way round; a lamp that pans the other way shows
   mirrored until fixture types bring their own (GDTF).
 - **Building the stage yourself.** The stage is built by the assistant; the window has no editing panel.
-- **The stage file following its show in CMDMX.** CMDMX does not yet rename, copy or delete `<show name>.mvr` with
-  its show; until it does, rename or copy the file by hand after a rename or *Save As* in CMDMX.
 - **Shadows.** A part stops a beam, but casts no shadow on what lies behind it.
 - **Haze.** The cones stand in for it.
 - **Selecting** a fixture in 3D, and screens and media.

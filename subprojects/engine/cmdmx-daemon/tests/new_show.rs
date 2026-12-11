@@ -816,3 +816,142 @@ fn shw_25_report_writes_into_reports_and_answers_the_asker_only() {
     send(&mut app, json!({"cmd": "show.list"}));
     until(&mut app, "the list", |m| m["type"] == "show.list");
 }
+
+/// A stage file the saver writes soon, with these contents.
+fn stage_soon(path: &std::path::Path, contents: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while std::fs::read_to_string(path).ok().as_deref() != Some(contents) {
+        assert!(Instant::now() < deadline, "{} never came", path.display());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The `show` delta of a switch or rename to `name`.
+fn shown(app: &mut WebSocket<TcpStream>, name: &str) {
+    until(app, name, |m| {
+        (m["type"] == "show" && m["name"] == name)
+            || (m["type"] == "snapshot" && m["show"]["name"] == name)
+    });
+}
+
+/// `name` is in the show list every client gets.
+fn listed(app: &mut WebSocket<TcpStream>, name: &str) {
+    until(app, name, |m| {
+        m["type"] == "show.list" && names(m).contains(&name.to_string())
+    });
+}
+
+#[test]
+fn shw_48_the_stage_file_follows_rename_save_as_copy_and_delete() {
+    let dir = std::env::temp_dir().join(format!("cmdmx-shw48-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let shows = dir.join("Shows");
+    let port = free_port();
+    let _daemon = Daemon(
+        Command::new(env!("CARGO_BIN_EXE_cmdmx-daemon"))
+            .env("HOME", &dir)
+            .args(["--no-artnet", "--no-sacn", "--no-serial"])
+            .args(["--ipc-port", &port.to_string()])
+            .arg("--show-dir")
+            .arg(&shows)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let mut app = connect(port);
+    assert_eq!(recv(&mut app)["show"]["name"], "Demo");
+    let mvr = |name: &str| shows.join(format!("{name}.mvr"));
+    // The daemon never reads it: any bytes will do.
+    std::fs::create_dir_all(&shows).unwrap();
+    std::fs::write(mvr("Demo"), "stage").unwrap();
+
+    // With a stage file. Save Copy copies it; the open show keeps its own.
+    send(&mut app, json!({"cmd": "show.save_copy", "name": "Kopie"}));
+    listed(&mut app, "Kopie");
+    stage_soon(&mvr("Kopie"), "stage");
+    assert_eq!(std::fs::read_to_string(mvr("Demo")).unwrap(), "stage");
+
+    // Save As copies it to the new name; the old show keeps its own.
+    send(&mut app, json!({"cmd": "show.save_as", "name": "Kerk"}));
+    shown(&mut app, "Kerk");
+    stage_soon(&mvr("Kerk"), "stage");
+    assert_eq!(std::fs::read_to_string(mvr("Demo")).unwrap(), "stage");
+
+    // Renaming a show that is not open renames it.
+    std::fs::write(mvr("Kopie"), "kopie").unwrap();
+    send(
+        &mut app,
+        json!({"cmd": "show.rename", "name": "Kopie", "to": "Kopie oud"}),
+    );
+    listed(&mut app, "Kopie oud");
+    stage_soon(&mvr("Kopie oud"), "kopie");
+    assert!(!mvr("Kopie").exists());
+
+    // Renaming the open show renames it.
+    send(
+        &mut app,
+        json!({"cmd": "show.rename", "name": "Kerk", "to": "Kerk 2"}),
+    );
+    shown(&mut app, "Kerk 2");
+    stage_soon(&mvr("Kerk 2"), "stage");
+    assert!(!mvr("Kerk").exists());
+
+    // Delete moves it to the Trash with the show.
+    send(&mut app, json!({"cmd": "show.delete", "name": "Kopie oud"}));
+    until(&mut app, "the list without it", |m| {
+        m["type"] == "show.list" && !names(m).contains(&"Kopie oud".to_string())
+    });
+    assert!(shows.join("Trash/Kopie oud.cmdmx.json").is_file());
+    stage_soon(&shows.join("Trash/Kopie oud.mvr"), "kopie");
+    assert!(!mvr("Kopie oud").exists());
+    // A second show of that name in the Trash: its stage goes beside it, never over the first.
+    std::fs::write(mvr("Demo"), "demo").unwrap();
+    send(
+        &mut app,
+        json!({"cmd": "show.rename", "name": "Demo", "to": "Kopie oud"}),
+    );
+    listed(&mut app, "Kopie oud");
+    send(&mut app, json!({"cmd": "show.delete", "name": "Kopie oud"}));
+    until(&mut app, "the list without it", |m| {
+        m["type"] == "show.list" && !names(m).contains(&"Kopie oud".to_string())
+    });
+    stage_soon(&shows.join("Trash/Kopie oud 2.mvr"), "demo");
+    assert_eq!(
+        std::fs::read_to_string(shows.join("Trash/Kopie oud.mvr")).unwrap(),
+        "kopie"
+    );
+
+    // Without a stage file each of the four works as before and makes none.
+    std::fs::remove_file(mvr("Kerk 2")).unwrap();
+    send(&mut app, json!({"cmd": "show.save_copy", "name": "Zonder"}));
+    listed(&mut app, "Zonder");
+    send(&mut app, json!({"cmd": "show.save_as", "name": "Zonder 2"}));
+    shown(&mut app, "Zonder 2");
+    read_soon(&shows.join("Zonder 2.cmdmx.json"), |_| true);
+    send(
+        &mut app,
+        json!({"cmd": "show.rename", "name": "Zonder 2", "to": "Zonder 3"}),
+    );
+    shown(&mut app, "Zonder 3");
+    read_soon(&shows.join("Zonder 3.cmdmx.json"), |_| true);
+    send(
+        &mut app,
+        json!({"cmd": "show.rename", "name": "Zonder", "to": "Zonder 4"}),
+    );
+    listed(&mut app, "Zonder 4");
+    send(&mut app, json!({"cmd": "show.delete", "name": "Zonder 4"}));
+    until(&mut app, "the list without it", |m| {
+        m["type"] == "show.list" && !names(m).contains(&"Zonder 4".to_string())
+    });
+    assert!(shows.join("Trash/Zonder 4.cmdmx.json").is_file());
+    let stages: Vec<_> = std::fs::read_dir(&shows)
+        .unwrap()
+        .chain(std::fs::read_dir(shows.join("Trash")).unwrap())
+        .flatten()
+        .map(|e| e.file_name().into_string().unwrap())
+        .filter(|f| f.ends_with(".mvr") && f.starts_with("Zonder"))
+        .collect();
+    assert!(stages.is_empty(), "no stage file was made: {stages:?}");
+}

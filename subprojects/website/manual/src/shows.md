@@ -48,16 +48,19 @@ holds every show in the shows folder; the open one is marked `open`.*
 - **Save Copy**: type a name and click **Save Copy**. A copy is saved under that name and you stay
   in the show you have open, with its Undo. Use it before you try something out.
 
+Both take the show's 3D stage along: its stage file (`<show name>.mvr`, see *The visualiser*) is copied
+to the new name.
+
 Before you switch, the current show is saved. A name that is taken, a show that does not exist or
 a show that is already open is refused with a message, and the current show keeps running.
 
 A show selected in the list has four more buttons:
 
 - **Rename**: type the new name in the field next to it and click **Rename**. The file gets the new
-  name, and so does its `.bak` if it has one. Renaming the open show first saves it; you go on
+  name, and so do its `.bak` and its stage file (`.mvr`) if it has them. Renaming the open show first saves it; you go on
   working in it under the new name, with its Undo.
 - **Delete**: click **Delete**, then confirm (`Delete Kerk oud — it goes to the Trash`). The show
-  goes to the Trash, so you can still drag it back from there in Finder. The open show cannot be
+  goes to the Trash with its stage file, so you can still drag it back from there in Finder. The open show cannot be
   deleted: open another show first.
 - **Show in Finder**: opens the shows folder in Finder with the show's file selected.
 - **Merge…**: takes groups, palettes and playbacks from that show into the one you have open. See
