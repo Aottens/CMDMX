@@ -402,7 +402,8 @@ drag onto a card.*
 - Open keeps this Mac's outputs (*Keep this Mac's output*, on by default and remembered), so a show from home plays on
   the church's interface at once and saves it from then on.
 - Rename, Delete (to the Trash, never the open show) and Show in Finder on the Show screen; the open show carries on
-  under its new name.
+  under its new name. The show's 3D stage (`<show>.mvr`) goes along: renamed, copied by Save As and Save Copy, and
+  moved to the Trash with it.
 - A show file changed outside CMDMX is never overwritten: it is kept aside before the next save, and Open of the open
   show loads it after keeping the running show.
 - *Report* on the Show screen opens a printable page of the show in the browser: fixtures, groups, palettes and

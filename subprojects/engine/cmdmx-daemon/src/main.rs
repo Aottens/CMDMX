@@ -640,6 +640,7 @@ fn main() {
                         copy: true,
                         from: None,
                         known: None,
+                        stage_from: Some(shows.path(&autosave.state().name)),
                     };
                     hand_off(&shows, Some(job), &jobs, &mut autosave, &mut clients);
                     Ok(())
@@ -654,7 +655,10 @@ fn main() {
                         continue;
                     }
                     match shows.trash(&name) {
-                        Ok(()) => clients.broadcast(&ipc::answer_show_list(&shows)),
+                        Ok(w) => {
+                            w.iter().for_each(|w| warn(&mut clients, w));
+                            clients.broadcast(&ipc::answer_show_list(&shows))
+                        }
                         Err(e) => warn(&mut clients, &e),
                     }
                     Ok(())
@@ -674,7 +678,10 @@ fn main() {
                         }
                     } else {
                         match shows.rename(&name, &to) {
-                            Ok(()) => clients.broadcast(&ipc::answer_show_list(&shows)),
+                            Ok(w) => {
+                                w.iter().for_each(|w| warn(&mut clients, w));
+                                clients.broadcast(&ipc::answer_show_list(&shows))
+                            }
                             Err(e) => warn(&mut clients, &e),
                         }
                     }
@@ -717,6 +724,7 @@ fn main() {
                                 copy: false,
                                 from: None,
                                 known: None,
+                                stage_from: None,
                             };
                             hand_off(&shows, Some(job), &jobs, &mut autosave, &mut clients);
                         }
@@ -780,17 +788,16 @@ fn main() {
                         );
                         outputs.reconcile(engine.nodes());
                         shows.set_open(&next.name, next.stamp);
+                        let old_path = shows.path(&autosave.state().name);
                         autosave =
                             shows::Autosave::new(shows.path(&next.name), next.meta, next.show, now);
                         // SHW-15: Save As and New write under the new name at once, so the file
                         // exists for `show.list`, `show.open` and the name check.
-                        hand_off(
-                            &shows,
-                            autosave.flush(&engine, &wall),
-                            &jobs,
-                            &mut autosave,
-                            &mut clients,
-                        );
+                        let mut job = autosave.flush(&engine, &wall);
+                        if let (true, Some(j)) = (save_as, job.as_mut()) {
+                            j.stage_from = Some(old_path); // SHW-48
+                        }
+                        hand_off(&shows, job, &jobs, &mut autosave, &mut clients);
                         // ponytail: a tiny write on the tick, once per switch.
                         if let Err(e) = shows.remember(&next.name) {
                             warn(&mut clients, &format!("cannot remember the open show: {e}"));
@@ -1019,7 +1026,7 @@ fn main() {
             let copied = (done.copy && done.result.is_ok()).then(|| done.show.meta.name.clone());
             // SHW-22: a renamed show's file has moved only now.
             let moved = done.result.is_ok() && done.from.is_some();
-            if let Some(w) = &done.kept {
+            for w in done.kept.iter().chain(&done.stage) {
                 warn(&mut clients, w);
             }
             match autosave.finished(done) {
@@ -1400,6 +1407,7 @@ fn hand_off(
             at: String::new(),
             copy: false,
             kept: None,
+            stage: None,
             from: None,
         };
         match autosave.finished(done) {

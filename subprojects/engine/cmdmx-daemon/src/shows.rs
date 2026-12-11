@@ -56,6 +56,34 @@ fn move_with_bak(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// SHW-48: the stage file next to a show file: `<dir>/<name>.cmdmx.json` -> `<dir>/<name>.mvr`.
+fn stage(path: &Path) -> PathBuf {
+    let file = path
+        .file_name()
+        .and_then(|f| f.to_str())
+        .unwrap_or_default();
+    path.with_file_name(format!("{}.mvr", file.strip_suffix(EXT).unwrap_or(file)))
+}
+
+/// SHW-48: move or copy the stage file of show file `from` to that of `to`. No stage file is
+/// fine; a failure is a warning, never a failed show operation. A copy goes via `.tmp`.
+fn carry_stage(from: &Path, to: &Path, copy: bool) -> Option<String> {
+    let (a, b) = (stage(from), stage(to));
+    let tmp = suffixed(&b, ".tmp");
+    let result = match copy {
+        true => fs::copy(&a, &tmp).and_then(|_| fs::rename(&tmp, &b)),
+        false => fs::rename(&a, &b),
+    };
+    match result {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => {
+            let name = to.file_name().and_then(|f| f.to_str()).unwrap_or_default();
+            let verb = if copy { "copy" } else { "move" };
+            Some(format!("{name}: could not {verb} its stage file: {e}"))
+        }
+        _ => None,
+    }
+}
+
 /// SHW-11: write `<path>.tmp`, `fsync` it and rename it over `path`, so `path` is always either
 /// the previous or the new complete file. The folder is created when missing.
 pub fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
@@ -364,7 +392,7 @@ impl Shows {
 
     /// SHW-22: rename a show's file and its `.bak`. `fs::rename` overwrites, so a taken name
     /// is refused first.
-    pub fn rename(&self, name: &str, to: &str) -> Result<(), String> {
+    pub fn rename(&self, name: &str, to: &str) -> Result<Option<String>, String> {
         if !self.exists(name) {
             return Err(format!("there is no show named {name}"));
         }
@@ -372,11 +400,12 @@ impl Shows {
             return Err(format!("a show named {to} already exists"));
         }
         let (from, dest) = (self.path(name), self.path(to));
-        move_with_bak(&from, &dest).map_err(|e| format!("cannot rename {name}: {e}"))
+        move_with_bak(&from, &dest).map_err(|e| format!("cannot rename {name}: {e}"))?;
+        Ok(carry_stage(&from, &dest, false)) // SHW-48
     }
 
     /// SHW-22: move a show's file and its `.bak` to the Trash, never over what is there.
-    pub fn trash(&self, name: &str) -> Result<(), String> {
+    pub fn trash(&self, name: &str) -> Result<Option<String>, String> {
         if !self.exists(name) {
             return Err(format!("there is no show named {name}"));
         }
@@ -391,8 +420,11 @@ impl Shows {
             })
             .map_err(|e| format!("cannot delete {name}: {e}"))?;
         match dest {
-            Some(dest) => move_with_bak(&self.path(name), &dest)
-                .map_err(|e| format!("cannot delete {name}: {e}")),
+            Some(dest) => {
+                let from = self.path(name);
+                move_with_bak(&from, &dest).map_err(|e| format!("cannot delete {name}: {e}"))?;
+                Ok(carry_stage(&from, &dest, false)) // SHW-48
+            }
             None => Err(format!("cannot delete {name}")),
         }
     }
@@ -659,6 +691,8 @@ pub struct Job {
     /// SHW-23: `Some(stamp)` when `path` was the open file, with this known stamp, when the job
     /// was made; `None` = no outside check.
     pub known: Option<Option<Stamp>>,
+    /// SHW-48: copy the stage file of this show file to that of `path` after the write.
+    pub stage_from: Option<PathBuf>,
 }
 
 /// SHW-11/13: the saver's answer to one [`Job`]; `at` is when the write ended.
@@ -672,6 +706,8 @@ pub struct Done {
     pub kept: Option<String>,
     /// SHW-22: copied from the [`Job`]; a file was moved.
     pub from: Option<PathBuf>,
+    /// SHW-48: the warning when the stage file could not be moved or copied.
+    pub stage: Option<String>,
 }
 
 /// SHW-11/13: decides when the open show needs writing; the tick owns it, the saver writes.
@@ -716,6 +752,7 @@ impl Autosave {
             copy: false,
             from: None,
             known: None,
+            stage_from: None,
         })
     }
 
@@ -734,6 +771,7 @@ impl Autosave {
             copy: false,
             from: Some(from),
             known: None,
+            stage_from: None,
         }
     }
 
@@ -802,9 +840,12 @@ pub fn spawn_saver(shows: Arc<Shows>) -> io::Result<(Sender<Job>, Receiver<Done>
             let mut last: Option<(PathBuf, Stamp)> = None;
             for job in job_rx {
                 let mut kept = None;
+                let mut stage = None;
                 let result = catch_unwind(AssertUnwindSafe(|| {
                     match job.from.as_deref().filter(|f| *f != job.path) {
-                        Some(from) => move_with_bak(from, &job.path),
+                        Some(from) => move_with_bak(from, &job.path).map(|()| {
+                            stage = carry_stage(from, &job.path, false); // SHW-48
+                        }),
                         None => Ok(()),
                     }
                     .and_then(|()| match job.copy {
@@ -818,6 +859,9 @@ pub fn spawn_saver(shows: Arc<Shows>) -> io::Result<(Sender<Job>, Receiver<Done>
                     })
                     .and_then(|()| write_atomic(&job.path, &job.json))
                     .map(|()| {
+                        if let Some(from) = &job.stage_from {
+                            stage = carry_stage(from, &job.path, true); // SHW-48
+                        }
                         if !job.copy {
                             last = shows.wrote(&job.path).map(|st| (job.path.clone(), st));
                         }
@@ -834,6 +878,7 @@ pub fn spawn_saver(shows: Arc<Shows>) -> io::Result<(Sender<Job>, Receiver<Done>
                         copy: job.copy,
                         kept,
                         from: job.from,
+                        stage,
                     })
                     .is_err()
                 {
@@ -1108,6 +1153,7 @@ mod tests {
                 at: WALL.into(),
                 copy: false,
                 kept: None,
+                stage: None,
                 from: None,
             })
             .is_none());
@@ -1197,6 +1243,7 @@ mod tests {
                 at: WALL.into(),
                 copy: false,
                 kept: None,
+                stage: None,
                 from: None,
             })
         };
@@ -1213,6 +1260,7 @@ mod tests {
             at: WALL.into(),
             copy: false,
             kept: None,
+            stage: None,
             from: None,
         });
         assert!(
@@ -1240,6 +1288,7 @@ mod tests {
             at: WALL.into(),
             copy: false,
             kept: None,
+            stage: None,
             from: None,
         };
         let job = a.poll(&e, 5.0, WALL).unwrap();

@@ -1,8 +1,14 @@
 # engine — State
 
-_Last updated: 2026-12-11 (VZE-03)_
+_Last updated: 2026-12-11 (VZE-06)_
 
 ## Current step
+VZE-06 (2026-12-11, SHW-48): a show's stage file `<name>.mvr` follows it. `shows::stage` maps a show file to its
+`.mvr`, `carry_stage` moves or copies it (a copy via `.tmp`); no stage file does nothing, a failure is a warning and
+never fails the show operation. `Shows::rename` and `trash` return that warning; the saver moves it with the open
+show's rename and copies it after the write of a `Job` with `stage_from` (Save As, Save Copy), its warning back in
+`Done.stage`. The daemon never reads the file. Test `shw_48_…` in `tests/new_show.rs`.
+
 VZE-03 (2026-12-11, IPC-75): `live::View::DmxAll`, parsed from `output.watch {"view":"dmx","lines":"all"}` (any other
 `lines` is an error). The watcher keeps the last frame sent per line and, each look (at most 25 a second), sends one
 `output_dmx` for every line of `engine.universes()` that changed, in line order; every line once at the start, and a
