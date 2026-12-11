@@ -35,6 +35,22 @@ pub fn head_tilt(tilt: f32) -> Quat {
     Quat::from_rotation_x(tilt.to_radians())
 }
 
+/// How far a mover's tilt pivot sits above its hanging point (and its lens below the pivot), in metres.
+pub const PIVOT: f32 = 0.26;
+
+/// VIS-23: where a mover's lens is, in plan: the head turns about the pivot, so the lens sits
+/// PIVOT along the aim from a point PIVOT above the body's point.
+pub fn mover_lens(at: [f32; 3], rot: f32, tilt: f32, roll: f32, pan: f32, head: f32) -> [f32; 3] {
+    let up = cmdmx_scene::orient(rot, tilt, roll, [0.0, 0.0, PIVOT]);
+    let d = cmdmx_scene::aim(rot, tilt, roll, pan, head);
+    let [x, y, z] = at;
+    [
+        x + up[0] + PIVOT * d[0],
+        y + up[1] + PIVOT * d[1],
+        z + up[2] + PIVOT * d[2],
+    ]
+}
+
 /// VIS-12: (eye, target) of the front view: from the audience on the room floor, 12 m from the
 /// front edge, 1.7 m up, looking at the deck's centre.
 pub fn front_view(deck: &Deck) -> (Vec3, Vec3) {
@@ -119,6 +135,28 @@ mod tests {
                 close(q * Vec3::NEG_Y, want),
                 "{rot} {tilt} {roll} pan {pan} tilt {head}: {:?}, want {want:?}",
                 q * Vec3::NEG_Y
+            );
+        }
+    }
+
+    #[test]
+    fn vis_23_a_mover_beam_starts_at_its_drawn_lens() {
+        // The head turns about the arms' pivot, PIVOT above the hanging point, so a tilted head
+        // carries its lens away from the body's point; the beam starts where the lens is drawn.
+        let at = [1.0, 2.0, 5.0];
+        for (rot, tilt, roll, pan, head) in [
+            (0.0, 0.0, 0.0, 0.0, 0.0),
+            (0.0, 0.0, 0.0, 0.0, 90.0),
+            (45.0, 180.0, 0.0, -120.0, 60.0),
+            (10.0, 30.0, 15.0, 200.0, -100.0),
+        ] {
+            let drawn = to_bevy(at)
+                + orientation(rot, tilt, roll)
+                    * (yoke(pan) * (Vec3::Y * PIVOT + head_tilt(head) * (Vec3::NEG_Y * PIVOT)));
+            let want = to_bevy(mover_lens(at, rot, tilt, roll, pan, head));
+            assert!(
+                close(drawn, want),
+                "{rot} {tilt} {roll} pan {pan} tilt {head}: drawn {drawn:?}, beam from {want:?}"
             );
         }
     }

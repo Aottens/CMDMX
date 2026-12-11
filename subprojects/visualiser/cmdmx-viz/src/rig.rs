@@ -7,7 +7,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use cmdmx_scene::{aim, Body, Deck, Kind, Light, Scene, DEFAULT_PITCH};
 
-use crate::view::{head_tilt, orientation, to_bevy, yoke};
+use crate::view::{head_tilt, mover_lens, orientation, to_bevy, yoke, PIVOT};
 use crate::Current;
 
 /// The ambient light (cd/m²): low, so pools of light show.
@@ -310,7 +310,7 @@ fn spawn_body(
         }
         // A mover: the arms turn with pan about the beam axis (local Y); the head, with its lens,
         // turns with tilt about the arms' pivot (local X at their height).
-        let pivot = 0.26;
+        let pivot = PIVOT;
         let arm = |x| (Cuboid::new(0.03, 0.36, 0.08), Vec3::new(x, pivot, 0.0));
         c.spawn((Yoke(index), Transform::default(), Visibility::default()))
             .with_children(|y| {
@@ -415,6 +415,11 @@ fn beam_of(scene: &Scene, e: &Emit) -> Option<([f32; 3], [f32; 3], f32, f32)> {
     };
     let (pan, tilt, zoom) = head.map_or((0.0, 0.0, kind.beam_angle()), |h| (h.pan, h.tilt, h.zoom));
     let dir = aim(b.rot, b.tilt, b.roll, pan, tilt);
+    // A mover's lens turns with its head, away from the body's point.
+    let from = match (e.cell, kind) {
+        (None, Kind::Mover) => mover_lens(from, b.rot, b.tilt, b.roll, pan, tilt),
+        _ => from,
+    };
     Some((from, dir, scene.deck.throw(from, dir), zoom))
 }
 
