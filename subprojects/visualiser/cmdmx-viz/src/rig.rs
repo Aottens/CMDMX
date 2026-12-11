@@ -105,16 +105,19 @@ pub fn status(
     let (vis, node) = &mut *boxed;
     let (text, font) = &mut *text;
     let (visible, big) = (
-        !current.connected || !current.status.is_empty(),
+        !current.connected || !current.status.is_empty() || !current.stage_note.is_empty(),
         !current.connected && current.scene.is_none(),
     );
-    let said = if current.connected {
-        current.status.as_str()
-    } else {
-        "CMDMX is not running"
-    };
-    if text.0 != said {
-        said.clone_into(&mut text.0);
+    // VIS-31: the stage file's note joins the network status.
+    let said: std::borrow::Cow<str> =
+        match (current.connected, &current.status, &current.stage_note) {
+            (false, ..) => "CMDMX is not running".into(),
+            (_, s, n) if n.is_empty() => s.as_str().into(),
+            (_, s, n) if s.is_empty() => n.as_str().into(),
+            (_, s, n) => format!("{s} · {n}").into(),
+        };
+    if text.0 != *said {
+        said.as_ref().clone_into(&mut text.0);
     }
     **vis = if visible {
         Visibility::Inherited

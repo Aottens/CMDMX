@@ -16,10 +16,12 @@ use std::collections::{BTreeMap, BTreeSet};
 mod head;
 mod net;
 mod stage;
+mod stagefile;
 use cmdmx_core::profile::Profile;
 pub use head::{aim, decode, orient, Decoded, Head, Shutter};
 pub use net::Network;
 pub use stage::{At, Hit, Part, Shape, Stage};
+pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
 
 /// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white.
 pub const WARM_WHITE: [f32; 3] = [1.0, 0.72, 0.48];
@@ -262,6 +264,20 @@ impl Scene {
             profiles: BTreeMap::new(),
             asked: BTreeSet::new(),
             lines: BTreeMap::new(),
+        }
+    }
+
+    /// VIS-30: a new deck (the stage's): the unplaced row moves to where `build` would put it.
+    pub fn set_deck(&mut self, deck: Deck) {
+        self.deck = deck;
+        let deepest =
+            (self.bodies.iter().filter(|b| b.placed)).fold(deck.depth, |m, b| m.max(b.at[1]));
+        for b in self.bodies.iter_mut().filter(|b| !b.placed) {
+            let d = [0.0, deepest + 1.0 - b.at[1], -deck.height - b.at[2]];
+            b.at = [b.at[0], b.at[1] + d[1], b.at[2] + d[2]];
+            for c in &mut b.cells {
+                c.at = [c.at[0], c.at[1] + d[1], c.at[2] + d[2]];
+            }
         }
     }
 

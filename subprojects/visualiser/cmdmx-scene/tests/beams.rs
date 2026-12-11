@@ -1,7 +1,7 @@
 //! Beams at rest aim, in plan coordinates: `specs/modules/visualiser.md` VIS-10 and VIS-11.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use cmdmx_scene::{Deck, Kind};
+use cmdmx_scene::{beam_edges, lamp_behind, pool_radius, Deck, Kind, Scene};
 
 fn close(a: f32, b: f32) -> bool {
     (a - b).abs() < 1e-4
@@ -56,4 +56,101 @@ fn vis_11_beam_length_from_the_lens_down_to_where_it_lands() {
         0.0,
         "under the deck: no beam"
     );
+}
+
+// VIS-36: a beam starts as wide as its lens.
+
+#[test]
+fn vis_36_each_kinds_lens() {
+    assert_eq!(Kind::Mover.lens(), 0.12);
+    assert_eq!(Kind::Wash.lens(), 0.20);
+    assert_eq!(Kind::Dimmer.lens(), 0.15);
+    assert_eq!(Kind::Other.lens(), 0.10);
+    assert_eq!(Kind::Bar.lens(), 0.04, "a bar cell without a pitch");
+}
+
+#[test]
+fn vis_36_the_pools_radius_at_a_distance() {
+    let tan = (7.5_f32).to_radians().tan();
+    assert!(close(pool_radius(0.12, 15.0, 0.0), 0.06), "at the lens");
+    assert!(close(pool_radius(0.12, 15.0, 5.0), 0.06 + 5.0 * tan));
+    // The pool's light comes from the lamp behind the lens, so it is as wide at every distance.
+    let back = lamp_behind(0.12, 15.0);
+    assert!(close(back, 0.06 / tan));
+    for d in [0.5, 3.0, 12.0] {
+        assert!(
+            close((d + back) * tan, pool_radius(0.12, 15.0, d)),
+            "at {d} m"
+        );
+    }
+    assert!(
+        lamp_behind(0.12, 0.0).is_finite(),
+        "a beam closed to 0° still has a lamp somewhere"
+    );
+}
+
+#[test]
+fn vis_36_a_bar_cells_lens_is_its_pitch() {
+    let snap = |cells: u32, place: serde_json::Value| {
+        let mut s = Scene::new(Deck::default());
+        let f = serde_json::json!({"id": 1, "number": 1, "kind": "bar", "cells": cells,
+                                   "parked": false, "universe": 1, "address": 1, "place": place});
+        s.apply(&serde_json::json!({"v": 1, "type": "snapshot", "fixtures": [f]}).to_string());
+        s.body(1).unwrap().cell_lens()
+    };
+    let place = serde_json::json!({"x": 0, "y": 1, "z": 4, "cell_pitch": 0.25});
+    assert!(close(snap(8, place.clone()), 0.25));
+    assert!(
+        close(snap(1, place), 0.04),
+        "one cell has no pitch to measure"
+    );
+}
+
+#[test]
+fn vis_36_the_beams_edges_start_at_the_lens_and_end_on_the_surface() {
+    let tan = (7.5_f32).to_radians().tan();
+    // Straight down from 5 m onto a level floor: a ring of the pool's radius.
+    let edges = beam_edges(
+        [1.0, 2.0, 5.0],
+        [0.0, 0.0, -1.0],
+        0.12,
+        15.0,
+        5.0,
+        [0.0, 0.0, 1.0],
+        16,
+    );
+    assert_eq!(edges.len(), 16);
+    for (start, end) in &edges {
+        let r0 = ((start[0] - 1.0).powi(2) + (start[1] - 2.0).powi(2)).sqrt();
+        assert!(close(r0, 0.06) && close(start[2], 5.0), "{start:?}");
+        let r1 = ((end[0] - 1.0).powi(2) + (end[1] - 2.0).powi(2)).sqrt();
+        assert!(
+            close(r1, pool_radius(0.12, 15.0, 5.0)) && close(end[2], 0.0),
+            "{end:?}"
+        );
+    }
+}
+
+#[test]
+fn vis_23_fix_45_a_slanted_beams_end_lies_on_the_surface_it_hits() {
+    // Down onto a 45° slope through (0, 0, 0): every edge ends on the slope, none below it.
+    let n = [0.0, -(0.5_f32).sqrt(), (0.5_f32).sqrt()];
+    let edges = beam_edges([0.0, 0.0, 5.0], [0.0, 0.0, -1.0], 0.2, 30.0, 5.0, n, 24);
+    for (_, end) in &edges {
+        let off = end[0] * n[0] + end[1] * n[1] + end[2] * n[2];
+        assert!(off.abs() < 1e-3, "{end:?} is {off} m off the slope");
+    }
+    // A beam that runs on into nothing ends square to itself.
+    let edges = beam_edges(
+        [0.0, 0.0, 5.0],
+        [0.0, 0.0, 1.0],
+        0.2,
+        30.0,
+        30.0,
+        [0.0, 0.0, -1.0],
+        8,
+    );
+    for (_, end) in &edges {
+        assert!(close(end[2], 35.0), "{end:?}");
+    }
 }

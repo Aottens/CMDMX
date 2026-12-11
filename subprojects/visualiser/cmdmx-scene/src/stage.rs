@@ -2,6 +2,7 @@
 //! Plan coordinates: x to the audience's right, y from the front edge to the back, z up, metres.
 
 use crate::head::{orient, rotate};
+use crate::Deck;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
@@ -526,6 +527,69 @@ pub struct Stage {
 impl Stage {
     pub fn new() -> Stage {
         Stage::default()
+    }
+
+    /// VIS-31: without a stage file, V1's deck as the one part.
+    pub fn v1(deck: &Deck) -> Stage {
+        let part = Part {
+            id: "5d0c7a1e-3b2f-4c68-9e14-7a8b6f2d0c35".into(),
+            name: "Deck".into(),
+            at: At {
+                x: 0.0,
+                y: 0.0,
+                z: -deck.height,
+            },
+            rot: 0.0,
+            tilt: 0.0,
+            roll: 0.0,
+            colour: None,
+            shape: Shape::Deck {
+                width: deck.width,
+                depth: deck.depth,
+                height: deck.height,
+            },
+        };
+        Stage {
+            parts: vec![part],
+            ..Stage::default()
+        }
+    }
+
+    /// VIS-30: what V1's rules see: the widest deck, the deepest deck's back edge, down to the
+    /// lowest room or deck (0 each without one).
+    pub fn deck(&self) -> Deck {
+        let mut d = Deck {
+            width: 0.0,
+            depth: 0.0,
+            height: 0.0,
+        };
+        for p in &self.parts {
+            let (is_deck, ok) = match p.shape {
+                Shape::Deck { width, .. } => {
+                    d.width = d.width.max(width);
+                    (true, true)
+                }
+                Shape::Room { .. } => (false, true),
+                _ => (false, false),
+            };
+            let Some((lo, hi)) = p.extent().filter(|_| ok) else {
+                continue;
+            };
+            for i in 0..8 {
+                let c = |k: usize, a: f32, b: f32| if i >> k & 1 == 0 { a } else { b };
+                let v = orient(
+                    p.rot,
+                    p.tilt,
+                    p.roll,
+                    [c(0, lo[0], hi[0]), c(1, lo[1], hi[1]), c(2, lo[2], hi[2])],
+                );
+                if is_deck {
+                    d.depth = d.depth.max(p.at.y + v[1]);
+                }
+                d.height = d.height.max(-(p.at.z + v[2]));
+            }
+        }
+        d
     }
 
     pub fn parts(&self) -> &[Part] {
