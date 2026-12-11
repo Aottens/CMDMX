@@ -152,17 +152,24 @@ file for the patch. Builds on `ipc.md` (IPC-37, 50, 59, and IPC-75 below), `plan
   model; the engine still never depends on the visualiser. Inside CMDMX the visualiser asks `patch.profile` (IPC-37)
   once per profile the patch uses, and again when a patch delta changes a fixture's profile or mode; a query is
   answered while locked (IPC-50). V1's "sends no command" (VIS-03) is amended: it sends queries and `output.watch`,
-  never a change. Tests `vis_15_…` (a profile asked once for several fixtures, again after a profile change).
+  never a change. VIS-02's change filter is amended with it: `visualiser (Rust)` also builds and tests when a PR changes
+  the engine crates the visualiser uses or runs, `subprojects/engine/cmdmx-core/`, `cmdmx-protocols/` (VIS-22) and
+  `cmdmx-daemon/` (the tests that start it), so an engine change cannot break the visualiser unseen. Tests `vis_15_…`
+  (a profile asked once for several fixtures, again after a profile change).
 - **VIS-16** **The head state from DMX.** A value is the channel's byte over 255, or the 16-bit value over 65535 when
   the attribute has `fine`. Intensity is Dimmer (1 when the mode has a virtual dimmer, LIB-08, or no intensity at all
   but colour); colour is the colour IPC-58 gives for the same values (ENG-20, with cmdmx-core's functions; a colour
   wheel's slot colour, LIB-15; warm white 3200 K without colour attributes); cells per cell (LIB-07). The light
-  replaces IPC-58 as the source of VIS-09's light state, in every source. Tests `vis_16_…`: for the Demo rig's
-  fixtures at a set of values the decoded intensity and colour equal what IPC-58 reports for the same frame.
+  replaces IPC-58 as the source of VIS-09's light state, in every source. A virtual dimmer is already in the colour's
+  DMX, so the decoder gives intensity 1 and a dimmed colour where IPC-58 gives the dimmer's level and a full colour:
+  what must agree is the visible light, intensity × colour. Output behaviour (PAT-45: invert, offset, limits, curves)
+  is in the DMX but not in IPC-58, so a fixture with behaviour may differ from IPC-58, and the decoder shows what the
+  lamp gets. Tests `vis_16_…`: for the Demo rig's fixtures without behaviour, virtual-dimmer pars included, at a set of
+  values the decoded intensity × colour equals IPC-58's `i` × `rgb` for the same frame.
 - **VIS-17** **Pan and tilt.** Pan is (value − 0.5) × `pan_degrees`, tilt (value − 0.5) × `tilt_degrees` (LIB-16;
   540° and 270° when the mode has none). At 0° and 0° the head points along the rest aim. Pan turns the head about the
-  fixture's rest-beam axis, clockwise as seen from the head's side; tilt then tips it about the yoke towards the
-  fixture's front. So a mover hung at orientation 0 (PLN-33) at pan 0°, tilt 90° aims at the back of the stage; at
+  fixture's rest-beam axis, clockwise as seen looking along the rest beam (from above for a hung fixture); tilt then
+  tips it about the yoke towards the fixture's front. So a mover hung at orientation 0 (PLN-33) at pan 0°, tilt 90° aims at the back of the stage; at
   pan 90°, tilt 90° at the audience's right. Every fixture type turns this way until GDTF bodies (V4) bring their own.
   Tests `vis_17_…` (the two examples, 16-bit, no ranges, a mover standing on the floor at tilt 180).
 - **VIS-18** **Orientation.** A body hangs as its place's `rot`, `tilt` and `roll` say (PLN-33), and a fixture
