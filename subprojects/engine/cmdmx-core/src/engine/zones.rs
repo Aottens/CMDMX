@@ -973,10 +973,13 @@ impl Engine {
     pub fn zone_set(&mut self, id: ZoneId, sets: &[ZoneSet]) -> Result<(), CoreError> {
         self.zone_at(id)?;
         sets.iter().try_for_each(ZoneSet::validate)?;
-        let zone = self.zone_mut(id)?;
+        // ZON-23: the zone as it would be must hold together (a volume needs its box).
+        let mut next = self.zone_mut(id)?.clone();
         for set in sets {
-            set.apply(zone);
+            set.apply(&mut next);
         }
+        next.validate()?;
+        *self.zone_mut(id)? = next;
         for set in sets {
             if let ZoneSet::Intensity(v) = set {
                 self.zone_put(id, INTENSITY, Value::Level(*v))?; // ZON-08

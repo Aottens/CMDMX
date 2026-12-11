@@ -193,6 +193,53 @@ fn zon_24_a_front_zone_with_depth_allocates_nothing_per_tick() {
     assert_eq!(f, p, "a Front zone: {f} allocations in 40 ticks, none: {p}");
 }
 
+/// ZON-24 (ZDB-02): a volume with the three 3D contents allocates nothing per tick either.
+#[test]
+fn zon_24_a_volume_with_3d_contents_allocates_nothing_per_tick() {
+    use cmdmx_core::zone::{Box3, Map3, Plane, Slice, Source3};
+    let (mut plain, mut zoned) = (engine(false), engine(true));
+    let z = zoned.zones()[0].id;
+    let b = Box3 {
+        x: 1.5,
+        y: 0.0,
+        z: 0.0,
+        w: 5.0,
+        d: 2.0,
+        h: 2.0,
+        rot: 10.0,
+    };
+    zoned
+        .zone_set(
+            z,
+            &[
+                ZoneSet::Box(b),
+                ZoneSet::Plane(Plane::Volume),
+                ZoneSet::Slice(Slice::Side),
+            ],
+        )
+        .unwrap();
+    for source in [Source3::Plane3, Source3::Sphere, Source3::Noise3] {
+        zoned
+            .zone_layer_add(
+                z,
+                Content::Generator3 {
+                    source,
+                    map: Map3 {
+                        tilt: 40.0,
+                        ..Map3::default()
+                    },
+                    colours: vec![TargetColour::WHITE, TargetColour::WHITE],
+                    crossfade: 0.5,
+                },
+                None,
+            )
+            .unwrap();
+    }
+    assert_eq!(zoned.zone_members(z).unwrap().len(), 4);
+    let (p, v) = (steady(&mut plain), steady(&mut zoned));
+    assert_eq!(v, p, "a volume: {v} allocations in 40 ticks, none: {p}");
+}
+
 /// ZON-13: a video layer that gets a full-size frame every tick allocates nothing either.
 #[test]
 fn zon_13_video_frames_allocate_nothing_per_tick() {

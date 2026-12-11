@@ -16,7 +16,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`; the manual's
    *Programming with an assistant*); the Plan window can go on a second screen while programming. Then the service
    candidate is cut from main on the owner's word (REL-26).
-3. Zones (IDEA-63) play video and NDI in cues from one media library; next volumes and views (ZDB-02..03), and FIX-36.
+3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03), FIX-36.
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 5. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 

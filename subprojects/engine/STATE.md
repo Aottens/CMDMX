@@ -1,10 +1,19 @@
 # engine — State
 
-_Last updated: 2026-12-10 (MLB-02)_
+_Last updated: 2026-12-11 (MLB-02)_
 
 ## Current step
 MLB-02 (2026-12-10, MED-09): `ShowStore::with_media_dir`, and `show.list` answers `media_dir` so the app can reveal
 the media folder; test `med_09_show_list_answers_the_media_folder`.
+
+ZDB-02 (2026-12-10, ZON-23, 24; IPC-74): `Plane::Volume`, `zone::Box3` {x, y, z, w, d, h, rot}, `zone::Slice` {Top,
+Front, Side}; `Zone.volume` (key `box`) and `slice`, absent from JSON when none and Front; `ZoneSet::Box`/`Slice`;
+`zone_set` validates the zone as it would be (Volume needs a box). `Member.w` for a volume's members. `Run.points` holds
+each member's slice point (a, b, c), made in `build`; `compose` takes it, 2D contents and masks act on (a, b), a flat
+zone's c is ½. `Content::Generator3 {source: Plane3 | Sphere | Noise3, map: Map3, colours, crossfade}`, sampled by
+`effect::sample_volume`. IPC: `zone.set` takes `box` and `slice`; the snapshot carries both, a volume's members are
+five long; `effect_catalogue.shapes.volume`. No schema change (SHW-45). Benchmark: 8 Noise3 layers over 2000 points
+about 1.1 ms a tick. Tests `cmdmx-core/tests/zones_volume.rs`, `zones_alloc.rs`, `ipc_74_…`.
 
 MLB-01 (2026-12-10, MED-01..08; IPC-73, SHW-44): `zone::Media` gains `kind` {Still, Video, Source}, `tags`, `bytes`,
 `codec`, `ndi_name` (unset fields absent from JSON); `MediaUser`/`UserKind`. One id counter for all kinds, saved as

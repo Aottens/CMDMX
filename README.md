@@ -39,9 +39,9 @@ window with each fixture's values; cyan means the value comes from a palette.*
 
 Phase 1, under active development, not yet trusted for a full service: the church still runs on Lightkey. CMDMX has
 driven the real church rig through the Eurolite: fades comparable with Lightkey, and `kill -9` mid-show dropped no DMX
-frame. Phase 2 is well under way: the rig plan, effect layers, pixel effects, zones with video and NDI, a media
-library with its own window, and programming by asking an assistant. Next: the Christmas show, then VS4-07 (with
-VS8-01) and VS4-03, the first service; zones in 3D (ZDB-02, ZDB-03) and FIX-36 follow. The open-hardware desk
+frame. Phase 2 is well under way: the rig plan, effect layers, pixel effects, zones with video and NDI, in planes and
+volumes, a media library with its own window, and programming by asking an assistant. Next: the Christmas show, then
+VS4-07 (with VS8-01) and VS4-03, the first service; the Plan's zone views (ZDB-03) and FIX-36. The open-hardware desk
 ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
@@ -249,7 +249,9 @@ VS8-01) and VS4-03, the first service; zones in 3D (ZDB-02, ZDB-03) and FIX-36 f
   recorded in cues and palettes, fade on a Go, release and answer to masters; each layer keeps a content list, and a
   cue crossfades one entry into the next. A zone can stand in space: on the floor plan (Top), across the stage facing
   the audience (Front), along its side (Side) or tilted, with the picture upright and a depth range that takes only
-  the truss or only the floor (set through the assistant or the API for now; the Plan's views follow).
+  the truss or only the floor, or fill a box in space: a volume, where a picture runs through the third axis and
+  three contents live in 3D (a wash rising from the floor to the truss, shells out from a point, 3D noise); set
+  through the assistant or the API for now, the Plan's views follow.
 - A media library in the engine: stills (PNG, JPEG, HEIC, TIFF), videos and NDI sources kept by name, imported
   several at once into `~/Documents/CMDMX/Media`; each entry knows which zone layers, masks, cues and palettes use it,
   can be renamed, tagged, replaced or removed (not while used), and a file that moved is found again by its contents.

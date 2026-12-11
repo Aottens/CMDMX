@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
 use crate::colour::TargetColour;
-use crate::effect::{check_text, sample_map, Map, MapOutput, MapSource};
+use crate::effect::{check_text, sample_map, sample_volume, Map, MapOutput, MapSource};
 use crate::image::{Image, ImageId};
 use crate::palette::{GlobalValue, Palette, PaletteId};
 use crate::patch::{FixtureId, Handle};
@@ -146,6 +146,8 @@ pub enum Plane {
         pan: f32,
         tilt: f32,
     },
+    /// ZON-23: a box of space, [`Zone::volume`].
+    Volume,
 }
 
 impl Plane {
@@ -163,6 +165,8 @@ impl Plane {
             Plane::Top => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
             Plane::Front => ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]),
             Plane::Side => ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]),
+            // ZON-23: a volume has no frame; `Live::build` reads its box.
+            Plane::Volume => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
             Plane::Tilted { pan, tilt } => {
                 let (st, ct) = tilt.to_radians().sin_cos();
                 let (sp, cp) = pan.to_radians().sin_cos();
@@ -174,6 +178,82 @@ impl Plane {
                     turn([0.0, -st, ct]),
                 )
             }
+        }
+    }
+}
+
+/// ZON-23: a box of space: the centre (metres), the size along x (`w`), y (`d`) and z (`h`), and
+/// `rot` degrees about z clockwise seen from above, as a rect's.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Box3 {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub w: f32,
+    pub d: f32,
+    pub h: f32,
+    #[serde(default)]
+    pub rot: f32,
+}
+
+impl Box3 {
+    pub fn validate(&self) -> Result<(), CoreError> {
+        let all = [self.x, self.y, self.z, self.w, self.d, self.h, self.rot];
+        if !all.iter().all(|v| v.is_finite()) {
+            return bad("box", format!("{self:?}"), "finite numbers");
+        }
+        if self.w < 0.1 || self.d < 0.1 || self.h < 0.1 {
+            return bad(
+                "box size",
+                format!("{} x {} x {}", self.w, self.d, self.h),
+                "at least 0.1",
+            );
+        }
+        in_range("box rot", self.rot, 0.0, 360.0)
+    }
+
+    /// ZON-23: the point (u, v, w) of a place, each 0..1 inside: u left to right, v front to
+    /// back (turned back by `rot` as ZON-03 does), w bottom to top.
+    fn point(&self, (x, y, z): (f32, f32, f32)) -> (f32, f32, f32) {
+        let (dx, dy) = (x - self.x, y - self.y);
+        let (s, c) = self.rot.to_radians().sin_cos();
+        let (rx, ry) = (dx * c - dy * s, dx * s + dy * c);
+        (
+            0.5 + rx / self.w,
+            0.5 + ry / self.d,
+            0.5 + (z - self.z) / self.h,
+        )
+    }
+}
+
+/// ZON-23: which 2D canvas of a volume the layers' 2D contents and masks draw on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Slice {
+    /// (u, v) through w.
+    Top,
+    /// (u, w) through v.
+    #[default]
+    Front,
+    /// (v, w) through u.
+    Side,
+}
+
+impl Slice {
+    /// A volume point (u, v, w) as the canvas point (a, b) and the third axis c.
+    fn to_slice(self, (u, v, w): (f32, f32, f32)) -> (f32, f32, f32) {
+        match self {
+            Slice::Top => (u, v, w),
+            Slice::Front => (u, w, v),
+            Slice::Side => (v, w, u),
+        }
+    }
+
+    /// The volume point (u, v, w) of the canvas point (a, b) and the third axis c.
+    fn unslice(self, (a, b): (f32, f32), c: f32) -> (f32, f32, f32) {
+        match self {
+            Slice::Top => (a, b, c),
+            Slice::Front => (a, c, b),
+            Slice::Side => (c, a, b),
         }
     }
 }
@@ -324,6 +404,59 @@ pub enum Content {
     },
     /// ZNB-05: composes as transparent until then.
     Ndi { source: String },
+    /// ZON-23: a picture in 3D, read at the member's point in the volume (on a flat zone, at its
+    /// canvas through the middle of the third axis).
+    Generator3 {
+        source: Source3,
+        #[serde(default)]
+        map: Map3,
+        colours: Vec<TargetColour>,
+        #[serde(default)]
+        crossfade: f32,
+    },
+}
+
+/// ZON-23: what a `Generator3` draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Source3 {
+    Plane3,
+    Sphere,
+    Noise3,
+}
+
+/// ZON-23: where and how a `Generator3` draws, in (u, v, w).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Map3 {
+    pub pan: f32,
+    pub tilt: f32,
+    pub centre: [f32; 3],
+    pub zoom: f32,
+    pub repeat: u8,
+}
+
+impl Default for Map3 {
+    fn default() -> Map3 {
+        Map3 {
+            pan: 0.0,
+            tilt: 0.0,
+            centre: [0.5; 3],
+            zoom: 1.0,
+            repeat: 1,
+        }
+    }
+}
+
+impl Map3 {
+    fn validate(&self) -> Result<(), CoreError> {
+        in_range("map pan", self.pan, -360.0, 360.0)?;
+        in_range("map tilt", self.tilt, -360.0, 360.0)?;
+        self.centre
+            .iter()
+            .try_for_each(|c| in_range("map centre", *c, 0.0, 1.0))?;
+        in_range("map zoom", self.zoom, 0.1, 10.0)?;
+        in_range("map repeat", f32::from(self.repeat), 1.0, 16.0)
+    }
 }
 
 impl Content {
@@ -340,6 +473,21 @@ impl Content {
                 if *source == MapSource::Text {
                     check_text(&map.text, true)?;
                 }
+                if !(2..=8).contains(&colours.len()) {
+                    return bad("colours", colours.len(), "2 to 8 colours");
+                }
+                colours
+                    .iter()
+                    .try_for_each(|c| check_colour("colour", *c))?;
+                in_range("crossfade", *crossfade, 0.0, 1.0)
+            }
+            Content::Generator3 {
+                map,
+                colours,
+                crossfade,
+                ..
+            } => {
+                map.validate()?;
                 if !(2..=8).contains(&colours.len()) {
                     return bad("colours", colours.len(), "2 to 8 colours");
                 }
@@ -569,6 +717,12 @@ pub struct Zone {
     /// ZON-22.
     #[serde(default, skip_serializing_if = "is_unbounded")]
     pub depth: Depth,
+    /// ZON-23: the box of a `Volume` zone (kept, unused, on another plane).
+    #[serde(rename = "box", default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<Box3>,
+    /// ZON-23: the canvas 2D contents and masks draw on in a volume.
+    #[serde(default, skip_serializing_if = "is_front")]
+    pub slice: Slice,
     /// Items kept out; a whole-fixture item keeps all its cells out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<Item>,
@@ -589,6 +743,10 @@ fn is_top(p: &Plane) -> bool {
     *p == Plane::Top
 }
 
+fn is_front(s: &Slice) -> bool {
+    *s == Slice::Front
+}
+
 fn is_unbounded(d: &Depth) -> bool {
     *d == Depth::default()
 }
@@ -603,6 +761,8 @@ impl Zone {
             rect,
             plane: Plane::Top,
             depth: Depth::default(),
+            volume: None,
+            slice: Slice::Front,
             exclude: Vec::new(),
             bpm: default_bpm(),
             output: None,
@@ -617,6 +777,13 @@ impl Zone {
         self.rect.validate()?;
         self.plane.validate()?;
         self.depth.validate()?;
+        match (self.plane, &self.volume) {
+            (Plane::Volume, None) => {
+                return Err(CoreError::InvalidOption("plane Volume needs a box".into()))
+            }
+            (_, Some(b)) => b.validate()?,
+            _ => {}
+        }
         for set in [
             ZoneSet::Bpm(self.bpm),
             ZoneSet::Top(self.top),
@@ -650,6 +817,8 @@ pub enum ZoneSet {
     Rect(Rect),
     Plane(Plane),
     Depth(Depth),
+    Box(Box3),
+    Slice(Slice),
     Bpm(f32),
     Output(Option<MapOutput>),
     Top(f32),
@@ -663,6 +832,8 @@ impl ZoneSet {
             ZoneSet::Rect(r) => r.validate(),
             ZoneSet::Plane(p) => p.validate(),
             ZoneSet::Depth(d) => d.validate(),
+            ZoneSet::Box(b) => b.validate(),
+            ZoneSet::Slice(_) => Ok(()),
             ZoneSet::Bpm(v) => in_range("bpm", *v, 1.0, 300.0),
             ZoneSet::Output(_) => Ok(()),
             ZoneSet::Top(v) => in_range("top", *v, 0.0, 1.0),
@@ -677,6 +848,8 @@ impl ZoneSet {
             ZoneSet::Rect(v) => z.rect = v,
             ZoneSet::Plane(v) => z.plane = v,
             ZoneSet::Depth(v) => z.depth = v,
+            ZoneSet::Box(v) => z.volume = Some(v),
+            ZoneSet::Slice(v) => z.slice = v,
             ZoneSet::Bpm(v) => z.bpm = v,
             ZoneSet::Output(v) => z.output = v,
             ZoneSet::Top(v) => z.top = v,
@@ -692,6 +865,9 @@ pub struct Member {
     pub item: Item,
     pub u: f32,
     pub v: f32,
+    /// ZON-23: the height in a volume; `None` on a plane.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub w: Option<f32>,
 }
 
 /// MED-01: what an entry of the media library is.
@@ -1211,7 +1387,7 @@ pub(crate) fn compose(
     zone: &Zone,
     st: &LayerState,
     solid: &[[TargetColour; 2]; MAX_LAYERS],
-    uv: (f32, f32),
+    uv: (f32, f32, f32),
 ) -> (TargetColour, f32) {
     compose_only(zone, st, solid, uv, None)
 }
@@ -1222,7 +1398,7 @@ pub(crate) fn compose_only(
     zone: &Zone,
     st: &LayerState,
     solid: &[[TargetColour; 2]; MAX_LAYERS],
-    (u, v): (f32, f32),
+    (u, v, third): (f32, f32, f32),
     only: Option<usize>,
 ) -> (TargetColour, f32) {
     let mut acc = (
@@ -1261,6 +1437,17 @@ pub(crate) fn compose_only(
                     .and_then(|c| c.get(entry))
                     .and_then(Option::as_ref);
                 sample_map(*source, map, (colours, *crossfade, seed), image, p, clock)
+                    .map(|c| (c, 1.0))
+            }
+            Content::Generator3 {
+                source,
+                map,
+                colours,
+                crossfade,
+            } => {
+                let seed = u64::from(zone.id) << 8 | i as u64;
+                let at = zone.slice.unslice(p, third);
+                sample_volume(*source, map, (colours, *crossfade, seed), at, clock)
                     .map(|c| (c, 1.0))
             }
             Content::Video { .. } => st.frames.get(i).and_then(|f| f.sample(p)),
@@ -1373,6 +1560,8 @@ pub(crate) fn compose_only(
 pub(crate) struct Run {
     id: ZoneId,
     members: Vec<Member>,
+    /// Per member: its canvas point (a, b) and the third axis c, worked out in `build`.
+    points: Vec<(f32, f32, f32)>,
     has_colour: Vec<bool>,
     composite: Vec<(TargetColour, f32)>,
     layers: LayerState,
@@ -1414,6 +1603,7 @@ impl Live {
         };
         for (zi, zone) in zones.iter().enumerate() {
             let mut members = Vec::new();
+            let mut points = Vec::new();
             let mut has_colour = Vec::new();
             for p in placed {
                 let out = zone.exclude.contains(&p.item)
@@ -1422,13 +1612,47 @@ impl Live {
                 if out || claimed.contains(&p.item) {
                     continue;
                 }
-                let (u, v, d) = zone.rect.project(zone.plane, (p.xy.0, p.xy.1, p.z));
-                if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) && zone.depth.holds(d) {
-                    claimed.insert(p.item);
-                    live.lookup.insert(p.item, (zi, members.len()));
-                    members.push(Member { item: p.item, u, v });
-                    has_colour.push(p.colour);
-                }
+                let at = (p.xy.0, p.xy.1, p.z);
+                let unit = |x: f32| (0.0..=1.0).contains(&x);
+                let (m, point) = match (zone.plane, zone.volume) {
+                    // ZON-23: the depth range plays no part in a volume.
+                    (Plane::Volume, Some(b)) => {
+                        let (u, v, w) = b.point(at);
+                        if !(unit(u) && unit(v) && unit(w)) {
+                            continue;
+                        }
+                        (
+                            Member {
+                                item: p.item,
+                                u,
+                                v,
+                                w: Some(w),
+                            },
+                            zone.slice.to_slice((u, v, w)),
+                        )
+                    }
+                    (Plane::Volume, None) => continue,
+                    (plane, _) => {
+                        let (u, v, d) = zone.rect.project(plane, at);
+                        if !(unit(u) && unit(v) && zone.depth.holds(d)) {
+                            continue;
+                        }
+                        (
+                            Member {
+                                item: p.item,
+                                u,
+                                v,
+                                w: None,
+                            },
+                            (u, v, 0.5),
+                        )
+                    }
+                };
+                claimed.insert(p.item);
+                live.lookup.insert(p.item, (zi, members.len()));
+                members.push(m);
+                points.push(point);
+                has_colour.push(p.colour);
             }
             let mut layers = LayerState::new(zone, images, missing, silent);
             let mut intensity = 0.0;
@@ -1480,6 +1704,7 @@ impl Live {
                     n
                 ],
                 members,
+                points,
                 has_colour,
                 layers,
                 intensity,
@@ -1542,13 +1767,13 @@ impl Live {
             });
             run.layers.resolve_solid(zone, palettes);
             let Run {
-                members,
+                points,
                 composite,
                 layers,
                 ..
             } = run;
-            for (m, slot) in members.iter().zip(composite.iter_mut()) {
-                *slot = compose(zone, layers, &layers.solid, (m.u, m.v));
+            for (p, slot) in points.iter().zip(composite.iter_mut()) {
+                *slot = compose(zone, layers, &layers.solid, *p);
             }
         }
     }
@@ -1641,7 +1866,7 @@ impl Live {
         // The palette is looked up again, so a command shows before the next tick.
         let mut solid = run.layers.solid;
         resolve_solid(zone, palettes, &run.layers.vals, &mut solid);
-        Some(compose(zone, &run.layers, &solid, uv))
+        Some(compose(zone, &run.layers, &solid, (uv.0, uv.1, 0.5)))
     }
 
     /// ZON-15: [`Live::composite`], or with `layer` that layer alone. `None` for an unknown zone
@@ -1661,7 +1886,13 @@ impl Live {
         }
         let mut solid = run.layers.solid;
         resolve_solid(zone, palettes, &run.layers.vals, &mut solid);
-        Some(compose_only(zone, &run.layers, &solid, uv, layer))
+        Some(compose_only(
+            zone,
+            &run.layers,
+            &solid,
+            (uv.0, uv.1, 0.5),
+            layer,
+        ))
     }
 
     /// ZON-15: the zone fixture's values of the last tick.
