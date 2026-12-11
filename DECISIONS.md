@@ -5,6 +5,16 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-10 — The Media window: what MLB-02 chose where the criteria were silent (MED-09, FIX-32, FIX-34)
+
+**Decision:** The app learns the media folder from `show.list`'s new `media_dir`, so Reveal in Finder needs no path of its own. The Media window has a **Collect media…** button (it sends `show.collect`) because no other place in the app offered MED-07. The zone's status text stays "NDI source silent: …" (ZON-14); the app shows it as "No NDI source is sending: …". The Composer's sliders hold the sent value until the engine echoes it, at most 1 s.
+
+**Alternatives considered:** a fixed `~/Documents/CMDMX/Media` in the app (wrong under `--show-dir`); Collect only over IPC; changing the engine's status text; a slider that ignores echoes while focused.
+
+**Reasoning:** one source of truth for the folder; the status text is a spec line other clients read; 1 s covers the 100 ms echo throttle with room for a busy tick.
+
+**Reversal trigger:** a second client needs the folder without `show.list`; an echo that legitimately differs (HTP from a playback) keeps the knob off the sent value for longer than a second.
+
 ## 2026-12-10 — Zone volumes: what ZDB-02 chose where the criteria were silent (ZON-23, 24, 25)
 
 **Decision:** A volume point is the box's own frame: (dx, dy) turned by −`rot` as ZON-03 turns them, u = ½ + dx'/w

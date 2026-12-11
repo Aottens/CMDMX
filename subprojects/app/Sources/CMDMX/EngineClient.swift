@@ -829,15 +829,6 @@ struct Place: Decodable, Equatable {
     }
 }
 
-/// FX-84: an image of the show a map can display; the thumbnail is a base64 PNG, 64 x 64.
-struct ShowImage: Decodable, Equatable, Identifiable {
-    let id: Int
-    let name: String
-    let width: Int
-    let height: Int
-    let thumbnail: String
-}
-
 /// One patched fixture (IPC-10, PAT-09). `id` is the internal id, `number` the user number.
 /// Every field but `id` falls back to a default so a malformed entry cannot drop a snapshot.
 struct FixtureInfo: Decodable, Identifiable, Equatable {
@@ -1994,6 +1985,8 @@ final class EngineClient: ObservableObject {
     /// ZON-15: the zones and the media library; their previews are not published (UI-71), they go through `liveZones`.
     @Published private(set) var zones: [ZoneInfo] = []
     @Published private(set) var media: [MediaInfo] = []
+    /// MED-07: progress of a running collect; nil when none runs.
+    @Published private(set) var collect: (done: Int, total: Int)?
     /// ZON-14: the NDI runtime and the sources the daemon found; `ndi.sources` asks for 10 s more.
     @Published private(set) var ndi = NdiState()
     let liveZones = LiveZones()
@@ -2006,8 +1999,6 @@ final class EngineClient: ObservableObject {
     @Published private(set) var palettes: [PaletteInfo] = []
     /// FX-32: the look gallery and raw shapes; snapshot only.
     @Published private(set) var effectCatalogue = EffectCatalogue()
-    /// FX-84: the show's images (snapshot `images`, delta `images`).
-    @Published private(set) var images: [ShowImage] = []
     /// FX-17: the Shapes workspace is on show; sent again after a reconnect.
     private var effectWheelsWanted = false
     /// PAL-25: the engine's master time, overlap and default Record By; nil until the snapshot.
@@ -2058,6 +2049,8 @@ final class EngineClient: ObservableObject {
     @Published private(set) var mergePlan: MergePlan?
     /// SHW-22: the shows folder's absolute path, from the last `show.list`.
     @Published private(set) var showsDir: String?
+    /// MED-09: the media folder's absolute path, from the last `show.list`.
+    @Published private(set) var mediaDir: String?
     /// RMT-15: the phone remote; default off until the snapshot says otherwise.
     @Published private(set) var remote = RemoteState()
 
@@ -2522,9 +2515,6 @@ final class EngineClient: ObservableObject {
     }
     /// PLN-27: the metres between a bar's cells (0.01...2).
     func patchPlace(ids: [Int], cellPitch: Double) { patch("patch.place", ["ids": ids, "cell_pitch": cellPitch]) }
-    func importImage(path: String) { sendJSON("image.import", ["path": path]) }
-    func renameImage(id: Int, name: String) { sendJSON("image.rename", ["id": id, "name": name]) }
-    func removeImage(id: Int) { sendJSON("image.remove", ["id": id]) }
     func patchPlaceEach(_ places: [(id: Int, x: Double, y: Double)]) {
         patch("patch.place_each", ["places": places.map { ["id": $0.id, "x": $0.x, "y": $0.y] as [String: Any] }])
     }
@@ -2583,7 +2573,21 @@ final class EngineClient: ObservableObject {
         patch("zone.content_add", ["zone": zone, "layer": layer, "content": content])
     }
     func ndiSources() { sendJSON("ndi.sources") }
-    func mediaImport(path: String) { patch("media.import", ["path": path]) }
+    func mediaImport(path: String) { mediaImport(paths: [path]) }
+    /// MED-09: several files in one command (one undo step).
+    func mediaImport(paths: [String]) { patch("media.import", ["paths": paths]) }
+    func mediaRename(_ id: Int, name: String) { patch("media.rename", ["media": id, "name": name]) }
+    func mediaTag(_ id: Int, tags: [String]) { patch("media.tag", ["media": id, "tags": tags]) }
+    func mediaRemove(_ id: Int) { patch("media.remove", ["media": id]) }
+    func mediaRemoveUnused() { patch("media.remove_unused", [:]) }
+    /// MED-07: copies the show's media into a folder; not an edit, so not through `patch`.
+    func showCollect(path: String) { sendJSON("show.collect", ["path": path]) }
+    func mediaReplace(_ id: Int, path: String) { patch("media.replace", ["media": id, "path": path]) }
+    func mediaSourceAdd(ndiName: String, name: String? = nil) {
+        var f: [String: Any] = ["ndi_name": ndiName]
+        if let name { f["name"] = name }
+        patch("media.source_add", f)
+    }
 
     func patchChangeMode(ids: [Int], mode: String) { patch("patch.change_mode", ["ids": ids, "mode": mode]) }
 
@@ -3103,7 +3107,6 @@ final class EngineClient: ObservableObject {
         fileprivate let connected: Tolerant<Int>?
         fileprivate let id: Tolerant<Int>?
         fileprivate let palettes: Tolerant<[Tolerant<PaletteInfo>]>?
-        fileprivate let images: Tolerant<[Tolerant<ShowImage>]>?
         fileprivate let zones: Tolerant<[Tolerant<ZoneInfo>]>?
         fileprivate let media: Tolerant<[Tolerant<MediaInfo>]>?
         fileprivate let ndi: Tolerant<NdiState>?
@@ -3121,11 +3124,13 @@ final class EngineClient: ObservableObject {
         fileprivate let assistant: Tolerant<AssistantState>?
         fileprivate let shows: Tolerant<[Tolerant<ShowEntry>]>?
         fileprivate let dir: String?
+        fileprivate let mediaDir: String?
         fileprivate let path: String?
 
         enum CodingKeys: String, CodingKey {
-            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, images, zones, media, ndi, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant
+            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, zones, media, ndi, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant
             case fadersPerPage = "faders_per_page"
+            case mediaDir = "media_dir"
             case grandMaster = "grand_master"
             case paletteSettings = "palette_settings"
             case planSettings = "plan_settings"
@@ -3188,7 +3193,6 @@ final class EngineClient: ObservableObject {
             programmerSettings = incoming.programmerSettings?.value
             programmer = incoming.programmer ?? ProgrammerState()
             effectCatalogue = incoming.effectCatalogue?.value ?? EffectCatalogue()
-            images = (incoming.images?.value ?? []).compactMap(\.value)
             zones = (incoming.zones?.value ?? []).compactMap(\.value)
             media = (incoming.media?.value ?? []).compactMap(\.value)
             ndi = incoming.ndi?.value ?? NdiState()
@@ -3279,6 +3283,7 @@ final class EngineClient: ObservableObject {
         case "show.list":
             if let shows = incoming.shows?.value { self.shows = shows.compactMap(\.value) }
             showsDir = incoming.dir
+            mediaDir = incoming.mediaDir
         case "show.merge.contents":
             mergeContents = try? JSONDecoder().decode(MergeContents.self, from: data)
         case "show.merge.plan":
@@ -3329,13 +3334,14 @@ final class EngineClient: ObservableObject {
             if let g = incoming.planGrid { planGrid = g }
         case "programmer_settings":
             if let state = try? JSONDecoder().decode(ProgrammerSettings.self, from: data) { programmerSettings = state }
-        case "images":
-            if let list = incoming.images?.value { images = list.compactMap(\.value) }
         case "zones":
             if let list = incoming.zones?.value {
                 zones = list.compactMap(\.value)
                 liveZones.prune(keeping: Set(zones.map(\.id)))
             }
+        case "collect":
+            struct Progress: Decodable { let done: Int; let total: Int }
+            if let p = try? JSONDecoder().decode(Progress.self, from: data) { collect = p.done >= p.total ? nil : (p.done, p.total) }
         case "media":
             if let list = incoming.media?.value { media = list.compactMap(\.value) }
         case "ndi":

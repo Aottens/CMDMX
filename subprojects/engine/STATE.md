@@ -1,8 +1,11 @@
 # engine — State
 
-_Last updated: 2026-12-10 (ZDB-02)_
+_Last updated: 2026-12-11 (MLB-02)_
 
 ## Current step
+MLB-02 (2026-12-10, MED-09): `ShowStore::with_media_dir`, and `show.list` answers `media_dir` so the app can reveal
+the media folder; test `med_09_show_list_answers_the_media_folder`.
+
 ZDB-02 (2026-12-10, ZON-23, 24; IPC-74): `Plane::Volume`, `zone::Box3` {x, y, z, w, d, h, rot}, `zone::Slice` {Top,
 Front, Side}; `Zone.volume` (key `box`) and `slice`, absent from JSON when none and Front; `ZoneSet::Box`/`Slice`;
 `zone_set` validates the zone as it would be (Volume needs a box). `Member.w` for a volume's members. `Run.points` holds

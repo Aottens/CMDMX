@@ -32,9 +32,10 @@ Press **Composer** in the Plan's title row, or ⌥⌘Z, to open the Composer win
 - **Middle:** the chosen zone's layers as cards, the bottom layer on the left. Each card shows its own picture, its
   **opacity**, its **blend** and an **eye** that hides it. Under the cards are the chosen layer's controls: its content
   list, offset, scale, rotation, tint, brightness, contrast, speed and mask, and for a video its play mode.
-- **Right:** the browser: the generators, the show's images and its videos. Drag one onto a card to add it to that
-  layer's content list and show it; drag it between two cards to make a new layer there. **Import…** adds a video
-  (MOV, MP4 or M4V; H.264, HEVC or ProRes; at most 2 GB). Videos are kept in `~/Documents/CMDMX/Media`.
+- **Right:** the browser: the generators and the [media library](media.md)'s stills, videos and sources. Drag one onto
+  a card to add it to that layer's content list and show it; drag it between two cards to make a new layer there.
+  **Import…** adds stills and videos (MOV, MP4 or M4V; H.264, HEVC or ProRes; at most 2 GB); a tile's context menu
+  has Import…, Remove and Show in Media.
 
 The pictures run even while a zone is at Intensity 0, so you can build a look before anything lights.
 
@@ -116,7 +117,8 @@ Make the rig follow the picture on the screen, as a television's ambilight does:
 1. On the presentation computer, send its screen over NDI (for example with NDI Tools' *Screen Capture*, or the
    presentation program's own NDI output).
 2. In CMDMX, open the Composer and choose **New zone › Ambilight**. The zone covers the rig (or the selected
-   fixtures) and shows the first NDI source found; drag another source onto its card to change it.
+   fixtures) and shows the first NDI source found; drag another source onto its card to change it. With none sending
+   it asks for the source's name, and the picture comes once that source sends.
 3. Raise it: `Zone 1 @ 100 Enter`, or record it into a cue.
 4. Turn the layer's **scale** and **offset** until the part of the picture you want lies over the rig; the colours
    follow the screen within a few hundredths of a second.

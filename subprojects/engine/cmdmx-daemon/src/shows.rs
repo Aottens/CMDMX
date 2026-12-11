@@ -217,6 +217,8 @@ pub struct Shows {
     trash: PathBuf,
     /// SHW-23: the open show's file.
     open: Mutex<Option<OpenFile>>,
+    /// MED-09: the media folder, answered with the list so the app can play and reveal files.
+    media_dir: Option<PathBuf>,
 }
 
 impl Shows {
@@ -227,12 +229,25 @@ impl Shows {
             state_file,
             trash,
             open: Mutex::new(None),
+            media_dir: None,
         }
     }
 
     /// SHW-22: delete into this folder (the user's Trash) instead of `<dir>/Trash`.
     pub fn with_trash(self, trash: PathBuf) -> Shows {
         Shows { trash, ..self }
+    }
+
+    /// MED-09: answer this media folder with the show list.
+    pub fn with_media_dir(self, dir: PathBuf) -> Shows {
+        Shows {
+            media_dir: Some(dir),
+            ..self
+        }
+    }
+
+    pub fn media_dir(&self) -> Option<&Path> {
+        self.media_dir.as_deref()
     }
 
     pub fn dir(&self) -> &Path {

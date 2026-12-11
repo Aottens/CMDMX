@@ -196,6 +196,12 @@ struct NdiState: Decodable, Equatable {
     private enum CodingKeys: String, CodingKey { case available, sources }
 }
 
+/// MED-09: one place that uses a media entry; `zone` and `layer` are set for a Layer or Mask user.
+struct MediaUser: Decodable, Equatable {
+    var kind = "", label = ""
+    var zone: Int?, layer: Int?, playback: Int?, cue: Int?, palette: Int?
+}
+
 /// One entry of the media library (ZON-13). `thumbnail` is a base64 PNG, absent for some.
 struct MediaInfo: Decodable, Identifiable, Equatable {
     let id: Int
@@ -204,8 +210,17 @@ struct MediaInfo: Decodable, Identifiable, Equatable {
     var duration = 0.0, fps = 0.0
     var thumbnail: String?
     var missing = false
+    var kind = "", ndiName = ""   // kind "Source" is an NDI source entry
+    var live = false
+    var tags: [String] = []
+    var bytes = 0
+    var codec = ""
+    var users: [MediaUser] = []
 
-    private enum CodingKeys: String, CodingKey { case id, name, file, sha256, width, height, duration, fps, thumbnail, missing }
+    private enum CodingKeys: String, CodingKey {
+        case id, name, file, sha256, width, height, duration, fps, thumbnail, missing, kind, live, tags, bytes, codec, users
+        case ndiName = "ndi_name"
+    }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
@@ -218,6 +233,13 @@ struct MediaInfo: Decodable, Identifiable, Equatable {
         fps = (try? c.decode(Double.self, forKey: .fps)) ?? 0
         thumbnail = try? c.decode(String.self, forKey: .thumbnail)
         missing = (try? c.decode(Bool.self, forKey: .missing)) ?? false
+        kind = (try? c.decode(String.self, forKey: .kind)) ?? ""
+        ndiName = (try? c.decode(String.self, forKey: .ndiName)) ?? ""
+        live = (try? c.decode(Bool.self, forKey: .live)) ?? false
+        tags = (try? c.decode([String].self, forKey: .tags)) ?? []
+        bytes = (try? c.decode(Int.self, forKey: .bytes)) ?? 0
+        codec = (try? c.decode(String.self, forKey: .codec)) ?? ""
+        users = (try? c.decode([MediaUser].self, forKey: .users)) ?? []
     }
 }
 

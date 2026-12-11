@@ -5603,7 +5603,11 @@ pub fn write_user_profile(
 pub fn answer_show_list(shows: &Shows) -> String {
     // SHW-22: the folder, so the app can reveal a file in Finder.
     let dir = std::path::absolute(shows.dir()).unwrap_or_else(|_| shows.dir().to_path_buf());
-    serde_json::json!({"v": PROTOCOL, "type": "show.list", "shows": shows.list(), "dir": dir})
+    // MED-09: the media folder, so the Media window can play and reveal files.
+    let media_dir = shows
+        .media_dir()
+        .map(|m| std::path::absolute(m).unwrap_or_else(|_| m.to_path_buf()));
+    serde_json::json!({"v": PROTOCOL, "type": "show.list", "shows": shows.list(), "dir": dir, "media_dir": media_dir})
         .to_string()
 }
 
@@ -9540,6 +9544,17 @@ mod tests {
         let v = parse(&answer_show_list(&shows));
         assert_eq!(v["dir"], dir.join("Shows").to_str().unwrap());
         assert!(v["shows"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn med_09_show_list_answers_the_media_folder() {
+        // MED-09: the Media window reveals a file and plays a video from the media folder.
+        let dir = std::env::temp_dir().join(format!("cmdmx-med-09-dir-{}", std::process::id()));
+        let shows = crate::shows::Shows::new(dir.join("Shows"), dir.join("state.json"))
+            .with_media_dir(dir.join("Media"));
+        let v = parse(&answer_show_list(&shows));
+        assert_eq!(v["media_dir"], dir.join("Media").to_str().unwrap());
+        assert_eq!(v["dir"], dir.join("Shows").to_str().unwrap());
     }
 
     #[test]

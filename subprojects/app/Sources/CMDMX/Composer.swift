@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 
 // ZON-18, ZON-19: the Composer window. The app draws no picture and holds no lighting logic: the pictures are the
 // engine's previews (UI-71: on CALayers through subjects), the values shown are the zone fixture's live values, and
@@ -9,7 +10,7 @@ import SwiftUI
 // MARK: - Contents the browser drags
 
 /// The default contents of the browser's tiles. A drag carries one as a JSON string.
-private enum ComposerContent {
+enum ComposerContent {
     static let solid: [String: Any] = ["kind": "Solid", "colour": ["r": 1, "g": 1, "b": 1]]
     static let generators = ["Linear", "Radial", "Sweep", "Noise", "Text"]
 
@@ -93,7 +94,7 @@ private final class ZoneLive: ObservableObject {
 
 // MARK: - A picture on a CALayer (UI-71)
 
-private final class PictureView: NSView {
+final class PictureView: NSView {
     let picture = CALayer()
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -109,7 +110,7 @@ private final class PictureView: NSView {
 }
 
 /// The composite of a zone, or one of its layers, straight from the subject onto a layer.
-private struct LivePicture: NSViewRepresentable {
+struct LivePicture: NSViewRepresentable {
     enum Pick: Equatable { case composite, layer(Int) }
     let subject: CurrentValueSubject<ZonePreview?, Never>
     let pick: Pick
@@ -171,8 +172,8 @@ private struct NumberField: View {
     }
 }
 
-/// A slider that shows the engine's value, except while it is dragged. `live: false` sends once, on release (a layer's
-/// own parameters are one undo step, not a hundred).
+/// A slider that shows the engine's value, except while it is dragged; it holds the sent value until the engine echoes
+/// it (FIX-34). `live: false` sends once, on release (a layer's own parameters are one undo step, not a hundred).
 private struct ParamSlider: View {
     @Environment(\.theme) private var t
     var title = ""
@@ -184,13 +185,14 @@ private struct ParamSlider: View {
     var shown: ((Double) -> String)?
     let onSet: (Double) -> Void
     @State private var dragging: Double?
+    @State private var held: Double?
     @State private var last = Date.distantPast
 
     private func to(_ v: Double) -> Double { log ? log10(max(v, 1e-6)) : v }
     private func from(_ s: Double) -> Double { log ? pow(10, s) : s }
 
     var body: some View {
-        let current = dragging ?? value
+        let current = dragging ?? held ?? value
         HStack(spacing: 6) {
             if !title.isEmpty {
                 Text(title).font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
@@ -200,10 +202,16 @@ private struct ParamSlider: View {
                 dragging = v
                 if live, Date().timeIntervalSince(last) >= 0.05 { last = Date(); onSet(v) }
             }), in: to(range.lowerBound)...to(range.upperBound), onEditingChanged: { editing in
-                if !editing, let v = dragging { onSet(v); dragging = nil }
+                if !editing, let v = dragging {
+                    onSet(v); held = v; dragging = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if held == v { held = nil } }
+                }
             }).controlSize(.small)
             Text(shown?(current) ?? String(format: format, current))
                 .font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).frame(width: 40, alignment: .trailing)
+        }
+        .onChange(of: value) { _, v in
+            if let h = held, abs(v - h) <= 0.005 * (range.upperBound - range.lowerBound) { held = nil }
         }
     }
 }
@@ -249,7 +257,8 @@ private struct Composer: View {
     @State private var layerOf: [Int: Int] = [:]   // the chosen layer per zone, kept for this run only
     @State private var retained: Set<Int> = []
     @State private var wishFrom: Set<Int>?          // a Video zone waits for the movie it imported: the media ids before
-    @State private var wishNdi = false              // an Ambilight zone waits for the first NDI source (about 5 s)
+    @State private var askingNdi = false            // Ambilight with no NDI source sending: ask for the source's name
+    @State private var ndiName = ""
     @State private var renaming: ZoneInfo?
     @State private var newName = ""
 
@@ -272,15 +281,18 @@ private struct Composer: View {
                 }
             }
             VLine()
-            Browser(importMovie: { pickMovie(thenVideo: false) }).frame(width: 200)
+            Browser().frame(width: 200)
         }
         .onAppear(perform: syncPreviews)
         .onDisappear(perform: releaseAll)
-        .onChange(of: engine.zones.map(\.id)) { _, _ in syncPreviews() }
-        .onChange(of: engine.media.map(\.id)) { _, ids in videoArrived(ids) }
-        .onChange(of: engine.ndi.sources) { _, list in
-            if wishNdi, let first = list.first { wishNdi = false; newZone("Ambilight", ndi: first) }
+        // MED-09: the Media window's "Used by" line picks a zone and layer here.
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("cmdmx.composer.select"))) { n in
+            guard let zone = n.userInfo?["zone"] as? Int else { return }
+            chosenID = zone
+            if let layer = n.userInfo?["layer"] as? Int { layerOf[zone] = layer }
         }
+        .onChange(of: engine.zones.map(\.id)) { _, _ in syncPreviews() }
+        .onChange(of: engine.videos.map(\.id)) { _, ids in videoArrived(ids) }
         // SwiftUI may reuse the window without a new appear (PLB-06 run): a visible window watches, a hidden one does not.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
             guard let w = n.object as? NSWindow, w.identifier == PlanWindowMemory.composerIdentifier else { return }
@@ -294,6 +306,12 @@ private struct Composer: View {
             Button("Rename") { if let z = renaming, !newName.isEmpty { engine.zoneRename(z.id, name: newName) } }
             Button("Cancel", role: .cancel) {}
         }
+        .alert("No NDI source is sending", isPresented: $askingNdi) {
+            TextField("NDI name", text: $ndiName)
+            Button("Make") { newZone("Ambilight", ndi: ndiName.trimmingCharacters(in: .whitespaces)) }
+                .disabled(ndiName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The layer follows the source once it sends.") }
     }
 
     // ZON-15: the Composer retains every zone's preview while it is open.
@@ -348,20 +366,17 @@ private struct Composer: View {
     private func newZone(_ template: String?, media: Int? = nil, ndi: String? = nil) {
         if template == "Ambilight", ndi == nil {
             guard let first = engine.ndi.sources.first else {
-                // ZON-14: look for a source first; the daemon's "No NDI source found" only shows when there really is none.
-                wishNdi = true
+                // MED-03: no source sends; the zone may name one that will (the layer is transparent until it does).
+                ndiName = engine.media.first { $0.kind == "Source" }?.ndiName ?? ""
                 engine.ndiSources()
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 5_000_000_000)
-                    if wishNdi { wishNdi = false; newZone("Ambilight", ndi: "") }
-                }
+                askingNdi = true
                 return
             }
             return newZone(template, ndi: first)
         }
-        if template == "Video", media == nil, engine.media.isEmpty { return pickMovie(thenVideo: true) }
+        if template == "Video", media == nil, engine.videos.isEmpty { return pickMovie(thenVideo: true) }
         let placed = engine.programmer.selection.contains { s in engine.fixtures.first { $0.id == s.fixture }?.place != nil }
-        let source = (ndi?.isEmpty ?? true) ? nil : ndi   // "" is the give-up call: the daemon refuses and the warning shows
+        let source = (ndi?.isEmpty ?? true) ? nil : ndi
         if placed { engine.zoneFromSelection(name: nextName(), template: template, ndi: source) }   // the daemon takes the library's first video
         else { engine.zoneCreate(name: nextName(), template: template, media: media, ndi: source) }
     }
@@ -373,7 +388,7 @@ private struct Composer: View {
         panel.allowsMultipleSelection = false
         panel.message = "Choose a movie (MOV, MP4 or M4V)"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        wishFrom = thenVideo ? Set(engine.media.map(\.id)) : nil
+        wishFrom = thenVideo ? Set(engine.videos.map(\.id)) : nil
         engine.mediaImport(path: url.path)
     }
 
@@ -422,11 +437,17 @@ private struct ZoneEditor: View {
     @StateObject private var live = ZoneLive()
 
     private static let maxLayers = 8
+    private static let silent = "NDI source silent: "   // the engine's zone status line (MED-03)
     private var subject: CurrentValueSubject<ZonePreview?, Never> { engine.liveZones.subject(zone.id) }
 
     var body: some View {
         VStack(spacing: 0) {
             settings
+            ForEach(zone.status, id: \.self) { line in
+                Text(line.hasPrefix(Self.silent) ? "No NDI source is sending: " + line.dropFirst(Self.silent.count) : line)
+                    .font(Typo.ui(Typo.small)).foregroundStyle(t.amber)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.bottom, 4)
+            }
             HLine()
             cards
             HLine()
@@ -494,11 +515,14 @@ private struct ZoneEditor: View {
         let v = live.values.layers[safe: i]
         let opacity = v?.opacity ?? l.opacity ?? 1
         let drawn = l.contents[safe: v?.content ?? l.content ?? 0]
+        let silent = drawn?.kind == "Ndi" && (zone.status.contains(Self.silent + (drawn?.source ?? ""))
+            || !engine.media.contains { $0.kind == "Source" && $0.ndiName == drawn?.source && $0.live })
         return VStack(alignment: .leading, spacing: 4) {
             LivePicture(subject: subject, pick: .layer(i))
                 .aspectRatio(aspect, contentMode: .fit)
                 .frame(maxWidth: .infinity).frame(height: 74)
                 .overlay(Rectangle().strokeBorder(t.line2, lineWidth: hairline))
+                .overlay { if silent { Text("No NDI source is sending").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).multilineTextAlignment(.center).padding(2) } }
                 .opacity(opacity == 0 ? 0.4 : 1)
             HStack(spacing: 4) {
                 Text("L\(i + 1) · \(drawn?.title(engine.media) ?? "empty")").font(Typo.ui(Typo.small)).lineLimit(1)
@@ -537,8 +561,8 @@ private struct ZoneEditor: View {
         Menu {
             Button("Solid white") { addLayer(ComposerContent.solid, at: nil) }
             ForEach(ComposerContent.generators, id: \.self) { s in Button(s) { addLayer(ComposerContent.generator(s), at: nil) } }
-            if !engine.media.isEmpty { Divider() }
-            ForEach(engine.media) { m in Button(m.name) { addLayer(ComposerContent.video(m.id), at: nil) } }
+            if !engine.videos.isEmpty { Divider() }
+            ForEach(engine.videos) { m in Button(m.name) { addLayer(ComposerContent.video(m.id), at: nil) } }
         } label: {
             Image(systemName: "plus").font(.system(size: 18))
                 .frame(width: 60, height: 150)
@@ -565,7 +589,7 @@ private struct DropStrip: View {
 }
 
 /// Reads a dropped content (its JSON as text) and hands it on, on the main queue.
-private func takeContent(_ providers: [NSItemProvider], _ then: @escaping ([String: Any]) -> Void) -> Bool {
+func takeContent(_ providers: [NSItemProvider], _ then: @escaping ([String: Any]) -> Void) -> Bool {
     guard let p = providers.first else { return false }
     _ = p.loadObject(ofClass: NSString.self) { s, _ in
         guard let text = s as? String, let data = text.data(using: .utf8),
@@ -664,8 +688,8 @@ private struct LayerControls: View {
         case "None": set("mask", ["kind": "None"])
         case "Below": set("mask", ["kind": "Below", "invert": inv])
         case "Image":
-            guard let id = image ?? layer.mask["image"].flatMap({ $0.double }).map(Int.init) ?? engine.images.first?.id else {
-                return engine.say("No images in the show: add one in Shapes first.")
+            guard let id = image ?? layer.mask["image"].flatMap({ $0.double }).map(Int.init) ?? engine.stills.first?.id else {
+                return engine.say("No stills in the library: import one in Media first.")
             }
             set("mask", ["kind": "Image", "image": id, "invert": inv])
         default: set("mask", ["kind": "Shape", "shape": key, "softness": s ?? softness, "invert": inv])
@@ -697,7 +721,7 @@ private struct LayerControls: View {
             if layer.maskKind == "Image" {
                 let current = layer.mask["image"]?.double.map(Int.init)
                 Picker("Image", selection: Binding(get: { current ?? -1 }, set: { setMask("Image", image: $0) })) {
-                    ForEach(engine.images) { Text($0.name).tag($0.id) }
+                    ForEach(engine.stills) { Text($0.name).tag($0.id) }
                 }.font(Typo.ui(Typo.small)).frame(maxWidth: 200)
             }
         }
@@ -752,7 +776,7 @@ private struct LayerControls: View {
                 if e.source == "Image" {
                     Picker("Image", selection: Binding(get: { e.map?.image ?? -1 }, set: { id in
                         change(e) { j in var m = (j["map"] as? [String: Any]) ?? [:]; m["image"] = id; j["map"] = m }
-                    })) { ForEach(engine.images) { Text($0.name).tag($0.id) } }
+                    })) { ForEach(engine.stills) { Text($0.name).tag($0.id) } }
                         .font(Typo.ui(Typo.small)).frame(maxWidth: 200)
                 }
             default: EmptyView()
@@ -766,7 +790,7 @@ private struct LayerControls: View {
 private struct Browser: View {
     @Environment(\.theme) private var t
     @EnvironmentObject private var engine: EngineClient
-    let importMovie: () -> Void
+    @Environment(\.openWindow) private var openWindow
 
     private func thumb(_ b64: String?) -> NSImage? { b64.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:)) }
 
@@ -780,10 +804,10 @@ private struct Browser: View {
                             ForEach(ComposerContent.generators, id: \.self) { tile($0, ComposerContent.generator($0)) }
                         }
                     }
-                    section("Images") {
-                        if engine.images.isEmpty { Text("None in the show").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
+                    section("Stills", accessory: { importButton }) {
+                        if engine.stills.isEmpty { Text("None in the library").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                            ForEach(engine.images) { im in
+                            ForEach(engine.stills) { im in
                                 VStack(spacing: 2) {
                                     Group {
                                         if let ns = thumb(im.thumbnail) { Image(nsImage: ns).resizable().interpolation(.none).aspectRatio(contentMode: .fit) }
@@ -793,12 +817,13 @@ private struct Browser: View {
                                 }
                                 .padding(4).background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
                                 .onDrag { NSItemProvider(object: ComposerContent.json(ComposerContent.generator("Image", image: im.id)) as NSString) }
+                                .mediaMenu(im)
                             }
                         }
                     }
-                    section("Videos", accessory: { Button("Import…", action: importMovie).buttonStyle(FlatButton(compact: true)) }) {
-                        if engine.media.isEmpty { Text("None in the show").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
-                        ForEach(engine.media) { m in
+                    section("Videos", accessory: { importButton }) {
+                        if engine.videos.isEmpty { Text("None in the library").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
+                        ForEach(engine.videos) { m in
                             HStack(spacing: 6) {
                                 Group {
                                     if let ns = thumb(m.thumbnail) { Image(nsImage: ns).resizable().aspectRatio(contentMode: .fit) }
@@ -812,6 +837,22 @@ private struct Browser: View {
                             }
                             .padding(4).background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
                             .onDrag { NSItemProvider(object: ComposerContent.json(ComposerContent.video(m.id)) as NSString) }
+                            .mediaMenu(m)
+                        }
+                    }
+                    section("Sources", accessory: { importButton }) {
+                        let kept = engine.media.filter { $0.kind == "Source" }
+                        if kept.isEmpty { Text("None in the library").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3) }
+                        ForEach(kept) { m in
+                            HStack(spacing: 6) {
+                                Image(systemName: "antenna.radiowaves.left.and.right").foregroundStyle(m.live ? t.fg : t.fg3)
+                                Text(m.name).font(Typo.ui(Typo.small)).lineLimit(1)
+                                Spacer(minLength: 0)
+                                Text(m.live ? "live" : "off").font(Typo.ui(Typo.small)).foregroundStyle(m.live ? t.fg2 : t.fg3)
+                            }
+                            .padding(6).background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
+                            .onDrag { NSItemProvider(object: ComposerContent.json(ComposerContent.ndi(m.ndiName)) as NSString) }
+                            .mediaMenu(m)
                         }
                     }
                     section("NDI") { ndiSection }
@@ -825,6 +866,10 @@ private struct Browser: View {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
+    }
+
+    private var importButton: some View {
+        Button("Import…") { importMedia(engine) }.buttonStyle(FlatButton(compact: true))
     }
 
     @ViewBuilder private var ndiSection: some View {
@@ -864,4 +909,46 @@ private struct Browser: View {
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(t.line2, lineWidth: hairline))
             .onDrag { NSItemProvider(object: ComposerContent.json(content) as NSString) }
     }
+}
+
+// MARK: - The library in the Composer and the Effect editor (FIX-31)
+
+extension EngineClient {
+    var stills: [MediaInfo] { media.filter { $0.kind == "Still" } }
+    var videos: [MediaInfo] { media.filter { $0.kind == "Video" } }
+}
+
+/// Import… for the library: several files, any kind the library takes (a picker of stills only takes stills' types).
+@MainActor func importMedia(_ engine: EngineClient, stillsOnly: Bool = false) {
+    let panel = NSOpenPanel()
+    var types: [UTType] = [.png, .jpeg, .heic, .tiff]
+    if !stillsOnly { types += [.quickTimeMovie, .mpeg4Movie] + (UTType(filenameExtension: "m4v").map { [$0] } ?? []) }
+    panel.allowedContentTypes = types
+    panel.allowsMultipleSelection = true
+    if panel.runModal() == .OK { engine.mediaImport(paths: panel.urls.map(\.path)) }
+}
+
+private struct MediaMenu: ViewModifier {
+    @EnvironmentObject private var engine: EngineClient
+    @Environment(\.openWindow) private var openWindow
+    let m: MediaInfo
+    var stillsOnly = false
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            Button("Import…") { importMedia(engine, stillsOnly: stillsOnly) }
+            Button(m.users.first.map { "Remove (used by \($0.label))" } ?? "Remove") { engine.mediaRemove(m.id) }
+                .disabled(!m.users.isEmpty)
+            Button("Show in Media") {
+                openWindow(id: "media")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    NotificationCenter.default.post(name: Notification.Name("cmdmx.media.show"), object: nil, userInfo: ["media": m.id])
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func mediaMenu(_ m: MediaInfo, stillsOnly: Bool = false) -> some View { modifier(MediaMenu(m: m, stillsOnly: stillsOnly)) }
 }
