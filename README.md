@@ -44,7 +44,7 @@ dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pix
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
 the first service; the Plan's Front and Side views (ZDB-03). Beside it run the open-hardware desk
 ([`hardware.md`](specs/modules/hardware.md); HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, which shows the rig
-lit and moving in 3D ([spec](specs/modules/visualiser.md); next VZB-09). Progress: [`STATE.md`](STATE.md), plan:
+lit and moving in 3D ([spec](specs/modules/visualiser.md); next VZB-10). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -375,7 +375,7 @@ drag onto a card.*
   with *Kerk*'s rig and the Demo rig all lit on a MacBook Air. Without CMDMX it says so and waits; a drop keeps the
   last picture, dimmed, until CMDMX is back.
 - It reads every lamp's DMX through its profile: movers turn their yoke and head, beams follow pan and tilt, widen with
-  zoom and flash with strobe, and a place's tilt and roll hang the body; 60 fps with every mover in an effect.
+  zoom and flash with strobe (a channel named Shutter too), and a place's tilt and roll hang the body; 60 fps with every mover in an effect.
 - On its own, without CMDMX: `cmdmx-viz --show <file> --artnet` or `--sacn` takes the patch and places from a show file,
   reads it again when it is saved, and says which line has gone quiet.
 

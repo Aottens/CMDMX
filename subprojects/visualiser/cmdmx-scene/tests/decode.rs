@@ -434,3 +434,26 @@ fn vis_20_without_slots_0_is_open_and_the_rest_flashes_from_1_to_20_hz() {
         "no Strobe at all"
     );
 }
+
+#[test]
+fn vis_20_shutter_counts_as_strobe_when_the_mode_has_no_strobe() {
+    let shutter = r#"{"name":"Shutter","group":"I","kind":"Ltp","channel":2}"#;
+    let m = mode_with(2, &format!("{DIMMER},{shutter}"), "");
+    assert_eq!(at(1, &m, &[(2, 0)]).head.shutter, Shutter::Open);
+    assert!(close(hz(at(1, &m, &[(2, 255)]).head.shutter), 20.0));
+
+    // With both, Strobe is read and Shutter left alone.
+    let both = mode_with(
+        3,
+        &format!(r#"{DIMMER},{shutter},{{"name":"Strobe","group":"I","kind":"Ltp","channel":3}}"#),
+        "",
+    );
+    assert_eq!(
+        at(1, &both, &[(2, 255), (3, 0)]).head.shutter,
+        Shutter::Open
+    );
+    assert!(close(
+        hz(at(1, &both, &[(2, 0), (3, 255)]).head.shutter),
+        20.0
+    ));
+}

@@ -65,7 +65,8 @@ so, for example **line 2: no data for 5 s**.
 - **Hanging**: a fixture hangs as its place's rotation, tilt and roll say, so a par tilted 45° on the front truss
   aims at the stage.
 - **Zoom and strobe**: the beam widens and narrows with Zoom over the profile's zoom range; a strobe flashes, from
-  1 to 20 flashes a second over its range; a closed shutter is dark. Values show as they arrive, without smoothing.
+  1 to 20 flashes a second over its range; a closed shutter is dark. A profile that calls its strobe channel Shutter
+  (the Phantom 25, the beamZ Fuze) flashes the same. Values show as they arrive, without smoothing.
 
 ## Looking around
 

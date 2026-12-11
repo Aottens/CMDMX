@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-11 (VZB-06..08)_
+_Last updated: 2026-12-11 (VZB-09)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -36,9 +36,18 @@ decoded aim and zoom, cut at the deck or floor by `Deck::throw` (`aim_beams`); a
 (`view::mover_lens`, the head turns about `PIVOT`). `relight` runs every frame for the strobe clock and writes a
 material only when it differs. The run: `tests/manual/runs/2026-12-11-VZB-08.md` (59–62 fps).
 
+V3's stage model (VIS-26..29, VZB-09) is in `cmdmx-scene/src/stage.rs`, not drawn yet: `Part` (an `id`, `name`, `at`,
+`rot`/`tilt`/`roll`, `colour` and a `Shape`: Room, Deck, Box, Stairs, Screen, LedWall, Truss, Pipe, Mesh) reads and
+writes the spec's JSON with defaults left out; `Part::check(model)` refuses bad numbers naming the part, `extent()`
+gives its box in its own frame. `Stage` holds the parts, each Mesh's model bytes by `file`, and 100 undo steps
+(`add`, `edit`, `remove`, `undo`, `redo`). `to_mvr()` / `from_mvr(bytes)` write and read MVR 1.6 (layer *CMDMXVIZ
+stage*, a `SceneObject` and a `.glb` per part, the numbers as JSON in `<Data provider="CMDMXVIZ"><Part uuid=…>`).
+`hit(from, dir)` gives where a beam first meets a part, with the surface normal; `None` means the deck or floor as
+before. A decoder reads an attribute named Shutter as Strobe when the mode has none (VIS-20).
+
 ## Next
-VZE-04 in the CMDMX session: CMDMXVIZ in the app bundle and its Window menu. FIX-45 (a slanted cone's base below the
-deck) for a fix block; whether VIS-20 also reads an attribute named Shutter waits on the owner.
+VZB-10: draw the parts and glTF models, beams as wide as their lens ending on `Stage::hit`, and the stage file next to
+the show (VIS-30, 31, 36), with FIX-45. VZE-04 in the CMDMX session: CMDMXVIZ in the app bundle and its Window menu.
 
 ## Good to know
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
@@ -51,5 +60,9 @@ deck) for a fix block; whether VIS-20 also reads an attribute named Shutter wait
 - `cargo test` here starts the real daemon for `vis_03_…`, `vis_15_…` and `vis_16_…`: build it first (`cargo build -p cmdmx-daemon` in
   `subprojects/engine`) or set `CMDMX_DAEMON` to its path. CI builds it in the same job.
 - A debug build with Bevy is about 6 GB of `target/`; `cargo clean` after a task (the disk is tight).
+- Stage choices the spec leaves open: a Screen is 0.02 m deep and an LedWall 0.1 m, both behind their front face;
+  Stairs rise from the front edge to the back; a Truss stops light on its square envelope and a Pipe on its side
+  only (no end caps); a Room is met only from the inside. Every number must be finite and a Mesh's scale above 0,
+  since JSON cannot hold an infinity. A `.gltf` is copied in alone, so one with external buffers will not open.
 - To screenshot the window in a driven run, wrap the binary in a run-only `.app` with its own bundle id
   (`tests/manual/visualiser.md`).

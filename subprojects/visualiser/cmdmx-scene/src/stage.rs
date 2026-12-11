@@ -1,0 +1,769 @@
+//! VIS-26..29 (V3): the stage as parts by numbers, its MVR file, undo and where a beam meets a part.
+//! Plan coordinates: x to the audience's right, y from the front edge to the back, z up, metres.
+
+use crate::head::{orient, rotate};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{Cursor, Read, Write};
+
+/// A beam leaving a surface it starts on is not stopped by it.
+const EPS: f32 = 1e-4;
+/// VIS-28: how many steps undo keeps.
+const UNDO: usize = 100;
+const LAYER: &str = "6c3e8d1a-0b5f-4c2e-9a47-5d1f2b8e7c90";
+const XML: &str = "GeneralSceneDescription.xml";
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct At {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+
+fn truss_size() -> f32 {
+    0.29
+}
+fn pipe_diameter() -> f32 {
+    0.048
+}
+fn one() -> f32 {
+    1.0
+}
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+fn is_truss_size(v: &f32) -> bool {
+    *v == truss_size()
+}
+fn is_pipe_diameter(v: &f32) -> bool {
+    *v == pipe_diameter()
+}
+fn is_one(v: &f32) -> bool {
+    *v == 1.0
+}
+
+/// VIS-26: what a part is, with its numbers in metres.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Shape {
+    Room {
+        width: f32,
+        depth: f32,
+        height: f32,
+    },
+    Deck {
+        width: f32,
+        depth: f32,
+        height: f32,
+    },
+    Box {
+        width: f32,
+        depth: f32,
+        height: f32,
+    },
+    Stairs {
+        width: f32,
+        depth: f32,
+        height: f32,
+        steps: u32,
+    },
+    Screen {
+        width: f32,
+        height: f32,
+    },
+    LedWall {
+        width: f32,
+        height: f32,
+    },
+    Truss {
+        length: f32,
+        #[serde(default = "truss_size", skip_serializing_if = "is_truss_size")]
+        size: f32,
+    },
+    Pipe {
+        length: f32,
+        #[serde(default = "pipe_diameter", skip_serializing_if = "is_pipe_diameter")]
+        diameter: f32,
+    },
+    Mesh {
+        file: String,
+        #[serde(default = "one", skip_serializing_if = "is_one")]
+        scale: f32,
+    },
+}
+
+impl Shape {
+    fn kind(&self) -> &'static str {
+        match self {
+            Shape::Room { .. } => "Room",
+            Shape::Deck { .. } => "Deck",
+            Shape::Box { .. } => "Box",
+            Shape::Stairs { .. } => "Stairs",
+            Shape::Screen { .. } => "Screen",
+            Shape::LedWall { .. } => "LedWall",
+            Shape::Truss { .. } => "Truss",
+            Shape::Pipe { .. } => "Pipe",
+            Shape::Mesh { .. } => "Mesh",
+        }
+    }
+
+    /// The sizes `check` bounds: field, value, least allowed (all at most 200 m).
+    fn sizes(&self) -> Vec<(&'static str, f32, f32)> {
+        match self {
+            Shape::Room {
+                width,
+                depth,
+                height,
+            }
+            | Shape::Box {
+                width,
+                depth,
+                height,
+            }
+            | Shape::Stairs {
+                width,
+                depth,
+                height,
+                ..
+            } => vec![
+                ("width", *width, 0.01),
+                ("depth", *depth, 0.01),
+                ("height", *height, 0.01),
+            ],
+            // A deck flush with the floor has no height.
+            Shape::Deck {
+                width,
+                depth,
+                height,
+            } => vec![
+                ("width", *width, 0.01),
+                ("depth", *depth, 0.01),
+                ("height", *height, 0.0),
+            ],
+            Shape::Screen { width, height } | Shape::LedWall { width, height } => {
+                vec![("width", *width, 0.01), ("height", *height, 0.01)]
+            }
+            Shape::Truss { length, size } => vec![("length", *length, 0.01), ("size", *size, 0.01)],
+            Shape::Pipe { length, diameter } => {
+                vec![("length", *length, 0.01), ("diameter", *diameter, 0.01)]
+            }
+            Shape::Mesh { .. } => Vec::new(),
+        }
+    }
+}
+
+/// VIS-26: one part: where it stands, how it is turned (PLN-33's order) and what it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Part {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    pub at: At,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rot: f32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tilt: f32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub roll: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    #[serde(flatten)]
+    pub shape: Shape,
+}
+
+/// VIS-29: where a beam meets a part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hit {
+    pub id: String,
+    /// The distance along the (unit) direction.
+    pub t: f32,
+    pub at: [f32; 3],
+    /// The unit surface normal, facing the beam.
+    pub normal: [f32; 3],
+}
+
+impl Part {
+    /// VIS-26: refuses numbers outside 0.01 … 200 m (a Deck's height 0 … 200), steps outside
+    /// 1 … 50, NaN, and a Mesh without a readable glTF `model`; the message names the part.
+    pub fn check(&self, model: Option<&[u8]>) -> Result<(), String> {
+        let kind = self.shape.kind();
+        let who = match self.name.is_empty() {
+            true => kind.to_string(),
+            false => format!("{kind} {:?}", self.name),
+        };
+        let own = [
+            ("at.x", self.at.x),
+            ("at.y", self.at.y),
+            ("at.z", self.at.z),
+            ("rot", self.rot),
+            ("tilt", self.tilt),
+            ("roll", self.roll),
+        ];
+        if let Some((f, _)) = own.iter().find(|(_, v)| !v.is_finite()) {
+            return Err(format!("{who}: {f} is not a number"));
+        }
+        for (f, v, lo) in self.shape.sizes() {
+            if !(lo..=200.0).contains(&v) {
+                return Err(format!("{who}: {f} {v} is outside {lo} … 200 m"));
+            }
+        }
+        match &self.shape {
+            Shape::Stairs { steps, .. } if !(1..=50).contains(steps) => {
+                Err(format!("{who}: steps {steps} is outside 1 … 50"))
+            }
+            Shape::Mesh { file, scale } => {
+                if !(scale.is_finite() && *scale > 0.0) {
+                    return Err(format!("{who}: scale {scale} must be more than 0"));
+                }
+                let lower = file.to_ascii_lowercase();
+                let m = model.ok_or_else(|| format!("{who}: model {file:?} is missing"))?;
+                let ok = if lower.ends_with(".glb") {
+                    m.starts_with(b"glTF")
+                } else if lower.ends_with(".gltf") {
+                    serde_json::from_slice::<Value>(m).is_ok_and(|v| v.get("asset").is_some())
+                } else {
+                    return Err(format!("{who}: file {file:?} is not a .glb or .gltf"));
+                };
+                ok.then_some(())
+                    .ok_or_else(|| format!("{who}: file {file:?} is not a glTF model"))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// VIS-26: the part's box in its own frame, relative to `at`, before turning; `None` for a Mesh.
+    pub fn extent(&self) -> Option<([f32; 3], [f32; 3])> {
+        let up = |w: f32, d: f32, h: f32| Some(([-w / 2.0, 0.0, 0.0], [w / 2.0, d, h]));
+        let bar =
+            |l: f32, s: f32| Some(([-l / 2.0, -s / 2.0, -s / 2.0], [l / 2.0, s / 2.0, s / 2.0]));
+        match self.shape {
+            Shape::Room {
+                width,
+                depth,
+                height,
+            }
+            | Shape::Deck {
+                width,
+                depth,
+                height,
+            }
+            | Shape::Box {
+                width,
+                depth,
+                height,
+            }
+            | Shape::Stairs {
+                width,
+                depth,
+                height,
+                ..
+            } => up(width, depth, height),
+            Shape::Screen { width, height } => up(width, 0.02, height),
+            Shape::LedWall { width, height } => up(width, 0.1, height),
+            Shape::Truss { length, size } => bar(length, size),
+            Shape::Pipe { length, diameter } => bar(length, diameter),
+            Shape::Mesh { .. } => None,
+        }
+    }
+
+    /// A vector of the plan's frame in the part's own frame (the turns of `orient`, undone).
+    fn unturn(&self, v: [f32; 3]) -> [f32; 3] {
+        rotate(1, self.roll, rotate(0, -self.tilt, rotate(2, self.rot, v)))
+    }
+
+    /// VIS-29: the first surface the ray meets, in the part's own frame: its distance and normal.
+    fn hit_local(&self, o: [f32; 3], d: [f32; 3]) -> Option<(f32, [f32; 3])> {
+        match &self.shape {
+            Shape::Mesh { .. } => None,
+            Shape::Room { .. } => {
+                let (lo, hi) = self.extent()?;
+                room_hit(o, d, lo, hi)
+            }
+            Shape::Stairs {
+                width,
+                depth,
+                height,
+                steps,
+            } => {
+                let n = *steps as f32;
+                (0..*steps)
+                    .filter_map(|k| {
+                        let k = k as f32;
+                        let lo = [-width / 2.0, k * depth / n, 0.0];
+                        slab(o, d, lo, [width / 2.0, *depth, (k + 1.0) * height / n])
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+            }
+            Shape::Pipe { length, diameter } => pipe_hit(o, d, *length, diameter / 2.0),
+            // ponytail: a truss is its outer square envelope; light really passes between the chords.
+            _ => {
+                let (lo, hi) = self.extent()?;
+                slab(o, d, lo, hi)
+            }
+        }
+    }
+}
+
+/// A solid box met from outside: the distance to the entry face and its normal.
+fn slab(o: [f32; 3], d: [f32; 3], lo: [f32; 3], hi: [f32; 3]) -> Option<(f32, [f32; 3])> {
+    let (mut t0, mut t1, mut normal) = (f32::NEG_INFINITY, f32::INFINITY, [0.0; 3]);
+    for (k, (((o, d), lo), hi)) in o.into_iter().zip(d).zip(lo).zip(hi).enumerate() {
+        if d.abs() < 1e-9 {
+            if o < lo || o > hi {
+                return None;
+            }
+            continue;
+        }
+        let (a, b) = ((lo - o) / d, (hi - o) / d);
+        let (a, b) = if a < b { (a, b) } else { (b, a) };
+        if a > t0 {
+            t0 = a;
+            normal = std::array::from_fn(|i| if i == k { -d.signum() } else { 0.0 });
+        }
+        t1 = t1.min(b);
+    }
+    (t0 <= t1 && t0 > EPS).then_some((t0, normal))
+}
+
+/// A cylinder of radius `r` along x, `|x| <= l/2`, met from outside; its end caps are ignored.
+// ponytail: no end caps; a beam along the pipe's axis passes through it.
+fn pipe_hit(o: [f32; 3], d: [f32; 3], l: f32, r: f32) -> Option<(f32, [f32; 3])> {
+    let ([ox, oy, oz], [dx, dy, dz]) = (o, d);
+    let a = dy * dy + dz * dz;
+    let b = 2.0 * (oy * dy + oz * dz);
+    let disc = b * b - 4.0 * a * (oy * oy + oz * oz - r * r);
+    if a < 1e-12 || disc < 0.0 {
+        return None;
+    }
+    let t = (-b - disc.sqrt()) / (2.0 * a);
+    ((t > EPS) && (ox + t * dx).abs() <= l / 2.0)
+        .then(|| (t, [0.0, (oy + t * dy) / r, (oz + t * dz) / r]))
+}
+
+/// A room's floor, back wall and side walls, each met only from the inside; no ceiling, open front.
+fn room_hit(o: [f32; 3], d: [f32; 3], lo: [f32; 3], hi: [f32; 3]) -> Option<(f32, [f32; 3])> {
+    // axis, where the surface lies, and the sign of the direction that leaves the room through it.
+    let [w, depth, _] = hi;
+    let walls = [(2, 0.0, -1.0), (1, depth, 1.0), (0, w, 1.0), (0, -w, -1.0)];
+    let at = |v: [f32; 3], k: usize| v.get(k).copied().unwrap_or(0.0);
+    (walls.into_iter())
+        .filter_map(|(k, pos, out)| {
+            let dk = at(d, k);
+            let t = (pos - at(o, k)) / dk;
+            let inside = |p: f32, lo: f32, hi: f32| p >= lo - EPS && p <= hi + EPS;
+            let on = (0..3).all(|j| inside(at(o, j) + t * at(d, j), at(lo, j), at(hi, j)));
+            (dk * out > 0.0 && t > EPS && on)
+                .then(|| (t, std::array::from_fn(|i| if i == k { -out } else { 0.0 })))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+/// Triangles in the plan's frame, wound counter-clockwise seen from outside.
+#[derive(Default)]
+struct Tris {
+    pos: Vec<[f32; 3]>,
+    idx: Vec<u32>,
+}
+
+/// A box's corners are numbered `x | y << 1 | z << 2` (0 = lo, 1 = hi); one quad per face, outward.
+const FACES: [[u32; 4]; 6] = [
+    [1, 3, 7, 5],
+    [0, 4, 6, 2],
+    [2, 6, 7, 3],
+    [0, 1, 5, 4],
+    [4, 5, 7, 6],
+    [0, 2, 3, 1],
+];
+
+impl Tris {
+    fn base(&self) -> u32 {
+        self.pos.len() as u32
+    }
+
+    fn quad(&mut self, q: [[f32; 3]; 4]) {
+        let n = self.base();
+        self.pos.extend(q);
+        self.idx.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
+    }
+
+    fn cuboid(&mut self, lo: [f32; 3], hi: [f32; 3]) {
+        let n = self.base();
+        let at = |i: u32, bit: u32, lo: f32, hi: f32| if i >> bit & 1 == 0 { lo } else { hi };
+        self.pos.extend((0..8).map(|i| {
+            [
+                at(i, 0, lo[0], hi[0]),
+                at(i, 1, lo[1], hi[1]),
+                at(i, 2, lo[2], hi[2]),
+            ]
+        }));
+        for f in FACES {
+            self.idx
+                .extend([f[0], f[1], f[2], f[0], f[2], f[3]].map(|i| n + i));
+        }
+    }
+
+    /// A 16-sided prism along x whose vertices include 0°, 90°, 180° and 270°.
+    fn prism(&mut self, l: f32, r: f32) {
+        let n = self.base();
+        for x in [-l / 2.0, l / 2.0] {
+            self.pos.extend((0..16).map(|i| {
+                let (s, c) = (i as f32 * 22.5_f32.to_radians()).sin_cos();
+                [x, r * c, r * s]
+            }));
+        }
+        for i in 0..16 {
+            let (a, b) = (n + i, n + (i + 1) % 16);
+            self.idx.extend([a, b, b + 16, a, b + 16, a + 16]);
+        }
+        for i in 1..15 {
+            let (a, b) = (n + i, n + i + 1);
+            self.idx.extend([n + 16, a + 16, b + 16, n, b, a]);
+        }
+    }
+}
+
+impl Part {
+    /// VIS-27: the part's own geometry in the plan's frame; empty for a Mesh.
+    fn tris(&self) -> Tris {
+        let mut t = Tris::default();
+        let ext = self.extent();
+        match (&self.shape, ext) {
+            (
+                Shape::Stairs {
+                    depth,
+                    height,
+                    steps,
+                    ..
+                },
+                Some((lo, hi)),
+            ) => {
+                let n = *steps as f32;
+                for k in 0..*steps {
+                    let k = k as f32;
+                    t.cuboid(
+                        [lo[0], k * depth / n, 0.0],
+                        [hi[0], *depth, (k + 1.0) * height / n],
+                    );
+                }
+            }
+            (Shape::Room { .. }, Some(([x0, y0, z0], [x1, y1, z1]))) => {
+                t.quad([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]]);
+                t.quad([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]);
+                t.quad([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]]);
+                t.quad([[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]]);
+            }
+            (Shape::Truss { size, .. }, Some(([x0, ..], [x1, ..]))) => {
+                // Four chords, their outer faces on the envelope.
+                let (c, e) = (size / 6.0, size / 2.0);
+                for (y, z) in [(-e, -e), (e - c, -e), (-e, e - c), (e - c, e - c)] {
+                    t.cuboid([x0, y, z], [x1, y + c, z + c]);
+                }
+            }
+            (Shape::Pipe { length, diameter }, _) => t.prism(*length, diameter / 2.0),
+            (_, Some((lo, hi))) => t.cuboid(lo, hi),
+            (_, None) => {}
+        }
+        t
+    }
+
+    /// VIS-27: a glTF 2.0 binary of the part, y up (the plan's (x, y, z) is (x, z, -y)).
+    fn glb(&self) -> Vec<u8> {
+        let t = self.tris();
+        let pos: Vec<[f32; 3]> = t.pos.iter().map(|&[x, y, z]| [x, z, -y]).collect();
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for p in &pos {
+            for ((l, h), v) in lo.iter_mut().zip(hi.iter_mut()).zip(p) {
+                (*l, *h) = (l.min(*v), h.max(*v));
+            }
+        }
+        let bin: Vec<u8> = (pos.iter().flatten().flat_map(|v| v.to_le_bytes()))
+            .chain(t.idx.iter().flat_map(|i| i.to_le_bytes()))
+            .collect();
+        let (nv, ni) = (pos.len(), t.idx.len());
+        let mut json = serde_json::json!({
+            "asset": {"version": "2.0"},
+            "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "mode": 4}]}],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": nv, "type": "VEC3", "min": lo, "max": hi},
+                {"bufferView": 1, "componentType": 5125, "count": ni, "type": "SCALAR"},
+            ],
+            "bufferViews": [
+                {"buffer": 0, "byteOffset": 0, "byteLength": nv * 12, "target": 34962},
+                {"buffer": 0, "byteOffset": nv * 12, "byteLength": ni * 4, "target": 34963},
+            ],
+            "buffers": [{"byteLength": bin.len()}],
+        })
+        .to_string()
+        .into_bytes();
+        json.resize(json.len().next_multiple_of(4), b' ');
+        // ponytail: the BIN chunk is floats and u32 only, so it is always a multiple of 4.
+        let total = 12 + 8 + json.len() + 8 + bin.len();
+        let mut out = b"glTF".to_vec();
+        for n in [2, total, json.len()] {
+            out.extend((n as u32).to_le_bytes());
+        }
+        out.extend(b"JSON");
+        out.extend(json);
+        out.extend((bin.len() as u32).to_le_bytes());
+        out.extend(b"BIN\0");
+        out.extend(bin);
+        out
+    }
+}
+
+/// VIS-26..29: the parts, the models of the Meshes among them, and the undo steps.
+#[derive(Debug, Clone, Default)]
+pub struct Stage {
+    parts: Vec<Part>,
+    /// By the Mesh's `file`; kept for the stage's life so an undone removal has its model back.
+    models: BTreeMap<String, Vec<u8>>,
+    undo: VecDeque<Vec<Part>>,
+    redo: Vec<Vec<Part>>,
+}
+
+impl Stage {
+    pub fn new() -> Stage {
+        Stage::default()
+    }
+
+    pub fn parts(&self) -> &[Part] {
+        &self.parts
+    }
+
+    pub fn model(&self, file: &str) -> Option<&[u8]> {
+        self.models.get(file).map(Vec::as_slice)
+    }
+
+    /// Checks `part` with the model given, or else the one held for its file.
+    fn vet(&self, part: &Part, model: Option<&[u8]>) -> Result<(), String> {
+        let held = match &part.shape {
+            Shape::Mesh { file, .. } => self.model(file),
+            _ => None,
+        };
+        part.check(model.or(held))
+    }
+
+    /// VIS-28: `next` becomes the parts, the old ones one undo step; a new change ends redo.
+    fn commit(&mut self, next: Vec<Part>, part: &Part, model: Option<Vec<u8>>) {
+        if let (Some(m), Shape::Mesh { file, .. }) = (model, &part.shape) {
+            self.models.insert(file.clone(), m);
+        }
+        self.undo
+            .push_back(std::mem::replace(&mut self.parts, next));
+        if self.undo.len() > UNDO {
+            self.undo.pop_front();
+        }
+        self.redo.clear();
+    }
+
+    /// VIS-26: adds a part; a refused one changes nothing. `model` is a Mesh's glTF bytes.
+    pub fn add(&mut self, part: Part, model: Option<Vec<u8>>) -> Result<(), String> {
+        if self.parts.iter().any(|p| p.id == part.id) {
+            return Err(format!("part {} is already on the stage", part.id));
+        }
+        self.vet(&part, model.as_deref())?;
+        let mut next = self.parts.clone();
+        next.push(part.clone());
+        self.commit(next, &part, model);
+        Ok(())
+    }
+
+    /// VIS-26: replaces the part with the same id, in place.
+    pub fn edit(&mut self, part: Part, model: Option<Vec<u8>>) -> Result<(), String> {
+        let i = (self.parts.iter().position(|p| p.id == part.id))
+            .ok_or_else(|| format!("no part {} on the stage", part.id))?;
+        self.vet(&part, model.as_deref())?;
+        let mut next = self.parts.clone();
+        if let Some(slot) = next.get_mut(i) {
+            *slot = part.clone();
+        }
+        self.commit(next, &part, model);
+        Ok(())
+    }
+
+    pub fn remove(&mut self, id: &str) -> Result<(), String> {
+        let i = (self.parts.iter().position(|p| p.id == id))
+            .ok_or_else(|| format!("no part {id} on the stage"))?;
+        let mut next = self.parts.clone();
+        let gone = next.remove(i);
+        self.commit(next, &gone, None);
+        Ok(())
+    }
+
+    /// VIS-28: steps back; false when there is nothing to undo.
+    pub fn undo(&mut self) -> bool {
+        let Some(prev) = self.undo.pop_back() else {
+            return false;
+        };
+        self.redo.push(std::mem::replace(&mut self.parts, prev));
+        true
+    }
+
+    /// VIS-28: steps forward again; false when there is nothing to redo.
+    pub fn redo(&mut self) -> bool {
+        let Some(next) = self.redo.pop() else {
+            return false;
+        };
+        self.undo
+            .push_back(std::mem::replace(&mut self.parts, next));
+        true
+    }
+
+    /// VIS-29: the nearest part surface a beam from `from` along the unit `dir` meets.
+    pub fn hit(&self, from: [f32; 3], dir: [f32; 3]) -> Option<Hit> {
+        (self.parts.iter())
+            .filter_map(|p| {
+                let rel = [from[0] - p.at.x, from[1] - p.at.y, from[2] - p.at.z];
+                let (t, n) = p.hit_local(p.unturn(rel), p.unturn(dir))?;
+                Some(Hit {
+                    id: p.id.clone(),
+                    t,
+                    at: [
+                        from[0] + t * dir[0],
+                        from[1] + t * dir[1],
+                        from[2] + t * dir[2],
+                    ],
+                    normal: orient(p.rot, p.tilt, p.roll, n),
+                })
+            })
+            .min_by(|a, b| a.t.total_cmp(&b.t))
+    }
+
+    /// VIS-27: the stage as MVR 1.6: a zip with the scene description and a geometry file per part.
+    pub fn to_mvr(&self) -> Result<Vec<u8>, String> {
+        let esc = |s: &str| quick_xml::escape::escape(s).into_owned();
+        let (mut data, mut objects) = (String::new(), String::new());
+        let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+        for p in &self.parts {
+            let mut json = serde_json::to_value(p).map_err(|e| e.to_string())?;
+            if let Value::Object(m) = &mut json {
+                m.remove("id");
+            }
+            data.push_str(&format!(
+                "<Part uuid=\"{}\">{}</Part>\n",
+                esc(&p.id),
+                esc(&json.to_string())
+            ));
+            let (file, bytes) = match &p.shape {
+                Shape::Mesh { file, .. } => {
+                    let m = (self.model(file))
+                        .ok_or_else(|| format!("{}: model {file:?} is missing", p.name))?;
+                    let gltf = file.to_ascii_lowercase().ends_with(".gltf");
+                    let ext = if gltf { "gltf" } else { "glb" };
+                    (format!("{}.{ext}", p.id), m.to_vec())
+                }
+                _ => (format!("{}.glb", p.id), p.glb()),
+            };
+            let (u, v, w) = (
+                orient(p.rot, p.tilt, p.roll, [1.0, 0.0, 0.0]),
+                orient(p.rot, p.tilt, p.roll, [0.0, 1.0, 0.0]),
+                orient(p.rot, p.tilt, p.roll, [0.0, 0.0, 1.0]),
+            );
+            let o = [p.at.x * 1000.0, p.at.y * 1000.0, p.at.z * 1000.0];
+            let m: String = [u, v, w, o]
+                .iter()
+                .map(|[x, y, z]| format!("{{{x},{y},{z}}}"))
+                .collect();
+            objects.push_str(&format!(
+                "<SceneObject uuid=\"{}\" name=\"{}\"><Matrix>{m}</Matrix>\
+                 <Geometries><Geometry3D fileName=\"{}\"/></Geometries></SceneObject>\n",
+                esc(&p.id),
+                esc(&p.name),
+                esc(&file)
+            ));
+            files.push((file, bytes));
+        }
+        let xml = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n\
+             <GeneralSceneDescription verMajor=\"1\" verMinor=\"6\" provider=\"CMDMXVIZ\" providerVersion=\"{}\">\n\
+             <UserData><Data provider=\"CMDMXVIZ\" ver=\"1\">\n{data}</Data></UserData>\n\
+             <Scene><Layers><Layer uuid=\"{LAYER}\" name=\"CMDMXVIZ stage\"><ChildList>\n{objects}</ChildList></Layer></Layers></Scene>\n\
+             </GeneralSceneDescription>\n",
+            env!("CARGO_PKG_VERSION")
+        );
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        files.insert(0, (XML.to_string(), xml.into_bytes()));
+        for (name, bytes) in files {
+            let stored = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            zip.start_file(name, stored).map_err(|e| e.to_string())?;
+            zip.write_all(&bytes).map_err(|e| e.to_string())?;
+        }
+        Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
+    }
+
+    /// VIS-27: a stage from an MVR file (with no undo steps). Anything wrong is an error and no parts.
+    pub fn from_mvr(bytes: &[u8]) -> Result<Stage, String> {
+        use quick_xml::events::{BytesStart, Event};
+        let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
+        let mut entry = |name: &str| -> Result<Vec<u8>, String> {
+            let mut f = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
+            let mut b = Vec::new();
+            f.read_to_end(&mut b).map_err(|e| format!("{name}: {e}"))?;
+            Ok(b)
+        };
+        let xml = String::from_utf8(entry(XML)?).map_err(|e| format!("{XML}: {e}"))?;
+        let attr = |e: &BytesStart, key: &str| -> Option<String> {
+            (e.attributes().flatten())
+                .find(|a| a.key.as_ref() == key)
+                .and_then(|a| a.normalized_value(quick_xml::XmlVersion::Implicit1_0).ok())
+                .map(|v| v.into_owned())
+        };
+        let bad = |e: quick_xml::Error| format!("{XML}: {e}");
+        let mut reader = quick_xml::Reader::from_str(&xml);
+        let (mut depth, mut root, mut object) = (0, false, None);
+        let mut parts: Vec<Part> = Vec::new();
+        let mut geometry: BTreeMap<String, String> = BTreeMap::new();
+        loop {
+            match reader.read_event().map_err(bad)? {
+                Event::Eof => break,
+                Event::Start(e) => match e.name().as_ref() {
+                    "Part" => {
+                        let id = attr(&e, "uuid").ok_or("a Part has no uuid")?;
+                        let end = e.to_end().into_owned();
+                        let raw = reader.read_text(end.name()).map_err(bad)?.into_inner();
+                        let text = quick_xml::escape::unescape(&raw).map_err(|e| e.to_string())?;
+                        let mut v: Value =
+                            serde_json::from_str(&text).map_err(|e| e.to_string())?;
+                        v.as_object_mut()
+                            .ok_or("a Part is not an object")?
+                            .insert("id".into(), id.into());
+                        parts.push(serde_json::from_value(v).map_err(|e| e.to_string())?);
+                    }
+                    name => {
+                        depth += 1;
+                        root |= name == "GeneralSceneDescription";
+                        if name == "SceneObject" {
+                            object = attr(&e, "uuid");
+                        } else if let ("Geometry3D", Some(id), Some(f)) =
+                            (name, &object, attr(&e, "fileName"))
+                        {
+                            geometry.insert(id.clone(), f);
+                        }
+                    }
+                },
+                Event::Empty(e) => {
+                    if let ("Geometry3D", Some(id), Some(f)) =
+                        (e.name().as_ref(), &object, attr(&e, "fileName"))
+                    {
+                        geometry.insert(id.clone(), f);
+                    }
+                }
+                Event::End(_) => depth -= 1,
+                _ => {}
+            }
+        }
+        if !root || depth != 0 {
+            return Err(format!("{XML} is not a scene description"));
+        }
+        let mut stage = Stage::new();
+        for p in parts {
+            let model = geometry.get(&p.id).and_then(|f| entry(f).ok());
+            stage.add(p, model)?;
+        }
+        stage.undo.clear();
+        Ok(stage)
+    }
+}
