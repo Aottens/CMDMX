@@ -533,7 +533,7 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
 - **IPC-73** **The media library on the wire** (`media.md` MED-08; P2-15, approved by owner 2026-12-10). Tests `ipc_73_…`.
 - **IPC-74** **Zones in 3D on the wire** (`zones.md` ZON-25; P2-16, approved by owner 2026-12-10). Tests `ipc_74_…`.
 
-### The visualiser (VIZ-03; draft for owner approval)
+### The visualiser (VIZ-03; approved by owner 2026-12-11)
 - **IPC-75** **Every line in one watch** (amends IPC-59; for `visualiser.md` VIS-21). `output.watch {"view":"dmx","lines":"all"}`
   watches the DMX of every line the engine produces (OUT-13), including a line that starts going out later, until the
   client watches something else or disconnects. The daemon sends that client one `output_dmx` message per line that

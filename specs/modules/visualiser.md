@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2): draft for owner approval (VIZ-03).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -134,7 +134,7 @@ Each with a recommendation.
 6. CMDMXVIZ gets a CI pipeline of its own, `visualiser.yml`, a required check that passes at once when the PR does not
    touch it (VIS-02, ARV-10; review of #441).
 
-## V2: movement and optics (VIZ-03; draft for owner approval)
+## V2: movement and optics (VIZ-03; approved by owner 2026-12-11)
 V2 of the brief (section 11): the beams move. CMDMXVIZ reads the DMX every lamp gets and decodes it with the fixture's
 profile, so a mover points where the DMX sends it, a zoom widens, a strobe flashes, and a fixture hangs as PLN-33 says.
 The same decoder serves three sources: the daemon inside CMDMX, and Art-Net or sACN from any console with a CMDMX show
@@ -235,3 +235,11 @@ Each with a recommendation.
   `--show` (VIS-22), then the manual and the run (VIS-24, 25). Needs VZB-05 and VZE-03.
 - **VZE-04** alone (M, the CMDMX session): the menu item and `CMDMXVIZ.app` in the bundle and the release; any time
   after V1.
+
+### Owner decisions (VIZ-03, 2026-12-11: every recommendation accepted)
+1. The light comes from DMX in every source; IPC-58 is no longer the visualiser's source (VIS-16).
+2. Focus comes with gobos in V5.
+3. The menu item and `CMDMXVIZ.app` in the bundle are CMDMX tasks (VZE-04).
+4. Strobe is read from slot names until GDTF (V4).
+5. No smoothing between DMX frames unless the run shows it is jerky.
+6. One pan and tilt direction for every type until GDTF (V4).
