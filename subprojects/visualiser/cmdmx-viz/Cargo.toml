@@ -28,5 +28,9 @@ features = [
     "bevy_gltf", "png", "jpeg", "reflect_auto_register", "bevy_text", "bevy_ui", "bevy_ui_render", "default_font", "mouse", "keyboard", "gestures", "x11", "wayland",
 ]
 
+# BRD-26 / FIX-53: the process name, which winit's application menu uses. Same 0.2.x winit already builds.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.2.2", default-features = false, features = ["NSProcessInfo", "NSString"] }
+
 [lints]
 workspace = true

@@ -348,7 +348,20 @@ fn pull(
     }
 }
 
+/// BRD-26 / FIX-53: winit names the application menu's About, Hide and Quit after the process, so
+/// this runs before winit starts.
+#[cfg(target_os = "macos")]
+fn name_the_process() {
+    use objc2_foundation::{ns_string, NSProcessInfo};
+    // SAFETY: a plain setter with a valid NSString, called first in main before winit starts.
+    unsafe { NSProcessInfo::processInfo().setProcessName(ns_string!("CMDMXVIZ")) };
+}
+
+#[cfg(not(target_os = "macos"))]
+fn name_the_process() {}
+
 fn main() {
+    name_the_process();
     let (source, deck, headless, scene_port) = match args() {
         Ok(a) => a,
         Err(e) => {
@@ -597,6 +610,15 @@ mod tests {
             r#"{"id":"00000000-0000-4000-8000-000000000054","name":"T","kind":"Truss","at":{"x":0,"y":0,"z":4.5},"length":10}"#,
         )
         .unwrap()
+    }
+
+    /// FIX-53: winit names the application menu's About, Hide and Quit after the process.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn brd_26_the_application_menu_says_cmdmxviz() {
+        name_the_process();
+        let name = objc2_foundation::NSProcessInfo::processInfo().processName();
+        assert_eq!(name.to_string(), "CMDMXVIZ");
     }
 
     #[test]
