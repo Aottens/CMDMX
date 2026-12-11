@@ -1,0 +1,430 @@
+//! VIS-10, VIS-11 and VIS-03's status text: the stage, a body per fixture, its lens, beam cone and
+//! pool of light. The rig is spawned again when the scene's structure changes and only recoloured
+//! when just the light does. Plan coordinates are turned into Bevy's in `view.rs` only.
+#![allow(clippy::type_complexity, clippy::too_many_arguments)]
+
+use bevy::light::NotShadowCaster;
+use bevy::prelude::*;
+use cmdmx_scene::{Body, Deck, Kind, Light, Scene, DEFAULT_PITCH};
+
+use crate::view::{to_bevy, turn};
+use crate::Current;
+
+/// The ambient light (cd/m²): low, so pools of light show.
+pub const AMBIENT: f32 = 300.0;
+/// A beam cone's brightness at full intensity (additive, so overlaps add up); tuned in the run.
+const BEAM_GAIN: f32 = 0.05;
+/// A pool's luminous power in lumens at full intensity (Bevy counts a spot light's lumens as if it
+/// shone all ways, so this is high); tuned in the run.
+const POOL_LUMENS: f32 = 10_000_000.0;
+/// Lights and beams while the daemon is gone.
+const DIMMED: f32 = 0.3;
+const DARK_LENS: Color = Color::srgb(0.02, 0.02, 0.02);
+
+/// Everything the rebuild spawns at top level, so one query removes it.
+#[derive(Component)]
+pub struct Rig;
+/// An emitter's place in the scene: the body's index, and the cell when it has cells.
+#[derive(Component, Clone, Copy)]
+pub struct Emit {
+    body: usize,
+    cell: Option<usize>,
+}
+#[derive(Component)]
+pub struct Lens;
+#[derive(Component)]
+pub struct BeamCone;
+#[derive(Component)]
+pub struct Pool;
+/// The point (Bevy axes) an unplaced fixture's number label hangs on.
+#[derive(Component)]
+pub struct Label(Vec3);
+#[derive(Component)]
+pub struct StatusBox;
+#[derive(Component)]
+pub struct StatusText;
+
+#[derive(Resource)]
+pub struct Look {
+    metal: Handle<StandardMaterial>,
+    cone: Handle<Mesh>,
+}
+
+pub fn setup(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    commands.insert_resource(Look {
+        metal: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.3, 0.3, 0.32),
+            perceptual_roughness: 0.6,
+            ..default()
+        }),
+        // Apex up, base down, 1 m tall with a 1 m base radius: scaled per beam.
+        cone: meshes.add(Cone::new(1.0, 1.0)),
+    });
+    commands
+        .spawn((
+            StatusBox,
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Visibility::Hidden,
+        ))
+        .with_child((
+            StatusText,
+            Text::new("CMDMX is not running"),
+            TextFont {
+                font_size: FontSize::Px(36.0),
+                ..default()
+            },
+            TextColor(Color::srgb(0.8, 0.8, 0.8)),
+        ));
+}
+
+/// VIS-03: "CMDMX is not running" big in the middle without a scene, small at the top over a
+/// dimmed last scene after a drop; gone while connected.
+pub fn status(
+    current: Res<Current>,
+    mut boxed: Single<(&mut Visibility, &mut Node), With<StatusBox>>,
+    mut font: Single<&mut TextFont, With<StatusText>>,
+) {
+    let (vis, node) = &mut *boxed;
+    let (visible, big) = (!current.connected, current.scene.is_none());
+    **vis = if visible {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    node.align_items = if big {
+        AlignItems::Center
+    } else {
+        AlignItems::Start
+    };
+    node.padding.top = if big { Val::ZERO } else { px(12) };
+    font.font_size = FontSize::Px(if big { 36.0 } else { 16.0 });
+}
+
+/// Same stage, same bodies at the same places: only the light may differ.
+fn same_structure(a: &Scene, b: &Scene) -> bool {
+    a.deck == b.deck
+        && a.bodies.len() == b.bodies.len()
+        && a.bodies.iter().zip(&b.bodies).all(|(x, y)| {
+            (x.id, x.kind, x.placed, x.at, x.rot) == (y.id, y.kind, y.placed, y.at, y.rot)
+                && x.cells.len() == y.cells.len()
+                && x.cells.iter().zip(&y.cells).all(|(c, d)| c.at == d.at)
+        })
+}
+
+pub fn rebuild(
+    mut commands: Commands,
+    current: Res<Current>,
+    look: Res<Look>,
+    mut built: Local<Option<Scene>>,
+    old: Query<Entity, With<Rig>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(scene) = &current.scene else { return };
+    if built.as_ref().is_some_and(|b| same_structure(b, scene)) {
+        return;
+    }
+    for e in &old {
+        commands.entity(e).despawn();
+    }
+    spawn_stage(&mut commands, &mut meshes, &mut materials, &scene.deck);
+    for (i, b) in scene.bodies.iter().enumerate() {
+        spawn_body(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &look,
+            &scene.deck,
+            i,
+            b,
+        );
+    }
+    *built = Some(scene.clone());
+}
+
+/// The room floor (40 × 40 m, grey) and the deck box, top at plan z = 0.
+fn spawn_stage(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    deck: &Deck,
+) {
+    let grey = |g: f32| StandardMaterial {
+        base_color: Color::srgb(g, g, g),
+        perceptual_roughness: 1.0,
+        ..default()
+    };
+    commands.spawn((
+        Rig,
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(40.0, 40.0))),
+        MeshMaterial3d(materials.add(grey(0.3))),
+        Transform::from_translation(to_bevy([0.0, deck.depth / 2.0, -deck.height])),
+    ));
+    let h = deck.height.max(0.02);
+    commands.spawn((
+        Rig,
+        Mesh3d(meshes.add(Cuboid::new(deck.width, h, deck.depth))),
+        MeshMaterial3d(materials.add(grey(0.35))),
+        Transform::from_translation(to_bevy([0.0, deck.depth / 2.0, -h / 2.0])),
+    ));
+}
+
+/// Distance between a bar's cells, or the default pitch.
+fn pitch(b: &Body) -> f32 {
+    match (b.cells.first(), b.cells.get(1)) {
+        (Some(p), Some(q)) => Vec3::from(p.at).distance(Vec3::from(q.at)).max(0.001),
+        _ => DEFAULT_PITCH,
+    }
+}
+
+/// The body's shape above its lens plane: (mesh, centre) pairs, to scale in metres.
+fn shape(b: &Body) -> Vec<(Mesh, Vec3)> {
+    let at = |x, y, z| Vec3::new(x, y, z);
+    match b.kind {
+        Kind::Mover => vec![
+            (Cylinder::new(0.13, 0.3).into(), at(0.0, 0.16, 0.0)),
+            (Cuboid::new(0.03, 0.36, 0.08).into(), at(-0.17, 0.26, 0.0)),
+            (Cuboid::new(0.03, 0.36, 0.08).into(), at(0.17, 0.26, 0.0)),
+            (Cuboid::new(0.36, 0.1, 0.22).into(), at(0.0, 0.49, 0.0)),
+        ],
+        Kind::Wash => vec![(Cylinder::new(0.14, 0.3).into(), at(0.0, 0.16, 0.0))],
+        Kind::Bar => {
+            let len = if b.cells.is_empty() {
+                1.0
+            } else {
+                b.cells.len() as f32 * pitch(b)
+            };
+            vec![(Cuboid::new(len, 0.08, 0.1).into(), at(0.0, 0.05, 0.0))]
+        }
+        Kind::Dimmer => vec![(Cylinder::new(0.12, 0.25).into(), at(0.0, 0.135, 0.0))],
+        Kind::Other => vec![(Cuboid::new(0.25, 0.25, 0.25).into(), at(0.0, 0.135, 0.0))],
+    }
+}
+
+fn spawn_body(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    look: &Look,
+    deck: &Deck,
+    index: usize,
+    b: &Body,
+) {
+    let root = Transform {
+        translation: to_bevy(b.at),
+        rotation: turn(b.rot),
+        ..default()
+    };
+    // (where the lens sits along the body's axis, the plan point it shines from, its lens)
+    let p = pitch(b);
+    let (sin, cos) = b.rot.to_radians().sin_cos();
+    let emitters: Vec<(Emit, f32, [f32; 3], Mesh)> = if b.cells.is_empty() {
+        let lens = match b.kind {
+            Kind::Bar => Cuboid::new(0.9, 0.01, 0.06).into(),
+            Kind::Wash => Cylinder::new(0.12, 0.01).into(),
+            Kind::Other => Cylinder::new(0.08, 0.01).into(),
+            _ => Cylinder::new(0.1, 0.01).into(),
+        };
+        vec![(
+            Emit {
+                body: index,
+                cell: None,
+            },
+            0.0,
+            b.at,
+            lens,
+        )]
+    } else {
+        (b.cells.iter().enumerate())
+            .map(|(k, c)| {
+                let dx = (c.at[0] - b.at[0]) * cos - (c.at[1] - b.at[1]) * sin;
+                let lens = Cuboid::new((p * 0.8).max(0.02), 0.01, 0.06).into();
+                (
+                    Emit {
+                        body: index,
+                        cell: Some(k),
+                    },
+                    dx,
+                    c.at,
+                    lens,
+                )
+            })
+            .collect()
+    };
+    // The cells of any body shine as a bar's do.
+    let angle = if b.cells.is_empty() {
+        b.kind
+    } else {
+        Kind::Bar
+    }
+    .beam_angle();
+    let half = angle.to_radians() / 2.0;
+    let beam = |g: f32| StandardMaterial {
+        base_color: Color::linear_rgb(g, g, g),
+        unlit: true,
+        ..default()
+    };
+    let mut root = commands.spawn((Rig, root, Visibility::default()));
+    root.with_children(|c| {
+        for (m, at) in shape(b) {
+            c.spawn((
+                Mesh3d(meshes.add(m)),
+                MeshMaterial3d(look.metal.clone()),
+                Transform::from_translation(at),
+            ));
+        }
+        for (emit, dx, from, lens) in emitters {
+            let off = Vec3::new(dx, 0.0, 0.0);
+            c.spawn((
+                Lens,
+                emit,
+                Mesh3d(meshes.add(lens)),
+                MeshMaterial3d(materials.add(StandardMaterial {
+                    base_color: DARK_LENS,
+                    unlit: true,
+                    ..default()
+                })),
+                Transform::from_translation(off),
+            ));
+            let len = deck.beam_length(from);
+            if len <= 0.0 {
+                continue;
+            }
+            let r = len * half.tan();
+            c.spawn((
+                BeamCone,
+                emit,
+                NotShadowCaster,
+                Mesh3d(look.cone.clone()),
+                MeshMaterial3d(materials.add(StandardMaterial {
+                    alpha_mode: AlphaMode::Add,
+                    double_sided: true,
+                    cull_mode: None,
+                    ..beam(0.0)
+                })),
+                Transform::from_translation(off - Vec3::Y * (len / 2.0))
+                    .with_scale(Vec3::new(r, len, r)),
+                Visibility::Hidden,
+            ));
+            c.spawn((
+                Pool,
+                emit,
+                SpotLight {
+                    intensity: 0.0,
+                    range: len + 1.0,
+                    outer_angle: half,
+                    inner_angle: half * 0.8,
+                    shadow_maps_enabled: false,
+                    ..default()
+                },
+                Transform::from_translation(off).looking_to(Vec3::NEG_Y, Vec3::X),
+                Visibility::Hidden,
+            ));
+        }
+    });
+    if !b.placed {
+        commands.spawn((
+            Rig,
+            Label(to_bevy(b.at) + Vec3::Y * 0.7),
+            Text::new(b.number.to_string()),
+            TextFont {
+                font_size: FontSize::Px(14.0),
+                ..default()
+            },
+            TextColor(Color::srgb(0.85, 0.85, 0.85)),
+            Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+            Visibility::Hidden,
+        ));
+    }
+}
+
+fn light_of(scene: &Scene, e: &Emit) -> Light {
+    let body = scene.bodies.get(e.body);
+    match e.cell {
+        None => body.map(|b| b.light),
+        Some(k) => body.and_then(|b| b.cells.get(k)).map(|c| c.light),
+    }
+    .unwrap_or(Light::DARK)
+}
+
+/// VIS-09, 11: lens, cone and pool follow the light state, in place; dimmed after a drop.
+pub fn relight(
+    current: Res<Current>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    lenses: Query<(&Emit, &MeshMaterial3d<StandardMaterial>), With<Lens>>,
+    mut cones: Query<
+        (&Emit, &MeshMaterial3d<StandardMaterial>, &mut Visibility),
+        (With<BeamCone>, Without<Pool>),
+    >,
+    mut pools: Query<(&Emit, &mut SpotLight, &mut Visibility), (With<Pool>, Without<BeamCone>)>,
+) {
+    let Some(scene) = &current.scene else { return };
+    let dim = if current.connected { 1.0 } else { DIMMED };
+    let shown = |l: &Light| {
+        if l.is_lit() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        }
+    };
+    for (e, m) in &lenses {
+        let l = light_of(scene, e);
+        if let Some(mut m) = materials.get_mut(&m.0) {
+            m.base_color = if l.is_lit() {
+                let [r, g, b] = l.beam().map(|c| c * dim);
+                Color::srgb(r, g, b)
+            } else {
+                DARK_LENS
+            };
+        }
+    }
+    for (e, m, mut v) in &mut cones {
+        let l = light_of(scene, e);
+        if let Some(mut m) = materials.get_mut(&m.0) {
+            let [r, g, b] = l.beam().map(|c| c * dim * BEAM_GAIN);
+            m.base_color = Color::linear_rgb(r, g, b);
+        }
+        v.set_if_neq(shown(&l));
+    }
+    for (e, mut s, mut v) in &mut pools {
+        let l = light_of(scene, e);
+        let [r, g, b] = l.rgb;
+        s.color = Color::srgb(r, g, b);
+        s.intensity = POOL_LUMENS * l.i * dim;
+        v.set_if_neq(shown(&l));
+    }
+}
+
+/// Unplaced fixtures' number labels follow their 3D point, hidden when it is behind the camera.
+pub fn labels(
+    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut labels: Query<(&Label, &mut Node, &mut Visibility)>,
+) {
+    let (camera, transform) = *camera;
+    for (l, mut node, mut v) in &mut labels {
+        match camera.world_to_viewport(transform, l.0) {
+            Ok(p) => {
+                node.left = px(p.x);
+                node.top = px(p.y);
+                v.set_if_neq(Visibility::Inherited);
+            }
+            Err(_) => {
+                v.set_if_neq(Visibility::Hidden);
+            }
+        }
+    }
+}

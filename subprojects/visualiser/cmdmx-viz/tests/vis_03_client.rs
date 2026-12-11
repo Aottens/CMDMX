@@ -1,8 +1,8 @@
 //! `cmdmx-viz` as a client of a real daemon: `specs/modules/visualiser.md` VIS-03 and VIS-07.
 //!
 //! Runs `cmdmx-daemon` (built in `subprojects/engine`, or the path in `CMDMX_DAEMON`) on a temp
-//! `HOME` and `--show-dir`, without Art-Net, sACN and serial, so no frame leaves the Mac. Until
-//! VZB-03 brings the window, `cmdmx-viz` prints the scene headless, one line per event:
+//! `HOME` and `--show-dir`, without Art-Net, sACN and serial, so no frame leaves the Mac.
+//! With `--headless` (without it `cmdmx-viz` opens its window) `cmdmx-viz` prints the scene, one line per event:
 //! `CMDMX is not running` when it cannot connect (once per outage, it retries once a second),
 //! `scene <json>` whenever the scene changed, and `disconnected` when the connection drops.
 #![allow(
@@ -76,6 +76,7 @@ fn daemon(home: &Path, port: u16) -> Kill {
 /// `cmdmx-viz` with `args`, and its stdout as a channel of lines.
 fn viz(args: &[&str]) -> (Kill, Receiver<String>) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_cmdmx-viz"))
+        .arg("--headless")
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

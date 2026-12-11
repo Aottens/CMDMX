@@ -43,9 +43,9 @@ CMDMX has driven the real church rig through the Eurolite: fades comparable with
 dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pixel effects, zones with video and NDI in
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
 the first service; the Plan's Front and Side views (ZDB-03). Beside it run the open-hardware desk
-([`hardware.md`](specs/modules/hardware.md); HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser
-([spec](specs/modules/visualiser.md); VZB-03 next). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md);
-site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+([`hardware.md`](specs/modules/hardware.md); HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, which shows the rig
+lit in 3D ([spec](specs/modules/visualiser.md); VIZ-03 next). Progress: [`STATE.md`](STATE.md), plan:
+[`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
 
@@ -364,6 +364,16 @@ drag onto a card.*
 - It changes nothing until you switch **Allow the assistant to change the show** on (off at every start), with a banner
   and **Off** while it may. It never opens, renames or deletes a show, touches outputs, RDM or the remote, or locks;
   each change is one Undo step and a line in the engine log.
+
+**The visualiser**
+- CMDMXVIZ (`cmdmx-viz`, started by hand beside the app) shows the rig in 3D: a body per patched fixture by kind
+  (mover, wash, bar, dimmer, other) where the Plan places it, the unplaced ones in a row behind the stage, on a deck
+  and room floor set by `--deck` and `--deck-height`.
+- A lit fixture glows in its colour and level and draws a see-through cone straight down to the deck or the floor, with
+  a pool of light where it lands; cells light apart, and masters, the GM and DBO darken it as they darken the output.
+- Drag orbits, ⇧-drag or two fingers pan, scroll or pinch zoom, **F** is the front view and **P** the frame rate: 60 fps
+  with *Kerk*'s rig and the Demo rig all lit on a MacBook Air. Without CMDMX it says so and waits; a drop keeps the
+  last picture, dimmed, until CMDMX is back. Movers point straight down until V2.
 
 **Show, undo and app**
 - A delete says what it does before you confirm: how many cues on how many playbacks use a palette, a running playback's output ending, the live cue; under Patch's Confirm remove, where a fixture is used and what ends up empty.

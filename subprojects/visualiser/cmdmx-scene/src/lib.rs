@@ -67,6 +67,23 @@ impl Deck {
     }
 }
 
+impl Deck {
+    /// VIS-11: the z a beam lands on at plan (x, y): the deck's top (0) inside or on its
+    /// outline, the room floor (`-height`) outside it.
+    pub fn landing_z(&self, x: f32, y: f32) -> f32 {
+        if x.abs() <= self.width / 2.0 && (0.0..=self.depth).contains(&y) {
+            0.0
+        } else {
+            -self.height
+        }
+    }
+
+    /// VIS-11: how far a beam from a lens at `at` runs straight down; never below 0.
+    pub fn beam_length(&self, at: [f32; 3]) -> f32 {
+        (at[2] - self.landing_z(at[0], at[1])).max(0.0)
+    }
+}
+
 /// PLN-19: what a fixture is, for its body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -76,6 +93,19 @@ pub enum Kind {
     Bar,
     Dimmer,
     Other,
+}
+
+impl Kind {
+    /// VIS-10: the full beam angle in degrees at rest aim (the bar's is per cell); tuned in the run.
+    pub fn beam_angle(&self) -> f32 {
+        match self {
+            Kind::Mover => 15.0,
+            Kind::Wash => 25.0,
+            Kind::Bar => 10.0,
+            Kind::Dimmer => 30.0,
+            Kind::Other => 20.0,
+        }
+    }
 }
 
 /// VIS-09: a body's or cell's light state from IPC-58.

@@ -1,0 +1,96 @@
+//! Plan coordinates to Bevy's axes, and the front view (VIS-10, VIS-12). The only place that knows
+//! both: plan is x right as the audience sees it, y from the front edge to the back, z up; Bevy is
+//! x right, y up, z toward the audience.
+
+use bevy::math::{Quat, Vec3};
+use cmdmx_scene::Deck;
+
+/// The camera's vertical field of view.
+pub const FOV_Y: f32 = std::f32::consts::FRAC_PI_4;
+
+/// Plan (x, y, z) to Bevy (x, z, -y).
+pub fn to_bevy(p: [f32; 3]) -> Vec3 {
+    Vec3::new(p[0], p[2], -p[1])
+}
+
+/// A body turned by plan `rot` (degrees, PLN-01): about Bevy's Y, so `turn(rot) * Vec3::X` is its
+/// left-to-right axis, plan (cos rot, -sin rot, 0).
+pub fn turn(rot_degrees: f32) -> Quat {
+    Quat::from_rotation_y(-rot_degrees.to_radians())
+}
+
+/// VIS-12: (eye, target) of the front view: from the audience on the room floor, 12 m from the
+/// front edge, 1.7 m up, looking at the deck's centre.
+pub fn front_view(deck: &Deck) -> (Vec3, Vec3) {
+    (
+        to_bevy([0.0, -12.0, 1.7 - deck.height]),
+        to_bevy([0.0, deck.depth / 2.0, 0.0]),
+    )
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, deprecated)]
+mod tests {
+    use super::*;
+    use bevy::math::{Mat4, Quat, Vec3, Vec4Swizzles};
+    use cmdmx_scene::Deck;
+
+    fn close(a: Vec3, b: Vec3) -> bool {
+        (a - b).length() < 1e-4
+    }
+
+    #[test]
+    fn vis_10_plan_axes_to_bevy_axes() {
+        assert!(
+            close(to_bevy([1.0, 0.0, 0.0]), Vec3::X),
+            "right stays right"
+        );
+        assert!(close(to_bevy([0.0, 0.0, 1.0]), Vec3::Y), "up is y");
+        assert!(
+            close(to_bevy([0.0, 1.0, 0.0]), Vec3::NEG_Z),
+            "the back is away from the audience"
+        );
+        assert!(close(to_bevy([2.0, 3.0, 4.0]), Vec3::new(2.0, 4.0, -3.0)));
+    }
+
+    #[test]
+    fn vis_10_rot_turns_a_body_as_plan_turns_its_cells() {
+        // VIS-08: a body's left-to-right axis is (cos rot, -sin rot, 0) in plan.
+        for rot in [0.0_f32, 90.0, 37.0, -120.0] {
+            let (sin, cos) = rot.to_radians().sin_cos();
+            let q: Quat = turn(rot);
+            assert!(
+                close(q * Vec3::X, to_bevy([cos, -sin, 0.0])),
+                "rot {rot}: {:?}",
+                q * Vec3::X
+            );
+            assert!(close(q * Vec3::Y, Vec3::Y), "rot {rot} keeps up");
+        }
+    }
+
+    #[test]
+    fn vis_12_front_view_from_the_audience_sees_the_whole_deck() {
+        for deck in [
+            Deck::default(),
+            Deck::from_flags(Some("10x5"), Some("0.4")).unwrap(),
+        ] {
+            let (eye, target) = front_view(&deck);
+            assert!(
+                close(eye, to_bevy([0.0, -12.0, 1.7 - deck.height])),
+                "eye 1.7 m above the room floor, 12 m from the front edge: {eye:?}"
+            );
+            let aspect = 1440.0 / 900.0;
+            let clip = Mat4::perspective_rh(FOV_Y, aspect, 0.1, 1000.0)
+                * Mat4::look_at_rh(eye, target, Vec3::Y);
+            let (w, d) = (deck.width / 2.0, deck.depth);
+            for corner in [[-w, 0.0, 0.0], [w, 0.0, 0.0], [-w, d, 0.0], [w, d, 0.0]] {
+                let p = clip * to_bevy(corner).extend(1.0);
+                let ndc = p.xyz() / p.w;
+                assert!(
+                    p.w > 0.0 && ndc.x.abs() < 1.0 && ndc.y.abs() < 1.0,
+                    "deck corner {corner:?} out of view: {ndc:?}"
+                );
+            }
+        }
+    }
+}

@@ -1,27 +1,34 @@
 # visualiser — State
 
-_Last updated: 2026-12-11 (VZB-01, VZB-02)_
+_Last updated: 2026-12-11 (VZB-03, VZB-04)_
 
 ## Current step
-CMDMXVIZ V1 (`specs/modules/visualiser.md`), headless so far. A Cargo workspace of its own with `cmdmx-scene` (pure,
-show-proof lints) and `cmdmx-viz` (the binary); no engine crate, no Bevy yet. CI: `.github/workflows/visualiser.yml`,
-job `visualiser (Rust)`, passes without a build when nothing here or in the workflow changed (VIS-02).
+CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
+`tests/manual/runs/2026-12-11-VZB-04.md` (59–61 fps at 60 Hz with *Kerk* and the Demo rig all lit). A Cargo workspace
+of its own with `cmdmx-scene` (pure, show-proof lints) and `cmdmx-viz` (the Bevy window); no engine crate. CI:
+`.github/workflows/visualiser.yml`, job `visualiser (Rust)`, a required check that passes without a build when nothing
+here or in the workflow changed (VIS-02); on ubuntu it installs the X11 and Wayland headers and builds without debug info.
 
-`cmdmx-scene::Scene::apply(text)` takes one daemon message: `snapshot` replaces the scene, `fixtures` (the whole patch
-list) rebuilds the bodies keeping each id's light, `output` (IPC-58) sets lights per fixture or cell (`"201.3"`, cell
-3). Bodies in number order; unplaced ones in a row behind the deck (VIS-06); cells along the place as
-cmdmx-core's `Place::cell_xy` (VIS-08). Bad input is a `Fault` (`Unreadable`, `WrongType`, `UnknownId`) and changes
-nothing it cannot read (VIS-04).
+`cmdmx-scene::Scene::apply(text)` takes one daemon message (snapshot, `fixtures`, `output` per IPC-58) into bodies in
+number order: unplaced ones in a row behind the deck (VIS-06), cells along the place (VIS-08), bad input a `Fault`
+(VIS-04). The beam rules are pure too: `Kind::beam_angle` (VIS-10) and `Deck::landing_z` / `beam_length` (VIS-11).
 
-`cmdmx-viz [--ipc-port n] [--deck WxD] [--deck-height m]` reads only (no `hello`, no commands) and prints one line per
-event: `CMDMX is not running` (once per outage, retry each second), `scene <json>` on a change, `disconnected` on a
-drop. Faults go to stderr once per kind.
+`cmdmx-viz [--ipc-port n] [--deck WxD] [--deck-height m] [--headless]`: the IPC client runs on its own thread (read only,
+no `hello`) and hands the latest scene to the window through a mutex the render loop only `try_lock`s. Files:
+`main.rs` (flags, IPC thread, app), `view.rs` (the only place that knows plan and Bevy axes; front view), `rig.rs`
+(stage, bodies, lenses, cones, pools, labels, status text; respawned when the structure changes, recoloured otherwise),
+`camera.rs` (orbit, pan, zoom, **F**, **P**). `--headless` prints the scene as before, for the `vis_03_…` tests.
 
 ## Next
-VZB-03: the Bevy window (VIS-10..13) replaces the printing; Bevy pinned to one exact version (VIS-01).
+VIZ-03: the V2 module spec (movement and optics, Art-Net and sACN input, the app's menu item and the bundle). PLN-33's
+`tilt` and `roll` in the place (VZE-01) are in the daemon now; V2 reads them.
 
 ## Good to know
+- Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
+- The look constants (`BEAM_GAIN`, `POOL_LUMENS`, `AMBIENT`, the greys) are in `rig.rs`; Bevy counts a spot light's
+  lumens as if it shone all ways, so the pools need millions.
 - `cargo test` here starts the real daemon for `vis_03_…`: build it first (`cargo build -p cmdmx-daemon` in
   `subprojects/engine`) or set `CMDMX_DAEMON` to its path. CI builds it in the same job.
-- Test data `cmdmx-scene/tests/data/demo-snapshot-placed.json` is the Demo show's snapshot with 101..104 and 201 placed
-  and 306 parked.
+- A debug build with Bevy is about 6 GB of `target/`; `cargo clean` after a task (the disk is tight).
+- To screenshot the window in a driven run, wrap the binary in a run-only `.app` with its own bundle id
+  (`tests/manual/visualiser.md`).

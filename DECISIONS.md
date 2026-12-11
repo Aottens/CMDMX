@@ -5,6 +5,24 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-11 — CMDMXVIZ V1: Bevy stays, and what VZB-03 chose where the criteria were silent (VIS-03, 11, 12, 13)
+
+**Decision:** VIS-13 is met (59–61 fps at the MacBook Air's 60 Hz with *Kerk*'s 55 fixtures and the Demo rig all lit,
+windowed and full screen), so Bevy 0.20.1 stays and Godot is not needed. `cmdmx-viz --headless` keeps V1's printing for
+the `vis_03_…` tests. A wheel's line scroll zooms and a trackpad's pixel scroll pans; drag follows the pointer's move in
+the window, not raw device motion. The front view looks at the deck's centre. Pools are spot lights without shadows at
+10 Mlm at full (Bevy counts a spot light's lumens as if it shone all ways); a body with cells draws its cells' beams,
+not its own.
+
+**Alternatives considered:** Godot (the brief's fallback); a window-only binary with tests against a scene dump; the
+pan-orbit camera of Bevy (it needs picking, left out of V1); emissive floor decals in place of spot lights.
+
+**Reasoning:** the frame rate held at the display's cap with half a core; the headless mode keeps VIS-03 testable in CI
+without a display; pointer moves work for every input device and for driven runs.
+
+**Reversal trigger:** V2's moving beams or volumetric fog drop below 60 fps on the MacBook Air; a mouse whose wheel
+reports pixels (then zoom on pinch and ⌘-scroll).
+
 ## 2026-12-11 — CMDMXVIZ: the visualiser is a program of its own, Rust + Bevy, its stage in an MVR (VIZ-01)
 
 **Decision:** The 3D visualiser is CMDMXVIZ (`cmdmx-viz`), styled as CMDMX: a separate process in its own Cargo workspace `subprojects/visualiser/` in this repository, a client of the daemon inside CMDMX and an Art-Net/sACN/MVR listener on its own; Bevy renders (pinned); the stage lives in an MVR next to the show, the engine stays without 3D; its own window; orientation and a fixture uuid come to CMDMX early; a track of its own beside phase 1. Owner, 2026-12-11, every recommendation of `specs/visualiser-brief.md` accepted.
