@@ -11,6 +11,11 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+mod head;
+use cmdmx_core::profile::Profile;
+pub use head::{aim, decode, orient, Decoded, Head, Shutter};
 
 /// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white.
 pub const WARM_WHITE: [f32; 3] = [1.0, 0.72, 0.48];
@@ -152,7 +157,15 @@ pub struct Body {
     pub at: [f32; 3],
     /// Degrees, as PLN-01 (0 in the row).
     pub rot: f32,
+    /// Degrees, PLN-33 (0 in the row).
+    pub tilt: f32,
+    pub roll: f32,
     pub light: Light,
+    /// What VIS-15 asks the daemon for and VIS-16 decodes with.
+    pub profile: String,
+    pub mode: Option<String>,
+    pub universe: u16,
+    pub address: u16,
     /// One per cell in cell order; empty without cells.
     pub cells: Vec<Cell>,
 }
@@ -180,6 +193,11 @@ pub struct Applied {
 pub struct Scene {
     pub deck: Deck,
     pub bodies: Vec<Body>,
+    /// VIS-15: the profiles the daemon has answered, by key, and the keys already asked.
+    #[serde(skip)]
+    profiles: BTreeMap<String, Profile>,
+    #[serde(skip)]
+    asked: BTreeSet<String>,
 }
 
 impl Scene {
@@ -187,7 +205,33 @@ impl Scene {
         Scene {
             deck,
             bodies: Vec::new(),
+            profiles: BTreeMap::new(),
+            asked: BTreeSet::new(),
         }
+    }
+
+    /// VIS-15: a `patch.profile` query (IPC-37) for each profile a body uses that was not asked yet.
+    pub fn queries(&mut self) -> Vec<String> {
+        let keys: BTreeSet<&String> = (self.bodies.iter())
+            .map(|b| &b.profile)
+            .filter(|k| !k.is_empty())
+            .collect();
+        let new: Vec<String> = keys
+            .into_iter()
+            .filter(|k| !self.asked.contains(*k))
+            .cloned()
+            .collect();
+        self.asked.extend(new.iter().cloned());
+        new.iter()
+            .map(|k| serde_json::json!({"v": 1, "cmd": "patch.profile", "profile": k}).to_string())
+            .collect()
+    }
+
+    /// VIS-16: the head state of body `id` on `line`; `None` until its profile is in.
+    pub fn decode(&self, id: u32, line: &[u8]) -> Option<Decoded> {
+        let b = self.body(id)?;
+        let mode = self.profiles.get(&b.profile)?.mode(b.mode.as_deref())?;
+        Some(head::decode(mode, b.address, line))
     }
 
     /// One text message from the daemon: a `snapshot` replaces the scene whole, a `fixtures`
@@ -216,7 +260,18 @@ impl Scene {
                 } else {
                     std::mem::take(&mut self.bodies)
                 };
+                if kind == "snapshot" {
+                    self.asked.clear();
+                    self.profiles.clear();
+                }
                 self.bodies = build(&self.deck, list, &old);
+                // A changed profile or mode is asked again; a fixture that only moved is not.
+                for b in &self.bodies {
+                    let same = |o: &Body| o.profile == b.profile && o.mode == b.mode;
+                    if old.iter().any(|o| o.id == b.id && !same(o)) {
+                        self.asked.remove(&b.profile);
+                    }
+                }
                 out.changed = true;
                 if let (true, Some(v)) = (kind == "snapshot", msg.get("output")) {
                     self.set_output(v, &mut out);
@@ -226,6 +281,19 @@ impl Scene {
                 Some(v) => self.set_output(v, &mut out),
                 None => out.faults.push(Fault::WrongType),
             },
+            "patch.profile" => {
+                let key = msg.get("profile_key").and_then(Value::as_str);
+                let profile = msg
+                    .get("profile")
+                    .and_then(|v| Profile::deserialize(v).ok());
+                match (key, profile) {
+                    (Some(k), Some(p)) => {
+                        self.profiles.insert(k.to_string(), p);
+                        out.changed = true;
+                    }
+                    _ => out.faults.push(Fault::WrongType),
+                }
+            }
             _ => {}
         }
         out
@@ -295,6 +363,13 @@ struct Wire {
     cells: u32,
     #[serde(default)]
     parked: bool,
+    #[serde(default)]
+    profile: String,
+    mode: Option<String>,
+    #[serde(default)]
+    universe: u16,
+    #[serde(default)]
+    address: u16,
     place: Option<WirePlace>,
 }
 
@@ -305,6 +380,10 @@ struct WirePlace {
     z: f32,
     #[serde(default)]
     rot: f32,
+    #[serde(default)]
+    tilt: f32,
+    #[serde(default)]
+    roll: f32,
     cell_pitch: Option<f32>,
 }
 
@@ -325,26 +404,38 @@ fn build(deck: &Deck, mut list: Vec<Wire>, old: &[Body]) -> Vec<Body> {
     let mut row = 0;
     let mut bodies = Vec::with_capacity(list.len());
     for f in list {
-        let (at, rot, pitch) = match &f.place {
+        let (at, rot, tilt, roll, pitch) = match &f.place {
             Some(p) => (
                 [p.x, p.y, p.z],
                 p.rot,
+                p.tilt,
+                p.roll,
                 p.cell_pitch.unwrap_or(DEFAULT_PITCH),
             ),
             None => {
                 let x = (row as f32 - (unplaced as f32 - 1.0) / 2.0) * ROW_SPACING;
                 row += 1;
-                ([x, deepest + 1.0, -deck.height], 0.0, DEFAULT_PITCH)
+                (
+                    [x, deepest + 1.0, -deck.height],
+                    0.0,
+                    0.0,
+                    0.0,
+                    DEFAULT_PITCH,
+                )
             }
         };
         let before = old.iter().find(|b| b.id == f.id);
-        let (sin, cos) = rot.to_radians().sin_cos();
+        let axis = orient(rot, tilt, roll, [1.0, 0.0, 0.0]);
         let cells = (0..f.cells as usize)
             .map(|k| {
                 // PLN-27, as cmdmx-core's `Place::cell_xy`.
                 let off = (k as f32 - (f.cells as f32 - 1.0) / 2.0) * pitch;
                 Cell {
-                    at: [at[0] + off * cos, at[1] - off * sin, at[2]],
+                    at: [
+                        at[0] + off * axis[0],
+                        at[1] + off * axis[1],
+                        at[2] + off * axis[2],
+                    ],
                     light: (before.and_then(|b| b.cells.get(k))).map_or(Light::DARK, |c| c.light),
                 }
             })
@@ -362,6 +453,12 @@ fn build(deck: &Deck, mut list: Vec<Wire>, old: &[Body]) -> Vec<Body> {
             placed: f.place.is_some(),
             at,
             rot,
+            tilt,
+            roll,
+            profile: f.profile,
+            mode: f.mode,
+            universe: f.universe,
+            address: f.address,
             light: before.map_or(Light::DARK, |b| b.light),
             cells,
         });

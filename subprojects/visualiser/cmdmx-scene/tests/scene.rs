@@ -490,3 +490,171 @@ fn vis_04_unknown_types_and_keys_are_ignored() {
     assert_eq!(applied.faults, vec![]);
     assert_eq!(scene.body(1).unwrap().kind, Kind::Other);
 }
+
+// VIS-15: profiles from the show, asked once.
+
+fn patched(id: u32, profile: &str, mode: &str, place: Option<Value>) -> Value {
+    let mut f = fixture(id, id, "wash", 0, place);
+    f["profile"] = json!(profile);
+    f["mode"] = json!(mode);
+    f
+}
+
+/// The profile keys of `scene.queries()`, each checked to be a `patch.profile` query (IPC-37).
+fn asked(scene: &mut Scene) -> Vec<String> {
+    scene
+        .queries()
+        .iter()
+        .map(|q| {
+            let v: Value = serde_json::from_str(q).unwrap();
+            assert_eq!(v["v"], 1, "{q}");
+            assert_eq!(v["cmd"], "patch.profile", "{q}");
+            v["profile"].as_str().unwrap().to_string()
+        })
+        .collect()
+}
+
+const PAR: &str = r#"{"manufacturer":"T","model":"Par","modes":[{"name":"m","footprint":3,"virtual_dimmer":true,
+    "colour":{"system":"RGB","components":[{"channel":1},{"channel":2},{"channel":3}]}}]}"#;
+
+fn profile_reply(key: &str, profile: &str) -> String {
+    let profile: Value = serde_json::from_str(profile).unwrap();
+    json!({"v": 1, "type": "patch.profile", "profile_key": key, "profile": profile}).to_string()
+}
+
+#[test]
+fn vis_15_a_profile_is_asked_once_for_several_fixtures() {
+    let mut scene = loaded(&snapshot(
+        vec![
+            patched(1, "T/Par", "m", None),
+            patched(2, "T/Par", "m", None),
+            patched(3, "T/Par", "m", None),
+            patched(4, "T/Spot", "16 bit", None),
+        ],
+        vec![],
+    ));
+    assert_eq!(asked(&mut scene), vec!["T/Par", "T/Spot"]);
+    assert_eq!(asked(&mut scene), Vec::<String>::new(), "asked once");
+    let applied = scene.apply(&profile_reply("T/Par", PAR));
+    assert!(applied.changed);
+    assert_eq!(applied.faults, vec![]);
+    assert_eq!(
+        asked(&mut scene),
+        Vec::<String>::new(),
+        "an answer asks nothing"
+    );
+}
+
+#[test]
+fn vis_15_asked_again_after_a_profile_or_mode_change_and_not_after_a_move() {
+    let mut scene = loaded(&snapshot(
+        vec![
+            patched(1, "T/Par", "m", None),
+            patched(2, "T/Spot", "8 bit", None),
+        ],
+        vec![],
+    ));
+    asked(&mut scene);
+    scene.apply(&fixtures_delta(vec![
+        patched(1, "T/Par", "m", Some(json!({"x": 1.0, "y": 2.0, "z": 3.0}))),
+        patched(2, "T/Spot", "8 bit", None),
+    ]));
+    assert_eq!(
+        asked(&mut scene),
+        Vec::<String>::new(),
+        "a move asks nothing"
+    );
+    scene.apply(&fixtures_delta(vec![
+        patched(1, "T/Par", "m", None),
+        patched(2, "T/Spot", "16 bit", None),
+    ]));
+    assert_eq!(asked(&mut scene), vec!["T/Spot"], "a mode change");
+    scene.apply(&fixtures_delta(vec![
+        patched(1, "T/Spot", "16 bit", None),
+        patched(2, "T/Spot", "16 bit", None),
+    ]));
+    assert_eq!(asked(&mut scene), vec!["T/Spot"], "a profile change");
+    scene.apply(&snapshot(vec![patched(1, "T/Par", "m", None)], vec![]));
+    assert_eq!(
+        asked(&mut scene),
+        vec!["T/Par"],
+        "a new snapshot asks again"
+    );
+}
+
+#[test]
+fn vis_15_a_body_decodes_once_its_profile_is_in() {
+    let mut scene = loaded(&snapshot(
+        vec![
+            patched(1, "T/Par", "m", None),
+            patched(2, "T/Spot", "m", None),
+        ],
+        vec![],
+    ));
+    let mut line = vec![0u8; 512];
+    line[0] = 255; // fixture 1 sits at address 1: Red full
+    assert!(scene.decode(1, &line).is_none(), "no profile yet");
+    scene.apply(&profile_reply("T/Par", PAR));
+    let d = scene.decode(1, &line).unwrap();
+    assert_eq!(d.head.rgb, [1.0, 0.0, 0.0]);
+    assert_eq!(d.head.i, 1.0);
+    assert!(scene.decode(2, &line).is_none(), "T/Spot never came");
+    assert!(scene.decode(9, &line).is_none(), "no such body");
+}
+
+#[test]
+fn vis_15_a_bad_profile_reply_is_a_wrong_type_fault() {
+    let mut scene = loaded(&snapshot(vec![patched(1, "T/Par", "m", None)], vec![]));
+    let applied = scene
+        .apply(r#"{"v":1,"type":"patch.profile","profile_key":"T/Par","profile":{"modes":7}}"#);
+    assert_eq!(applied.faults, vec![Fault::WrongType]);
+    let line = vec![255u8; 512];
+    assert!(scene.decode(1, &line).is_none());
+}
+
+// VIS-18: a body hangs as its place's rot, tilt and roll say.
+
+#[test]
+fn vis_18_a_body_carries_tilt_and_roll_and_roll_90_stands_its_cells_upright() {
+    let scene = loaded(&snapshot(
+        vec![fixture(
+            5,
+            5,
+            "bar",
+            2,
+            Some(json!({"x": 0.0, "y": 2.0, "z": 4.0, "rot": 0.0, "tilt": 30.0, "roll": 90.0})),
+        )],
+        vec![],
+    ));
+    let b = scene.body(5).unwrap();
+    assert_eq!((b.rot, b.tilt, b.roll), (0.0, 30.0, 90.0));
+    let scene = loaded(&snapshot(
+        vec![fixture(
+            5,
+            5,
+            "bar",
+            2,
+            Some(json!({"x": 0.0, "y": 2.0, "z": 4.0, "roll": 90.0})),
+        )],
+        vec![],
+    ));
+    let got = cells(&scene);
+    assert_at(got[0], [0.0, 2.0, 3.95]);
+    assert_at(got[1], [0.0, 2.0, 4.05]);
+}
+
+#[test]
+fn vis_18_without_tilt_and_roll_they_are_0() {
+    let scene = loaded(&snapshot(
+        vec![fixture(
+            5,
+            5,
+            "bar",
+            2,
+            Some(json!({"x": 0.0, "y": 2.0, "z": 4.0})),
+        )],
+        vec![],
+    ));
+    let b = scene.body(5).unwrap();
+    assert_eq!((b.tilt, b.roll), (0.0, 0.0));
+}

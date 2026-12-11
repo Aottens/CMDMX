@@ -444,6 +444,12 @@ mod tests {
             placed: false,
             at: [0.0, 7.0, -0.6],
             rot: 0.0,
+            tilt: 0.0,
+            roll: 0.0,
+            profile: String::new(),
+            mode: None,
+            universe: 0,
+            address: 0,
             light: Light::DARK,
             cells: Vec::new(),
         };

@@ -1,4 +1,5 @@
-//! `cmdmx-viz` as a client of a real daemon: `specs/modules/visualiser.md` VIS-03 and VIS-07.
+//! `cmdmx-viz` as a client of a real daemon: `specs/modules/visualiser.md` VIS-03 and VIS-07, and the
+//! scene's decoder against the daemon's own output (VIS-15, VIS-16).
 //!
 //! Runs `cmdmx-daemon` (built in `subprojects/engine`, or the path in `CMDMX_DAEMON`) on a temp
 //! `HOME` and `--show-dir`, without Art-Net, sACN and serial, so no frame leaves the Mac.
@@ -212,4 +213,183 @@ fn vis_07_a_bad_deck_is_refused_at_start() {
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(err.contains(args[0]), "{args:?}: {err}");
     }
+}
+
+// VIS-15, VIS-16: the scene asks the daemon for its profiles and decodes the line the daemon sends.
+
+/// A test client of the daemon: the scene, IPC-58's entries and line 1's DMX (IPC-59), kept current.
+struct Client {
+    ws: tungstenite::WebSocket<TcpStream>,
+    scene: cmdmx_scene::Scene,
+    output: std::collections::HashMap<String, (f32, Option<[f32; 3]>)>,
+    dmx: Vec<u8>,
+    fixtures: Vec<Value>,
+}
+
+impl Client {
+    fn connect(port: u16) -> Client {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let stream = loop {
+            if let Ok(s) = TcpStream::connect(("127.0.0.1", port)) {
+                break s;
+            }
+            assert!(Instant::now() < deadline, "daemon never listened on {port}");
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        stream
+            .set_read_timeout(Some(Duration::from_millis(400)))
+            .unwrap();
+        let (ws, _) = tungstenite::client(format!("ws://127.0.0.1:{port}/"), stream).unwrap();
+        Client {
+            ws,
+            scene: cmdmx_scene::Scene::new(cmdmx_scene::Deck::default()),
+            output: Default::default(),
+            dmx: Vec::new(),
+            fixtures: Vec::new(),
+        }
+    }
+
+    fn send(&mut self, cmd: Value) {
+        self.ws
+            .send(tungstenite::Message::text(cmd.to_string()))
+            .unwrap();
+    }
+
+    fn keep(&mut self, text: &str) {
+        let v: Value = serde_json::from_str(text).unwrap();
+        let entries = match v["type"].as_str() {
+            Some("snapshot") => {
+                self.fixtures = v["fixtures"].as_array().unwrap().clone();
+                &v["output"]
+            }
+            Some("output") => &v["fixtures"],
+            Some("output_dmx") if v["line"] == 1 => {
+                self.dmx = (v["channels"].as_array().unwrap().iter())
+                    .map(|c| c.as_u64().unwrap() as u8)
+                    .collect();
+                &Value::Null
+            }
+            _ => &Value::Null,
+        };
+        for e in entries.as_array().into_iter().flatten() {
+            let rgb = e["rgb"].as_array().map(|c| {
+                let c: Vec<f32> = c.iter().map(|x| x.as_f64().unwrap() as f32).collect();
+                [c[0], c[1], c[2]]
+            });
+            let id = match &e["id"] {
+                Value::String(s) => s.clone(),
+                n => n.to_string(),
+            };
+            self.output
+                .insert(id, (e["i"].as_f64().unwrap() as f32, rgb));
+        }
+        let applied = self.scene.apply(text);
+        assert_eq!(applied.faults, vec![], "faults in {text:.200}");
+        for q in self.scene.queries() {
+            self.ws.send(tungstenite::Message::text(q)).unwrap();
+        }
+    }
+
+    /// Reads until nothing arrives for 400 ms (both feeds are at most 25 per second), after `want` holds.
+    fn settle(&mut self, what: &str, want: impl Fn(&Client) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            assert!(Instant::now() < deadline, "never settled: {what}");
+            match self.ws.read() {
+                Ok(tungstenite::Message::Text(t)) => self.keep(t.as_str()),
+                Ok(_) => {}
+                Err(tungstenite::Error::Io(e))
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    if want(self) {
+                        return;
+                    }
+                }
+                Err(e) => panic!("{what}: {e}"),
+            }
+        }
+    }
+
+    fn profiles_in(&self) -> bool {
+        let line = vec![0u8; 512];
+        (self.scene.bodies.iter()).all(|b| self.scene.decode(b.id, &line).is_some())
+    }
+
+    /// VIS-16: every fixture without output behaviour (PAT-45) shows IPC-58's `i` × `rgb`.
+    fn assert_light_matches_ipc_58(&self, round: &str) -> usize {
+        let mut compared = 0;
+        for b in &self.scene.bodies {
+            let f = (self.fixtures.iter()).find(|f| f["id"] == b.id).unwrap();
+            if f.get("behaviour")
+                .is_some_and(|x| x.as_object().is_some_and(|o| !o.is_empty()))
+            {
+                continue;
+            }
+            let (i, rgb) = self.output[&b.id.to_string()];
+            let want = rgb.unwrap_or(cmdmx_scene::WARM_WHITE).map(|c| c * i);
+            let got = self.scene.decode(b.id, &self.dmx).unwrap().head.light(0.0);
+            assert!(
+                got.iter().zip(want).all(|(g, w)| (g - w).abs() < 0.01),
+                "{round}: fixture {} decodes {got:?}, IPC-58 gives {want:?} (i {i}, rgb {rgb:?})",
+                b.id
+            );
+            compared += 1;
+        }
+        compared
+    }
+}
+
+#[test]
+fn vis_15_the_scene_asks_each_demo_profile_and_the_daemon_answers() {
+    let home = temp_home("profiles");
+    let port = free_port();
+    let _daemon = daemon(&home, port);
+    let mut c = Client::connect(port);
+    c.settle("the profiles", Client::profiles_in);
+    assert!(c.scene.bodies.len() > 30, "the Demo rig");
+    assert_eq!(c.scene.queries(), Vec::<String>::new(), "each asked once");
+    let _ = std::fs::remove_dir_all(home);
+}
+
+#[test]
+fn vis_16_the_decoded_light_equals_ipc_58_on_the_demo_rig() {
+    let home = temp_home("decode");
+    let port = free_port();
+    let _daemon = daemon(&home, port);
+    let mut c = Client::connect(port);
+    c.send(serde_json::json!({"v": 1, "cmd": "output.watch", "view": "dmx", "line": 1}));
+    c.settle("the profiles and line 1", |c| {
+        c.profiles_in() && c.dmx.len() == 512
+    });
+    let n = c.assert_light_matches_ipc_58("at start");
+    assert!(n > 30, "compared {n}");
+
+    // Group 1 is the Demo's church rig: washes, RGBW, RGB+Lime and virtual-dimmer pars, dimmers.
+    c.send(serde_json::json!({"v": 1, "cmd": "programmer.select_group", "group": 1}));
+    c.send(serde_json::json!({"v": 1, "cmd": "fader.set", "playback": 1, "level": 0.8}));
+    for (dimmer, hue, saturation) in [(0.6, 0.08, 0.7), (0.25, 0.6, 0.4), (1.0, 0.33, 1.0)] {
+        c.send(serde_json::json!({"v": 1, "cmd": "programmer.set", "attribute": "Dimmer", "value": dimmer}));
+        c.send(serde_json::json!({"v": 1, "cmd": "programmer.colour", "hue": hue, "saturation": saturation}));
+        c.settle("the new values", |c| {
+            // A virtual-dimmer par (221) and a wash (101) have taken the dimmer.
+            [221, 101].iter().all(|id| {
+                (c.output.get(&id.to_string())).is_some_and(|(i, _)| (i - dimmer).abs() < 1e-3)
+            })
+        });
+        let round = format!("Dimmer {dimmer}, hue {hue}");
+        assert_eq!(c.assert_light_matches_ipc_58(&round), n);
+        let lit = c.scene.decode(221, &c.dmx).unwrap().head;
+        assert_eq!(
+            lit.i, 1.0,
+            "{round}: a virtual dimmer decodes to intensity 1"
+        );
+        assert!(
+            lit.light(0.0).iter().any(|&x| x > 0.1),
+            "{round}: 221 is lit"
+        );
+    }
+    let _ = std::fs::remove_dir_all(home);
 }
