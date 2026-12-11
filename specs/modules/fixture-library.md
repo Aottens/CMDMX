@@ -385,6 +385,23 @@ only seed editable defaults.
   (LIB-16), so Flip and the macros work on a profile the source left without them. A patched fixture gets the data through Update
   from library (PAT-42). Tests `lib_43_…` on checked-in QLC+ and GDTF files.
 
+### GDTF files for the visualiser (VIZ-06, `visualiser.md` V4; proposed, waiting for the owner)
+- **LIB-44** **Keep the GDTF file.** An import (LIB-34) also saves the original file next to the user profile it made,
+  as `<manufacturer>@<model>.gdtf` in the user profiles folder (written atomically, as LIB-12 writes the profile). The
+  profile names it in `gdtf_file`, which is left out when there is none. A profile imported before this has no file
+  until it is imported again. The show's own copy of a profile (SHW-01) carries no file. Tests `lib_44_…` (the file
+  next to the profile, a re-import replaces both, a QLC+ profile has none).
+- **LIB-45** **A GDTF from any profile.** `cmdmx-core::library::gdtf::export(profile) -> bytes` writes a GDTF 1.2 file
+  for a profile that has no kept file. It holds:
+  - the fixture type's manufacturer and model;
+  - one DMX mode per mode, with its channels and attributes (LIB-29's mapping read backwards), its fine channels and
+    its slots as channel sets;
+  - a geometry by kind: a base, a yoke and a head with Pan and Tilt; one body otherwise; a beam per cell (LIB-31);
+  - each beam angle from `zoom_degrees`.
+
+  Pure, so it gets no file system and no time. LIB-28 imports it back to the same modes, channels, attributes and
+  slots. Tests `lib_45_…` (a round trip of the Demo rig's profiles).
+
 ## Out of scope (this spec)
 Downloading from GDTF-share inside the app (it needs an account); GDTF's 3D models, gobo images,
 DMX profiles (dimmer curves), mode masters and relations; modes over more than one DMX break

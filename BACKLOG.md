@@ -756,6 +756,9 @@ session; they share nothing); VZB-09 alone (M); VZB-10 alone (M, with FIX-45, th
 (the scene server, then the manual and run; VZB-11 is the one M; needs VZB-10, VZE-05, VZE-06).
 V3b spec `visualiser.md` VIS-37..43, pre-vis by hand (VIZ-05, IDEA-71). Builds: VZB-13 alone (M); VZB-14 + VZB-15 (the
 panel and buttons, then the manual and run; VZB-14 is the one M; needs VZB-13). No CMDMX task.
+V4 spec `visualiser.md` VIS-44..47 with LIB-44, 45, IPC-76, PAT-53, SHW-49 (VIZ-06). Builds: VZE-07 alone (S, first);
+VZE-08 alone (M); VZE-09 alone (M); VZE-10 + VZE-11 (export, then the app's Import and Export; VZE-10 is the one M) for
+the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07); VZB-18 alone (S, the run).
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
@@ -785,6 +788,15 @@ panel and buttons, then the manual and run; VZB-14 is the one M; needs VZB-13). 
 | VZB-13 | `cmdmx-viz` picks fixtures and parts, moves the edit selection on the grid, hangs lamps on a bar, sends one `patch.place_each` or `scene.edit_each` per drag, and refuses fixture moves on its own or while locked; tests `vis_37_…` to `vis_39_…`, `vis_42_…`. Needs VIZ-05. | VIS-37..39, 42 | M | todo |
 | VZB-14 | The panel with typed numbers for the edit selection, the buttons that add parts, Import model and ⌫; tests `vis_40_…`, `vis_41_…`. Needs VZB-13. | VIS-40, 41 | M | todo |
 | VZB-15 | The manual's *Placing by hand*, `tests/manual/visualiser.md` extended, the run. Needs VZB-14. | VIS-43 | S | todo |
+| VIZ-06 | Write the module spec for V4 of the brief (MVR import into CMDMX and export, a GDTF made from any profile, the GDTF file kept, CMDMXVIZ reading other programs' MVR, GDTF bodies) with the `Builds:` line; the owner approves. Needs VZB-12. | IDEA-41 | S | done (2026-12-11, #PRNUM) |
+| VZE-07 | CMDMX library and daemon: an import keeps the `.gdtf` file next to its user profile (`gdtf_file`), and `library.gdtf {profile}` answers its path; tests `lib_44_…`, `ipc_76_…`. For the CMDMX session, first of V4. Needs VIZ-06. | LIB-44, IPC-76 | S | todo |
+| VZE-08 | CMDMX core: `library::gdtf::export(profile)` writes a GDTF 1.2 from any profile that imports back to the same modes, channels and slots; tests `lib_45_…`. For the CMDMX session. Needs VIZ-06. | LIB-45 | M | todo |
+| VZE-09 | CMDMX core and daemon: `patch.import_mvr.read` (the plan) and `patch.import_mvr` (one undo step: GDTF files imported, fixtures patched with their uuid and placed, the MVR as stage file when there is none); tests `pat_53_…`. For the CMDMX session. Needs VZE-07. | PAT-53 | M | todo |
+| VZE-10 | CMDMX daemon: `show.export_mvr {path}` writes fixtures, GDTF files (kept or made) and the stage's layers; tests `shw_49_…`. For the CMDMX session. Needs VZE-07, VZE-08, VZE-09. | SHW-49 | M | todo |
+| VZE-11 | CMDMX app: **Import MVR…** with the plan sheet (numbers, addresses, clashes, offset, skip) and **Export MVR…**; its `ui.md` criteria written first for the owner (gate 1), then the build and the manual's *MVR in and out*. For the CMDMX session. Needs VZE-10. | UI (to write) | S | todo |
+| VZB-16 | `cmdmx-viz` reads other programs' stage objects as Mesh parts (VIS-44) and runs on its own from an MVR with `--mvr` (VIS-45); tests `vis_44_…`, `vis_45_…`. Needs VZE-09. | VIS-44, 45 | M | todo |
+| VZB-17 | GDTF bodies: geometry, models, Pan and Tilt about their own axes, the beam from `Beam`; tests `vis_46_…`. Needs VZE-07. | VIS-46 | M | todo |
+| VZB-18 | The manual's *GDTF bodies*, `tests/manual/visualiser.md` extended, the run with a test MVR in and out. Needs VZB-16, VZB-17, VZE-11. | VIS-47 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),

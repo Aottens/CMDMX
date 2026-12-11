@@ -337,6 +337,34 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   (`Show::from_json`) and starting the engine with it; core's migration (SHW-47) treats `uuid` as optional and makes none. The snapshot and patch deltas carry it (IPC-71). Schema step SHW-47.
   Tests `pat_52_…` (patch, copy, renumber keeps it, undo of a removal, an old show, a duplicate).
 
+### MVR import (VIZ-06, `visualiser.md` V4; proposed, waiting for the owner)
+- **PAT-53** **Patching from an MVR.**
+  - **The dry run.** `patch.import_mvr.read {path}` reads an MVR file on the client thread (at most 500 MB; the core
+    parses the bytes) and answers the asking client only with a plan, `{"type": "patch.import_mvr.plan", "fixtures":
+    […], "profiles": […], "stage": true | false}`. Each fixture carries:
+    - `uuid` and `name`;
+    - `number`: its `FixtureID`, or the next free number when it has none or the number is taken;
+    - `profile`: a user profile of the same manufacturer and model, or the one its GDTF file will make;
+    - `mode`: by its `GDTFMode` name;
+    - `universe` and `address`: an `Address` written as `u.a` as it stands, an absolute *n* as universe
+      ⌊(*n* − 1) / 512⌋ + 1 and address ((*n* − 1) mod 512) + 1;
+    - `place`: from its matrix, as `visualiser.md` V4 defines it;
+    - `clash`: the first PAT-02 clash, when it has one.
+
+    `stage` says whether the import will become the show's stage file.
+  - **The import.** `patch.import_mvr {path, offset? {x, y, z}, skip? [uuid]}` imports each GDTF file the plan names
+    (LIB-34, LIB-44). It then patches every fixture not skipped at its number and address, under its name, and gives
+    it its place moved by `offset`. All of that is one undo step.
+  - **Uuids.** A fixture keeps the MVR's uuid, unless the show already holds it; then the daemon makes a new one
+    (amends PAT-52).
+  - **Refusals.** A clash refuses the whole import, naming the first, as PAT-02 does. So do an unknown mode, a GDTF file
+    that will not import, or a fixture without a GDTF file: nothing changes.
+  - **The stage file.** When the show has no stage file (SHW-48), the daemon copies the MVR there as `<show>.mvr`, so
+    CMDMXVIZ shows its stage.
+
+  Class: a patch edit; the lock refuses it (IPC-50). Tests `pat_53_…`: a test MVR laid out as Vectorworks writes one;
+  addresses in both forms; a clash; skip; an offset; the uuid kept and taken; the stage copied or left; undo.
+
 ### The church
 - **PAT-11** The church rig from the owner's Lightkey export is patched once through these commands
   (or a one-off script that calls them) into the church show; the result is listed in
