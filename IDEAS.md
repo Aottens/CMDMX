@@ -96,8 +96,8 @@ the backlog, not the whole idea.
 | IDEA-68 | Zones that drive more than colour and dimmer: aim movers (pan and tilt), zoom, strobe or any attribute from the picture | captured | 3 (proposed) | `zones.md` ZON-10, ADR-015 |
 | IDEA-69 | Large rigs: more compute (more cores, output processors or nodes on the network), redundancy (a backup engine that takes over) and the maturity to run a big show | captured | 5 or later (proposed) | ARCHITECTURE, daemon, OUT, ENG |
 | IDEA-70 | Scribble strips on the desk, as on a Behringer X32: a small colour display above each fader with its legend, colour and state | triaged | 10, with the desk (owner 2026-12-11) | `hardware.md` (HW-05, 10, 11, 20), CTL |
-| IDEA-71 | Pre-vis by hand in CMDMXVIZ: select a fixture or a stage part in the 3D window, drag it and type its numbers, so lamps are placed and the stage is built without the assistant | captured | CMDMXVIZ track, after V3 (proposed) | `visualiser.md` (V3 out of scope: no panel), PLN-01, PLN-33, IPC (`patch.place`) |
-| IDEA-72 | Plots and paperwork for riggers from CMDMXVIZ: a top and front view with fixture symbols, numbers, addresses and truss names, and a fixture schedule, as PDF | captured | CMDMXVIZ track, after V4 (proposed) | brief section 5 (plots ruled out at first), `visualiser.md`, SHW-25 (the show report) |
+| IDEA-71 | Pre-vis by hand in CMDMXVIZ: select a fixture or a stage part in the 3D window, drag it and type its numbers, so lamps are placed and the stage is built without the assistant | triaged | CMDMXVIZ track, after V3, before V4 (owner 2026-12-11) | `visualiser.md` (V3 out of scope: no panel), PLN-01, PLN-33, IPC (`patch.place`) |
+| IDEA-72 | Plots and paperwork for riggers from CMDMXVIZ: a top and front view with fixture symbols, numbers, addresses and truss names, and a fixture schedule, as PDF | triaged | CMDMXVIZ track, after V4 (owner 2026-12-11) | brief section 5 (plots ruled out at first), `visualiser.md`, SHW-25 (the show report) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1304,7 +1304,7 @@ owner decision 2: a panel only if missed).
 and a small panel shows its numbers to type. A fixture's move goes to the daemon as `patch.place` (one position
 model: CMDMX keeps the places, PLN-01) and is an undo step there; a part's move is a scene command (VIS-32) and an
 undo step in the stage (VIS-28). Adding parts from a palette (deck, truss, screen…). Together with V5's *select in
-3D* it makes CMDMXVIZ a pre-vis tool like Capture. **Phase:** CMDMXVIZ track, a step after V3 (proposed), before V4.
+3D* it makes CMDMXVIZ a pre-vis tool like Capture. **Phase:** CMDMXVIZ track, a step after V3, before V4 (owner, 2026-12-11).
 **What it touches now:** nothing yet; V3's server already gives the commands a panel needs. **Open:** a fixture
 moved in 3D while the Plan window is open (both follow the daemon, so it should just work); snapping to a truss.
 
@@ -1315,6 +1315,6 @@ moved in 3D while the Plan window is open (both follow the daemon, so it should 
 each fixture as a symbol by kind with its number, address, mode and orientation, trusses and pipes with their names
 and heights, a legend and a title block; plus a fixture schedule (number, type, mode, address, truss, position) and a
 power and weight sum where profiles carry it. Exported as PDF; the show report (SHW-25) can link it. Needs the stage
-(V3) and is best with GDTF bodies and real names (V4). **Phase:** CMDMXVIZ track, after V4 (proposed). **What it
-touches now:** nothing; the brief's section 5 line changes when the phase is set. **Open:** DWG or DXF too, or PDF
+(V3) and is best with GDTF bodies and real names (V4). **Phase:** CMDMXVIZ track, after V4 (owner, 2026-12-11). **What it
+touches now:** the brief's section 5 line now points here. **Open:** DWG or DXF too, or PDF
 only; symbols of our own or a standard set; the paper sizes the riggers at the church use.
