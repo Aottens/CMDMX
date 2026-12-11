@@ -279,14 +279,15 @@ to the back, z up from the deck top, metres.
   at z 4.5 has its axis at 4.5 m); for a Mesh, the model's own origin; for every other kind, the middle of its front
   bottom edge (Screen and LedWall stand upright facing the audience). So V1's stage is
   `Deck {width 8, depth 6, height 0.6}` at `{0, 0, −0.6}`.
-  A size outside 0.01 … 200 m, `steps` outside 1 … 50 or a Mesh file that is missing or not glTF is refused with the
+  A size outside 0.01 … 200 m (a Deck's height 0 … 200 m, so V1's `--deck-height 0` is a deck flush with the floor),
+  `steps` outside 1 … 50 or a Mesh file that is missing or not glTF is refused with the
   part named. Defaults are left out of the file. Tests `vis_26_…` (each kind's defaults and refusals, the anchors).
 - **VIS-27** **The stage file is MVR.** A stage is saved as an MVR file (MVR 1.6: a zip with
   `GeneralSceneDescription.xml`): one layer *CMDMXVIZ stage*, one `SceneObject` per part with its uuid, its name, its
   matrix (millimetres, the plan axes) and a `Geometry3D`: a `.glb` the visualiser makes from the part's numbers, or
   the imported model copied in. The numbers themselves go in the file's `UserData` under provider `CMDMXVIZ`, keyed by
   uuid, so CMDMXVIZ reopens a part as numbers while another visualiser sees its shape. Reading a file CMDMXVIZ wrote
-  gives the same parts back. A file that cannot be read gives an error, and the stage stays as it was. Fixtures, GDTF
+  gives the same parts back. A file that cannot be read gives an error and no parts; what the window then shows is VIS-31's. Fixtures, GDTF
   files and other programs' MVR content are V4. Tests `vis_27_…` (a round trip of every kind, a damaged file).
 - **VIS-28** **Undo.** Every scene command that changes the stage is one undo step: `scene.undo` and `scene.redo`
   (and ⌘Z and ⇧⌘Z in the window) step through the last 100. Opening another stage empties the steps. Tests
@@ -311,11 +312,14 @@ to the back, z up from the deck top, metres.
   40 m floor lies under the lowest room or deck. VIS-13's bar holds with *Kerk*'s stage. Checked in the run.
 - **VIS-31** **The stage follows the show.** Inside CMDMX the stage file is `<shows folder>/<show name>.mvr` (the
   folder from `show.list`'s `dir`, SHW-22; the name from the `show` snapshot). It opens at start and again when a
-  snapshot brings another show, and is saved a few seconds after a change: written to a temp file, then renamed over
+  snapshot brings another show. A `show` delta that only changes the name (a rename, SHW-22) points the stage at
+  `<new name>.mvr` without reading it again (the daemon has moved the file, SHW-48), and a save still due goes under
+  the new name. The stage is saved a few seconds after a change: written to a temp file, then renamed over
   the old one. On its own, with `--show <file>`, it is `<file>` with `.mvr` in place of `.cmdmx.json`; `--stage
   <file.mvr>` names another. With no file yet, the stage is V1's deck, and the first change writes the file. A file
-  that cannot be read is never written over: the status line says so, and before the first save the file is renamed
-  to `<name> (unreadable).mvr`. Tests `vis_31_…` (the names, the switch, the save, the unreadable file kept).
+  that cannot be read is never written over: the stage becomes V1's deck, never the stage of the show before, the
+  status line says so, and before the first save the file is renamed to `<name> (unreadable).mvr`. Tests `vis_31_…`
+  (the names, the switch, a rename, the save, a switch to an unreadable file, which is kept).
 
 ### The scene server (cmdmx-viz)
 - **VIS-32** **A contract of its own.** CMDMXVIZ listens on `127.0.0.1:7321` (`--scene-port <n>`) with IPC's rules:
