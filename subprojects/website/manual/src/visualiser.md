@@ -49,7 +49,7 @@ visualiser can open the stage too.
 
 How the stage is drawn: a truss with its four chords and diagonals, a screen matte white, an LED wall black, a room's
 walls only from the inside (so from outside you look in), the rest in greys or the part's own colour. The floor lies
-under the lowest room or deck. For now the stage is built by the assistant; building it is described with that step.
+under the lowest room or deck. The assistant builds the stage: see *Building the stage* below.
 
 | Option | What it sets | Default |
 | --- | --- | --- |
@@ -58,6 +58,55 @@ under the lowest room or deck. For now the stage is built by the assistant; buil
 | `--ipc-port <n>` | The console's port, when it runs on another than 7319. | `7319` |
 
 For *Kerk* without a stage file: `cargo run --release -p cmdmx-viz -- --deck 10x5`.
+
+## Building the stage
+
+The assistant builds the stage for you, by its sizes in metres, while it programs the show
+([Programming with an assistant](assistant.md)). Describe the room as you would to a stage builder: how wide and deep
+the stage is, how high the deck stands, where the trusses hang and how high, where the screen is. The assistant
+adds the parts, looks at a picture of the result and corrects what does not match your description. Measures go
+from the stage's front edge: x to the right as the audience sees it, y from the front edge to the back, z up from
+the deck top.
+
+Example requests, in Dutch or in English:
+
+- "Bouw het podium van de kerk: 10 meter breed, 5 meter diep, 60 cm hoog, in een zaal van 20 bij 25 meter en 8 meter
+  hoog."
+- "Hang een truss van 10 meter boven de voorrand op 4,5 meter, en een tweede achterin op 5 meter."
+- "Zet een projectiescherm van 4 bij 2,25 meter achter op het podium, onderkant op 1 meter."
+- "Hang de frontlampen gelijk verdeeld op de voortruss."
+- "Make the back truss 30 cm higher and paint it black."
+- "Import the organ model orgel.glb from the Kerk folder in Documents and stand it against the back wall."
+- "Show me the stage from the top."
+
+The parts it can build:
+
+| Part | Its numbers |
+| --- | --- |
+| Room | width, depth, height: a floor, a back wall and two side walls, open to the audience |
+| Deck | width, depth, height: a stage deck |
+| Box | width, depth, height: a set piece |
+| Stairs | width, depth, height, steps |
+| Screen | width, height: a projection screen, upright and facing the audience |
+| LED wall | width, height |
+| Truss | length, size (0.29 m unless said): a square box truss |
+| Pipe | length, diameter (0.048 m unless said) |
+| Model | an imported glTF model (`.glb` or `.gltf`) and its scale |
+
+Each part also has a place, a turn (rotation, tilt and roll, as the Plan turns fixtures), a name and, if you like, a
+colour.
+
+- **Allowing it.** Inside CMDMX the same switch as for the show allows it: with **Allow the assistant to change the
+  show** off, a change to the stage is refused with "The assistant may not change the stage: allow it in CMDMX".
+  Started on its own, press **A** in the CMDMXVIZ window to allow it, and **A** again to stop it. Either way, while
+  it is allowed a banner in the window says **Assistant may change the stage**. Looking at the stage and taking a picture are always allowed.
+- **Undo.** Every change is one step: ⌘Z in the window undoes it, ⇧⌘Z does it again, for the last 100 steps. The
+  assistant can undo too ("undo the last two changes"). Opening another show's stage starts afresh.
+- **The camera.** The assistant can turn the window's camera to the front, the top, the side or back home, and takes
+  its pictures at 1280 × 720 without moving your view.
+- **The connection.** The assistant reaches CMDMXVIZ on port 7321 of this Mac only; a browser cannot. If another
+  program holds that port, CMDMXVIZ works without it and the top of the window says so; start it with
+  `--scene-port <n>` and give the assistant the same port.
 
 ## On Art-Net or sACN, without CMDMX running
 
@@ -109,6 +158,8 @@ so, for example **line 2: no data for 5 s**.
 | Scroll wheel, or pinch | Zoom in and out |
 | **F** | Back to the front view: from the audience, at eye height, 12 m from the stage |
 | **P** | Show or hide the frame rate in the corner |
+| ⌘Z, ⇧⌘Z | Undo and redo a change to the stage |
+| **A** | Started on its own: allow the assistant to change the stage, or stop it |
 
 ## Not yet
 

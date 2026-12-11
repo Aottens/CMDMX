@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-11 (FIX-50, FIX-51)_
+_Last updated: 2026-12-11 (VZB-11, VZB-12, FIX-54)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -54,8 +54,9 @@ VZB-10 draws it and keeps its file (VIS-30, 31, 36, FIX-45):
 - `cmdmx-viz/src/stagefile.rs` (I/O): `StageFile::open` (a pending change saved to the old file first; no file is
   V1's deck; an unreadable one is V1's deck and a note), `rename`, `changed`/`due` (3 s after the first unsaved
   change), `save` (a dot temp file, then a rename; an unreadable file moved to the first free `(unreadable n)` name).
-  `Shared` holds `stage: Arc<Stage>`, the `StageFile` and the note; a saver thread checks every 250 ms. Nothing calls
-  `changed` yet: the scene server (VZB-11) will, with `Arc::make_mut`.
+  `Shared` holds `stage: Arc<Stage>`, the `StageFile` and the note; a saver thread checks every 250 ms. `QuitSave`, a
+  resource, writes a change still due from its `Drop` (FIX-54): on ⌘Q winit's `applicationWillTerminate` clears the
+  world and exits, so `app.run()` never returns.
 - `main.rs`: the IPC client also sends `show.list`; `--stage <file.mvr>` with `--show`. `pull` gives the window's
   scene the stage's deck (`Scene::set_deck`), so the unplaced row stands behind the deepest deck.
 - `rig.rs`: each part a flat-shaded mesh from `triangles()`; a Mesh's glTF from the memory asset source `stage://`
@@ -66,10 +67,27 @@ VZB-10 draws it and keeps its file (VIS-30, 31, 36, FIX-45):
   pool's spot light sits `lamp_behind` the lens. The sanity run: 61–64 fps with the Demo rig on Art-Net, all channels
   sweeping, and a stage of every kind plus a glTF model.
 
+VZB-11 is the scene server (VIS-32..34), `cmdmx-viz/src/server.rs`:
+- `listen(port)` binds 127.0.0.1 only (`--scene-port`, 7321); a port in use leaves the window without it and
+  `server_note` says so in the status line. `serve` runs one thread per client (`catch_unwind`), refusing an `Origin`.
+- A client gets the `scene` on connecting; then, every 50 ms and after each command, it compares the parts it last sent
+  with `Shared.stage` (only when `generation` moved) and sends `part` / `part_removed`, so a change from anywhere (another
+  client, ⌘Z, a show switch) reaches it, before the command's answer.
+- `scene.edit` merges the given keys onto the part's JSON (`Stage::edit` replaces the whole part). A Mesh's `file` is a
+  path on this Mac, read on add and edit; a failed read falls back to the model the stage holds.
+- The guard: `Shared.allowed` from the daemon's `assistant` state (`assistant_allowed`, IPC source: `inside`), dropped
+  to false on a drop; on its own **A** toggles it. Only a client that said `hello {client: "assistant"}` is guarded.
+- `scene.snapshot`: the server thread puts a request in `Shared.snaps` and waits 4 s; the window's `snapshot` system
+  renders it with a camera of its own (`SnapCam`, `rig_camera`) to a 1280 × 720 image, five frames on, captures it
+  with `Screenshot::image` and encodes a PNG (`image`). `camera.view` goes through `Shared.view` to `PendingView`;
+  `Orbit::of(View)` gives front (= home, the start view), top and side.
+- ⌘Z / ⇧⌘Z: `server::step`, unguarded (the operator's). The banner shows while `allowed`, inside CMDMX too.
+
+The run: `tests/manual/runs/2026-12-11-VZB-12.md` (*Kerk*'s stage built through `cmdmx-mcp`, 58–63 fps).
+
 ## Next
-VZB-11 + VZB-12: the scene server on 7321 (VIS-32..34) and the run (VIS-35). VZE-04, VZE-05, VZE-06 in the CMDMX
-session: the app menu, the MCP scene tools, and the daemon carrying `<name>.mvr` along (until VZE-06, a rename in
-CMDMX leaves the old file behind).
+VIZ-05, the spec for pre-vis by hand (IDEA-71), by the CMDMXVIZ main session. Open fixes: FIX-53 (the app menu says
+cmdmx-viz), FIX-55 (a dot on the back of a lit fixture).
 
 ## Good to know
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
@@ -90,5 +108,6 @@ CMDMX leaves the old file behind).
 - Choices of VZB-10: a bar cell's lens is the distance between its cells (one cell: 0.04 m); the pool's light starts
   `lamp_behind` the lens (angle at least 0.5°); `Stage::deck()` takes Rooms and Decks only, 0 without; V1's deck
   part has a fixed uuid; a failed save is tried again every 250 ms and logged once.
+- Keys (⌘Z, **A**, **P**) reach the window only while it is in front: a driven run needs full-screen control for them.
 - To screenshot the window in a driven run, wrap the binary in a run-only `.app` with its own bundle id
   (`tests/manual/visualiser.md`).

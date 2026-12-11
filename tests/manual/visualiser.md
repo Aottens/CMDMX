@@ -1,4 +1,4 @@
-# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25) — template
+# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36) — template
 
 VIS-14's hand run: the window, the bodies, the beams, the camera and the frame rate cannot be tested headless. Copy to
 `tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step; each step message shows done/total
@@ -67,6 +67,36 @@ serial node off; nothing leaves the Mac. Daemon and CMDMXVIZ as above, CMDMXVIZ 
       Art-Net node disabled: after 5 s the top says "line 1: no data for 5 s" and the lamps keep their last state.
 - [ ] Stap 16: the same with `--sacn` (Art-Net node off, sACN unicast to 127.0.0.1): the same picture; a place moved in
       CMDMX and written by its autosave: CMDMXVIZ moves the body without a restart.
+
+## V3: the stage and the assistant (VIS-26..36)
+Setup: a copy of *Kerk* in a temp shows folder (`--show-dir /tmp/…`), its Art-Net node's target 127.0.0.1, the sACN and
+serial nodes off; nothing reaches a lamp. No `Kerk.mvr` in the copy. The daemon and the app as above; CMDMXVIZ opened
+from **Window › CMDMXVIZ** (or by hand with `--ipc-port <port>`). Claude talks to the stage through `cmdmx-mcp
+--ipc-port <port>` (AST-10), as an assistant. Before Stap 17, ask the owner for *Kerk*'s heights (floor to the bar of
+the front and back truss, the stage height) and the room around it; record the answer in `STATE.md`. This part counts
+its own steps: Stap 1/9 is Stap 17.
+- [ ] Stap 17: CMDMXVIZ shows the plain deck. `scene_state` reads one Deck and the file `<copy>/Kerk.mvr`. With
+      **Allow the assistant** off in CMDMX, a `scene.add` is refused: "The assistant may not change the stage: allow it
+      in CMDMX", and nothing changes; `camera.view` and `scene_snapshot` still answer. Allowed: the next step works.
+- [ ] Stap 18: Claude builds *Kerk*'s stage from the owner's description through `cmdmx-mcp`: room, deck, front and
+      back truss, screen. Each part appears as it is added; a few seconds later `Kerk.mvr` lies beside the show.
+- [ ] Stap 19: `scene_snapshot` from the front and the top: the picture matches the description (1280 × 720, the
+      window's own view unchanged). The front fixtures placed on the front truss with `patch.place_each`: they hang
+      on its bar.
+- [ ] Stap 20: fixtures aimed at the screen and at the side walls, lit: their beams end on the screen and on the walls
+      with their pools lying on them (VIS-29), not behind them.
+- [ ] Stap 21: undo steps back through the build, part by part (`scene.undo`, then ⌘Z in the window), and ⇧⌘Z
+      brings it back. A change followed at once by ⌘Q (within the 3 s before the save): CMDMXVIZ reopened, the change
+      is there (FIX-54).
+- [ ] Stap 22: another show opened in CMDMX and *Kerk* again: the stage comes back. The copy renamed in CMDMX:
+      `Kerk.mvr` follows to the new name, the stage stays on screen, the next change saves under the new name (SHW-48).
+- [ ] Stap 23: a glTF model (`.glb`) imported as a Mesh: it stands where it was put, upright, at its size, lit by the
+      beams that reach it; it does not stop them (VIS-29).
+- [ ] Stap 24: CMDMXVIZ quit and started on its own with `--show <copy> --artnet`: the same stage. A change from the
+      assistant is refused with "…: press A in CMDMXVIZ"; **A** shows the banner "Assistant may change the stage" and
+      the change goes through; **A** again hides it.
+- [ ] Stap 25: **P** with *Kerk*'s stage and every fixture lit, window 1440 × 900: at least 60 fps (VIS-30). Write the
+      number down.
 
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
