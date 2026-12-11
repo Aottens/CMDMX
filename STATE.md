@@ -17,8 +17,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
    candidate is cut from main on the owner's word (REL-26).
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ, the 3D visualiser: the rig lit and moving at 60 fps; V3's stage is drawn, beams end on its parts, and its
-   file lives next to the show; next VZB-11, the scene server through which the assistant builds it.
+5. CMDMXVIZ, the 3D visualiser: the rig at 60 fps on its drawn stage, the file next to the show; next VZB-11, the scene
+   server. CMDMX tasks it needs: VZE-06 and VZE-05 before VZB-11; VZE-04 (the app menu) any time.
 6. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
