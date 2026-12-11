@@ -14,8 +14,10 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod head;
+mod net;
 use cmdmx_core::profile::Profile;
 pub use head::{aim, decode, orient, Decoded, Head, Shutter};
+pub use net::Network;
 
 /// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white.
 pub const WARM_WHITE: [f32; 3] = [1.0, 0.72, 0.48];
@@ -293,6 +295,33 @@ impl Scene {
         self.lines.insert(line, dmx.to_vec());
         self.redecode(Some(line));
         !same && self.bodies.iter().any(|b| b.universe == line)
+    }
+
+    /// VIS-22: replaces the bodies and profiles with the patch, places and profiles of a CMDMX show
+    /// (read only), as a snapshot and its profile answers would; the line frames held stay. A show
+    /// that does not parse is refused with a message and changes nothing.
+    pub fn load_show(&mut self, json: &str) -> Result<(), String> {
+        let (show, _) = cmdmx_core::show::Show::from_json(json).map_err(|e| e.to_string())?;
+        let fixtures: Vec<Value> = (show.patch.fixtures.iter())
+            .filter(|f| !f.is_zone())
+            .map(|f| {
+                let mode = show
+                    .profiles
+                    .get(&f.profile)
+                    .and_then(|p| p.mode(f.mode.as_deref()));
+                serde_json::json!({
+                    "id": f.id, "number": f.number, "parked": f.parked, "profile": f.profile,
+                    "mode": f.mode, "universe": f.universe, "address": f.address, "place": f.place,
+                    "kind": mode.map_or(cmdmx_core::profile::FixtureKind::Other, |m| m.kind()), "cells": mode.map_or(0, |m| m.cells.len()),
+                })
+            })
+            .collect();
+        self.apply(&serde_json::json!({"type": "snapshot", "fixtures": fixtures}).to_string());
+        for (key, profile) in &show.profiles {
+            let answer = serde_json::json!({"type": "patch.profile", "profile_key": key, "profile": profile});
+            self.apply(&answer.to_string());
+        }
+        Ok(())
     }
 
     /// Decodes the bodies on `only` (all when `None`) from the lines held, where their profile is in.

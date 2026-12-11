@@ -9,6 +9,8 @@ repository.workspace = true
 [dependencies]
 cmdmx-scene = { path = "../cmdmx-scene" }
 serde_json = { workspace = true }
+socket2 = { version = "0.6", features = ["all"] }
+cmdmx-protocols = { path = "../../engine/cmdmx-protocols" }
 tungstenite = { workspace = true }
 
 # VIS-01: one exact Bevy, only the features the window uses (no audio, gamepad, glTF, picking, sprites, image loaders).

@@ -1,6 +1,7 @@
 //! CMDMXVIZ, the 3D visualiser of CMDMX (VIS-03, 04, 10..13). A Bevy window by default; with
 //! `--headless` it prints one line per event instead: `scene <json>` per change,
-//! `CMDMX is not running` once per outage and `disconnected` on a drop.
+//! `CMDMX is not running` once per outage, `disconnected` on a drop and `status <text>` when the
+//! network source's status line changes (VIS-22).
 #![deny(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -9,6 +10,7 @@
 )]
 
 mod camera;
+mod net;
 mod rig;
 mod view;
 
@@ -34,14 +36,38 @@ fn warn(line: &str) {
     let _ = writeln!(std::io::stderr(), "{line}");
 }
 
-/// `--ipc-port <n>`, `--deck <w>x<d>`, `--deck-height <m>`, `--headless`; an error names the flag.
-fn args() -> Result<(u16, Deck, bool), String> {
+/// Where the scene comes from: the daemon's IPC, or (VIS-22) a show file and the network.
+pub enum Source {
+    Ipc(u16),
+    Net {
+        show: String,
+        artnet: bool,
+        sacn: bool,
+    },
+}
+
+/// `--ipc-port <n>`, `--deck <w>x<d>`, `--deck-height <m>`, `--headless`, `--show <file>`,
+/// `--artnet`, `--sacn`; an error names the flag.
+fn args() -> Result<(Source, Deck, bool), String> {
     let (mut port, mut deck, mut height, mut headless) = (7319, None, None, false);
+    let (mut show, mut artnet, mut sacn) = (None, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
-        if flag == "--headless" {
-            headless = true;
-            continue;
+        match flag.as_str() {
+            "--headless" => {
+                headless = true;
+                continue;
+            }
+            "--artnet" | "--sacn" => {
+                let slot = if flag == "--artnet" {
+                    &mut artnet
+                } else {
+                    &mut sacn
+                };
+                *slot = Some(flag);
+                continue;
+            }
+            _ => {}
         }
         let value = args.next().ok_or(format!("{flag}: a value is missing"));
         match flag.as_str() {
@@ -53,11 +79,23 @@ fn args() -> Result<(u16, Deck, bool), String> {
             }
             "--deck" => deck = Some(value?),
             "--deck-height" => height = Some(value?),
+            "--show" => show = Some(value?),
             _ => return Err(format!("{flag}: unknown flag")),
         }
     }
     let deck = Deck::from_flags(deck.as_deref(), height.as_deref())?;
-    Ok((port, deck, headless))
+    let source = match show {
+        Some(show) => Source::Net {
+            show,
+            artnet: artnet.is_some(),
+            sacn: sacn.is_some(),
+        },
+        None => match artnet.or(sacn) {
+            Some(flag) => return Err(format!("{flag}: needs --show <file>")),
+            None => Source::Ipc(port),
+        },
+    };
+    Ok((source, deck, headless))
 }
 
 /// What `follow` reports.
@@ -68,11 +106,13 @@ enum Event<'a> {
     Scene(&'a Scene),
     /// The connection dropped.
     Disconnected,
+    /// VIS-22: the network source's status line (empty when all is well), after a change.
+    Status(&'a str),
 }
 
 /// VIS-03, 04: connects to the daemon (read only), keeps `scene` and reports to `on`; retries
 /// once a second. Bad input is skipped and logged once per kind. Never returns.
-fn follow(port: u16, deck: Deck, on: &mut impl FnMut(Event)) {
+fn follow(port: u16, deck: Deck, on: &mut (impl FnMut(Event) + ?Sized)) {
     let mut scene = Scene::new(deck);
     let mut seen = HashSet::new();
     let mut said_down = false;
@@ -117,6 +157,7 @@ fn follow(port: u16, deck: Deck, on: &mut impl FnMut(Event)) {
 struct Shared {
     scene: Option<Scene>,
     connected: bool,
+    status: String,
     generation: u64,
 }
 
@@ -128,11 +169,13 @@ struct Link(Arc<Mutex<Shared>>);
 pub struct Current {
     pub scene: Option<Scene>,
     pub connected: bool,
+    /// VIS-22: what the network source says is wrong, e.g. a silent line.
+    pub status: String,
     generation: u64,
 }
 
-/// The IPC thread: `follow` into `shared`; a panic restarts it and never reaches the window.
-fn spawn_ipc(port: u16, deck: Deck, shared: Arc<Mutex<Shared>>) {
+/// The source thread: `run` into `shared`; a panic restarts it and never reaches the window.
+fn spawn_source(shared: Arc<Mutex<Shared>>, run: impl Fn(&mut dyn FnMut(Event)) + Send + 'static) {
     std::thread::spawn(move || loop {
         let mut on = |e: Event| {
             let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -142,11 +185,16 @@ fn spawn_ipc(port: u16, deck: Deck, shared: Arc<Mutex<Shared>>) {
                     s.scene = Some(scene.clone());
                     s.connected = true;
                 }
+                // Only the network source has a status: it is there, whatever it says.
+                Event::Status(text) => {
+                    text.clone_into(&mut s.status);
+                    s.connected = true;
+                }
             }
             s.generation += 1;
         };
-        if catch_unwind(AssertUnwindSafe(|| follow(port, deck, &mut on))).is_err() {
-            warn("ipc thread panicked: restarting");
+        if catch_unwind(AssertUnwindSafe(|| run(&mut on))).is_err() {
+            warn("source thread panicked: restarting");
         }
         std::thread::sleep(Duration::from_secs(1));
     });
@@ -162,22 +210,28 @@ fn pull(link: Res<Link>, mut cur: ResMut<Current>) {
     if guard.generation != cur.generation {
         cur.scene = guard.scene.clone();
         cur.connected = guard.connected;
+        cur.status.clone_from(&guard.status);
         cur.generation = guard.generation;
     }
 }
 
 fn main() {
-    let (port, deck, headless) = match args() {
+    let (source, deck, headless) = match args() {
         Ok(a) => a,
         Err(e) => {
             warn(&e);
             std::process::exit(2);
         }
     };
+    let run = move |on: &mut dyn FnMut(Event)| match &source {
+        Source::Ipc(port) => follow(*port, deck, on),
+        Source::Net { show, artnet, sacn } => net::follow(show, *artnet, *sacn, deck, on),
+    };
     if headless {
-        follow(port, deck, &mut |e| match e {
+        run(&mut |e| match e {
             Event::Down => say("CMDMX is not running"),
             Event::Disconnected => say("disconnected"),
+            Event::Status(text) => say(&format!("status {text}")),
             Event::Scene(scene) => {
                 if let Ok(json) = serde_json::to_string(scene) {
                     say(&format!("scene {json}"));
@@ -187,7 +241,7 @@ fn main() {
         return;
     }
     let shared = Arc::new(Mutex::new(Shared::default()));
-    spawn_ipc(port, deck, shared.clone());
+    spawn_source(shared.clone(), run);
     App::new()
         .add_plugins((
             DefaultPlugins.set(WindowPlugin {

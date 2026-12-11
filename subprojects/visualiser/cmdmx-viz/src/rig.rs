@@ -95,14 +95,27 @@ pub fn setup(
 }
 
 /// VIS-03: "CMDMX is not running" big in the middle without a scene, small at the top over a
-/// dimmed last scene after a drop; gone while connected.
+/// dimmed last scene after a drop; gone while connected. VIS-22: the network source's status
+/// (a silent line) small at the top.
 pub fn status(
     current: Res<Current>,
     mut boxed: Single<(&mut Visibility, &mut Node), With<StatusBox>>,
-    mut font: Single<&mut TextFont, With<StatusText>>,
+    mut text: Single<(&mut Text, &mut TextFont), With<StatusText>>,
 ) {
     let (vis, node) = &mut *boxed;
-    let (visible, big) = (!current.connected, current.scene.is_none());
+    let (text, font) = &mut *text;
+    let (visible, big) = (
+        !current.connected || !current.status.is_empty(),
+        !current.connected && current.scene.is_none(),
+    );
+    let said = if current.connected {
+        current.status.as_str()
+    } else {
+        "CMDMX is not running"
+    };
+    if text.0 != said {
+        said.clone_into(&mut text.0);
+    }
     **vis = if visible {
         Visibility::Inherited
     } else {
