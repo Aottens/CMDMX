@@ -289,6 +289,11 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   `patch.md` PAT-52 says; the migration only raises the schema and makes no uuid (the daemon gives the missing ones,
   PAT-52), so core stays deterministic. The build that merges first takes the lower number. Tests
   `shw_47_…`.
+- **SHW-48** **The stage file follows its show** (VIZ-04; approved by owner 2026-12-11). A show may have a stage
+  file next to it, `<name>.mvr` (`visualiser.md` VIS-31). The daemon carries it along: `show.rename` renames it,
+  `show.save_as` and `show.save_copy` copy it to the new name, and `show.delete` moves it to the Trash with the show
+  (SHW-22). A show without one does nothing more. The daemon never reads the file. No schema change. Tests `shw_48_…`
+  (each of the four, with and without a stage file).
 
 ## Schema sketch (v1)
 

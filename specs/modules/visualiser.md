@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -180,7 +180,8 @@ file for the patch. Builds on `ipc.md` (IPC-37, 50, 59, and IPC-75 below), `plan
   Tests `vis_19_…`.
 - **VIS-20** **Shutter and strobe.** The Strobe attribute (group I) is read from its slots (LIB-15) by name: a slot
   named open shines, closed or blackout is dark, a strobe, pulse or random slot flashes at 1 Hz at its start to 20 Hz
-  at its end, a third of each period lit. Without slots, 0 is open and the rest flashes from 1 to 20 Hz. Time comes in
+  at its end, a third of each period lit. Without slots, 0 is open and the rest flashes from 1 to 20 Hz. An attribute named Shutter counts as Strobe when the mode has no
+  Strobe (VIZ-04). Time comes in
   as a parameter, so the flashing is tested without a clock. Tests `vis_20_…` (open, closed, 5 Hz on and off at given
   times, no slots).
 
@@ -250,3 +251,149 @@ Each with a recommendation.
 4. Strobe is read from slot names until GDTF (V4).
 5. No smoothing between DMX frames unless the run shows it is jerky.
 6. One pan and tilt direction for every type until GDTF (V4).
+
+## V3: the stage and the assistant (VIZ-04; approved by owner 2026-12-11)
+V3 of the brief (section 11, with sections 6 and 8): the stage stands around the rig. It is built from parts by numbers
+(a room, decks, trusses, pipes, screens, LED walls, boxes, stairs) and from imported glTF models, saved as an MVR file
+next to the show, and an assistant builds it through `cmdmx-mcp` as it programs the show (`assistant.md`). Beams end
+on the parts they meet. Builds on `assistant.md` (AST-01..07, and AST-10 below), `showfile.md` (SHW-22, and SHW-48
+below), `ipc.md` (IPC-01, 02, 06, 41) and V1's coordinates: x to the audience's right, y from the stage's front edge
+to the back, z up from the deck top, metres.
+
+### Definitions (V3)
+- **Part:** one piece of the stage, by kind and numbers, with an `id` (a uuid the visualiser makes), a `name`, an
+  `at {x, y, z}`, an orientation `rot`, `tilt`, `roll` in degrees (PLN-33's order and senses, default 0) and an
+  optional `colour` (`#rrggbb`).
+- **Stage:** the list of parts. **Stage file:** the stage saved as MVR.
+- **Scene server:** the visualiser's own WebSocket, by which the assistant reads and changes the stage.
+
+### The stage (cmdmx-scene)
+- **VIS-26** **Parts by numbers.** The kinds and their numbers, sizes in metres:
+  `Room {width, depth, height}` a floor with a back wall and two side walls, open towards the audience;
+  `Deck {width, depth, height}` a stage deck; `Box {width, depth, height}` a set piece;
+  `Stairs {width, depth, height, steps}`; `Screen {width, height}` a projection surface;
+  `LedWall {width, height}`; `Truss {length, size}` a square box truss (size default 0.29);
+  `Pipe {length, diameter}` (diameter default 0.048); `Mesh {file, scale}` an imported glTF model (`.glb` or
+  `.gltf`, scale default 1).
+  Where `at` lies: for a Truss and a Pipe, the middle of its axis, which runs along x before turning (so a truss
+  at z 4.5 has its axis at 4.5 m); for a Mesh, the model's own origin; for every other kind, the middle of its front
+  bottom edge (Screen and LedWall stand upright facing the audience). So V1's stage is
+  `Deck {width 8, depth 6, height 0.6}` at `{0, 0, −0.6}`.
+  A size outside 0.01 … 200 m, `steps` outside 1 … 50 or a Mesh file that is missing or not glTF is refused with the
+  part named. Defaults are left out of the file. Tests `vis_26_…` (each kind's defaults and refusals, the anchors).
+- **VIS-27** **The stage file is MVR.** A stage is saved as an MVR file (MVR 1.6: a zip with
+  `GeneralSceneDescription.xml`): one layer *CMDMXVIZ stage*, one `SceneObject` per part with its uuid, its name, its
+  matrix (millimetres, the plan axes) and a `Geometry3D`: a `.glb` the visualiser makes from the part's numbers, or
+  the imported model copied in. The numbers themselves go in the file's `UserData` under provider `CMDMXVIZ`, keyed by
+  uuid, so CMDMXVIZ reopens a part as numbers while another visualiser sees its shape. Reading a file CMDMXVIZ wrote
+  gives the same parts back. A file that cannot be read gives an error, and the stage stays as it was. Fixtures, GDTF
+  files and other programs' MVR content are V4. Tests `vis_27_…` (a round trip of every kind, a damaged file).
+- **VIS-28** **Undo.** Every scene command that changes the stage is one undo step: `scene.undo` and `scene.redo`
+  (and ⌘Z and ⇧⌘Z in the window) step through the last 100. Opening another stage empties the steps. Tests
+  `vis_28_…`.
+- **VIS-29** **Beams end on parts.** A beam ends where it first meets a part's surface (every kind but Mesh; a Room
+  from the inside), and its pool lies on that surface. A beam that meets no part ends on the deck or the floor as
+  before. This amends VIS-11. A Mesh does not stop light until shadows come (V5). The point is computed in
+  `cmdmx-scene`. Tests `vis_29_…` (a beam on a back wall, on a screen, past a truss it misses, through a Mesh).
+
+### Drawing and the file (cmdmx-viz)
+- **VIS-36** **A beam starts as wide as its lens** (owner, 2026-12-11; amends VIS-11). A beam leaves the lens with
+  the lens's width and widens from there at its beam angle (VIS-10, VIS-19), as if it came from the lamp behind the lens.
+  So a cone is cut off at the lens, and a pool at distance *d* has radius *r* + *d* × tan(angle / 2), with *r* the lens
+  radius. Lens diameters by kind until GDTF bodies (V4) bring the real ones: mover 0.12 m, wash 0.20 m, dimmer 0.15 m,
+  other 0.10 m, and a bar cell its cell pitch (PLN-27) or 0.04 m. The pool's size is computed in `cmdmx-scene` with
+  VIS-29's end point. Tests `vis_36_…` (the pool's radius at a distance, each kind's lens, a bar cell).
+- **VIS-30** **Drawing the parts.** Each kind is drawn as itself: a truss with its four chords and its diagonals, a
+  pipe as a tube, a screen matte white (it takes the light), an LED wall black (media come in V5), a room's walls seen
+  from the inside only (so the camera outside looks in), and the rest in plain colours, or a part's own `colour`. A
+  Mesh is the glTF model, turned from glTF's y up to the plan's z up, metres. With a stage file, V1's deck from
+  `--deck` gives way to the stage's decks, and VIS-06's row of unplaced fixtures stands behind the deepest deck. The
+  40 m floor lies under the lowest room or deck. VIS-13's bar holds with *Kerk*'s stage. Checked in the run.
+- **VIS-31** **The stage follows the show.** Inside CMDMX the stage file is `<shows folder>/<show name>.mvr` (the
+  folder from `show.list`'s `dir`, SHW-22; the name from the `show` snapshot). It opens at start and again when a
+  snapshot brings another show, and is saved a few seconds after a change: written to a temp file, then renamed over
+  the old one. On its own, with `--show <file>`, it is `<file>` with `.mvr` in place of `.cmdmx.json`; `--stage
+  <file.mvr>` names another. With no file yet, the stage is V1's deck, and the first change writes the file. A file
+  that cannot be read is never written over: the status line says so, and before the first save the file is renamed
+  to `<name> (unreadable).mvr`. Tests `vis_31_…` (the names, the switch, the save, the unreadable file kept).
+
+### The scene server (cmdmx-viz)
+- **VIS-32** **A contract of its own.** CMDMXVIZ listens on `127.0.0.1:7321` (`--scene-port <n>`) with IPC's rules:
+  loopback only, a connection with an `Origin` header refused (IPC-02), messages `{"v": 1, …}` (IPC-41), answers `ok`,
+  `error` or `warning` (IPC-06). A client may send `hello {client: "assistant"}` first. A client gets the snapshot
+  `{"type": "scene", "parts": […], "allowed": …, "file": "<path>"}` on connecting, and the deltas
+  `{"type": "part", "part": {…}}` and `{"type": "part_removed", "id": "…"}` for every change. The commands:
+  `scene.add {part}` (answers the new `id`), `scene.edit {id, …}` (only the fields given), `scene.remove {id}`,
+  `scene.undo`, `scene.redo`, `camera.view {view}` (`front`, `top`, `side` or `home`; moves the window's camera) and
+  `scene.snapshot {view}` (VIS-34). If the port is in use, CMDMXVIZ runs without the server and the status line says so.
+  Tests `vis_32_…` (each command, an Origin refused, a second client sees the delta).
+- **VIS-33** **Only while allowed.** A change from an assistant client follows AST-05's guard. Inside CMDMX, the
+  daemon's `assistant.allowed` (AST-04) decides, so one switch covers show and stage. On its own, **A** in the window
+  allows and disallows; it is off at start, and while it is on a banner says "Assistant may change the stage". A
+  refused change answers the `warning` "The assistant may not change the stage: allow it in CMDMX" (or "…: press A in
+  CMDMXVIZ" on its own). Reading, `camera.view` and `scene.snapshot` are always allowed. Tests `vis_33_…`.
+- **VIS-34** **A picture for the assistant.** `scene.snapshot {view}` renders the window's scene from that view
+  (`current` by default) at 1280 × 720 and answers only the asking client: `{"type": "scene.snapshot", "png":
+  "<base64>"}`. That lets the assistant compare what it built with the plot. Tests `vis_34_…` (the answer's shape from
+  a test renderer); the picture itself is checked in the run.
+
+### Proof
+- **VIS-35** **A hand run**, `tests/manual/visualiser.md` extended, Claude drives, on a copy of *Kerk*
+  (`--show-dir /tmp/…`):
+  - Claude builds *Kerk*'s stage from the owner's description through `cmdmx-mcp`: room, deck, front and back truss,
+    screen. It checks the build against the description with `scene_snapshot`, then places the front fixtures on the
+    front truss with `patch.place_each`. Beams land on the screen and the walls.
+  - Undo steps back through the build.
+  - Switching shows and back brings the stage back; renaming the copy takes its stage along (SHW-48).
+  - A glTF model is imported.
+  - CMDMXVIZ on its own with `--show <copy> --artnet` opens the same stage.
+  - The frame rate holds (VIS-30).
+
+  The manual's *The visualiser* page gains *Building the stage*, with Dutch and English example requests.
+
+### CMDMX criteria V3 needs (in their own specs)
+- `assistant.md` **AST-10**, the scene tools in `cmdmx-mcp` (VZE-05).
+- `showfile.md` **SHW-48**, the stage file follows its show (VZE-06).
+
+### Out of scope for V3
+An editing panel in the window (the assistant is the editor in V3); curved truss, round decks, drapes; meshes that
+stop light, shadows and haze controls (V5); media on screens and LED walls (V5); fixtures, GDTF and foreign content
+in the MVR (V4); selecting a part with the mouse.
+
+### Questions for the owner (V3)
+Each with a recommendation.
+1. **The stage in MVR from V3** (VIS-27), with the numbers in its `UserData`. *Recommended:* the brief's decision 4
+   holds, and another visualiser opens the stage from day one. A JSON file now with MVR in V4 would be less work but
+   means a migration.
+2. **The assistant as the only editor in V3.** *Recommended:* parts by numbers are what an assistant does well
+   (brief, section 8). A panel in the window is a build of its own, made only if you miss it.
+3. **Its own port, 7321, with the daemon's guard** (VIS-32, VIS-33). *Recommended:* one switch in CMDMX allows both
+   show and stage, and the visualiser keeps running when CMDMX is closed.
+4. **The MCP tools as a CMDMX task** (VZE-05). *Recommended:* `cmdmx-mcp` is in the engine workspace, and the CMDMX
+   session owns it, as with VZE-03.
+5. **Light stops on every part but imported models** (VIS-29). *Recommended:* the parts are simple shapes, so the
+   hit is cheap and tested. A model would need its triangles, which come with shadows in V5.
+6. **The stage follows a renamed or copied show** (SHW-48). *Recommended:* otherwise a *Save as* loses its stage.
+7. **Shutter read as Strobe** (VIS-20, the open question in `STATE.md`). *Recommended:* yes. An attribute named
+   Shutter is read as Strobe when the mode has no Strobe, so the Phantom 25 and the beamZ Fuze flash too. It is a
+   small fix, built with VZB-09.
+
+### Builds (V3, proposed)
+- **VZE-05** alone (S, the CMDMX session): AST-10. VZB-11 needs it for its run.
+- **VZE-06** alone (S, the CMDMX session): SHW-48.
+- **VZB-09** alone (M): the stage in `cmdmx-scene`: parts, MVR, undo and the beam hit (VIS-26..29), and Shutter
+  (VIS-20).
+- **VZB-10** alone (M): drawing the parts, glTF, beams as wide as their lens, and the stage file next to the show
+  (VIS-30, 31, 36). Needs VZB-09.
+- **VZB-11 + VZB-12**, one build (one M): the scene server, the guard and the snapshot (VIS-32..34), then the manual
+  and the run (VIS-35). Needs VZB-10, VZE-05 and VZE-06.
+
+### Owner decisions (VIZ-04, 2026-12-11: every recommendation accepted)
+1. The stage is saved as MVR from V3, with the numbers in its `UserData`.
+2. The assistant is the only editor in V3; a panel only if missed.
+3. The scene server on port 7321, guarded by CMDMX's assistant switch, or **A** on its own.
+4. `cmdmx-mcp`'s stage tools are a CMDMX task (VZE-05).
+5. Light stops on every part but imported models until shadows (V5).
+6. The stage file follows a renamed, copied or deleted show (SHW-48).
+7. An attribute named Shutter is read as Strobe.
+8. The owner's addition: a beam starts as wide as its lens, from the lamp behind it (VIS-36).

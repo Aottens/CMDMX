@@ -44,7 +44,7 @@ dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pix
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
 the first service; the Plan's Front and Side views (ZDB-03). Beside it run the open-hardware desk
 ([`hardware.md`](specs/modules/hardware.md); HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, which shows the rig
-lit and moving in 3D ([spec](specs/modules/visualiser.md); next VZE-04). Progress: [`STATE.md`](STATE.md), plan:
+lit and moving in 3D ([spec](specs/modules/visualiser.md); next VZB-09). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today

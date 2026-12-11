@@ -84,6 +84,21 @@ undo. It can only change the show while the operator allows it.
   fixture, and a cue list from a short running order with fades; the operator checks them on the plan and steps one
   back with Undo; the show is saved; switched off mid-way, the next change is refused. Tests: the run file.
 
+### The stage (VIZ-04; approved by owner 2026-12-11)
+- **AST-10** **The stage tools.** Besides the daemon, `cmdmx-mcp` connects to CMDMXVIZ's scene server on
+  `127.0.0.1:7321` (`--scene-port <n>`; `visualiser.md` VIS-32) as `hello {client: "assistant"}`. It retries once a
+  second, as with the daemon. Four tools:
+  - `scene_state`: the stage's parts as JSON.
+  - `scene_command {cmd, args}`: one scene command, answered as AST-03 answers.
+  - `scene_commands`: every scene command with its arguments and one line on what it does, generated at build time
+    from `visualiser.md` as AST-03's list is from `ipc.md`.
+  - `scene_snapshot {view}`: the picture of VIS-34, given to the MCP client as an image.
+
+  While CMDMXVIZ is not running, these four answer "CMDMXVIZ is not running: open it from CMDMX" and the show tools
+  work as before. The guard is the daemon's (VIS-33): `cmdmx-mcp` adds no rule of its own. Tests `ast_10_…` (a
+  scripted session against a test daemon and a scripted scene server: the tool list, a command, the image, CMDMXVIZ
+  absent).
+
 ## Out of scope (later)
 - A local model in a chat window in the app (IDEA-28): it can later be a second client of the same guard and the same
   command list, after its spike.
