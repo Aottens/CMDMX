@@ -1,8 +1,14 @@
 # engine — State
 
-_Last updated: 2026-12-11 (VZE-01)_
+_Last updated: 2026-12-11 (VZE-02)_
 
 ## Current step
+VZE-02 (2026-12-11, PAT-52, SHW-47; IPC-71): `Fixture.uuid` (absent from JSON when none). Core never makes one:
+`Engine::give_uuids(make)` fills the missing ones in id order and gives a later duplicate a new one, returning its id;
+zones get none. The daemon's `uuid_v4()` (from `/dev/urandom`) feeds it inside `run`'s edit step (so undo of a removal
+brings the uuid back), in `Shows::open` (one warning for duplicates) and in `demo_engine`. A copy starts without one.
+The snapshot and patch deltas carry `uuid`. Schema 31 (30 -> 31 changes nothing else). Tests `pat_52_…`, `shw_47_…`.
+
 VZE-01 (2026-12-11, PLN-33, SHW-46): `Place` and `PlaceEdit` gain `tilt` and `roll` (degrees, wrapped into -180..=180
 by `valid_place`; a non-finite value is `InvalidPlace` naming the field, and the call changes nothing), absent from JSON
 at 0. `patch.arrange` takes them from the first fixture; `place_edit` in `ipc.rs` reads them, the snapshot carries them

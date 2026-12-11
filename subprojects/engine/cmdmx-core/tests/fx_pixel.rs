@@ -91,6 +91,7 @@ fn patch(e: &mut Engine, id: FixtureId, profile: &str, address: u16) {
         swap_pan_tilt: false,
         frozen_cells: Default::default(),
         place: None,
+        uuid: None,
         id,
         number: 0,
         name: String::new(),
@@ -1159,6 +1160,7 @@ fn fx_89_two_thousand_cells_on_a_noise_map_fit_a_tick() {
                 y: (n / 10) as f32,
                 ..Default::default()
             }),
+            uuid: None,
             id,
             number: 0,
             name: String::new(),

@@ -58,6 +58,9 @@ pub struct Fixture {
     /// PLN-01: where the fixture hangs in the rig plan; `None` is unplaced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,
+    /// PAT-52: the fixture's identity across renumbering and removal; made by the daemon, never by core.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uuid: Option<String>,
 }
 
 impl Fixture {

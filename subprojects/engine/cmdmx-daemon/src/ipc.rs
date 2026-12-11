@@ -3604,6 +3604,9 @@ struct FixtureInfo<'a> {
     /// PLN-06: absent while unplaced.
     #[serde(skip_serializing_if = "Option::is_none")]
     place: Option<Place>,
+    /// PAT-52: absent until the daemon has given one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uuid: Option<&'a str>,
     /// IPC-21: attribute name to group, for placing programmer values.
     attributes: BTreeMap<&'a str, AttributeGroup>,
     /// IPC-42: attribute name to group over all the mode's cells; absent without cells.
@@ -4230,6 +4233,7 @@ fn fixture_infos(engine: &Engine) -> Vec<FixtureInfo<'_>> {
                 behaviour: &f.behaviour,
                 swap_pan_tilt: f.swap_pan_tilt,
                 place: f.place,
+                uuid: f.uuid.as_deref(),
                 attributes: (mode.iter())
                     .flat_map(|m| m.logical_attributes())
                     .map(|l| (l.name, l.group))
@@ -6341,6 +6345,7 @@ mod tests {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: 1,
             number: 0,
             name: String::new(),
@@ -9019,6 +9024,7 @@ mod tests {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: 9,
             number: 0,
             name: String::new(),
@@ -10405,6 +10411,7 @@ mod tests {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: 2,
             number: 0,
             name: String::new(),
@@ -10760,6 +10767,7 @@ mod tests {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: 2,
             number: 0,
             name: String::new(),
@@ -11359,6 +11367,7 @@ mod tests {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id: 3,
             number: 0,
             name: String::new(),
@@ -13281,6 +13290,28 @@ mod tests {
         let d = published.diff(&e, &[], &show_state());
         let fixtures = deltas(&d, "fixtures");
         assert!(fixtures[0]["fixtures"][0].get("place").is_none(), "{d:?}");
+    }
+
+    #[test]
+    fn ipc_71_pat_52_snapshot_and_patch_delta_carry_the_uuid() {
+        let mut e = engine();
+        assert!(
+            snapshot_of(&e)["fixtures"][0].get("uuid").is_none(),
+            "none yet"
+        );
+        let mut published = Published::new(&e, &[], &show_state());
+        e.give_uuids(&mut || "6f1c2a8e-0b4d-4c3e-9a7f-1d2e3f405162".to_string());
+        let d = published.diff(&e, &[], &show_state());
+        let fixtures = deltas(&d, "fixtures");
+        assert_eq!(fixtures.len(), 1, "{d:?}");
+        assert_eq!(
+            fixtures[0]["fixtures"][0]["uuid"],
+            json!("6f1c2a8e-0b4d-4c3e-9a7f-1d2e3f405162")
+        );
+        assert_eq!(
+            snapshot_of(&e)["fixtures"][0]["uuid"],
+            json!("6f1c2a8e-0b4d-4c3e-9a7f-1d2e3f405162")
+        );
     }
 
     // PLN-19: each patched fixture carries its kind, derived in core from its profile.

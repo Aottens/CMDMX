@@ -94,6 +94,7 @@ fn rig() -> Engine {
             swap_pan_tilt: false,
             frozen_cells: Default::default(),
             place: None,
+            uuid: None,
             id,
             number: 0,
             name: String::new(),
