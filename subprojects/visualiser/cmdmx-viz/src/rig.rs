@@ -3,9 +3,17 @@
 //! when just the light does. Plan coordinates are turned into Bevy's in `view.rs` only.
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+use bevy::asset::io::memory::Dir;
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::NoFrustumCulling;
+use bevy::gltf::GltfAssetLabel;
 use bevy::light::NotShadowCaster;
+use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use cmdmx_scene::{aim, Body, Deck, Kind, Light, Scene, DEFAULT_PITCH};
+use cmdmx_scene::{
+    aim, beam_edges, lamp_behind, Body, Deck, Kind, Light, Part, Scene, Shape, Stage, DEFAULT_PITCH,
+};
+use std::path::Path;
 
 use crate::view::{head_tilt, mover_lens, orientation, to_bevy, yoke, PIVOT};
 use crate::Current;
@@ -40,6 +48,14 @@ pub struct HeadPart(usize);
 pub struct Lens;
 #[derive(Component)]
 pub struct BeamCone;
+/// VIS-36: what a cone's mesh was last written for, and the beam's length (0 hides it).
+#[derive(Component, Default)]
+pub struct BeamShape {
+    key: Option<[f32; 12]>,
+    len: f32,
+}
+/// Sides of a beam's frustum.
+const SIDES: usize = 24;
 #[derive(Component)]
 pub struct Pool;
 /// The point (Bevy axes) an unplaced fixture's number label hangs on.
@@ -50,25 +66,22 @@ pub struct StatusBox;
 #[derive(Component)]
 pub struct StatusText;
 
+/// VIS-30: the glTF models of the stage's Meshes, read by the `stage://` asset source.
+#[derive(Resource)]
+pub struct Models(pub Dir);
+
 #[derive(Resource)]
 pub struct Look {
     metal: Handle<StandardMaterial>,
-    cone: Handle<Mesh>,
 }
 
-pub fn setup(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
+pub fn setup(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
     commands.insert_resource(Look {
         metal: materials.add(StandardMaterial {
             base_color: Color::srgb(0.3, 0.3, 0.32),
             perceptual_roughness: 0.6,
             ..default()
         }),
-        // Apex up, base down, 1 m tall with a 1 m base radius: scaled per beam.
-        cone: meshes.add(Cone::new(1.0, 1.0)),
     });
     commands
         .spawn((
@@ -105,16 +118,19 @@ pub fn status(
     let (vis, node) = &mut *boxed;
     let (text, font) = &mut *text;
     let (visible, big) = (
-        !current.connected || !current.status.is_empty(),
+        !current.connected || !current.status.is_empty() || !current.stage_note.is_empty(),
         !current.connected && current.scene.is_none(),
     );
-    let said = if current.connected {
-        current.status.as_str()
-    } else {
-        "CMDMX is not running"
-    };
-    if text.0 != said {
-        said.clone_into(&mut text.0);
+    // VIS-31: the stage file's note joins the network status.
+    let said: std::borrow::Cow<str> =
+        match (current.connected, &current.status, &current.stage_note) {
+            (false, ..) => "CMDMX is not running".into(),
+            (_, s, n) if n.is_empty() => s.as_str().into(),
+            (_, s, n) if s.is_empty() => n.as_str().into(),
+            (_, s, n) => format!("{s} · {n}").into(),
+        };
+    if text.0 != *said {
+        said.as_ref().clone_into(&mut text.0);
     }
     **vis = if visible {
         Visibility::Inherited
@@ -148,50 +164,130 @@ pub fn rebuild(
     mut commands: Commands,
     current: Res<Current>,
     look: Res<Look>,
-    mut built: Local<Option<Scene>>,
+    models: Res<Models>,
+    assets: Res<AssetServer>,
+    mut view: ResMut<crate::camera::ViewDeck>,
+    mut built: Local<Option<(Scene, Vec<Part>)>>,
     old: Query<Entity, With<Rig>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let Some(scene) = &current.scene else { return };
-    if built.as_ref().is_some_and(|b| same_structure(b, scene)) {
+    let parts = current.stage.parts();
+    if built
+        .as_ref()
+        .is_some_and(|b| b.1 == parts && same_structure(&b.0, scene))
+    {
         return;
+    }
+    let deck = current.stage.deck();
+    if view.0 != deck {
+        view.0 = deck;
     }
     for e in &old {
         commands.entity(e).despawn();
     }
-    spawn_stage(&mut commands, &mut meshes, &mut materials, &scene.deck);
+    spawn_stage(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &models.0,
+        &assets,
+        &current.stage,
+    );
     for (i, b) in scene.bodies.iter().enumerate() {
         spawn_body(&mut commands, &mut meshes, &mut materials, &look, i, b);
     }
-    *built = Some(scene.clone());
+    *built = Some((scene.clone(), parts.to_vec()));
 }
 
-/// The room floor (40 × 40 m, grey) and the deck box, top at plan z = 0.
+/// VIS-30: a part's colour, `#rrggbb`; anything else is ignored.
+fn parse_colour(c: &str) -> Option<Color> {
+    let h = c.strip_prefix('#').filter(|h| h.len() == 6)?;
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some(Color::srgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8))
+}
+
+/// VIS-30: the room floor (40 x 40 m, grey) just under the stage, and each of its parts.
 fn spawn_stage(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-    deck: &Deck,
+    models: &Dir,
+    assets: &AssetServer,
+    stage: &Stage,
 ) {
     let grey = |g: f32| StandardMaterial {
         base_color: Color::srgb(g, g, g),
         perceptual_roughness: 1.0,
         ..default()
     };
+    let deck: Deck = stage.deck();
+    // 5 mm lower, so it does not z-fight a room's floor or a deck's bottom.
     commands.spawn((
         Rig,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(40.0, 40.0))),
         MeshMaterial3d(materials.add(grey(0.3))),
-        Transform::from_translation(to_bevy([0.0, deck.depth / 2.0, -deck.height])),
+        Transform::from_translation(to_bevy([0.0, deck.depth / 2.0, -deck.height - 0.005])),
     ));
-    let h = deck.height.max(0.02);
-    commands.spawn((
-        Rig,
-        Mesh3d(meshes.add(Cuboid::new(deck.width, h, deck.depth))),
-        MeshMaterial3d(materials.add(grey(0.35))),
-        Transform::from_translation(to_bevy([0.0, deck.depth / 2.0, -h / 2.0])),
-    ));
+    for part in stage.parts() {
+        let mut at = Transform {
+            translation: to_bevy([part.at.x, part.at.y, part.at.z]),
+            rotation: orientation(part.rot, part.tilt, part.roll),
+            ..default()
+        };
+        if let Shape::Mesh { file, scale } = &part.shape {
+            // A missing model is skipped; a bad one is only logged by Bevy.
+            let Some(bytes) = stage.model(file) else {
+                continue;
+            };
+            models.insert_asset(Path::new(file), bytes.to_vec());
+            at.scale = Vec3::splat(*scale);
+            let path = GltfAssetLabel::Scene(0).from_asset(format!("stage://{file}"));
+            commands.spawn((Rig, WorldAssetRoot(assets.load(path)), at));
+            continue;
+        }
+        let (pos, idx) = part.triangles();
+        let mut mesh = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            pos.into_iter().map(to_bevy).collect::<Vec<_>>(),
+        )
+        .with_inserted_indices(Indices::U32(idx))
+        .with_duplicated_vertices();
+        mesh.compute_flat_normals();
+        let base = match part.shape {
+            Shape::Screen { .. } => grey(1.0),
+            Shape::LedWall { .. } => grey(0.02),
+            Shape::Truss { .. } | Shape::Pipe { .. } => StandardMaterial {
+                base_color: Color::srgb(0.3, 0.3, 0.32),
+                metallic: 0.8,
+                perceptual_roughness: 0.4,
+                ..default()
+            },
+            Shape::Room { .. } => grey(0.5),
+            Shape::Deck { .. } => grey(0.35),
+            Shape::Box { .. } => grey(0.42),
+            _ => grey(0.28),
+        };
+        let base = StandardMaterial {
+            base_color: part
+                .colour
+                .as_deref()
+                .and_then(parse_colour)
+                .unwrap_or(base.base_color),
+            ..base
+        };
+        commands.spawn((
+            Rig,
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(materials.add(base)),
+            at,
+        ));
+    }
 }
 
 /// Distance between a bar's cells, or the default pitch.
@@ -241,9 +337,7 @@ fn spawn_body(
     let emitters: Vec<(Emit, f32, [f32; 3], Mesh)> = if b.cells.is_empty() {
         let lens = match b.kind {
             Kind::Bar => Cuboid::new(0.9, 0.01, 0.06).into(),
-            Kind::Wash => Cylinder::new(0.12, 0.01).into(),
-            Kind::Other => Cylinder::new(0.08, 0.01).into(),
-            _ => Cylinder::new(0.1, 0.01).into(),
+            k => Cylinder::new(k.lens() / 2.0, 0.01).into(),
         };
         vec![(
             Emit {
@@ -351,7 +445,9 @@ fn spawn_body(
             BeamCone,
             emit,
             NotShadowCaster,
-            Mesh3d(look.cone.clone()),
+            BeamShape::default(),
+            NoFrustumCulling,
+            Mesh3d(meshes.add(frustum())),
             MeshMaterial3d(materials.add(StandardMaterial {
                 alpha_mode: AlphaMode::Add,
                 double_sided: true,
@@ -393,6 +489,32 @@ fn spawn_body(
     }
 }
 
+/// VIS-36: a frustum's mesh, its 24 + 24 ring points written by `aim_beams`.
+fn frustum() -> Mesh {
+    let n = SIDES as u32;
+    let idx = (0..n).flat_map(|i| {
+        let j = (i + 1) % n;
+        [i, n + i, n + j, i, n + j, j]
+    });
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0_f32; 3]; 2 * SIDES])
+    .with_inserted_indices(Indices::U32(idx.collect()))
+}
+
+/// Where an emitter's beam starts (plan), where it points (plan, unit), its length, the normal of
+/// the surface it ends on, its full angle and its lens diameter.
+struct Beam {
+    from: [f32; 3],
+    dir: [f32; 3],
+    len: f32,
+    normal: [f32; 3],
+    angle: f32,
+    lens: f32,
+}
+
 fn light_of(scene: &Scene, e: &Emit, t: f64) -> Light {
     let body = scene.bodies.get(e.body);
     match e.cell {
@@ -402,15 +524,14 @@ fn light_of(scene: &Scene, e: &Emit, t: f64) -> Light {
     .unwrap_or(Light::DARK)
 }
 
-/// Where an emitter's beam starts (plan), where it points (plan, unit), its length and full angle.
-fn beam_of(scene: &Scene, e: &Emit) -> Option<([f32; 3], [f32; 3], f32, f32)> {
+fn beam_of(scene: &Scene, stage: &Stage, e: &Emit) -> Option<Beam> {
     let b = scene.bodies.get(e.body)?;
-    let (from, head, kind) = match e.cell {
-        None => (b.at, b.head, b.kind),
+    let (from, head, kind, lens) = match e.cell {
+        None => (b.at, b.head, b.kind, b.kind.lens()),
         // The cells of any body shine as a bar's do.
         Some(k) => {
             let c = b.cells.get(k)?;
-            (c.at, c.head, Kind::Bar)
+            (c.at, c.head, Kind::Bar, b.cell_lens())
         }
     };
     let (pan, tilt, zoom) = head.map_or((0.0, 0.0, kind.beam_angle()), |h| (h.pan, h.tilt, h.zoom));
@@ -420,7 +541,15 @@ fn beam_of(scene: &Scene, e: &Emit) -> Option<([f32; 3], [f32; 3], f32, f32)> {
         (None, Kind::Mover) => mover_lens(from, b.rot, b.tilt, b.roll, pan, tilt),
         _ => from,
     };
-    Some((from, dir, scene.deck.throw(from, dir), zoom))
+    let (len, normal) = stage.end(from, dir);
+    Some(Beam {
+        from,
+        dir,
+        len,
+        normal,
+        angle: zoom,
+        lens,
+    })
 }
 
 /// VIS-23: the yoke turns with pan, the head with tilt (0 without a head); no smoothing.
@@ -439,37 +568,47 @@ pub fn pose(
     }
 }
 
-/// VIS-23: cones and pools follow their emitter's aim and zoom and land on the deck or the
-/// floor; a beam of length 0 gets scale 0, which `relight` hides.
+/// VIS-23, VIS-36: cones and pools follow their emitter's aim and zoom and end on the first part
+/// or the floor. A cone's mesh is written only when its beam changed; length 0 hides it.
 pub fn aim_beams(
     current: Res<Current>,
-    mut cones: Query<(&Emit, &mut Transform), (With<BeamCone>, Without<Pool>)>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut cones: Query<(&Emit, &mut BeamShape, &Mesh3d), (With<BeamCone>, Without<Pool>)>,
     mut pools: Query<(&Emit, &mut Transform, &mut SpotLight), (With<Pool>, Without<BeamCone>)>,
 ) {
     let Some(scene) = &current.scene else { return };
-    for (e, mut t) in &mut cones {
-        let Some((from, dir, len, angle)) = beam_of(scene, e) else {
+    for (e, mut shape, mesh) in &mut cones {
+        let Some(b) = beam_of(scene, &current.stage, e) else {
             continue;
         };
-        let d = to_bevy(dir);
-        let r = len * (angle.to_radians() / 2.0).tan();
-        t.translation = to_bevy(from) + d * (len / 2.0);
-        t.rotation = Quat::from_rotation_arc(Vec3::NEG_Y, d);
-        t.scale = if len > 0.0 {
-            Vec3::new(r, len, r)
-        } else {
-            Vec3::ZERO
-        };
+        let [fx, fy, fz] = b.from;
+        let [dx, dy, dz] = b.dir;
+        let [nx, ny, nz] = b.normal;
+        let key = [fx, fy, fz, dx, dy, dz, b.len, b.angle, b.lens, nx, ny, nz];
+        if shape.key != Some(key) {
+            let ring = beam_edges(b.from, b.dir, b.lens, b.angle, b.len, b.normal, SIDES);
+            let pos: Vec<Vec3> = (ring.iter().map(|r| r.0))
+                .chain(ring.iter().map(|r| r.1))
+                .map(to_bevy)
+                .collect();
+            if let Some(mut m) = meshes.get_mut(&mesh.0) {
+                m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+            }
+            shape.key = Some(key);
+            shape.len = b.len;
+        }
     }
     for (e, mut t, mut s) in &mut pools {
-        let Some((from, dir, len, angle)) = beam_of(scene, e) else {
+        let Some(b) = beam_of(scene, &current.stage, e) else {
             continue;
         };
-        let d = to_bevy(dir);
+        let d = to_bevy(b.dir);
         let up = if d.y.abs() > 0.99 { Vec3::X } else { Vec3::Y };
-        *t = Transform::from_translation(to_bevy(from)).looking_to(d, up);
-        let half = angle.to_radians() / 2.0;
-        s.range = len + 1.0;
+        // As if the light came from the lamp behind the lens, so the pool is as wide as the cone.
+        let back = lamp_behind(b.lens, b.angle);
+        *t = Transform::from_translation(to_bevy(b.from) - d * back).looking_to(d, up);
+        let half = b.angle.to_radians() / 2.0;
+        s.range = b.len + back + 1.0;
         s.outer_angle = half;
         s.inner_angle = half * 0.8;
     }
@@ -486,7 +625,7 @@ pub fn relight(
         (
             &Emit,
             &MeshMaterial3d<StandardMaterial>,
-            &Transform,
+            &BeamShape,
             &mut Visibility,
         ),
         (With<BeamCone>, Without<Pool>),
@@ -522,11 +661,11 @@ pub fn relight(
             },
         );
     }
-    for (e, m, tf, mut v) in &mut cones {
+    for (e, m, shape, mut v) in &mut cones {
         let l = light_of(scene, e, t);
         let [r, g, b] = l.beam().map(|c| c * dim * BEAM_GAIN);
         paint(&m.0, Color::linear_rgb(r, g, b));
-        v.set_if_neq(shown(l.is_lit() && tf.scale.y > 0.0));
+        v.set_if_neq(shown(l.is_lit() && shape.len > 0.0));
     }
     for (e, mut s, mut v) in &mut pools {
         let l = light_of(scene, e, t);

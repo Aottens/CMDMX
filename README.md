@@ -44,7 +44,7 @@ dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pix
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
 the first service; the Plan's Front and Side views (ZDB-03). Beside it run the open-hardware desk
 ([`hardware.md`](specs/modules/hardware.md); HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, which shows the rig
-lit and moving in 3D ([spec](specs/modules/visualiser.md); next VZB-10). Progress: [`STATE.md`](STATE.md), plan:
+lit and moving on its stage ([spec](specs/modules/visualiser.md); next VZB-11). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -367,10 +367,13 @@ drag onto a card.*
 
 **The visualiser**
 - CMDMXVIZ (`cmdmx-viz`, started by hand beside the app) shows the rig in 3D: a body per patched fixture by kind
-  (mover, wash, bar, dimmer, other) where the Plan places it, the unplaced ones in a row behind the stage, on a deck
-  and room floor set by `--deck` and `--deck-height`.
-- A lit fixture glows in its colour and level and draws a see-through cone straight down to the deck or the floor, with
-  a pool of light where it lands; cells light apart, and masters, the GM and DBO darken it as they darken the output.
+  (mover, wash, bar, dimmer, other) where the Plan places it, the unplaced ones in a row behind the stage.
+- The stage around the rig: room, decks, boxes, stairs, screens, LED walls, trusses with their diagonals, pipes and
+  imported glTF models, kept as `<show>.mvr` next to the show (an MVR file other visualisers open); it follows a switch
+  or rename of the show, and an unreadable file is kept aside. Without a file, a deck set by `--deck` and `--deck-height`.
+- A lit fixture glows in its colour and level and draws a see-through beam, as wide as its lens, to the first part it
+  meets or the floor, with a pool of light lying on that surface; cells light apart, and masters, the GM and DBO darken
+  it as they darken the output.
 - Drag orbits, ⇧-drag or two fingers pan, scroll or pinch zoom, **F** is the front view and **P** the frame rate: 60 fps
   with *Kerk*'s rig and the Demo rig all lit on a MacBook Air. Without CMDMX it says so and waits; a drop keeps the
   last picture, dimmed, until CMDMX is back.

@@ -16,10 +16,12 @@ use std::collections::{BTreeMap, BTreeSet};
 mod head;
 mod net;
 mod stage;
+mod stagefile;
 use cmdmx_core::profile::Profile;
 pub use head::{aim, decode, orient, Decoded, Head, Shutter};
 pub use net::Network;
 pub use stage::{At, Hit, Part, Shape, Stage};
+pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
 
 /// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white.
 pub const WARM_WHITE: [f32; 3] = [1.0, 0.72, 0.48];
@@ -137,6 +139,79 @@ impl Kind {
             Kind::Other => 20.0,
         }
     }
+
+    /// VIS-36: the lens diameter in metres (a bar's is one cell without a pitch).
+    pub fn lens(&self) -> f32 {
+        match self {
+            Kind::Mover => 0.12,
+            Kind::Wash => 0.20,
+            Kind::Dimmer => 0.15,
+            Kind::Other => 0.10,
+            Kind::Bar => 0.04,
+        }
+    }
+}
+
+/// VIS-36: the radius of a beam's pool at distance `d` from a lens `lens` wide, full angle `angle_deg`.
+pub fn pool_radius(lens: f32, angle_deg: f32, d: f32) -> f32 {
+    lens / 2.0 + d * (angle_deg.to_radians() / 2.0).tan()
+}
+
+/// VIS-36: how far behind the lens a point light gives the same cone (angle at least 0.5°).
+pub fn lamp_behind(lens: f32, angle_deg: f32) -> f32 {
+    (lens / 2.0) / (angle_deg.max(0.5).to_radians() / 2.0).tan()
+}
+
+/// VIS-36, FIX-45: `n` edge rays (start on the lens ring, end on the plane through
+/// `from + t * dir` with unit `normal`) of a beam along the unit `dir`.
+pub fn beam_edges(
+    from: [f32; 3],
+    dir: [f32; 3],
+    lens: f32,
+    angle_deg: f32,
+    t: f32,
+    normal: [f32; 3],
+    n: usize,
+) -> Vec<([f32; 3], [f32; 3])> {
+    let dot = |[a, b, c]: [f32; 3], [x, y, z]: [f32; 3]| a * x + b * y + c * z;
+    let cross =
+        |[a, b, c]: [f32; 3], [x, y, z]: [f32; 3]| [b * z - c * y, c * x - a * z, a * y - b * x];
+    // a + k * b
+    let mad = |[a, b, c]: [f32; 3], k: f32, [x, y, z]: [f32; 3]| [a + k * x, b + k * y, c + k * z];
+    let unit = |a: [f32; 3]| {
+        let l = dot(a, a).sqrt();
+        if l > 0.0 {
+            mad([0.0; 3], 1.0 / l, a)
+        } else {
+            a
+        }
+    };
+    let [_, _, dz] = dir;
+    let helper = if dz.abs() < 0.9 {
+        [0.0, 0.0, 1.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
+    let u1 = unit(cross(dir, helper));
+    let u2 = cross(dir, u1);
+    let tan = (angle_deg.to_radians() / 2.0).tan();
+    let centre = mad(from, t, dir);
+    (0..n)
+        .map(|i| {
+            let (s, c) = (std::f32::consts::TAU * i as f32 / n as f32).sin_cos();
+            let u = mad(mad([0.0; 3], c, u1), s, u2);
+            let start = mad(from, lens / 2.0, u);
+            let ray = unit(mad(dir, tan, u));
+            let denom = dot(ray, normal);
+            let along = dot(mad(centre, -1.0, start), normal) / denom;
+            let d = if denom.abs() > 1e-4 && along.is_finite() && along >= 0.0 {
+                along.min(MAX_THROW * 2.0)
+            } else {
+                t
+            };
+            (start, mad(start, d, ray))
+        })
+        .collect()
 }
 
 /// VIS-09: a body's or cell's light state from IPC-58.
@@ -215,6 +290,17 @@ pub struct Body {
 }
 
 impl Body {
+    /// VIS-36: a cell's lens is as wide as the cells are apart.
+    pub fn cell_lens(&self) -> f32 {
+        match (self.cells.first(), self.cells.get(1)) {
+            (Some(p), Some(q)) => {
+                let ([a, b, c], [x, y, z]) = (p.at, q.at);
+                ((a - x).powi(2) + (b - y).powi(2) + (c - z).powi(2)).sqrt()
+            }
+            _ => Kind::Bar.lens(),
+        }
+    }
+
     /// VIS-23: the light at time `t` (seconds): dark while a strobe is in its dark part.
     pub fn light_at(&self, t: f64) -> Light {
         flash(self.light, self.head, t)
@@ -262,6 +348,20 @@ impl Scene {
             profiles: BTreeMap::new(),
             asked: BTreeSet::new(),
             lines: BTreeMap::new(),
+        }
+    }
+
+    /// VIS-30: a new deck (the stage's): the unplaced row moves to where `build` would put it.
+    pub fn set_deck(&mut self, deck: Deck) {
+        self.deck = deck;
+        let deepest =
+            (self.bodies.iter().filter(|b| b.placed)).fold(deck.depth, |m, b| m.max(b.at[1]));
+        for b in self.bodies.iter_mut().filter(|b| !b.placed) {
+            let d = [0.0, deepest + 1.0 - b.at[1], -deck.height - b.at[2]];
+            b.at = [b.at[0], b.at[1] + d[1], b.at[2] + d[2]];
+            for c in &mut b.cells {
+                c.at = [c.at[0], c.at[1] + d[1], c.at[2] + d[2]];
+            }
         }
     }
 

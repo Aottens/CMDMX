@@ -2,6 +2,7 @@
 //! Plan coordinates: x to the audience's right, y from the front edge to the back, z up, metres.
 
 use crate::head::{orient, rotate};
+use crate::Deck;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
@@ -403,6 +404,42 @@ impl Tris {
         }
     }
 
+    /// A box-section strut between two points, `s` thick each way; `n` is a unit vector across it.
+    fn strut(&mut self, a: [f32; 3], b: [f32; 3], s: f32, n: [f32; 3]) {
+        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let l = (u[0] * u[0] + u[1] * u[1] + u[2] * u[2]).sqrt();
+        if l < 1e-6 {
+            return;
+        }
+        let u = u.map(|v| v / l);
+        // (n x u) lies across the strut, so (u, w, n) is right-handed like the cuboid's corners.
+        let w = [
+            n[1] * u[2] - n[2] * u[1],
+            n[2] * u[0] - n[0] * u[2],
+            n[0] * u[1] - n[1] * u[0],
+        ];
+        let base = self.base();
+        self.pos.extend((0..8u32).map(|i| {
+            let e = if i & 1 == 0 { a } else { b };
+            let (sw, sn) = (
+                if i & 2 == 0 { -s } else { s },
+                if i & 4 == 0 { -s } else { s },
+            );
+            {
+                let ([e0, e1, e2], [w0, w1, w2], [n0, n1, n2]) = (e, w, n);
+                [
+                    e0 + sw * w0 + sn * n0,
+                    e1 + sw * w1 + sn * n1,
+                    e2 + sw * w2 + sn * n2,
+                ]
+            }
+        }));
+        for f in FACES {
+            self.idx
+                .extend([f[0], f[1], f[2], f[0], f[2], f[3]].map(|i| base + i));
+        }
+    }
+
     /// A 16-sided prism along x whose vertices include 0°, 90°, 180° and 270°.
     fn prism(&mut self, l: f32, r: f32) {
         let n = self.base();
@@ -424,6 +461,13 @@ impl Tris {
 }
 
 impl Part {
+    /// VIS-30: the part's triangles in its own frame (before `at` and the turn): positions and
+    /// indices, wound counter-clockwise seen from outside (a Room: from inside); empty for a Mesh.
+    pub fn triangles(&self) -> (Vec<[f32; 3]>, Vec<u32>) {
+        let t = self.tris();
+        (t.pos, t.idx)
+    }
+
     /// VIS-27: the part's own geometry in the plan's frame; empty for a Mesh.
     fn tris(&self) -> Tris {
         let mut t = Tris::default();
@@ -458,6 +502,29 @@ impl Part {
                 let (c, e) = (size / 6.0, size / 2.0);
                 for (y, z) in [(-e, -e), (e - c, -e), (-e, e - c), (e - c, e - c)] {
                     t.cuboid([x0, y, z], [x1, y + c, z + c]);
+                }
+                // Diagonals: a zig-zag on each face between the chords, a bay about `size` long.
+                let (m, s) = (e - c / 2.0, c / 4.0);
+                let bays = ((x1 - x0) / size).round().max(1.0);
+                let l = (x1 - x0) / bays;
+                for (on_y, sign) in [(true, -1.0), (true, 1.0), (false, -1.0), (false, 1.0)] {
+                    let pt = |x: f32, o: f32| {
+                        let x = x.clamp(x0 + s, x1 - s);
+                        if on_y {
+                            [x, sign * m, o]
+                        } else {
+                            [x, o, sign * m]
+                        }
+                    };
+                    let n = if on_y {
+                        [0.0, 1.0, 0.0]
+                    } else {
+                        [0.0, 0.0, 1.0]
+                    };
+                    for k in 0..bays as u32 {
+                        let (xa, o) = (x0 + k as f32 * l, if k % 2 == 0 { -m } else { m });
+                        t.strut(pt(xa, o), pt(xa + l, -o), s, n);
+                    }
                 }
             }
             (Shape::Pipe { length, diameter }, _) => t.prism(*length, diameter / 2.0),
@@ -526,6 +593,69 @@ pub struct Stage {
 impl Stage {
     pub fn new() -> Stage {
         Stage::default()
+    }
+
+    /// VIS-31: without a stage file, V1's deck as the one part.
+    pub fn v1(deck: &Deck) -> Stage {
+        let part = Part {
+            id: "5d0c7a1e-3b2f-4c68-9e14-7a8b6f2d0c35".into(),
+            name: "Deck".into(),
+            at: At {
+                x: 0.0,
+                y: 0.0,
+                z: -deck.height,
+            },
+            rot: 0.0,
+            tilt: 0.0,
+            roll: 0.0,
+            colour: None,
+            shape: Shape::Deck {
+                width: deck.width,
+                depth: deck.depth,
+                height: deck.height,
+            },
+        };
+        Stage {
+            parts: vec![part],
+            ..Stage::default()
+        }
+    }
+
+    /// VIS-30: what V1's rules see: the widest deck, the deepest deck's back edge, down to the
+    /// lowest room or deck (0 each without one).
+    pub fn deck(&self) -> Deck {
+        let mut d = Deck {
+            width: 0.0,
+            depth: 0.0,
+            height: 0.0,
+        };
+        for p in &self.parts {
+            let (is_deck, ok) = match p.shape {
+                Shape::Deck { width, .. } => {
+                    d.width = d.width.max(width);
+                    (true, true)
+                }
+                Shape::Room { .. } => (false, true),
+                _ => (false, false),
+            };
+            let Some((lo, hi)) = p.extent().filter(|_| ok) else {
+                continue;
+            };
+            for i in 0..8 {
+                let c = |k: usize, a: f32, b: f32| if i >> k & 1 == 0 { a } else { b };
+                let v = orient(
+                    p.rot,
+                    p.tilt,
+                    p.roll,
+                    [c(0, lo[0], hi[0]), c(1, lo[1], hi[1]), c(2, lo[2], hi[2])],
+                );
+                if is_deck {
+                    d.depth = d.depth.max(p.at.y + v[1]);
+                }
+                d.height = d.height.max(-(p.at.z + v[2]));
+            }
+        }
+        d
     }
 
     pub fn parts(&self) -> &[Part] {
@@ -629,6 +759,19 @@ impl Stage {
                 })
             })
             .min_by(|a, b| a.t.total_cmp(&b.t))
+    }
+
+    /// VIS-29: where a beam ends: (distance, normal facing it) on the first part, else on the
+    /// floor under the lowest deck, else [`MAX_THROW`] on.
+    pub fn end(&self, from: [f32; 3], dir: [f32; 3]) -> (f32, [f32; 3]) {
+        if let Some(h) = self.hit(from, dir) {
+            return (h.t, h.normal);
+        }
+        let floor = -self.deck().height;
+        if dir[2] < 0.0 {
+            return (((floor - from[2]) / dir[2]).max(0.0), [0.0, 0.0, 1.0]);
+        }
+        (crate::MAX_THROW, dir.map(|c| -c))
     }
 
     /// VIS-27: the stage as MVR 1.6: a zip with the scene description and a geometry file per part.

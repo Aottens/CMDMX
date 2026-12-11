@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-11 (VZB-09)_
+_Last updated: 2026-12-11 (VZB-10)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -36,21 +36,42 @@ decoded aim and zoom, cut at the deck or floor by `Deck::throw` (`aim_beams`); a
 (`view::mover_lens`, the head turns about `PIVOT`). `relight` runs every frame for the strobe clock and writes a
 material only when it differs. The run: `tests/manual/runs/2026-12-11-VZB-08.md` (59–62 fps).
 
-V3's stage model (VIS-26..29, VZB-09) is in `cmdmx-scene/src/stage.rs`, not drawn yet: `Part` (an `id`, `name`, `at`,
+V3's stage model (VIS-26..29, VZB-09) is in `cmdmx-scene/src/stage.rs`: `Part` (an `id`, `name`, `at`,
 `rot`/`tilt`/`roll`, `colour` and a `Shape`: Room, Deck, Box, Stairs, Screen, LedWall, Truss, Pipe, Mesh) reads and
 writes the spec's JSON with defaults left out; `Part::check(model)` refuses bad numbers naming the part, `extent()`
-gives its box in its own frame. `Stage` holds the parts, each Mesh's model bytes by `file`, and 100 undo steps
-(`add`, `edit`, `remove`, `undo`, `redo`). `to_mvr()` / `from_mvr(bytes)` write and read MVR 1.6 (layer *CMDMXVIZ
-stage*, a `SceneObject` and a `.glb` per part, the numbers as JSON in `<Data provider="CMDMXVIZ"><Part uuid=…>`).
-`hit(from, dir)` gives where a beam first meets a part, with the surface normal; `None` means the deck or floor as
-before. A decoder reads an attribute named Shutter as Strobe when the mode has none (VIS-20).
+gives its box in its own frame and `triangles()` its geometry (a truss with chords and diagonals). `Stage` holds the
+parts, each Mesh's model bytes by `file`, and 100 undo steps (`add`, `edit`, `remove`, `undo`, `redo`). `to_mvr()` /
+`from_mvr(bytes)` write and read MVR 1.6 (layer *CMDMXVIZ stage*, a `SceneObject` and a `.glb` per part, the numbers
+as JSON in `<Data provider="CMDMXVIZ"><Part uuid=…>`). `hit(from, dir)` gives where a beam first meets a part with
+the surface normal; `end(from, dir)` adds the floor under the lowest room or deck (`deck()`, what V1's rules see) and
+`MAX_THROW`. `Stage::v1(deck)` is V1's deck as the one part. A decoder reads Shutter as Strobe (VIS-20).
+
+VZB-10 draws it and keeps its file (VIS-30, 31, 36, FIX-45):
+- `cmdmx-scene/src/stagefile.rs` (pure): `Follow::apply(text)` turns the daemon's `show.list` `dir`, the snapshot's
+  `show.name` and a `show` delta into `Move::Open(<dir>/<name>.mvr)` or `Move::Rename(…)`; `stage_for_show` and
+  `unreadable_name` give the names.
+- `cmdmx-viz/src/stagefile.rs` (I/O): `StageFile::open` (a pending change saved to the old file first; no file is
+  V1's deck; an unreadable one is V1's deck and a note), `rename`, `changed`/`due` (3 s after the first unsaved
+  change), `save` (a dot temp file, then a rename; an unreadable file moved to the first free `(unreadable n)` name).
+  `Shared` holds `stage: Arc<Stage>`, the `StageFile` and the note; a saver thread checks every 250 ms. Nothing calls
+  `changed` yet: the scene server (VZB-11) will, with `Arc::make_mut`.
+- `main.rs`: the IPC client also sends `show.list`; `--stage <file.mvr>` with `--show`. `pull` gives the window's
+  scene the stage's deck (`Scene::set_deck`), so the unplaced row stands behind the deepest deck.
+- `rig.rs`: each part a flat-shaded mesh from `triangles()`; a Mesh's glTF from the memory asset source `stage://`
+  (`Models`); the floor 5 mm under the lowest room or deck; F's front view follows `stage.deck()`. A beam is a
+  frustum of its own (`beam_edges`), as wide as the lens (`Kind::lens`, `Body::cell_lens`) and ending on
+  `Stage::end` with its far ring on that surface; its mesh is rewritten only when the beam changed (`BeamShape`). The
+  pool's spot light sits `lamp_behind` the lens. The sanity run: 61–64 fps with the Demo rig on Art-Net, all channels
+  sweeping, and a stage of every kind plus a glTF model.
 
 ## Next
-VZB-10: draw the parts and glTF models, beams as wide as their lens ending on `Stage::hit`, and the stage file next to
-the show (VIS-30, 31, 36), with FIX-45. VZE-04 in the CMDMX session: CMDMXVIZ in the app bundle and its Window menu.
+VZB-11 + VZB-12: the scene server on 7321 (VIS-32..34) and the run (VIS-35). VZE-04, VZE-05, VZE-06 in the CMDMX
+session: the app menu, the MCP scene tools, and the daemon carrying `<name>.mvr` along (until VZE-06, a rename in
+CMDMX leaves the old file behind).
 
 ## Good to know
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
+  `bevy_gltf` needs `reflect_auto_register`, or its world spawner panics on the first model.
 - The look constants (`BEAM_GAIN`, `POOL_LUMENS`, `AMBIENT`, the greys) are in `rig.rs`; Bevy counts a spot light's
   lumens as if it shone all ways, so the pools need millions.
 - `visualiser (Rust)` also builds when `cmdmx-core`, `cmdmx-protocols` or `cmdmx-daemon` change (VIS-15).
@@ -64,5 +85,8 @@ the show (VIS-30, 31, 36), with FIX-45. VZE-04 in the CMDMX session: CMDMXVIZ in
   Stairs rise from the front edge to the back; a Truss stops light on its square envelope and a Pipe on its side
   only (no end caps); a Room is met only from the inside. Every number must be finite and a Mesh's scale above 0,
   since JSON cannot hold an infinity. A `.gltf` is copied in alone, so one with external buffers will not open.
+- Choices of VZB-10: a bar cell's lens is the distance between its cells (one cell: 0.04 m); the pool's light starts
+  `lamp_behind` the lens (angle at least 0.5°); `Stage::deck()` takes Rooms and Decks only, 0 without; V1's deck
+  part has a fixed uuid; a failed save is tried again every 250 ms and logged once.
 - To screenshot the window in a driven run, wrap the binary in a run-only `.app` with its own bundle id
   (`tests/manual/visualiser.md`).

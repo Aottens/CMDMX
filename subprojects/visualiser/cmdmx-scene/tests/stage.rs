@@ -8,7 +8,7 @@
     clippy::panic
 )]
 
-use cmdmx_scene::{orient, Part, Shape, Stage};
+use cmdmx_scene::{orient, Deck, Part, Scene, Shape, Stage, MAX_THROW};
 use serde_json::Value;
 use std::io::{Cursor, Read, Write};
 
@@ -996,4 +996,114 @@ fn vis_27_a_number_the_file_cannot_hold_is_refused() {
         big.check(Some(GLB)).is_ok(),
         "no upper bound the spec does not give"
     );
+}
+
+// VIS-30: with a stage, V1's deck gives way to the stage's decks.
+
+#[test]
+fn vis_30_the_stages_deck_is_its_deepest_widest_and_lowest() {
+    let front = part(
+        1,
+        r#""kind":"Deck","at":{"x":0,"y":0,"z":-0.6},"width":8,"depth":4,"height":0.6"#,
+    );
+    let back = part(
+        2,
+        r#""kind":"Deck","at":{"x":1,"y":3,"z":-0.6},"width":10,"depth":5,"height":1.0"#,
+    );
+    let room = part(
+        3,
+        r#""kind":"Room","at":{"x":0,"y":-2,"z":-1.2},"width":20,"depth":14,"height":8"#,
+    );
+    let truss = part(
+        4,
+        r#""kind":"Truss","at":{"x":0,"y":20,"z":-9},"length":10"#,
+    );
+    let d = stage_of(&[front, back, room, truss]).deck();
+    assert!(close(d.width, 10.0), "the widest deck: {d:?}");
+    assert!(
+        close(d.depth, 8.0),
+        "back to the deepest deck's back edge: {d:?}"
+    );
+    assert!(
+        close(d.height, 1.2),
+        "down to the lowest room or deck, not a truss: {d:?}"
+    );
+    // A deck turned a quarter: its back edge is where its turned corners reach.
+    let mut turned = part(
+        5,
+        r#""kind":"Deck","at":{"x":0,"y":0,"z":0},"width":8,"depth":2,"height":0.5"#,
+    );
+    assert!(close(stage_of(&[turned.clone()]).deck().depth, 2.0));
+    turned.rot = 90.0;
+    let d = stage_of(&[turned]).deck();
+    assert!(close(d.depth, 4.0), "{d:?}");
+}
+
+#[test]
+fn vis_30_the_unplaced_row_moves_behind_the_stages_deck() {
+    let mut scene = Scene::new(Deck::default());
+    let f = serde_json::json!({"id": 9, "number": 1, "kind": "dimmer", "cells": 0, "parked": false,
+                               "universe": 1, "address": 1});
+    scene.apply(&serde_json::json!({"v": 1, "type": "snapshot", "fixtures": [f]}).to_string());
+    assert!(close3(scene.body(9).unwrap().at, [0.0, 7.0, -0.6]));
+    scene.set_deck(Deck {
+        width: 12.0,
+        depth: 9.0,
+        height: 1.0,
+    });
+    assert!(
+        close3(scene.body(9).unwrap().at, [0.0, 10.0, -1.0]),
+        "{:?}",
+        scene.body(9).unwrap().at
+    );
+}
+
+// VIS-29 with the floor: a beam that meets no part ends on the floor under the lowest deck.
+
+#[test]
+fn vis_29_a_beam_ends_on_a_part_else_on_the_floor_else_runs_out() {
+    let deck = part(
+        1,
+        r#""kind":"Deck","at":{"x":0,"y":0,"z":-1},"width":4,"depth":4,"height":1"#,
+    );
+    let s = stage_of(&[deck]);
+    let (t, n) = s.end([0.0, 2.0, 5.0], DOWN);
+    assert!(
+        close(t, 5.0) && close3(n, [0.0, 0.0, 1.0]),
+        "on the deck: {t} {n:?}"
+    );
+    let (t, n) = s.end([10.0, 2.0, 5.0], DOWN);
+    assert!(
+        close(t, 6.0) && close3(n, [0.0, 0.0, 1.0]),
+        "on the floor: {t} {n:?}"
+    );
+    let (t, n) = s.end([0.0, 2.0, 5.0], [0.0, 0.0, 1.0]);
+    assert!(
+        close(t, MAX_THROW) && close3(n, [0.0, 0.0, -1.0]),
+        "up, into nothing: {t} {n:?}"
+    );
+}
+
+#[test]
+fn vis_30_a_truss_is_drawn_with_its_chords_and_diagonals_inside_its_envelope() {
+    let truss = part(
+        1,
+        r#""kind":"Truss","at":{"x":0,"y":0,"z":4.5},"length":3,"size":0.3"#,
+    );
+    let (pos, idx) = truss.triangles();
+    assert!(idx.len() % 3 == 0 && idx.iter().all(|&i| (i as usize) < pos.len()));
+    // Four chords alone are 4 boxes of 12 triangles; the diagonals add more.
+    assert!(idx.len() / 3 > 4 * 12, "{} triangles", idx.len() / 3);
+    for p in &pos {
+        assert!(
+            p[0].abs() <= 1.5 + 1e-4 && p[1].abs() <= 0.15 + 1e-4 && p[2].abs() <= 0.15 + 1e-4,
+            "{p:?} outside the truss's envelope"
+        );
+    }
+    // A Mesh has no triangles of its own: the window draws its model.
+    let mesh = part(
+        2,
+        r#""kind":"Mesh","at":{"x":0,"y":0,"z":0},"file":"a.glb""#,
+    );
+    assert!(mesh.triangles().0.is_empty());
 }
