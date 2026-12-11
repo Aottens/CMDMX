@@ -1,0 +1,53 @@
+# CMDMXVIZ V1 checklist (VIS-10..14) — template
+
+VIS-14's hand run: the window, the bodies, the beams, the camera and the frame rate cannot be tested headless. Copy to
+`tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step; each step message shows done/total
+("Stap 3/9"). Art-Net goes to 127.0.0.1 only; the Demo rig runs with no output at all.
+
+Setup, with a temp shows folder so the real show stays untouched:
+- `rm -rf /tmp/cmdmx-viz-run && mkdir -p /tmp/cmdmx-viz-run/Shows /tmp/cmdmx-viz-run/Profiles`; copy
+  `~/Documents/CMDMX/Shows/Kerk.cmdmx.json` and the saved profiles in, `state.json` `{"last_show":"Kerk"}`; in the
+  copy the Art-Net node's target set to 127.0.0.1 and the sACN and serial nodes disabled. *Kerk* has no heights yet
+  (`STATE.md`, Owner to decide): the copy gives its placed fixtures a z (front truss and back truss) so beams have a
+  length; say which in the run file.
+- Daemon: `subprojects/engine/target/release/cmdmx-daemon --show-dir /tmp/cmdmx-viz-run/Shows --profiles-dir
+  /tmp/cmdmx-viz-run/Profiles --ipc-port <port> --no-sacn --no-serial`; Claude listens to Art-Net on 127.0.0.1.
+- App: a release bundle with its own bundle id, no daemon inside, started with `--ipc-port <port> -consoleMode NO
+  -workspace 1`.
+- CMDMXVIZ: `subprojects/visualiser/target/release/cmdmx-viz --ipc-port <port> --deck 10x5`, started by hand. To
+  screenshot it in the background, wrap the binary in a run-only `.app` with a bundle id of its own and start that
+  with `open -n … --args …`; remove it after.
+
+## Connecting (VIS-03, BRD-26)
+- [ ] Stap 1: CMDMXVIZ started before the daemon: a window titled CMDMXVIZ says "CMDMX is not running". The daemon
+      started: within a second or two the rig appears.
+
+## Bodies (VIS-05, 06, 10)
+- [ ] Stap 2: every unparked fixture of *Kerk* has a body: the placed ones where the Plan shows them (left and right as
+      the audience sees it, front at the front edge), the unplaced in a row on the floor behind the deck with their
+      numbers. Each kind looks like its kind (mover, wash, bar, dimmer, other).
+
+## Light (VIS-09, 11)
+- [ ] Stap 3: a fader up on a playback with a coloured look: its fixtures' lenses glow and their cones and pools light
+      in the colour the Plan shows; cones stop at the deck inside its outline and at the floor outside it; where
+      cones overlap they add up.
+- [ ] Stap 4: a fixture with cells, its cells set to different colours: each cell lights apart.
+- [ ] Stap 5: a master (or the grand master) at 0: the cones, pools and lenses go dark; back up: they light again.
+
+## Looking around (VIS-12)
+- [ ] Stap 6: drag orbits, ⇧-drag and two fingers pan, scroll and pinch zoom; **F** returns to the front view (from the
+      audience, the whole deck in view); a click on nothing changes nothing; the window goes full screen.
+
+## A drop (VIS-03)
+- [ ] Stap 7: the daemon quit: the last scene stays, dimmed, with "CMDMX is not running"; the daemon started again: it
+      reconnects and shows the show as it is.
+
+## Frame rate (VIS-13)
+- [ ] Stap 8: **P** shows the frame rate. *Kerk* with every fixture lit (Locate or a full look), window 1440 × 900: at
+      least 60 fps. Write the number down.
+- [ ] Stap 9: the Demo rig (a copy of *Demo* in the temp folder, its fixtures placed in a grid at 4.5 m since *Demo* has
+      no places, daemon with `--no-artnet --no-sacn --no-serial`) all lit: at least 60 fps. If either is below 60, say so plainly: the renderer choice goes back to the owner.
+
+## After
+- [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
+      the test bundle, its UserDefaults and the temp folder removed.
