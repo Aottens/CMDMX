@@ -12,6 +12,7 @@
 mod camera;
 mod net;
 mod rig;
+mod server;
 mod stagefile;
 mod view;
 
@@ -19,14 +20,19 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use bevy::asset::io::memory::{Dir, MemoryAssetReader};
 use bevy::asset::io::AssetSourceBuilder;
+use bevy::camera::RenderTarget;
 use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
 use bevy::light::GlobalAmbientLight;
 use bevy::prelude::*;
+use bevy::render::render_resource::TextureFormat;
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
+use camera::View;
 use cmdmx_scene::{stage_for_show, Deck, Follow, Move, Scene, Stage};
 use stagefile::StageFile;
 use tungstenite::Message;
@@ -53,10 +59,11 @@ pub enum Source {
     },
 }
 
-/// `--ipc-port <n>`, `--deck <w>x<d>`, `--deck-height <m>`, `--headless`, `--show <file>`,
+/// `--ipc-port <n>`, `--scene-port <n>`, `--deck <w>x<d>`, `--deck-height <m>`, `--headless`, `--show <file>`,
 /// `--stage <file.mvr>`, `--artnet`, `--sacn`; an error names the flag.
-fn args() -> Result<(Source, Deck, bool), String> {
-    let (mut port, mut deck, mut height, mut headless) = (7319, None, None, false);
+fn args() -> Result<(Source, Deck, bool, u16), String> {
+    let (mut port, mut scene_port, mut deck, mut height, mut headless) =
+        (7319, 7321, None, None, false);
     let (mut show, mut stage, mut artnet, mut sacn) = (None, None, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -84,6 +91,12 @@ fn args() -> Result<(Source, Deck, bool), String> {
                     .parse()
                     .map_err(|_| format!("--ipc-port: {v:?} is not a port"))?;
             }
+            "--scene-port" => {
+                let v = value?;
+                scene_port = v
+                    .parse()
+                    .map_err(|_| format!("--scene-port: {v:?} is not a port"))?;
+            }
             "--deck" => deck = Some(value?),
             "--deck-height" => height = Some(value?),
             "--show" => show = Some(value?),
@@ -104,7 +117,7 @@ fn args() -> Result<(Source, Deck, bool), String> {
             None => Source::Ipc(port),
         },
     };
-    Ok((source, deck, headless))
+    Ok((source, deck, headless, scene_port))
 }
 
 /// What `follow` reports.
@@ -119,6 +132,8 @@ enum Event<'a> {
     Status(&'a str),
     /// VIS-31: the stage file to open, or to follow a renamed show.
     Show(Move),
+    /// VIS-33: the daemon says whether the assistant may change the stage.
+    Assistant(bool),
 }
 
 /// VIS-03, 04: connects to the daemon (read only), keeps `scene` and reports to `on`; retries
@@ -142,6 +157,9 @@ fn follow(port: u16, deck: Deck, on: &mut (impl FnMut(Event) + ?Sized)) {
                     let Message::Text(text) = msg else { continue };
                     if let Some(m) = stage.apply(text.as_str()) {
                         on(Event::Show(m));
+                    }
+                    if let Some(a) = server::assistant_allowed(text.as_str()) {
+                        on(Event::Assistant(a));
                     }
                     let applied = scene.apply(text.as_str());
                     for f in applied.faults {
@@ -183,7 +201,18 @@ struct Shared {
     file: StageFile,
     /// The flags' deck, V1's stage without a stage file.
     v1: Deck,
+    /// VIS-33: the assistant may change the stage; `inside` is set when CMDMX decides that.
+    allowed: bool,
+    inside: bool,
+    /// VIS-32: a `camera.view` the window has yet to apply.
+    view: Option<View>,
+    /// VIS-34: pictures asked for, to render in the window and answer on the channel.
+    snaps: Vec<(View, Answer)>,
+    /// VIS-32: what is wrong with the scene server (it is off), said in the status line.
+    server_note: String,
 }
+
+type Answer = SyncSender<Result<Vec<u8>, String>>;
 
 #[derive(Resource)]
 struct Link(Arc<Mutex<Shared>>);
@@ -198,6 +227,9 @@ pub struct Current {
     /// VIS-31: the stage and a note on its file (unreadable), said in the status line.
     pub stage: Arc<Stage>,
     pub stage_note: String,
+    pub server_note: String,
+    pub allowed: bool,
+    pub inside: bool,
     generation: u64,
 }
 
@@ -213,7 +245,11 @@ fn spawn_source(shared: Arc<Mutex<Shared>>, run: impl Fn(&mut dyn FnMut(Event)) 
                     s.stage_note = note;
                 }
                 Event::Show(Move::Rename(p)) => s.file.rename(p),
-                Event::Down | Event::Disconnected => s.connected = false,
+                Event::Down | Event::Disconnected => {
+                    s.connected = false;
+                    s.allowed = false;
+                }
+                Event::Assistant(a) => s.allowed = a,
                 Event::Scene(scene) => {
                     s.scene = Some(scene.clone());
                     s.connected = true;
@@ -260,12 +296,22 @@ fn spawn_saver(shared: Arc<Mutex<Shared>>) {
 }
 
 /// Once per frame: take the IPC thread's state when it changed; skip the frame when it is busy.
-fn pull(link: Res<Link>, mut cur: ResMut<Current>) {
-    let guard = match link.0.try_lock() {
+fn pull(
+    link: Res<Link>,
+    mut cur: ResMut<Current>,
+    mut pending: ResMut<camera::PendingView>,
+    mut snaps: ResMut<Snaps>,
+) {
+    let mut guard = match link.0.try_lock() {
         Ok(g) => g,
         Err(TryLockError::Poisoned(p)) => p.into_inner(),
         Err(TryLockError::WouldBlock) => return,
     };
+    // Taken whatever the generation: each is done once.
+    if let Some(v) = guard.view.take() {
+        pending.0 = Some(v);
+    }
+    snaps.asked.append(&mut guard.snaps);
     if guard.generation != cur.generation {
         cur.scene = guard.scene.clone();
         // VIS-30: the unplaced row stands behind the stage's deepest deck.
@@ -276,18 +322,21 @@ fn pull(link: Res<Link>, mut cur: ResMut<Current>) {
         cur.stage_note.clone_from(&guard.stage_note);
         cur.connected = guard.connected;
         cur.status.clone_from(&guard.status);
+        cur.server_note.clone_from(&guard.server_note);
+        (cur.allowed, cur.inside) = (guard.allowed, guard.inside);
         cur.generation = guard.generation;
     }
 }
 
 fn main() {
-    let (source, deck, headless) = match args() {
+    let (source, deck, headless, scene_port) = match args() {
         Ok(a) => a,
         Err(e) => {
             warn(&e);
             std::process::exit(2);
         }
     };
+    let inside_cmdmx = matches!(source, Source::Ipc(_));
     let run = move |on: &mut dyn FnMut(Event)| match &source {
         Source::Ipc(port) => follow(*port, deck, on),
         Source::Net {
@@ -305,7 +354,7 @@ fn main() {
             Event::Down => say("CMDMX is not running"),
             Event::Disconnected => say("disconnected"),
             Event::Status(text) => say(&format!("status {text}")),
-            Event::Show(_) => {}
+            Event::Show(_) | Event::Assistant(_) => {}
             Event::Scene(scene) => {
                 if let Ok(json) = serde_json::to_string(scene) {
                     say(&format!("scene {json}"));
@@ -317,10 +366,22 @@ fn main() {
     let shared = Arc::new(Mutex::new(Shared {
         stage: Arc::new(Stage::v1(&deck)),
         v1: deck,
+        inside: inside_cmdmx,
         ..Shared::default()
     }));
     spawn_source(shared.clone(), run);
     spawn_saver(shared.clone());
+    // VIS-32: the scene server; without it (its port is taken) the window runs on and says so.
+    match server::listen(scene_port) {
+        Ok(listener) => server::serve(listener, shared.clone(), render(shared.clone())),
+        Err(e) => {
+            let why = match e.kind() {
+                std::io::ErrorKind::AddrInUse => "is in use".to_string(),
+                _ => e.to_string(),
+            };
+            lock(&shared).server_note = format!("Scene server off: port {scene_port} {why}");
+        }
+    }
     // VIS-30: the stage's glTF models, read from memory as `stage://<file>`.
     let models = Dir::default();
     let reader = models.clone();
@@ -353,7 +414,9 @@ fn main() {
         .insert_resource(Link(shared))
         .insert_resource(camera::ViewDeck(deck))
         .init_resource::<Current>()
-        .add_systems(Startup, (rig::setup, camera::setup))
+        .init_resource::<camera::PendingView>()
+        .init_resource::<Snaps>()
+        .add_systems(Startup, (rig::setup, camera::setup, banner))
         .add_systems(
             Update,
             (
@@ -364,10 +427,141 @@ fn main() {
                 rig::relight,
                 rig::status,
                 rig::labels,
+                operator,
                 camera::drive,
                 camera::keys,
+                snapshot,
             )
                 .chain(),
         );
     app.run();
+}
+
+fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// VIS-34: a picture by way of the window: puts the request in `shared` and waits for the answer.
+fn render(shared: Arc<Mutex<Shared>>) -> server::Render {
+    Arc::new(move |view| {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        lock(&shared).snaps.push((view, tx));
+        rx.recv_timeout(Duration::from_secs(4))
+            .map_err(|_| "the window did not render the picture".to_string())?
+    })
+}
+
+/// VIS-33: the banner shown while the assistant may change the stage.
+#[derive(Component)]
+struct Banner;
+
+fn banner(mut commands: Commands) {
+    commands.spawn((
+        Banner,
+        Text::new("Assistant may change the stage"),
+        TextFont {
+            font_size: FontSize::Px(16.0),
+            ..default()
+        },
+        TextColor(Color::srgb(0.95, 0.75, 0.3)),
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(8),
+            left: px(8),
+            ..default()
+        },
+        Visibility::Hidden,
+    ));
+}
+
+/// **A** lets the assistant change the stage (on its own only: inside CMDMX the daemon decides);
+/// ⌘Z and ⇧⌘Z undo and redo; the banner follows `allowed`.
+fn operator(
+    keys: Res<ButtonInput<KeyCode>>,
+    link: Res<Link>,
+    cur: Res<Current>,
+    mut banner: Single<&mut Visibility, With<Banner>>,
+) {
+    if keys.just_pressed(KeyCode::KeyA) && !cur.inside {
+        let mut s = lock(&link.0);
+        s.allowed = !s.allowed;
+        s.generation += 1;
+    }
+    let held = |k: [KeyCode; 2]| keys.any_pressed(k);
+    let command = held([KeyCode::SuperLeft, KeyCode::SuperRight])
+        || held([KeyCode::ControlLeft, KeyCode::ControlRight]);
+    if command && keys.just_pressed(KeyCode::KeyZ) {
+        let shift = held([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+        server::step(&link.0, !shift);
+    }
+    let want = if cur.allowed {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    if **banner != want {
+        **banner = want;
+    }
+}
+
+/// The size of a snapshot.
+const SNAP: (u32, u32) = (1280, 720);
+/// Frames a snapshot's camera renders before it is captured: shaders and models are ready.
+const SNAP_WAIT: u8 = 5;
+
+#[derive(Resource, Default)]
+struct Snaps {
+    asked: Vec<(View, Answer)>,
+    live: Vec<(Entity, Handle<Image>, u8, Answer)>,
+}
+
+fn png(image: &Image) -> Result<Vec<u8>, String> {
+    let rgb = image
+        .clone()
+        .try_into_dynamic()
+        .map_err(|e| e.to_string())?
+        .to_rgb8();
+    let mut out = std::io::Cursor::new(Vec::new());
+    rgb.write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(out.into_inner())
+}
+
+/// VIS-34: each asked picture gets a camera of its own that renders to an image; a few frames
+/// later it is captured, encoded and answered, and the camera goes.
+fn snapshot(
+    mut commands: Commands,
+    mut snaps: ResMut<Snaps>,
+    mut images: ResMut<Assets<Image>>,
+    deck: Res<camera::ViewDeck>,
+    main: Single<&Transform, (With<Camera3d>, Without<camera::SnapCam>)>,
+) {
+    let snaps = &mut *snaps;
+    for (view, tx) in snaps.asked.drain(..) {
+        let at = camera::Orbit::of(view, &deck.0).map_or(**main, |o| o.pose());
+        let target = Image::new_target_texture(SNAP.0, SNAP.1, TextureFormat::Rgba8UnormSrgb, None);
+        let handle = images.add(target);
+        let cam = commands
+            .spawn((
+                camera::SnapCam,
+                camera::rig_camera(at),
+                RenderTarget::Image(handle.clone().into()),
+            ))
+            .id();
+        snaps.live.push((cam, handle, SNAP_WAIT, tx));
+    }
+    let mut waiting = Vec::new();
+    for (cam, handle, wait, tx) in snaps.live.drain(..) {
+        if wait > 0 {
+            waiting.push((cam, handle, wait - 1, tx));
+            continue;
+        }
+        commands.spawn(Screenshot::image(handle)).observe(
+            move |captured: On<ScreenshotCaptured>, mut commands: Commands| {
+                let _ = tx.send(png(&captured.image));
+                commands.entity(cam).despawn();
+            },
+        );
+    }
+    snaps.live = waiting;
 }

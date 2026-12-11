@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// How long after the first unsaved change the stage is written.
-#[allow(dead_code)] // the scene server (a later build) calls it
 pub const SAVE_AFTER: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
@@ -18,7 +17,6 @@ pub struct StageFile {
 }
 
 impl StageFile {
-    #[allow(dead_code)] // the scene server (a later build) calls it
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
     }
@@ -65,7 +63,6 @@ impl StageFile {
         self.path = Some(path);
     }
 
-    #[allow(dead_code)] // the scene server (a later build) calls it
     pub fn changed(&mut self, now: Instant) {
         self.due.get_or_insert(now + SAVE_AFTER);
     }

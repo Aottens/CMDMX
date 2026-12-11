@@ -119,18 +119,21 @@ pub fn status(
 ) {
     let (vis, node) = &mut *boxed;
     let (text, font) = &mut *text;
+    // VIS-31/32: the stage file's note and the scene server's join the network status.
+    let notes: Vec<&str> = [&current.status, &current.stage_note, &current.server_note]
+        .into_iter()
+        .map(String::as_str)
+        .filter(|n| !n.is_empty())
+        .collect();
     let (visible, big) = (
-        !current.connected || !current.status.is_empty() || !current.stage_note.is_empty(),
+        !current.connected || !notes.is_empty(),
         !current.connected && current.scene.is_none(),
     );
-    // VIS-31: the stage file's note joins the network status.
-    let said: std::borrow::Cow<str> =
-        match (current.connected, &current.status, &current.stage_note) {
-            (false, ..) => "CMDMX is not running".into(),
-            (_, s, n) if n.is_empty() => s.as_str().into(),
-            (_, s, n) if s.is_empty() => n.as_str().into(),
-            (_, s, n) => format!("{s} · {n}").into(),
-        };
+    let said: std::borrow::Cow<str> = if current.connected {
+        notes.join(" · ").into()
+    } else {
+        "CMDMX is not running".into()
+    };
     if text.0 != *said {
         said.as_ref().clone_into(&mut text.0);
     }
@@ -699,7 +702,7 @@ pub fn relight(
 
 /// Unplaced fixtures' number labels follow their 3D point, hidden when it is behind the camera.
 pub fn labels(
-    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    camera: Single<(&Camera, &GlobalTransform), (With<Camera3d>, Without<crate::camera::SnapCam>)>,
     mut labels: Query<(&Label, &mut Node, &mut Visibility)>,
 ) {
     let (camera, transform) = *camera;

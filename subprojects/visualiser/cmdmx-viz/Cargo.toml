@@ -12,6 +12,11 @@ serde_json = { workspace = true }
 socket2 = { version = "0.6", features = ["all"] }
 cmdmx-protocols = { path = "../../engine/cmdmx-protocols" }
 tungstenite = { workspace = true }
+# VIS-34: the picture as base64.
+base64 = "0.23"
+uuid = { version = "1", features = ["v4"] }
+# VIS-34: the snapshot as a PNG.
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 # VIS-01: one exact Bevy, only the features the window uses (no audio, gamepad, picking, sprites); VIS-30: glTF with png and jpeg textures (its world spawner needs reflect_auto_register).
 [dependencies.bevy]
