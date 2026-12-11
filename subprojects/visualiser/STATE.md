@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-11 (VZB-05)_
+_Last updated: 2026-12-11 (VZB-06..08)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -19,16 +19,26 @@ no `hello`) and hands the latest scene to the window through a mutex the render 
 (stage, bodies, lenses, cones, pools, labels, status text; respawned when the structure changes, recoloured otherwise),
 `camera.rs` (orbit, pan, zoom, **F**, **P**; pan in window pixels, y down, through the pure `pan_target`). `--headless` prints the scene as before, for the `vis_03_…` tests.
 
-V2's decoder (VIS-15..20) is in `cmdmx-scene/src/head.rs`, with `cmdmx-core` by path (the engine never depends on
-the visualiser): `decode(mode, address, line)` gives the head state (intensity, colour, pan, tilt, zoom angle, shutter)
-and one per cell; `aim` and `orient` turn pan, tilt and the place's `rot`, `tilt`, `roll` into a direction in plan
-axes. The scene keeps each body's profile, mode, line and address, asks `patch.profile` once per profile (again after a
-profile or mode change; `Scene::queries`, sent by `follow`) and `Scene::decode(id, line)` decodes a body. The window
-still draws V1's light from IPC-58: drawing the decoded state waits for the DMX of every line (VZB-06, IPC-75).
+V2 (VIS-15..25) is built but for the app menu (VZE-04, the CMDMX session). The decoder is in `cmdmx-scene/src/head.rs`,
+with `cmdmx-core` by path (the engine never depends on the visualiser): `decode(mode, address, line)` gives the head
+state and one per cell; `aim` and `orient` turn pan, tilt and the place's `rot`, `tilt`, `roll` into a direction. The
+scene keeps one 512-byte frame per line (`Scene::set_line`, the one entry for every source), asks `patch.profile` once
+per profile and decodes every body on a line when its frame changes; a decoded body ignores IPC-58's light and
+`light_at(t)` flashes it by the clock. `follow` watches every line (`output.watch` `lines: "all"`, IPC-75).
+
+`Scene::load_show(json)` builds the same scene from a show file, and `cmdmx-scene/src/net.rs` (`Network`) takes ArtDmx
+(port-address n−1 = line n) and E1.31 (universe n = line n; the higher priority holds for 2.5 s) and names the lines
+silent for 5 s. `cmdmx-viz --show <file> --artnet / --sacn` (`cmdmx-viz/src/net.rs`) binds 6454 and 5568 with
+SO_REUSEADDR and SO_REUSEPORT, joins each patched line's multicast group and reads the show again when it changes.
+
+The window: `rig.rs` turns the yoke with pan and the head with tilt (`pose`), and sets every cone and pool from the
+decoded aim and zoom, cut at the deck or floor by `Deck::throw` (`aim_beams`); a mover's beam starts at its lens
+(`view::mover_lens`, the head turns about `PIVOT`). `relight` runs every frame for the strobe clock and writes a
+material only when it differs. The run: `tests/manual/runs/2026-12-11-VZB-08.md` (59–62 fps).
 
 ## Next
-VZB-06 after the CMDMX session's VZE-03 (IPC-75): watch every line, decode each body and draw turned heads, aimed and
-zoomed beams and flashes (VIS-21, 23).
+VZE-04 in the CMDMX session: CMDMXVIZ in the app bundle and its Window menu. FIX-45 (a slanted cone's base below the
+deck) for a fix block; whether VIS-20 also reads an attribute named Shutter waits on the owner.
 
 ## Good to know
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).

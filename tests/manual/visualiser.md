@@ -1,8 +1,8 @@
-# CMDMXVIZ V1 checklist (VIS-10..14) — template
+# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25) — template
 
 VIS-14's hand run: the window, the bodies, the beams, the camera and the frame rate cannot be tested headless. Copy to
 `tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step; each step message shows done/total
-("Stap 3/9"). Art-Net goes to 127.0.0.1 only; the Demo rig runs with no output at all.
+("Stap 3/16"). Art-Net and sACN go to 127.0.0.1 only, never to a lamp; the Demo rig never leaves the Mac.
 
 Setup, with a temp shows folder so the real show stays untouched:
 - `rm -rf /tmp/cmdmx-viz-run && mkdir -p /tmp/cmdmx-viz-run/Shows /tmp/cmdmx-viz-run/Profiles`; copy
@@ -47,6 +47,26 @@ Setup, with a temp shows folder so the real show stays untouched:
       least 60 fps. Write the number down.
 - [ ] Stap 9: the Demo rig (a copy of *Demo* in the temp folder, its fixtures placed in a grid at 4.5 m since *Demo* has
       no places, daemon with `--no-artnet --no-sacn --no-serial`) all lit: at least 60 fps. If either is below 60, say so plainly: the renderer choice goes back to the owner.
+
+## V2: movement and optics (VIS-23..25)
+Setup: a copy of *Demo* in the temp folder (never on the real rig), its fixtures placed in a 10-wide grid at 4.5 m with
+`patch.place` (*Demo* has no places), its Art-Net node's target 127.0.0.1 and its sACN node unicast to 127.0.0.1, the
+serial node off; nothing leaves the Mac. Daemon and CMDMXVIZ as above, CMDMXVIZ with `--deck 10x6`.
+- [ ] Stap 10: the movers (*Demo/Wash*) at full in a circle effect on Pan and Tilt: yokes and heads turn, the beams
+      follow the heads and their pools draw circles on the deck; no jumps beyond the DMX's own 25 frames a second
+      (VIS-23; if it looks jerky, say so: smoothing is the owner's call).
+- [ ] Stap 11: a Zoom fade from 0 to 100 % on the movers: the cones and pools widen over the profile's zoom range.
+- [ ] Stap 12: Strobe on the movers at a slow and a fast setting: the beams flash, slow and fast; Strobe back to open:
+      steady.
+- [ ] Stap 13: a par placed with `patch.place` tilt 45 on the front edge at 4.5 m: its beam aims down and back onto
+      the deck; roll and rot turn it as PLN-33 says.
+- [ ] Stap 14: **P** with every mover in the circle effect and the rest of *Demo* lit: at least 60 fps (VIS-24); and
+      *Kerk* all lit as in Stap 8. Write the numbers down.
+- [ ] Stap 15: CMDMXVIZ quit and started on its own: `cmdmx-viz --show /tmp/…/Demo.cmdmx.json --artnet --deck 10x6`
+      while CMDMX sends Art-Net to 127.0.0.1: the same picture as over IPC (circles, zoom, strobe). The daemon's
+      Art-Net node disabled: after 5 s the top says "line 1: no data for 5 s" and the lamps keep their last state.
+- [ ] Stap 16: the same with `--sacn` (Art-Net node off, sACN unicast to 127.0.0.1): the same picture; a place moved in
+      CMDMX and written by its autosave: CMDMXVIZ moves the body without a restart.
 
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
