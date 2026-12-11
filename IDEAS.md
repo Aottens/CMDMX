@@ -66,7 +66,7 @@ the backlog, not the whole idea.
 | IDEA-38 | Workspaces that are not on show leave the accessibility tree (FUN-01 run, 2026-11-03) | done (UI-81; CTR-10 #294) | 1 (owner 2026-11-11) | UI |
 | IDEA-39 | Strips are cut off on a window with the Dock (FUN-01 run, 2026-11-03) | spec UI-63, build FIT-01 | 1 (owner 2026-11-07) | UI |
 | IDEA-40 | A function's hint stays after it is disarmed (FUN-03 run, 2026-11-03) | spec P1-30 proposed (UI-50) | 1 (owner 2026-11-04) | UI |
-| IDEA-41 | Our own built-in 3D visualiser, inside the app (owner 2026-11-04) | triaged | 4 (owner 2026-11-04) | new `visualiser.md`, PAT, LIB, IPC, UI |
+| IDEA-41 | Our own 3D visualiser: a project of its own that runs standalone or inside CMDMX (owner 2026-11-04; amended 2026-12-10) | triaged | moved forward (owner 2026-12-10): product brief VIZ-01 now, its own project in parallel | new `visualiser.md`, PAT, LIB, IPC, UI |
 | IDEA-42 | A phone page the console serves on the network, with a login set in the console: walk the patch fixture by fixture, readdress, highlight to check | spec P1-34 approved (`remote.md` RMT-01..16); RMB-01, RMB-02 and RMB-03 done; parking on the phone with PRK-02 | 1 (owner 2026-11-06, before Christmas) | new `remote.md`, PAT, PRG, IPC, daemon |
 | IDEA-43 | Park fixtures: the rig on paper is bigger than what hangs; a parked fixture leaves output, groups and selection, its programming kept | done (P1-35; PRK-01 #261, PRK-02 #262) | 1 (owner 2026-11-06) | PAT, PRG, GRM, IPC, UI |
 | IDEA-44 | The live stripes on the fixture tiles step visibly during a fade or a fader move | done (IPC-58, IPC-59 at 25 a second; SEE-11 done) | 1 (owner 2026-11-07) | IPC, UI |
@@ -91,6 +91,10 @@ the backlog, not the whole idea.
 | IDEA-63 | A pixel and media engine like Onyx DyLOS: zones on the plan, each a canvas with layers of content, mapped onto the fixtures | planned | 2, now (owner 2026-12-10); spec P2-14 | `zones.md`, ADR-015, `plan.md`, OUT, UI |
 | IDEA-64 | One media library for stills, video and live sources: a window of its own with import, preview, remove, rename, replace, where each is used, and media that travels with the show | planned | 2, now (owner 2026-12-10); spec P2-15 | `zones.md` ZON-12, 18, `effects.md` FX-86, SHW, UI |
 | IDEA-65 | Zones in 3D: a canvas that stands up (front or side view) or a volume, so movers on the stage floor and fixtures in the truss take different parts of the picture | planned | 2, now (owner 2026-12-10); spec P2-16 | `zones.md` ZON-01..03, `plan.md` (z), ADR-015 |
+| IDEA-66 | Built-in content for zones: a library of ready generators and looks (fire, water, metaballs, tunnels, bouncing shapes, gradients) shipped with CMDMX | captured | 2 late (proposed) | `zones.md` ZON-07, `media.md` |
+| IDEA-67 | Filters on zone layers and a corrected mapping: blur, keying, edge, mirror, kaleidoscope, colour grading per layer; gamma, white balance and brightness per zone output | captured | 2 late (proposed) | `zones.md` ZON-04..06, ZON-10 |
+| IDEA-68 | Zones that drive more than colour and dimmer: aim movers (pan and tilt), zoom, strobe or any attribute from the picture | captured | 3 (proposed) | `zones.md` ZON-10, ADR-015 |
+| IDEA-69 | Large rigs: more compute (more cores, output processors or nodes on the network), redundancy (a backup engine that takes over) and the maturity to run a big show | captured | 5 or later (proposed) | ARCHITECTURE, daemon, OUT, ENG |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -882,6 +886,12 @@ leave room for height and orientation, so the 3D view does not need a second pos
 - Where a fixture's size and beam angle come from: the profile (GDTF has them), or set per fixture?
 - A window in the app, on a user page (IDEA-26), or also a second screen?
 - On the Linux desk (IDEA-30), or macOS only? This weighs on the choice of rendering.
+**Amended (owner, 2026-12-10):** the visualiser comes forward, as a project of its own that is integrated into CMDMX:
+it uses CMDMX's backend structure, so it can be coupled, but it is an application that runs standalone on a system or
+fully inside CMDMX; that lets the two be built in parallel. Wanted: smart things such as taking over the patch and
+creating the fixtures from it, and building the 3D model by describing it from a plot with an AI assistant ("Er zijn
+zat mogelijkheden!"). First a product brief (VIZ-01, `BACKLOG.md`) that takes CMDMX's background structure in full
+(daemon, IPC, show file, fixture library, plan places, zones) and says how the visualiser couples to it.
 
 ### IDEA-42 — A phone page for walking the patch (2026-11-06)
 **Owner's intent:** alone on a stage with the console somewhere at the back and no printed patch. A
@@ -1227,4 +1237,37 @@ through space).
 **Proposed phase:** 2, step 1 with or right after IDEA-64; step 2 later. **Modules:** `zones.md`, `plan.md`, ADR-015.
 **Open questions:** does the Plan get a front view to draw such a zone in; movers' pan/tilt from a picture (a zone that
 aims beams) is a different idea, kept out; are the church fixtures' heights to be entered first (most are at z 0).
+
+### IDEA-66 — Built-in content for zones (2026-12-10)
+**Owner's intent:** from the comparison with DyLOS, grandMA3, MagicQ, Titan and Madrix: CMDMX has no content of its
+own; DyLOS ships factory generators (Plasma, Voronoi, Bouncing Balls, Metaballs, Matrix shapes, Fire, Steam).
+**Proposed:** a set of generators and ready looks that ship with CMDMX and sit in the Media window and the Composer's
+browser: fire, water, steam, metaballs, tunnels, bouncing shapes, gradients, starfields, all deterministic and
+parameterised as FX-84's sources. **Phase:** 2 late (proposed). **Open:** which ten first; made as code or as shipped
+video loops.
+
+### IDEA-67 — Filters on zone layers and a corrected mapping (2026-12-10)
+**Owner's intent:** from the comparison: DyLOS has keying and effect filters per slot and gamma, white and brightness
+per mapping; CMDMX has tint, brightness, contrast and masks only.
+**Proposed:** filters per layer (blur, edge, mirror, kaleidoscope, pixelate, hue shift, chroma and luma key, colour
+grading) and per zone output gamma per channel, white balance and a brightness curve; the white emitter stays the
+lamp's (owner decision on ZON-10). **Phase:** 2 late (proposed). **Open:** how many filters per layer; cost per tick.
+
+### IDEA-68 — Zones that drive more than colour and dimmer (2026-12-10)
+**Owner's intent:** from the comparison: grandMA3 can let a pixel's intensity drive an attribute such as tilt; a CMDMX
+zone sets colour and dimmer only. Kept out of P2-16 on purpose (question 6) and now captured on the owner's word.
+**Proposed:** a zone output per attribute: pan and tilt from the picture (movers that follow a shape or aim where the
+picture is bright), zoom, strobe, or any attribute by brightness. **Phase:** 3 (proposed). **Open:** aiming in 3D needs
+the visualiser's geometry (IDEA-41); position palettes as limits.
+
+### IDEA-69 — Large rigs: compute, redundancy and maturity (2026-12-10)
+**Owner's intent:** "Ook het draaien van grote rigs in de toekomst is een interessante stap. Meer compute zou dit
+mogelijk moeten maken natuurlijk. Krachtigere processoren, bepaalde redundancy, volwassenheid daarin." The other
+consoles spread a big show over processors, nodes or media servers; CMDMX runs everything in one daemon and is tested
+to 2000 points per tick.
+**Proposed:** measure first (universes, fixtures, zone points per tick on a given Mac); then use more cores (zones and
+effects in parallel per universe), output processors on the network that take a share of the universes, and a backup
+engine that follows the main one and takes over without a blackout (tracking backup), with the maturity that comes
+from long runs and load tests. **Phase:** 5 or later (proposed). **Open:** our own processor hardware (with IDEA-23's
+desk) or any Mac on the network; how a backup is told the main one is gone.
 
