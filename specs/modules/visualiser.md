@@ -29,11 +29,14 @@ the daemon already sends. It decodes no DMX, so movers point straight down until
   `expect_used`, `panic`, `indexing_slicing` denied) and `cmdmx-viz` (the binary). V1 depends on no engine crate: it
   reads the daemon's JSON. Bevy is pinned to one exact version, with only the features it uses (no audio). The engine
   workspace does not depend on it and its `cargo test` does not build it. Test: CI (VIS-02).
-- **VIS-02** **Its own CI job.** `ci.yml` gains a job `visualiser (Rust)` that runs `cargo fmt --check`,
-  `cargo clippy --all-targets -- -D warnings` and `cargo test` in `subprojects/visualiser/`. It runs on every PR, so the
-  required check always reports, but skips those steps (and passes) when the PR changes nothing under
-  `subprojects/visualiser/` or `.github/workflows/ci.yml`. It caches its build apart from the engine's. Test: a PR that
-  touches only the visualiser runs the steps; one that does not skips them.
+- **VIS-02** **Its own CI pipeline** (amended by owner 2026-12-11, review of #441: a workflow of its own, not a job in
+  `ci.yml`). `.github/workflows/visualiser.yml` has one job, `visualiser (Rust)`, that runs `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings` and `cargo test` in `subprojects/visualiser/`, with its own build cache.
+  It starts on every PR and every push to `main`, with no path filter on the workflow, so the check always reports;
+  its first step compares the PR with its base and, when nothing under `subprojects/visualiser/` or the workflow file
+  changed, ends the job as passed without building. The owner adds `visualiser (Rust)` to the ruleset *main: required
+  checks* after its first run (ARV-10). Test: a PR that touches only the visualiser builds and tests it; one that does
+  not passes in seconds.
 
 ### Connecting (cmdmx-viz)
 - **VIS-03** **A client of the daemon.** `cmdmx-viz [--ipc-port <n>]` connects to `127.0.0.1:7319` (or the port)
@@ -128,3 +131,5 @@ Each with a recommendation.
 3. Orientation (PLN-33, VZE-01) is built before V2, the uuid (PAT-52, VZE-02) before V4.
 4. Tilt and roll are engine only for now; the Patch table's Tilt and Roll columns come with V2.
 5. The deck comes from command-line flags until V3's stage file.
+6. CMDMXVIZ gets a CI pipeline of its own, `visualiser.yml`, a required check that passes at once when the PR does not
+   touch it (VIS-02, ARV-10; review of #441).
