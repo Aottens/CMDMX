@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # REL-08: check a release DMG (layout REL-06, versions REL-02, universal binaries REL-04,
-# signature REL-05, the bundled daemon runs REL-10, Local Network text REL-18, the manual REL-29). Unmounts in every case.
+# signature REL-05, the bundled daemon runs REL-10, Local Network text REL-18, the manual REL-29,
+# CMDMXVIZ in Contents/Helpers REL-32..34). Unmounts in every case.
 # --notarised adds REL-21: stapled tickets, Gatekeeper accepts, hardened runtime, Developer ID.
 # Usage: scripts/check-dmg.sh <dmg> <version> [--notarised]
 set -euo pipefail
@@ -11,7 +12,8 @@ fail() { echo "check-dmg: $*" >&2; exit 1; }
 [ "$(basename "$DMG")" = "CMDMX-$VERSION.dmg" ] || fail "name is $(basename "$DMG")"
 MNT=$(mktemp -d)
 TMP=$(mktemp -d)
-trap 'hdiutil detach -quiet "$MNT" 2>/dev/null || true; rm -rf "$MNT" "$TMP"' EXIT
+PIDS=()
+trap 'for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; hdiutil detach -quiet "$MNT" 2>/dev/null || true; rm -rf "$MNT" "$TMP"' EXIT
 hdiutil attach -quiet -readonly -nobrowse -mountpoint "$MNT" "$DMG"
 
 [ "$(ls -A "$MNT" | grep -v '^\.' | sort | tr '\n' ' ')" = "Applications CMDMX.app " ] \
@@ -25,7 +27,15 @@ build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
 [ -n "$build" ] && [ "$build" != dev ] || fail "CFBundleVersion is '$build'"
 /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$PLIST" >/dev/null 2>&1 \
   || fail "Info.plist has no NSLocalNetworkUsageDescription (REL-18)"
-for bin in CMDMX cmdmx-daemon cmdmx-mcp cmdmx-media; do
+VIZ="$APP/Contents/Helpers/CMDMXVIZ.app"
+VIZ_BIN="$VIZ/Contents/MacOS/cmdmx-viz"
+[ -x "$VIZ_BIN" ] || fail "no Contents/Helpers/CMDMXVIZ.app with cmdmx-viz (REL-32)"
+VPLIST="$VIZ/Contents/Info.plist"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$VPLIST")" = nl.colourmotion.dmx.viz ] || fail "CMDMXVIZ's bundle id (REL-32)"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$VPLIST")" = "$short" ] || fail "CMDMXVIZ's version is not CMDMX's (REL-32)"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$VPLIST")" = "$build" ] || fail "CMDMXVIZ's build is not CMDMX's (REL-32)"
+for bin in CMDMX cmdmx-daemon cmdmx-mcp cmdmx-media Helpers/CMDMXVIZ.app/Contents/MacOS/cmdmx-viz; do
+  [[ "$bin" == Helpers/* ]] && bin="../$bin"
   archs=$(lipo -archs "$APP/Contents/MacOS/$bin")
   [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]] || fail "$bin is $archs, not universal"
 done
@@ -42,6 +52,19 @@ HOME="$TMP" "$APP/Contents/MacOS/cmdmx-daemon" \
   --no-artnet --no-sacn --no-serial --ipc-port "$PORT" --show-dir "$TMP/Shows" --ticks 20 \
   >"$TMP/daemon.log" 2>&1 || { cat "$TMP/daemon.log" >&2; fail "bundled daemon failed"; }
 
+# REL-34: the bundled CMDMXVIZ, headless beside the bundled daemon, prints a scene line within 10 s.
+HOME="$TMP" "$APP/Contents/MacOS/cmdmx-daemon" \
+  --qlcplus-dir "$APP/Contents/Resources/qlcplus/fixtures" \
+  --no-artnet --no-sacn --no-serial --ipc-port "$PORT" --show-dir "$TMP/Shows" \
+  >"$TMP/daemon2.log" 2>&1 &
+PIDS+=($!)
+"$VIZ_BIN" --headless --ipc-port "$PORT" >"$TMP/viz.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 1 50); do grep -q '^scene ' "$TMP/viz.log" && break; sleep 0.2; done
+grep -q '^scene ' "$TMP/viz.log" || { cat "$TMP/viz.log" "$TMP/daemon2.log" >&2; fail "bundled CMDMXVIZ printed no scene line in 10 s (REL-34)"; }
+for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+PIDS=()
+
 if [ "$NOTARISED" = --notarised ]; then
   xcrun stapler validate "$DMG" >/dev/null || fail "no stapled ticket on the DMG (REL-21)"
   xcrun stapler validate "$APP" >/dev/null || fail "no stapled ticket on CMDMX.app (REL-21)"
@@ -49,7 +72,9 @@ if [ "$NOTARISED" = --notarised ]; then
   [[ "$out" == *accepted* && "$out" == *"source=Notarized Developer ID"* ]] || fail "spctl on the DMG: $out"
   out=$(spctl --assess --type execute -v "$APP" 2>&1) || fail "spctl rejects CMDMX.app: $out"
   [[ "$out" == *accepted* && "$out" == *"source=Notarized Developer ID"* ]] || fail "spctl on CMDMX.app: $out"
-  for bin in CMDMX cmdmx-daemon cmdmx-mcp cmdmx-media; do
+  out=$(spctl --assess --type execute -v "$VIZ" 2>&1) || fail "spctl rejects CMDMXVIZ.app: $out"
+  [[ "$out" == *accepted* && "$out" == *"source=Notarized Developer ID"* ]] || fail "spctl on CMDMXVIZ.app: $out (REL-34)"
+  for bin in CMDMX cmdmx-daemon cmdmx-mcp cmdmx-media ../Helpers/CMDMXVIZ.app/Contents/MacOS/cmdmx-viz; do
     info=$(codesign -dv "$APP/Contents/MacOS/$bin" 2>&1)
     [[ "$info" == *"flags="*runtime* ]] || fail "$bin has no hardened runtime (REL-18)"
     [[ "$info" == *"Authority=Developer ID Application"* ]] || fail "$bin is not signed with a Developer ID (REL-17)"
