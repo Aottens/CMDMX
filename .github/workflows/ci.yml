@@ -59,8 +59,38 @@ jobs:
       - run: cargo clippy -p cmdmx-box --target thumbv8m.main-none-eabihf -- -D warnings
       - run: cargo box
 
+  # FIX-52: decide on a cheap Linux runner, so a PR that leaves the app alone never waits for a macos-15 runner.
+  # A job skipped by its `if:` reports success, so the required `app (Swift, macOS)` check stays green.
+  app-changed:
+    name: anything for the app? (FIX-52)
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+            || ! git fetch -q --depth=1 origin "$base"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "no base to compare with: building"
+          elif git diff --quiet "$base" HEAD -- subprojects/app .github/workflows/ci.yml; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "nothing under subprojects/app or ci.yml changed: skipping the app build"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "the app or ci.yml changed: building"
+          fi
+
   app:
     name: app (Swift, macOS)
+    needs: app-changed
+    if: needs.app-changed.outputs.run == 'true'
     runs-on: macos-15
     defaults:
       run:
