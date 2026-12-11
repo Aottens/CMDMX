@@ -53,7 +53,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- Give *Kerk*'s heights for zones in 3D: the front and back truss (floor to bar) and the movers' stage height.
+- *Kerk*'s heights for 3D zones: front and back truss (floor to bar), stage height. Stage: 5 m deep, 10 m wide.
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
