@@ -371,10 +371,13 @@ without a place is not drawn.
 - **Looking around:** the plan opens fitted to the placed fixtures. Pinch or turn the mouse wheel to zoom, drag with
   two fingers or ⌥-drag to move it, and press **Fit** in the title row to see every placed fixture again, with its marks
   and a margin around them. Each workspace keeps its own zoom while you visit other workspaces and screens.
-- **Expand:** press **Expand** in the title row to give the plan the whole window area of the workspace, while the
-  side column, the attribute bar and the playbacks stay, so you can program from the big plan. Press it again, or
+- **The ⋯ menu:** the title row keeps the switch, **Edit** and **Fit**; **Composer**, **Expand** and **Pop Out**, and
+  in Edit **Draw Zone**, **Zone from Selection** and **Grid**, are in its **⋯** menu, so the title stays readable in a
+  narrow window.
+- **Expand:** choose **Expand** in the title row's ⋯ menu to give the plan the whole window area of the workspace, while the
+  side column, the attribute bar and the playbacks stay, so you can program from the big plan. Choose it again, or
   visit another workspace, to get the four windows back; the zoom stays as it was.
-- **The Plan window:** press **Pop out** in the title row, or choose **Window › Plan** (⇧⌘P), to open the plan in a
+- **The Plan window:** choose **Pop Out** in the title row's ⋯ menu, or choose **Window › Plan** (⇧⌘P), to open the plan in a
   window of its own: move it to a second screen, size it, or make it full screen as any Mac window. See
   [The Plan window](#the-plan-window).
 
@@ -402,7 +405,7 @@ without a place is not drawn.
   right to left, and dragged from the back to the front the back fixtures come first. So one box sets the order a
   Fan or a step follows. A fixture that is already selected keeps its place.
 - **Zones:** each zone is a thin frame with its name, filled faintly with its picture while it is lit; tap the name to
-  select the zone. **Composer** in the title row opens the Composer. See [Zones](zones.md).
+  select the zone. **Composer** in the title row's ⋯ menu opens the Composer. See [Zones](zones.md).
 
 A place is a real position in metres from the front edge of the stage, in the middle, and is saved with the show.
 
@@ -414,7 +417,7 @@ The Plan window shows the same plan as the Fixtures window, with its own zoom, i
 place and arrange there as described on this page; the Arrange softkeys show in the main window while its Edit is
 on. What you type while it is in front goes to the command line of the main window, so you can box a row on the
 second screen and type `@ 50 Enter` without clicking back. **Esc** ends its Edit first, then clears the line;
-**⌘Z** and **⇧⌘Z** undo and redo. There is one Plan window: Pop out or ⇧⌘P while it is open brings it to the
+**⌘Z** and **⇧⌘Z** undo and redo. There is one Plan window: Pop Out or ⇧⌘P while it is open brings it to the
 front. This Mac remembers whether it was open, where, at what size and whether it was full screen, and opens it
 there at the next start; when that screen is gone it opens on the main screen. Its close button closes only the
 Plan window. While the console is locked, it shows the same cover as the main window.
@@ -432,7 +435,7 @@ select as before: Edit changes nothing in the programmer.
   you hold lands on the grid and the others move by the same amount, so a row or a circle keeps its shape. Hold ⌘ while
   you drop to leave it off the grid, for fine placing. A drag is one step for **Undo**. The arrow keys do not move
   fixtures: they keep stepping through the selection and the command history.
-- **Grid size:** the **Grid** menu in the title row, shown while Edit is on, sets the spacing the plan snaps to: 0.1, 0.25, 0.5, 1 or 2 m, or
+- **Grid size:** **Grid** in the title row's ⋯ menu, shown while Edit is on, sets the spacing the plan snaps to: 0.1, 0.25, 0.5, 1 or 2 m, or
   **Other…** to type one (0.05 to 5 m). It is saved with the show.
 - **Arrange:** in Edit the softkeys arrange the selection, in its selection order:
   - **Line** puts the fixtures in a row from left to right, the spacing you give apart, starting where the first one is.

@@ -71,38 +71,43 @@ struct PlanWindow: View {
             info: "Plan · \(placed) placed · \(engine.fixtures.count - placed) not placed",
             accessory: {
                 // The switch and the buttons never shrink; the info gives way first (the Plan's row is the fullest).
+                // FIX-33: the switch, Edit and Fit stay in the row; the rest goes in one ⋯ menu, so the title keeps
+                // its room at the usual widths.
                 HStack(spacing: 8) {
                     if !popOut, let switcher { WindowSwitch(view: switcher) }
-                    // PLN-16: the plan grid; it only matters while placing, so it shows in Edit.
-                    if editing {
-                        Menu("Grid \(planNumber(engine.planGrid)) m") {
-                            ForEach([0.1, 0.25, 0.5, 1, 2], id: \.self) { g in
-                                Button("\(planNumber(g)) m") { engine.settingsPlan(grid: g) }
-                            }
-                            Button("Other…") { gridText = planNumber(engine.planGrid); askGrid = true }
-                        }
-                        .menuStyle(.borderlessButton)
-                    }
-                    // ZON-17: draw a zone with a drag, or make one around the selection.
-                    if editing {
-                        Button("Zone") { drawZone.toggle() }
-                            .buttonStyle(FlatButton(fill: drawZone ? .blue : nil, compact: true))
-                        Button("Zone from selection") { engine.zoneFromSelection(name: nextZoneName()) }
-                            .buttonStyle(FlatButton(compact: true))
-                            .disabled(programmer.selection.isEmpty)
-                    }
-                    // ZON-18: the Composer, in a window of its own.
-                    Button("Composer") { openWindow(id: "composer") }.buttonStyle(FlatButton(compact: true))
                     // PLN-13: Edit unlocks the plan; it changes nothing in the programmer.
                     Button("Edit") { if popOut { ui.planWindowEdit = !editing } else { ui.planEdit = editing ? nil : workspace } }
                         .buttonStyle(FlatButton(fill: editing ? .blue : nil, compact: true))
                     Button("Fit") { fitRequest += 1 }.buttonStyle(FlatButton(compact: true))
-                    if !popOut {
-                        // PLN-25: the Plan takes the whole window grid of this workspace.
-                        Button("Expand") { ui.planExpand = expanded ? nil : workspace }
-                            .buttonStyle(FlatButton(fill: expanded ? .blue : nil, compact: true))
-                        // PLN-28: the Plan window; open already, this brings it to the front.
-                        Button("Pop out") { openWindow(id: "plan") }.buttonStyle(FlatButton(compact: true))
+                    Menu("⋯") {
+                        if editing {
+                            // ZON-17: draw a zone with a drag, or make one around the selection.
+                            Toggle("Draw Zone", isOn: $drawZone)
+                            Button("Zone from Selection") { engine.zoneFromSelection(name: nextZoneName()) }
+                                .disabled(programmer.selection.isEmpty)
+                            // PLN-16: the plan grid; it only matters while placing, so it shows in Edit.
+                            Menu("Grid \(planNumber(engine.planGrid)) m") {
+                                ForEach([0.1, 0.25, 0.5, 1, 2], id: \.self) { g in
+                                    Button("\(planNumber(g)) m") { engine.settingsPlan(grid: g) }
+                                }
+                                Button("Other…") { gridText = planNumber(engine.planGrid); askGrid = true }
+                            }
+                            Divider()
+                        }
+                        // ZON-18: the Composer, in a window of its own.
+                        Button("Composer") { openWindow(id: "composer") }
+                        if !popOut {
+                            // PLN-25: the Plan takes the whole window grid of this workspace.
+                            Toggle("Expand", isOn: Binding(get: { expanded }, set: { ui.planExpand = $0 ? workspace : nil }))
+                            // PLN-28: the Plan window; open already, this brings it to the front.
+                            Button("Pop Out") { openWindow(id: "plan") }
+                        }
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help("Zones, grid, Composer, Expand and Pop Out")
+                    // ZON-17: while a zone is being drawn, the row says so (the toggle is in the menu).
+                    if editing && drawZone {
+                        Button("Zone") { drawZone = false }.buttonStyle(FlatButton(fill: .blue, compact: true))
                     }
                 }
                 .fixedSize()
