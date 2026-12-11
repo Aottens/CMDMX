@@ -140,7 +140,8 @@ fn shutter(dmx: &[u8], base: usize, a: &AttributeDef) -> Shutter {
     }
 }
 
-/// Pan, tilt, zoom and shutter an attribute list has; `None` for the ones it lacks.
+/// Pan, tilt, zoom and shutter an attribute list has; `None` for the ones it lacks. VIS-20: a
+/// list without `Strobe` reads its `Shutter`, whose strobe ranges count as strobe.
 fn motion(mode: &Mode, dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Motion {
     let v = |n: &str| find(atts, n).map(|a| value(dmx, base, a));
     let zoom = match (v("Zoom"), mode.zoom_degrees) {
@@ -151,7 +152,9 @@ fn motion(mode: &Mode, dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Motion
         pan: v("Pan").map(|p| (p - 0.5) * mode.pan_degrees.unwrap_or(540.0)),
         tilt: v("Tilt").map(|t| (t - 0.5) * mode.tilt_degrees.unwrap_or(270.0)),
         zoom,
-        shutter: find(atts, "Strobe").map(|a| shutter(dmx, base, a)),
+        shutter: find(atts, "Strobe")
+            .or_else(|| find(atts, "Shutter"))
+            .map(|a| shutter(dmx, base, a)),
     }
 }
 
@@ -211,7 +214,7 @@ pub fn decode(mode: &Mode, address: u16, dmx: &[u8]) -> Decoded {
 }
 
 /// `v` turned by `deg` about +x, +y or +z (a right-handed rotation).
-fn rotate(axis: usize, deg: f32, v: [f32; 3]) -> [f32; 3] {
+pub(crate) fn rotate(axis: usize, deg: f32, v: [f32; 3]) -> [f32; 3] {
     let (s, c) = deg.to_radians().sin_cos();
     let [x, y, z] = v;
     match axis {

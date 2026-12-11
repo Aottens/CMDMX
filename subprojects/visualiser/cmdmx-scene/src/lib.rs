@@ -15,9 +15,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod head;
 mod net;
+mod stage;
 use cmdmx_core::profile::Profile;
 pub use head::{aim, decode, orient, Decoded, Head, Shutter};
 pub use net::Network;
+pub use stage::{At, Hit, Part, Shape, Stage};
 
 /// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white.
 pub const WARM_WHITE: [f32; 3] = [1.0, 0.72, 0.48];
