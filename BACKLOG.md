@@ -725,7 +725,8 @@ parallel; first a product brief.
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
-| VIZ-01 | Write the visualiser's product brief (`specs/visualiser-brief.md`): goal and users, the reference products (Capture, Depence, Vision, WYSIWYG, grandMA3D, Realizzer), how it couples to CMDMX's whole background structure (daemon, IPC, show file, fixture library and GDTF, plan places, zones, media) so it runs standalone or inside CMDMX, taking over the patch and creating the fixtures, building the stage model from a plot with an AI assistant, rendering and platform choices, phases and first milestone; the owner approves. | IDEA-41 | M | todo |
+| VIZ-01 | Write the visualiser's product brief (`specs/visualiser-brief.md`): goal and users, the reference products (Capture, Depence, Vision, WYSIWYG, grandMA3D, Realizzer), how it couples to CMDMX's whole background structure (daemon, IPC, show file, fixture library and GDTF, plan places, zones, media) so it runs standalone or inside CMDMX, taking over the patch and creating the fixtures, building the stage model from a plot with an AI assistant, rendering and platform choices, phases and first milestone; the owner approves. | IDEA-41 | M | done (2026-12-11, #439) |
+| VIZ-02 | Write the module spec `specs/modules/visualiser.md` for V1 of the brief (the rig in 3D from IPC-58, the workspace and its CI job, the CMDMXVIZ name in `brand.md`) and the two early CMDMX criteria it asks for (orientation in the place, a fixture uuid), with the `Builds:` line; the owner approves. | IDEA-41 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),

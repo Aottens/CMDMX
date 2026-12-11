@@ -7,8 +7,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Now
 - Phase 1: a well-working general DMX console. Its finish line is a real Sunday service on CMDMX (VS4-03).
 - The church keeps running on Lightkey until Christmas, then on CMDMX (owner, 2026-11-06).
-- IDEA-35 batches D (working on many at once), E (patch and profiles), F (controls and small things), G (show files),
-  I (behaviour that differs from Titan) and J (input paths) are complete; schema 15 holds batch I's keys.
+- IDEA-35 batches D, E, F, G, I (behaviour that differs from Titan) and J are complete; schema 15 holds batch I's keys.
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
@@ -18,7 +17,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
    candidate is cut from main on the owner's word (REL-26).
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03), FIX-36.
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
+5. CMDMXVIZ, the 3D visualiser, runs as a track of its own: next its V1 spec, VIZ-02 (`specs/visualiser-brief.md`).
+6. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):

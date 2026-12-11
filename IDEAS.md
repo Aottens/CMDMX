@@ -66,7 +66,7 @@ the backlog, not the whole idea.
 | IDEA-38 | Workspaces that are not on show leave the accessibility tree (FUN-01 run, 2026-11-03) | done (UI-81; CTR-10 #294) | 1 (owner 2026-11-11) | UI |
 | IDEA-39 | Strips are cut off on a window with the Dock (FUN-01 run, 2026-11-03) | spec UI-63, build FIT-01 | 1 (owner 2026-11-07) | UI |
 | IDEA-40 | A function's hint stays after it is disarmed (FUN-03 run, 2026-11-03) | spec P1-30 proposed (UI-50) | 1 (owner 2026-11-04) | UI |
-| IDEA-41 | Our own 3D visualiser: a project of its own that runs standalone or inside CMDMX (owner 2026-11-04; amended 2026-12-10) | triaged | moved forward (owner 2026-12-10): product brief VIZ-01 now, its own project in parallel | new `visualiser.md`, PAT, LIB, IPC, UI |
+| IDEA-41 | Our own 3D visualiser: a project of its own that runs standalone or inside CMDMX (owner 2026-11-04; amended 2026-12-10) | triaged; brief approved 2026-12-11 (`specs/visualiser-brief.md`, VIZ-01); next the V1 spec (VIZ-02) | a track of its own beside phase 1, as phase 10 (owner 2026-12-11) | new `visualiser.md`, PAT, LIB, IPC, UI |
 | IDEA-42 | A phone page the console serves on the network, with a login set in the console: walk the patch fixture by fixture, readdress, highlight to check | spec P1-34 approved (`remote.md` RMT-01..16); RMB-01, RMB-02 and RMB-03 done; parking on the phone with PRK-02 | 1 (owner 2026-11-06, before Christmas) | new `remote.md`, PAT, PRG, IPC, daemon |
 | IDEA-43 | Park fixtures: the rig on paper is bigger than what hangs; a parked fixture leaves output, groups and selection, its programming kept | done (P1-35; PRK-01 #261, PRK-02 #262) | 1 (owner 2026-11-06) | PAT, PRG, GRM, IPC, UI |
 | IDEA-44 | The live stripes on the fixture tiles step visibly during a fade or a fader move | done (IPC-58, IPC-59 at 25 a second; SEE-11 done) | 1 (owner 2026-11-07) | IPC, UI |
@@ -892,6 +892,12 @@ fully inside CMDMX; that lets the two be built in parallel. Wanted: smart things
 creating the fixtures from it, and building the 3D model by describing it from a plot with an AI assistant ("Er zijn
 zat mogelijkheden!"). First a product brief (VIZ-01, `BACKLOG.md`) that takes CMDMX's background structure in full
 (daemon, IPC, show file, fixture library, plan places, zones) and says how the visualiser couples to it.
+**Brief (2026-12-11, VIZ-01):** `specs/visualiser-brief.md`, approved. It proposes `cmdmx-viz`, a Rust +
+Bevy program in its own workspace (`subprojects/visualiser/`) that is a client of the daemon inside CMDMX and listens to
+Art-Net, sACN or an MVR on its own; the stage lives in an MVR next to the show, the engine stays without 3D. First
+milestone V1: the rig in 3D from IPC-58, no engine change. Early CMDMX tasks it proposes: orientation in the place, a
+fixture uuid, keeping imported GDTF files. **Approved by the owner 2026-12-11**, every recommendation accepted; the
+name is CMDMXVIZ, styled as CMDMX; the church Mac is a Mac mini with the MacBook Air's chip (brief, section 13).
 
 ### IDEA-42 — A phone page for walking the patch (2026-11-06)
 **Owner's intent:** alone on a stage with the console somewhere at the back and no printed patch. A

@@ -42,9 +42,10 @@ Phase 1, under active development, not yet trusted for a full service: the churc
 CMDMX has driven the real church rig through the Eurolite: fades comparable with Lightkey, and `kill -9` mid-show
 dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pixel effects, zones with video and NDI in
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
-the first service; the Plan's Front and Side views (ZDB-03), FIX-36 and the visualiser brief (VIZ-01). The open-hardware
-desk ([`hardware.md`](specs/modules/hardware.md)) runs beside it (HWB-10, HWB-11). Progress: [`STATE.md`](STATE.md),
-plan: [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+the first service; the Plan's Front and Side views (ZDB-03) and FIX-36. Beside it run the open-hardware desk
+([`hardware.md`](specs/modules/hardware.md); HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser
+([brief](specs/visualiser-brief.md); VIZ-02 next). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md);
+site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
 
