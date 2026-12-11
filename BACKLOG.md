@@ -740,7 +740,7 @@ VZE-02 alone (before V4).
 V2 spec `visualiser.md` VIS-15..25 with IPC-75 (VIZ-03). Builds: VZE-03 alone (the CMDMX session); VZB-05 alone (M);
 VZB-06 + VZB-07 + VZB-08 (the daemon source and drawing, Art-Net and sACN, the manual and run; VZB-06 is the one M; needs
 VZB-05 and VZE-03); VZE-04 alone (M, the CMDMX session).
-V3 spec `visualiser.md` VIS-26..35 with AST-10 and SHW-48 (VIZ-04). Builds: VZE-05 alone and VZE-06 alone (the CMDMX
+V3 spec `visualiser.md` VIS-26..36 with AST-10 and SHW-48 (VIZ-04). Builds: VZE-05 alone and VZE-06 alone (the CMDMX
 session; they share nothing); VZB-09 alone (M); VZB-10 alone (M, with FIX-45, the same beam drawing); VZB-11 + VZB-12
 (the scene server, then the manual and run; VZB-11 is the one M; needs VZB-10, VZE-05, VZE-06).
 
@@ -765,7 +765,7 @@ session; they share nothing); VZB-09 alone (M); VZB-10 alone (M, with FIX-45, th
 | VZE-05 | CMDMX `cmdmx-mcp`: the stage tools `scene_state`, `scene_command`, `scene_commands`, `scene_snapshot` on CMDMXVIZ's scene server; tests `ast_10_…`. For the CMDMX session, before VZB-12. Needs VIZ-04. | AST-10 | S | todo |
 | VZE-06 | CMDMX daemon: a show's `<name>.mvr` follows `show.rename`, `save_as`, `save_copy` and `delete`; tests `shw_48_…`. For the CMDMX session, before VZB-12. Needs VIZ-04. | SHW-48 | S | todo |
 | VZB-09 | `cmdmx-scene`'s stage: the parts and their refusals, MVR written and read back, undo, the beam's end on a part, and Shutter read as Strobe; tests `vis_26_…` to `vis_29_…`, `vis_20_…`. Needs VIZ-04. | VIS-20, 26..29 | M | todo |
-| VZB-10 | `cmdmx-viz` draws the parts and glTF models, beams and pools on them (and FIX-45), and opens and saves the stage file next to the show; tests `vis_31_…`. Needs VZB-09. | VIS-30, 31 | M | todo |
+| VZB-10 | `cmdmx-viz` draws the parts and glTF models, beams as wide as their lens and their pools on parts (and FIX-45), and opens and saves the stage file next to the show; tests `vis_31_…`, `vis_36_…`. Needs VZB-09. | VIS-30, 31, 36 | M | todo |
 | VZB-11 | `cmdmx-viz`'s scene server on 7321: the contract, the guard from the daemon or the **A** key, `scene.snapshot`; tests `vis_32_…` to `vis_34_…`. Needs VZB-10. | VIS-32..34 | M | todo |
 | VZB-12 | The manual's *Building the stage*, `tests/manual/visualiser.md` extended, the run where Claude builds *Kerk*'s stage. Needs VZB-11, VZE-05, VZE-06. | VIS-35 | S | todo |
 

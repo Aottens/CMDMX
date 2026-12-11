@@ -84,7 +84,7 @@ undo. It can only change the show while the operator allows it.
   fixture, and a cue list from a short running order with fades; the operator checks them on the plan and steps one
   back with Undo; the show is saved; switched off mid-way, the next change is refused. Tests: the run file.
 
-### The stage (VIZ-04; proposed, waiting for the owner)
+### The stage (VIZ-04; approved by owner 2026-12-11)
 - **AST-10** **The stage tools.** Besides the daemon, `cmdmx-mcp` connects to CMDMXVIZ's scene server on
   `127.0.0.1:7321` (`--scene-port <n>`; `visualiser.md` VIS-32) as `hello {client: "assistant"}`. It retries once a
   second, as with the daemon. Four tools:

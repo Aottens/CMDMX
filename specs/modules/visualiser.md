@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..35 (V3) proposed (VIZ-04), waiting for the owner.** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -252,7 +252,7 @@ Each with a recommendation.
 5. No smoothing between DMX frames unless the run shows it is jerky.
 6. One pan and tilt direction for every type until GDTF (V4).
 
-## V3: the stage and the assistant (VIZ-04; proposed, waiting for the owner)
+## V3: the stage and the assistant (VIZ-04; approved by owner 2026-12-11)
 V3 of the brief (section 11, with sections 6 and 8): the stage stands around the rig. It is built from parts by numbers
 (a room, decks, trusses, pipes, screens, LED walls, boxes, stairs) and from imported glTF models, saved as an MVR file
 next to the show, and an assistant builds it through `cmdmx-mcp` as it programs the show (`assistant.md`). Beams end
@@ -297,6 +297,12 @@ to the back, z up from the deck top, metres.
   `cmdmx-scene`. Tests `vis_29_…` (a beam on a back wall, on a screen, past a truss it misses, through a Mesh).
 
 ### Drawing and the file (cmdmx-viz)
+- **VIS-36** **A beam starts as wide as its lens** (owner, 2026-12-11; amends VIS-11). A beam leaves the lens with
+  the lens's width and widens from there at its beam angle (VIS-10, VIS-19), as if it came from the lamp behind the lens.
+  So a cone is cut off at the lens, and a pool at distance *d* has radius *r* + *d* × tan(angle / 2), with *r* the lens
+  radius. Lens diameters by kind until GDTF bodies (V4) bring the real ones: mover 0.12 m, wash 0.20 m, dimmer 0.15 m,
+  other 0.10 m, and a bar cell its cell pitch (PLN-27) or 0.04 m. The pool's size is computed in `cmdmx-scene` with
+  VIS-29's end point. Tests `vis_36_…` (the pool's radius at a distance, each kind's lens, a bar cell).
 - **VIS-30** **Drawing the parts.** Each kind is drawn as itself: a truss with its four chords and its diagonals, a
   pipe as a tube, a screen matte white (it takes the light), an LED wall black (media come in V5), a room's walls seen
   from the inside only (so the camera outside looks in), and the rest in plain colours, or a part's own `colour`. A
@@ -377,6 +383,17 @@ Each with a recommendation.
 - **VZE-06** alone (S, the CMDMX session): SHW-48.
 - **VZB-09** alone (M): the stage in `cmdmx-scene`: parts, MVR, undo and the beam hit (VIS-26..29), and Shutter
   (VIS-20).
-- **VZB-10** alone (M): drawing the parts, glTF, and the stage file next to the show (VIS-30, 31). Needs VZB-09.
+- **VZB-10** alone (M): drawing the parts, glTF, beams as wide as their lens, and the stage file next to the show
+  (VIS-30, 31, 36). Needs VZB-09.
 - **VZB-11 + VZB-12**, one build (one M): the scene server, the guard and the snapshot (VIS-32..34), then the manual
   and the run (VIS-35). Needs VZB-10, VZE-05 and VZE-06.
+
+### Owner decisions (VIZ-04, 2026-12-11: every recommendation accepted)
+1. The stage is saved as MVR from V3, with the numbers in its `UserData`.
+2. The assistant is the only editor in V3; a panel only if missed.
+3. The scene server on port 7321, guarded by CMDMX's assistant switch, or **A** on its own.
+4. `cmdmx-mcp`'s stage tools are a CMDMX task (VZE-05).
+5. Light stops on every part but imported models until shadows (V5).
+6. The stage file follows a renamed, copied or deleted show (SHW-48).
+7. An attribute named Shutter is read as Strobe.
+8. The owner's addition: a beam starts as wide as its lens, from the lamp behind it (VIS-36).
