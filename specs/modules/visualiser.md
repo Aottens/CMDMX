@@ -308,8 +308,10 @@ to the back, z up from the deck top, metres.
   pipe as a tube, a screen matte white (it takes the light), an LED wall black (media come in V5), a room's walls seen
   from the inside only (so the camera outside looks in), and the rest in plain colours, or a part's own `colour`. A
   Mesh is the glTF model, turned from glTF's y up to the plan's z up, metres. With a stage file, V1's deck from
-  `--deck` gives way to the stage's decks, and VIS-06's row of unplaced fixtures stands behind the deepest deck. The
-  40 m floor lies under the lowest room or deck. VIS-13's bar holds with *Kerk*'s stage. Checked in the run.
+  `--deck` gives way to the stage's decks, and VIS-06's row of unplaced fixtures stands behind the deepest deck; when
+  the stage has a Room, it stands 1 m in front of the Room's back wall instead, so it is inside the room (amended
+  2026-12-12, V3b question 8). The 40 m floor lies under the lowest room or deck. VIS-13's bar holds with *Kerk*'s stage. Checked in the run; the row's place is
+  computed in `cmdmx-scene`, test `vis_30_the_unplaced_row_stands_inside_the_room`.
 - **VIS-31** **The stage follows the show.** Inside CMDMX the stage file is `<shows folder>/<show name>.mvr` (the
   folder from `show.list`'s `dir`, SHW-22; the name from the `show` snapshot). It opens at start and again when a
   snapshot brings another show. A `show` delta that only changes the name (a rename, SHW-22) points the stage at
@@ -420,7 +422,7 @@ stage stays CMDMXVIZ's (VIS-26..31). Builds on `plan.md` (PLN-01, 03, 33, `plan_
   its box, a part by its surface (VIS-29) and a Mesh by its bounds; the nearest hit wins. Tests `vis_37_…` (the nearest
   of two, a cell, a Mesh, nothing).
 - **VIS-38** **Moving.** A drag that starts on a selected item moves the whole selection across the horizontal plane at
-  its height; ⌥-drag moves it up and down. Moves snap to the show's `plan_grid` (PLN-01), or to 0.1 m on its own; ⌘
+  its height; ⌥-drag moves it up and down. Moves snap to the show's `plan_grid` (PLN-02), or to 0.1 m on its own; ⌘
   while dragging moves freely. The window draws the move as it goes and sends it once, on release: the fixtures as one
   `patch.place_each` (one undo step in CMDMX, the Plan follows by its delta), the parts as one `scene.edit_each`. That
   is a new scene command, `scene.edit_each {parts: [{id, …}]}`: one undo step for many parts, open to the assistant too
@@ -450,9 +452,10 @@ stage stays CMDMXVIZ's (VIS-26..31). Builds on `plan.md` (PLN-01, 03, 33, `plan_
   | Truss | 3 m, hung at 4 m |
   | Pipe | 3 m, hung at 4 m |
 
-  **Import model…** opens a file dialog for a glTF file. ⌫ removes the selected parts in one undo step. Fixtures are
-  never added or removed here: patching stays CMDMX's. Tests `vis_41_…` (each default passes VIS-26, removing is one
-  step).
+  **Import model…** opens a file dialog for a glTF file. ⌫ removes the selected parts in one undo step, with a new
+  scene command `scene.remove_each {ids: […]}`, open to the assistant too (amends VIS-32). Fixtures are
+  never added or removed here: patching stays CMDMX's. Tests `vis_41_…` (each default passes VIS-26, `scene.remove_each`
+  is one step).
 - **VIS-42** **Where editing works.** Parts can always be edited from the window: that is the person at the screen, so
   the assistant's guard (VIS-33) does not apply. Fixtures can only be moved inside CMDMX. While CMDMX is locked, the
   daemon refuses a move (IPC-50) and the status line shows its text. On its own, a fixture cannot be dragged, and the
@@ -492,7 +495,7 @@ Each with a recommendation.
    typing turns out slow.
 8. **The unplaced row inside the room** (the open question in `STATE.md`, from VZB-12's run): today it stands behind
    the deepest deck, which in *Kerk* is outside the back wall. *Recommended:* when the stage has a Room, the row stands
-   1 m in front of its back wall, so you can see it and drag lamps from it. That amends VIS-30, and VZB-13 builds it.
+   1 m in front of its back wall, so you can see it and drag lamps from it. VIS-30 says so, and VZB-13 builds it.
 
 ### Builds (V3b, proposed)
 No CMDMX task: `patch.place`, `patch.place_each`, `plan_grid` and the lock exist.
