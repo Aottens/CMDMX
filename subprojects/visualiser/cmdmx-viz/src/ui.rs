@@ -5,7 +5,6 @@
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -14,7 +13,7 @@ use bevy::input::keyboard::KeyboardInput;
 use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use cmdmx_scene::{landing, new_part, panel, typed, Item, Panel, Part, Shape, ADDABLE, NOT_SHARED};
+use cmdmx_scene::{landing, new_part, panel, typed, Item, Panel, ADDABLE, NOT_SHARED};
 
 use crate::camera::SnapCam;
 use crate::edit::{self, note, Edit, Port};
@@ -224,6 +223,8 @@ pub fn click(
 /// VIS-41: asks for a glTF file, adds it as a Mesh standing at `at` and answers its id.
 #[cfg(target_os = "macos")]
 fn import_model(shared: &Mutex<crate::Shared>, tx: &Sender<String>, at: [f32; 3]) {
+    use cmdmx_scene::{Part, Shape};
+    use std::path::PathBuf;
     let script =
         r#"POSIX path of (choose file of type {"glb","gltf"} with prompt "Import a glTF model")"#;
     let out = std::process::Command::new("osascript")
