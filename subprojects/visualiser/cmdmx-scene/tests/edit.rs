@@ -282,9 +282,9 @@ fn vis_38_a_move_snaps_the_grabbed_item_to_the_grid() {
     assert_at(d.moved(), [0.7, 0.3, 0.0]);
     // ⌘ moves freely.
     assert_at(d.to([0.62, 0.1, 0.7], None), [0.62, 0.1, 0.0]);
-    // ⌥: up and down only.
+    // ⌥: up and down only, on the height step (VIS-51).
     let mut d = Drag::new(vec![Item::Fixture(1)], anchor, true);
-    assert_at(d.to([0.4, 0.4, 0.33], Some(0.5)), [0.0, 0.0, 0.5]);
+    assert_at(d.to([0.4, 0.4, 0.33], Some(0.5)), [0.0, 0.0, 0.35]);
 }
 
 #[test]

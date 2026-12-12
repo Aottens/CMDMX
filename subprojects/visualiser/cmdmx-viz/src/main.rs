@@ -474,6 +474,7 @@ fn main() {
                 banner,
                 edit::gizmos_on_top,
                 ui::setup,
+                edit::readout_setup,
             ),
         )
         .add_systems(
@@ -489,6 +490,7 @@ fn main() {
                 rig::status,
                 rig::labels,
                 edit::outline,
+                edit::readout,
                 operator,
                 camera::drive,
                 camera::keys,

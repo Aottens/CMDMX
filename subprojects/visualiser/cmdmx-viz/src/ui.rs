@@ -13,7 +13,9 @@ use bevy::input::keyboard::KeyboardInput;
 use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use cmdmx_scene::{landing, new_part, panel, typed, Item, Panel, ADDABLE, NOT_SHARED};
+use cmdmx_scene::{
+    handle, landing, new_part, panel, typed, Item, Panel, ADDABLE, NOT_SHARED, TURN_STEPS,
+};
 
 use crate::camera::SnapCam;
 use crate::edit::{self, note, Edit, Port};
@@ -34,6 +36,8 @@ pub enum Click {
     Add(&'static str),
     Import,
     Field(&'static str),
+    /// VIS-50: the turn step, degrees.
+    Step(f32),
 }
 
 /// A node that belongs to the UI: a press that starts on it never reaches the 3D window.
@@ -194,6 +198,7 @@ pub fn click(
                 text: shown.unwrap_or_default(),
             };
         }
+        Some(Click::Step(s)) => edit.turn_step = s,
         Some(Click::Add(label)) => {
             let id = uuid::Uuid::new_v4().to_string();
             let part = point().and_then(|p| new_part(label, id.clone(), p));
@@ -359,16 +364,25 @@ pub fn sync(
     mut commands: Commands,
     edit: Res<Edit>,
     cur: Res<Current>,
+    port: Res<Port>,
     mut typing: ResMut<Typing>,
-    mut shown: Local<Option<(Entity, Panel, Option<(&'static str, String)>)>>,
+    mut shown: Local<Option<(Entity, Panel, Option<(&'static str, String)>, Option<f32>)>>,
 ) {
     let want = panel(cur.scene.as_ref(), &cur.stage, edit.selection.items());
+    // VIS-50: the turn step is shown while the selection has a handle.
+    let step = handle(
+        cur.scene.as_ref(),
+        &cur.stage,
+        edit.selection.items(),
+        port.0.is_some(),
+    )
+    .map(|_| edit.turn_step);
     let editing = typing.field.map(|f| (f, typing.text.clone()));
     if want.is_none() {
         typing.field = None;
     }
     let same = match (&*shown, &want) {
-        (Some((_, p, e)), Some(w)) => p == w && *e == editing,
+        (Some((_, p, e, s)), Some(w)) => p == w && *e == editing && *s == step,
         (None, None) => true,
         _ => false,
     };
@@ -419,7 +433,28 @@ pub fn sync(
                     line.spawn(text(value, 14.0, TEXT));
                 });
             }
+            if let Some(now) = step {
+                root.spawn(Node {
+                    column_gap: px(4),
+                    padding: UiRect::axes(px(4), px(2)),
+                    ..default()
+                })
+                .with_children(|line| {
+                    line.spawn(text("turn step", 14.0, DIM));
+                    for s in TURN_STEPS {
+                        line.spawn((
+                            Click::Step(s),
+                            Node {
+                                padding: UiRect::axes(px(6), px(2)),
+                                ..default()
+                            },
+                            BackgroundColor(if s == now { EDITING } else { BUTTON }),
+                        ))
+                        .with_child(text(format!("{s}"), 14.0, TEXT));
+                    }
+                });
+            }
         })
         .id();
-    *shown = Some((root, p, editing));
+    *shown = Some((root, p, editing, step));
 }

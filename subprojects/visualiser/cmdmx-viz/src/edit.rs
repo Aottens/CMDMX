@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use cmdmx_scene::{
-    drag_point, pick, place_each, Drag, Item, Moves, Scene, Selection, Stage, OWN_GRID,
+    axis_point, drag_point, grab, handle, move_label, place_each, ring_angle, target, turn_each,
+    turn_label, Drag, Grip, Handle, Item, Moves, Ring, Scene, Selection, Stage, Target, Turning,
+    OWN_GRID, RING, TURN_STEP,
 };
 
 use crate::camera::SnapCam;
@@ -50,18 +52,59 @@ struct Active {
     stage: Arc<Stage>,
     key: Option<([f32; 3], bool)>,
     moves: Moves,
+    /// VIS-49, VIS-50: a grip of the handle is held (then `drag` is only the arrow's).
+    held: Option<Held>,
 }
 
-#[derive(Resource, Default)]
+/// VIS-48: the grip held, with the handle's centre as it was at the press.
+struct Held {
+    grip: Grip,
+    centre: [f32; 3],
+    /// An arrow: where along its axis the pointer was at the press.
+    s0: f32,
+    /// A ring: the turn and the ring's axis.
+    turn: Option<(Turning, [f32; 3])>,
+    /// Follows the pointer only once it has moved more than `CLICK` (VIS-48).
+    live: bool,
+    label: String,
+}
+
+impl Active {
+    /// What letting go now does.
+    fn release(&self, free: bool) -> Moves {
+        match self.held.as_ref().and_then(|h| h.turn.as_ref()) {
+            Some((t, _)) => t.release(&self.scene, &self.stage),
+            None => self.drag.release(&self.scene, &self.stage, free),
+        }
+    }
+}
+
+#[derive(Resource)]
 pub struct Edit {
     pub selection: Selection,
     press: Option<Press>,
     drag: Option<Active>,
     /// Fixtures released and sent, drawn at their target until CMDMX shows them there.
-    flight: Option<(Vec<(u32, [f32; 3])>, Instant)>,
+    flight: Option<(Moves, Instant)>,
     /// What is drawn on the window's copy now, and the generation it was drawn on.
     shown: Moves,
     applied: u64,
+    /// VIS-50: the step a ring turns in, degrees; not saved.
+    pub turn_step: f32,
+}
+
+impl Default for Edit {
+    fn default() -> Self {
+        Edit {
+            selection: Selection::default(),
+            press: None,
+            drag: None,
+            flight: None,
+            shown: Moves::default(),
+            applied: 0,
+            turn_step: TURN_STEP,
+        }
+    }
 }
 
 impl Edit {
@@ -69,6 +112,70 @@ impl Edit {
     pub fn grabbing(&self) -> bool {
         self.drag.is_some() || self.press.as_ref().is_some_and(|p| p.grab)
     }
+
+    /// VIS-49, VIS-50: the readout of the grip being dragged.
+    fn label(&self) -> Option<&str> {
+        let h = self.drag.as_ref()?.held.as_ref().filter(|h| h.live)?;
+        Some(&h.label)
+    }
+}
+
+/// VIS-48: the handle of the selection and its size in metres: the same on screen at any zoom.
+fn handle_now(c: &Current, sel: &Selection, port: Option<u16>, eye: Vec3) -> Option<(Handle, f32)> {
+    let h = handle(c.scene.as_ref(), &c.stage, sel.items(), port.is_some())?;
+    let size = (to_bevy(h.centre) - eye).length() * 0.15;
+    Some((h, size))
+}
+
+/// VIS-49, VIS-50: the drag a press on `g` starts; it follows once the pointer has moved.
+fn grip_drag(
+    g: Grip,
+    h: &Handle,
+    scene: Scene,
+    stage: Arc<Stage>,
+    (o, d): ([f32; 3], [f32; 3]),
+) -> Option<Active> {
+    let anchor = place_of(&scene, &stage, h.items.first()?)?;
+    let (drag, s0, turn) = match g {
+        Grip::Arrow(k) => (
+            Drag::along(h.items.clone(), anchor, k),
+            axis_point(o, d, h.centre, k)?,
+            None,
+        ),
+        Grip::Ring(r) => {
+            let (axis, first) = match r {
+                Ring::Rot => (h.rings[0], h.angles[0]),
+                Ring::Tilt => (h.rings[1], h.angles[1]),
+                Ring::Roll => (h.rings[2], h.angles[2]),
+            };
+            let pointer = ring_angle(o, d, h.centre, axis).unwrap_or(0.0);
+            // ponytail: `drag` is a dummy for a turn, `Active::release` ignores it.
+            let turning = Turning::new(h.items.clone(), r, first, pointer);
+            (
+                Drag::new(Vec::new(), anchor, false),
+                0.0,
+                Some((turning, axis)),
+            )
+        }
+    };
+    Some(Active {
+        drag,
+        anchor,
+        vertical: false,
+        start: anchor,
+        scene,
+        stage,
+        key: None,
+        moves: Moves::default(),
+        held: Some(Held {
+            grip: g,
+            centre: h.centre,
+            s0,
+            turn,
+            live: false,
+            label: String::new(),
+        }),
+    })
 }
 
 pub(crate) fn ray(
@@ -121,6 +228,7 @@ fn touch(link: &Link) {
 fn show(c: &mut Current, m: &Moves) {
     if let Some(s) = &mut c.scene {
         s.preview(&m.places);
+        s.preview_turns(&m.turns);
     }
     if !m.parts.is_empty() {
         let parts = m.parts.iter().map(|p| (p.clone(), None)).collect();
@@ -157,6 +265,7 @@ fn start(
         stage: c.stage.clone(),
         key: None,
         moves: Moves::default(),
+        held: None,
     })
 }
 
@@ -184,6 +293,7 @@ pub fn run(
         flight,
         shown,
         applied,
+        turn_step,
     } = &mut *edit;
     let held = |k: [KeyCode; 2]| keys.any_pressed(k);
     let shift = held([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
@@ -214,15 +324,30 @@ pub fn run(
                     &empty
                 }
             };
-            let hit = cursor_ray.and_then(|(o, d)| pick(scene, &c.stage, o, d));
-            let grab = !shift && hit.as_ref().is_some_and(|h| selection.contains(h));
+            let hd = handle_now(c, selection, port.0, cam_at.translation());
+            let found = cursor_ray.and_then(|r| {
+                let (h, size) = hd.as_ref().map_or((None, 0.0), |(h, s)| (Some(h), *s));
+                target(scene, &c.stage, h, r.0, r.1, size)
+            });
+            let (mut hit, mut grab) = (None, false);
+            match (found, &hd, cursor_ray) {
+                (Some(Target::Grip(g)), Some((h, _)), Some(r)) => {
+                    // VIS-48: a grip is held at once; the camera does not orbit.
+                    *drag = grip_drag(g, h, scene.clone(), c.stage.clone(), r);
+                }
+                (Some(Target::Item(i)), ..) => {
+                    grab = !shift && selection.contains(&i);
+                    hit = Some(i);
+                }
+                _ => {}
+            }
             *press = Some(Press {
                 at,
                 last: at,
                 hit,
                 grab,
                 alt,
-                dead: false,
+                dead: drag.is_some(),
             });
         }
     }
@@ -238,10 +363,38 @@ pub fn run(
 
     // A drag follows the pointer on its plane; what it would do on release is drawn.
     if let (Some(a), Some((o, d))) = (drag.as_mut(), cursor_ray) {
-        if let Some(pt) = drag_point(o, d, a.anchor, a.vertical) {
+        let far = (cursor.zip(press.as_ref())).is_some_and(|(at, p)| at.distance(p.at) > CLICK);
+        // Standalone, the scene from a show file never has the daemon's grid: OWN_GRID.
+        let grid = (!cmd).then(|| c.scene.as_ref().map_or(OWN_GRID, Scene::grid));
+        if let Some(h) = a.held.as_mut() {
+            h.live |= far;
+            match (h.grip, h.turn.as_mut()) {
+                (Grip::Ring(r), Some((t, axis))) if h.live => {
+                    if let Some(angle) = ring_angle(o, d, h.centre, *axis) {
+                        let v = t.follow(angle, (!cmd).then_some(*turn_step));
+                        a.moves = t.release(&a.scene, &a.stage);
+                        // FIX-60: the window's font has no degree sign.
+                        h.label = turn_label(r, v).replace('°', " deg");
+                    }
+                }
+                (Grip::Arrow(k), _) if h.live => {
+                    if let Some(s) = axis_point(o, d, h.centre, k) {
+                        let mut raw = [0.0; 3];
+                        if let Some(r) = raw.get_mut(k) {
+                            *r = s - h.s0;
+                        }
+                        let moved = a.drag.to(raw, grid);
+                        if a.key != Some((moved, false)) {
+                            a.key = Some((moved, false));
+                            a.moves = a.drag.release(&a.scene, &a.stage, false);
+                        }
+                        h.label = move_label(k, moved.get(k).copied().unwrap_or(0.0));
+                    }
+                }
+                _ => {}
+            }
+        } else if let Some(pt) = drag_point(o, d, a.anchor, a.vertical) {
             let raw = (Vec3::from(pt) - Vec3::from(a.start)).to_array();
-            // Standalone, the scene from a show file never has the daemon's grid: OWN_GRID.
-            let grid = (!cmd).then(|| c.scene.as_ref().map_or(OWN_GRID, Scene::grid));
             let moved = a.drag.to(raw, grid);
             if a.key != Some((moved, ctrl)) {
                 a.key = Some((moved, ctrl));
@@ -255,14 +408,17 @@ pub fn run(
         if let Some(p) = press.take() {
             match drag.take() {
                 Some(a) => {
-                    let moves = a.drag.release(&a.scene, &a.stage, ctrl);
+                    let moves = a.release(ctrl);
                     if !moves.parts.is_empty() {
-                        if let Err(text) = server::edit_each(&link.0, moves.parts) {
+                        if let Err(text) = server::edit_each(&link.0, moves.parts.clone()) {
                             note(&link.0, &text);
                         }
                     }
-                    if let Some(cmd) = place_each(&moves.places) {
-                        *flight = Some((moves.places, Instant::now()));
+                    let cmds = [place_each(&moves.places), turn_each(&a.scene, &moves.turns)];
+                    if cmds.iter().any(Option::is_some) {
+                        *flight = Some((moves, Instant::now()));
+                    }
+                    for cmd in cmds.into_iter().flatten() {
                         send_place(link.0.clone(), port.0, cmd);
                     }
                 }
@@ -280,24 +436,29 @@ pub fn run(
         if let (Some((to, _)), Some(scene)) = (flight.as_mut(), &c.scene) {
             let near =
                 |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-3);
-            to.retain(|&(id, at)| !scene.body(id).is_some_and(|b| near(b.at, at)));
+            to.places
+                .retain(|&(id, at)| !scene.body(id).is_some_and(|b| near(b.at, at)));
+            to.turns.retain(|&(id, a)| {
+                !scene
+                    .body(id)
+                    .is_some_and(|b| near([b.rot, b.tilt, b.roll], a))
+            });
         }
         if !c.edit_note.is_empty() {
             *flight = None;
         }
     }
-    if flight
-        .as_ref()
-        .is_some_and(|(to, since)| to.is_empty() || since.elapsed() > FLIGHT)
-    {
+    if flight.as_ref().is_some_and(|(to, since)| {
+        (to.places.is_empty() && to.turns.is_empty()) || since.elapsed() > FLIGHT
+    }) {
         *flight = None;
     }
 
     let want = match drag {
         Some(a) => a.moves.clone(),
         None => Moves {
-            places: flight.as_ref().map(|f| f.0.clone()).unwrap_or_default(),
             parts: Vec::new(),
+            ..flight.as_ref().map(|f| f.0.clone()).unwrap_or_default()
         },
     };
     let dirty = want != *shown;
@@ -307,6 +468,10 @@ pub fn run(
             .places
             .iter()
             .any(|(id, _)| !want.places.iter().any(|(i, _)| i == id))
+            || shown
+                .turns
+                .iter()
+                .any(|(id, _)| !want.turns.iter().any(|(i, _)| i == id))
             || shown
                 .parts
                 .iter()
@@ -318,7 +483,11 @@ pub fn run(
         *shown = want;
         show(c, shown);
         *applied = c.generation;
-        changed = !shown.places.is_empty() || !shown.parts.is_empty() || changed || dirty;
+        changed = !shown.places.is_empty()
+            || !shown.parts.is_empty()
+            || !shown.turns.is_empty()
+            || changed
+            || dirty;
     }
     if changed {
         cur.set_changed();
@@ -335,9 +504,45 @@ pub fn gizmos_on_top(mut store: ResMut<GizmoConfigStore>) {
     }
 }
 
+const LIT: Color = Color::srgb(1.0, 0.95, 0.3);
+const RED: Color = Color::srgb(0.9, 0.2, 0.2);
+const GREEN: Color = Color::srgb(0.3, 0.8, 0.3);
+const BLUE: Color = Color::srgb(0.3, 0.5, 0.95);
+
 /// VIS-37: a wire box round each selected item, turned as it hangs.
 // ponytail: a Mesh gets none (its box would need the glTF read in the window); add if a model is hard to see selected.
-pub fn outline(edit: Res<Edit>, cur: Res<Current>, mut gizmos: Gizmos) {
+pub fn outline(
+    edit: Res<Edit>,
+    cur: Res<Current>,
+    port: Res<Port>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: Single<(&Camera, &GlobalTransform), (With<Camera3d>, Without<SnapCam>)>,
+    mut gizmos: Gizmos,
+) {
+    let (cam, cam_at) = *camera;
+    // VIS-48: the handle, the grip under the pointer or held in a light colour.
+    if let Some((h, size)) = handle_now(&cur, &edit.selection, port.0, cam_at.translation()) {
+        let held = (edit.drag.as_ref()).and_then(|a| a.held.as_ref().map(|h| h.grip));
+        let hover = held.or_else(|| {
+            let (o, d) = window
+                .cursor_position()
+                .and_then(|at| ray(cam, cam_at, at))
+                .filter(|_| !mouse.pressed(MouseButton::Left))?;
+            grab(&h, o, d, size)
+        });
+        let lit = |g: Grip, c: Color| if hover == Some(g) { LIT } else { c };
+        let at = to_bevy(h.centre);
+        let axes = [Vec3::X, Vec3::Y, Vec3::Z].map(|e| to_bevy(e.to_array()));
+        for (k, (e, c)) in axes.into_iter().zip([RED, GREEN, BLUE]).enumerate() {
+            gizmos.arrow(at, at + e * size, lit(Grip::Arrow(k), c));
+        }
+        let rings = [(Ring::Rot, BLUE), (Ring::Tilt, RED), (Ring::Roll, GREEN)];
+        for (axis, (r, c)) in h.rings.iter().zip(rings) {
+            let q = Quat::from_rotation_arc(Vec3::Z, to_bevy(*axis).normalize());
+            gizmos.circle(Isometry3d::new(at, q), RING * size, lit(Grip::Ring(r), c));
+        }
+    }
     for item in edit.selection.items() {
         let found = match item {
             Item::Fixture(id) => (cur.scene.as_ref())
@@ -366,4 +571,41 @@ pub fn outline(edit: Res<Edit>, cur: Res<Current>, mut gizmos: Gizmos) {
             OUTLINE,
         );
     }
+}
+
+/// VIS-49, VIS-50: the readout beside the pointer while a grip is dragged.
+#[derive(Component)]
+pub struct Readout;
+
+pub fn readout_setup(mut commands: Commands) {
+    commands.spawn((
+        Readout,
+        Text::new(""),
+        TextFont {
+            font_size: FontSize::Px(16.0),
+            ..default()
+        },
+        TextColor(LIT),
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
+        Visibility::Hidden,
+    ));
+}
+
+pub fn readout(
+    edit: Res<Edit>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut node: Single<(&mut Text, &mut Node, &mut Visibility), With<Readout>>,
+) {
+    let (text, node, vis) = &mut *node;
+    let (label, at) = (edit.label(), window.cursor_position());
+    let (Some(label), Some(at)) = (label, at) else {
+        vis.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    text.set_if_neq(Text::new(label));
+    (node.left, node.top) = (px(at.x + 16.0), px(at.y + 16.0));
+    vis.set_if_neq(Visibility::Inherited);
 }
