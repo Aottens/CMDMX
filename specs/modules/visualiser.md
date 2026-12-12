@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) proposed (VIZ-07), waiting for the owner.** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -422,7 +422,7 @@ stage stays CMDMXVIZ's (VIS-26..31). Builds on `plan.md` (PLN-01, 03, 33, `plan_
   its box, a part by its surface (VIS-29) and a Mesh by its bounds; the nearest hit wins. Tests `vis_37_…` (the nearest
   of two, a cell, a Mesh, nothing).
 - **VIS-38** **Moving.** A drag that starts on a selected item moves the whole selection across the horizontal plane at
-  its height; ⌥-drag moves it up and down. Moves snap to the show's `plan_grid` (PLN-02), or to 0.1 m on its own; ⌘
+  its height; ⌥-drag moves it up and down. Moves snap to the show's `plan_grid` (PLN-02), or to 0.1 m on its own (up and down: VIS-51's step); ⌘
   while dragging moves freely. The window draws the move as it goes and sends it once, on release: the fixtures as one
   `patch.place_each` (one undo step in CMDMX, the Plan follows by its delta), the parts as one `scene.edit_each`. That
   is a new scene command, `scene.edit_each {parts: [{id, …}]}`: one undo step for many parts, open to the assistant too
@@ -503,6 +503,84 @@ No CMDMX task: `patch.place`, `patch.place_each`, `plan_grid` and the lock exist
   where editing works (VIS-37, 38, 39, 42), with `scene.edit_each`.
 - **VZB-14 + VZB-15**, one build (VZB-14 is the one M): the panel with typed numbers, the buttons and Import (VIS-40,
   41); then the manual and the run (VIS-43). Needs VZB-13.
+
+## V3c: handles to move and turn (VIZ-07, IDEA-73; proposed, waiting for the owner)
+IDEA-73 (owner, 2026-12-12: before V4): "handles, met snaps op de 45 graden, evt. 22,5, 90 etc. Net zoals in Fusion,
+of een Slicer." V3b moves the selection by dragging it across the deck plane and turns it only by typed numbers
+(V3b question 7). V3c adds a handle, as in Fusion 360 or a slicer: arrows that move along one axis and rings that turn
+about one axis, with snapping. IDEA-75's finer height step joins it (VIS-51). Builds on V3b (VIS-37, 38, 40, 42),
+`plan.md` (PLN-01, 02, 33) and VIS-26. Needs no CMDMX change: `patch.place_each` takes `rot`, `tilt` and `roll`.
+
+### Definitions (V3c)
+- **Handle:** the arrows and rings drawn on the edit selection (VIS-37) while it holds something that can move here
+  (VIS-42: parts always, fixtures only inside CMDMX).
+- **Turn step:** the angle a ring snaps to: 15°, 22.5°, 45° or 90°.
+
+### Criteria
+- **VIS-48** **The handle.** While the edit selection holds something that can move, a handle stands at the centre
+  of its bounds:
+  - three arrows along the plan's x, y and z (red, green, blue);
+  - three rings, one for each of `rot`, `tilt` and `roll`.
+
+  It is drawn on top of the scene and keeps its size on screen at any zoom. A ring lies about the axis that its own
+  field turns about in PLN-33's order: `rot` about the vertical, `tilt` about the item's left-to-right axis after
+  `rot`, `roll` about its front-to-back axis after `tilt` and `rot`. With several items, the rings follow the first
+  selected. A press on a handle grabs it before a body or a part behind it (VIS-37), and the hovered handle lights up.
+  The hit test lies in `cmdmx-scene` (a ray against arrows and rings at the handle's scale). Tests `vis_48_…` (the
+  centre, the ring axes after a rot and a tilt, a handle wins over the body behind it, no handle for fixtures on
+  their own).
+- **VIS-49** **Moving along an axis.** Dragging an arrow moves the whole selection along that axis only. x and y snap
+  as VIS-38 does (`plan_grid`, or 0.1 m on its own); z snaps to the height step (VIS-51); ⌘ moves freely. The move is
+  drawn as it goes, with the distance next to the arrow ("x +1.50 m"), and sent once, on release, as VIS-38 sends it:
+  one `patch.place_each` and one `scene.edit_each`. A move by arrow never hangs a lamp on a bar (VIS-39 is for the
+  free drag). Tests `vis_49_…` (each axis, the snaps, one command per drag, no hanging).
+- **VIS-50** **Turning with a ring.** Dragging a ring turns every selected item about its own place by the same angle,
+  on that ring's field alone; the places stay. The angle snaps to the turn step: with one item its value lands on a
+  multiple of the step (from 10° a 45° step gives 45°, 90°…), with several the angle turned is a multiple of the step,
+  so items that differ keep their difference. ⌘ turns freely, in whole degrees. The field's new value is shown next to
+  the ring as it turns ("tilt 45°"), wrapped into −180 … 180 (PLN-33). On release it is sent as VIS-38 sends a move.
+  The turn step is chosen in the panel (amends VIS-40): 15°, 22.5°, 45° or 90°, 45° when the window opens; it is not
+  saved.
+  Tests `vis_50_…` (each field, a value onto a multiple, several keep their difference, the wrap, ⌘ free).
+- **VIS-51** **A height step** (IDEA-75). Moving up and down, by ⌥-drag (VIS-38) or by the z arrow, snaps to 0.05 m,
+  apart from `plan_grid`: `plan_grid` stays the step across the deck. ⌘ still moves freely. This amends VIS-38. Tests
+  `vis_51_…` (⌥-drag and the z arrow on 0.05 m with a 0.5 m grid).
+- **VIS-52** **A hand run**, `tests/manual/visualiser.md` extended, Claude drives on a copy of *Kerk*
+  (`--show-dir /tmp/…`):
+  - a par is moved along x by its arrow and raised 0.35 m by its z arrow;
+  - it is turned to tilt 45° with the 45° step, then to 22.5° with the 22.5° step;
+  - four pars are turned at once by `rot` 90°, each about its own place, in one undo step in CMDMX;
+  - a truss is turned by `rot` 45°;
+  - the frame rate holds while turning (VIS-13).
+
+  The manual's *Placing by hand* gains *Handles*.
+
+### Out of scope for V3c
+Turning a group about its common centre (each item turns about its own place). A handle in the item's own frame for
+the arrows (they move along the plan's axes). A rotate step typed by hand. Saving the turn step. Scaling by handle.
+
+### Questions for the owner (V3c)
+Each with a recommendation.
+1. **Rings that each change one field** (VIS-48). *Recommended:* a ring turns `rot`, `tilt` or `roll` and nothing
+   else, so what you see in the panel is what you dragged and a snap lands on a round number. Fusion's free rotation
+   about the world's axes would change all three at once and leave odd values.
+2. **Each item turns about its own place** (VIS-50). *Recommended:* turning four pars on a truss aims them all; it
+   does not swing them around the truss. A group turn about its centre can come later, for set pieces.
+3. **Which steps, and 45° first** (VIS-50). *Recommended:* 15°, 22.5°, 45° and 90°, 45° by default, chosen in the
+   panel and not saved, so the window always opens the same way.
+4. **Snapping to round values with one item, by steps with several** (VIS-50). *Recommended:* one lamp lands on 45°,
+   not on 55° when it started at 10°; a group that differs keeps its spread.
+5. **An arrow never hangs** (VIS-49). *Recommended:* an arrow is the precise tool; hanging stays with the free drag,
+   and a lamp on a truss along x stays on it when moved by the x arrow.
+6. **IDEA-75 joins V3c with a 0.05 m height step** (VIS-51). *Recommended:* heights such as 3.75 m need a fine step,
+   while across the deck `plan_grid` keeps lamps in line. This sets IDEA-75's phase to V3c.
+7. **Arrows along the plan's axes only** (VIS-48). *Recommended:* the stage is square to the plan; a turned truss is
+   moved along its own length by typing or a free drag. A local/global switch as in Fusion comes when missed.
+
+### Builds (V3c, proposed)
+No CMDMX task.
+- **VZB-19 + VZB-20**, one build (VZB-19 is the one M): the handle, moving by arrow, turning by ring with the turn
+  step and the height step (VIS-48..51); then the manual and the run (VIS-52). Needs VZB-15.
 
 ## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
 V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any

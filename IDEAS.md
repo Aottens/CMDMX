@@ -98,9 +98,9 @@ the backlog, not the whole idea.
 | IDEA-70 | Scribble strips on the desk, as on a Behringer X32: a small colour display above each fader with its legend, colour and state | triaged | 10, with the desk (owner 2026-12-11) | `hardware.md` (HW-05, 10, 11, 20), CTL |
 | IDEA-71 | Pre-vis by hand in CMDMXVIZ: select a fixture or a stage part in the 3D window, drag it and type its numbers, so lamps are placed and the stage is built without the assistant | triaged; spec VIS-37..43 (VIZ-05); built (VZB-13..15) | CMDMXVIZ track, after V3, before V4 (owner 2026-12-11) | `visualiser.md` (V3 out of scope: no panel), PLN-01, PLN-33, IPC (`patch.place`) |
 | IDEA-72 | Plots and paperwork for riggers from CMDMXVIZ: a top and front view with fixture symbols, numbers, addresses and truss names, and a fixture schedule, as PDF | triaged | CMDMXVIZ track, after V4 (owner 2026-12-11) | brief section 5 (plots ruled out at first), `visualiser.md`, SHW-25 (the show report) |
-| IDEA-73 | Handles in CMDMXVIZ, as in Fusion or a slicer: arrows to move a fixture or part along one axis and rings to turn it, with rotation snapping to 90°, 45°, 22.5° | triaged; spec VIZ-07 next | CMDMXVIZ track, after V3b, before V4 (owner 2026-12-12) | `visualiser.md` V3b (VIS-38, 40; a rotate handle out of scope, question 7) |
+| IDEA-73 | Handles in CMDMXVIZ, as in Fusion or a slicer: arrows to move a fixture or part along one axis and rings to turn it, with rotation snapping to 90°, 45°, 22.5° | triaged; spec VIS-48..52 (VIZ-07); next VZB-19 | CMDMXVIZ track, after V3b, before V4 (owner 2026-12-12) | `visualiser.md` V3b (VIS-38, 40; a rotate handle out of scope, question 7) |
 | IDEA-74 | CMDMXVIZ's ambient light is too dark; make it adjustable | triaged | CMDMXVIZ track, beside V4 (owner 2026-12-12) | `rig.rs` `AMBIENT` (300 cd/m², fixed), `visualiser.md` |
-| IDEA-75 | A finer step for height in CMDMXVIZ: an ⌥-drag moves on the plan grid, 0.5 m in *Kerk*, too coarse for a height | new | CMDMXVIZ track, with IDEA-73's handles (owner to confirm) | VIS-38, PLN-02 (`plan_grid`) |
+| IDEA-75 | A finer step for height in CMDMXVIZ: an ⌥-drag moves on the plan grid, 0.5 m in *Kerk*, too coarse for a height | triaged; spec VIS-51 (VIZ-07) | CMDMXVIZ track, with IDEA-73's handles in V3c (proposed in VIZ-07's question 6) | VIS-38, PLN-02 (`plan_grid`) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1334,7 +1334,7 @@ a build of its own").
 - the same for stage parts, sent as one `scene.edit_each`; fixtures as one `patch.place_each`, one undo step per drag.
 
 A many-fixture selection turns each about its own centre or about the selection's centre (a choice, as in Fusion).
-**Phase:** CMDMXVIZ track, after V3b, before V4 (owner, 2026-12-12); its spec is VIZ-07. **What it touches now:** nothing;
+**Phase:** CMDMXVIZ track, after V3b, before V4 (owner, 2026-12-12); spec V3c, `visualiser.md` VIS-48..52 (VIZ-07). **What it touches now:** nothing;
 VZB-14's typed `rot`/`tilt`/`roll` and VZB-13's drag stay. **Open:** the default step and
 which steps to offer; turning a group about its centre or each on its own; a handle in the global frame or the part's
 own (Fusion's local/global switch); whether a lamp hung on a bar may only turn about the bar.
@@ -1351,5 +1351,5 @@ programming. **Phase:** CMDMXVIZ track, beside V4 (owner, 2026-12-12). **What it
 **Owner's intent:** in the run, an ⌥-drag "ging in stappen van een halve meter". VIS-38 snaps every move to the
 show's `plan_grid` (PLN-02), 0.5 m in *Kerk*: fine on the floor, coarse for a height (3.75 m under a truss is only
 reached by typing it, VIS-40). **Proposed:** the up-and-down drag snaps to a finer step of its own (0.1 m, or a tenth
-of the grid), or IDEA-73's handles bring their own steps. **Phase:** CMDMXVIZ track, with IDEA-73 (owner to confirm).
+of the grid), or IDEA-73's handles bring their own steps. **Phase:** CMDMXVIZ track, with IDEA-73 in V3c: VIS-51 (VIZ-07, question 6; owner to confirm).
 **What it touches now:** nothing. **Open:** a step of its own or a fraction of the grid; does ⇧ give a finer step.

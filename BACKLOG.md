@@ -765,6 +765,8 @@ session; they share nothing); VZB-09 alone (M); VZB-10 alone (M, with FIX-45, th
 (the scene server, then the manual and run; VZB-11 is the one M; needs VZB-10, VZE-05, VZE-06).
 V3b spec `visualiser.md` VIS-37..43, pre-vis by hand (VIZ-05, IDEA-71). Builds: VZB-13 alone (M); VZB-14 + VZB-15 (the
 panel and buttons, then the manual and run; VZB-14 is the one M; needs VZB-13). No CMDMX task.
+V3c spec `visualiser.md` VIS-48..52, handles (VIZ-07, IDEA-73, IDEA-75). Builds: VZB-19 + VZB-20 (the handle, then the
+manual and run; VZB-19 is the one M; needs VZB-15). No CMDMX task.
 V4 spec `visualiser.md` VIS-44..47 with LIB-44, 45, IPC-76, PAT-53, SHW-49 (VIZ-06). Builds: VZE-07 alone (S, first);
 VZE-08 alone (M); VZE-09 alone (M); VZE-10 + VZE-11 (export, then the app's Import and Export; VZE-10 is the one M) for
 the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07); VZB-18 alone (S, the run).
@@ -806,7 +808,9 @@ the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07
 | VZB-16 | `cmdmx-viz` reads other programs' stage objects as Mesh parts (VIS-44) and runs on its own from an MVR with `--mvr` (VIS-45); tests `vis_44_…`, `vis_45_…`. Needs VZE-09. | VIS-44, 45 | M | todo |
 | VZB-17 | GDTF bodies: geometry, models, Pan and Tilt about their own axes, the beam from `Beam`; tests `vis_46_…`. Needs VZE-07. | VIS-46 | M | todo |
 | VZB-18 | The manual's *GDTF bodies*, `tests/manual/visualiser.md` extended, the run with a test MVR in and out. Needs VZB-16, VZB-17, VZE-11. | VIS-47 | S | todo |
-| VIZ-07 | Write the module spec for IDEA-73, handles in CMDMXVIZ (arrows that move along one axis, rings that turn with angle snaps of 90°, 45°, 22.5°, for fixtures and parts), with IDEA-75's finer height step if the owner joins them, and the `Builds:` line; the owner approves. Before V4 (owner, 2026-12-12). Needs VZB-15. | IDEA-73 | S | todo |
+| VIZ-07 | Write the module spec for IDEA-73, handles in CMDMXVIZ (arrows that move along one axis, rings that turn with angle snaps of 90°, 45°, 22.5°, for fixtures and parts), with IDEA-75's finer height step if the owner joins them, and the `Builds:` line; the owner approves. Before V4 (owner, 2026-12-12). Needs VZB-15. | IDEA-73 | S | done (2026-12-12, #482) |
+| VZB-19 | `cmdmx-scene` and `cmdmx-viz`: the handle on the edit selection, moving by arrow, turning by ring with the turn step, and the 0.05 m height step; tests `vis_48_…` to `vis_51_…`. Needs VZB-15, VIZ-07. | VIS-48..51 | M | todo |
+| VZB-20 | The manual's *Handles* under *Placing by hand*, `tests/manual/visualiser.md` extended, the run. Needs VZB-19. | VIS-52 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),

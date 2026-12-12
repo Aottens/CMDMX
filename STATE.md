@@ -17,8 +17,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
    candidate is cut from main on the owner's word (REL-26).
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ places lamps and builds the stage by hand: drag, hang on a bar, typed numbers, part buttons (IDEA-71).
-   Next VIZ-07, the spec for handles (IDEA-73); then V4, MVR in and out, after VZE-07..11 in the CMDMX session.
+5. CMDMXVIZ places lamps and builds the stage by hand (IDEA-71). Next VZB-19, handles; then V4 after VZE-07..11 (CMDMX).
 6. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
@@ -53,6 +52,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- Approve CMDMXVIZ V3c, handles to move and turn (`visualiser.md` VIS-48..52, #482): seven questions.
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
