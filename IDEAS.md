@@ -66,7 +66,7 @@ the backlog, not the whole idea.
 | IDEA-38 | Workspaces that are not on show leave the accessibility tree (FUN-01 run, 2026-11-03) | done (UI-81; CTR-10 #294) | 1 (owner 2026-11-11) | UI |
 | IDEA-39 | Strips are cut off on a window with the Dock (FUN-01 run, 2026-11-03) | spec UI-63, build FIT-01 | 1 (owner 2026-11-07) | UI |
 | IDEA-40 | A function's hint stays after it is disarmed (FUN-03 run, 2026-11-03) | spec P1-30 proposed (UI-50) | 1 (owner 2026-11-04) | UI |
-| IDEA-41 | Our own 3D visualiser: a project of its own that runs standalone or inside CMDMX (owner 2026-11-04; amended 2026-12-10) | triaged; brief approved 2026-12-11 (`specs/visualiser-brief.md`, VIZ-01); V1 built (VZB-01..04); V2 built (VZB-05..08) but for the app menu (VZE-04); V3 spec VIS-26..36 (VIZ-04); V3 built (VZB-09..12): the stage by parts, drawn and saved next to the show, built by the assistant; V3b (IDEA-71, VIZ-05) and V4 (VIZ-06) specs written; next VZB-13 | a track of its own beside phase 1, as phase 10 (owner 2026-12-11) | new `visualiser.md`, PAT, LIB, IPC, UI |
+| IDEA-41 | Our own 3D visualiser: a project of its own that runs standalone or inside CMDMX (owner 2026-11-04; amended 2026-12-10) | triaged; brief approved 2026-12-11 (`specs/visualiser-brief.md`, VIZ-01); V1 built (VZB-01..04); V2 built (VZB-05..08) but for the app menu (VZE-04); V3 spec VIS-26..36 (VIZ-04); V3 built (VZB-09..12): the stage by parts, drawn and saved next to the show, built by the assistant; V3b (IDEA-71, VIZ-05) built (VZB-13..15): placing by hand; V4 spec written (VIZ-06); next VZE-07 | a track of its own beside phase 1, as phase 10 (owner 2026-12-11) | new `visualiser.md`, PAT, LIB, IPC, UI |
 | IDEA-42 | A phone page the console serves on the network, with a login set in the console: walk the patch fixture by fixture, readdress, highlight to check | spec P1-34 approved (`remote.md` RMT-01..16); RMB-01, RMB-02 and RMB-03 done; parking on the phone with PRK-02 | 1 (owner 2026-11-06, before Christmas) | new `remote.md`, PAT, PRG, IPC, daemon |
 | IDEA-43 | Park fixtures: the rig on paper is bigger than what hangs; a parked fixture leaves output, groups and selection, its programming kept | done (P1-35; PRK-01 #261, PRK-02 #262) | 1 (owner 2026-11-06) | PAT, PRG, GRM, IPC, UI |
 | IDEA-44 | The live stripes on the fixture tiles step visibly during a fade or a fader move | done (IPC-58, IPC-59 at 25 a second; SEE-11 done) | 1 (owner 2026-11-07) | IPC, UI |
@@ -96,9 +96,11 @@ the backlog, not the whole idea.
 | IDEA-68 | Zones that drive more than colour and dimmer: aim movers (pan and tilt), zoom, strobe or any attribute from the picture | captured | 3 (proposed) | `zones.md` ZON-10, ADR-015 |
 | IDEA-69 | Large rigs: more compute (more cores, output processors or nodes on the network), redundancy (a backup engine that takes over) and the maturity to run a big show | captured | 5 or later (proposed) | ARCHITECTURE, daemon, OUT, ENG |
 | IDEA-70 | Scribble strips on the desk, as on a Behringer X32: a small colour display above each fader with its legend, colour and state | triaged | 10, with the desk (owner 2026-12-11) | `hardware.md` (HW-05, 10, 11, 20), CTL |
-| IDEA-71 | Pre-vis by hand in CMDMXVIZ: select a fixture or a stage part in the 3D window, drag it and type its numbers, so lamps are placed and the stage is built without the assistant | triaged; spec VIS-37..43 (VIZ-05); next VZB-13 | CMDMXVIZ track, after V3, before V4 (owner 2026-12-11) | `visualiser.md` (V3 out of scope: no panel), PLN-01, PLN-33, IPC (`patch.place`) |
+| IDEA-71 | Pre-vis by hand in CMDMXVIZ: select a fixture or a stage part in the 3D window, drag it and type its numbers, so lamps are placed and the stage is built without the assistant | triaged; spec VIS-37..43 (VIZ-05); built (VZB-13..15) | CMDMXVIZ track, after V3, before V4 (owner 2026-12-11) | `visualiser.md` (V3 out of scope: no panel), PLN-01, PLN-33, IPC (`patch.place`) |
 | IDEA-72 | Plots and paperwork for riggers from CMDMXVIZ: a top and front view with fixture symbols, numbers, addresses and truss names, and a fixture schedule, as PDF | triaged | CMDMXVIZ track, after V4 (owner 2026-12-11) | brief section 5 (plots ruled out at first), `visualiser.md`, SHW-25 (the show report) |
 | IDEA-73 | Handles in CMDMXVIZ, as in Fusion or a slicer: arrows to move a fixture or part along one axis and rings to turn it, with rotation snapping to 90°, 45°, 22.5° | captured | CMDMXVIZ track, after V3b (proposed; owner to confirm) | `visualiser.md` V3b (VIS-38, 40; a rotate handle out of scope, question 7) |
+| IDEA-74 | CMDMXVIZ's ambient light is too dark; make it adjustable | triaged | CMDMXVIZ track, beside V4 (owner 2026-12-12) | `rig.rs` `AMBIENT` (300 cd/m², fixed), `visualiser.md` |
+| IDEA-75 | A finer step for height in CMDMXVIZ: an ⌥-drag moves on the plan grid, 0.5 m in *Kerk*, too coarse for a height | new | CMDMXVIZ track, with IDEA-73's handles (owner to confirm) | VIS-38, PLN-02 (`plan_grid`) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1336,3 +1338,18 @@ A many-fixture selection turns each about its own centre or about the selection'
 VZB-14's typed `rot`/`tilt`/`roll` and VZB-13's drag stay. **Open:** before V4 or after it; the default step and
 which steps to offer; turning a group about its centre or each on its own; a handle in the global frame or the part's
 own (Fusion's local/global switch); whether a lamp hung on a bar may only turn about the bar.
+
+### IDEA-74 — Adjustable ambient light in CMDMXVIZ (2026-12-12, VZB-15 run)
+**Owner's intent:** "het omgevingslicht is te donker! Dat moet ook instelbaar worden." The ambient light is a fixed
+300 cd/m² (`cmdmx-viz/src/rig.rs`, `AMBIENT`), kept low so pools of light show; while placing by hand the stage is
+hard to see. **Proposed:** a house-light level the operator sets in the window (a key or a slider, 0–100 %), kept with
+the stage so a show opens as it was left; perhaps a brighter default while editing and the show level while
+programming. **Phase:** CMDMXVIZ track, beside V4 (owner, 2026-12-12). **What it touches now:** nothing.
+**Open:** kept per show or per Mac; a key, a slider or both; does it follow a DMX channel (house lights on a fader).
+
+### IDEA-75 — A finer step for height in CMDMXVIZ (2026-12-12, VZB-15 run)
+**Owner's intent:** in the run, an ⌥-drag "ging in stappen van een halve meter". VIS-38 snaps every move to the
+show's `plan_grid` (PLN-02), 0.5 m in *Kerk*: fine on the floor, coarse for a height (3.75 m under a truss is only
+reached by typing it, VIS-40). **Proposed:** the up-and-down drag snaps to a finer step of its own (0.1 m, or a tenth
+of the grid), or IDEA-73's handles bring their own steps. **Phase:** CMDMXVIZ track, with IDEA-73 (owner to confirm).
+**What it touches now:** nothing. **Open:** a step of its own or a fraction of the grid; does ⇧ give a finer step.

@@ -140,9 +140,10 @@ pub fn setup(mut commands: Commands, deck: Res<ViewDeck>) {
         },
         TextColor(Color::srgb(0.6, 0.9, 0.6)),
         Node {
+            // Bottom left: the buttons hold the top left, the panel the right (VIS-40, 41).
             position_type: PositionType::Absolute,
-            top: px(8),
-            right: px(8),
+            bottom: px(8),
+            left: px(8),
             ..default()
         },
         Visibility::Hidden,
@@ -157,13 +158,15 @@ pub fn drive(
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
     edit: Res<crate::edit::Edit>,
+    ui: Res<crate::ui::Over>,
+    typing: Res<crate::ui::Typing>,
     mut last: Local<Option<Vec2>>,
     mut wheel: MessageReader<MouseWheel>,
     mut pinch: MessageReader<PinchGesture>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut camera: Single<&mut Transform, (With<Camera3d>, Without<SnapCam>)>,
 ) {
-    if keys.just_pressed(KeyCode::KeyF) {
+    if keys.just_pressed(KeyCode::KeyF) && !typing.active() {
         *orbit = Orbit::front(&deck.0);
     }
     // VIS-32: a `camera.view`, once.
@@ -183,7 +186,7 @@ pub fn drive(
     };
     *last = cursor;
     // VIS-38: a drag that moves the selection does not move the camera.
-    if mouse.pressed(MouseButton::Left) && !edit.grabbing() {
+    if mouse.pressed(MouseButton::Left) && !edit.grabbing() && !ui.pressed {
         if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
             pan += delta;
         } else {
@@ -215,11 +218,12 @@ fn pan_target(px: Vec2, right: Vec3, up: Vec3, per_px: f32) -> Vec3 {
 /// **P** shows or hides the frame rate; it is smoothed by the diagnostics plugin.
 pub fn keys(
     keys: Res<ButtonInput<KeyCode>>,
+    typing: Res<crate::ui::Typing>,
     diagnostics: Res<DiagnosticsStore>,
     mut fps: Single<(&mut Text, &mut Visibility), With<FpsText>>,
 ) {
     let (text, vis) = &mut *fps;
-    if keys.just_pressed(KeyCode::KeyP) {
+    if keys.just_pressed(KeyCode::KeyP) && !typing.active() {
         **vis = match **vis {
             Visibility::Hidden => Visibility::Inherited,
             _ => Visibility::Hidden,

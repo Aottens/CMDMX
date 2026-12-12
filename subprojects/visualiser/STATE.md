@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-12 (VZB-13)_
+_Last updated: 2026-12-12 (VZB-14, VZB-15)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -99,9 +99,26 @@ VZB-13 is pre-vis by hand, part 1 (VIS-30, 37..39, 42):
   `edit.rs` is the window side: press, click, drag, Esc, the gizmo outline, the live preview on the window's copy and
   the edit note in the status line.
 
+VZB-14 is part 2 (VIS-40, 41):
+- `cmdmx-scene/src/panel.rs` (pure): `panel(scene, stage, items)` gives the title and rows ("101 Par L", "2 fixtures",
+  "1 fixture, 1 part"; `NOT_SHARED` "—" where they differ; a mix shows the place only); `typed(…)` turns a field and
+  its text into one `patch.place` JSON for the selected fixtures and the edited parts, or a reason ("not a number",
+  "#rrggbb", "a Deck has no length"); `ADDABLE` and `new_part(label, id, at)` give each button's default (a footprint
+  centred on `at`, a Truss or Pipe at z 4); `landing(stage, from, dir)` is where the middle of the view meets a deck
+  top (normal z > 0.7) or the floor. `Body.name` comes from the daemon's `name` and from a show file (`load_show`).
+- `Stage::remove_each(ids)`: one undo step, all or nothing; `scene.remove_each` on the scene server, guarded like the
+  others; `server::add` and `server::remove_each` are the window's, unguarded.
+- `cmdmx-viz/src/ui.rs`: the button row (top left), the 260 px panel (right, rebuilt when its data changes), `Over`
+  (a press that starts on the UI never reaches the 3D view) and `Typing` (a field being typed keeps A, ⌘Z, Esc, F, P
+  and ⌫ from the window); **Import model…** runs `osascript choose file` on a thread of its own (`catch_unwind`).
+  `edit::send_place` sends a typed fixture field as one `patch.place`. The fps label moved to the bottom left.
+
+The run: `tests/manual/runs/2026-12-12-VZB-15.md` (all nine steps; 57–66 fps while dragging).
+
 ## Next
-VZB-14: the panel with typed numbers, the add-part buttons and `scene.remove_each` (VIS-40, 41); then VZB-15, the
-manual's *Placing by hand* and the run. No open fixes.
+V4, MVR in and out (VIS-44..47, VIZ-06): it waits on VZE-07..11 in the CMDMX session, then VZB-16. Open fixes from the
+run: FIX-60 (the font has no "—" and "…"), FIX-61 (a hung lamp drawn inside the truss), FIX-62 (the import dialog
+without the keyboard).
 
 ## Good to know
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
@@ -122,9 +139,12 @@ manual's *Placing by hand* and the run. No open fixes.
 - Choices of VZB-10: a bar cell's lens is the distance between its cells (one cell: 0.04 m); the pool's light sits at
   the lens, so nothing behind it is lit (FIX-55; angle 0.5–170°); `Stage::deck()` takes Rooms and Decks only, 0 without; V1's deck
   part has a fixed uuid; a failed save is tried again every 250 ms and logged once.
-- VZB-13's choices: a hung fixture's place is the bar's bottom (axis minus half its size, a level bar); a ⌥-drag
+- VZB-13's choices: a hung fixture's place is under the bar (axis minus half its size, straight down; on a tilted bar
+  it follows the slope, run of VZB-15); a ⌥-drag
   released near a bar hangs too (⌃ keeps it free); a drag that snaps back to its start sends nothing; a free (⌘)
   drag respawns the rig each frame it moves.
 - Keys (⌘Z, **A**, **P**) reach the window only while it is in front: a driven run needs full-screen control for them.
+  A ⌘ or ⌥ sent with a click does not reach it at all (winit reads modifiers from key events): those steps are the
+  owner's.
 - To screenshot the window in a driven run, wrap the binary in a run-only `.app` with its own bundle id
   (`tests/manual/visualiser.md`).

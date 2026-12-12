@@ -49,7 +49,8 @@ visualiser can open the stage too.
 
 How the stage is drawn: a truss with its four chords and diagonals, a screen matte white, an LED wall black, a room's
 walls only from the inside (so from outside you look in), the rest in greys or the part's own colour. The floor lies
-under the lowest room or deck. The assistant builds the stage: see *Building the stage* below.
+under the lowest room or deck. You build the stage by hand (*Placing by hand* below), or the assistant builds it
+(*Building the stage*).
 
 | Option | What it sets | Default |
 | --- | --- | --- |
@@ -108,6 +109,43 @@ colour.
   program holds that port, CMDMXVIZ works without it and the top of the window says so; start it with
   `--scene-port <n>` and give the assistant the same port.
 
+## Placing by hand
+
+You can also hang the lamps and build the stage in the CMDMXVIZ window itself, by mouse and by typed numbers. The
+lamps' places stay CMDMX's: a lamp you move in 3D moves in the Plan too, and the other way round.
+
+- **Select** a lamp or a part with a click: it gets an outline and the panel on the right shows it. ⌘-click adds or
+  removes one; a click on nothing or Esc clears.
+- **Move** the selection by dragging it: it snaps to the show's plan grid. ⌥-drag moves it up and down, and holding ⌘
+  while you drag moves it freely. A lamp let go within 30 cm of a truss or pipe hangs under it; hold ⌃ as you let go to
+  place it freely instead.
+- **Type numbers** in the panel. For a lamp: x, y, z (its height), rot, tilt and roll. For a part: its name, its sizes,
+  x, y, z, the turns and a colour (`#rrggbb`, empty for its own). Click a field, type, and press Return; Esc leaves it
+  as it was. With more than one item selected, a field they do not share shows "—", and a typed value goes to every
+  selected item. A value that is refused leaves the field as it was, and the top of the window says why.
+- **Add a part** with the buttons along the top: Room, Deck, Box, Stairs, Screen, LED wall, Truss and Pipe. It lands
+  in the middle of the view, on the deck or the floor (a truss or pipe hangs at 4 m), already selected, so you can
+  drag it or type its sizes straight away. The sizes it starts with:
+
+  | Part | Size |
+  | --- | --- |
+  | Room | 20 × 15 × 6 m |
+  | Deck | 2 × 2 × 0.6 m |
+  | Box | 1 × 1 × 1 m |
+  | Stairs | 1 × 1 × 0.6 m, 4 steps |
+  | Screen | 4 × 2.25 m |
+  | LED wall | 3 × 2 m |
+  | Truss | 3 m |
+  | Pipe | 3 m |
+
+- **Import model…** opens a file dialog for a glTF model (`.glb` or `.gltf`); it lands in the middle of the view.
+- **⌫** removes the selected parts in one step. Lamps are never added or removed here: patch them in CMDMX.
+- **Undo.** ⌘Z in CMDMXVIZ undoes the stage. A lamp's move is a change to the show: undo it in CMDMX, where each drag
+  or typed value is one step.
+- **Where it works.** Parts can always be changed in the window, whatever the assistant is allowed. Lamps move only
+  while CMDMXVIZ runs inside CMDMX: while CMDMX is locked a move is refused and the top of the window says so, and
+  started on its own it says **Fixtures are placed in CMDMX**.
+
 ## On Art-Net or sACN, without CMDMX running
 
 CMDMXVIZ can also show what another console sends, or what CMDMX sends on the network, without talking to CMDMX. It
@@ -158,6 +196,7 @@ so, for example **line 2: no data for 5 s**.
 | Click a lamp or a part | Select it (an outline); ⌘-click adds or removes one; a click on nothing or Esc clears |
 | Drag the selection | Move it on the plan grid (0.1 m on its own); ⌥-drag up and down, ⌘ while dragging moves freely |
 | Let go of a lamp near a truss or pipe | It hangs under it; hold ⌃ to place it freely |
+| ⌫ | Remove the selected parts |
 | ⇧-drag, or two fingers on the trackpad | Move the view sideways |
 | Scroll wheel, or pinch | Zoom in and out |
 | **F** | Back to the front view: from the audience, at eye height, 12 m from the stage |
@@ -172,9 +211,7 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
 - **Focus, gobos, prisms, iris and frost.** A pool has a soft edge whatever the lamp is set to.
 - **Each type's own pan and tilt.** Every fixture turns the same way round; a lamp that pans the other way shows
   mirrored until fixture types bring their own (GDTF).
-- **Typing numbers and adding parts in the window.** Lamps and parts move by mouse; their numbers, new parts and
-  removing them still go through the assistant. A lamp moves only inside CMDMX (on its own the window says **Fixtures
-  are placed in CMDMX**), and its move is undone in CMDMX; ⌘Z in the window undoes the stage.
+- **Turning by mouse.** Rotation, tilt and roll are typed in the panel; there is no handle to turn them yet.
 - **Shadows.** A part stops a beam, but casts no shadow on what lies behind it.
 - **Haze.** The cones stand in for it.
 - **Selecting** a fixture in 3D, and screens and media.

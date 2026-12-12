@@ -95,7 +95,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    fn kind(&self) -> &'static str {
+    pub(crate) fn kind(&self) -> &'static str {
         match self {
             Shape::Room { .. } => "Room",
             Shape::Deck { .. } => "Deck",
@@ -820,6 +820,26 @@ impl Stage {
             .ok_or_else(|| format!("no part {id} on the stage"))?;
         let mut next = self.parts.clone();
         next.remove(i);
+        self.commit(next);
+        Ok(())
+    }
+
+    /// VIS-41: removes all of `ids` as one undo step; an empty list or an unknown id refuses the
+    /// whole list and changes nothing.
+    pub fn remove_each(&mut self, ids: &[String]) -> Result<(), String> {
+        if ids.is_empty() {
+            return Err("no parts to remove".into());
+        }
+        if let Some(id) = ids
+            .iter()
+            .find(|id| !self.parts.iter().any(|p| p.id == **id))
+        {
+            return Err(format!("no part {id} on the stage"));
+        }
+        let next = (self.parts.iter())
+            .filter(|p| !ids.contains(&p.id))
+            .cloned()
+            .collect();
         self.commit(next);
         Ok(())
     }

@@ -171,3 +171,12 @@ fn vis_22_a_bad_show_is_refused_with_a_message_and_changes_nothing() {
         assert_eq!(scene.bodies.len(), before, "{bad} changed the scene");
     }
 }
+
+#[test]
+fn vis_40_a_show_file_gives_each_fixture_its_name() {
+    let mut scene = Scene::new(Deck::default());
+    scene
+        .load_show(&show_with(|s| fixture(s, 101)["name"] = json!("Front L")))
+        .unwrap();
+    assert_eq!(scene.body(101).unwrap().name, "Front L");
+}
