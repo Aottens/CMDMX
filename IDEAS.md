@@ -101,6 +101,7 @@ the backlog, not the whole idea.
 | IDEA-73 | Handles in CMDMXVIZ, as in Fusion or a slicer: arrows to move a fixture or part along one axis and rings to turn it, with rotation snapping to 90°, 45°, 22.5° | triaged; spec VIS-48..52 (VIZ-07); next VZB-19 | CMDMXVIZ track, after V3b, before V4 (owner 2026-12-12) | `visualiser.md` V3b (VIS-38, 40; a rotate handle out of scope, question 7) |
 | IDEA-74 | CMDMXVIZ's ambient light is too dark; make it adjustable | triaged | CMDMXVIZ track, beside V4 (owner 2026-12-12) | `rig.rs` `AMBIENT` (300 cd/m², fixed), `visualiser.md` |
 | IDEA-75 | A finer step for height in CMDMXVIZ: an ⌥-drag moves on the plan grid, 0.5 m in *Kerk*, too coarse for a height | triaged; spec VIS-51 (VIZ-07) | CMDMXVIZ track, with IDEA-73's handles in V3c (owner 2026-12-12) | VIS-38, PLN-02 (`plan_grid`) |
+| IDEA-76 | Realistic beam falloff in CMDMXVIZ: a soft edge and a bright centre, so a wash looks like a wash and not every beam like a hard spot | captured | CMDMXVIZ track, after V3c (proposed; owner to confirm) | VIS-10, 11, 36, 46 (V4's `Beam`), `rig.rs` (cone and pool) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1353,3 +1354,23 @@ show's `plan_grid` (PLN-02), 0.5 m in *Kerk*: fine on the floor, coarse for a he
 reached by typing it, VIS-40). **Proposed:** the up-and-down drag snaps to a finer step of its own (0.1 m, or a tenth
 of the grid), or IDEA-73's handles bring their own steps. **Phase:** CMDMXVIZ track, with IDEA-73 in V3c: VIS-51 (owner, 2026-12-12, VIZ-07 question 6).
 **What it touches now:** nothing. **Open:** a step of its own or a fraction of the grid; does ⇧ give a finer step.
+
+### IDEA-76 — Realistic beam falloff in CMDMXVIZ (2026-12-12)
+**Owner's intent:** "de licht bundels hebben ook een iets meer realistische falloff nodig. Nu zijn het allemaal spots
+lijkt het, terwijl we natuurlijk ook washes enzo hebben." Today every cone is see-through with one even brightness to
+its edge, and every pool is a spot light whose soft rim is a fixed 80 % of its angle (`rig.rs`), so a 25° wash looks
+like a 25° spot. Nothing in the spec covers this: VIS-10 gives one beam angle per kind, VIS-11 an even cone, and V4's
+VIS-46 reads only `BeamAngle` and `BeamRadius` from GDTF.
+**Proposed:** each beam gets two angles and a falloff, as lighting data has them:
+- a **beam angle** (where it is still half as bright as the centre) and a **field angle** (where it is a tenth), so
+  the light fades between them instead of stopping;
+- a profile by kind until GDTF brings the real values: a wash or PC soft (field about twice the beam), a fresnel very
+  soft, a spot or profile hard (field a little wider than the beam), a par in between, a bar cell soft;
+- the cone brighter in the middle and fading towards its rim and along its length; the pool with the same soft edge
+  (the spot light's inner and outer angle from the two angles), and dimmer with distance;
+- in V4, GDTF's `FieldAngle` and `BeamType` (Wash, Spot, PC, Fresnel…) replace the kind's defaults (amends VIS-46).
+
+Focus and a sharp gobo edge stay with V5 (VIZ-03's question 2).
+**Phase:** CMDMXVIZ track; proposed as a small step after V3c (the kind's defaults), with V4 adding GDTF's values;
+owner to confirm. **What it touches now:** nothing. **Open:** after V3c, or folded into V4; whether the zoom changes
+the softness too; how bright a soft cone may be before haze (V5) makes it a real beam.
