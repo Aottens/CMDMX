@@ -584,6 +584,87 @@ No CMDMX task.
 - **VZB-19 + VZB-20**, one build (VZB-19 is the one M): the handle, moving by arrow, turning by ring with the turn
   step and the height step (VIS-48..51); then the manual and the run (VIS-52). Needs VZB-15.
 
+## V3d: beam falloff (VIZ-08, IDEA-76)
+IDEA-76 (owner, 2026-12-12: after V3c, before V4): "de licht bundels hebben ook een iets meer realistische falloff
+nodig. Nu zijn het allemaal spots lijkt het, terwijl we natuurlijk ook washes enzo hebben." Today a cone has one even
+brightness to its edge (VIS-11) and a pool's soft rim is a fixed 80 % of its angle, so a 25° wash looks like a 25° spot.
+V3d gives every beam a beam angle and a field angle, as lighting data has them, and lets cone and pool fade between
+them: by kind now, from GDTF in V4 (VIS-57). Builds on VIS-10, 11, 19, 29 and 36. Needs no CMDMX change.
+
+### Definitions (V3d)
+- **Beam angle:** the full angle at which the light is half as bright as on its axis. VIS-10's angles by kind and
+  VIS-19's zoom angle are beam angles.
+- **Field angle:** the full angle at which the light is a tenth as bright as on its axis.
+- **Cut-off:** the full angle at which the light is gone: 1.2 × the field angle. Cone and pool are drawn to it.
+- **Softness:** the field angle over the beam angle; 1.3 is a hard spot, 2 or more a soft wash.
+
+### Criteria
+- **VIS-53** **Two angles by kind** (amends VIS-10). Each kind has a softness, constants in one place next to its beam
+  angle and tuned in the run: `mover` 1.3 (a spot), `wash` 2.0, `dimmer` 2.5 (a fresnel), `other` 1.5 (a par), `bar`
+  2.0 per cell. The field angle is the beam angle × the softness; with zoom (VIS-19) the beam angle changes and the
+  softness stays. Computed in `cmdmx-scene`. Tests `vis_53_…` (each kind's field angle, a zoomed mover keeps 1.3).
+- **VIS-54** **The falloff.** One function in `cmdmx-scene` gives the brightness at an angle off the axis, relative to
+  the axis: 1 on the axis, 0.5 at half the beam angle, 0.1 at half the field angle, 0 at half the cut-off and beyond.
+  Between these points it falls smoothly and never rises. Cone and pool both follow it. Tests `vis_54_…` (the four
+  points for a hard and a soft beam, falling everywhere, 0 outside).
+- **VIS-55** **A cone that fades** (amends VIS-11 and VIS-36). A cone starts as wide as its lens (VIS-36) and widens
+  at its cut-off, so its rim is where the light is gone. Across its width it is brightest on its axis and fades as
+  VIS-54 says; along its length it fades as it widens: at distance *d* its brightness is the lens's width over the
+  beam's width there, to the power 0.5, never below 20 % (constants in one place, tuned in the run). On its axis at the
+  lens it is as bright as a cone is today, so a soft cone looks fainter overall and a hard one stays a bright shaft.
+  Overlapping cones still add up. How it is drawn (rings of vertex colours or a shader) is the build's choice, within
+  VIS-13's frame rate. Tests `vis_55_…` (the width at a distance, the fade along the length at the lens, at 5 m and the
+  floor).
+- **VIS-56** **A pool with a soft edge** (amends VIS-11 and VIS-36). A pool's light reaches to the cut-off (VIS-36's
+  radius at the cut-off angle) and is half as bright at the beam angle as at its centre: its spot light's outer angle is
+  half the cut-off and its inner angle is computed from Bevy's falloff to give that half. A wider beam spreads the same
+  light: at the same level a pool's power scales with the solid angle of a 25° beam over its own (25° keeps today's
+  power, 50° about a quarter, 12.5° about four times), so a zoom out dims the pool. Distance already dims it (Bevy's
+  inverse square). Computed in `cmdmx-scene`. Tests `vis_56_…` (inner and outer for a hard and a soft beam, half at the
+  beam angle, the power at 12.5°, 25° and 50°).
+- **VIS-57** **GDTF's angles** (V4; amends VIS-46). A GDTF beam's `BeamAngle` is its beam angle and its `FieldAngle` its
+  field angle. When the field angle is not wider than the beam angle (many files leave both at 25), the softness comes
+  from `BeamType`: `Spot` 1.3, `PC` 1.8, `Wash` 2.0, `Fresnel` 2.5, any other the kind's (VIS-53). Zoom keeps the
+  softness (VIS-53). Built with VIS-46 (VZB-17). Tests `vis_57_…` (a file's two angles, equal angles with each
+  `BeamType`, zoom).
+- **VIS-58** **A hand run**, `tests/manual/visualiser.md` extended, Claude drives on a copy of *Kerk*
+  (`--show-dir /tmp/…`, Art-Net to 127.0.0.1):
+  - a wash, a dimmer (fresnel) and a mover side by side at full: the wash's cone and pool are soft and wide, the
+    mover's a hard shaft with a crisp pool;
+  - a zoom fade on a mover widens its pool and dims it, and its edge stays hard;
+  - the cones fade along their length and do not stop at a hard rim;
+  - the frame rate holds with *Kerk* all lit (VIS-13).
+
+  Screenshots of the three beams go in the run file. The manual's *What it shows* says what the softness is.
+
+### Out of scope for V3d
+Haze and a beam that shows only in haze (V5). Focus and a sharp gobo edge (V5). A fixture's real light output
+(GDTF's `LuminousFlux`): every kind keeps today's power at 25°. Colour fringes at the edge. Shadows (V5). A softness
+typed per fixture in the show.
+
+### Questions for the owner (V3d)
+Each with a recommendation.
+1. **The softness by kind** (VIS-53). *Recommended:* mover 1.3, wash 2.0, dimmer 2.5, other 1.5, bar cell 2.0. The kinds
+   are CMDMX's own (PLN-19); a par is `other` or `wash` in its profile, a fresnel `dimmer`. Tuned in the run.
+2. **Zoom keeps the softness** (VIS-53; IDEA-76's first open point). *Recommended:* a zoom changes the size, not the
+   edge, which is how most zoom fixtures behave; a soft edge that changes with zoom waits for GDTF's physical values (V5).
+3. **The light is gone at 1.2 × the field angle** (VIS-54). *Recommended:* data stops at the field angle (a tenth); a
+   short fade beyond it avoids a visible ring where the cone is cut.
+4. **A soft cone is fainter, not brighter** (VIS-55; IDEA-76's second open point). *Recommended:* the axis keeps
+   today's brightness, so the look of *Kerk* does not jump; how much haze makes a beam show is V5.
+5. **A cone fades along its length** (VIS-55). *Recommended:* as it widens, the same light is spread thinner; to the
+   power 0.5 and with a floor of 20 %, so a long throw still shows. Tuned in the run.
+6. **A wider beam gives a dimmer pool** (VIS-56). *Recommended:* the same light over a larger floor; a zoom out on a
+   mover then dims its spot on the deck, as it does in the room.
+7. **GDTF's field angle first, `BeamType` when it is missing** (VIS-57, amends VIS-46). *Recommended:* real data wins;
+   many files leave both angles at the default, and then the beam type still tells a fresnel from a spot.
+
+### Builds (V3d, proposed)
+No CMDMX task.
+- **VZB-21 + VZB-22**, one build (VZB-21 is the one M): the two angles, the falloff, the cone and the pool (VIS-53..56);
+  then the manual and the run (VIS-58). Needs VZB-20.
+- VIS-57 joins **VZB-17** (V4's GDTF bodies), which now needs VZB-21 too.
+
 ## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
 V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any
 other visualiser:
@@ -631,7 +712,8 @@ Builds on `fixture-library.md` (LIB-28..35), `patch.md` (PAT-01, 02, 52), `plan.
   - Pan turns the geometry the Pan channel names and Tilt the geometry the Tilt channel names, each about its own axis.
     This replaces VIS-17's one direction for that type.
   - The beam leaves the `Beam` geometry with its `BeamAngle` and `BeamRadius`, in place of VIS-10's angle by kind and
-    VIS-36's lens by kind. Zoom still widens it (VIS-19).
+    VIS-36's lens by kind, and with its `FieldAngle` and `BeamType` as VIS-57 says (amended by VIZ-08). Zoom still
+    widens it (VIS-19).
   - A GDTF file it cannot read gives the kind's body and one line in the status line.
 
   Tests `vis_46_…`: a test GDTF's geometry tree gives the bodies, axes and beam; a mover's pan sense; a broken file.
@@ -680,5 +762,5 @@ CMDMX tasks, for the CMDMX session (named here so the owner can start them there
 
 CMDMXVIZ tasks:
 - **VZB-16** alone (M): VIS-44 and VIS-45. Needs VZE-09 (the core's MVR fixture reader).
-- **VZB-17** alone (M): VIS-46, GDTF bodies. Needs VZE-07.
+- **VZB-17** alone (M): VIS-46, GDTF bodies, with VIS-57's angles (VIZ-08). Needs VZE-07 and VZB-21.
 - **VZB-18** alone (S): VIS-47, the manual and the run. Needs VZB-16, VZB-17 and VZE-11.
