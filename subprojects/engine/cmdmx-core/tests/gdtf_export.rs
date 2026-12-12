@@ -371,3 +371,72 @@ fn lib_45_names_with_xml_characters_stay_valid() {
     par.manufacturer = "A & B".into();
     round_trip("xml characters", &par);
 }
+
+/// A control channel with ordinary and macro slots interleaved, and a lamp channel of macros only.
+fn maintenance() -> Profile {
+    use cmdmx_core::profile::{hold_of, Macro, Slot};
+    let slot = |name: &str, from: u8, to: u8, m: Option<Macro>| Slot {
+        name: name.into(),
+        from,
+        to,
+        colour: None,
+        r#macro: m,
+        hold: m.map(|_| hold_of(name)),
+    };
+    let mut p = Profile::from_json(RGBW_PAR).unwrap();
+    let mut control = p.modes[0].attributes[0].clone();
+    control.name = "Control".into();
+    control.group = cmdmx_core::attribute::AttributeGroup::S;
+    control.kind = cmdmx_core::attribute::AttributeKind::Ltp;
+    control.channel = 6;
+    control.slots = vec![
+        slot("No function", 0, 9, None),
+        slot("Lamp on (3 sec)", 10, 19, Some(Macro::LampOn)),
+        slot("Reset (5 sec)", 20, 29, Some(Macro::Reset)),
+        slot("Lamp off", 30, 39, Some(Macro::LampOff)),
+        slot("No function 2", 40, 255, None),
+    ];
+    let mut lamp = control.clone();
+    lamp.name = "Lamp".into();
+    lamp.channel = 7;
+    lamp.slots = vec![
+        slot("Lamp on", 0, 127, Some(Macro::LampOn)),
+        slot("Lamp off", 128, 255, Some(Macro::LampOff)),
+    ];
+    p.modes[0].attributes.extend([control, lamp]);
+    p.modes[0].footprint = 7;
+    p
+}
+
+#[test]
+fn lib_45_every_channel_set_lies_in_its_function_and_functions_do_not_share_a_start() {
+    let p = maintenance();
+    round_trip("maintenance channels", &p);
+    let f = parsed(&p);
+    for c in &f.description.fixture_types[0].dmx_modes[0].dmx_channels {
+        let funcs = &c.logical_channels[0].channel_functions;
+        let starts: Vec<u8> = funcs.iter().map(|f| f.dmx_from.to_u8()).collect();
+        assert_eq!(
+            starts.first(),
+            Some(&0),
+            "{:?}: the first function starts at 0",
+            c.geometry
+        );
+        assert!(
+            starts.windows(2).all(|w| w[0] < w[1]),
+            "function starts rise: {starts:?}"
+        );
+        for (i, func) in funcs.iter().enumerate() {
+            let end = starts.get(i + 1).map_or(256, |s| u16::from(*s));
+            for s in &func.channel_sets {
+                let from = u16::from(s.dmx_from.to_u8());
+                assert!(
+                    u16::from(starts[i]) <= from && from < end,
+                    "set {:?} at {from} outside its function {}..{end}",
+                    s.name,
+                    starts[i]
+                );
+            }
+        }
+    }
+}

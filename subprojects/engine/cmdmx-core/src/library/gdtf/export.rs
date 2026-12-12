@@ -142,76 +142,82 @@ fn channel(defs: &mut Defs, it: &Item) -> String {
     let max = 256f64.powi(n as i32) - 1.0;
     let dmx = |v: f32| format!("{}/{n}", (f64::from(v).clamp(0.0, 1.0) * max).round());
     let a = &it.attribute;
-    let (non_macro, macros): (Vec<&Slot>, Vec<&Slot>) =
-        it.slots.iter().partition(|s| s.r#macro.is_none());
-
     // Colour wheel: one wheel slot per coloured slot; the others link to none.
-    let mut wheel = String::new();
     let mut wheel_slots = String::new();
-    let mut sets = String::new();
     let mut index = 0;
-    for s in &non_macro {
-        let xy = (it.wheel)
-            .then(|| s.colour.as_ref().and_then(xy_of))
-            .flatten();
-        let link = xy.map(|[x, y]| {
-            index += 1;
-            wheel_slots += &format!(r#"<Slot Name="Slot{index}" Color="{x},{y},1"/>"#);
-            format!(r#" WheelSlotIndex="{index}""#)
-        });
-        sets += &format!(
-            r#"<ChannelSet Name="{}" DMXFrom="{}/1"{}/>"#,
-            esc(&s.name),
-            s.from,
-            link.unwrap_or_default()
-        );
-    }
-    if index > 0 {
+    let mut slots: Vec<&Slot> = it.slots.iter().collect();
+    slots.sort_by_key(|s| s.from);
+    let sets: Vec<(&Slot, String)> = (slots.into_iter())
+        .map(|s| {
+            let xy = (it.wheel && s.r#macro.is_none())
+                .then(|| s.colour.as_ref().and_then(xy_of))
+                .flatten();
+            let link = xy.map(|[x, y]| {
+                index += 1;
+                wheel_slots += &format!(r#"<Slot Name="Slot{index}" Color="{x},{y},1"/>"#);
+                format!(r#" WheelSlotIndex="{index}""#)
+            });
+            let set = format!(
+                r#"<ChannelSet Name="{}" DMXFrom="{}/1"{}/>"#,
+                esc(&s.name),
+                s.from,
+                link.unwrap_or_default()
+            );
+            (s, set)
+        })
+        .collect();
+    let wheel = if index > 0 {
         defs.wheels.push(wheel_slots);
-        wheel = format!(r#" Wheel="Wheel{}""#, defs.wheels.len());
+        format!(r#" Wheel="Wheel{}""#, defs.wheels.len())
+    } else {
+        String::new()
+    };
+
+    // A function per run of slots of one kind, in DMX order: a GDTF function runs up to the next
+    // one, so its sets must lie in that range. Macro runs are `LampControl` or
+    // `FixtureGlobalReset`, so that the importer sees them (LIB-43). Functions start at 0.
+    let kind = |s: &Slot| match s.r#macro {
+        None => a.as_str(),
+        Some(Macro::LampOn | Macro::LampOff) => "LampControl",
+        Some(Macro::Reset) => "FixtureGlobalReset",
+    };
+    let mut runs: Vec<(u8, &str, String)> = Vec::new();
+    for (s, set) in &sets {
+        let k = kind(s);
+        match runs.last_mut() {
+            Some((_, last, sets)) if *last == k => sets.push_str(set),
+            _ => runs.push((s.from, k, set.clone())),
+        }
     }
-    let first = non_macro.iter().map(|s| s.from).min();
+    match runs.first() {
+        None => runs.push((0, a.as_str(), String::new())),
+        Some((from, _, _)) if *from > 0 => runs.insert(0, (0, a.as_str(), String::new())),
+        _ => {}
+    }
     let emitter = (it.cie)
         .map(|c| format!(r#" Emitter="{}""#, defs.emitter(c)))
         .unwrap_or_default();
-    let main = format!(
-        r#"<ChannelFunction Name="{a} 1" Attribute="{a}" OriginalAttribute="" DMXFrom="{}" Default="{}" PhysicalFrom="{}" PhysicalTo="{}" RealFade="0" RealAcceleration="0"{wheel}{emitter}>{sets}</ChannelFunction>"#,
-        first.map_or(format!("0/{n}"), |f| format!("{f}/1")),
-        dmx(it.default),
-        it.physical.0,
-        it.physical.1,
-    );
-    // Macro slots sit in functions of their own, so that the importer sees them (LIB-43).
-    let mut functions = vec![(first.unwrap_or(0), main)];
-    for (attr, wanted) in [
-        ("LampControl", [Macro::LampOn, Macro::LampOff].as_slice()),
-        ("FixtureGlobalReset", [Macro::Reset].as_slice()),
-    ] {
-        let own: Vec<&&Slot> = (macros.iter())
-            .filter(|s| s.r#macro.is_some_and(|m| wanted.contains(&m)))
-            .collect();
-        let Some(from) = own.iter().map(|s| s.from).min() else {
-            continue;
+    let mut functions = String::new();
+    for (i, (from, attr, sets)) in runs.iter().enumerate() {
+        let attr = *attr;
+        if attr != a {
+            defs.attribute(attr, attr, "Control.Control");
+        }
+        // The first function is the initial one: it carries the default, range and emitter.
+        let (default, physical, extra) = if i == 0 {
+            (dmx(it.default), it.physical, emitter.as_str())
+        } else {
+            (format!("{from}/1"), (0.0, 1.0), "")
         };
-        defs.attribute(attr, attr, "Control.Control");
-        let sets: String = (own.iter())
-            .map(|s| {
-                format!(
-                    r#"<ChannelSet Name="{}" DMXFrom="{}/1"/>"#,
-                    esc(&s.name),
-                    s.from
-                )
-            })
-            .collect();
-        functions.push((
-            from,
-            format!(
-                r#"<ChannelFunction Name="{attr} 1" Attribute="{attr}" OriginalAttribute="" DMXFrom="{from}/1" Default="{from}/1" PhysicalFrom="0" PhysicalTo="1" RealFade="0" RealAcceleration="0">{sets}</ChannelFunction>"#
-            ),
-        ));
+        let wheel = if attr == a { wheel.as_str() } else { "" };
+        functions += &format!(
+            r#"<ChannelFunction Name="{attr} {}" Attribute="{attr}" OriginalAttribute="" DMXFrom="{from}/1" Default="{default}" PhysicalFrom="{}" PhysicalTo="{}" RealFade="0" RealAcceleration="0"{wheel}{extra}>{sets}</ChannelFunction>"#,
+            i + 1,
+            physical.0,
+            physical.1,
+        );
     }
-    functions.sort_by_key(|f| f.0);
-    let functions: String = functions.into_iter().map(|f| f.1).collect();
+    let initial = runs.first().map_or(a.as_str(), |r| r.1);
     let offset = match (it.coarse, it.fine) {
         (Some(c), Some(f)) => format!("{c},{f}"),
         (Some(c), None) => c.to_string(),
@@ -219,7 +225,7 @@ fn channel(defs: &mut Defs, it: &Item) -> String {
     };
     let highlight = it.highlight.map_or("None".into(), dmx);
     format!(
-        r#"<DMXChannel DMXBreak="1" Offset="{offset}" InitialFunction="{g}_{a}.{a}.{a} 1" Highlight="{highlight}" Geometry="{g}"><LogicalChannel Attribute="{a}" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">{functions}</LogicalChannel></DMXChannel>"#,
+        r#"<DMXChannel DMXBreak="1" Offset="{offset}" InitialFunction="{g}_{a}.{a}.{initial} 1" Highlight="{highlight}" Geometry="{g}"><LogicalChannel Attribute="{a}" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">{functions}</LogicalChannel></DMXChannel>"#,
         g = it.geometry
     )
 }
