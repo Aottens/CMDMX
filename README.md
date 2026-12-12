@@ -107,7 +107,7 @@ next VZB-19, handles). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BA
 - GDTF files (the manufacturers' own format) convert into profiles in the engine, with cells
   from the fixture's geometry and each emitter's measured colour kept for later calibration;
   Import GDTF… in the Patch screen's Add panel saves one as a user profile and shows what each
-  channel became.
+  channel became; the original file is kept beside it for the visualiser.
 - The church rig (56 fixtures from the owner's Lightkey patch) is patched by a one-off into the
   show *Kerk*.
 - A phone remote behind a login set on the Remote screen: the engine serves a patch page on the network (port 7320),

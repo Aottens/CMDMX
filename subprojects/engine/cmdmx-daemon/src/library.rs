@@ -39,7 +39,7 @@ pub struct Library {
 
 /// LIB-33/34: read a `.gdtf` file (at most 100 MB) and convert it. Takes no library lock; a
 /// parser panic becomes an error. The error always names the file.
-pub fn read_gdtf(path: &str) -> Result<Import, String> {
+pub fn read_gdtf(path: &str) -> Result<(Import, Vec<u8>), String> {
     const MAX: u64 = 100 * 1024 * 1024;
     let name = Path::new(path)
         .file_name()
@@ -52,11 +52,12 @@ pub fn read_gdtf(path: &str) -> Result<Import, String> {
     }
     let bytes = fs::read(path).map_err(|e| format!("{name}: {e}"))?;
     let source = format!("gdtf:{name}");
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    let import = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         gdtf::import(&bytes, &source)
     }))
     .map_err(|_| format!("{name}: the GDTF importer failed on this file"))?
-    .map_err(|e| format!("{name}: {e}"))
+    .map_err(|e| format!("{name}: {e}"))?;
+    Ok((import, bytes))
 }
 
 impl Library {
@@ -263,6 +264,56 @@ impl Library {
         Ok(())
     }
 
+    /// LIB-44: keep the original `.gdtf` next to the profile it made (atomically), then save the
+    /// profile naming it.
+    pub fn save_gdtf(&mut self, profile: &Profile, gdtf: &[u8]) -> Result<(), String> {
+        fs::create_dir_all(&self.user_dir)
+            .map_err(|e| format!("{}: {e}", self.user_dir.display()))?;
+        let name = format!("{}.gdtf", file_stem(&profile.manufacturer, &profile.model));
+        let path = self.user_dir.join(&name);
+        let tmp = path.with_extension("gdtf.tmp");
+        fs::write(&tmp, gdtf)
+            .and_then(|()| fs::rename(&tmp, &path))
+            .map_err(|e| {
+                let _ = fs::remove_file(&tmp);
+                format!("{}: {e}", path.display())
+            })?;
+        let mut kept = profile.clone();
+        kept.gdtf_file = Some(name);
+        self.save_profile(&kept)
+    }
+
+    /// LIB-44: the kept file of this library profile, when importing it again gives the show's
+    /// copy (`gdtf_file` and `source` left out). Any problem is `None`.
+    pub fn kept_gdtf(&self, key: &str, show_copy: &Profile) -> Option<PathBuf> {
+        const MAX: u64 = 100 * 1024 * 1024;
+        let (manufacturer, model) = key.split_once('/')?;
+        let entry = self.entry(manufacturer, model).ok()?;
+        if entry.source != "user" {
+            return None;
+        }
+        let stored = self.profile(manufacturer, model).ok()?;
+        let name = format!("{}.gdtf", file_stem(manufacturer, model));
+        if stored.gdtf_file.as_deref() != Some(name.as_str()) {
+            return None;
+        }
+        let path = std::path::absolute(self.user_dir.join(&name)).ok()?;
+        if fs::metadata(&path).ok()?.len() > MAX {
+            return None;
+        }
+        let bytes = fs::read(&path).ok()?;
+        let import =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| gdtf::import(&bytes, "")))
+                .ok()?
+                .ok()?;
+        let (mut a, mut b) = (import.profile, show_copy.clone());
+        for p in [&mut a, &mut b] {
+            p.gdtf_file = None;
+            p.source = String::new();
+        }
+        (a == b).then_some(path)
+    }
+
     /// LIB-41: remove a user profile (file, then index); what it hid is listed again.
     pub fn delete_profile(&mut self, manufacturer: &str, model: &str) -> Result<(), String> {
         let entry = self.entry(manufacturer, model)?;
@@ -301,6 +352,7 @@ impl Library {
         }
         copy.model = name.to_string();
         copy.source = "user".into();
+        copy.gdtf_file = None;
         self.save_profile(&copy)
     }
 
@@ -324,6 +376,10 @@ fn entry_mode(m: &cmdmx_core::profile::Mode) -> EntryMode {
 /// separators, `:` and control characters become `_`, and so does a leading dot.
 // ponytail: two names that differ only in those characters share a file; add a suffix if it ever matters.
 fn file_name(manufacturer: &str, model: &str) -> String {
+    format!("{}.json", file_stem(manufacturer, model))
+}
+
+fn file_stem(manufacturer: &str, model: &str) -> String {
     let name: String = format!("{manufacturer} - {model}")
         .chars()
         .map(|c| {
@@ -334,10 +390,8 @@ fn file_name(manufacturer: &str, model: &str) -> String {
             }
         })
         .collect();
-    let name = name
-        .strip_prefix('.')
-        .map_or(name.clone(), |rest| format!("_{rest}"));
-    format!("{name}.json")
+    name.strip_prefix('.')
+        .map_or(name.clone(), |rest| format!("_{rest}"))
 }
 
 #[cfg(test)]
@@ -809,5 +863,161 @@ mod tests {
         let lib = load(&user_dir("dimmer-report"));
         let e = lib.import_report("Generic", "Dimmer").unwrap_err();
         assert!(e.contains("built in") && !e.contains("user profile"), "{e}");
+    }
+
+    // LIB-44: the kept GDTF file. `Generic@RGBW8@test.gdtf` is not named after the profile's stem.
+    const RGBW: (&str, &str) = ("Generic", "Generic RGBW 8-bit");
+    const RGBW_KEY: &str = "Generic/Generic RGBW 8-bit";
+    const RGBW_KEPT: &str = "Generic - Generic RGBW 8-bit.gdtf";
+
+    fn gdtf_path(name: &str) -> String {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../tests/fixtures/gdtf")
+            .join(name)
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    /// Import the RGBW test file the way `library.import_gdtf` does; the profile as imported.
+    fn import_rgbw(lib: &mut Library) -> Profile {
+        let (import, bytes) = read_gdtf(&gdtf_path("Generic@RGBW8@test.gdtf")).unwrap();
+        lib.save_gdtf(&import.profile, &bytes).unwrap();
+        import.profile
+    }
+
+    /// What the show holds after a patch: the profile as imported, without a file (LIB-44).
+    fn show_copy(p: &Profile) -> Profile {
+        let mut copy = p.clone();
+        copy.gdtf_file = None;
+        copy
+    }
+
+    #[test]
+    fn lib_44_an_import_keeps_the_file_next_to_its_profile() {
+        let user = user_dir("gdtf-keep");
+        let mut lib = load(&user);
+        import_rgbw(&mut lib);
+        let original = std::fs::read(gdtf_path("Generic@RGBW8@test.gdtf")).unwrap();
+        assert_eq!(std::fs::read(user.join(RGBW_KEPT)).unwrap(), original);
+        assert!(user.join("Generic - Generic RGBW 8-bit.json").is_file());
+        let p = lib.profile(RGBW.0, RGBW.1).unwrap();
+        assert_eq!(p.gdtf_file.as_deref(), Some(RGBW_KEPT));
+        let names: Vec<String> = std::fs::read_dir(&user)
+            .unwrap()
+            .flatten()
+            .map(|f| f.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names.len(), 2, "no temp file left: {names:?}");
+        let _ = std::fs::remove_dir_all(&user);
+    }
+
+    #[test]
+    fn lib_44_a_reimport_replaces_the_file_and_the_profile() {
+        let user = user_dir("gdtf-replace");
+        let mut lib = load(&user);
+        let first = import_rgbw(&mut lib);
+        let mut other = first.clone();
+        other.modes[0].name = "Other".into();
+        lib.save_gdtf(&other, b"another file").unwrap();
+        assert_eq!(
+            std::fs::read(user.join(RGBW_KEPT)).unwrap(),
+            b"another file"
+        );
+        let p = lib.profile(RGBW.0, RGBW.1).unwrap();
+        assert_eq!(p.modes[0].name, "Other");
+        assert_eq!(p.gdtf_file.as_deref(), Some(RGBW_KEPT));
+        let _ = std::fs::remove_dir_all(&user);
+    }
+
+    #[test]
+    fn lib_44_a_qlcplus_profile_has_no_file_and_its_json_no_field() {
+        let user = user_dir("gdtf-qlcplus");
+        let mut lib = load(&user);
+        let p = lib.profile(PAR.0, PAR.1).unwrap();
+        assert_eq!(p.gdtf_file, None);
+        lib.save_profile(&p).unwrap();
+        let json = std::fs::read_to_string(user.join("Showtec - LED Par 56.json")).unwrap();
+        assert!(!json.contains("gdtf_file"), "{json}");
+        assert!(!std::fs::read_dir(&user)
+            .unwrap()
+            .flatten()
+            .any(|f| f.path().extension().is_some_and(|x| x == "gdtf")));
+        assert_eq!(lib.kept_gdtf(&format!("{}/{}", PAR.0, PAR.1), &p), None);
+        let _ = std::fs::remove_dir_all(&user);
+    }
+
+    #[test]
+    fn lib_44_a_model_with_dots_and_slashes_stays_in_the_folder() {
+        let user = user_dir("gdtf-escape");
+        let mut lib = load(&user);
+        let (import, bytes) = read_gdtf(&gdtf_path("Generic@RGBW8@test.gdtf")).unwrap();
+        let mut p = import.profile;
+        p.manufacturer = ".hidden".into();
+        p.model = "../x".into();
+        lib.save_gdtf(&p, &bytes).unwrap();
+        assert!(user.join("_hidden - .._x.gdtf").is_file());
+        assert!(user.join("_hidden - .._x.json").is_file());
+        assert_eq!(std::fs::read_dir(&user).unwrap().count(), 2);
+        assert_eq!(
+            lib.profile(".hidden", "../x").unwrap().gdtf_file.as_deref(),
+            Some("_hidden - .._x.gdtf")
+        );
+        let _ = std::fs::remove_dir_all(&user);
+    }
+
+    #[test]
+    fn lib_44_the_shows_copy_as_imported_matches_its_kept_file() {
+        let user = user_dir("gdtf-match");
+        let mut lib = load(&user);
+        let imported = import_rgbw(&mut lib);
+        // The source names the original file, `gdtf:Generic@RGBW8@test.gdtf`; the kept file has
+        // the stem's name, so `source` is left out of the match.
+        assert_eq!(imported.source, "gdtf:Generic@RGBW8@test.gdtf");
+        assert_eq!(
+            lib.kept_gdtf(RGBW_KEY, &show_copy(&imported)),
+            Some(user.join(RGBW_KEPT))
+        );
+        let _ = std::fs::remove_dir_all(&user);
+    }
+
+    #[test]
+    fn lib_44_a_copy_from_before_a_reimport_an_edited_copy_and_a_duplicate_do_not_match() {
+        let user = user_dir("gdtf-mismatch");
+        let mut lib = load(&user);
+        let imported = import_rgbw(&mut lib);
+        let before = show_copy(&imported);
+
+        // An edited copy (LIB-12, LIB-25): one default changed.
+        let mut edited = before.clone();
+        edited.modes[0].attributes[0].default = 0.5;
+        assert_eq!(lib.kept_gdtf(RGBW_KEY, &edited), None);
+
+        // A duplicate (LIB-42): its key has no kept file of its own, and it names none.
+        lib.duplicate_profile(RGBW.0, RGBW.1, "Kerk RGBW").unwrap();
+        let dup = lib.profile(RGBW.0, "Kerk RGBW").unwrap();
+        assert_eq!(dup.gdtf_file, None);
+        assert_eq!(lib.kept_gdtf("Generic/Kerk RGBW", &dup), None);
+        // Nor does a duplicate's copy stand for the original's file.
+        let mut dup_copy = show_copy(&dup);
+        dup_copy.model = RGBW.1.into();
+        assert_ne!(dup_copy, before);
+
+        // A re-import with other modes: the kept file now imports to other modes than the
+        // copy the show took before, which is this copy against that file.
+        let mut renamed = before.clone();
+        renamed.modes[0].name = "Other".into();
+        assert_eq!(lib.kept_gdtf(RGBW_KEY, &renamed), None);
+        let _ = std::fs::remove_dir_all(&user);
+    }
+
+    #[test]
+    fn lib_44_a_profile_saved_without_an_import_has_no_kept_file() {
+        let user = user_dir("gdtf-none");
+        let mut lib = load(&user);
+        let (import, _) = read_gdtf(&gdtf_path("Generic@RGBW8@test.gdtf")).unwrap();
+        lib.save_profile(&import.profile).unwrap();
+        assert_eq!(lib.kept_gdtf(RGBW_KEY, &show_copy(&import.profile)), None);
+        assert_eq!(lib.kept_gdtf("No/Such", &import.profile), None);
+        let _ = std::fs::remove_dir_all(&user);
     }
 }

@@ -390,6 +390,10 @@ pub enum Command {
     },
     /// IPC-47: answered in the client thread.
     LibraryGels,
+    /// IPC-76: the kept `.gdtf` of a library profile, when it stands for the show's copy.
+    LibraryGdtf {
+        profile: String,
+    },
     /// LIB-39: answered in the client thread.
     ProfileEmitter {
         name: String,
@@ -1202,6 +1206,11 @@ pub enum Event {
         key: String,
         reply: SyncSender<String>,
     },
+    /// IPC-76: the tick answers with the show's copy of the profile (if any) and does no I/O.
+    ProfileCopy {
+        key: String,
+        reply: SyncSender<Option<Profile>>,
+    },
     /// SHW-25: the tick renders the report; the writer answers the path to `reply`.
     ShowReport {
         reply: SyncSender<String>,
@@ -1668,6 +1677,22 @@ fn parse_output_add(v: &serde_json::Value) -> Result<Command, String> {
         name: opt_string(v, "name")?.unwrap_or_default(),
         kind,
     })
+}
+
+/// IPC-76: the reply to `library.gdtf`; `path` is null unless the kept file stands for the
+/// show's copy. A library still loading or poisoned answers null too.
+pub fn library_gdtf(
+    lib: &RwLock<Option<Library>>,
+    key: &str,
+    show_copy: Option<&Profile>,
+) -> String {
+    let path = show_copy.and_then(|copy| {
+        let guard = lib.read().ok()?;
+        guard.as_ref()?.kept_gdtf(key, copy)
+    });
+    serde_json::json!({"v": PROTOCOL, "type": "library.gdtf", "profile": key,
+           "path": path.map(|p| p.to_string_lossy().into_owned())})
+    .to_string()
 }
 
 /// IPC-47: the reply to `library.gels`: the LEE rows in table order with their colours.
@@ -2323,6 +2348,9 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             manufacturer: string(&v, "manufacturer")?,
             model: string(&v, "model")?,
         })),
+        Some("library.gdtf") => Ok(Command::LibraryGdtf {
+            profile: string(&v, "profile")?,
+        }),
         Some("library.profile") => Ok(Command::Library(LibraryRequest::Profile {
             manufacturer: string(&v, "manufacturer")?,
             model: string(&v, "model")?,
@@ -5491,12 +5519,12 @@ fn library_reply(
         }
         LibraryRequest::ImportGdtf { path } => {
             // Read and convert before taking the lock: a big file must not block other clients.
-            let import = crate::library::read_gdtf(&path)?;
+            let (import, bytes) = crate::library::read_gdtf(&path)?;
             let p = &import.profile;
             let mut guard = lib.write().map_err(|_| LIBRARY_POISONED)?;
             let library = guard.as_mut().ok_or(LIBRARY_LOADING)?;
             let replaced = library.has_user_profile(&p.manufacturer, &p.model);
-            library.save_profile(p)?;
+            library.save_gdtf(p, &bytes)?;
             let modes: Vec<_> = (p.modes.iter())
                 .map(|m| json!({"name": m.name, "channels": m.footprint}))
                 .collect();
@@ -5952,6 +5980,24 @@ fn serve_client(
                         .send(Message::text(answer_library(library, req)))
                         .is_err()
                     {
+                        return;
+                    }
+                }
+                Ok(Command::LibraryGdtf { profile: key }) => {
+                    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+                    let copy = if events
+                        .send(Event::ProfileCopy {
+                            key: key.clone(),
+                            reply: tx,
+                        })
+                        .is_ok()
+                    {
+                        rx.recv_timeout(Duration::from_secs(2)).ok().flatten()
+                    } else {
+                        None
+                    };
+                    let reply = library_gdtf(library, &key, copy.as_ref());
+                    if ws.send(Message::text(reply)).is_err() {
                         return;
                     }
                 }
@@ -8724,6 +8770,69 @@ mod tests {
         let v = ask(&lib, &req);
         assert_eq!(v["type"], "library.imported", "{v}");
         assert_eq!(v["replaced"], true);
+    }
+
+    #[test]
+    fn ipc_76_library_gdtf_parses() {
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"library.gdtf","profile":"Generic/Generic RGBW 8-bit"}"#)
+                .unwrap(),
+            Command::LibraryGdtf {
+                profile: "Generic/Generic RGBW 8-bit".into()
+            }
+        );
+        assert!(parse_command(r#"{"v":1,"cmd":"library.gdtf"}"#).is_err());
+        assert!(parse_command(r#"{"v":1,"cmd":"library.gdtf","profile":3}"#).is_err());
+    }
+
+    /// IPC-76: the reply for a key, given the show's copy of that profile (`None`: not in the show).
+    #[test]
+    fn ipc_76_a_match_no_file_a_profile_not_in_the_show_and_a_mismatch_after_a_reimport() {
+        const KEY: &str = "Generic/Generic RGBW 8-bit";
+        let lib = library("gdtf-76");
+        // No file: nothing imported yet.
+        let (import, _) = crate::library::read_gdtf(&gdtf_file("Generic@RGBW8@test.gdtf")).unwrap();
+        let copy = import.profile.clone();
+        assert_eq!(
+            parse(&library_gdtf(&lib, KEY, Some(&copy))),
+            json!({"v":1,"type":"library.gdtf","profile":KEY,"path":null})
+        );
+        // A match: imported, and the show holds the profile as imported.
+        let imported = ask(
+            &lib,
+            &json!({"v":1,"cmd":"library.import_gdtf",
+                    "path":gdtf_file("Generic@RGBW8@test.gdtf")})
+            .to_string(),
+        );
+        assert_eq!(imported["type"], "library.imported", "{imported}");
+        let v = parse(&library_gdtf(&lib, KEY, Some(&copy)));
+        assert_eq!(v["type"], "library.gdtf");
+        assert_eq!(v["profile"], KEY);
+        let path = std::path::PathBuf::from(v["path"].as_str().unwrap());
+        assert!(path.is_absolute(), "{path:?}");
+        assert!(
+            path.ends_with("Generic - Generic RGBW 8-bit.gdtf"),
+            "{path:?}"
+        );
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            std::fs::read(gdtf_file("Generic@RGBW8@test.gdtf")).unwrap()
+        );
+        // Not in the show.
+        assert_eq!(parse(&library_gdtf(&lib, KEY, None))["path"], Value::Null);
+        // A mismatch: the show's copy differs from what the kept file imports to.
+        let mut other = copy.clone();
+        other.modes[0].name = "Other".into();
+        assert_eq!(
+            parse(&library_gdtf(&lib, KEY, Some(&other)))["path"],
+            Value::Null
+        );
+        // A library still loading also answers `null`, never an error.
+        let loading = std::sync::RwLock::new(None);
+        assert_eq!(
+            parse(&library_gdtf(&loading, KEY, Some(&copy)))["path"],
+            Value::Null
+        );
     }
 
     #[test]
