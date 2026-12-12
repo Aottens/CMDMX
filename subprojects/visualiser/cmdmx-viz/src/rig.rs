@@ -120,12 +120,17 @@ pub fn status(
 ) {
     let (vis, node) = &mut *boxed;
     let (text, font) = &mut *text;
-    // VIS-31/32: the stage file's note and the scene server's join the network status.
-    let notes: Vec<&str> = [&current.status, &current.stage_note, &current.server_note]
-        .into_iter()
-        .map(String::as_str)
-        .filter(|n| !n.is_empty())
-        .collect();
+    // VIS-31/32/38: the stage file's note, the scene server's and a move's join the network status.
+    let notes: Vec<&str> = [
+        &current.status,
+        &current.stage_note,
+        &current.server_note,
+        &current.edit_note,
+    ]
+    .into_iter()
+    .map(String::as_str)
+    .filter(|n| !n.is_empty())
+    .collect();
     let (visible, big) = (
         !current.connected || !notes.is_empty(),
         !current.connected && current.scene.is_none(),

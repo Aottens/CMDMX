@@ -134,7 +134,8 @@ so, for example **line 2: no data for 5 s**.
 
 - **A body per fixture**, at its place in the Plan and its height (the place's z), turned as the Plan turns it: a mover
   as base, yoke and head, a wash as a can, a bar as long as its cells, a dimmer as a fresnel, anything else as a box.
-  A parked fixture has none. Fixtures not yet placed stand in a row on the floor behind the stage, with their numbers.
+  A parked fixture has none. Fixtures not yet placed stand in a row on the floor behind the stage, with their numbers; when the stage has
+  a room, the row stands 1 m in front of its back wall, inside the room.
 - **Light**: the lens glows in the fixture's colour and level. A lit fixture draws a beam that leaves the lens as wide as
   the lens and widens from there. It ends on the first part of the stage it meets (a wall, a screen, a deck, a truss),
   or on the floor, with a pool lying on that surface; overlapping beams add up. An imported model does not stop light
@@ -153,7 +154,10 @@ so, for example **line 2: no data for 5 s**.
 
 | Do | To |
 | --- | --- |
-| Drag | Orbit around the stage |
+| Drag on nothing, or on something not selected | Orbit around the stage |
+| Click a lamp or a part | Select it (an outline); ⌘-click adds or removes one; a click on nothing or Esc clears |
+| Drag the selection | Move it on the plan grid (0.1 m on its own); ⌥-drag up and down, ⌘ while dragging moves freely |
+| Let go of a lamp near a truss or pipe | It hangs under it; hold ⌃ to place it freely |
 | ⇧-drag, or two fingers on the trackpad | Move the view sideways |
 | Scroll wheel, or pinch | Zoom in and out |
 | **F** | Back to the front view: from the audience, at eye height, 12 m from the stage |
@@ -168,7 +172,9 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
 - **Focus, gobos, prisms, iris and frost.** A pool has a soft edge whatever the lamp is set to.
 - **Each type's own pan and tilt.** Every fixture turns the same way round; a lamp that pans the other way shows
   mirrored until fixture types bring their own (GDTF).
-- **Building the stage yourself.** The stage is built by the assistant; the window has no editing panel.
+- **Typing numbers and adding parts in the window.** Lamps and parts move by mouse; their numbers, new parts and
+  removing them still go through the assistant. A lamp moves only inside CMDMX (on its own the window says **Fixtures
+  are placed in CMDMX**), and its move is undone in CMDMX; ⌘Z in the window undoes the stage.
 - **Shadows.** A part stops a beam, but casts no shadow on what lies behind it.
 - **Haze.** The cones stand in for it.
 - **Selecting** a fixture in 3D, and screens and media.

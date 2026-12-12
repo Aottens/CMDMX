@@ -10,7 +10,9 @@
 )]
 
 mod camera;
+mod edit;
 mod net;
+mod place;
 mod rig;
 mod server;
 mod stagefile;
@@ -210,6 +212,8 @@ struct Shared {
     snaps: Vec<(View, Answer)>,
     /// VIS-32: what is wrong with the scene server (it is off), said in the status line.
     server_note: String,
+    /// VIS-38, VIS-42: what went wrong with a move, said in the status line until the next press.
+    edit_note: String,
 }
 
 type Answer = SyncSender<Result<Vec<u8>, String>>;
@@ -228,6 +232,7 @@ pub struct Current {
     pub stage: Arc<Stage>,
     pub stage_note: String,
     pub server_note: String,
+    pub edit_note: String,
     pub allowed: bool,
     pub inside: bool,
     generation: u64,
@@ -334,15 +339,16 @@ fn pull(
     snaps.asked.append(&mut guard.snaps);
     if guard.generation != cur.generation {
         cur.scene = guard.scene.clone();
-        // VIS-30: the unplaced row stands behind the stage's deepest deck.
+        // VIS-30: the unplaced row stands inside the stage's Room, else behind its deepest deck.
         if let Some(scene) = &mut cur.scene {
-            scene.set_deck(guard.stage.deck());
+            scene.set_stage(&guard.stage);
         }
         cur.stage = guard.stage.clone();
         cur.stage_note.clone_from(&guard.stage_note);
         cur.connected = guard.connected;
         cur.status.clone_from(&guard.status);
         cur.server_note.clone_from(&guard.server_note);
+        cur.edit_note.clone_from(&guard.edit_note);
         (cur.allowed, cur.inside) = (guard.allowed, guard.inside);
         cur.generation = guard.generation;
     }
@@ -370,6 +376,10 @@ fn main() {
         }
     };
     let inside_cmdmx = matches!(source, Source::Ipc(_));
+    let ipc_port = match &source {
+        Source::Ipc(p) => Some(*p),
+        Source::Net { .. } => None,
+    };
     let run = move |on: &mut dyn FnMut(Event)| match &source {
         Source::Ipc(port) => follow(*port, deck, on),
         Source::Net {
@@ -447,20 +457,27 @@ fn main() {
         .insert_resource(QuitSave(shared.clone()))
         .insert_resource(Link(shared))
         .insert_resource(camera::ViewDeck(deck))
+        .insert_resource(edit::Port(ipc_port))
+        .init_resource::<edit::Edit>()
         .init_resource::<Current>()
         .init_resource::<camera::PendingView>()
         .init_resource::<Snaps>()
-        .add_systems(Startup, (rig::setup, camera::setup, banner))
+        .add_systems(
+            Startup,
+            (rig::setup, camera::setup, banner, edit::gizmos_on_top),
+        )
         .add_systems(
             Update,
             (
                 pull,
+                edit::run,
                 rig::rebuild.run_if(resource_changed::<Current>),
                 rig::pose.run_if(resource_changed::<Current>),
                 rig::aim_beams.run_if(resource_changed::<Current>),
                 rig::relight,
                 rig::status,
                 rig::labels,
+                edit::outline,
                 operator,
                 camera::drive,
                 camera::keys,

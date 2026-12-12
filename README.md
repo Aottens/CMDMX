@@ -43,8 +43,8 @@ CMDMX has driven the real church rig through the Eurolite: fades comparable with
 dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pixel effects, zones with video and NDI in
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
 the first service; the Plan's Front and Side views (ZDB-03). Beside it run the open-hardware desk (HWB-10, HWB-11) and
-CMDMXVIZ, our 3D visualiser: the rig lit on a stage the assistant builds ([spec](specs/modules/visualiser.md); next
-VZB-13). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
+CMDMXVIZ, our 3D visualiser: the rig lit on a stage built by mouse or assistant ([spec](specs/modules/visualiser.md);
+next VZB-14). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
 [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -371,7 +371,8 @@ drag onto a card.*
 **The visualiser**
 - CMDMXVIZ comes with the app: **Window › CMDMXVIZ** opens it on the open show and quitting CMDMX quits it too
   (`cmdmx-viz` from the source runs on its own). It shows the rig in 3D: a body per patched fixture by kind
-  (mover, wash, bar, dimmer, other) where the Plan places it, the unplaced ones in a row behind the stage.
+  (mover, wash, bar, dimmer, other) where the Plan places it, the unplaced ones in a row behind the stage (inside the
+  room when the stage has one).
 - The stage around the rig: room, decks, boxes, stairs, screens, LED walls, trusses with their diagonals, pipes and
   imported glTF models, kept as `<show>.mvr` next to the show (an MVR file other visualisers open); it follows a switch
   or rename of the show, and an unreadable file is kept aside. Without a file, a deck set by `--deck` and `--deck-height`.
@@ -385,6 +386,10 @@ drag onto a card.*
   last picture, dimmed, until CMDMX is back.
 - It reads every lamp's DMX through its profile: movers turn their yoke and head, beams follow pan and tilt, widen with
   zoom and flash with strobe (a channel named Shutter too), and a place's tilt and roll hang the body; 60 fps with every mover in an effect.
+- Pre-vis by hand: a click selects a lamp or a part with an outline (⌘-click adds or removes, Esc clears); dragging
+  the selection moves it on the show's plan grid (⌥ up and down, ⌘ freely), a lamp let go near a truss or pipe hangs
+  under it (⌃ places it freely), and a drag is one undo step: lamps in CMDMX, where the Plan follows, parts in the
+  window. A locked CMDMX refuses the move and says why; on its own CMDMXVIZ moves only the stage.
 - On its own, without CMDMX: `cmdmx-viz --show <file> --artnet` or `--sacn` takes the patch and places from a show file,
   reads it again when it is saved, and says which line has gone quiet.
 

@@ -1,6 +1,8 @@
 //! VIS-32..34: the scene server, by which an assistant reads and changes the stage.
 //! One JSON message per WebSocket text frame, each with `"v": 1`. On connecting a client gets the
 //! scene; after that every change to the stage, whoever made it, reaches it as a delta.
+//! Commands: `scene.add`, `scene.edit`, `scene.edit_each` (VIS-38: many parts, one undo step),
+//! `scene.remove`, `scene.undo`, `scene.redo`, `camera.view`, `scene.snapshot`.
 
 use base64::Engine;
 use cmdmx_scene::{Part, Shape};
@@ -47,6 +49,15 @@ pub fn step(shared: &Mutex<Shared>, back: bool) -> bool {
         touch(&mut s);
     }
     stepped
+}
+
+/// VIS-38, VIS-42: the window's move of parts, in one undo step: the person at the screen, so no
+/// guard. A refused list changes nothing.
+pub fn edit_each(shared: &Mutex<Shared>, parts: Vec<Part>) -> Result<(), String> {
+    let mut s = lock(shared);
+    Arc::make_mut(&mut s.stage).edit_each(parts.into_iter().map(|p| (p, None)).collect())?;
+    touch(&mut s);
+    Ok(())
 }
 
 /// VIS-33: the daemon's `snapshot` (`assistant.allowed`) or `assistant` delta (`allowed`).
@@ -201,7 +212,8 @@ fn handle(
             }
             return None;
         }
-        "scene.add" | "scene.edit" | "scene.remove" | "scene.undo" | "scene.redo" => {
+        "scene.add" | "scene.edit" | "scene.edit_each" | "scene.remove" | "scene.undo"
+        | "scene.redo" => {
             let (allowed, inside) = {
                 let s = lock(shared);
                 (s.allowed, s.inside)
@@ -243,7 +255,21 @@ fn model_of(part: &Part) -> Option<Vec<u8>> {
     }
 }
 
-/// The five commands that change the stage; the answer is `ok` or a `warning`.
+/// The part `current` with the fields `given` laid over it; the rest of the part stays.
+fn merged(current: Part, given: &Map<String, Value>) -> Result<Part, String> {
+    let mut part = serde_json::to_value(current).map_err(|e| e.to_string())?;
+    if let Some(fields) = part.as_object_mut() {
+        for (k, v) in given
+            .iter()
+            .filter(|(k, _)| !["v", "cmd", "id"].contains(&k.as_str()))
+        {
+            fields.insert(k.clone(), v.clone());
+        }
+    }
+    serde_json::from_value(part).map_err(|e| e.to_string())
+}
+
+/// The six commands that change the stage; the answer is `ok` or a `warning`.
 fn change(cmd: &str, m: &Map<String, Value>, shared: &Mutex<Shared>) -> Result<Value, String> {
     let id_of = || {
         let id = m.get("id").and_then(Value::as_str);
@@ -272,22 +298,26 @@ fn change(cmd: &str, m: &Map<String, Value>, shared: &Mutex<Shared>) -> Result<V
                 .iter()
                 .find(|p| p.id == id)
                 .cloned();
-            let mut part =
-                serde_json::to_value(current.ok_or(format!("no part {id} on the stage"))?)
-                    .map_err(|e| e.to_string())?;
-            // Only the fields given change; the rest of the part stays.
-            if let Some(fields) = part.as_object_mut() {
-                for (k, v) in m
-                    .iter()
-                    .filter(|(k, _)| !["v", "cmd", "id"].contains(&k.as_str()))
-                {
-                    fields.insert(k.clone(), v.clone());
-                }
-            }
-            let part: Part = serde_json::from_value(part).map_err(|e| e.to_string())?;
+            let part = merged(current.ok_or(format!("no part {id} on the stage"))?, m)?;
             let model = model_of(&part);
             let mut s = lock(shared);
             Arc::make_mut(&mut s.stage).edit(part, model)?;
+            touch(&mut s);
+        }
+        "scene.edit_each" => {
+            let entries = (m.get("parts").and_then(Value::as_array)).ok_or("parts is missing")?;
+            let held = lock(shared).stage.parts().to_vec();
+            let mut each = Vec::new();
+            for entry in entries {
+                let given = entry.as_object().ok_or("each part must be an object")?;
+                let id = (given.get("id").and_then(Value::as_str)).ok_or("id is missing")?;
+                let current = held.iter().find(|p| p.id == id).cloned();
+                let part = merged(current.ok_or(format!("no part {id} on the stage"))?, given)?;
+                let model = model_of(&part);
+                each.push((part, model));
+            }
+            let mut s = lock(shared);
+            Arc::make_mut(&mut s.stage).edit_each(each)?;
             touch(&mut s);
         }
         "scene.remove" => {
@@ -785,5 +815,101 @@ mod tests {
                 .contains("no window to render"),
             "{err}"
         );
+    }
+
+    // VIS-38: `scene.edit_each`, many parts in one undo step.
+
+    #[test]
+    fn vis_38_edit_each_moves_many_parts_in_one_undo_step() {
+        let s = start(true, true);
+        let (mut a, _) = connect(s.port, true);
+        let (mut b, _) = connect(s.port, false);
+        let one = add_truss(&mut a);
+        let two = add_truss(&mut a);
+        while read(&mut b).is_some_and(|m| m["type"] == "part") {}
+        let (deltas, ok) = ask(
+            &mut a,
+            json!({"cmd": "scene.edit_each", "parts": [
+                {"id": one, "at": {"x": 1, "y": 0.5, "z": 4.5}},
+                {"id": two, "at": {"x": 2, "y": 0.5, "z": 6}, "colour": "#00ff00"}]}),
+        );
+        assert_eq!(ok["type"], "ok", "{ok}");
+        assert_eq!(
+            deltas.iter().filter(|d| d["type"] == "part").count(),
+            2,
+            "{deltas:?}"
+        );
+        let now = parts(&s);
+        let of = |id: &str| now.iter().find(|p| p["id"] == id).unwrap().clone();
+        assert_eq!(of(&one)["at"]["x"], 1.0);
+        assert_eq!(of(&one)["length"], 10.0, "the fields not given stay");
+        assert_eq!(of(&two)["at"]["z"], 6.0);
+        assert_eq!(of(&two)["colour"], "#00ff00");
+        assert_eq!(
+            read(&mut b).unwrap()["type"],
+            "part",
+            "another client sees it"
+        );
+        let (_, ok) = ask(&mut a, json!({"cmd": "scene.undo"}));
+        assert_eq!(ok["type"], "ok");
+        let back = parts(&s);
+        let of = |id: &str| back.iter().find(|p| p["id"] == id).unwrap().clone();
+        assert_eq!(of(&one)["at"]["x"], 0.0, "one undo takes both back");
+        assert_eq!(of(&two)["at"]["z"], 4.5);
+    }
+
+    #[test]
+    fn vis_38_edit_each_refuses_the_whole_list() {
+        let s = start(true, true);
+        let (mut a, _) = connect(s.port, true);
+        let one = add_truss(&mut a);
+        let before = parts(&s);
+        let (_, refused) = ask(
+            &mut a,
+            json!({"cmd": "scene.edit_each", "parts": [
+                {"id": one, "at": {"x": 1, "y": 0.5, "z": 4.5}},
+                {"id": one, "length": 0}]}),
+        );
+        assert_eq!(refused["type"], "error", "{refused}");
+        let (_, unknown) = ask(
+            &mut a,
+            json!({"cmd": "scene.edit_each", "parts": [{"id": "no-such-part", "at": {"x": 1, "y": 0, "z": 0}}]}),
+        );
+        assert_eq!(unknown["type"], "error", "{unknown}");
+        let (_, missing) = ask(&mut a, json!({"cmd": "scene.edit_each"}));
+        assert_eq!(missing["type"], "error", "{missing}");
+        assert_eq!(parts(&s), before, "nothing changed");
+    }
+
+    #[test]
+    fn vis_38_edit_each_follows_the_assistants_guard() {
+        let s = start(false, true);
+        let id = s.shared.lock().unwrap().stage.parts()[0].id.clone();
+        let (mut a, _) = connect(s.port, true);
+        let (_, refused) = ask(
+            &mut a,
+            json!({"cmd": "scene.edit_each", "parts": [{"id": id, "at": {"x": 1, "y": 0, "z": -0.6}}]}),
+        );
+        assert_eq!(refused["type"], "warning");
+        assert_eq!(refused["message"], NOT_IN_CMDMX);
+    }
+
+    // VIS-42: the person at the screen always edits the stage.
+
+    #[test]
+    fn vis_42_the_window_moves_parts_while_the_assistant_may_not() {
+        let s = start(false, true);
+        let mut deck = s.shared.lock().unwrap().stage.parts()[0].clone();
+        let generation = s.shared.lock().unwrap().generation;
+        deck.at.x = 2.0;
+        edit_each(&s.shared, vec![deck]).unwrap();
+        {
+            let g = s.shared.lock().unwrap();
+            assert_eq!(g.stage.parts()[0].at.x, 2.0);
+            assert!(g.generation > generation, "the window redraws");
+            assert!(g.file.pending(), "and the stage is saved soon");
+        }
+        assert!(step(&s.shared, true), "⌘Z takes the move back");
+        assert_eq!(s.shared.lock().unwrap().stage.parts()[0].at.x, 0.0);
     }
 }
