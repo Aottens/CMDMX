@@ -1111,6 +1111,8 @@ impl Engine {
             )));
         }
         profile.validate()?;
+        let mut profile = profile;
+        profile.gdtf_file = None;
         self.profiles.insert(key, profile);
         Ok(())
     }
@@ -1212,6 +1214,8 @@ impl Engine {
             }
         }
         let ids: Vec<FixtureId> = modes.keys().copied().collect();
+        let mut profile = profile;
+        profile.gdtf_file = None;
         let old = self.profiles.insert(key.to_string(), profile);
         let old: BTreeMap<String, Profile> =
             old.map(|p| (key.to_string(), p)).into_iter().collect();
@@ -14230,6 +14234,18 @@ mod tests {
             AttributeKind::Htp,
             1,
         )])
+    }
+
+    /// LIB-44: the show's own copy of a profile carries no kept GDTF file, however it arrives.
+    #[test]
+    fn lib_44_the_shows_copy_carries_no_gdtf_file() {
+        let mut e = Engine::new(Settings::default());
+        let mut kept = dimmer_profile();
+        kept.gdtf_file = Some("Generic - Dimmer.gdtf".into());
+        assert_eq!(e.add_profile("dimmer", kept.clone()), Ok(()));
+        assert_eq!(e.profile("dimmer").map(|p| p.gdtf_file.clone()), Some(None));
+        assert!(e.save_profile("dimmer", kept).is_ok());
+        assert_eq!(e.profile("dimmer").map(|p| p.gdtf_file.clone()), Some(None));
     }
 
     fn engine_with_dimmer() -> Engine {

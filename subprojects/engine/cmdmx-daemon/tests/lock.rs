@@ -771,6 +771,68 @@ fn ipc_54_usage_answers_the_sender_only_and_while_locked() {
     until(&mut app, "the error", |m| m["type"] == "error");
 }
 
+/// IPC-76: `library.gdtf` answers the sender only, also while locked: the kept file's path for a
+/// profile the show holds as imported, `null` for a key the show does not hold.
+#[test]
+fn ipc_76_library_gdtf_answers_the_sender_only_and_while_locked() {
+    let dir = folder("ipc76-gdtf");
+    let port = free_port();
+    let _daemon = daemon(&dir, port);
+    let mut app = connect(port);
+    let mut other = connect(port);
+    recv(&mut app);
+    recv(&mut other);
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../tests/fixtures/gdtf/Generic@RGBW8@test.gdtf");
+    send(
+        &mut app,
+        json!({"cmd": "library.import_gdtf", "path": file}),
+    );
+    until(&mut app, "the import", |m| m["type"] == "library.imported");
+    send(
+        &mut app,
+        json!({"cmd": "patch.add", "profile": "Generic/Generic RGBW 8-bit", "mode": "Default",
+               "count": 1, "universe": 20}),
+    );
+    until(&mut app, "the patched fixture", |m| {
+        m["type"] != "library.imported" && m.to_string().contains("Generic/Generic RGBW 8-bit")
+    });
+    lock_set(&mut app, true, "1234");
+    saw_locked(&mut app, true);
+    saw_locked(&mut other, true);
+
+    send(
+        &mut app,
+        json!({"cmd": "library.gdtf", "profile": "Generic/Generic RGBW 8-bit"}),
+    );
+    let answer = until(&mut app, "the gdtf answer", |m| m["type"] == "library.gdtf");
+    let kept =
+        dir.join("Library/Application Support/CMDMX/profiles/Generic - Generic RGBW 8-bit.gdtf");
+    assert_eq!(answer["profile"], "Generic/Generic RGBW 8-bit");
+    assert_eq!(
+        std::fs::canonicalize(answer["path"].as_str().unwrap()).unwrap(),
+        std::fs::canonicalize(&kept).unwrap()
+    );
+
+    send(
+        &mut app,
+        json!({"cmd": "library.gdtf", "profile": "No/Such"}),
+    );
+    let none = until(&mut app, "the null answer", |m| m["type"] == "library.gdtf");
+    assert_eq!(none["path"], Value::Null);
+
+    // The other client sees no answer before its own.
+    send(&mut other, json!({"cmd": "output.ports"}));
+    until(
+        &mut other,
+        "the ports, with no gdtf answer before them",
+        |m| {
+            assert_ne!(m["type"], "library.gdtf", "{m}");
+            m["type"] == "ports"
+        },
+    );
+}
+
 #[test]
 fn ipc_60_why_and_usage_detail_answer_the_sender_only_and_while_locked() {
     let dir = folder("ipc60-why");

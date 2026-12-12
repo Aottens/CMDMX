@@ -145,6 +145,7 @@ pub fn build(list: &ChannelList) -> Result<Profile, CoreError> {
         manufacturer: list.manufacturer.clone(),
         model: list.model.clone(),
         source: "channel-list".into(),
+        gdtf_file: None,
         modes: vec![mode_of_channels(&list.mode, &chans).map_err(invalid)?],
     };
     profile.validate()?;

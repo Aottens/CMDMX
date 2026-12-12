@@ -171,6 +171,7 @@ pub fn import(xml: &str, source: &str) -> Result<Import, CoreError> {
         manufacturer: def.manufacturer.clone(),
         model: def.model.clone(),
         source: source.into(),
+        gdtf_file: None,
         modes,
     };
     profile.validate().map_err(|e| fail(e.to_string()))?;

@@ -50,6 +50,7 @@ pub fn import(bytes: &[u8], source: &str) -> Result<Import, CoreError> {
         manufacturer: ft.manufacturer.clone(),
         model,
         source: source.into(),
+        gdtf_file: None,
         modes,
     };
     profile.validate().map_err(|e| fail(e.to_string()))?;

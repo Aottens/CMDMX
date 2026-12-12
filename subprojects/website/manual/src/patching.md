@@ -45,6 +45,11 @@ turns it into a user profile and shows a report: per mode and channel, the GDTF 
 became, followed by any warnings. Close it with **Done** or Escape. The new profile is picked in
 the Add panel, ready to patch. Importing the same file again replaces the earlier user profile.
 
+CMDMX also keeps a copy of the original `.gdtf` file beside the user profile, in the profiles folder
+(`~/Library/Application Support/CMDMX/profiles`). The visualiser draws the fixture's body from it. A
+profile imported before this keeps no file until it is imported again, and the copy counts only
+while the show's profile is still the one the file gives: after an edit it is not used.
+
 A file that is not valid GDTF is refused with a message that names the file. Output keeps running
 while a file is imported.
 

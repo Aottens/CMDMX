@@ -29,6 +29,9 @@ pub struct Profile {
     pub model: String,
     /// Where it came from, e.g. `qlcplus:Shehds/….qxf` or `channel-list`.
     pub source: String,
+    /// LIB-44: the file name of the kept `.gdtf` next to a user profile; the show's copy has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gdtf_file: Option<String>,
     pub modes: Vec<Mode>,
 }
 
@@ -43,6 +46,8 @@ struct ProfileRepr {
     model: String,
     #[serde(default)]
     source: String,
+    #[serde(default)]
+    gdtf_file: Option<String>,
     modes: Option<Vec<Mode>>,
     #[serde(default)]
     attributes: Vec<AttributeDef>,
@@ -55,6 +60,7 @@ impl From<ProfileRepr> for Profile {
                 manufacturer: repr.manufacturer,
                 model: repr.model,
                 source: repr.source,
+                gdtf_file: repr.gdtf_file,
                 modes,
             },
             None => Profile::from_attributes(repr.attributes),
@@ -256,6 +262,7 @@ impl Profile {
             manufacturer: String::new(),
             model: String::new(),
             source: String::new(),
+            gdtf_file: None,
             modes: vec![Mode {
                 name: DEFAULT_MODE.into(),
                 footprint,

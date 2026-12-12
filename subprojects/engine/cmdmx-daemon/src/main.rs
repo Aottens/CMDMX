@@ -577,6 +577,11 @@ fn main() {
                     drop(reply.try_send(msg));
                     Ok(())
                 }
+                // IPC-76: only the show's copy; the client thread does the file work.
+                ipc::Event::ProfileCopy { key, reply } => {
+                    drop(reply.try_send(engine.profile(&key).cloned()));
+                    Ok(())
+                }
                 // SHW-25: rendered here, written off the tick.
                 ipc::Event::ShowReport { reply } => {
                     let name = autosave.state().name;
@@ -1488,7 +1493,7 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         }
         Gel { number } => engine.gel(number),
         // Answered in the client thread (LIB-39, IPC-47).
-        ProfileEmitter { .. } | LibraryGels => Ok(()),
+        ProfileEmitter { .. } | LibraryGels | LibraryGdtf { .. } => Ok(()),
         ColourModel { model } => {
             engine.set_colour_model(model);
             Ok(())
@@ -2020,6 +2025,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | OutputPorts
         | ProfileEmitter { .. }
         | LibraryGels
+        | LibraryGdtf { .. }
         | PaletteEdit { .. }
         | PaletteEditCancel
         | Undo
