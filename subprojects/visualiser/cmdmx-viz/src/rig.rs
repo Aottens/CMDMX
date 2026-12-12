@@ -10,15 +10,16 @@ use bevy::gltf::GltfAssetLabel;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use cmdmx_scene::gdtf::Model;
 use cmdmx_scene::{
-    aim, beam_edges, cut_off, falloff, length_fade, pool_angles, pool_power, Body, Deck, Kind,
-    Light, Part, Scene, Shape, Stage, DEFAULT_PITCH,
+    aim, beam_edges, cut_off, falloff, length_fade, pool_angles, pool_power, Body, Deck, Fixture3d,
+    Kind, Light, Part, Scene, Shape, Stage, DEFAULT_PITCH,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
-use crate::view::{head_tilt, mover_lens, orientation, to_bevy, yoke, PIVOT};
+use crate::view::{head_tilt, mover_lens, orientation, part, to_bevy, yoke, PIVOT};
 use crate::Current;
 
 /// The ambient light (cd/m²): low, so pools of light show.
@@ -47,6 +48,12 @@ pub struct Yoke(usize);
 /// A mover's head, turned by its body's tilt inside the yoke; holds the body's index.
 #[derive(Component)]
 pub struct HeadPart(usize);
+/// VIS-46: a part of a GDTF body, posed by `pose`; the body's index and the part's.
+#[derive(Component)]
+pub struct GdtfPart {
+    body: usize,
+    part: usize,
+}
 #[derive(Component)]
 pub struct Lens;
 #[derive(Component)]
@@ -127,6 +134,8 @@ pub fn status(
     let (vis, node) = &mut *boxed;
     let (text, font) = &mut *text;
     // VIS-31/32/38: the stage file's note, the scene server's and a move's join the network status.
+    // VIS-46: a GDTF file that could not be read, one line each.
+    let files = current.scene.as_ref().map(Scene::notes).unwrap_or_default();
     let notes: Vec<&str> = [
         &current.status,
         &current.stage_note,
@@ -134,6 +143,7 @@ pub fn status(
         &current.edit_note,
     ]
     .into_iter()
+    .chain(&files)
     .map(String::as_str)
     .filter(|n| !n.is_empty())
     .collect();
@@ -174,7 +184,17 @@ fn same_structure(a: &Scene, b: &Scene) -> bool {
                 y.id, y.number, y.kind, y.placed, y.at, y.rot, y.tilt, y.roll,
             ) && x.cells.len() == y.cells.len()
                 && x.cells.iter().zip(&y.cells).all(|(c, d)| c.at == d.at)
+                && same_body(a.fixture3d(x.id), b.fixture3d(y.id))
         })
+}
+
+/// VIS-46: both drawn from the same GDTF body, or both from the kind's.
+fn same_body(a: Option<&Fixture3d>, b: Option<&Fixture3d>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => std::ptr::eq(a, b),
+        _ => false,
+    }
 }
 
 pub fn rebuild(
@@ -213,7 +233,16 @@ pub fn rebuild(
         &current.stage,
     );
     for (i, b) in scene.bodies.iter().enumerate() {
-        spawn_body(&mut commands, &mut meshes, &mut materials, &look, i, b);
+        spawn_body(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &look,
+            (&models.0, &assets),
+            scene.fixture3d(b.id),
+            i,
+            b,
+        );
     }
     *built = Some((scene.clone(), parts.to_vec()));
 }
@@ -349,11 +378,31 @@ fn shape(b: &Body) -> Vec<(Mesh, Vec3)> {
     }
 }
 
+/// A dark lens (VIS-09), lit by `relight`.
+fn lens_of(
+    emit: Emit,
+    mesh: Handle<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) -> impl Bundle {
+    (
+        Lens,
+        emit,
+        Mesh3d(mesh),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: DARK_LENS,
+            unlit: true,
+            ..default()
+        })),
+    )
+}
+
 fn spawn_body(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     look: &Look,
+    (models, assets): (&Dir, &AssetServer),
+    gdtf: Option<&Fixture3d>,
     index: usize,
     b: &Body,
 ) {
@@ -405,6 +454,66 @@ fn spawn_body(
     let mut beams = Vec::new();
     let mut root = commands.spawn((Rig, root, Visibility::default()));
     root.with_children(|c| {
+        if let Some(f) = gdtf {
+            // VIS-46: the file's parts, each posed by `pose`; the lens disc sits on the beam part.
+            let pose = f.pose(0.0, 0.0);
+            let beam = f.beam.as_ref().filter(|_| b.cells.is_empty());
+            let mut lenses = emitters
+                .into_iter()
+                .map(|(emit, ..)| emit)
+                .collect::<Vec<_>>();
+            // Each lens gets its cone and pool, as the kind's bodies do.
+            beams.extend(lenses.iter().copied());
+            for (i, p) in f.parts.iter().enumerate() {
+                let at = pose.get(i).map_or(Transform::default(), |m| part(*m));
+                c.spawn((
+                    GdtfPart {
+                        body: index,
+                        part: i,
+                    },
+                    at,
+                    Visibility::default(),
+                ))
+                .with_children(|g| {
+                    match &p.model {
+                        Some(Model::Box([l, w, h])) => {
+                            g.spawn((
+                                Mesh3d(meshes.add(Cuboid::new(*l, *h, *w))),
+                                MeshMaterial3d(look.metal.clone()),
+                            ));
+                        }
+                        Some(Model::Gltf(bytes)) => {
+                            let name = model_path(&format!("{}.glb", p.name), bytes);
+                            models.insert_asset(&name, bytes.clone());
+                            let path = GltfAssetLabel::Scene(0)
+                                .from_asset(format!("stage://{}", name.display()));
+                            g.spawn(WorldAssetRoot(assets.load(path)));
+                        }
+                        None => {}
+                    }
+                    if let Some(beam) = beam.filter(|x| x.part == i) {
+                        for emit in lenses.drain(..) {
+                            g.spawn(lens_of(
+                                emit,
+                                meshes.add(Cylinder::new(beam.lens() / 2.0, 0.01)),
+                                materials,
+                            ));
+                        }
+                    }
+                });
+            }
+            // Cells, or no beam in the file: the lenses as the kind has them.
+            for emit in lenses {
+                let mesh: Mesh = match emit.cell {
+                    None => Cylinder::new(b.kind.lens() / 2.0, 0.01).into(),
+                    Some(_) => Cuboid::new((p * 0.8).max(0.02), 0.01, 0.06).into(),
+                };
+                let dx = emit.cell.map_or(0.0, |k| (k as f32 - (n - 1.0) / 2.0) * p);
+                c.spawn(lens_of(emit, meshes.add(mesh), materials))
+                    .insert(Transform::from_translation(Vec3::new(dx, 0.0, 0.0)));
+            }
+            return;
+        }
         for (m, at) in shape(b) {
             c.spawn((
                 Mesh3d(meshes.add(m)),
@@ -609,7 +718,27 @@ fn beam_of(scene: &Scene, stage: &Stage, e: &Emit) -> Option<Beam> {
             (c.at, c.head, Kind::Bar, b.cell_lens())
         }
     };
-    let (pan, tilt, zoom) = head.map_or((0.0, 0.0, kind.beam_angle()), |h| (h.pan, h.tilt, h.zoom));
+    let gdtf = (e.cell.is_none())
+        .then(|| scene.fixture3d(b.id))
+        .flatten()
+        .and_then(|f| Some((f, f.beam.as_ref()?)));
+    let rest = gdtf.map_or(kind.beam_angle(), |(_, g)| g.beam_angle);
+    let (pan, tilt, zoom) = head.map_or((0.0, 0.0, rest), |h| (h.pan, h.tilt, h.zoom));
+    if let Some((f, g)) = gdtf {
+        // VIS-46: the beam leaves the file's Beam geometry, with its radius and softness.
+        let (off, dir) = f.aim(b.rot, b.tilt, b.roll, pan, tilt)?;
+        let from = [from[0] + off[0], from[1] + off[1], from[2] + off[2]];
+        let (len, normal) = stage.end(from, dir);
+        return Some(Beam {
+            from,
+            dir,
+            len,
+            normal,
+            angle: zoom,
+            field: g.field_at(zoom, kind),
+            lens: g.lens(),
+        });
+    }
     let dir = aim(b.rot, b.tilt, b.roll, pan, tilt);
     // A mover's lens turns with its head, away from the body's point.
     let from = match (e.cell, kind) {
@@ -631,8 +760,9 @@ fn beam_of(scene: &Scene, stage: &Stage, e: &Emit) -> Option<Beam> {
 /// VIS-23: the yoke turns with pan, the head with tilt (0 without a head); no smoothing.
 pub fn pose(
     current: Res<Current>,
-    mut yokes: Query<(&Yoke, &mut Transform), Without<HeadPart>>,
-    mut heads: Query<(&HeadPart, &mut Transform), Without<Yoke>>,
+    mut yokes: Query<(&Yoke, &mut Transform), (Without<HeadPart>, Without<GdtfPart>)>,
+    mut heads: Query<(&HeadPart, &mut Transform), (Without<Yoke>, Without<GdtfPart>)>,
+    mut parts: Query<(&GdtfPart, &mut Transform), (Without<Yoke>, Without<HeadPart>)>,
 ) {
     let Some(scene) = &current.scene else { return };
     let head = |i: usize| scene.bodies.get(i).and_then(|b| b.head);
@@ -641,6 +771,20 @@ pub fn pose(
     }
     for (HeadPart(i), mut t) in &mut heads {
         t.rotation = head_tilt(head(*i).map_or(0.0, |h| h.tilt));
+    }
+    // VIS-46: each part of a GDTF body at its pose, the pan and tilt channels' parts turned.
+    for (GdtfPart { body, part: i }, mut t) in &mut parts {
+        let Some(f) = scene.fixture3d(scene.bodies.get(*body).map_or(0, |b| b.id)) else {
+            continue;
+        };
+        let h = head(*body);
+        let pose = f.pose(h.map_or(0.0, |h| h.pan), h.map_or(0.0, |h| h.tilt));
+        if let Some(m) = pose.get(*i) {
+            let at = part(*m);
+            if *t != at {
+                *t = at;
+            }
+        }
     }
 }
 

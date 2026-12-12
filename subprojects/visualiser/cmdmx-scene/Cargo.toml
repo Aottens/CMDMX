@@ -12,6 +12,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 # VIS-27: the stage file is MVR, a zip with XML; the versions cmdmx-core uses.
 quick-xml = "0.42"
+gdtf = "0.3"
 zip = { version = "8.6", default-features = false }
 
 [lints]

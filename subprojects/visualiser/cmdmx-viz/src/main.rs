@@ -139,6 +139,15 @@ enum Event<'a> {
     Assistant(bool),
 }
 
+/// VIS-46: a GDTF file's bytes; one over 100 MB is refused.
+fn read_gdtf(path: &str) -> Result<Vec<u8>, String> {
+    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if size > 100_000_000 {
+        return Err("larger than 100 MB".into());
+    }
+    std::fs::read(path).map_err(|e| e.to_string())
+}
+
 /// VIS-03, 04: connects to the daemon (read only), keeps `scene` and reports to `on`; retries
 /// once a second. Bad input is skipped and logged once per kind. Never returns.
 fn follow(port: u16, deck: Deck, on: &mut (impl FnMut(Event) + ?Sized)) {
@@ -170,7 +179,13 @@ fn follow(port: u16, deck: Deck, on: &mut (impl FnMut(Event) + ?Sized)) {
                             warn(&format!("bad input skipped: {f:?}"));
                         }
                     }
-                    if applied.changed {
+                    // VIS-46: the GDTF files the daemon named, read once.
+                    let files = scene.gdtf_wanted();
+                    let changed = applied.changed || !files.is_empty();
+                    for (key, path) in files {
+                        scene.set_gdtf(&key, read_gdtf(&path));
+                    }
+                    if changed {
                         on(Event::Scene(&scene));
                     }
                     // VIS-15: queries only, never a change.

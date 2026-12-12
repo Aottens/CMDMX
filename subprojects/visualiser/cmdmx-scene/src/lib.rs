@@ -12,8 +12,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 mod edit;
+pub mod gdtf;
 mod handle;
 mod head;
 mod net;
@@ -24,11 +26,12 @@ use cmdmx_core::profile::Profile;
 pub use edit::{
     drag_point, hang, pick, place_each, Drag, Item, Moves, Selection, HANG_REACH, OWN_GRID,
 };
+pub use gdtf::Fixture3d;
 pub use handle::{
     axis_point, grab, handle, move_label, ring_angle, target, turn_each, turn_label, Grip, Handle,
     Ring, Target, Turning, EDGE, HEIGHT_STEP, REACH, RING, TURN_STEP, TURN_STEPS,
 };
-pub use head::{aim, decode, orient, Decoded, Head, Shutter};
+pub use head::{aim, decode, decode_at, orient, Decoded, Head, Shutter};
 pub use net::Network;
 pub use panel::{landing, new_part, panel, typed, Panel, Row, Typed, ADDABLE, NOT_SHARED};
 pub use stage::{At, Hit, Part, Shape, Stage};
@@ -127,6 +130,12 @@ impl Deck {
 
 /// VIS-23: how far a beam runs when it meets neither deck nor floor (up, level), in metres.
 pub const MAX_THROW: f32 = 30.0;
+
+/// VIS-57: a GDTF beam whose field is not wider than its beam takes its softness from BeamType.
+pub(crate) const SOFT_SPOT: f32 = 1.3;
+pub(crate) const SOFT_PC: f32 = 1.8;
+pub(crate) const SOFT_WASH: f32 = 2.0;
+pub(crate) const SOFT_FRESNEL: f32 = 2.5;
 
 /// PLN-19: what a fixture is, for its body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -465,6 +474,18 @@ pub struct Scene {
     /// VIS-38: the show's `plan_grid`, when the daemon has sent one.
     #[serde(skip)]
     grid: Option<f32>,
+    /// VIS-46: the GDTF file of each profile (`None`: the kind's body), the keys already asked,
+    /// the paths not yet handed out, and each file's parse by key (an error is a note).
+    #[serde(skip)]
+    gdtf_paths: BTreeMap<String, Option<String>>,
+    #[serde(skip)]
+    gdtf_asked: BTreeSet<String>,
+    #[serde(skip)]
+    gdtf_handed: BTreeSet<String>,
+    #[serde(skip)]
+    gdtf_files: BTreeMap<String, Result<Arc<[u8]>, String>>,
+    #[serde(skip)]
+    gdtf_bodies: BTreeMap<(String, Option<String>), Result<Arc<Fixture3d>, String>>,
 }
 
 impl Scene {
@@ -476,6 +497,11 @@ impl Scene {
             asked: BTreeSet::new(),
             lines: BTreeMap::new(),
             grid: None,
+            gdtf_paths: BTreeMap::new(),
+            gdtf_asked: BTreeSet::new(),
+            gdtf_handed: BTreeSet::new(),
+            gdtf_files: BTreeMap::new(),
+            gdtf_bodies: BTreeMap::new(),
         }
     }
 
@@ -568,8 +594,81 @@ impl Scene {
             .cloned()
             .collect();
         self.asked.extend(new.iter().cloned());
-        new.iter()
-            .map(|k| serde_json::json!({"v": 1, "cmd": "patch.profile", "profile": k}).to_string())
+        let files: Vec<String> = (self.bodies.iter())
+            .map(|b| b.profile.clone())
+            .filter(|k| !k.is_empty() && self.gdtf_asked.insert(k.clone()))
+            .collect();
+        let ask = |cmd: &str, k: &String| {
+            serde_json::json!({"v": 1, "cmd": cmd, "profile": k}).to_string()
+        };
+        let mut out: Vec<String> = new.iter().map(|k| ask("patch.profile", k)).collect();
+        out.extend(files.iter().map(|k| ask("library.gdtf", k)));
+        out
+    }
+
+    /// VIS-46: the (profile, path) pairs of GDTF files to read, each handed out once.
+    pub fn gdtf_wanted(&mut self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for (k, p) in &self.gdtf_paths {
+            if let (Some(p), true) = (p, self.gdtf_handed.insert(k.clone())) {
+                out.push((k.clone(), p.clone()));
+            }
+        }
+        out
+    }
+
+    /// VIS-46: the bytes of a profile's GDTF file, or why they could not be read.
+    pub fn set_gdtf(&mut self, profile: &str, bytes: Result<Vec<u8>, String>) {
+        self.gdtf_files
+            .insert(profile.to_string(), bytes.map(Arc::from));
+        self.gdtf_bodies.retain(|(k, _), _| k != profile);
+        self.redecode(None);
+    }
+
+    /// VIS-46: the GDTF body of body `id`, for its profile and mode, once the file is read.
+    pub fn fixture3d(&self, id: u32) -> Option<&Fixture3d> {
+        self.gdtf_body(self.body(id)?)
+            .and_then(|r| r.as_ref().ok())
+            .map(|a| &**a)
+    }
+
+    /// The parse of a body's GDTF; `None` until the file's bytes are in. Parsed lazily, once per
+    /// profile and mode (a `RefCell`-free cache: see [`Scene::parse_gdtf`]).
+    fn gdtf_body(&self, b: &Body) -> Option<&Result<Arc<Fixture3d>, String>> {
+        self.gdtf_bodies.get(&(b.profile.clone(), b.mode.clone()))
+    }
+
+    /// Parses the files read for the bodies' modes into the cache.
+    fn parse_gdtf(&mut self) {
+        let keys: BTreeSet<(String, Option<String>)> = (self.bodies.iter())
+            .map(|b| (b.profile.clone(), b.mode.clone()))
+            .collect();
+        for key in keys {
+            if self.gdtf_bodies.contains_key(&key) {
+                continue;
+            }
+            if let Some(Ok(bytes)) = self.gdtf_files.get(&key.0) {
+                let body = gdtf::read(bytes, key.1.as_deref()).map(Arc::new);
+                self.gdtf_bodies.insert(key, body);
+            }
+        }
+    }
+
+    /// VIS-46: one line for each profile whose GDTF file could not be read.
+    pub fn notes(&self) -> Vec<String> {
+        let mut bad: BTreeMap<&String, &String> = BTreeMap::new();
+        for ((k, _), r) in &self.gdtf_bodies {
+            if let Err(e) = r {
+                bad.insert(k, e);
+            }
+        }
+        for (k, r) in &self.gdtf_files {
+            if let Err(e) = r {
+                bad.insert(k, e);
+            }
+        }
+        bad.iter()
+            .map(|(k, e)| format!("GDTF of {k} unreadable ({e}): drawn by kind"))
             .collect()
     }
 
@@ -577,7 +676,10 @@ impl Scene {
     pub fn decode(&self, id: u32, line: &[u8]) -> Option<Decoded> {
         let b = self.body(id)?;
         let mode = self.profiles.get(&b.profile)?.mode(b.mode.as_deref())?;
-        Some(head::decode(mode, b.address, line))
+        let rest = self
+            .fixture3d(id)
+            .and_then(|f| Some(f.beam.as_ref()?.beam_angle));
+        Some(head::decode_at(mode, b.address, line, rest))
     }
 
     /// VIS-21: the DMX of `line` (a short frame reads 0 past its end): decodes every body on it.
@@ -619,6 +721,7 @@ impl Scene {
 
     /// Decodes the bodies on `only` (all when `None`) from the lines held, where their profile is in.
     fn redecode(&mut self, only: Option<u16>) {
+        self.parse_gdtf();
         let found: Vec<(usize, Decoded)> = (self.bodies.iter().enumerate())
             .filter(|(_, b)| only.is_none_or(|l| b.universe == l))
             .filter_map(|(i, b)| Some((i, self.decode(b.id, self.lines.get(&b.universe)?)?)))
@@ -664,6 +767,7 @@ impl Scene {
                 };
                 if kind == "snapshot" {
                     self.asked.clear();
+                    self.gdtf_asked.clear();
                     self.profiles.clear();
                     self.grid = (msg.get("plan_settings"))
                         .and_then(|p| p.get("plan_grid")?.as_f64())
@@ -676,6 +780,7 @@ impl Scene {
                     let same = |o: &Body| o.profile == b.profile && o.mode == b.mode;
                     if old.iter().any(|o| o.id == b.id && !same(o)) {
                         self.asked.remove(&b.profile);
+                        self.gdtf_asked.remove(&b.profile);
                     }
                 }
                 out.changed = true;
@@ -716,6 +821,26 @@ impl Scene {
                 match (key, profile) {
                     (Some(k), Some(p)) => {
                         self.profiles.insert(k.to_string(), p);
+                        self.redecode(None);
+                        out.changed = true;
+                    }
+                    _ => out.faults.push(Fault::WrongType),
+                }
+            }
+            "library.gdtf" => {
+                let key = msg.get("profile").and_then(Value::as_str);
+                let path = match msg.get("path") {
+                    Some(Value::String(p)) => Some(Some(p.clone())),
+                    Some(Value::Null) => Some(None),
+                    _ => None,
+                };
+                match (key, path) {
+                    (Some(k), Some(p)) => {
+                        // Each answer counts: what was read before goes, a path is read anew.
+                        self.gdtf_handed.remove(k);
+                        self.gdtf_files.remove(k);
+                        self.gdtf_bodies.retain(|(key, _), _| key != k);
+                        self.gdtf_paths.insert(k.to_string(), p);
                         self.redecode(None);
                         out.changed = true;
                     }

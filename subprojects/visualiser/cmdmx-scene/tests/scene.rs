@@ -505,6 +505,7 @@ fn asked(scene: &mut Scene) -> Vec<String> {
     scene
         .queries()
         .iter()
+        .filter(|q| !q.contains("library.gdtf"))
         .map(|q| {
             let v: Value = serde_json::from_str(q).unwrap();
             assert_eq!(v["v"], 1, "{q}");
