@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-12 (VZB-19, VZB-20)_
+_Last updated: 2026-12-12 (VZB-21, VZB-22)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -131,10 +131,23 @@ VZB-19 is V3c, the handle (VIS-48..51):
 
 The run: `tests/manual/runs/2026-12-12-VZB-20.md` (all seven steps; 57–58 fps turning the back truss).
 
+VZB-21 is V3d, beam falloff (VIS-53..56):
+- `cmdmx-scene/src/lib.rs` (pure): `Kind::softness` and `field_angle`, `cut_off` (1.2 × the field, below 170°),
+  `falloff` (a monotone cubic through 1, 0.5, 0.1 and 0 at the axis, beam, field and cut-off), `length_fade`,
+  `pool_angles` (outer at the cut-off; inner from Bevy 0.20's a² spot falloff for a half at the beam angle, 0 when
+  the beam is too soft for that) and `pool_power` (a 25° beam's solid angle over its own). Constants in one block.
+- `cmdmx-viz/src/rig.rs`: a cone is `SHELLS` (6) nested frustums of `SEGMENTS` (8) rings × `SIDES` (24), all from the
+  lens ring, each widening at its own angle up to the cut-off; vertex colours carry each shell's share of the falloff
+  times the length fade (they sum to 1 at the lens, so the axis is as bright as before). The pool's `PoolPower`
+  component carries `pool_power` from `aim_beams` to `relight`.
+
+The run: `tests/manual/runs/2026-12-12-VZB-22.md` (all five steps; 56–61 fps with *Kerk* all lit, main's build the
+same 57–61).
+
 ## Next
-VIZ-08, the spec for realistic beam falloff (IDEA-76). Then V4, MVR in and out (VIS-44..47, VIZ-06): it waits on
-VZE-09..11 in the CMDMX session, then VZB-16. Open fixes: FIX-60 (the font has no "—", "…" and "°"), FIX-61 (a hung
-lamp drawn inside the truss), FIX-62 (the import dialog without the keyboard).
+FIX-60..62, the window's own fixes. Then V4, MVR in and out (VIS-44..47, VIZ-06): it waits on
+VZE-09..11 in the CMDMX session, then VZB-16; VIS-57 (GDTF's angles) comes with VZB-17. Open fixes: FIX-60 (the font
+has no "—", "…" and "°"), FIX-61 (a hung lamp drawn inside the truss), FIX-62 (the import dialog without the keyboard).
 
 ## Good to know
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
@@ -159,7 +172,9 @@ lamp drawn inside the truss), FIX-62 (the import dialog without the keyboard).
   it follows the slope, run of VZB-15); a ⌥-drag
   released near a bar hangs too (⌃ keeps it free); a drag that snaps back to its start sends nothing; a free (⌘)
   drag respawns the rig each frame it moves.
-- Keys (⌘Z, **A**, **P**) reach the window only while it is in front: a driven run needs full-screen control for them.
+- Keys (⌘Z, **A**, **P**) without a modifier reached the window in the background in VZB-22's run (computer use's
+  `app_key`); ⌘Z may still need it in front.
+- The scene server's `camera.view` and `scene.snapshot` give the run's views and pictures without touching the window.
   A ⌘ or ⌥ sent with a click does not reach it at all (winit reads modifiers from key events): those steps are the
   owner's.
 - To screenshot the window in a driven run, wrap the binary in a run-only `.app` with its own bundle id

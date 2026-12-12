@@ -816,8 +816,8 @@ the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07
 | VZB-19 | `cmdmx-scene` and `cmdmx-viz`: the handle on the edit selection, moving by arrow, turning by ring with the turn step, and the 0.05 m height step; tests `vis_48_…` to `vis_51_…`. Needs VZB-15, VIZ-07. | VIS-48..51 | M | done (2026-12-12, #487) |
 | VZB-20 | The manual's *Handles* under *Placing by hand*, `tests/manual/visualiser.md` extended, the run. Needs VZB-19. | VIS-52 | S | done (2026-12-12, #487) |
 | VIZ-08 | Write the module spec for IDEA-76, realistic beam falloff in CMDMXVIZ (a beam and a field angle, a soft or hard profile by kind, the cone and pool fading to their rim; GDTF's `FieldAngle` and `BeamType` for V4, amending VIS-46) with the `Builds:` line; the owner approves. After V3c, before V4 (owner, 2026-12-12). Needs VZB-20. | IDEA-76 | S | done (2026-12-12, #488) |
-| VZB-21 | `cmdmx-scene` and `cmdmx-viz`: a beam and a field angle by kind, the falloff, a cone that fades across and along, a pool with a soft edge and power by beam width; tests `vis_53_…` to `vis_56_…`. Needs VIZ-08, VZB-20. | VIS-53..56 | M | todo |
-| VZB-22 | The manual's softness under *What it shows*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-21. | VIS-58 | S | todo |
+| VZB-21 | `cmdmx-scene` and `cmdmx-viz`: a beam and a field angle by kind, the falloff, a cone that fades across and along, a pool with a soft edge and power by beam width; tests `vis_53_…` to `vis_56_…`. Needs VIZ-08, VZB-20. | VIS-53..56 | M | done (2026-12-12, #489) |
+| VZB-22 | The manual's softness under *What it shows*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-21. | VIS-58 | S | done (2026-12-12, #489) |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
