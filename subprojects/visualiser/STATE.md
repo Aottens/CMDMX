@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-11 (FIX-53, FIX-55, FIX-57)_
+_Last updated: 2026-12-12 (VZB-13)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -85,8 +85,23 @@ VZB-11 is the scene server (VIS-32..34), `cmdmx-viz/src/server.rs`:
 
 The run: `tests/manual/runs/2026-12-11-VZB-12.md` (*Kerk*'s stage built through `cmdmx-mcp`, 58–63 fps).
 
+VZB-13 is pre-vis by hand, part 1 (VIS-30, 37..39, 42):
+- `cmdmx-scene/src/edit.rs` (pure): `pick` (the nearest body by its turned `Body::extent` box, or part by
+  `Stage::pick`: a surface, a Mesh by its glTF `POSITION` bounds, node transforms ignored), `Selection` (click,
+  ⌘-click, clear), `Drag` (`to` snaps the grabbed item to the grid, `release` gives `Moves`: fixture places, hung by
+  `hang` unless ⌃, and the moved parts), `drag_point` (the pointer on the level plane, or the upright one for ⌥),
+  `place_each` (one `patch.place_each`). `Scene::grid()` is the daemon's `plan_settings.plan_grid`, else 0.1;
+  `Scene::preview` draws a move; `Scene::set_stage` puts the unplaced row 1 m in front of a Room's back wall.
+  `Stage::edit_each` is many parts in one undo step, all or nothing.
+- `cmdmx-viz`: `scene.edit_each` on the scene server (guarded like the others); `server::edit_each` is the window's,
+  unguarded. `place.rs` sends a fixture move on a short-lived IPC connection of its own and waits for the `fixtures`
+  delta or the daemon's `warning` (the daemon sends no `ok`); on its own it refuses with "Fixtures are placed in CMDMX".
+  `edit.rs` is the window side: press, click, drag, Esc, the gizmo outline, the live preview on the window's copy and
+  the edit note in the status line.
+
 ## Next
-VIZ-05, the spec for pre-vis by hand (IDEA-71), by the CMDMXVIZ main session. No open fixes.
+VZB-14: the panel with typed numbers, the add-part buttons and `scene.remove_each` (VIS-40, 41); then VZB-15, the
+manual's *Placing by hand* and the run. No open fixes.
 
 ## Good to know
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
@@ -107,6 +122,9 @@ VIZ-05, the spec for pre-vis by hand (IDEA-71), by the CMDMXVIZ main session. No
 - Choices of VZB-10: a bar cell's lens is the distance between its cells (one cell: 0.04 m); the pool's light sits at
   the lens, so nothing behind it is lit (FIX-55; angle 0.5–170°); `Stage::deck()` takes Rooms and Decks only, 0 without; V1's deck
   part has a fixed uuid; a failed save is tried again every 250 ms and logged once.
+- VZB-13's choices: a hung fixture's place is the bar's bottom (axis minus half its size, a level bar); a ⌥-drag
+  released near a bar hangs too (⌃ keeps it free); a drag that snaps back to its start sends nothing; a free (⌘)
+  drag respawns the rig each frame it moves.
 - Keys (⌘Z, **A**, **P**) reach the window only while it is in front: a driven run needs full-screen control for them.
 - To screenshot the window in a driven run, wrap the binary in a run-only `.app` with its own bundle id
   (`tests/manual/visualiser.md`).

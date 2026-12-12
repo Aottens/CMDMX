@@ -13,6 +13,11 @@ pub fn to_bevy(p: [f32; 3]) -> Vec3 {
     Vec3::new(p[0], p[2], -p[1])
 }
 
+/// VIS-37: Bevy (x, y, z) back to plan (x, -z, y).
+pub fn to_plan(v: Vec3) -> [f32; 3] {
+    [v.x, -v.z, v.y]
+}
+
 /// A body turned by plan `rot` (degrees, PLN-01): about Bevy's Y, so `turn(rot) * Vec3::X` is its
 /// left-to-right axis, plan (cos rot, -sin rot, 0).
 pub fn turn(rot_degrees: f32) -> Quat {
@@ -69,6 +74,22 @@ mod tests {
 
     fn close(a: Vec3, b: Vec3) -> bool {
         (a - b).length() < 1e-4
+    }
+
+    #[test]
+    fn vis_37_a_window_ray_turns_back_into_plan_axes() {
+        for p in [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [2.5, -3.0, 4.5],
+        ] {
+            let back = to_plan(to_bevy(p));
+            assert!(
+                back.iter().zip(p).all(|(a, b)| (a - b).abs() < 1e-6),
+                "{p:?} came back as {back:?}"
+            );
+        }
     }
 
     #[test]

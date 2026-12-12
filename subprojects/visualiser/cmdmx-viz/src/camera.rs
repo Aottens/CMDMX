@@ -156,6 +156,7 @@ pub fn drive(
     mut pending: ResMut<PendingView>,
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
+    edit: Res<crate::edit::Edit>,
     mut last: Local<Option<Vec2>>,
     mut wheel: MessageReader<MouseWheel>,
     mut pinch: MessageReader<PinchGesture>,
@@ -181,7 +182,8 @@ pub fn drive(
         _ => Vec2::ZERO,
     };
     *last = cursor;
-    if mouse.pressed(MouseButton::Left) {
+    // VIS-38: a drag that moves the selection does not move the camera.
+    if mouse.pressed(MouseButton::Left) && !edit.grabbing() {
         if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
             pan += delta;
         } else {

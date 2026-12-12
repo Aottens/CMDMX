@@ -270,7 +270,21 @@ impl Part {
 
     /// A vector of the plan's frame in the part's own frame (the turns of `orient`, undone).
     fn unturn(&self, v: [f32; 3]) -> [f32; 3] {
-        rotate(1, self.roll, rotate(0, -self.tilt, rotate(2, self.rot, v)))
+        unturn(self.rot, self.tilt, self.roll, v)
+    }
+
+    /// The corners of the part's box, turned, relative to `at`; none for a Mesh.
+    fn corners(&self) -> Vec<[f32; 3]> {
+        let Some((lo, hi)) = self.extent() else {
+            return Vec::new();
+        };
+        (0..8)
+            .map(|i| {
+                let c = |k: usize, a: f32, b: f32| if i >> k & 1 == 0 { a } else { b };
+                let own = [c(0, lo[0], hi[0]), c(1, lo[1], hi[1]), c(2, lo[2], hi[2])];
+                orient(self.rot, self.tilt, self.roll, own)
+            })
+            .collect()
     }
 
     /// VIS-29: the first surface the ray meets, in the part's own frame: its distance and normal.
@@ -306,8 +320,69 @@ impl Part {
     }
 }
 
+/// `v` of the plan's frame in the frame of something turned by `rot`, `tilt` and `roll` (the
+/// turns of `orient`, undone).
+pub(crate) fn unturn(rot: f32, tilt: f32, roll: f32, v: [f32; 3]) -> [f32; 3] {
+    rotate(1, roll, rotate(0, -tilt, rotate(2, rot, v)))
+}
+
+/// VIS-37: a Mesh's box in its own frame, from the glTF's `POSITION` accessors (`min` and `max`),
+/// y up turned to the plan's z up, times `scale`. `None` when the model cannot be read.
+// ponytail: node transforms are ignored; a model whose nodes move or scale its mesh is picked by
+// the mesh as stored. Walk the node tree if a model turns up that is picked wrongly.
+fn mesh_bounds(model: &[u8], scale: f32) -> Option<([f32; 3], [f32; 3])> {
+    let json: Value = if model.starts_with(b"glTF") {
+        let len = u32::from_le_bytes(model.get(12..16)?.try_into().ok()?) as usize;
+        serde_json::from_slice(model.get(20..20usize.checked_add(len)?)?).ok()?
+    } else {
+        serde_json::from_slice(model).ok()?
+    };
+    let vec3 = |v: Option<&Value>| -> Option<[f32; 3]> {
+        let [x, y, z] = v?.as_array()?.as_slice() else {
+            return None;
+        };
+        Some([x.as_f64()? as f32, y.as_f64()? as f32, z.as_f64()? as f32])
+    };
+    let accessors = json.get("accessors")?.as_array()?;
+    let (mut lo, mut hi, mut any) = ([f32::MAX; 3], [f32::MIN; 3], false);
+    for prim in (json.get("meshes")?.as_array()?.iter())
+        .filter_map(|m| m.get("primitives")?.as_array())
+        .flatten()
+    {
+        let Some(a) = (prim.pointer("/attributes/POSITION").and_then(Value::as_u64))
+            .and_then(|i| accessors.get(usize::try_from(i).ok()?))
+        else {
+            continue;
+        };
+        let (Some(min), Some(max)) = (vec3(a.get("min")), vec3(a.get("max"))) else {
+            continue;
+        };
+        any = true;
+        for ((l, h), (a, b)) in lo
+            .iter_mut()
+            .zip(hi.iter_mut())
+            .zip(min.into_iter().zip(max))
+        {
+            (*l, *h) = (l.min(a), h.max(b));
+        }
+    }
+    let ([x0, y0, z0], [x1, y1, z1]) = (lo, hi);
+    // glTF (x, y, z) is the plan's (x, -z, y).
+    any.then(|| {
+        (
+            [x0, -z1, y0].map(|v| v * scale),
+            [x1, -z0, y1].map(|v| v * scale),
+        )
+    })
+}
+
 /// A solid box met from outside: the distance to the entry face and its normal.
-fn slab(o: [f32; 3], d: [f32; 3], lo: [f32; 3], hi: [f32; 3]) -> Option<(f32, [f32; 3])> {
+pub(crate) fn slab(
+    o: [f32; 3],
+    d: [f32; 3],
+    lo: [f32; 3],
+    hi: [f32; 3],
+) -> Option<(f32, [f32; 3])> {
     let (mut t0, mut t1, mut normal) = (f32::NEG_INFINITY, f32::INFINITY, [0.0; 3]);
     for (k, (((o, d), lo), hi)) in o.into_iter().zip(d).zip(lo).zip(hi).enumerate() {
         if d.abs() < 1e-9 {
@@ -644,17 +719,7 @@ impl Stage {
                 Shape::Room { .. } => (false, true),
                 _ => (false, false),
             };
-            let Some((lo, hi)) = p.extent().filter(|_| ok) else {
-                continue;
-            };
-            for i in 0..8 {
-                let c = |k: usize, a: f32, b: f32| if i >> k & 1 == 0 { a } else { b };
-                let v = orient(
-                    p.rot,
-                    p.tilt,
-                    p.roll,
-                    [c(0, lo[0], hi[0]), c(1, lo[1], hi[1]), c(2, lo[2], hi[2])],
-                );
+            for v in p.corners().into_iter().filter(|_| ok) {
                 if is_deck {
                     d.depth = d.depth.max(p.at.y + v[1]);
                 }
@@ -662,6 +727,14 @@ impl Stage {
             }
         }
         d
+    }
+
+    /// VIS-30: the back wall's y of the deepest Room; `None` without a Room.
+    pub(crate) fn room_back(&self) -> Option<f32> {
+        (self.parts.iter())
+            .filter(|p| matches!(p.shape, Shape::Room { .. }))
+            .flat_map(|p| p.corners().into_iter().map(|v| p.at.y + v[1]))
+            .max_by(f32::total_cmp)
     }
 
     pub fn parts(&self) -> &[Part] {
@@ -681,11 +754,15 @@ impl Stage {
         part.check(model.or(held))
     }
 
-    /// VIS-28: `next` becomes the parts, the old ones one undo step; a new change ends redo.
-    fn commit(&mut self, next: Vec<Part>, part: &Part, model: Option<Vec<u8>>) {
+    /// Holds a Mesh's model, which an undone removal needs back.
+    fn keep(&mut self, part: &Part, model: Option<Vec<u8>>) {
         if let (Some(m), Shape::Mesh { file, .. }) = (model, &part.shape) {
             self.models.insert(file.clone(), m);
         }
+    }
+
+    /// VIS-28: `next` becomes the parts, the old ones one undo step; a new change ends redo.
+    fn commit(&mut self, next: Vec<Part>) {
         self.undo
             .push_back(std::mem::replace(&mut self.parts, next));
         if self.undo.len() > UNDO {
@@ -702,7 +779,8 @@ impl Stage {
         self.vet(&part, model.as_deref())?;
         let mut next = self.parts.clone();
         next.push(part.clone());
-        self.commit(next, &part, model);
+        self.keep(&part, model);
+        self.commit(next);
         Ok(())
     }
 
@@ -715,7 +793,25 @@ impl Stage {
         if let Some(slot) = next.get_mut(i) {
             *slot = part.clone();
         }
-        self.commit(next, &part, model);
+        self.keep(&part, model);
+        self.commit(next);
+        Ok(())
+    }
+
+    /// VIS-38: replaces each part by id, in place, as one undo step; one unknown id or refused
+    /// part refuses the whole list and changes nothing.
+    pub fn edit_each(&mut self, parts: Vec<(Part, Option<Vec<u8>>)>) -> Result<(), String> {
+        let mut next = self.parts.clone();
+        for (part, model) in &parts {
+            let slot = (next.iter_mut().find(|p| p.id == part.id))
+                .ok_or_else(|| format!("no part {} on the stage", part.id))?;
+            self.vet(part, model.as_deref())?;
+            *slot = part.clone();
+        }
+        for (part, model) in parts {
+            self.keep(&part, model);
+        }
+        self.commit(next);
         Ok(())
     }
 
@@ -723,8 +819,8 @@ impl Stage {
         let i = (self.parts.iter().position(|p| p.id == id))
             .ok_or_else(|| format!("no part {id} on the stage"))?;
         let mut next = self.parts.clone();
-        let gone = next.remove(i);
-        self.commit(next, &gone, None);
+        next.remove(i);
+        self.commit(next);
         Ok(())
     }
 
@@ -765,6 +861,25 @@ impl Stage {
                 })
             })
             .min_by(|a, b| a.t.total_cmp(&b.t))
+    }
+
+    /// VIS-37: the nearest part a click ray meets and its distance: a part by its surface, a Mesh
+    /// by its bounds (which never stop a beam, so [`Stage::hit`] has no use for them).
+    pub fn pick(&self, from: [f32; 3], dir: [f32; 3]) -> Option<(String, f32)> {
+        (self.parts.iter())
+            .filter_map(|p| {
+                let rel = [from[0] - p.at.x, from[1] - p.at.y, from[2] - p.at.z];
+                let (o, d) = (p.unturn(rel), p.unturn(dir));
+                let t = match &p.shape {
+                    Shape::Mesh { file, scale } => {
+                        let (lo, hi) = mesh_bounds(self.model(file)?, *scale)?;
+                        slab(o, d, lo, hi)?.0
+                    }
+                    _ => p.hit_local(o, d)?.0,
+                };
+                Some((p.id.clone(), t))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     /// VIS-29: where a beam ends: (distance, normal facing it) on the first part, else on the

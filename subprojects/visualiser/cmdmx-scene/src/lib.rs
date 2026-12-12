@@ -13,11 +13,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod edit;
 mod head;
 mod net;
 mod stage;
 mod stagefile;
 use cmdmx_core::profile::Profile;
+pub use edit::{
+    drag_point, hang, pick, place_each, Drag, Item, Moves, Selection, HANG_REACH, OWN_GRID,
+};
 pub use head::{aim, decode, orient, Decoded, Head, Shutter};
 pub use net::Network;
 pub use stage::{At, Hit, Part, Shape, Stage};
@@ -341,6 +345,9 @@ pub struct Scene {
     /// VIS-21: the last frame of each DMX line, as the daemon sent it.
     #[serde(skip)]
     lines: BTreeMap<u16, Vec<u8>>,
+    /// VIS-38: the show's `plan_grid`, when the daemon has sent one.
+    #[serde(skip)]
+    grid: Option<f32>,
 }
 
 impl Scene {
@@ -351,16 +358,52 @@ impl Scene {
             profiles: BTreeMap::new(),
             asked: BTreeSet::new(),
             lines: BTreeMap::new(),
+            grid: None,
+        }
+    }
+
+    /// VIS-38: the grid a move snaps to: the show's `plan_grid`, else [`OWN_GRID`].
+    pub fn grid(&self) -> f32 {
+        self.grid.unwrap_or(OWN_GRID)
+    }
+
+    /// VIS-38: draws a move before it is made: each body at its new place, its cells with it.
+    /// It counts as placed, so [`Scene::set_stage`] leaves it be. Unknown ids are skipped.
+    pub fn preview(&mut self, places: &[(u32, [f32; 3])]) {
+        for &(id, at) in places {
+            let Some(b) = self.bodies.iter_mut().find(|b| b.id == id) else {
+                continue;
+            };
+            let ([x, y, z], [bx, by, bz]) = (at, b.at);
+            let d = [x - bx, y - by, z - bz];
+            b.at = at;
+            b.placed = true;
+            for c in &mut b.cells {
+                let [cx, cy, cz] = c.at;
+                c.at = [cx + d[0], cy + d[1], cz + d[2]];
+            }
         }
     }
 
     /// VIS-30: a new deck (the stage's): the unplaced row moves to where `build` would put it.
     pub fn set_deck(&mut self, deck: Deck) {
+        self.set_row(deck, None);
+    }
+
+    /// VIS-30: the stage's deck, and the unplaced row 1 m in front of the deepest Room's back
+    /// wall when it has a Room (so it is inside), else as [`Scene::set_deck`].
+    pub fn set_stage(&mut self, stage: &Stage) {
+        self.set_row(stage.deck(), stage.room_back().map(|y| y - 1.0));
+    }
+
+    /// Moves the unplaced row to `row_y`, or by default 1 m behind the deepest placed fixture or deck.
+    fn set_row(&mut self, deck: Deck, row_y: Option<f32>) {
         self.deck = deck;
         let deepest =
             (self.bodies.iter().filter(|b| b.placed)).fold(deck.depth, |m, b| m.max(b.at[1]));
+        let row_y = row_y.unwrap_or(deepest + 1.0);
         for b in self.bodies.iter_mut().filter(|b| !b.placed) {
-            let d = [0.0, deepest + 1.0 - b.at[1], -deck.height - b.at[2]];
+            let d = [0.0, row_y - b.at[1], -deck.height - b.at[2]];
             b.at = [b.at[0], b.at[1] + d[1], b.at[2] + d[2]];
             for c in &mut b.cells {
                 c.at = [c.at[0], c.at[1] + d[1], c.at[2] + d[2]];
@@ -477,6 +520,10 @@ impl Scene {
                 if kind == "snapshot" {
                     self.asked.clear();
                     self.profiles.clear();
+                    self.grid = (msg.get("plan_settings"))
+                        .and_then(|p| p.get("plan_grid")?.as_f64())
+                        .map(|g| g as f32)
+                        .filter(|g| *g > 0.0);
                 }
                 self.bodies = build(&self.deck, list, &old);
                 // A changed profile or mode is asked again; a fixture that only moved is not.
@@ -490,6 +537,15 @@ impl Scene {
                 self.redecode(None);
                 if let (true, Some(v)) = (kind == "snapshot", msg.get("output")) {
                     self.set_output(v, &mut out);
+                }
+            }
+            "plan_settings" => {
+                match (msg.get("plan_grid").and_then(Value::as_f64)).filter(|g| *g > 0.0) {
+                    Some(g) => {
+                        out.changed = self.grid != Some(g as f32);
+                        self.grid = Some(g as f32);
+                    }
+                    None => out.faults.push(Fault::WrongType),
                 }
             }
             "output" => match msg.get("fixtures") {

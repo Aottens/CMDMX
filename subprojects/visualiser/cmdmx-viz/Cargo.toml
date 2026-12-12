@@ -18,13 +18,14 @@ uuid = { version = "1", features = ["v4"] }
 # VIS-34: the snapshot as a PNG.
 image = { version = "0.25", default-features = false, features = ["png"] }
 
-# VIS-01: one exact Bevy, only the features the window uses (no audio, gamepad, picking, sprites); VIS-30: glTF with png and jpeg textures (its world spawner needs reflect_auto_register).
+# VIS-01: one exact Bevy, only the features the window uses (no audio, gamepad, picking, sprites); VIS-37: gizmos (the selection's outline); VIS-30: glTF with png and jpeg textures (its world spawner needs reflect_auto_register).
 [dependencies.bevy]
 version = "=0.20.1"
 default-features = false
 features = [
     "std", "multi_threaded", "async_executor", "bevy_asset", "bevy_log", "bevy_winit", "bevy_window",
     "bevy_render", "bevy_core_pipeline", "bevy_pbr", "bevy_light", "bevy_camera", "bevy_mesh", "bevy_color",
+    "bevy_gizmos", "bevy_gizmos_render",
     "bevy_gltf", "png", "jpeg", "reflect_auto_register", "bevy_text", "bevy_ui", "bevy_ui_render", "default_font", "mouse", "keyboard", "gestures", "x11", "wayland",
 ]
 
