@@ -18,7 +18,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 5. CMDMXVIZ places lamps and builds the stage by hand: drag, hang on a bar, typed numbers, part buttons (IDEA-71).
-   Next V4, MVR in and out: it waits on VZE-07..11 in the CMDMX session, VZE-07 first.
+   Next VIZ-07, the spec for handles (IDEA-73); then V4, MVR in and out, after VZE-07..11 in the CMDMX session.
 6. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner

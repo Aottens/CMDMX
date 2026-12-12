@@ -806,6 +806,7 @@ the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07
 | VZB-16 | `cmdmx-viz` reads other programs' stage objects as Mesh parts (VIS-44) and runs on its own from an MVR with `--mvr` (VIS-45); tests `vis_44_…`, `vis_45_…`. Needs VZE-09. | VIS-44, 45 | M | todo |
 | VZB-17 | GDTF bodies: geometry, models, Pan and Tilt about their own axes, the beam from `Beam`; tests `vis_46_…`. Needs VZE-07. | VIS-46 | M | todo |
 | VZB-18 | The manual's *GDTF bodies*, `tests/manual/visualiser.md` extended, the run with a test MVR in and out. Needs VZB-16, VZB-17, VZE-11. | VIS-47 | S | todo |
+| VIZ-07 | Write the module spec for IDEA-73, handles in CMDMXVIZ (arrows that move along one axis, rings that turn with angle snaps of 90°, 45°, 22.5°, for fixtures and parts), with IDEA-75's finer height step if the owner joins them, and the `Builds:` line; the owner approves. Before V4 (owner, 2026-12-12). Needs VZB-15. | IDEA-73 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
