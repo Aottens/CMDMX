@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-12 (VZB-21, VZB-22)_
+_Last updated: 2026-12-12 (VZB-17)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -144,10 +144,29 @@ VZB-21 is V3d, beam falloff (VIS-53..56):
 The run: `tests/manual/runs/2026-12-12-VZB-22.md` (all five steps; 56–61 fps with *Kerk* all lit, main's build the
 same 57–61).
 
+VZB-17 is V4's GDTF bodies (VIS-46, VIS-57):
+- `cmdmx-scene/src/gdtf.rs` (pure, the `gdtf` crate cmdmx-core uses): `read(bytes, mode)` gives a `Fixture3d`: the
+  mode's root geometry as `Part`s in tree order (matrix row-major, metres, read through the crate's serde form), a
+  `Model::Gltf` when the archive holds `models/gltf/<file>.glb`, else `Model::Box` of Length × Width × Height; `pan` and
+  `tilt` are the parts the Pan and Tilt channels name; `beam` the first `Beam` (angle, field, radius, `BeamType`).
+  `pose(pan, tilt)` turns the pan part about its own +z and the tilt part about its own +x (right-handed); `aim` gives
+  the beam's start and direction in the plan. `Beam::softness` is field over beam, else the beam type's (`SOFT_*` in
+  lib.rs), else the kind's. GDTF's frame is the fixture's own frame of `orient` (beam −z), unconverted.
+- `Scene`: `queries()` asks `library.gdtf` (IPC-76) per profile; each answer drops what was read before;
+  `gdtf_wanted()` hands each path out once, `set_gdtf` takes the bytes or the read error, `fixture3d(id)` is the body's
+  parse for its mode, `notes()` one line per unreadable file. `decode_at` lets a GDTF beam's angle be the rest angle.
+- `cmdmx-viz`: `follow` reads the files (100 MB at most); `rig.rs` draws each part as a `GdtfPart` at `view::part(pose)`
+  (C·M·C⁻¹), a glTF through `stage://` as the stage's Meshes, the lens disc on the beam part; `beam_of` uses `aim`.
+
+A short look (the full run is VZB-18's): a test GDTF mover with a glTF head, imported into a daemon on a temp folder
+(outputs off), drew its base and yoke as boxes and its head from the glTF; at pan 90°, tilt 90° its beam left the
+turned head level to the audience's left; `docs/screenshots/visualiser-gdtf-bodies.png`. The look found the cones and
+pools missing for GDTF bodies (fixed before the PR). *Kerk* all lit on its own: 60, 59, 61, 61 fps.
+
 ## Next
-FIX-60..62, the window's own fixes. Then V4, MVR in and out (VIS-44..47, VIZ-06): it waits on
-VZE-09..11 in the CMDMX session, then VZB-16; VIS-57 (GDTF's angles) comes with VZB-17. Open fixes: FIX-60 (the font
-has no "—", "…" and "°"), FIX-61 (a hung lamp drawn inside the truss), FIX-62 (the import dialog without the keyboard).
+FIX-60..62, the window's own fixes. Then V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with
+GDTF bodies and a test MVR) after VZE-11, both in the CMDMX session. Open fixes: FIX-60 (the font has no "—", "…" and
+"°"), FIX-61 (a hung lamp drawn inside the truss), FIX-62 (the import dialog without the keyboard).
 
 ## Good to know
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
@@ -177,5 +196,8 @@ has no "—", "…" and "°"), FIX-61 (a hung lamp drawn inside the truss), FIX-
 - The scene server's `camera.view` and `scene.snapshot` give the run's views and pictures without touching the window.
   A ⌘ or ⌥ sent with a click does not reach it at all (winit reads modifiers from key events): those steps are the
   owner's.
+- VZB-17's choices: a GDTF glTF is drawn as it is (y up, as the stage's glb), not scaled to the model's size; a
+  `GeometryReference` draws the referenced model without its children; a body with cells, or a file without a Beam,
+  keeps the kind's lenses and beams; with `--show` every body stays the kind's (the file comes from the MVR, VZB-16).
 - To screenshot the window in a driven run, wrap the binary in a run-only `.app` with its own bundle id
   (`tests/manual/visualiser.md`).

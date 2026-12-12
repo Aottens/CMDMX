@@ -44,7 +44,7 @@ dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pix
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
 the first service; the Plan's Front and Side views (ZDB-03). Beside it run the open-hardware desk (HWB-10, HWB-11) and
 CMDMXVIZ, our 3D visualiser: the rig lit on a stage built by mouse or assistant ([spec](specs/modules/visualiser.md);
-next FIX-60..62, then V4). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and
+next FIX-60..62, then VZB-16). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and
 manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -389,6 +389,10 @@ drag onto a card.*
   last picture, dimmed, until CMDMX is back.
 - It reads every lamp's DMX through its profile: movers turn their yoke and head, beams follow pan and tilt, widen with
   zoom and flash with strobe (a channel named Shutter too), and a place's tilt and roll hang the body; 60 fps with every mover in an effect.
+- A fixture imported from a GDTF file (inside CMDMX, its kept file) is drawn from that file: its parts and glTF models
+  (a 3DS model or a primitive as a box of its size), pan and tilt about the file's own axes, and its beam from the
+  file's lens with its beam and field angles, or its beam type when the file leaves them equal. An unreadable file
+  keeps the kind's body and says so in the status line.
 - Pre-vis by hand: a click selects a lamp or a part with an outline (⌘-click adds or removes, Esc clears); dragging
   the selection moves it on the show's plan grid (⌥ up and down, ⌘ freely), a lamp let go near a truss or pipe hangs
   under it (⌃ places it freely), and a drag is one undo step: lamps in CMDMX, where the Plan follows, parts in the

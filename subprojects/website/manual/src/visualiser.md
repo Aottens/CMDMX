@@ -204,6 +204,9 @@ so, for example **line 2: no data for 5 s**.
   so output curves, inverts and limits on a fixture show too.
 - **Movement**: a mover's yoke turns with pan and its head with tilt, and its beam goes where the head points. With pan
   and tilt at half their range the head points along its rest beam: straight down for a hung fixture.
+- **GDTF bodies**: inside CMDMX, a fixture whose profile was imported from a GDTF file is drawn from that file: its
+  own parts and models, pan and tilt about its own axes, and its beam from its own lens with the file's beam and
+  field angles. A file it cannot read leaves the body by kind and a line in the status line.
 - **Hanging**: a fixture hangs as its place's rotation, tilt and roll say, so a par tilted 45° on the front truss
   aims at the stage.
 - **Soft and hard beams**: a beam is brightest on its axis and fades to its edge, along its length too, as it
@@ -236,8 +239,8 @@ so, for example **line 2: no data for 5 s**.
 CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and strobe. Not yet:
 
 - **Focus, gobos, prisms, iris and frost.** A pool has a soft edge whatever the lamp is set to.
-- **Each type's own pan and tilt.** Every fixture turns the same way round; a lamp that pans the other way shows
-  mirrored until fixture types bring their own (GDTF).
+- **Each type's own pan and tilt without a GDTF file.** A fixture with no GDTF file turns the same way round as every
+  other; a lamp that pans the other way shows mirrored.
 - **Turning by mouse.** Rotation, tilt and roll are typed in the panel; there is no handle to turn them yet.
 - **Shadows.** A part stops a beam, but casts no shadow on what lies behind it.
 - **Haze.** The cones stand in for it.
