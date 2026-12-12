@@ -294,6 +294,20 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   `show.save_as` and `show.save_copy` copy it to the new name, and `show.delete` moves it to the Trash with the show
   (SHW-22). A show without one does nothing more. The daemon never reads the file. No schema change. Tests `shw_48_…`
   (each of the four, with and without a stage file).
+- **SHW-49** **MVR export** (VIZ-06, `visualiser.md` V4; approved by owner 2026-12-12). `show.export_mvr {path}`
+  writes an MVR 1.6 file with the following content:
+  - **Fixtures:** every patched fixture with its `uuid`, its name, `FixtureID` = its number, `GDTFSpec`, `GDTFMode`,
+    `Addresses` as `universe.address`, and a `Matrix` from its place (`visualiser.md` V4, read backwards). Unplaced
+    fixtures sit in a layer *Unplaced* at the origin.
+  - **GDTF files:** one per profile, the kept file (LIB-44) or one made from the profile (LIB-45).
+  - **The stage:** when the show has one, every layer and resource of its stage file (SHW-48), copied as they are, but without
+    their `Fixture` elements: the fixtures come from the patch alone, so an imported one (PAT-53) is written once. This
+    amends SHW-48's "never reads".
+
+  The file is written on the saver thread, to a temp file and then renamed. A failed write is the `warning` "Cannot
+  write the MVR: …". Class neutral, as `show.report` (SHW-25). Tests `shw_49_…`: export, then PAT-53 into a new show
+  gives the same patch and places; a QLC+ profile's generated GDTF; the stage layers copied; PAT-53 then an
+  export holds each fixture once.
 
 ## Schema sketch (v1)
 

@@ -68,7 +68,7 @@ stays readable afterwards (sources in IDEA-57).
   - `low`: `README.md`, `STATE.md`, `BACKLOG.md`, `IDEAS.md`, a subproject's `STATE.md`, `subprojects/website/`,
     `docs/`, `tests/` other than `tests/hardware/` (manual runs, fixtures, scenarios).
   Amended 2026-11-15: `DECISIONS.md`, `INTERFACE.md` and `specs/` were always `high`, and every build updates them, so
-  no PR of this project could be green. Amended 2026-12-11 (proposed, waiting for the owner): `subprojects/visualiser/` was not named, so it was
+  no PR of this project could be green. Amended 2026-12-11 (approved by owner 2026-12-12): `subprojects/visualiser/` was not named, so it was
   `high`, and every CMDMXVIZ PR went red, even a fix block without findings.
 - **ARV-06** The lane follows from the worst finding that is `confirmed` and the impact; a `plausible` finding counts
   one severity lower:

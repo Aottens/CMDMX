@@ -540,6 +540,11 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
   changed (IPC-59's shape), at most 25 per second per line, and every line once when the watch starts. `"line":n` keeps
   its IPC-59 meaning. Class live, answered while locked, as IPC-59. Tests `ipc_75_…` (two lines, one changes and only
   it is sent; a universe patched while watched; unwatch; the rate cap).
+- **IPC-76** **A profile's GDTF file** (for `visualiser.md` VIS-46; VIZ-06, approved by owner 2026-12-12).
+  `library.gdtf {"profile": "<manufacturer>/<model>"}` answers the asking client only:
+  `{"type": "library.gdtf", "profile", "path": "<absolute path>" | null}`. The path is the file LIB-44 kept; `null`
+  when there is none. It is answered on the client thread like `library.*`, and class neutral, so it is answered
+  while locked (IPC-50). Tests `ipc_76_…`.
 
 ## Owner decision (P1-26, 2026-11-02: the recommendation accepted)
 1. **IPC-53, a Flash or Swop held when the lock comes:** it stays, and letting go ends it. The stage does not change by

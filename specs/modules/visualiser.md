@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) proposed (VIZ-05), waiting for the owner.** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -404,7 +404,7 @@ Each with a recommendation.
 7. An attribute named Shutter is read as Strobe.
 8. The owner's addition: a beam starts as wide as its lens, from the lamp behind it (VIS-36).
 
-## V3b: pre-vis by hand (VIZ-05, IDEA-71; proposed, waiting for the owner)
+## V3b: pre-vis by hand (VIZ-05, IDEA-71; approved by owner 2026-12-12, every recommendation accepted)
 IDEA-71 (owner, 2026-12-11: after V3, before V4): lamps are placed and the stage is built in the 3D window itself, by
 mouse and by typed numbers, without the assistant, so CMDMXVIZ becomes a pre-vis tool. One position model stays:
 CMDMX keeps the fixtures' places (PLN-01) and CMDMXVIZ sends its moves to the daemon, so the Plan window follows; the
@@ -503,3 +503,101 @@ No CMDMX task: `patch.place`, `patch.place_each`, `plan_grid` and the lock exist
   where editing works (VIS-37, 38, 39, 42), with `scene.edit_each`.
 - **VZB-14 + VZB-15**, one build (VZB-14 is the one M): the panel with typed numbers, the buttons and Import (VIS-40,
   41); then the manual and the run (VIS-43). Needs VZB-13.
+
+## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
+V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any
+other visualiser:
+- **MVR import into CMDMX:** patch, places and GDTF files.
+- **MVR export from CMDMX:** with a GDTF file for every profile, generated where the profile did not come from one.
+- **CMDMXVIZ reads other programs' MVR:** their stage objects, and on its own their whole rig.
+- **GDTF bodies:** a fixture with a GDTF file is drawn from its own geometry and turns about its own axes.
+
+Builds on `fixture-library.md` (LIB-28..35), `patch.md` (PAT-01, 02, 52), `plan.md` (PLN-01, 33), `showfile.md`
+(SHW-48) and V3. MVR is 1.6 (`GeneralSceneDescription.xml`: millimetres, z up); GDTF is 1.2.
+
+### Definitions (V4)
+- **MVR fixture:** a `Fixture` element. It carries `uuid`, `name`, `FixtureID`, `GDTFSpec` (the file in the MVR),
+  `GDTFMode`, `Addresses` and `Matrix`.
+- **The MVR's place:** a matrix's offset in metres, plus the import's `offset`, gives `x`, `y` and `z`. Its rotation is
+  split into `rot`, `tilt` and `roll` in PLN-33's order. MVR's identity is PLN-33's rest, and a test fixes the axes with
+  a file laid out as Vectorworks writes one.
+- **Kept GDTF:** the original `.gdtf` file a profile was imported from (LIB-44).
+
+### CMDMX criteria V4 needs (in their own specs)
+- `fixture-library.md` **LIB-44**, keep the GDTF file, and **LIB-45**, a GDTF made from any profile.
+- `ipc.md` **IPC-76**, `library.gdtf {profile}`: the kept file's path.
+- `patch.md` **PAT-53**, MVR import: a dry run, then one undo step.
+- `showfile.md` **SHW-49**, MVR export.
+- The app's **Import MVR…** and **Export MVR…**, with the import's plan sheet. The CMDMX session writes these `ui.md`
+  criteria first, with its task, as VZE-04 did.
+
+### Criteria (CMDMXVIZ)
+- **VIS-44** **Other programs' stage objects.** A stage file may hold objects that CMDMXVIZ did not write
+  (`SceneObject`, `Truss`, `Support`, `VideoScreen`, `Projector`, `Group` content). These become Mesh parts from their
+  glTF geometry, named as in the file, at their matrix, and are kept when CMDMXVIZ saves. A 3DS geometry or a missing
+  file is skipped, and the status line says how many were skipped. `Fixture` elements are never stage parts: inside
+  CMDMX the patch comes from the daemon, and on its own see VIS-45. This amends VIS-27. Tests `vis_44_…` (a truss and a
+  scene object from a foreign file, a 3DS skipped, kept on save).
+- **VIS-45** **On its own from an MVR.** `cmdmx-viz --mvr <file> --artnet` (or `--sacn`) takes the patch, the places
+  and the profiles from the MVR. Each GDTF file is imported in memory with `cmdmx-core`'s importer (LIB-28), and each
+  fixture is decoded at its address on its line. The stage comes from the same file (VIS-44). The file is read again
+  when it changes. This works as `--show` does (VIS-22), and the two flags exclude each other. This amends VIS-22: the network
+  flags need `--show` or `--mvr`. Tests `vis_45_…` (a
+  test MVR's fixtures reach the head state from an ArtDmx packet).
+- **VIS-46** **GDTF bodies.** A fixture whose profile has a GDTF file is drawn from that file's geometry. Inside CMDMX
+  the file comes from IPC-76; on its own, from the MVR.
+  - Its models are glTF models; a 3DS model or a primitive is drawn as a box of its Length × Width × Height.
+  - Pan turns the geometry the Pan channel names and Tilt the geometry the Tilt channel names, each about its own axis.
+    This replaces VIS-17's one direction for that type.
+  - The beam leaves the `Beam` geometry with its `BeamAngle` and `BeamRadius`, in place of VIS-10's angle by kind and
+    VIS-36's lens by kind. Zoom still widens it (VIS-19).
+  - A GDTF file it cannot read gives the kind's body and one line in the status line.
+
+  Tests `vis_46_…`: a test GDTF's geometry tree gives the bodies, axes and beam; a mover's pan sense; a broken file.
+- **VIS-47** **A hand run**, `tests/manual/visualiser.md` extended, Claude drives:
+  - A test MVR laid out as Vectorworks writes one (made for this project) is imported into a new show
+    (`--show-dir /tmp/…`). The fixtures are patched and placed, and CMDMXVIZ shows the stage.
+  - The show is exported again. CMDMXVIZ opens the export on its own with `--mvr` and CMDMX sending Art-Net, and shows
+    the same rig.
+  - A mover from a GDTF file pans and tilts about its own axes.
+  - A QLC+ profile's generated GDTF imports back into a new show.
+
+  The manual gains *MVR in and out* (CMDMX) and *GDTF bodies* (CMDMXVIZ).
+
+### Out of scope for V4
+MVR-xchange and live sync with another program (V6); a 3DS reader; GDTF's physical values (real strobe frequencies,
+colour wheels from images: V5); focus, gobos and prisms (V5); writing CMDMX's fixtures into CMDMXVIZ's own stage file
+(the export writes them).
+
+### Questions for the owner (V4)
+Each with a recommendation.
+1. **MVR import lives in CMDMX** (the daemon reads the file, the core parses it), not in CMDMXVIZ. *Recommended:* this
+   is what the brief says (section 7). It patches the show, and that is the console's job.
+2. **Imported fixtures keep the MVR's uuid** (PAT-53 amends PAT-52). The show's own uuid wins only when the show
+   already holds that uuid. *Recommended:* this keeps the plot and the show linked for a second import.
+3. **A dry run first**, as with merging a show (SHW-27): a plan with numbers, addresses, clashes, an `offset` and
+   fixtures to skip. A clash refuses the whole import (PAT-02). *Recommended.*
+4. **The MVR becomes the show's stage file** when the show has none (PAT-53). *Recommended:* one import brings the
+   room and the truss along. With a stage already there, the stage stays as it is and the plan says so.
+5. **Keep the GDTF file from now on** (LIB-44). A profile imported earlier gets its file when it is imported again.
+   *Recommended:* the brief asked for this early, so nothing more is lost.
+6. **A small generated GDTF** for a profile without one (LIB-45): its modes, channels and attributes, a body by kind
+   and a beam. *Recommended:* other visualisers then open every fixture. A real body needs the maker's GDTF.
+7. **glTF only, no 3DS reader.** A 3DS model is drawn as a box of its size. *Recommended:* GDTF 1.2 and MVR 1.6 carry
+   glTF, and a 3DS reader is a build of its own, made only if a fixture we use comes in 3DS only.
+8. **The core reads fixtures from an MVR; `cmdmx-scene` keeps reading its stage.** *Recommended:* the engine never
+   depends on the visualiser. The visualiser uses the core's fixture reader when it runs on its own (VIS-45).
+
+### Builds (V4, proposed)
+CMDMX tasks, for the CMDMX session (named here so the owner can start them there first):
+- **VZE-07** alone (S): LIB-44 and IPC-76, keep the GDTF file. Start it first, so every import from then on keeps its
+  file.
+- **VZE-08** alone (M): LIB-45, a GDTF made from a profile.
+- **VZE-09** alone (M): PAT-53, MVR import in core and daemon.
+- **VZE-10 + VZE-11**, one build (VZE-10 is the one M): SHW-49, the export; then the app's Import and Export with the
+  plan sheet, its `ui.md` criteria written first. Needs VZE-07, 08 and 09.
+
+CMDMXVIZ tasks:
+- **VZB-16** alone (M): VIS-44 and VIS-45. Needs VZE-09 (the core's MVR fixture reader).
+- **VZB-17** alone (M): VIS-46, GDTF bodies. Needs VZE-07.
+- **VZB-18** alone (S): VIS-47, the manual and the run. Needs VZB-16, VZB-17 and VZE-11.
