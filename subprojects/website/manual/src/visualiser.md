@@ -206,6 +206,11 @@ so, for example **line 2: no data for 5 s**.
   and tilt at half their range the head points along its rest beam: straight down for a hung fixture.
 - **Hanging**: a fixture hangs as its place's rotation, tilt and roll say, so a par tilted 45° on the front truss
   aims at the stage.
+- **Soft and hard beams**: a beam is brightest on its axis and fades to its edge, along its length too, as it
+  spreads. How soft it is depends on the fixture's kind: a mover is a hard spot with a crisp pool, a wash and a bar
+  are soft, a dimmer (a fresnel) is softest, anything else is a par in between. At its beam angle the light is half
+  as bright as on the axis; it is gone a little beyond its field angle, the softness times the beam angle. A zoom
+  changes the size of the beam, not its edge, and a wider beam spreads the same light: its pool gets dimmer.
 - **Zoom and strobe**: the beam widens and narrows with Zoom over the profile's zoom range; a strobe flashes, from
   1 to 20 flashes a second over its range; a closed shutter is dark. A profile that calls its strobe channel Shutter
   (the Phantom 25, the beamZ Fuze) flashes the same. Values show as they arrive, without smoothing.

@@ -147,6 +147,17 @@ steps: Stap 1/7 is Stap 35.
 - [ ] Stap 41: the owner, with ⌘ held: an arrow drag moves freely and a ring turns by whole degrees; an ⌥-drag
       moves up and down in 5 cm steps with the plan grid at 0.5 m.
 
+## V3d: beam falloff (VIS-53..58)
+Setup as V3c, on a copy of *Kerk* with its stage (`--show-dir /tmp/…`, Art-Net to 127.0.0.1 only, sACN and serial
+off). This part counts its own steps: Stap 1/5 is Stap 42.
+- [ ] Stap 42: a wash, a dimmer (fresnel) and a mover side by side at full, open white: the wash's cone and pool are
+      soft and wide, the fresnel's softer still, the mover's a hard shaft with a crisp pool. A screenshot of the three.
+- [ ] Stap 43: a zoom fade on a mover from narrow to wide: its pool widens and dims, and its edge stays hard.
+- [ ] Stap 44: the cones seen from the side: brightest on their axis, they fade along their length and across, and
+      do not stop at a hard rim. A screenshot.
+- [ ] Stap 45: **P** with *Kerk* all lit, window 1440 × 900: at least 60 fps (VIS-13). Write the numbers down.
+- [ ] Stap 46: the manual's *What it shows* says what the softness is.
+
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
       the test bundle, its UserDefaults and the temp folder removed.

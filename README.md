@@ -44,7 +44,7 @@ dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pix
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
 the first service; the Plan's Front and Side views (ZDB-03). Beside it run the open-hardware desk (HWB-10, HWB-11) and
 CMDMXVIZ, our 3D visualiser: the rig lit on a stage built by mouse or assistant ([spec](specs/modules/visualiser.md);
-next VZB-21, beam falloff, then V4). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and
+next FIX-60..62, then V4). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and
 manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -380,7 +380,8 @@ drag onto a card.*
   or rename of the show, and an unreadable file is kept aside. Without a file, a deck set by `--deck` and `--deck-height`.
 - A lit fixture glows in its colour and level and draws a see-through beam, as wide as its lens, to the first part it
   meets or the floor, with a pool of light lying on that surface; cells light apart, and masters, the GM and DBO darken
-  it as they darken the output.
+  it as they darken the output. Beams are soft or hard by kind: brightest on the axis, fading to the edge and along
+  their length, so a wash looks soft and wide and a mover a hard spot; a wider zoom spreads the pool thinner.
 - Every change to the stage is one undo step: ⌘Z and ⇧⌘Z in the window, the last 100; a change is written at once
   when CMDMXVIZ quits.
 - Drag orbits, ⇧-drag or two fingers pan, scroll or pinch zoom, **F** is the front view and **P** the frame rate: 60 fps
