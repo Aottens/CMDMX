@@ -16,6 +16,7 @@ mod place;
 mod rig;
 mod server;
 mod stagefile;
+mod ui;
 mod view;
 
 use std::collections::HashSet;
@@ -459,17 +460,27 @@ fn main() {
         .insert_resource(camera::ViewDeck(deck))
         .insert_resource(edit::Port(ipc_port))
         .init_resource::<edit::Edit>()
+        .init_resource::<ui::Over>()
+        .init_resource::<ui::Typing>()
+        .init_resource::<ui::Import>()
         .init_resource::<Current>()
         .init_resource::<camera::PendingView>()
         .init_resource::<Snaps>()
         .add_systems(
             Startup,
-            (rig::setup, camera::setup, banner, edit::gizmos_on_top),
+            (
+                rig::setup,
+                camera::setup,
+                banner,
+                edit::gizmos_on_top,
+                ui::setup,
+            ),
         )
         .add_systems(
             Update,
             (
                 pull,
+                ui::over,
                 edit::run,
                 rig::rebuild.run_if(resource_changed::<Current>),
                 rig::pose.run_if(resource_changed::<Current>),
@@ -482,6 +493,10 @@ fn main() {
                 camera::drive,
                 camera::keys,
                 snapshot,
+                ui::click,
+                ui::remove,
+                ui::typing_keys,
+                ui::sync,
             )
                 .chain(),
         );
@@ -531,9 +546,10 @@ fn operator(
     keys: Res<ButtonInput<KeyCode>>,
     link: Res<Link>,
     cur: Res<Current>,
+    typing: Res<ui::Typing>,
     mut banner: Single<&mut Visibility, With<Banner>>,
 ) {
-    if keys.just_pressed(KeyCode::KeyA) && !cur.inside {
+    if keys.just_pressed(KeyCode::KeyA) && !cur.inside && !typing.active() {
         let mut s = lock(&link.0);
         s.allowed = !s.allowed;
         s.generation += 1;
@@ -541,7 +557,7 @@ fn operator(
     let held = |k: [KeyCode; 2]| keys.any_pressed(k);
     let command = held([KeyCode::SuperLeft, KeyCode::SuperRight])
         || held([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    if command && keys.just_pressed(KeyCode::KeyZ) {
+    if command && keys.just_pressed(KeyCode::KeyZ) && !typing.active() {
         let shift = held([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
         server::step(&link.0, !shift);
     }

@@ -736,6 +736,7 @@ mod tests {
         let body = Body {
             id: 7,
             number: 3,
+            name: String::new(),
             kind: Kind::Dimmer,
             placed: false,
             at: [0.0, 7.0, -0.6],

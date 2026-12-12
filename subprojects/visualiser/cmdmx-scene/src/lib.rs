@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod edit;
 mod head;
 mod net;
+mod panel;
 mod stage;
 mod stagefile;
 use cmdmx_core::profile::Profile;
@@ -24,6 +25,7 @@ pub use edit::{
 };
 pub use head::{aim, decode, orient, Decoded, Head, Shutter};
 pub use net::Network;
+pub use panel::{landing, new_part, panel, typed, Panel, Row, Typed, ADDABLE, NOT_SHARED};
 pub use stage::{At, Hit, Part, Shape, Stage};
 pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
 
@@ -274,6 +276,8 @@ fn flash(light: Light, head: Option<Head>, t: f64) -> Light {
 pub struct Body {
     pub id: u32,
     pub number: u32,
+    /// The fixture's name in CMDMX (VIS-40); empty when it has none.
+    pub name: String,
     pub kind: Kind,
     /// False for a fixture in the unplaced row (VIS-06), which carries its number as a label.
     pub placed: bool,
@@ -458,7 +462,7 @@ impl Scene {
                     .get(&f.profile)
                     .and_then(|p| p.mode(f.mode.as_deref()));
                 serde_json::json!({
-                    "id": f.id, "number": f.number, "parked": f.parked, "profile": f.profile,
+                    "id": f.id, "number": f.number, "name": f.name, "parked": f.parked, "profile": f.profile,
                     "mode": f.mode, "universe": f.universe, "address": f.address, "place": f.place,
                     "kind": mode.map_or(cmdmx_core::profile::FixtureKind::Other, |m| m.kind()), "cells": mode.map_or(0, |m| m.cells.len()),
                 })
@@ -648,6 +652,8 @@ struct Wire {
     id: u32,
     number: u32,
     #[serde(default)]
+    name: String,
+    #[serde(default)]
     kind: String,
     #[serde(default)]
     cells: u32,
@@ -734,6 +740,7 @@ fn build(deck: &Deck, mut list: Vec<Wire>, old: &[Body]) -> Vec<Body> {
         bodies.push(Body {
             id: f.id,
             number: f.number,
+            name: f.name,
             kind: match f.kind.as_str() {
                 "mover" => Kind::Mover,
                 "wash" => Kind::Wash,

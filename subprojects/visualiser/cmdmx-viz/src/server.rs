@@ -2,7 +2,7 @@
 //! One JSON message per WebSocket text frame, each with `"v": 1`. On connecting a client gets the
 //! scene; after that every change to the stage, whoever made it, reaches it as a delta.
 //! Commands: `scene.add`, `scene.edit`, `scene.edit_each` (VIS-38: many parts, one undo step),
-//! `scene.remove`, `scene.undo`, `scene.redo`, `camera.view`, `scene.snapshot`.
+//! `scene.remove`, `scene.remove_each` (VIS-41: many parts, one undo step), `scene.undo`, `scene.redo`, `camera.view`, `scene.snapshot`.
 
 use base64::Engine;
 use cmdmx_scene::{Part, Shape};
@@ -56,6 +56,23 @@ pub fn step(shared: &Mutex<Shared>, back: bool) -> bool {
 pub fn edit_each(shared: &Mutex<Shared>, parts: Vec<Part>) -> Result<(), String> {
     let mut s = lock(shared);
     Arc::make_mut(&mut s.stage).edit_each(parts.into_iter().map(|p| (p, None)).collect())?;
+    touch(&mut s);
+    Ok(())
+}
+
+/// VIS-41: the window's button adds a part (a Mesh with its model's bytes): the person at the
+/// screen, so no guard.
+pub fn add(shared: &Mutex<Shared>, part: Part, model: Option<Vec<u8>>) -> Result<(), String> {
+    let mut s = lock(shared);
+    Arc::make_mut(&mut s.stage).add(part, model)?;
+    touch(&mut s);
+    Ok(())
+}
+
+/// VIS-41: the window's ⌫ removes parts in one undo step; no guard. A refused list changes nothing.
+pub fn remove_each(shared: &Mutex<Shared>, ids: &[String]) -> Result<(), String> {
+    let mut s = lock(shared);
+    Arc::make_mut(&mut s.stage).remove_each(ids)?;
     touch(&mut s);
     Ok(())
 }
@@ -212,8 +229,8 @@ fn handle(
             }
             return None;
         }
-        "scene.add" | "scene.edit" | "scene.edit_each" | "scene.remove" | "scene.undo"
-        | "scene.redo" => {
+        "scene.add" | "scene.edit" | "scene.edit_each" | "scene.remove" | "scene.remove_each"
+        | "scene.undo" | "scene.redo" => {
             let (allowed, inside) = {
                 let s = lock(shared);
                 (s.allowed, s.inside)
@@ -269,7 +286,7 @@ fn merged(current: Part, given: &Map<String, Value>) -> Result<Part, String> {
     serde_json::from_value(part).map_err(|e| e.to_string())
 }
 
-/// The six commands that change the stage; the answer is `ok` or a `warning`.
+/// The commands that change the stage; the answer is `ok` or a `warning`.
 fn change(cmd: &str, m: &Map<String, Value>, shared: &Mutex<Shared>) -> Result<Value, String> {
     let id_of = || {
         let id = m.get("id").and_then(Value::as_str);
@@ -318,6 +335,19 @@ fn change(cmd: &str, m: &Map<String, Value>, shared: &Mutex<Shared>) -> Result<V
             }
             let mut s = lock(shared);
             Arc::make_mut(&mut s.stage).edit_each(each)?;
+            touch(&mut s);
+        }
+        "scene.remove_each" => {
+            let ids = (m.get("ids").and_then(Value::as_array)).ok_or("ids is missing")?;
+            let ids: Vec<String> = (ids.iter())
+                .map(|v| {
+                    v.as_str()
+                        .map(str::to_string)
+                        .ok_or("each id must be a string")
+                })
+                .collect::<Result<_, _>>()?;
+            let mut s = lock(shared);
+            Arc::make_mut(&mut s.stage).remove_each(&ids)?;
             touch(&mut s);
         }
         "scene.remove" => {
@@ -911,5 +941,91 @@ mod tests {
         }
         assert!(step(&s.shared, true), "⌘Z takes the move back");
         assert_eq!(s.shared.lock().unwrap().stage.parts()[0].at.x, 0.0);
+    }
+
+    // VIS-41: `scene.remove_each`, many parts in one undo step; the window's buttons and ⌫.
+
+    #[test]
+    fn vis_41_remove_each_removes_many_parts_in_one_undo_step() {
+        let s = start(true, true);
+        let (mut a, _) = connect(s.port, true);
+        let (mut b, _) = connect(s.port, false);
+        let one = add_truss(&mut a);
+        let two = add_truss(&mut a);
+        while read(&mut b).is_some_and(|m| m["type"] == "part") {}
+        let before = parts(&s);
+        let (deltas, ok) = ask(
+            &mut a,
+            json!({"cmd": "scene.remove_each", "ids": [one, two]}),
+        );
+        assert_eq!(ok["type"], "ok", "{ok}");
+        let removed: Vec<_> = (deltas.iter())
+            .filter(|d| d["type"] == "part_removed")
+            .map(|d| d["id"].clone())
+            .collect();
+        assert_eq!(removed, [json!(one), json!(two)], "{deltas:?}");
+        assert_eq!(parts(&s).len(), before.len() - 2);
+        assert_eq!(
+            read(&mut b).unwrap()["type"],
+            "part_removed",
+            "another client sees it"
+        );
+        let (_, ok) = ask(&mut a, json!({"cmd": "scene.undo"}));
+        assert_eq!(ok["type"], "ok");
+        assert_eq!(parts(&s), before, "one undo brings both back");
+    }
+
+    #[test]
+    fn vis_41_remove_each_refuses_the_whole_list() {
+        let s = start(true, true);
+        let (mut a, _) = connect(s.port, true);
+        let one = add_truss(&mut a);
+        let before = parts(&s);
+        for bad in [
+            json!({"cmd": "scene.remove_each", "ids": [one, "no-such-part"]}),
+            json!({"cmd": "scene.remove_each", "ids": []}),
+            json!({"cmd": "scene.remove_each"}),
+            json!({"cmd": "scene.remove_each", "ids": [7]}),
+        ] {
+            let (_, refused) = ask(&mut a, bad.clone());
+            assert_eq!(refused["type"], "error", "{bad}: {refused}");
+        }
+        assert_eq!(parts(&s), before, "nothing changed");
+    }
+
+    #[test]
+    fn vis_41_remove_each_follows_the_assistants_guard() {
+        let s = start(false, true);
+        let id = s.shared.lock().unwrap().stage.parts()[0].id.clone();
+        let (mut a, _) = connect(s.port, true);
+        let (_, refused) = ask(&mut a, json!({"cmd": "scene.remove_each", "ids": [id]}));
+        assert_eq!(refused["type"], "warning");
+        assert_eq!(refused["message"], NOT_IN_CMDMX);
+        assert_eq!(s.shared.lock().unwrap().stage.parts().len(), 1);
+    }
+
+    #[test]
+    fn vis_41_the_window_adds_and_removes_parts_while_the_assistant_may_not() {
+        let s = start(false, true);
+        let generation = s.shared.lock().unwrap().generation;
+        let part = cmdmx_scene::new_part(
+            "Truss",
+            "00000000-0000-4000-8000-000000000041".into(),
+            [0.0; 3],
+        )
+        .unwrap();
+        add(&s.shared, part.clone(), None).unwrap();
+        {
+            let g = s.shared.lock().unwrap();
+            assert_eq!(g.stage.parts().len(), 2);
+            assert!(g.generation > generation, "the window redraws");
+            assert!(g.file.pending(), "and the stage is saved soon");
+        }
+        let deck = s.shared.lock().unwrap().stage.parts()[0].id.clone();
+        remove_each(&s.shared, &[deck, part.id.clone()]).unwrap();
+        assert!(s.shared.lock().unwrap().stage.parts().is_empty());
+        assert!(remove_each(&s.shared, &["no-such-part".into()]).is_err());
+        assert!(step(&s.shared, true), "⌘Z: one step");
+        assert_eq!(s.shared.lock().unwrap().stage.parts().len(), 2);
     }
 }

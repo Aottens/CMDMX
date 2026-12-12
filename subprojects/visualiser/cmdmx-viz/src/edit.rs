@@ -5,7 +5,7 @@
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
@@ -15,8 +15,9 @@ use cmdmx_scene::{
 };
 
 use crate::camera::SnapCam;
+use crate::ui::{Over, Typing};
 use crate::view::{orientation, to_bevy, to_plan};
-use crate::{lock, place, server, Current, Link};
+use crate::{lock, place, server, Current, Link, Shared};
 
 /// Pixels the pointer may move and still be a click.
 const CLICK: f32 = 4.0;
@@ -70,7 +71,11 @@ impl Edit {
     }
 }
 
-fn ray(camera: &Camera, at: &GlobalTransform, cursor: Vec2) -> Option<([f32; 3], [f32; 3])> {
+pub(crate) fn ray(
+    camera: &Camera,
+    at: &GlobalTransform,
+    cursor: Vec2,
+) -> Option<([f32; 3], [f32; 3])> {
     let r = camera.viewport_to_world(at, cursor).ok()?;
     Some((to_plan(r.origin), to_plan(*r.direction)))
 }
@@ -85,12 +90,24 @@ fn place_of(scene: &Scene, stage: &Stage, item: &Item) -> Option<[f32; 3]> {
 }
 
 /// Says `text` in the status line (and brings the scene's own places back through `pull`).
-fn note(link: &Link, text: &str) {
-    let mut s = lock(&link.0);
+pub(crate) fn note(shared: &Mutex<Shared>, text: &str) {
+    let mut s = lock(shared);
     if s.edit_note != text {
         text.clone_into(&mut s.edit_note);
         s.generation += 1;
     }
+}
+
+/// Sends a place command to CMDMX on a thread of its own; a refusal goes to the status line.
+pub(crate) fn send_place(shared: Arc<Mutex<Shared>>, port: Option<u16>, cmd: String) {
+    std::thread::spawn(move || {
+        let sent = catch_unwind(AssertUnwindSafe(|| place::place_each(port, &cmd)));
+        if let Ok(Err(text)) = sent {
+            let mut s = lock(&shared);
+            s.edit_note = text;
+            s.generation += 1;
+        }
+    });
 }
 
 /// Makes `pull` take the shared data again, which undoes what was drawn.
@@ -125,7 +142,7 @@ fn start(
     let mut items = sel.items().to_vec();
     if port.is_none() && items.iter().any(|i| matches!(i, Item::Fixture(_))) {
         items.retain(|i| matches!(i, Item::Part(_)));
-        note(link, place::STANDALONE);
+        note(&link.0, place::STANDALONE);
     }
     let scene = (c.scene.clone()).unwrap_or_else(|| Scene::new(c.stage.deck()));
     let grabbed = (p.hit.as_ref().filter(|h| items.contains(h))).or(items.first())?;
@@ -150,6 +167,8 @@ pub fn run(
     mut cur: ResMut<Current>,
     link: Res<Link>,
     port: Res<Port>,
+    ui: Res<Over>,
+    typing: Res<Typing>,
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
     window: Single<&Window, With<PrimaryWindow>>,
@@ -175,15 +194,15 @@ pub fn run(
     let (cam, cam_at) = *camera;
     let cursor_ray = cursor.and_then(|at| ray(cam, cam_at, at));
 
-    if keys.just_pressed(KeyCode::Escape) {
+    if keys.just_pressed(KeyCode::Escape) && !typing.active() {
         selection.clear();
     }
 
     // Press: what is under it.
-    if mouse.just_pressed(MouseButton::Left) {
+    if mouse.just_pressed(MouseButton::Left) && !ui.pressed {
         if !c.edit_note.is_empty() {
             c.edit_note.clear();
-            note(&link, "");
+            note(&link.0, "");
             changed = true;
         }
         if let Some(at) = cursor {
@@ -239,21 +258,12 @@ pub fn run(
                     let moves = a.drag.release(&a.scene, &a.stage, ctrl);
                     if !moves.parts.is_empty() {
                         if let Err(text) = server::edit_each(&link.0, moves.parts) {
-                            note(&link, &text);
+                            note(&link.0, &text);
                         }
                     }
                     if let Some(cmd) = place_each(&moves.places) {
                         *flight = Some((moves.places, Instant::now()));
-                        let (shared, port) = (link.0.clone(), port.0);
-                        std::thread::spawn(move || {
-                            let sent =
-                                catch_unwind(AssertUnwindSafe(|| place::place_each(port, &cmd)));
-                            if let Ok(Err(text)) = sent {
-                                let mut s = lock(&shared);
-                                s.edit_note = text;
-                                s.generation += 1;
-                            }
-                        });
+                        send_place(link.0.clone(), port.0, cmd);
                     }
                 }
                 None if p.at.distance(cursor.unwrap_or(p.last)) <= CLICK => {
