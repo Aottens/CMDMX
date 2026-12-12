@@ -341,9 +341,8 @@ const EMITTERS: [(&str, &str); 13] = [
     ("ColorAdd_Y", "Yellow"),
 ];
 
-/// The role of a logical channel; an unknown attribute is a plain channel with a warning.
-fn classify(ft: &FixtureType, lc: &LogicalChannel) -> Role {
-    let a = attribute_name(lc);
+/// The role of a GDTF attribute name that LIB-29 maps; `None` for any other.
+fn known_role(a: &str) -> Option<Role> {
     let attr = |name: &str, group, kind| Role::Attr {
         name: name.into(),
         group,
@@ -389,7 +388,13 @@ fn classify(ft: &FixtureType, lc: &LogicalChannel) -> Role {
                 Some(attr(&name, *group, AttributeKind::Ltp))
             })
         });
-    if let Some(role) = known {
+    known
+}
+
+/// The role of a logical channel; an unknown attribute is a plain channel with a warning.
+fn classify(ft: &FixtureType, lc: &LogicalChannel) -> Role {
+    let a = attribute_name(lc);
+    if let Some(role) = known_role(a) {
         return role;
     }
     // Any other attribute: a plain channel, named and grouped from the attribute definition.
@@ -581,3 +586,8 @@ impl Physical {
         }
     }
 }
+
+// ---- export (LIB-45) -------------------------------------------------------------------------
+
+mod export;
+pub use export::export;

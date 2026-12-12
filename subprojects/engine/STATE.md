@@ -1,8 +1,18 @@
 # engine — State
 
-_Last updated: 2026-12-12 (VZE-07)_
+_Last updated: 2026-12-12 (VZE-08)_
 
 ## Current step
+VZE-08 (2026-12-12, LIB-45): `library::gdtf::export(&Profile) -> Result<Vec<u8>, CoreError>` in
+`cmdmx-core/src/library/gdtf/export.rs` writes a GDTF 1.2 zip (one Stored `description.xml`, fixed time and a
+FixtureTypeID hashed from the names, so the same profile gives the same bytes). Attributes take their Annex A name
+when the importer's `known_role` maps it back to the same name, group, kind and emitter, else `CustomN` with `Pretty`
+the name; slots are channel sets, macro slots their own `LampControl`/`FixtureGlobalReset` functions, wheel colours
+and emitter CIE go to wheels and emitters. Geometry: Base, Yoke (Pan), Head (Tilt) for a mover, else Body; a beam per
+cell, beam angle the middle of `zoom_degrees` (else 25). `zip` moved to the core's dependencies; new
+`CoreError::ExportFailed`. What LIB-28..30 cannot read back is lost: slot gaps, colours of non-wheel slots, a range
+without its channel, groups E and FX of custom channels. Tests `lib_45_…` in `tests/gdtf_export.rs`.
+
 VZE-07 (2026-12-12, LIB-44, IPC-76): `Profile.gdtf_file` (absent from JSON when none); `Engine::add_profile` and
 `install_profile` clear it, so the show's copy never carries one. Daemon: `read_gdtf` also returns the bytes;
 `Library::save_gdtf` writes `<stem>.gdtf` atomically beside `<stem>.json` (one stem helper with `file_name`) and saves
