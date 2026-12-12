@@ -192,7 +192,8 @@ def test_arv_05_path_table():
               "scripts/dashboard.py", "DECISIONS.md", "subprojects/engine/INTERFACE.md",
               "subprojects/app/INTERFACE.md", "specs/modules/autoreview.md", "specs/PRD.md",
               "subprojects/visualiser/cmdmx-viz/src/main.rs", "subprojects/visualiser/cmdmx-scene/src/stage.rs",
-              "subprojects/visualiser/Cargo.toml"]
+              "subprojects/visualiser/Cargo.toml", "subprojects/engine/cmdmx-mcp/src/main.rs",
+              "subprojects/engine/cmdmx-mcp/Cargo.toml"]
     low = ["README.md", "STATE.md", "BACKLOG.md", "IDEAS.md", "subprojects/engine/STATE.md",
            "subprojects/website/manual/src/patch.md", "docs/research/x.md", "tests/manual/app-patch.md",
            "tests/fixtures/shows/church-demo.cmdmx.json", "tests/scenarios/eng-01-htp.json"]

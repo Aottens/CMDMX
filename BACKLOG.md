@@ -553,6 +553,7 @@ ARB-06 alone (the gate's rules after eight red PRs; gate and review workflow onl
 ARB-07 alone (found on #317 after its merge; gate, prompt and review workflow only, in shadow, before ARB-03).
 ARB-08 alone (test-only; a flaky required check stops a green PR from merging itself).
 ARB-09 alone (one table line, its test and ARV-05's text; the owner approves the criterion).
+ARB-10 with AST-02's field list (one table line, its test and ARV-05's text; the owner approved both, 2026-12-12).
 
 | Id | Task (one sentence, verifiable) | Spec | Size | Status |
 |---|---|---|---|---|
@@ -565,6 +566,7 @@ ARB-09 alone (one table line, its test and ARV-05's text; the owner approves the
 | ARB-07 | A review whose agents had not all reported when it returned (they ran in the background), or with a finding outside the diff (`N/A:0` on #317), reads as *not reviewed* and red with "re-run the review", never as a finding to record or a clean review; the prompt launches its agents in the foreground. Owner, 2026-11-15. | ARV-03, ARV-04, ARV-19 | S | done (2026-11-15, #318) |
 | ARB-08 | The daemon tests that run many daemons at once (`new_show`, `blind`, `merge`) pick IPC ports from a block below the ephemeral range, as `lock.rs` does, so the required `engine (Rust)` check no longer fails now and then with `HandshakeError … ConnectionReset` (#367, main at 561d88d): a probe socket from `TcpListener::bind("127.0.0.1:0")` was inherited, still listening, by a daemon another test thread was spawning, and the connect landed in it; every such file takes a block of 50 ports per process. | ARV-10 | S | done (2026-12-04, #369) |
 | ARB-09 | `subprojects/visualiser/` gets impact `medium` in the risk gate's table (its `Cargo.lock` stays `high`), so a CMDMXVIZ PR without findings can be green; `test_arv_05_path_table` covers it. | ARV-05 | S | done (2026-12-11, #472) |
+| ARB-10 | `subprojects/engine/cmdmx-mcp/` gets impact `medium` in the risk gate's table, so a PR that touches only the assistant's MCP server can be green (FIX-56 in #476 was red for that alone); `test_arv_05_path_table` covers it; AST-02 names the patch section's `id`. Owner, 2026-12-12. | ARV-05, AST-02 | S | done (2026-12-12, #PRNUM) |
 
 ### Fixes from reviews (ARV-13, ARV-14)
 Builds: FIX-01 alone (the first; review workflow and gate only, in shadow). FIX-03..07 are fix blocks the harness may

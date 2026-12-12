@@ -45,6 +45,7 @@ PATHS = [
     ("subprojects/engine/cmdmx-protocols/", "high"),
     ("subprojects/engine/cmdmx-daemon/", "high"),
     ("subprojects/engine/cmdmx-control/", "medium"),
+    ("subprojects/engine/cmdmx-mcp/", "medium"),  # the assistant's server: it only sends IPC commands (ARV-05, 2026-12-12)
     ("subprojects/engine/profiles/", "medium"),
     ("subprojects/app/scripts/", "high"),
     ("subprojects/app/Sources/", "medium"),
