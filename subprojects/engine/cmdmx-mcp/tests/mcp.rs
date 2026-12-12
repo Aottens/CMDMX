@@ -429,6 +429,21 @@ fn ast_02_show_state_answers_one_section_at_a_time_from_the_snapshot() {
 }
 
 #[test]
+fn ast_02_the_patch_section_gives_each_fixture_id() {
+    // FIX-56: patch.place and patch.place_each take ids (PLN-03), so the patch section must give them.
+    let (mut mcp, _seen) = connected();
+    let patch = state(&mut mcp, json!({"section": "patch"}));
+    let ids: Vec<_> = patch
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["name"].clone(), f["id"].clone()))
+        .collect();
+    assert!(ids.contains(&(json!("Par L"), json!(201))), "{patch}");
+    assert!(ids.contains(&(json!("Front spot"), json!(301))), "{patch}");
+}
+
+#[test]
 fn ast_03_command_passes_one_ipc_command_and_answers_what_the_daemon_said() {
     let (mut mcp, seen) = connected();
 
