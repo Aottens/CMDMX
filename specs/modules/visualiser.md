@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) proposed (VIZ-07), waiting for the owner.** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -504,7 +504,7 @@ No CMDMX task: `patch.place`, `patch.place_each`, `plan_grid` and the lock exist
 - **VZB-14 + VZB-15**, one build (VZB-14 is the one M): the panel with typed numbers, the buttons and Import (VIS-40,
   41); then the manual and the run (VIS-43). Needs VZB-13.
 
-## V3c: handles to move and turn (VIZ-07, IDEA-73; proposed, waiting for the owner)
+## V3c: handles to move and turn (VIZ-07, IDEA-73; approved by owner 2026-12-12, every recommendation accepted)
 IDEA-73 (owner, 2026-12-12: before V4): "handles, met snaps op de 45 graden, evt. 22,5, 90 etc. Net zoals in Fusion,
 of een Slicer." V3b moves the selection by dragging it across the deck plane and turns it only by typed numbers
 (V3b question 7). V3c adds a handle, as in Fusion 360 or a slicer: arrows that move along one axis and rings that turn

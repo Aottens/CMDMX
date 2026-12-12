@@ -100,7 +100,7 @@ the backlog, not the whole idea.
 | IDEA-72 | Plots and paperwork for riggers from CMDMXVIZ: a top and front view with fixture symbols, numbers, addresses and truss names, and a fixture schedule, as PDF | triaged | CMDMXVIZ track, after V4 (owner 2026-12-11) | brief section 5 (plots ruled out at first), `visualiser.md`, SHW-25 (the show report) |
 | IDEA-73 | Handles in CMDMXVIZ, as in Fusion or a slicer: arrows to move a fixture or part along one axis and rings to turn it, with rotation snapping to 90°, 45°, 22.5° | triaged; spec VIS-48..52 (VIZ-07); next VZB-19 | CMDMXVIZ track, after V3b, before V4 (owner 2026-12-12) | `visualiser.md` V3b (VIS-38, 40; a rotate handle out of scope, question 7) |
 | IDEA-74 | CMDMXVIZ's ambient light is too dark; make it adjustable | triaged | CMDMXVIZ track, beside V4 (owner 2026-12-12) | `rig.rs` `AMBIENT` (300 cd/m², fixed), `visualiser.md` |
-| IDEA-75 | A finer step for height in CMDMXVIZ: an ⌥-drag moves on the plan grid, 0.5 m in *Kerk*, too coarse for a height | triaged; spec VIS-51 (VIZ-07) | CMDMXVIZ track, with IDEA-73's handles in V3c (proposed in VIZ-07's question 6) | VIS-38, PLN-02 (`plan_grid`) |
+| IDEA-75 | A finer step for height in CMDMXVIZ: an ⌥-drag moves on the plan grid, 0.5 m in *Kerk*, too coarse for a height | triaged; spec VIS-51 (VIZ-07) | CMDMXVIZ track, with IDEA-73's handles in V3c (owner 2026-12-12) | VIS-38, PLN-02 (`plan_grid`) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1351,5 +1351,5 @@ programming. **Phase:** CMDMXVIZ track, beside V4 (owner, 2026-12-12). **What it
 **Owner's intent:** in the run, an ⌥-drag "ging in stappen van een halve meter". VIS-38 snaps every move to the
 show's `plan_grid` (PLN-02), 0.5 m in *Kerk*: fine on the floor, coarse for a height (3.75 m under a truss is only
 reached by typing it, VIS-40). **Proposed:** the up-and-down drag snaps to a finer step of its own (0.1 m, or a tenth
-of the grid), or IDEA-73's handles bring their own steps. **Phase:** CMDMXVIZ track, with IDEA-73 in V3c: VIS-51 (VIZ-07, question 6; owner to confirm).
+of the grid), or IDEA-73's handles bring their own steps. **Phase:** CMDMXVIZ track, with IDEA-73 in V3c: VIS-51 (owner, 2026-12-12, VIZ-07 question 6).
 **What it touches now:** nothing. **Open:** a step of its own or a fraction of the grid; does ⇧ give a finer step.
