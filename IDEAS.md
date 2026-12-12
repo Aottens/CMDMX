@@ -98,6 +98,7 @@ the backlog, not the whole idea.
 | IDEA-70 | Scribble strips on the desk, as on a Behringer X32: a small colour display above each fader with its legend, colour and state | triaged | 10, with the desk (owner 2026-12-11) | `hardware.md` (HW-05, 10, 11, 20), CTL |
 | IDEA-71 | Pre-vis by hand in CMDMXVIZ: select a fixture or a stage part in the 3D window, drag it and type its numbers, so lamps are placed and the stage is built without the assistant | triaged; spec VIS-37..43 (VIZ-05); next VZB-13 | CMDMXVIZ track, after V3, before V4 (owner 2026-12-11) | `visualiser.md` (V3 out of scope: no panel), PLN-01, PLN-33, IPC (`patch.place`) |
 | IDEA-72 | Plots and paperwork for riggers from CMDMXVIZ: a top and front view with fixture symbols, numbers, addresses and truss names, and a fixture schedule, as PDF | triaged | CMDMXVIZ track, after V4 (owner 2026-12-11) | brief section 5 (plots ruled out at first), `visualiser.md`, SHW-25 (the show report) |
+| IDEA-73 | Handles in CMDMXVIZ, as in Fusion or a slicer: arrows to move a fixture or part along one axis and rings to turn it, with rotation snapping to 90°, 45°, 22.5° | captured | CMDMXVIZ track, after V3b (proposed; owner to confirm) | `visualiser.md` V3b (VIS-38, 40; a rotate handle out of scope, question 7) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1318,3 +1319,20 @@ power and weight sum where profiles carry it. Exported as PDF; the show report (
 (V3) and is best with GDTF bodies and real names (V4). **Phase:** CMDMXVIZ track, after V4 (owner, 2026-12-11). **What it
 touches now:** the brief's section 5 line now points here. **Open:** DWG or DXF too, or PDF
 only; symbols of our own or a standard set; the paper sizes the riggers at the church use.
+
+### IDEA-73 — Handles to move and turn in CMDMXVIZ (2026-12-12)
+**Owner's intent:** "voor het plaatsen van fixtures wil ik handles, met snaps op de 45 graden, evt. 22,5, 90 etc.
+Net zoals in Fusion, of een Slicer." V3b moves by dragging the selection on the deck plane (⌥ for height) and turns
+only by typed numbers; it put a rotate handle out of scope (`visualiser.md` V3b, question 7: "a rotate handle in 3D is
+a build of its own").
+**Proposed:** a gizmo on the edit selection (VIS-37), drawn at its centre and the same size on screen at any zoom:
+- three arrows (x, y, z) that move along one axis, snapping to `plan_grid` (VIS-38);
+- three rings that turn about `rot`, `tilt` and `roll` (PLN-33's order), snapping to a step: 15°, 22.5°, 45° or 90°
+  (a setting, 45° by default), ⌘ for free, the angle shown while dragging;
+- the same for stage parts, sent as one `scene.edit_each`; fixtures as one `patch.place_each`, one undo step per drag.
+
+A many-fixture selection turns each about its own centre or about the selection's centre (a choice, as in Fusion).
+**Phase:** CMDMXVIZ track, after V3b (VZB-15), before or after V4: owner to confirm. **What it touches now:** nothing;
+VZB-14's typed `rot`/`tilt`/`roll` and VZB-13's drag stay. **Open:** before V4 or after it; the default step and
+which steps to offer; turning a group about its centre or each on its own; a handle in the global frame or the part's
+own (Fusion's local/global switch); whether a lamp hung on a bar may only turn about the bar.
