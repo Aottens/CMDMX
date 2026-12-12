@@ -812,6 +812,7 @@ the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07
 | VIZ-07 | Write the module spec for IDEA-73, handles in CMDMXVIZ (arrows that move along one axis, rings that turn with angle snaps of 90°, 45°, 22.5°, for fixtures and parts), with IDEA-75's finer height step if the owner joins them, and the `Builds:` line; the owner approves. Before V4 (owner, 2026-12-12). Needs VZB-15. | IDEA-73 | S | done (2026-12-12, #482) |
 | VZB-19 | `cmdmx-scene` and `cmdmx-viz`: the handle on the edit selection, moving by arrow, turning by ring with the turn step, and the 0.05 m height step; tests `vis_48_…` to `vis_51_…`. Needs VZB-15, VIZ-07. | VIS-48..51 | M | todo |
 | VZB-20 | The manual's *Handles* under *Placing by hand*, `tests/manual/visualiser.md` extended, the run. Needs VZB-19. | VIS-52 | S | todo |
+| VIZ-08 | Write the module spec for IDEA-76, realistic beam falloff in CMDMXVIZ (a beam and a field angle, a soft or hard profile by kind, the cone and pool fading to their rim; GDTF's `FieldAngle` and `BeamType` for V4, amending VIS-46) with the `Builds:` line; the owner approves. After V3c, before V4 (owner, 2026-12-12). Needs VZB-20. | IDEA-76 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),

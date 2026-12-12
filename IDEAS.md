@@ -101,7 +101,7 @@ the backlog, not the whole idea.
 | IDEA-73 | Handles in CMDMXVIZ, as in Fusion or a slicer: arrows to move a fixture or part along one axis and rings to turn it, with rotation snapping to 90°, 45°, 22.5° | triaged; spec VIS-48..52 (VIZ-07); next VZB-19 | CMDMXVIZ track, after V3b, before V4 (owner 2026-12-12) | `visualiser.md` V3b (VIS-38, 40; a rotate handle out of scope, question 7) |
 | IDEA-74 | CMDMXVIZ's ambient light is too dark; make it adjustable | triaged | CMDMXVIZ track, beside V4 (owner 2026-12-12) | `rig.rs` `AMBIENT` (300 cd/m², fixed), `visualiser.md` |
 | IDEA-75 | A finer step for height in CMDMXVIZ: an ⌥-drag moves on the plan grid, 0.5 m in *Kerk*, too coarse for a height | triaged; spec VIS-51 (VIZ-07) | CMDMXVIZ track, with IDEA-73's handles in V3c (owner 2026-12-12) | VIS-38, PLN-02 (`plan_grid`) |
-| IDEA-76 | Realistic beam falloff in CMDMXVIZ: a soft edge and a bright centre, so a wash looks like a wash and not every beam like a hard spot | captured | CMDMXVIZ track, after V3c (proposed; owner to confirm) | VIS-10, 11, 36, 46 (V4's `Beam`), `rig.rs` (cone and pool) |
+| IDEA-76 | Realistic beam falloff in CMDMXVIZ: a soft edge and a bright centre, so a wash looks like a wash and not every beam like a hard spot | triaged; spec VIZ-08 next | CMDMXVIZ track, after V3c, before V4 (owner 2026-12-12) | VIS-10, 11, 36, 46 (V4's `Beam`), `rig.rs` (cone and pool) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1371,6 +1371,6 @@ VIS-46 reads only `BeamAngle` and `BeamRadius` from GDTF.
 - in V4, GDTF's `FieldAngle` and `BeamType` (Wash, Spot, PC, Fresnel…) replace the kind's defaults (amends VIS-46).
 
 Focus and a sharp gobo edge stay with V5 (VIZ-03's question 2).
-**Phase:** CMDMXVIZ track; proposed as a small step after V3c (the kind's defaults), with V4 adding GDTF's values;
-owner to confirm. **What it touches now:** nothing. **Open:** after V3c, or folded into V4; whether the zoom changes
+**Phase:** CMDMXVIZ track, a small step after V3c with the kind's defaults, before V4, which adds GDTF's values
+(owner, 2026-12-12); its spec is VIZ-08. **What it touches now:** nothing. **Open:** whether the zoom changes
 the softness too; how bright a soft cone may be before haze (V5) makes it a real beam.
