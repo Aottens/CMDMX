@@ -545,7 +545,8 @@ Builds on `fixture-library.md` (LIB-28..35), `patch.md` (PAT-01, 02, 52), `plan.
   flags need `--show` or `--mvr`. Tests `vis_45_…` (a
   test MVR's fixtures reach the head state from an ArtDmx packet).
 - **VIS-46** **GDTF bodies.** A fixture whose profile has a GDTF file is drawn from that file's geometry. Inside CMDMX
-  the file comes from IPC-76; on its own, from the MVR.
+  the file comes from IPC-76, so only a kept file that matches the show's profile (LIB-44); with `null` the fixture
+  keeps the kind's body. On its own, the file comes from the MVR.
   - Its models are glTF models; a 3DS model or a primitive is drawn as a box of its Length × Width × Height.
   - Pan turns the geometry the Pan channel names and Tilt the geometry the Tilt channel names, each about its own axis.
     This replaces VIS-17's one direction for that type.

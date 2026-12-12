@@ -353,20 +353,34 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
     - `clash`: the first PAT-02 clash, when it has one.
 
     `stage` says whether the import will become the show's stage file.
-  - **The import.** `patch.import_mvr {path, offset? {x, y, z}, skip? [uuid]}` imports each GDTF file the plan names
-    (LIB-34, LIB-44). It then patches every fixture not skipped at its number and address, under its name, and gives
-    it its place moved by `offset`. The patch and the places are one undo step. The imported GDTF profiles stay after
-    an undo, as every library change does (IPC-45, UNDO-04), and so does the stage file's copy.
+  - **The import.** `patch.import_mvr {path, offset? {x, y, z}, skip? [uuid]}` checks everything before it writes
+    anything (amended 2026-12-12, FIX-58):
+    1. **Checks, nothing written.** The daemon reads the MVR again and parses each GDTF file the plan names in memory
+       (LIB-28), saving no profile and no file. With those profiles and the library's, it checks every fixture not
+       skipped, in the file's order, against the patch and the fixtures before it: a known mode, a GDTF file or a
+       user profile, an address that fits, and no clash (PAT-02).
+    2. **Writes, only when every check passed, in this order:** (a) every fixture not skipped is patched at its number
+       and address, under its name, with its place moved by `offset`; the show's copies of the new profiles come from
+       step 1 (SHW-01); the patch and the places are one undo step; (b) each new profile is saved as a user profile,
+       then its kept `.gdtf` file (LIB-34, LIB-44), one profile after the other; (c) the stage copy, below. A failed
+       write in (b) or (c) leaves the patch as it is and gives one `warning`, "Patched, but not saved in the library:
+       …" or "Patched, but the stage was not copied: …", as LIB-25 does.
+
+    The imported GDTF profiles stay after an undo, as every library change does (IPC-45, UNDO-04), and so does the
+    stage file's copy.
   - **Uuids.** A fixture keeps the MVR's uuid, unless the show already holds it; then the daemon makes a new one
     (amends PAT-52).
-  - **Refusals.** A clash refuses the whole import, naming the first, as PAT-02 does. So do an unknown mode, a GDTF file
-    that will not import, or a fixture without a GDTF file: nothing changes.
-  - **The stage file.** When the show has no stage file (SHW-48), the daemon copies the MVR there as `<show>.mvr`, so
-    CMDMXVIZ shows its stage.
+  - **Refusals.** A check that fails in step 1 refuses the whole import, naming the first failure, as PAT-02 does: a
+    clash, an unknown mode, a GDTF file that will not parse, a fixture without a GDTF file or user profile, or an
+    address that does not fit. Then nothing changes: not the show, not the user profiles folder, not the show folder.
+  - **The stage file.** When the show has no stage file (SHW-48), step 2 (c) copies the MVR there as `<show>.mvr`
+    (to a temp file, then renamed), so CMDMXVIZ shows its stage.
 
   Class: a patch edit; the lock refuses it (IPC-50). Tests `pat_53_…`: a test MVR laid out as Vectorworks writes one;
   addresses in both forms; a clash; skip; an offset; the uuid kept and taken; the stage copied or left; the *Unplaced* layer; undo takes back the patch and
-  the places and leaves the profiles and the stage file.
+  the places and leaves the profiles and the stage file; `pat_53_refused_import_leaves_library_unchanged` (an MVR whose
+  first GDTF is new and whose last fixture clashes: the user profiles folder, the show and the show folder hold the
+  same files and bytes as before).
 
 ### The church
 - **PAT-11** The church rig from the owner's Lightkey export is patched once through these commands

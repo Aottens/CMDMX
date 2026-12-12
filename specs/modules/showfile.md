@@ -299,7 +299,8 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   - **Fixtures:** every patched fixture with its `uuid`, its name, `FixtureID` = its number, `GDTFSpec`, `GDTFMode`,
     `Addresses` as `universe.address`, and a `Matrix` from its place (`visualiser.md` V4, read backwards). Unplaced
     fixtures sit in a layer *Unplaced* at the origin.
-  - **GDTF files:** one per profile, the kept file (LIB-44) or one made from the profile (LIB-45).
+  - **GDTF files:** one per profile of the show, the kept file only when it matches the show's copy (LIB-44, amended
+    2026-12-12, FIX-59), else one made from the show's copy (LIB-45).
   - **The stage:** when the show has one, every layer and resource of its stage file (SHW-48), copied as they are, but without
     their `Fixture` elements: the fixtures come from the patch alone, so an imported one (PAT-53) is written once. This
     amends SHW-48's "never reads".
@@ -307,7 +308,8 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   The file is written on the saver thread, to a temp file and then renamed. A failed write is the `warning` "Cannot
   write the MVR: …". Class neutral, as `show.report` (SHW-25). Tests `shw_49_…`: export, then PAT-53 into a new show
   gives the same patch and places; a QLC+ profile's generated GDTF; the stage layers copied; PAT-53 then an
-  export holds each fixture once.
+  export holds each fixture once; a profile re-imported with other modes after it was patched exports a generated
+  GDTF with the show's modes.
 
 ## Schema sketch (v1)
 

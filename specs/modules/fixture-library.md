@@ -391,8 +391,17 @@ only seed editable defaults.
   characters become `_`, no leading dot) with `.gdtf`, written atomically as LIB-12 writes the profile. So the file never
   leaves the folder, and it collides only where the profile itself does. The
   profile names it in `gdtf_file`, which is left out when there is none. A profile imported before this has no file
-  until it is imported again. The show's own copy of a profile (SHW-01) carries no file. Tests `lib_44_…` (the file
-  next to the profile, a re-import replaces both, a QLC+ profile has none, a model `../x` stays in the folder).
+  until it is imported again. The show's own copy of a profile (SHW-01) carries no file.
+  - **When it stands for the show's profile** (amended 2026-12-12, FIX-59). The show's copy can differ from the
+    library's after a re-import (LIB-34), an edit (LIB-12, LIB-25) or a duplicate (LIB-42). So the kept file of the
+    library profile with the show's profile's key is used for that show only when it matches: importing the file again
+    (LIB-28, in memory, nothing written) gives a profile equal to the show's copy, field for field (manufacturer,
+    model, modes, channels, attributes, slots, defaults and every other field), with `gdtf_file` left out. Otherwise the
+    show has no kept file for that profile: SHW-49 makes one (LIB-45) and IPC-76 answers `null`.
+
+  Tests `lib_44_…` (the file next to the profile, a re-import replaces both, a QLC+ profile has none, a model `../x`
+  stays in the folder; the match: a show's copy as imported matches, and a copy from before a re-import with other
+  modes, an edited copy and a duplicate's copy do not).
 - **LIB-45** **A GDTF from any profile.** `cmdmx-core::library::gdtf::export(profile) -> bytes` writes a GDTF 1.2 file
   for a profile that has no kept file. It holds:
   - the fixture type's manufacturer and model;
