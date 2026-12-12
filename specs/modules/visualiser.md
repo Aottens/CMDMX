@@ -538,10 +538,12 @@ about one axis, with snapping. IDEA-75's finer height step joins it (VIS-51). Bu
   on that ring's field alone; the places stay. The angle snaps to the turn step: with one item its value lands on a
   multiple of the step (from 10° a 45° step gives 45°, 90°…), with several the angle turned is a multiple of the step,
   so items that differ keep their difference. ⌘ turns freely, in whole degrees. The field's new value is shown next to
-  the ring as it turns ("tilt 45°"), wrapped into −180 … 180 (PLN-33). On release it is sent as VIS-38 sends a move.
+  the ring as it turns ("tilt 45°"): `rot` wrapped into 0 … <360 (PLN-01), `tilt` and `roll` into −180 … 180
+  (PLN-33), for parts as for fixtures. On release it is sent as VIS-38 sends a move.
   The turn step is chosen in the panel (amends VIS-40): 15°, 22.5°, 45° or 90°, 45° when the window opens; it is not
   saved.
-  Tests `vis_50_…` (each field, a value onto a multiple, several keep their difference, the wrap, ⌘ free).
+  Tests `vis_50_…` (each field, a value onto a multiple, several keep their difference, rot 270 + 180 is 90 and tilt
+  170 + 45 is −145, ⌘ free).
 - **VIS-51** **A height step** (IDEA-75). Moving up and down, by ⌥-drag (VIS-38) or by the z arrow, snaps to 0.05 m,
   apart from `plan_grid`: `plan_grid` stays the step across the deck. ⌘ still moves freely. This amends VIS-38. Tests
   `vis_51_…` (⌥-drag and the z arrow on 0.05 m with a 0.5 m grid).
