@@ -1130,6 +1130,7 @@ pub fn zone_profile() -> Profile {
         manufacturer: "CMDMX".into(),
         model: "Zone".into(),
         source: "engine".into(),
+        gdtf_file: None,
         modes,
     }
 }

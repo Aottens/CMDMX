@@ -13,6 +13,15 @@ cell, beam angle the middle of `zoom_degrees` (else 25). `zip` moved to the core
 `CoreError::ExportFailed`. What LIB-28..30 cannot read back is lost: slot gaps, colours of non-wheel slots, a range
 without its channel, groups E and FX of custom channels. Tests `lib_45_…` in `tests/gdtf_export.rs`.
 
+VZE-07 (2026-12-12, LIB-44, IPC-76): `Profile.gdtf_file` (absent from JSON when none); `Engine::add_profile` and
+`install_profile` clear it, so the show's copy never carries one. Daemon: `read_gdtf` also returns the bytes;
+`Library::save_gdtf` writes `<stem>.gdtf` atomically beside `<stem>.json` (one stem helper with `file_name`) and saves
+the profile naming it; `duplicate_profile` drops it. `Library::kept_gdtf(key, show_copy)` trusts only the stem's own
+name, re-imports the file in memory and compares with `gdtf_file` and `source` set equal. `library.gdtf {profile}`:
+the client thread asks the tick for the show's copy (`Event::ProfileCopy`, a one-shot channel, no I/O on the tick)
+and answers the sender `{path|null}`, also while locked. Tests `lib_44_…` (`library.rs`, `engine.rs`), `ipc_76_…`
+(`ipc.rs`, `tests/lock.rs`).
+
 VZE-05 (2026-12-11, AST-10): `cmdmx-mcp` has a second link, to CMDMXVIZ's scene server on `127.0.0.1:7321`
 (`--scene-port`), same hello and retry; its state types add `part` and `part_removed`. Tools `scene_state` (a fresh
 scene snapshot), `scene_command` (the `command` path on that link), `scene_commands` (`build.rs` from `visualiser.md`:
