@@ -1,4 +1,4 @@
-# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36) — template
+# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43) — template
 
 VIS-14's hand run: the window, the bodies, the beams, the camera and the frame rate cannot be tested headless. Copy to
 `tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step; each step message shows done/total
@@ -6,7 +6,8 @@ VIS-14's hand run: the window, the bodies, the beams, the camera and the frame r
 
 Setup, with a temp shows folder so the real show stays untouched:
 - `rm -rf /tmp/cmdmx-viz-run && mkdir -p /tmp/cmdmx-viz-run/Shows /tmp/cmdmx-viz-run/Profiles`; copy
-  `~/Documents/CMDMX/Shows/Kerk.cmdmx.json` and the saved profiles in, `state.json` `{"last_show":"Kerk"}`; in the
+  `~/Documents/CMDMX/Shows/Kerk.cmdmx.json` and the saved profiles in, and `Shows/state.json` `{"last_show":"Kerk"}`
+  (the daemon reads `<show-dir>/state.json`; without it the copy opens on the Demo show); in the
   copy the Art-Net node's target set to 127.0.0.1 and the sACN and serial nodes disabled. *Kerk* has no heights yet
   (`STATE.md`, Owner to decide): the copy gives its placed fixtures a z (front truss and back truss) so beams have a
   length; say which in the run file.
@@ -97,6 +98,33 @@ its own steps: Stap 1/9 is Stap 17.
       the change goes through; **A** again hides it.
 - [ ] Stap 25: **P** with *Kerk*'s stage and every fixture lit, window 1440 × 900: at least 60 fps (VIS-30). Write the
       number down.
+
+## V3b: pre-vis by hand (VIS-37..43)
+Setup: a copy of *Kerk* and its `Kerk.mvr` (the stage of Stap 18, or the owner's) in a temp shows folder
+(`--show-dir /tmp/…`), its Art-Net node's target 127.0.0.1, the sACN and serial nodes off; nothing reaches a lamp. The
+daemon and the app as above, the Plan window open beside CMDMXVIZ; CMDMXVIZ from **Window › CMDMXVIZ**. Claude drives
+the window with the mouse and keys, CMDMX's lock and undo through the app or IPC. This part counts its own steps: Stap
+1/9 is Stap 26.
+- [ ] Stap 26: a click on a par selects it: an outline, and the panel at the side shows its number and name and x, y,
+      z, rot, tilt and roll. ⌘-click a second par: the panel shows "2 fixtures", and "—" for a field they do not share.
+      Esc clears; a click on a part shows its name, its numbers, x, y, z, the turns and its colour.
+- [ ] Stap 27: a par dragged onto the front truss and let go near it: it hangs under the bar, and the Plan window
+      shows it at its new place. ⌘Z in CMDMX takes it back, in CMDMXVIZ too.
+- [ ] Stap 28: a height typed into the panel's z for the selected par, Return: the par moves up or down and the Plan
+      follows. A value CMDMX refuses (z 900): the status line gives CMDMX's reason and the field shows the old value.
+- [ ] Stap 29: four pars selected and dragged at once: they move together on the grid, and one ⌘Z in CMDMX takes all
+      four back.
+- [ ] Stap 30: **Deck** and **Truss** from the buttons: each lands at the middle of the view (the deck on the deck or
+      the floor, the truss at 4 m), already selected. Each dragged, and the truss's length typed in the panel. Both
+      selected and ⌫: gone in one step; ⌘Z in the window brings both back.
+- [ ] Stap 31: **Import model…**: a file dialog; a `.glb` chosen: the model stands at the middle of the view, selected.
+- [ ] Stap 32: CMDMX locked: a par dragged goes back, and the status line shows CMDMX's text. CMDMXVIZ quit and
+      started on its own with `--show <copy> --artnet`: a par cannot be dragged and the status line says "Fixtures are
+      placed in CMDMX"; a part still moves.
+- [ ] Stap 33: **P** while dragging a part and a par, on the grid and with ⌘ (free): the frame rate holds (VIS-13, at
+      least 60 fps on the bar). Write the numbers down.
+- [ ] Stap 34: VZB-13's ceilings, looked at on screen: a ⌘ free drag of a par, a selected model (it has no outline),
+      a par let go near a tilted truss, and a par ⌥-dragged and let go near a bar. Say for each whether it matters.
 
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
