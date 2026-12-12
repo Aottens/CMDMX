@@ -387,10 +387,12 @@ only seed editable defaults.
 
 ### GDTF files for the visualiser (VIZ-06, `visualiser.md` V4; approved by owner 2026-12-12)
 - **LIB-44** **Keep the GDTF file.** An import (LIB-34) also saves the original file next to the user profile it made,
-  as `<manufacturer>@<model>.gdtf` in the user profiles folder (written atomically, as LIB-12 writes the profile). The
+  in the user profiles folder, under the profile file's own cleaned name (LIB-12's stem: `/`, `\`, `:` and control
+  characters become `_`, no leading dot) with `.gdtf`, written atomically as LIB-12 writes the profile. So the file never
+  leaves the folder, and it collides only where the profile itself does. The
   profile names it in `gdtf_file`, which is left out when there is none. A profile imported before this has no file
   until it is imported again. The show's own copy of a profile (SHW-01) carries no file. Tests `lib_44_…` (the file
-  next to the profile, a re-import replaces both, a QLC+ profile has none).
+  next to the profile, a re-import replaces both, a QLC+ profile has none, a model `../x` stays in the folder).
 - **LIB-45** **A GDTF from any profile.** `cmdmx-core::library::gdtf::export(profile) -> bytes` writes a GDTF 1.2 file
   for a profile that has no kept file. It holds:
   - the fixture type's manufacturer and model;

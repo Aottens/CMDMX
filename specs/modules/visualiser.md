@@ -541,7 +541,8 @@ Builds on `fixture-library.md` (LIB-28..35), `patch.md` (PAT-01, 02, 52), `plan.
 - **VIS-45** **On its own from an MVR.** `cmdmx-viz --mvr <file> --artnet` (or `--sacn`) takes the patch, the places
   and the profiles from the MVR. Each GDTF file is imported in memory with `cmdmx-core`'s importer (LIB-28), and each
   fixture is decoded at its address on its line. The stage comes from the same file (VIS-44). The file is read again
-  when it changes. This works as `--show` does (VIS-22), and the two flags exclude each other. Tests `vis_45_…` (a
+  when it changes. This works as `--show` does (VIS-22), and the two flags exclude each other. This amends VIS-22: the network
+  flags need `--show` or `--mvr`. Tests `vis_45_…` (a
   test MVR's fixtures reach the head state from an ArtDmx packet).
 - **VIS-46** **GDTF bodies.** A fixture whose profile has a GDTF file is drawn from that file's geometry. Inside CMDMX
   the file comes from IPC-76; on its own, from the MVR.

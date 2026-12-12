@@ -348,7 +348,8 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
     - `mode`: by its `GDTFMode` name;
     - `universe` and `address`: an `Address` written as `u.a` as it stands, an absolute *n* as universe
       ⌊(*n* − 1) / 512⌋ + 1 and address ((*n* − 1) mod 512) + 1;
-    - `place`: from its matrix, as `visualiser.md` V4 defines it;
+    - `place`: from its matrix, as `visualiser.md` V4 defines it; a fixture in a layer named *Unplaced* (SHW-49)
+      stays unplaced, and `offset` leaves it so;
     - `clash`: the first PAT-02 clash, when it has one.
 
     `stage` says whether the import will become the show's stage file.
@@ -364,7 +365,7 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
     CMDMXVIZ shows its stage.
 
   Class: a patch edit; the lock refuses it (IPC-50). Tests `pat_53_…`: a test MVR laid out as Vectorworks writes one;
-  addresses in both forms; a clash; skip; an offset; the uuid kept and taken; the stage copied or left; undo takes back the patch and
+  addresses in both forms; a clash; skip; an offset; the uuid kept and taken; the stage copied or left; the *Unplaced* layer; undo takes back the patch and
   the places and leaves the profiles and the stage file.
 
 ### The church
