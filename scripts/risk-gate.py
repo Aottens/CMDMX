@@ -48,6 +48,7 @@ PATHS = [
     ("subprojects/engine/profiles/", "medium"),
     ("subprojects/app/scripts/", "high"),
     ("subprojects/app/Sources/", "medium"),
+    ("subprojects/visualiser/", "medium"),  # it only shows, never outputs DMX (ARV-05, 2026-12-11)
     ("subprojects/website/", "low"),
     ("touchosc/", "medium"),
     ("tests/hardware/", "high"),  # gate 3 is the owner's
