@@ -3,6 +3,7 @@
 //! drag into planes, this decides what they mean.
 //! Plan coordinates: x to the audience's right, y from the front edge to the back, z up, metres.
 
+use crate::handle::HEIGHT_STEP;
 use crate::head::orient;
 use crate::stage::{slab, unturn};
 use crate::{Body, Kind, Part, Scene, Shape, Stage, DEFAULT_PITCH};
@@ -110,6 +111,8 @@ pub struct Moves {
     pub places: Vec<(u32, [f32; 3])>,
     /// The parts, moved, for one `Stage::edit_each`.
     pub parts: Vec<Part>,
+    /// VIS-50: the fixtures' new (rot, tilt, roll) after a ring turn ([`crate::turn_each`]).
+    pub turns: Vec<(u32, [f32; 3])>,
 }
 
 /// VIS-38: a drag of the selection. `anchor` is where the grabbed item stands; the window
@@ -118,8 +121,16 @@ pub struct Moves {
 pub struct Drag {
     items: Vec<Item>,
     anchor: [f32; 3],
-    vertical: bool,
+    mode: Mode,
     moved: [f32; 3],
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Mode {
+    Level,
+    Vertical,
+    /// VIS-49: along one plan axis (an arrow).
+    Along(usize),
 }
 
 impl Drag {
@@ -127,23 +138,42 @@ impl Drag {
         Drag {
             items,
             anchor,
-            vertical,
+            mode: if vertical {
+                Mode::Vertical
+            } else {
+                Mode::Level
+            },
             moved: [0.0; 3],
         }
     }
 
-    /// The move for a raw move `raw` of the grabbed point: x and y (z stays) or, vertical, z
-    /// only. With a `grid` the grabbed item lands on it; `None` (⌘) moves freely.
+    /// VIS-49: a drag along plan axis `axis` (an arrow's); it never hangs a lamp on a bar.
+    pub fn along(items: Vec<Item>, anchor: [f32; 3], axis: usize) -> Drag {
+        Drag {
+            mode: Mode::Along(axis),
+            ..Drag::new(items, anchor, false)
+        }
+    }
+
+    /// The move for a raw move `raw` of the grabbed point: x and y (z stays), vertical z only, or
+    /// along one axis. With a `grid` the grabbed item lands on it, z on [`HEIGHT_STEP`] (VIS-51);
+    /// `None` (⌘) moves freely.
     pub fn to(&mut self, raw: [f32; 3], grid: Option<f32>) -> [f32; 3] {
-        let snap = |v: f32, a: f32| match grid.filter(|g| *g > 0.0) {
-            Some(g) => ((a + v) / g).round() * g - a,
-            None => v,
-        };
+        let grid = grid.filter(|g| *g > 0.0);
+        let snap =
+            |k: usize, v: f32, a: f32| match grid.map(|g| if k == 2 { HEIGHT_STEP } else { g }) {
+                Some(g) => ((a + v) / g).round() * g - a,
+                None => v,
+            };
         let ([rx, ry, rz], [ax, ay, az]) = (raw, self.anchor);
-        self.moved = if self.vertical {
-            [0.0, 0.0, snap(rz, az)]
-        } else {
-            [snap(rx, ax), snap(ry, ay), 0.0]
+        self.moved = match self.mode {
+            Mode::Vertical => [0.0, 0.0, snap(2, rz, az)],
+            Mode::Level => [snap(0, rx, ax), snap(1, ry, ay), 0.0],
+            Mode::Along(k) => [
+                if k == 0 { snap(0, rx, ax) } else { 0.0 },
+                if k == 1 { snap(1, ry, ay) } else { 0.0 },
+                if k == 2 { snap(2, rz, az) } else { 0.0 },
+            ],
         };
         self.moved
     }
@@ -158,6 +188,7 @@ impl Drag {
     pub fn release(&self, scene: &Scene, stage: &Stage, free: bool) -> Moves {
         let mut moves = Moves::default();
         let [mx, my, mz] = self.moved;
+        let free = free || matches!(self.mode, Mode::Along(_));
         if self.moved.iter().all(|c| c.abs() < 1e-6) {
             return moves;
         }

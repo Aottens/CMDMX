@@ -14,6 +14,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod edit;
+mod handle;
 mod head;
 mod net;
 mod panel;
@@ -22,6 +23,10 @@ mod stagefile;
 use cmdmx_core::profile::Profile;
 pub use edit::{
     drag_point, hang, pick, place_each, Drag, Item, Moves, Selection, HANG_REACH, OWN_GRID,
+};
+pub use handle::{
+    axis_point, grab, handle, move_label, ring_angle, target, turn_each, turn_label, Grip, Handle,
+    Ring, Target, Turning, EDGE, HEIGHT_STEP, REACH, RING, TURN_STEP, TURN_STEPS,
 };
 pub use head::{aim, decode, orient, Decoded, Head, Shutter};
 pub use net::Network;
@@ -385,6 +390,34 @@ impl Scene {
             for c in &mut b.cells {
                 let [cx, cy, cz] = c.at;
                 c.at = [cx + d[0], cy + d[1], cz + d[2]];
+            }
+        }
+    }
+
+    /// VIS-50: draws a turn before it is made: each body turned about its place, its cells laid
+    /// along the new left-to-right axis as `build` does. Unknown ids are skipped.
+    pub fn preview_turns(&mut self, turns: &[(u32, [f32; 3])]) {
+        for &(id, [rot, tilt, roll]) in turns {
+            let Some(b) = self.bodies.iter_mut().find(|b| b.id == id) else {
+                continue;
+            };
+            let pitch = match (b.cells.first(), b.cells.get(1)) {
+                (Some(p), Some(q)) => {
+                    let d = |a: f32, b: f32| (a - b).powi(2);
+                    (d(p.at[0], q.at[0]) + d(p.at[1], q.at[1]) + d(p.at[2], q.at[2])).sqrt()
+                }
+                _ => DEFAULT_PITCH,
+            };
+            (b.rot, b.tilt, b.roll, b.placed) = (rot, tilt, roll, true);
+            let axis = orient(rot, tilt, roll, [1.0, 0.0, 0.0]);
+            let n = b.cells.len() as f32;
+            for (k, c) in b.cells.iter_mut().enumerate() {
+                let off = (k as f32 - (n - 1.0) / 2.0) * pitch;
+                c.at = [
+                    b.at[0] + off * axis[0],
+                    b.at[1] + off * axis[1],
+                    b.at[2] + off * axis[2],
+                ];
             }
         }
     }

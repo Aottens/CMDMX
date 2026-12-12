@@ -1,4 +1,4 @@
-# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43) — template
+# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52) — template
 
 VIS-14's hand run: the window, the bodies, the beams, the camera and the frame rate cannot be tested headless. Copy to
 `tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step; each step message shows done/total
@@ -125,6 +125,27 @@ the window with the mouse and keys, CMDMX's lock and undo through the app or IPC
       least 60 fps on the bar). Write the numbers down.
 - [ ] Stap 34: VZB-13's ceilings, looked at on screen: a ⌘ free drag of a par, a selected model (it has no outline),
       a par let go near a tilted truss, and a par ⌥-dragged and let go near a bar. Say for each whether it matters.
+
+## V3c: handles (VIS-48..52)
+Setup as V3b, on a copy of *Kerk* with its stage; the Plan window open beside CMDMXVIZ. Steps that need ⌘ or ⌥ held
+with a press are the owner's (a modifier sent with a click does not reach the window). This part counts its own
+steps: Stap 1/7 is Stap 35.
+- [ ] Stap 35: a par selected: a handle at its middle, arrows red (x), green (y), blue (up) and rings blue (`rot`), red
+      (`tilt`), green (`roll`), drawn over the truss; zoomed in and out it keeps its size on screen; the grip under
+      the pointer lights up. Nothing selected, or CMDMXVIZ on its own with only a par selected: no handle.
+- [ ] Stap 36: the par moved along x by its red arrow: it moves along x only, on the plan grid, the label reads
+      "x +… m" as it goes, and the Plan follows on release. Then raised 0.35 m by the blue arrow, in 5 cm steps; the
+      daemon holds the new z. Each is one undo step in CMDMX, and an arrow drag past a truss does not hang the par.
+- [ ] Stap 37: the panel's turn step on 45° (the default): the par's red ring turned to tilt 45°, the label reads
+      "tilt 45°" and the panel's tilt 45. Then the step on 22.5° and the ring turned to tilt 22.5.
+- [ ] Stap 38: four pars on a truss selected (the owner, ⌘-click), the blue ring turned by 90°: each turns about its
+      own place (none moves), `rot` +90 on all four, and one ⌘Z in CMDMX takes all four back.
+- [ ] Stap 39: a truss selected, its blue ring turned by 45°: `rot` 45 in the panel, it turns about its own middle;
+      ⌘Z in the window takes it back.
+- [ ] Stap 40: **P** while turning a par and the truss: the frame rate holds (VIS-13, at least 60 fps on the bar).
+      Write the numbers down.
+- [ ] Stap 41: the owner, with ⌘ held: an arrow drag moves freely and a ring turns by whole degrees; an ⌥-drag
+      moves up and down in 5 cm steps with the plan grid at 0.5 m.
 
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
