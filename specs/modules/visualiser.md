@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) proposed (VIZ-07), waiting for the owner.** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -504,7 +504,7 @@ No CMDMX task: `patch.place`, `patch.place_each`, `plan_grid` and the lock exist
 - **VZB-14 + VZB-15**, one build (VZB-14 is the one M): the panel with typed numbers, the buttons and Import (VIS-40,
   41); then the manual and the run (VIS-43). Needs VZB-13.
 
-## V3c: handles to move and turn (VIZ-07, IDEA-73; proposed, waiting for the owner)
+## V3c: handles to move and turn (VIZ-07, IDEA-73; approved by owner 2026-12-12, every recommendation accepted)
 IDEA-73 (owner, 2026-12-12: before V4): "handles, met snaps op de 45 graden, evt. 22,5, 90 etc. Net zoals in Fusion,
 of een Slicer." V3b moves the selection by dragging it across the deck plane and turns it only by typed numbers
 (V3b question 7). V3c adds a handle, as in Fusion 360 or a slicer: arrows that move along one axis and rings that turn
@@ -538,10 +538,12 @@ about one axis, with snapping. IDEA-75's finer height step joins it (VIS-51). Bu
   on that ring's field alone; the places stay. The angle snaps to the turn step: with one item its value lands on a
   multiple of the step (from 10° a 45° step gives 45°, 90°…), with several the angle turned is a multiple of the step,
   so items that differ keep their difference. ⌘ turns freely, in whole degrees. The field's new value is shown next to
-  the ring as it turns ("tilt 45°"), wrapped into −180 … 180 (PLN-33). On release it is sent as VIS-38 sends a move.
+  the ring as it turns ("tilt 45°"): `rot` wrapped into 0 … <360 (PLN-01), `tilt` and `roll` into −180 … 180
+  (PLN-33), for parts as for fixtures. On release it is sent as VIS-38 sends a move.
   The turn step is chosen in the panel (amends VIS-40): 15°, 22.5°, 45° or 90°, 45° when the window opens; it is not
   saved.
-  Tests `vis_50_…` (each field, a value onto a multiple, several keep their difference, the wrap, ⌘ free).
+  Tests `vis_50_…` (each field, a value onto a multiple, several keep their difference, rot 270 + 180 is 90 and tilt
+  170 + 45 is −145, ⌘ free).
 - **VIS-51** **A height step** (IDEA-75). Moving up and down, by ⌥-drag (VIS-38) or by the z arrow, snaps to 0.05 m,
   apart from `plan_grid`: `plan_grid` stays the step across the deck. ⌘ still moves freely. This amends VIS-38. Tests
   `vis_51_…` (⌥-drag and the z arrow on 0.05 m with a 0.5 m grid).
