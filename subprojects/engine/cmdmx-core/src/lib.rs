@@ -232,6 +232,8 @@ pub enum CoreError {
         r#source: String,
         problem: String,
     },
+    #[error("export of '{model}' failed: {problem}")]
+    ExportFailed { model: String, problem: String },
     #[error("invalid palette time {0} (expected 0 to 600 s)")]
     InvalidPaletteTime(f32),
     #[error("invalid palette overlap {0} (expected 0 to 100 %)")]
