@@ -195,6 +195,8 @@ pub fn pool_half_angle(lens: f32, angle_deg: f32, d: f32) -> f32 {
 
 /// VIS-53: the cut-off angle is this much wider than the field angle; tuned in the run.
 const CUT_OFF_FACTOR: f32 = 1.2;
+/// The widest cut-off a cone or pool is drawn to (a full angle of 180° has no cone).
+const MAX_CUT_OFF: f32 = 170.0;
 /// VIS-54: the light at the beam angle and at the field angle (relative to the axis).
 const AT_BEAM: f32 = 0.5;
 const AT_FIELD: f32 = 0.1;
@@ -206,16 +208,19 @@ const POOL_REF_DEG: f32 = 25.0;
 
 /// VIS-53: the full cut-off angle, where the light is gone; held below 180°.
 pub fn cut_off(field_deg: f32) -> f32 {
-    (field_deg * CUT_OFF_FACTOR).min(170.0)
+    (field_deg * CUT_OFF_FACTOR).min(MAX_CUT_OFF)
 }
 
 /// VIS-54: the light (1 on the axis) at `off_deg` off the axis: a half at half the beam angle, a
 /// tenth at half the field angle, none from half the cut-off on. A monotone cubic Hermite curve
 /// (Fritsch-Butland slopes, flat at both ends) through those four points: smooth, never rising.
 pub fn falloff(off_deg: f32, beam_deg: f32, field_deg: f32) -> f32 {
-    let b = beam_deg.max(0.01);
-    let f = field_deg.max(b + 0.01);
-    let c = cut_off(f).max(f + 0.01);
+    // The field is held where its cut-off reaches `MAX_CUT_OFF`, so the curve is gone exactly where
+    // `cut_off` ends the cone and the pool (review of #489).
+    let widest = MAX_CUT_OFF / CUT_OFF_FACTOR;
+    let b = beam_deg.clamp(0.01, widest - 0.02);
+    let f = field_deg.clamp(b + 0.01, widest);
+    let c = cut_off(f);
     let (x, y) = (
         [0.0, b / 2.0, f / 2.0, c / 2.0],
         [1.0, AT_BEAM, AT_FIELD, 0.0],

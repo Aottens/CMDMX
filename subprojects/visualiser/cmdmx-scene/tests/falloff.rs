@@ -107,6 +107,36 @@ fn vis_54_nothing_outside_the_cut_off() {
     }
 }
 
+#[test]
+fn vis_54_a_very_wide_beam_is_gone_at_the_same_cut_off_as_its_cone() {
+    // Review of #489: a field of 170° or more (a dimmer zoomed past 68°) capped the cone's cut-off
+    // at 170° while the falloff was still lit there, so the cone ended on a lit, hard rim.
+    for (beam, field) in [(68.0, 170.0), (80.0, 200.0), (150.0, 195.0), (170.0, 300.0)] {
+        let half = cut_off(field) / 2.0;
+        assert!(half <= 85.0, "{beam}/{field}: {half}");
+        assert!(
+            close(falloff(0.0, beam, field), 1.0),
+            "{beam}/{field}: axis"
+        );
+        assert_eq!(
+            falloff(half, beam, field),
+            0.0,
+            "{beam}/{field}: lit at the cut-off"
+        );
+        let mut last = 1.0;
+        for i in 1..=200 {
+            let now = falloff(half * i as f32 / 200.0, beam, field);
+            assert!(now <= last + 1e-6, "{beam}/{field}: rises at step {i}");
+            // Smooth where the beam is narrower than the widest field (141.7°).
+            assert!(
+                beam > 140.0 || last - now < 0.05,
+                "{beam}/{field}: jumps at step {i}"
+            );
+            last = now;
+        }
+    }
+}
+
 // VIS-55: a cone that fades.
 
 #[test]
@@ -188,7 +218,7 @@ fn vis_56_inner_and_outer_for_a_hard_and_a_soft_beam() {
 }
 
 #[test]
-fn vis_56_half_as_bright_at_the_beam_angle() {
+fn vis_56_half_at_the_beam_angle_where_bevy_can_else_inner_0() {
     // Hard enough beams (softness up to about 1.5): exactly half at the beam angle.
     for (lens, beam, field, d) in [
         (0.12, 15.0, 19.5, 6.0),
