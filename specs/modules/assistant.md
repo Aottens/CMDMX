@@ -34,7 +34,7 @@ undo. It can only change the show while the operator allows it.
   against a test daemon: initialize, the tool list, a call without a daemon).
 - **AST-02** **Reading the show.** The tool `show_state {section}` answers from the snapshot and deltas, as JSON, for
   one section at a time so a large show fits: `overview` (the show's name and schema, counts, pages, masters, the
-  locked and allowed flags), `patch` (fixtures with number, name, profile, mode, address, place and cells, parked),
+  locked and allowed flags), `patch` (fixtures with id, number, name, profile, mode, address, place and cells, parked),
   `fixture {number}` (one fixture's attributes, colour system, emitters, wheel slots and cells from its profile),
   `groups`, `palettes`, `cuelists` (with every cue's number, name, timing and what it holds), `playbacks`, `effects`
   (the looks and the programmer's entries), `programmer` and `output` (the frame values of a range of fixtures, so the
