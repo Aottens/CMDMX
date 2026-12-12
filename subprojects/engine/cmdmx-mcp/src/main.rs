@@ -296,7 +296,7 @@ fn show_state(link: &Link, args: &Value) -> (String, bool) {
             "locked": s("locked"), "assistant": s("assistant"),
         })),
         "patch" => {
-            let keys = ["number", "name", "profile", "mode", "universe", "address", "place", "cells", "parked"];
+            let keys = ["id", "number", "name", "profile", "mode", "universe", "address", "place", "cells", "parked"];
             ok_text(Value::Array(list(snap.g("fixtures")).iter().map(|f| pick(f, &keys)).collect()))
         }
         "fixture" => {
