@@ -18,6 +18,8 @@ pub const TURN_STEP: f32 = 45.0;
 pub const RING: f32 = 0.6;
 /// VIS-48: how near, as a fraction of the size, a ray must pass a grip.
 pub const REACH: f32 = 0.06;
+/// VIS-48: a ring seen this near its edge (the cosine between the ray and its axis) is not a grip; its angle would jump.
+pub const EDGE: f32 = 0.2;
 
 const AXES: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
@@ -183,6 +185,9 @@ pub fn grab(h: &Handle, from: [f32; 3], dir: [f32; 3], size: f32) -> Option<Grip
     let rings = (h.rings.iter())
         .zip([Ring::Rot, Ring::Tilt, Ring::Roll])
         .filter_map(|(&n, ring)| {
+            if dot(dir, n).abs() < EDGE {
+                return None;
+            }
             let (t, p) = on_plane(from, dir, h.centre, n)?;
             ((norm(p) - RING * size).abs() <= reach).then_some((t, Grip::Ring(ring)))
         });

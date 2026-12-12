@@ -26,7 +26,7 @@ pub use edit::{
 };
 pub use handle::{
     axis_point, grab, handle, move_label, ring_angle, target, turn_each, turn_label, Grip, Handle,
-    Ring, Target, Turning, HEIGHT_STEP, REACH, RING, TURN_STEP, TURN_STEPS,
+    Ring, Target, Turning, EDGE, HEIGHT_STEP, REACH, RING, TURN_STEP, TURN_STEPS,
 };
 pub use head::{aim, decode, orient, Decoded, Head, Shutter};
 pub use net::Network;

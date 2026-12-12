@@ -157,6 +157,23 @@ fn vis_48_each_grip_is_hit_where_it_is_drawn() {
 }
 
 #[test]
+fn vis_48_a_ring_seen_on_its_edge_is_not_grabbed() {
+    // Run of VZB-20: from the front the tilt ring stands on its edge and crosses the z arrow; a
+    // press there took the ring and turned it wildly. Nearly edge on, a ring is not a grip.
+    let stage = stage_of(&[boxed(1, 0.0, -1.0, 0.0, 2.0)]);
+    let h = handle(None, &stage, &[Item::Part(uuid(1))], false).unwrap();
+    let size = 1.0;
+    let top = 1.0 + RING * size;
+    // Nearly along the tilt ring's plane (x = 0), meeting it just before the z arrow.
+    let (o, d) = ray([0.5, -10.0, top], [0.0, -0.05, top]);
+    assert_eq!(grab(&h, o, d, size), Some(Grip::Arrow(2)));
+    // Seen at a slant, the same ring is a grip.
+    let r = RING * size / 2f32.sqrt();
+    let (o, d) = ray([4.0, r, 1.0 + r], [0.0, r, 1.0 + r]);
+    assert_eq!(grab(&h, o, d, size), Some(Grip::Ring(Ring::Tilt)));
+}
+
+#[test]
 fn vis_48_a_handle_wins_over_the_part_behind_it() {
     // A 2 m box from y -1 to 1, z 0 to 2; its handle at (0, 0, 1).
     let stage = stage_of(&[boxed(1, 0.0, -1.0, 0.0, 2.0)]);
