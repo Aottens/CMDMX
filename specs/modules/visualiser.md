@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) proposed (VIZ-05), waiting for the owner.** **VIS-44..47 (V4) proposed (VIZ-06), waiting for the owner.** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -402,7 +402,7 @@ Each with a recommendation.
 7. An attribute named Shutter is read as Strobe.
 8. The owner's addition: a beam starts as wide as its lens, from the lamp behind it (VIS-36).
 
-## V3b: pre-vis by hand (VIZ-05, IDEA-71; proposed, waiting for the owner)
+## V3b: pre-vis by hand (VIZ-05, IDEA-71; approved by owner 2026-12-12, every recommendation accepted)
 IDEA-71 (owner, 2026-12-11: after V3, before V4): lamps are placed and the stage is built in the 3D window itself, by
 mouse and by typed numbers, without the assistant, so CMDMXVIZ becomes a pre-vis tool. One position model stays:
 CMDMX keeps the fixtures' places (PLN-01) and CMDMXVIZ sends its moves to the daemon, so the Plan window follows; the
@@ -501,7 +501,7 @@ No CMDMX task: `patch.place`, `patch.place_each`, `plan_grid` and the lock exist
 - **VZB-14 + VZB-15**, one build (VZB-14 is the one M): the panel with typed numbers, the buttons and Import (VIS-40,
   41); then the manual and the run (VIS-43). Needs VZB-13.
 
-## V4: MVR both ways, and GDTF bodies (VIZ-06; proposed, waiting for the owner)
+## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
 V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any
 other visualiser:
 - **MVR import into CMDMX:** patch, places and GDTF files.

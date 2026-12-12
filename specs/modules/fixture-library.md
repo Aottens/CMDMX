@@ -385,7 +385,7 @@ only seed editable defaults.
   (LIB-16), so Flip and the macros work on a profile the source left without them. A patched fixture gets the data through Update
   from library (PAT-42). Tests `lib_43_…` on checked-in QLC+ and GDTF files.
 
-### GDTF files for the visualiser (VIZ-06, `visualiser.md` V4; proposed, waiting for the owner)
+### GDTF files for the visualiser (VIZ-06, `visualiser.md` V4; approved by owner 2026-12-12)
 - **LIB-44** **Keep the GDTF file.** An import (LIB-34) also saves the original file next to the user profile it made,
   as `<manufacturer>@<model>.gdtf` in the user profiles folder (written atomically, as LIB-12 writes the profile). The
   profile names it in `gdtf_file`, which is left out when there is none. A profile imported before this has no file

@@ -337,7 +337,7 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   (`Show::from_json`) and starting the engine with it; core's migration (SHW-47) treats `uuid` as optional and makes none. The snapshot and patch deltas carry it (IPC-71). Schema step SHW-47.
   Tests `pat_52_…` (patch, copy, renumber keeps it, undo of a removal, an old show, a duplicate).
 
-### MVR import (VIZ-06, `visualiser.md` V4; proposed, waiting for the owner)
+### MVR import (VIZ-06, `visualiser.md` V4; approved by owner 2026-12-12)
 - **PAT-53** **Patching from an MVR.**
   - **The dry run.** `patch.import_mvr.read {path}` reads an MVR file on the client thread (at most 500 MB; the core
     parses the bytes) and answers the asking client only with a plan, `{"type": "patch.import_mvr.plan", "fixtures":
@@ -354,7 +354,8 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
     `stage` says whether the import will become the show's stage file.
   - **The import.** `patch.import_mvr {path, offset? {x, y, z}, skip? [uuid]}` imports each GDTF file the plan names
     (LIB-34, LIB-44). It then patches every fixture not skipped at its number and address, under its name, and gives
-    it its place moved by `offset`. All of that is one undo step.
+    it its place moved by `offset`. The patch and the places are one undo step. The imported GDTF profiles stay after
+    an undo, as every library change does (IPC-45, UNDO-04), and so does the stage file's copy.
   - **Uuids.** A fixture keeps the MVR's uuid, unless the show already holds it; then the daemon makes a new one
     (amends PAT-52).
   - **Refusals.** A clash refuses the whole import, naming the first, as PAT-02 does. So do an unknown mode, a GDTF file
@@ -363,7 +364,8 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
     CMDMXVIZ shows its stage.
 
   Class: a patch edit; the lock refuses it (IPC-50). Tests `pat_53_…`: a test MVR laid out as Vectorworks writes one;
-  addresses in both forms; a clash; skip; an offset; the uuid kept and taken; the stage copied or left; undo.
+  addresses in both forms; a clash; skip; an offset; the uuid kept and taken; the stage copied or left; undo takes back the patch and
+  the places and leaves the profiles and the stage file.
 
 ### The church
 - **PAT-11** The church rig from the owner's Lightkey export is patched once through these commands
