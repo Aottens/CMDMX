@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-12 (VZB-14, VZB-15)_
+_Last updated: 2026-12-12 (VZB-19, VZB-20)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -115,10 +115,26 @@ VZB-14 is part 2 (VIS-40, 41):
 
 The run: `tests/manual/runs/2026-12-12-VZB-15.md` (all nine steps; 57–66 fps while dragging).
 
+VZB-19 is V3c, the handle (VIS-48..51):
+- `cmdmx-scene/src/handle.rs` (pure): `handle(scene, stage, items, fixtures)` gives the centre of the selection's
+  turned box and the rings' axes, which follow the first item (PLN-33's order); none on its own for fixtures alone.
+  `grab` hits arrows as segments and rings on their plane (`RING`, `REACH` of the handle's size; a ring seen on its
+  edge, under `EDGE`, is no grip, FIX-64); `target` lets a grip win over `pick`. `Turning` follows the pointer's angle
+  on the ring (`ring_angle`), snaps one item to a multiple of the step or turns many by one, wraps (`wrap`: rot
+  0…<360, tilt and roll −180…180) and gives `Moves` with `turns`; `turn_each` is the one `patch.place_each`.
+  `move_label` / `turn_label` are the readout. `Drag::along` moves on one axis (never hangs); a height snaps to
+  `HEIGHT_STEP` (0.05 m), also for an ⌥-drag. `Scene::preview_turns` draws a turn live.
+- `cmdmx-viz/src/edit.rs`: the handle sized to 0.15 of the camera's distance, drawn with gizmos on top, the hovered or
+  held grip lit; a press on a grip follows after `CLICK` px; the release sends `scene.edit_each`, `patch.place_each`
+  and the turns. `Readout` is the label by the pointer ("°" written "deg": the font has none, FIX-60). `ui.rs`: the
+  panel's *turn step* row (`Click::Step`), 45 by default, not saved.
+
+The run: `tests/manual/runs/2026-12-12-VZB-20.md` (all seven steps; 57–58 fps turning the back truss).
+
 ## Next
-V4, MVR in and out (VIS-44..47, VIZ-06): it waits on VZE-07..11 in the CMDMX session, then VZB-16. Open fixes from the
-run: FIX-60 (the font has no "—" and "…"), FIX-61 (a hung lamp drawn inside the truss), FIX-62 (the import dialog
-without the keyboard).
+VIZ-08, the spec for realistic beam falloff (IDEA-76). Then V4, MVR in and out (VIS-44..47, VIZ-06): it waits on
+VZE-09..11 in the CMDMX session, then VZB-16. Open fixes: FIX-60 (the font has no "—", "…" and "°"), FIX-61 (a hung
+lamp drawn inside the truss), FIX-62 (the import dialog without the keyboard).
 
 ## Good to know
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).

@@ -44,8 +44,8 @@ dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pix
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
 the first service; the Plan's Front and Side views (ZDB-03). Beside it run the open-hardware desk (HWB-10, HWB-11) and
 CMDMXVIZ, our 3D visualiser: the rig lit on a stage built by mouse or assistant ([spec](specs/modules/visualiser.md);
-next VZB-19, handles). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and manual at
-[aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+next VIZ-08, beam falloff, then V4). Progress: [`STATE.md`](STATE.md), plan: [`BACKLOG.md`](BACKLOG.md); site and
+manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
 
@@ -396,6 +396,9 @@ drag onto a card.*
   place, turns and colour, "—" where the selection differs); a number typed and Return moves every selected lamp in one
   step in CMDMX, or the parts in one stage step. Buttons add a room, deck, box, stairs, screen, LED wall, truss or pipe
   at the middle of the view, **Import model…** a glTF file, and ⌫ removes the selected parts.
+- Handles: the selection gets arrows to move it along x, y or up (on the plan grid, up in 5 cm steps) and rings to
+  turn `rot`, `tilt` and `roll` by the turn step the panel sets (15°, 22.5°, 45° or 90°); ⌘ moves and turns freely,
+  each lamp or part turns about its own place, and the move or turn shows beside the handle. One drag is one undo step.
 - On its own, without CMDMX: `cmdmx-viz --show <file> --artnet` or `--sacn` takes the patch and places from a show file,
   reads it again when it is saved, and says which line has gone quiet.
 

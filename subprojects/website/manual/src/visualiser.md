@@ -116,8 +116,8 @@ lamps' places stay CMDMX's: a lamp you move in 3D moves in the Plan too, and the
 
 - **Select** a lamp or a part with a click: it gets an outline and the panel on the right shows it. ⌘-click adds or
   removes one; a click on nothing or Esc clears.
-- **Move** the selection by dragging it: it snaps to the show's plan grid. ⌥-drag moves it up and down, and holding ⌘
-  while you drag moves it freely. A lamp let go within 30 cm of a truss or pipe hangs under it; hold ⌃ as you let go to
+- **Move** the selection by dragging it: it snaps to the show's plan grid. ⌥-drag moves it up and down in 5 cm steps,
+  and holding ⌘ while you drag moves it freely. A lamp let go within 30 cm of a truss or pipe hangs under it; hold ⌃ as you let go to
   place it freely instead.
 - **Type numbers** in the panel. For a lamp: x, y, z (its height), rot, tilt and roll. For a part: its name, its sizes,
   x, y, z, the turns and a colour (`#rrggbb`, empty for its own). Click a field, type, and press Return; Esc leaves it
@@ -145,6 +145,28 @@ lamps' places stay CMDMX's: a lamp you move in 3D moves in the Plan too, and the
 - **Where it works.** Parts can always be changed in the window, whatever the assistant is allowed. Lamps move only
   while CMDMXVIZ runs inside CMDMX: while CMDMX is locked a move is refused and the top of the window says so, and
   started on its own it says **Fixtures are placed in CMDMX**.
+
+### Handles
+
+While something that can move is selected, a handle stands in the middle of the selection, as in Fusion 360 or a
+slicer. It is drawn on top of everything and keeps its size as you zoom. The part of it under the pointer lights up,
+and a press on it wins over the lamp or part behind it.
+
+- **Arrows** move the selection along one axis only: red along x (left to right), green along y (front to back), blue
+  up and down. Left and right and front to back snap to the plan grid; up and down snaps to 5 cm. Hold ⌘ to move
+  freely. The distance shows next to the pointer while you drag, for example **x +1.50 m**. An arrow never hangs a
+  lamp on a bar: that is the plain drag's job.
+- **Rings** turn the selection: the blue ring turns its rotation (`rot`), the red one its tilt and the green one its
+  roll, one value each, the same values the panel shows. Each lamp or part turns about its own place; four pars on a
+  truss turned by 90° all aim the other way and stay where they hang. With several selected, the rings follow the
+  first one you selected.
+- **The turn step.** A ring snaps by the step chosen in the panel: 15°, 22.5°, 45° or 90°, 45° when the window opens.
+  One item turned lands on a round value (from 10°, a 45° step gives 45°, then 90°); several turn by whole steps and
+  keep their differences. Hold ⌘ to turn freely, by whole degrees. The new value shows next to the pointer, for
+  example **tilt 45°**.
+- **Height.** Up and down moves in 5 cm steps, by the blue arrow or by ⌥-drag, whatever the plan grid is.
+
+A move or turn is sent when you let go, as one step: ⌘Z in CMDMX undoes the lamps, ⌘Z in CMDMXVIZ the parts.
 
 ## On Art-Net or sACN, without CMDMX running
 
