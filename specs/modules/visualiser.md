@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) proposed (VIZ-05), waiting for the owner.** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -308,8 +308,10 @@ to the back, z up from the deck top, metres.
   pipe as a tube, a screen matte white (it takes the light), an LED wall black (media come in V5), a room's walls seen
   from the inside only (so the camera outside looks in), and the rest in plain colours, or a part's own `colour`. A
   Mesh is the glTF model, turned from glTF's y up to the plan's z up, metres. With a stage file, V1's deck from
-  `--deck` gives way to the stage's decks, and VIS-06's row of unplaced fixtures stands behind the deepest deck. The
-  40 m floor lies under the lowest room or deck. VIS-13's bar holds with *Kerk*'s stage. Checked in the run.
+  `--deck` gives way to the stage's decks, and VIS-06's row of unplaced fixtures stands behind the deepest deck; when
+  the stage has a Room, it stands 1 m in front of the Room's back wall instead, so it is inside the room (amended
+  2026-12-12, V3b question 8). The 40 m floor lies under the lowest room or deck. VIS-13's bar holds with *Kerk*'s stage. Checked in the run; the row's place is
+  computed in `cmdmx-scene`, test `vis_30_the_unplaced_row_stands_inside_the_room`.
 - **VIS-31** **The stage follows the show.** Inside CMDMX the stage file is `<shows folder>/<show name>.mvr` (the
   folder from `show.list`'s `dir`, SHW-22; the name from the `show` snapshot). It opens at start and again when a
   snapshot brings another show. A `show` delta that only changes the name (a rename, SHW-22) points the stage at
@@ -401,3 +403,103 @@ Each with a recommendation.
 6. The stage file follows a renamed, copied or deleted show (SHW-48).
 7. An attribute named Shutter is read as Strobe.
 8. The owner's addition: a beam starts as wide as its lens, from the lamp behind it (VIS-36).
+
+## V3b: pre-vis by hand (VIZ-05, IDEA-71; proposed, waiting for the owner)
+IDEA-71 (owner, 2026-12-11: after V3, before V4): lamps are placed and the stage is built in the 3D window itself, by
+mouse and by typed numbers, without the assistant, so CMDMXVIZ becomes a pre-vis tool. One position model stays:
+CMDMX keeps the fixtures' places (PLN-01) and CMDMXVIZ sends its moves to the daemon, so the Plan window follows; the
+stage stays CMDMXVIZ's (VIS-26..31). Builds on `plan.md` (PLN-01, 03, 33, `plan_grid`), `ipc.md` (IPC-50), `undo.md`
+(UNDO-01) and V3. Needs no CMDMX change.
+
+### Definitions (V3b)
+- **Edit selection:** the fixtures and parts selected in the 3D window to move or edit. It is not the programmer's
+  selection (PRG-01); selecting in 3D for programming is V5.
+
+### Criteria
+- **VIS-37** **Selecting.** A click on a fixture's body or on a part selects it: it gets an outline and the panel
+  (VIS-40) shows it. ⌘-click adds or removes one; a click on nothing or Esc clears. A drag that starts on nothing
+  orbits as before (VIS-12). A click on a bar's cell selects its fixture. The hit test lies in `cmdmx-scene`: a body by
+  its box, a part by its surface (VIS-29) and a Mesh by its bounds; the nearest hit wins. Tests `vis_37_…` (the nearest
+  of two, a cell, a Mesh, nothing).
+- **VIS-38** **Moving.** A drag that starts on a selected item moves the whole selection across the horizontal plane at
+  its height; ⌥-drag moves it up and down. Moves snap to the show's `plan_grid` (PLN-02), or to 0.1 m on its own; ⌘
+  while dragging moves freely. The window draws the move as it goes and sends it once, on release: the fixtures as one
+  `patch.place_each` (one undo step in CMDMX, the Plan follows by its delta), the parts as one `scene.edit_each`. That
+  is a new scene command, `scene.edit_each {parts: [{id, …}]}`: one undo step for many parts, open to the assistant too
+  (amends VIS-32). A place beyond PLN-01's range is refused by the daemon and the fixture goes back. Tests `vis_38_…`
+  (the snap, the one command per drag, a refusal).
+- **VIS-39** **Hanging on a bar.** A fixture released within 0.3 m of a Truss's or Pipe's axis, measured from above,
+  hangs on it: its place moves onto the line under the bar (the truss's bottom face, the pipe's underside) and keeps
+  its position along it. ⌃ while releasing places it freely. Tests `vis_39_…` (a truss, a pipe, a turned truss, ⌃).
+- **VIS-40** **Numbers by hand.** A panel at the side shows the edit selection:
+  - for a fixture: its number and name, and `x`, `y`, `z`, `rot`, `tilt` and `roll`;
+  - for a part: its name, its kind's numbers, `at`, `rot`, `tilt`, `roll` and colour.
+
+  A field takes a typed number; Return sends it. For fixtures that is one `patch.place` of that field on every
+  selected fixture (PLN-03); for parts it is one `scene.edit_each`. A field the selection does not share shows "—".
+  A refused value shows the reason, and the field goes back. Tests `vis_40_…` (the command a field makes, "—").
+- **VIS-41** **Adding and removing parts.** A row of buttons adds a Room, Deck, Box, Stairs, Screen, LED wall, Truss or
+  Pipe. The new part lands on the deck or the floor at the middle of the view, already selected, with these sizes:
+
+  | Kind | Size |
+  | --- | --- |
+  | Room | 20 × 15 × 6 m |
+  | Deck | 2 × 2 × 0.6 m |
+  | Box | 1 × 1 × 1 m |
+  | Stairs | 1 × 1 × 0.6 m, 4 steps |
+  | Screen | 4 × 2.25 m |
+  | LED wall | 3 × 2 m |
+  | Truss | 3 m, hung at 4 m |
+  | Pipe | 3 m, hung at 4 m |
+
+  **Import model…** opens a file dialog for a glTF file. ⌫ removes the selected parts in one undo step, with a new
+  scene command `scene.remove_each {ids: […]}`, open to the assistant too (amends VIS-32). Fixtures are
+  never added or removed here: patching stays CMDMX's. Tests `vis_41_…` (each default passes VIS-26, `scene.remove_each`
+  is one step).
+- **VIS-42** **Where editing works.** Parts can always be edited from the window: that is the person at the screen, so
+  the assistant's guard (VIS-33) does not apply. Fixtures can only be moved inside CMDMX. While CMDMX is locked, the
+  daemon refuses a move (IPC-50) and the status line shows its text. On its own, a fixture cannot be dragged, and the
+  status line says "Fixtures are placed in CMDMX". This amends VIS-03 and VIS-15: the visualiser now sends `patch.place`
+  and `patch.place_each`, and no other change. ⌘Z and ⇧⌘Z in the window undo the stage (VIS-28); a fixture's move is
+  undone in CMDMX, where it is one step. Tests `vis_42_…` against a test daemon (`patch.place_each` sent, a lock
+  refusal, standalone refusal).
+- **VIS-43** **A hand run**, `tests/manual/visualiser.md` extended, Claude drives on a copy of *Kerk*
+  (`--show-dir /tmp/…`):
+  - A par is dragged onto the front truss and hangs there, and the Plan window follows. ⌘Z in CMDMX takes it back.
+  - A height is typed into the panel.
+  - Four pars are moved at once.
+  - A deck and a truss are added from the buttons, then moved and removed.
+  - A model is imported.
+  - A move is refused while CMDMX is locked, and a fixture cannot be dragged with CMDMXVIZ on its own.
+  - The frame rate holds while dragging (VIS-13).
+
+  The manual's *The visualiser* page gains *Placing by hand*.
+
+### Out of scope for V3b
+Rotating by dragging (rot, tilt and roll are typed in V3b; a rotate handle comes later). Selecting for programming
+(V5). Adding or unpatching fixtures from the window. Snapping parts to each other.
+
+### Questions for the owner (V3b)
+Each with a recommendation.
+1. **No edit mode.** *Recommended:* a click selects, a drag on the selection moves it, and a drag elsewhere orbits.
+   Nothing moves unless it was selected first, so an orbit cannot move a lamp by accident.
+2. **A fixture's move is undone in CMDMX** (VIS-42). *Recommended:* it is a show change, and CMDMX keeps one history
+   for the show. ⌘Z in the window undoes only the stage.
+3. **Fixtures move only inside CMDMX.** *Recommended:* on its own, CMDMXVIZ reads the show file and never writes it.
+   Writing a show file is the daemon's job (SHW-11).
+4. **A fixture hangs on a bar by default**, and ⌃ places it freely (VIS-39). *Recommended:* that is where lamps hang.
+5. **The edit selection is not the programmer's** until V5. *Recommended:* selecting to place and selecting to
+   program are different tasks. V5 joins them.
+6. **`scene.edit_each`** for a move of many parts as one step, open to the assistant too (VIS-38). *Recommended.*
+7. **Rotation by typed numbers only** in V3b. *Recommended:* a rotate handle in 3D is a build of its own. Add it when
+   typing turns out slow.
+8. **The unplaced row inside the room** (the open question in `STATE.md`, from VZB-12's run): today it stands behind
+   the deepest deck, which in *Kerk* is outside the back wall. *Recommended:* when the stage has a Room, the row stands
+   1 m in front of its back wall, so you can see it and drag lamps from it. VIS-30 says so, and VZB-13 builds it.
+
+### Builds (V3b, proposed)
+No CMDMX task: `patch.place`, `patch.place_each`, `plan_grid` and the lock exist.
+- **VZB-13** alone (M): picking, the edit selection, moving with the grid, hanging on a bar, sending the moves and
+  where editing works (VIS-37, 38, 39, 42), with `scene.edit_each`.
+- **VZB-14 + VZB-15**, one build (VZB-14 is the one M): the panel with typed numbers, the buttons and Import (VIS-40,
+  41); then the manual and the run (VIS-43). Needs VZB-13.
