@@ -195,7 +195,10 @@ fn handle(
     let cmd = m.get("cmd").and_then(Value::as_str).unwrap_or_default();
     let reply = match cmd {
         "hello" => {
-            *assistant = m.get("client").and_then(Value::as_str) == Some("assistant");
+            // FIX-57: set once, kept; a later hello never unguards the connection.
+            if m.get("client").and_then(Value::as_str) == Some("assistant") {
+                *assistant = true;
+            }
             return None;
         }
         "scene.add" | "scene.edit" | "scene.remove" | "scene.undo" | "scene.redo" => {
@@ -687,6 +690,24 @@ mod tests {
         );
         s.shared.lock().unwrap().allowed = true;
         add_truss(&mut a);
+    }
+
+    #[test]
+    fn vis_33_a_second_hello_does_not_unguard_an_assistant() {
+        let s = start(false, true);
+        let (mut a, _) = connect(s.port, true);
+        for hello in [
+            json!({"cmd": "hello", "client": "app"}),
+            json!({"cmd": "hello"}),
+        ] {
+            send(&mut a, hello);
+            let (_, w) = ask(&mut a, json!({"cmd": "scene.add", "part": truss()}));
+            assert_eq!(
+                w,
+                json!({"v": 1, "type": "warning", "message": NOT_IN_CMDMX})
+            );
+        }
+        assert_eq!(parts(&s).len(), 1, "nothing changed");
     }
 
     #[test]

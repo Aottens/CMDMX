@@ -1885,6 +1885,7 @@ dependencies = [
  "cmdmx-protocols",
  "cmdmx-scene",
  "image",
+ "objc2-foundation 0.2.2",
  "serde_json",
  "socket2",
  "tungstenite",

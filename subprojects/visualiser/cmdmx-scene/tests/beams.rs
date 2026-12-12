@@ -1,7 +1,7 @@
 //! Beams at rest aim, in plan coordinates: `specs/modules/visualiser.md` VIS-10 and VIS-11.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use cmdmx_scene::{beam_edges, lamp_behind, pool_radius, Deck, Kind, Scene};
+use cmdmx_scene::{beam_edges, pool_half_angle, pool_radius, Deck, Kind, Scene};
 
 fn close(a: f32, b: f32) -> bool {
     (a - b).abs() < 1e-4
@@ -74,19 +74,26 @@ fn vis_36_the_pools_radius_at_a_distance() {
     let tan = (7.5_f32).to_radians().tan();
     assert!(close(pool_radius(0.12, 15.0, 0.0), 0.06), "at the lens");
     assert!(close(pool_radius(0.12, 15.0, 5.0), 0.06 + 5.0 * tan));
-    // The pool's light comes from the lamp behind the lens, so it is as wide at every distance.
-    let back = lamp_behind(0.12, 15.0);
-    assert!(close(back, 0.06 / tan));
-    for d in [0.5, 3.0, 12.0] {
+}
+
+#[test]
+fn vis_36_the_pools_light_sits_at_the_lens_and_lights_the_pool() {
+    // FIX-55: a light behind the lens lit the back of a narrow fixture's body. From the lens, the
+    // light's half angle gives the pool's radius at the distance the beam ends.
+    for (angle, d) in [(15.0, 0.5), (15.0, 12.0), (4.0, 6.0), (60.0, 3.0)] {
+        let half = pool_half_angle(0.12, angle, d);
         assert!(
-            close((d + back) * tan, pool_radius(0.12, 15.0, d)),
-            "at {d} m"
+            close(d * half.tan(), pool_radius(0.12, angle, d)),
+            "{angle}° at {d} m"
         );
     }
-    assert!(
-        lamp_behind(0.12, 0.0).is_finite(),
-        "a beam closed to 0° still has a lamp somewhere"
-    );
+    for (angle, d) in [(0.0, 5.0), (15.0, 0.0), (180.0, 1.0)] {
+        let half = pool_half_angle(0.12, angle, d);
+        assert!(
+            half.is_finite() && half > 0.0 && half < std::f32::consts::FRAC_PI_2,
+            "{angle}° at {d} m: {half}"
+        );
+    }
 }
 
 #[test]

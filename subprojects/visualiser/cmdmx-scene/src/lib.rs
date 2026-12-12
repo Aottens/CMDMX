@@ -157,9 +157,12 @@ pub fn pool_radius(lens: f32, angle_deg: f32, d: f32) -> f32 {
     lens / 2.0 + d * (angle_deg.to_radians() / 2.0).tan()
 }
 
-/// VIS-36: how far behind the lens a point light gives the same cone (angle at least 0.5°).
-pub fn lamp_behind(lens: f32, angle_deg: f32) -> f32 {
-    (lens / 2.0) / (angle_deg.max(0.5).to_radians() / 2.0).tan()
+/// VIS-36, FIX-55: the half angle (radians) of the pool at distance `d`, seen from the lens centre.
+/// The spot sits at the lens, so nothing behind the lens is lit; its cone gives the pool's width.
+pub fn pool_half_angle(lens: f32, angle_deg: f32, d: f32) -> f32 {
+    let r = pool_radius(lens, angle_deg.clamp(0.5, 170.0), d.max(0.0));
+    r.atan2(d.max(1e-3))
+        .clamp(1e-3, std::f32::consts::FRAC_PI_2 - 0.01)
 }
 
 /// VIS-36, FIX-45: `n` edge rays (start on the lens ring, end on the plane through
