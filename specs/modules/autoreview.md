@@ -63,12 +63,13 @@ stays readable afterwards (sources in IDEA-57).
     (gate 3 is the owner's), `shows/`, any path the table does not name, and a file in `specs/` when the PR adds,
     removes or changes a criterion line (a line that starts `- **XYZ-nn**`): gate 1 is the owner's.
   - `medium`: `subprojects/app/Sources/`, `subprojects/engine/cmdmx-control/`, `subprojects/engine/profiles/`,
-    `touchosc/`, the other files in `scripts/`, `DECISIONS.md`, a subproject's `INTERFACE.md`, and a file in `specs/`
+    `subprojects/visualiser/` (CMDMXVIZ only shows and never outputs DMX; its `Cargo.lock` stays `high`), `touchosc/`, the other files in `scripts/`, `DECISIONS.md`, a subproject's `INTERFACE.md`, and a file in `specs/`
     whose criterion lines the PR leaves as they are (a status line, an owner decision).
   - `low`: `README.md`, `STATE.md`, `BACKLOG.md`, `IDEAS.md`, a subproject's `STATE.md`, `subprojects/website/`,
     `docs/`, `tests/` other than `tests/hardware/` (manual runs, fixtures, scenarios).
   Amended 2026-11-15: `DECISIONS.md`, `INTERFACE.md` and `specs/` were always `high`, and every build updates them, so
-  no PR of this project could be green.
+  no PR of this project could be green. Amended 2026-12-11 (proposed, waiting for the owner): `subprojects/visualiser/` was not named, so it was
+  `high`, and every CMDMXVIZ PR went red, even a fix block without findings.
 - **ARV-06** The lane follows from the worst finding that is `confirmed` and the impact; a `plausible` finding counts
   one severity lower:
 
