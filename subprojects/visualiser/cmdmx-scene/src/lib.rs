@@ -151,6 +151,23 @@ impl Kind {
         }
     }
 
+    /// VIS-53: how much wider the field angle is than the beam angle; tuned in the run.
+    pub fn softness(&self) -> f32 {
+        match self {
+            Kind::Mover => 1.3,
+            Kind::Wash => 2.0,
+            Kind::Dimmer => 2.5,
+            Kind::Other => 1.5,
+            Kind::Bar => 2.0,
+        }
+    }
+
+    /// VIS-53: the full field angle (where the light is a tenth) for a beam angle; a zoom changes
+    /// the beam, the softness stays.
+    pub fn field_angle(&self, beam_deg: f32) -> f32 {
+        beam_deg * self.softness()
+    }
+
     /// VIS-36: the lens diameter in metres (a bar's is one cell without a pitch).
     pub fn lens(&self) -> f32 {
         match self {
@@ -174,6 +191,92 @@ pub fn pool_half_angle(lens: f32, angle_deg: f32, d: f32) -> f32 {
     let r = pool_radius(lens, angle_deg.clamp(0.5, 170.0), d.max(0.0));
     r.atan2(d.max(1e-3))
         .clamp(1e-3, std::f32::consts::FRAC_PI_2 - 0.01)
+}
+
+/// VIS-53: the cut-off angle is this much wider than the field angle; tuned in the run.
+const CUT_OFF_FACTOR: f32 = 1.2;
+/// VIS-54: the light at the beam angle and at the field angle (relative to the axis).
+const AT_BEAM: f32 = 0.5;
+const AT_FIELD: f32 = 0.1;
+/// VIS-55: the fade along a beam's length is `(lens / width)^FADE_EXPONENT`, never below `FADE_FLOOR`.
+const FADE_EXPONENT: f32 = 0.5;
+const FADE_FLOOR: f32 = 0.2;
+/// VIS-56: the beam angle whose pool keeps the pool's old power.
+const POOL_REF_DEG: f32 = 25.0;
+
+/// VIS-53: the full cut-off angle, where the light is gone; held below 180°.
+pub fn cut_off(field_deg: f32) -> f32 {
+    (field_deg * CUT_OFF_FACTOR).min(170.0)
+}
+
+/// VIS-54: the light (1 on the axis) at `off_deg` off the axis: a half at half the beam angle, a
+/// tenth at half the field angle, none from half the cut-off on. A monotone cubic Hermite curve
+/// (Fritsch-Butland slopes, flat at both ends) through those four points: smooth, never rising.
+pub fn falloff(off_deg: f32, beam_deg: f32, field_deg: f32) -> f32 {
+    let b = beam_deg.max(0.01);
+    let f = field_deg.max(b + 0.01);
+    let c = cut_off(f).max(f + 0.01);
+    let (x, y) = (
+        [0.0, b / 2.0, f / 2.0, c / 2.0],
+        [1.0, AT_BEAM, AT_FIELD, 0.0],
+    );
+    let off = off_deg.abs();
+    if off >= c / 2.0 {
+        return 0.0;
+    }
+    let slope = |a: usize, b: usize| {
+        let at = |v: [f32; 4], i: usize| v.get(i).copied().unwrap_or(0.0);
+        (at(y, b) - at(y, a)) / (at(x, b) - at(x, a))
+    };
+    let harmonic = |p: f32, q: f32| 2.0 * p * q / (p + q);
+    let (d0, d1, d2) = (slope(0, 1), slope(1, 2), slope(2, 3));
+    let knots = [
+        (x[0], y[0], 0.0),
+        (x[1], y[1], harmonic(d0, d1)),
+        (x[2], y[2], harmonic(d1, d2)),
+        (x[3], y[3], 0.0),
+    ];
+    let Some(((x0, y0, m0), (x1, y1, m1))) = knots.windows(2).find_map(|w| match w {
+        [p, q] if off < q.0 => Some((*p, *q)),
+        _ => None,
+    }) else {
+        return 0.0;
+    };
+    let h = x1 - x0;
+    let t = ((off - x0) / h).clamp(0.0, 1.0);
+    let (t2, t3) = (t * t, t * t * t);
+    ((2.0 * t3 - 3.0 * t2 + 1.0) * y0
+        + (t3 - 2.0 * t2 + t) * h * m0
+        + (-2.0 * t3 + 3.0 * t2) * y1
+        + (t3 - t2) * h * m1)
+        .clamp(0.0, 1.0)
+}
+
+/// VIS-55: how much of its brightness a beam keeps at distance `d` along it: the lens width over
+/// the beam's width there, to the power 0.5, never below 0.2 (1 at the lens).
+pub fn length_fade(lens: f32, beam_deg: f32, d: f32) -> f32 {
+    let d = d.max(0.0);
+    let width = lens + 2.0 * d * (beam_deg.clamp(0.5, 170.0).to_radians() / 2.0).tan();
+    (lens / width).powf(FADE_EXPONENT).clamp(FADE_FLOOR, 1.0)
+}
+
+/// VIS-56: Bevy's inner and outer cone angles (radians) for a pool at distance `d`. The outer one
+/// reaches the cut-off's pool. Bevy 0.20 (`bevy_pbr` `pbr_lighting.wesl` `spot_light`, scale and
+/// offset in `render/light.rs`) lights `a^2` with `a = saturate((cos phi - cos o) / (cos i - cos o))`;
+/// the inner one makes `a^2` a half at the beam angle's pool. A soft beam cannot reach that, so
+/// its inner angle is 0, the softest pool Bevy can draw.
+pub fn pool_angles(lens: f32, beam_deg: f32, field_deg: f32, d: f32) -> (f32, f32) {
+    let outer = pool_half_angle(lens, cut_off(field_deg), d);
+    let (cos_o, cos_phi) = (outer.cos(), pool_half_angle(lens, beam_deg, d).cos());
+    let cos_i = cos_o + (cos_phi - cos_o) / AT_BEAM.sqrt();
+    (if cos_i >= 1.0 { 0.0 } else { cos_i.acos() }, outer)
+}
+
+/// VIS-56: a pool's power against a 25° beam's: the solid angle of that cone over its own, so
+/// a wider beam spreads the same light thinner.
+pub fn pool_power(beam_deg: f32) -> f32 {
+    let omega = |deg: f32| 1.0 - (deg.to_radians() / 2.0).cos();
+    omega(POOL_REF_DEG) / omega(beam_deg.clamp(0.5, 170.0))
 }
 
 /// VIS-36, FIX-45: `n` edge rays (start on the lens ring, end on the plane through
