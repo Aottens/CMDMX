@@ -35,8 +35,9 @@ pub use head::{aim, decode, decode_at, orient, Decoded, Head, Shutter};
 pub use net::Network;
 pub use panel::{landing, new_part, panel, typed, Panel, Row, Typed, ADDABLE, NOT_SHARED};
 pub use stage::{
-    house_brightness, house_key, house_step, At, Hit, Part, Shape, Stage, HOUSE_FULL, HOUSE_START,
-    HOUSE_STEP,
+    haze_colour, haze_density, haze_gain, haze_key, haze_step, house_brightness, house_key,
+    house_step, At, Hit, Part, Shape, Stage, HAZE_SHADE, HAZE_START, HAZE_WALL, HOUSE_FULL,
+    HOUSE_START, HOUSE_STEP,
 };
 pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
 

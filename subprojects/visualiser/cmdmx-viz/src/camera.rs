@@ -5,6 +5,7 @@
 use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::input::gestures::PinchGesture;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
+use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
 use bevy::render::view::Tonemapping;
 use bevy::window::PrimaryWindow;
@@ -124,6 +125,13 @@ pub fn rig_camera(at: Transform) -> impl Bundle {
             ..default()
         }),
         at,
+        // VIS-76: the haze; density 0 is no fog, the colour is set by `haze_fog`.
+        DistanceFog {
+            color: Color::BLACK,
+            directional_light_color: Color::NONE,
+            falloff: FogFalloff::Exponential { density: 0.0 },
+            ..default()
+        },
     )
 }
 

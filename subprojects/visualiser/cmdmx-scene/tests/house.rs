@@ -172,7 +172,7 @@ fn vis_61_the_level_comes_back_from_the_file() {
     let bytes = s.to_mvr().unwrap();
     let xml = xml_of(&bytes);
     assert!(
-        xml.contains(r#"<Data provider="CMDMXVIZ" ver="1" house="50">"#),
+        xml.contains(r#"<Data provider="CMDMXVIZ" ver="1" house="50" haze="50">"#),
         "in CMDMXVIZ's own user data: {xml}"
     );
     let back = Stage::from_mvr(&bytes).unwrap();
