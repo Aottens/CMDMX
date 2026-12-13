@@ -36,7 +36,9 @@ use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use camera::View;
-use cmdmx_scene::{stage_for_show, Deck, Follow, Move, Scene, Stage};
+use cmdmx_scene::{
+    house_brightness, house_key, stage_for_show, Deck, Follow, Move, Scene, Stage, HOUSE_START,
+};
 use stagefile::StageFile;
 use tungstenite::Message;
 
@@ -467,7 +469,7 @@ fn main() {
         ))
         .insert_resource(ClearColor(Color::srgb(0.01, 0.01, 0.015)))
         .insert_resource(GlobalAmbientLight {
-            brightness: rig::AMBIENT,
+            brightness: house_brightness(HOUSE_START),
             ..default()
         })
         .insert_resource(QuitSave(shared.clone()))
@@ -516,6 +518,14 @@ fn main() {
                 ui::sync,
             )
                 .chain(),
+        )
+        .add_systems(
+            Update,
+            (
+                ui::house_label,
+                house_light.run_if(resource_changed::<Current>),
+            )
+                .after(pull),
         );
     // FIX-60: Bevy's default font is a subset without "—", "…", "·" and "°"; every text without a font of its own
     // takes the font at the default id, so one font with them goes there (SIL OFL 1.1, `fonts/OFL.txt`).
@@ -581,6 +591,11 @@ fn operator(
         s.allowed = !s.allowed;
         s.generation += 1;
     }
+    for (code, key) in [(KeyCode::BracketLeft, '['), (KeyCode::BracketRight, ']')] {
+        if let (true, Some(up)) = (keys.just_pressed(code), house_key(key, typing.active())) {
+            server::house(&link.0, up);
+        }
+    }
     let held = |k: [KeyCode; 2]| keys.any_pressed(k);
     let command = held([KeyCode::SuperLeft, KeyCode::SuperRight])
         || held([KeyCode::ControlLeft, KeyCode::ControlRight]);
@@ -595,6 +610,14 @@ fn operator(
     };
     if **banner != want {
         **banner = want;
+    }
+}
+
+/// VIS-60: the ambient light follows the stage's house level.
+fn house_light(cur: Res<Current>, mut ambient: ResMut<GlobalAmbientLight>) {
+    let want = house_brightness(cur.stage.house());
+    if ambient.brightness != want {
+        ambient.brightness = want;
     }
 }
 
