@@ -855,7 +855,7 @@ the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07
 | VZB-28 | The layout and view types kept in the stage file, the frame rate with four views, the manual's *Split views* and the run; tests `vis_70_…`. Needs VZB-27. | VIS-70, 71 | S | todo |
 | VZB-29 | `cmdmx-scene` and `cmdmx-viz`: cells in a line, rings or a grid by kind, their beams, and cells from a GDTF file's `Beam` geometries; tests `vis_72_…` to `vis_74_…`. Needs VIZ-10, VZB-31. | VIS-72..74 | M | todo |
 | VZB-30 | The manual's cells under *What it shows*, `tests/manual/visualiser.md` extended, the run with a moving wash with ring cells. Needs VZB-29. | VIS-75 | S | todo |
-| VIZ-11 | Write the module spec for IDEA-82, haze in CMDMXVIZ (a level that scales the cones and hazes the air, buttons and keys, kept in the stage file) with the `Builds:` line; the owner approves. Before V3f's builds (owner, 2026-12-13). | IDEA-82 | S | done (2026-12-13, #PRNUM) |
+| VIZ-11 | Write the module spec for IDEA-82, haze in CMDMXVIZ (a level that scales the cones and hazes the air, buttons and keys, kept in the stage file) with the `Builds:` line; the owner approves. Before V3f's builds (owner, 2026-12-13). | IDEA-82 | S | done (2026-12-13, #521) |
 | VZB-31 | `cmdmx-scene` and `cmdmx-viz`: the haze level, the cones' factor and the distance fog, its − and + buttons and `{` `}` keys, kept in the stage file's user data; tests `vis_76_…` to `vis_78_…`. Needs VIZ-11. | VIS-76..78 | S | todo |
 | VZB-32 | The manual's haze under *What it shows*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-31. | VIS-79 | S | todo |
 
