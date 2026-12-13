@@ -15,7 +15,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ ships in the service candidate as a preview: next V3f (VZB-25, VZB-29), then VZB-16; IDEA-78.
+5. CMDMXVIZ ships in the service candidate as a preview: next haze (VZB-31), then V3f, VZB-16; IDEA-78.
 6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
