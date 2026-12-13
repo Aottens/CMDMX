@@ -104,6 +104,9 @@ the backlog, not the whole idea.
 | IDEA-76 | Realistic beam falloff in CMDMXVIZ: a soft edge and a bright centre, so a wash looks like a wash and not every beam like a hard spot | built (VZB-21, VZB-22); spec VIS-53..58 (VIZ-08); VIS-57 with VZB-17 (V4) | CMDMXVIZ track, after V3c, before V4 (owner 2026-12-12) | VIS-10, 11, 36, 46 (V4's `Beam`), `rig.rs` (cone and pool) |
 | IDEA-77 | Operate the console from a second Mac: the full app on Mac 2 drives Mac 1's engine live, output stays on Mac 1 | specced: `link.md` LNK-01..18 (P2-17, #494; approved 2026-12-13) | the release after the service candidate (owner 2026-12-13) | IPC-01 (loopback stays), RMT login code, REL-26, REL-31, AST-06 |
 | IDEA-78 | A showcase show for the site and demos: a rig with a ground package and interesting fixtures (movers, washes, beams), looks in gel colours, for CMDMXVIZ screenshots | triaged | right after VZE-12, beside phase 1 (owner 2026-12-13); its screenshot replaces the site's (WEB-38) | WEB-38, VZB-16 (trusses as MVR stage objects), VZB-17 (GDTF bodies), PAT-53 (MVR import) |
+| IDEA-79 | CMDMXVIZ's window: a sidebar of icons instead of the row of buttons, an inspector with a fixture's properties, numbers that say what they are | specced: `visualiser.md` VIS-63..66 (VIZ-10) | CMDMXVIZ track, next (owner 2026-12-13) | VIS-06, 40, 41, 60 (`ui.rs`) |
+| IDEA-80 | CMDMXVIZ in two or four views, each its own type (Perspective, Top, Front, Back, Left, Right), as 3ds Max | specced: `visualiser.md` VIS-67..71 (VIZ-10) | CMDMXVIZ track, after IDEA-79 (owner 2026-12-13) | VIS-12, 34, 37..39, 48..51 (`camera.rs`, `edit.rs`) |
+| IDEA-81 | CMDMXVIZ draws multi-cell fixtures as they are built: rings on a wash's or mover's lens, a grid, a line for a bar; cells from GDTF | specced: `visualiser.md` VIS-72..75 (VIZ-10) | CMDMXVIZ track, beside IDEA-79 (owner 2026-12-13) | VIS-08, 10, 46 (`rig.rs`, `gdtf.rs`) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1408,3 +1411,22 @@ niet mooier?" and "Misschien ook de rig interessanter maken? Ground package erin
 a rig in from another program.
 **Open questions:** which fixtures (GDTF files we may ship in the repo); a truss before VZB-16 lands, or wait for it;
 haze in CMDMXVIZ (not built) for visible beams in a photo.
+
+### IDEA-79 — CMDMXVIZ's window: sidebar and inspector (2026-12-13)
+**Owner's intent:** "De knoppen bovenin, eigenlijk lelijk, ik wil een nette sidebar links met iconen, of bovenin, rechts
+wil ik een nette property view, met de properties van een fixture. Uitgebreider dan nu en mooier." And: "Wat zijn de
+cijfers die nu op het podium staan? Ik kan ze niet plaatsen" (the numbers of fixtures without a place, VIS-06's row).
+**Phase:** CMDMXVIZ track, next; spec V3f, `visualiser.md` VIS-63..66 (VIZ-10). **What it touches now:** `ui.rs` (the row
+of buttons, the panel). **Open:** in the spec's questions.
+
+### IDEA-80 — Split views in CMDMXVIZ (2026-12-13)
+**Owner's intent:** "Beeld moet in 2 of 4 te splitten zijn zoals vroeger in 3d studio max bijvoorbeeld, 1 3d weergave en
+een front en side ofzo. Waar men dat wil natuurlijk! Vrij te assignen. 1 view is ook gewoon oke en mag zoals het nu is."
+**Phase:** CMDMXVIZ track, after IDEA-79; spec V3f, `visualiser.md` VIS-67..71 (VIZ-10). **What it touches now:**
+`camera.rs` and `edit.rs` (one camera today). **Open:** in the spec's questions.
+
+### IDEA-81 — Multi-cell fixtures drawn as built (2026-12-13)
+**Owner's intent:** "Multicell fixtures moeten goed worden weergegeven." Today every fixture with cells draws them as a
+bar's, lenses in a line, while a moving wash with pixel rings has its cells as rings on one lens. **Phase:** CMDMXVIZ track,
+beside IDEA-79; spec V3f, `visualiser.md` VIS-72..75 (VIZ-10). **What it touches now:** `rig.rs`, `gdtf.rs` (only the
+first `Beam`). **Open:** a layout per profile (QLC+'s `Layout`) when a fixture is not built as its kind.

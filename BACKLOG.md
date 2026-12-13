@@ -791,6 +791,10 @@ V3d spec `visualiser.md` VIS-53..58, beam falloff (VIZ-08, IDEA-76). Builds: VZB
 cone and pool, then the manual and run; VZB-21 is the one M; needs VZB-20); VIS-57 joins VZB-17. No CMDMX task.
 V3e spec `visualiser.md` VIS-59..62, house light (VIZ-09, IDEA-74). Builds: VZB-23 + VZB-24 (the level, buttons, keys
 and stage file, then the manual and run; both S). No CMDMX task.
+V3f spec `visualiser.md` VIS-63..75, the window, split views and cells (VIZ-10, IDEA-79..81). Builds: VZB-25 + VZB-26
+(sidebar, inspector and numbers, then the manual and run; VZB-25 is the one M); VZB-27 + VZB-28 (views, then keeping
+them, the frame rate, manual and run; VZB-27 is the one M; needs VZB-25); VZB-29 + VZB-30 (cells, then the manual and
+run; VZB-29 is the one M; beside VZB-25). No CMDMX task.
 V4 spec `visualiser.md` VIS-44..47 with LIB-44, 45, IPC-76, PAT-53, SHW-49 (VIZ-06). Builds: VZE-07 alone (S, first);
 VZE-08 alone (M); VZE-09 alone (M); VZE-10 + VZE-11 (export, then the app's Import and Export; VZE-10 is the one M) for
 the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07); VZB-18 alone (S, the run).
@@ -842,6 +846,13 @@ the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07
 | VZB-23 | `cmdmx-scene` and `cmdmx-viz`: the house light level, its − and + buttons and `[` `]` keys, kept in the stage file's user data; tests `vis_59_…` to `vis_61_…`. Needs VIZ-09. | VIS-59..61 | S | done (2026-12-13, #495) |
 | VZB-24 | The manual's house light under *What it shows*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-23. | VIS-62 | S | done (2026-12-13, #495) |
 | VZE-12 | CMDMX website: write a `website.md` criterion (amends WEB-10) for a CMDMXVIZ block on the landing page (one sentence, a screenshot from `docs/screenshots/`, marked as a preview, a link to the manual's *The visualiser*) and build it; the owner approves the criterion. Before the 0.12.0 tag (owner, 2026-12-13); that tag is out, so it goes live with the next site deploy. For the CMDMX session. | WEB-10, WEB-38 | S | done (2026-12-13, #515) |
+| VIZ-10 | Write the module spec for IDEA-79..81 in CMDMXVIZ (a sidebar of icons, an inspector, numbers that say what they are, two or four views of any type, cells laid out as the fixture is built and from GDTF) with the `Builds:` line; the owner approves. | IDEA-79, 80, 81 | S | done (2026-12-13, #516) |
+| VZB-25 | `cmdmx-scene` and `cmdmx-viz`: the sidebar of icons with tooltips, the inspector's sections and rows, the unplaced row's caption and **Numbers**; tests `vis_63_…` to `vis_65_…`. Needs VIZ-10. | VIS-63..65 | M | todo |
+| VZB-26 | The manual's *The window* with the sidebar and inspector, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-25. | VIS-66 | S | todo |
+| VZB-27 | `cmdmx-scene` and `cmdmx-viz`: one, two or four views, each its own type, input and editing per view, the current view; tests `vis_67_…` to `vis_69_…`. Needs VZB-25. | VIS-67..69 | M | todo |
+| VZB-28 | The layout and view types kept in the stage file, the frame rate with four views, the manual's *Split views* and the run; tests `vis_70_…`. Needs VZB-27. | VIS-70, 71 | S | todo |
+| VZB-29 | `cmdmx-scene` and `cmdmx-viz`: cells in a line, rings or a grid by kind, their beams, and cells from a GDTF file's `Beam` geometries; tests `vis_72_…` to `vis_74_…`. Needs VIZ-10. | VIS-72..74 | M | todo |
+| VZB-30 | The manual's cells under *What it shows*, `tests/manual/visualiser.md` extended, the run with a moving wash with ring cells. Needs VZB-29. | VIS-75 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),

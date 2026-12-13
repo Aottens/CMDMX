@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) awaiting the owner's approval (VIZ-10).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -718,6 +718,166 @@ Each with a recommendation.
 No CMDMX task.
 - **VZB-23 + VZB-24**, one build (both S): the level, its buttons and keys and the stage file (VIS-59..61); then the
   manual and the run (VIS-62). Needs VIZ-09.
+
+## V3f: the window, split views and cells (VIZ-10, IDEA-79, 80, 81; awaiting the owner's approval)
+The owner, 2026-12-13, four points:
+- "Wat zijn de cijfers die nu op het podium staan? Ik kan ze niet plaatsen." They are the numbers of the fixtures that
+  have no place on CMDMX's Plan, standing in VIS-06's row. Nothing says so.
+- "De knoppen bovenin, eigenlijk lelijk, ik wil een nette sidebar links met iconen, of bovenin, rechts wil ik een nette
+  property view, met de properties van een fixture. Uitgebreider dan nu en mooier."
+- "Beeld moet in 2 of 4 te splitten zijn zoals vroeger in 3d studio max, 1 3d weergave en een front en side ofzo. Vrij
+  te assignen. 1 view is ook gewoon oke en mag zoals het nu is."
+- "Multicell fixtures moeten goed worden weergegeven." Today every fixture with cells draws them as a bar's: lenses in
+  a line, 10° each (VIS-08, VIS-10). A moving wash with ring cells (a 19 × 15 W beam/wash with three rings, say) is
+  drawn as three slits; a matrix blinder as a long strip.
+
+V3f gives the window a sidebar of icons and an inspector, lets the view split as 3ds Max's does, and draws cells as the
+fixture is built. Builds on VIS-06, 08, 10..12, 37..41, 46, 48..51, 59..61. Needs no CMDMX change.
+
+### Definitions (V3f)
+- **Sidebar:** the column of icon buttons at the window's left edge.
+- **Inspector:** the panel at the window's right edge that shows the selection's properties (it replaces VIS-40's).
+- **View:** one picture of the scene with a camera of its own, in a **layout** of one, two or four.
+- **View type:** Perspective (the orbit camera of VIS-12) or one of the orthographic Top, Front, Back, Left and Right,
+  each looking along a plan axis.
+- **Cell layout:** where a fixture's cells sit on its lens: a **line**, **rings** or a **grid**.
+
+### The window
+- **VIS-63** **A sidebar of icons** (amends VIS-41 and VIS-60). The row of buttons at the top goes; a sidebar 48 px wide
+  runs down the window's left edge, in groups with a line between them:
+  - the parts VIS-41 adds (Room, Deck, Box, Stairs, Screen, LED wall, Truss, Pipe) and **Import model…**;
+  - the layouts of VIS-67 (one, two, four views);
+  - **Numbers** (VIS-65), a toggle;
+  - the house light (VIS-60): a sun with the level under it ("30 %"), a click on its upper half one step up, on its
+    lower half one step down;
+  - at the bottom, **Inspector**, a toggle that shows or hides the inspector.
+
+  Each entry is an icon from an icon font kept in `fonts/` with its licence (*Recommended:* Lucide, ISC). The pointer
+  over an entry lights it, and after half a second a tooltip gives its name and its key, if it has one; a toggle that is
+  on shows in the accent colour. What each entry does is VIS-41's and VIS-60's, unchanged. The entries are one list in
+  one place, with their icon, name, key and action. Tests `vis_63_…` (every addable kind and every action has an entry
+  with a name, a key's tooltip).
+- **VIS-64** **The inspector** (replaces VIS-40's panel; its typing, sending, "—" and refusals stay). A column 300 px
+  wide down the window's right edge, in sections, each with a heading; a label on the left, the value on the right with
+  its unit (m, °, %); a field that takes a typed number has a field's background, the one being typed in is lit. It
+  shows:
+  - **nothing selected:** *Stage*: the parts by kind; the fixtures placed and *not placed in CMDMX*, with their numbers;
+    the house light; where the light comes from (CMDMX, Art-Net, sACN or a file);
+  - **one fixture:** its number and name as the heading; *Fixture*: make and model, mode, kind, cells; *Patch*: universe
+    and address (`1.001`), channels; *Place*: x, y, z, rot, tilt, roll and, with cells, pitch (PLN-27, one
+    `patch.place`), or *Not placed in CMDMX* for one in the row; *Optics*: beam and field angle, and whether they come
+    from the GDTF file or the kind; *Live*: intensity, the colour as a swatch with its hex, pan, tilt, zoom and strobe, and
+    with cells a swatch per cell;
+  - **one part:** its name as the heading; *Part*: its kind and its numbers; *Place*: at, rot, tilt, roll; *Look*: its
+    colour as a swatch with its hex;
+  - **more than one:** "3 fixtures", "2 parts" or "3 fixtures, 1 part" as the heading and the fields they share, "—"
+    where they differ (VIS-40).
+
+  Live values refresh at most ten times a second. The inspector's rows are made in `cmdmx-scene`; `cmdmx-viz` only draws
+  them. Tests `vis_64_…` (the rows, units and "—" for nothing, a fixture with cells, an unplaced fixture, a part and a
+  mixed selection).
+- **VIS-65** **Numbers that say what they are** (amends VIS-06). The unplaced row carries a caption at its left end,
+  "Not placed in CMDMX", and each of its labels reads the number and the name ("120 Spot L"). **Numbers** in the sidebar
+  (key **N**) shows the number over every placed fixture too; it starts off and is kept with the stage (VIS-61). Tests
+  `vis_65_…` (the caption's place, the labels with Numbers on and off).
+- **VIS-66** **A hand run**, `tests/manual/visualiser.md` extended, Claude drives on a copy of a show with movers,
+  washes, a cell fixture, a truss and a few unplaced fixtures (`--show-dir /tmp/…`, Art-Net to 127.0.0.1): every
+  sidebar entry by click and by key; the inspector with nothing, a mover with cells, a par, an unplaced fixture, a
+  truss and a mixed selection; a typed value sent; the caption over the unplaced fixtures and Numbers on; the frame rate holds (VIS-13). Screenshots in the run file; the manual's *The
+  window* replaces the buttons with the sidebar and the panel with the inspector.
+
+### Split views
+- **VIS-67** **One, two or four views.** The views fill the space between the sidebar and the inspector with a 1 px line
+  between them: one (as today), two side by side, or four in a square. A layout from the sidebar keeps the views it
+  had and adds the rest: two are Perspective and Front, four are Top, Front, Left and Perspective (3ds Max's). A
+  double-click on a view's heading makes it the only view, and again returns to the layout. Tests `vis_67_…` (each
+  layout's rectangles in a window, the defaults, the double-click and back).
+- **VIS-68** **Each view its own type.** A heading in each view's top-left corner names its type ("Perspective ▾"); a
+  click opens the list of the six and a choice changes that view only. A type may show in more than one view. An
+  orthographic view looks along its plan axis (Front from the audience, as VIS-12), shows the deck whole when it opens,
+  and draws a faint 1 m grid on its plane through the origin. Tests `vis_68_…` (each type's axis and up, the grid's
+  plane).
+- **VIS-69** **Working in a view.** The view under the pointer takes the mouse, trackpad and keys:
+  - Perspective orbits, pans and zooms as VIS-12; an orthographic view pans by drag on nothing, ⇧-drag or two fingers,
+    and zooms toward the pointer, and never orbits;
+  - **F** frames the deck in that view;
+  - selecting, dragging, hanging and the handles (VIS-37..39, 48..51) work in every view and show in all of them; a drag
+    in an orthographic view moves in the view's plane (Front and Back: sideways and height; Left and Right: depth and
+    height; Top as VIS-38), with VIS-38's and VIS-51's steps;
+  - the last view clicked is the **current** one, with a lit border; `scene.snapshot {view: "current"}` (VIS-34) draws
+    it.
+
+  Tests `vis_69_…` (the view under a point, the plane a drag moves in per type, the current view).
+- **VIS-70** **Kept with the stage.** The layout and each view's type are saved in the stage file's CMDMXVIZ user data
+  (VIS-61), so a stage opens as it was left; a file without them opens in one Perspective view. A view's camera is not
+  kept. Tests `vis_70_…` (a round trip, a file without them).
+- **VIS-71** **Fast enough, and a hand run.** With VIS-13's rig all lit, one view holds its 60 frames per second and
+  four views at least 30, in a 1440 × 900 window on the MacBook Air, measured with **P**. The run, on the show of
+  VIS-66: each layout from the sidebar, the six types, a truss dragged in Front and a lamp in Left, **F** in each,
+  quit and open again, the frame rates. Screenshots of two and four views in the run file; the manual's *The window*
+  gains *Split views*.
+
+### Cells
+- **VIS-72** **Cells as the fixture is built** (amends VIS-08's drawing and VIS-10; PLN-27's places for effects stay).
+  A body's cell layout follows its kind: a bar's cells in a **line** as today; a mover's and a wash's in **rings** on
+  its round lens, cell 1 a disc at the centre and each next cell a ring around it, the rings equally wide; a dimmer's
+  and an other's in a **grid** on the lens, ⌈√n⌉ columns, cell 1 at the top left as the audience sees it, row by row.
+  The body keeps its kind's size (only a bar grows with its cells), and each cell's part of the lens glows in its own
+  light (VIS-09). Computed in `cmdmx-scene`. Tests `vis_72_…` (three rings, a 2 × 2 and a 3 × 3 grid, a bar unchanged).
+- **VIS-73** **Their beams.** A line's and a grid's cells each throw their own beam, from where they sit, as wide as
+  the cell, with the kind's beam and field angle (a bar's 10° stays). Rings throw one beam from the whole lens with the
+  kind's angles and zoom; its colour and brightness are the cells' light added, each weighted by its share of the
+  lens, so every cell at full is the fixture at full. Every cell of a mover follows its pan and tilt. Tests `vis_73_…`
+  (the ring beam's colour from three cells, a grid cell's start and width, a mover's cells turned with the head).
+- **VIS-74** **Cells from the GDTF file** (amends VIS-46). When a fixture's GDTF file holds as many `Beam` geometries as
+  the fixture has cells, counted in the geometry tree's order with references included, cell k shines from the k-th
+  `Beam`, with its angles, radius and type, and its lens disc glows in that cell's light. Otherwise the file's first
+  `Beam` is the lens and VIS-72's layout by kind lies on it. Tests `vis_74_…` (a test GDTF with three beam references,
+  a file whose count differs).
+- **VIS-75** **A hand run**, `tests/manual/visualiser.md` extended, on the show of VIS-66: a moving wash's three ring
+  cells in three colours, as rings on its lens and as one mixed beam that follows pan and tilt; a bar and a
+  four-cell dimmer from the library patched into the copy; the frame rate holds (VIS-13). Screenshots in the run
+  file; the manual's *What it shows* says how cells are drawn.
+
+### Out of scope for V3f
+A layout per profile (QLC+'s `Layout` width × height, or a field in CMDMX's profile editor) for a fixture that is not
+built as its kind; per-cell pan and tilt (multi-head fixtures); a camera kept per view, named cameras and a view from a
+fixture's lens; panels that dock, float or resize; three views; a light theme.
+
+### Questions for the owner (V3f)
+Each with a recommendation.
+1. **The sidebar on the left, not on top** (VIS-63). *Recommended:* with the inspector on the right it leaves the full
+   height to the views, as Capture, WYSIWYG and 3ds Max do.
+2. **Lucide's icon font** (VIS-63). *Recommended:* one font file under ISC, drawn as text as the window's font is, so no
+   image pipeline; its set has a truss-like grid, a box, stairs, a screen and a sun.
+3. **The inspector replaces the panel** (VIS-64), with *Live* and *Optics* read only. *Recommended:* the place and the
+   part's numbers stay typed as today; what the light does belongs to CMDMX.
+4. **The unplaced row stays, with a caption** (VIS-65). *Recommended:* a fixture without a place is still lit and
+   worth seeing; the caption and the inspector say why it stands there. **Numbers** on every fixture is off at first.
+5. **3ds Max's defaults** (VIS-67): two views Perspective and Front, four Top, Front, Left and Perspective.
+   *Recommended:* what the owner knows; any view can be changed.
+6. **A drag in an orthographic view moves in that view's plane** (VIS-69). *Recommended:* what you see is what moves:
+   in Front a lamp goes sideways and up, which is the hard move in Perspective today.
+7. **Layout and view types kept with the stage** (VIS-70), as the house light is. *Recommended:* the stage file is what
+   moves with the show; a per-Mac preference would be a second place to keep things.
+8. **Four views at 30 frames per second** (VIS-71). *Recommended:* four pictures cost about four times one; 30 is smooth
+   for placing, and one view keeps 60 for the show.
+9. **Cell layout by kind** (VIS-72): rings for movers and washes, a grid for dimmers and others. *Recommended:* it is
+   right for most LED washes with pixel rings and for matrix blinders; a GDTF file says it exactly (VIS-74); a layout per
+   profile follows as an idea if a fixture looks wrong.
+10. **Rings as one mixed beam** (VIS-73). *Recommended:* the rings shine through the same lens and zoom, so three cones
+    on one axis would look the same and cost three times; the lens shows the rings apart.
+
+### Builds (V3f, proposed)
+No CMDMX task.
+- **VZB-25 + VZB-26**, one build (VZB-25 is the one M): the sidebar, the inspector and the numbers (VIS-63..65); then
+  the manual and the run (VIS-66). Needs VIZ-10.
+- **VZB-27 + VZB-28**, one build (VZB-27 is the one M): the layouts, view types and input per view (VIS-67..69); then
+  keeping them, the frame rate, the manual and the run (VIS-70, 71). Needs VZB-25 (the sidebar holds the layouts, the
+  views fill the space it leaves).
+- **VZB-29 + VZB-30**, one build (VZB-29 is the one M): cells by kind, their beams and cells from GDTF (VIS-72..74);
+  then the manual and the run (VIS-75). Needs VIZ-10 only, so it can run beside VZB-25: it touches `rig.rs` and
+  `gdtf.rs`, the window builds touch `ui.rs`, `camera.rs` and `edit.rs`.
 
 ## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
 V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any
