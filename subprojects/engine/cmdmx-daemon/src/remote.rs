@@ -36,14 +36,14 @@ const LOCK_OUT: Duration = Duration::from_secs(30);
 /// RMT-03: the whole HTTP head must arrive within this.
 const HEAD_DEADLINE: Duration = Duration::from_secs(2);
 /// A connection that has not logged in by now is closed.
-const LOGIN_WAIT: Duration = Duration::from_secs(10);
+pub(crate) const LOGIN_WAIT: Duration = Duration::from_secs(10);
 /// RMT-02: the addresses shown in the app are looked up at most this often.
-const ADDRESSES_EVERY: Duration = Duration::from_secs(2);
+pub(crate) const ADDRESSES_EVERY: Duration = Duration::from_secs(2);
 /// RMT-04: bumped by every `remote.set_login` the moment it arrives, before the (slow) hashing, so
 /// the tokens and phones of the old login are dead at once and not only when the tick restarts.
 static LOGIN_GENERATION: AtomicU64 = AtomicU64::new(0);
 const WRONG: &str = "Wrong username or password";
-const TOO_MANY: &str = "Too many tries, wait 30 s";
+pub(crate) const TOO_MANY: &str = "Too many tries, wait 30 s";
 
 /// RMT-09: the phone page, style and script inline, built into the binary.
 const PAGE: &str = include_str!("remote.html");
@@ -77,7 +77,7 @@ pub enum RemoteEvent {
     },
 }
 
-fn random<const N: usize>() -> Result<[u8; N], String> {
+pub(crate) fn random<const N: usize>() -> Result<[u8; N], String> {
     let mut bytes = [0u8; N];
     std::fs::File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(&mut bytes))
@@ -85,7 +85,7 @@ fn random<const N: usize>() -> Result<[u8; N], String> {
     Ok(bytes)
 }
 
-fn hash(password: &str, salt: &[u8; 16]) -> [u8; 32] {
+pub(crate) fn hash(password: &str, salt: &[u8; 16]) -> [u8; 32] {
     pbkdf2::pbkdf2_hmac_array::<sha2::Sha256, 32>(password.as_bytes(), salt, ROUNDS)
 }
 
@@ -101,11 +101,11 @@ pub fn hash_login(username: &str, password: &str, port: u16) -> Result<Login, St
     })
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn unhex<const N: usize>(text: &str) -> Option<[u8; N]> {
+pub(crate) fn unhex<const N: usize>(text: &str) -> Option<[u8; N]> {
     let mut out = [0u8; N];
     if text.len() != 2 * N || !text.is_ascii() {
         return None;
@@ -123,7 +123,7 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 
 /// RMT-04, 05: what the phone threads of one listener share. A new login makes a new one, so the
 /// old tokens die with it. Only phone threads lock it, never the tick.
-struct Auth {
+pub(crate) struct Auth {
     username: String,
     salt: [u8; 16],
     hash: [u8; 32],
@@ -133,7 +133,7 @@ struct Auth {
 }
 
 impl Auth {
-    fn new(login: &Login) -> Auth {
+    pub(crate) fn new(login: &Login) -> Auth {
         Auth {
             username: login.username.clone(),
             salt: login.salt,
@@ -144,7 +144,7 @@ impl Auth {
     }
 
     /// The token for a right login, else the text to answer with.
-    fn login(
+    pub(crate) fn login(
         &mut self,
         ip: IpAddr,
         who: &Credentials,
@@ -180,7 +180,7 @@ impl Auth {
     }
 }
 
-enum Credentials {
+pub(crate) enum Credentials {
     Password { username: String, password: String },
     Token(String),
 }
@@ -381,7 +381,7 @@ fn parse_phone_command(text: &str) -> Result<Command, String> {
     Ok(Command::RemoteHighlight { id })
 }
 
-fn is_idle(e: &WsError) -> bool {
+pub(crate) fn is_idle(e: &WsError) -> bool {
     matches!(e, WsError::Io(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut))
 }
 
@@ -563,7 +563,7 @@ fn listen(
 
 /// RMT-02: the Mac's IPv4 addresses that are up, loopback left out.
 #[cfg(unix)]
-fn local_addresses() -> Vec<String> {
+pub(crate) fn local_addresses() -> Vec<String> {
     let mut found = Vec::new();
     let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: `getifaddrs` fills `head` with a list that is only read here, each `ifa_addr` is
@@ -595,7 +595,7 @@ fn local_addresses() -> Vec<String> {
 }
 
 #[cfg(not(unix))]
-fn local_addresses() -> Vec<String> {
+pub(crate) fn local_addresses() -> Vec<String> {
     Vec::new()
 }
 

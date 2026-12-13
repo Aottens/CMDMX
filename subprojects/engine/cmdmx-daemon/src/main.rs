@@ -37,6 +37,7 @@ mod deck_io;
 mod images;
 mod ipc;
 mod library;
+mod link;
 mod live;
 mod media;
 mod midi_io;
@@ -215,7 +216,7 @@ fn main() {
     let mut assistant_clients: u32 = 0;
     // The tick's clock; the client threads stamp taps and buttons on it (IPC-25).
     let started = Instant::now();
-    let (events, ipc_addr) = match ipc::spawn_server_with(
+    let (events, ipc_addr, ipc_ctx) = match ipc::spawn_server_with(
         cli.ipc_port,
         library.clone(),
         Arc::clone(&shows),
@@ -264,6 +265,13 @@ fn main() {
         eprintln!("warning: {w}");
     }
     pending.extend(remote_warnings);
+    // LNK-01: the same for the network listener.
+    let (mut link, link_warnings) =
+        link::Link::load(shows.state_file().to_path_buf(), ipc_ctx.clone());
+    for w in &link_warnings {
+        eprintln!("warning: {w}");
+    }
+    pending.extend(link_warnings);
     let (library_tx, library_warnings) = std::sync::mpsc::channel::<String>();
     let mut history = History::default();
     let mut published = ipc::Published::new(&engine, outputs.statuses(), &autosave.state());
@@ -312,7 +320,7 @@ fn main() {
                     continue;
                 }
                 // RMT-01: the login and Off come from the app and pass the lock.
-                ipc::Event::Remote(_) => {}
+                ipc::Event::Remote(_) | ipc::Event::Link(_) | ipc::Event::LinkClient(_) => {}
                 // IPC-53: the release of a held button passes.
                 ipc::Event::Command(c) if lock.is_on() && lets_go(&engine, c) => {}
                 ipc::Event::Command(_)
@@ -339,6 +347,7 @@ fn main() {
                             clients.messages(),
                             lock.is_on(),
                             &remote.info(),
+                            &link.info(),
                             lock.code_saved(),
                             (
                                 assistant_allowed.load(std::sync::atomic::Ordering::Relaxed),
@@ -387,6 +396,20 @@ fn main() {
                 ipc::Event::Remote(req) => {
                     if let Some(w) = remote.request(req) {
                         warn(&mut clients, &w);
+                    }
+                    continue;
+                }
+                // LNK-01, 05
+                ipc::Event::Link(req) => {
+                    if let Some(w) = link.request(req) {
+                        warn(&mut clients, &w);
+                    }
+                    continue;
+                }
+                // LNK-04: a network client logged in or went.
+                ipc::Event::LinkClient(ev) => {
+                    if let Some(text) = link.client(ev) {
+                        clients.notice(&text);
                     }
                     continue;
                 }
@@ -821,6 +844,7 @@ fn main() {
                             clients.messages(),
                             lock.is_on(),
                             &remote.info(),
+                            &link.info(),
                             lock.code_saved(),
                             (
                                 assistant_allowed.load(std::sync::atomic::Ordering::Relaxed),
@@ -1108,6 +1132,12 @@ fn main() {
         }
         if let Some(msg) = remote.delta(Instant::now()) {
             clients.broadcast(&msg);
+        }
+        if let Some(msg) = link.delta(Instant::now()) {
+            clients.broadcast(&msg);
+        }
+        for text in link.take_notices() {
+            clients.notice(&text);
         }
         for text in control.take_messages() {
             warn(&mut clients, &text);
@@ -1521,7 +1551,7 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         // Handled on the client thread and the tick (AST-04, AST-05).
         Hello { .. } | AssistantAllow { .. } => Ok(()),
         // RMT-01, 02: hashed and handled before the tick; they never get here.
-        RemoteSetLogin { .. } | RemoteOff => Ok(()),
+        RemoteSetLogin { .. } | RemoteOff | LinkSet { .. } | LinkOff => Ok(()),
         // RMT-08: the phone's pick replaces the selection; `select_item` refuses a parked one (PAT-30).
         RemoteHighlight { id: Some(id) } => {
             if engine.blind() {
@@ -2020,6 +2050,8 @@ fn class(cmd: &ipc::Command) -> Class {
         | LockSaveCode { .. }
         | RemoteSetLogin { .. }
         | RemoteOff
+        | LinkSet { .. }
+        | LinkOff
         | ControlMapping { .. }
         | Library(_)
         | OutputPorts
@@ -4916,6 +4948,12 @@ mod tests {
             Class::Neutral,
         ),
         (r#"{"v":1,"cmd":"remote.off"}"#, Class::Neutral),
+        // LNK-05
+        (
+            r#"{"v":1,"cmd":"link.set","password":"kerst2026"}"#,
+            Class::Neutral,
+        ),
+        (r#"{"v":1,"cmd":"link.off"}"#, Class::Neutral),
         (
             r#"{"v":1,"cmd":"output.add","line":2,"kind":"sacn"}"#,
             Class::Edit,

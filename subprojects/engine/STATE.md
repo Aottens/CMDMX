@@ -1,8 +1,23 @@
 # engine — State
 
-_Last updated: 2026-12-12 (VZE-08)_
+_Last updated: 2026-12-13 (LNK-01, LNK-02)_
 
 ## Current step
+LNK-01 + LNK-02 (2026-12-13, LNK-01..07, 11, 12): new `cmdmx-daemon/src/link.rs`, the network listener (default
+7322, IPv4, every interface). `Link` (owned by the tick, as `Remote`) keeps `state.json` key `link: {on, salt, hash,
+port}`; `link.set {password 8–64, port?}` is hashed on the client thread (`link::hash_login`, RMT's PBKDF2, without
+bumping RMT's `LOGIN_GENERATION`) and reaches the tick as `Event::Link`, before the lock. A connection: `local_peer`
+(private, link-local, unique-local, loopback) or dropped; handshake with `ipc::refuse_origin` and 48 MiB frames; the
+first message `login {password, name}` within 10 s through RMT's `Auth` (empty username, tries per address). Then
+`ipc::Context::serve` (was `serve_client`; `spawn_server_with` now also returns the `Context`) with
+`Peer::Network`: `network_refusal` answers LNK-05's and LNK-12's commands with an `error`, the stop flag ends it on
+`link.off`, `Event::LinkClient` Joined / Left (guard `LinkGone`) feed `link.clients` and the notices. Snapshot key
+and delta `link: {on, port, name, addresses, clients}` (`name` from `scutil --get ComputerName`). `library.import_gdtf
+{name, data}` → `LibraryRequest::ImportGdtfData`, through `library::convert_gdtf`. LNK-06: `Advert` registers
+`_cmdmx._tcp` with `DNSServiceRegister` (NULL name = computer name, TXT `v=1`), released by Drop when the listener
+stops; no `DNSServiceProcessResult` needed. Tests `tests/link.rs` (`lnk_01..05, 07, 11, 12`), `tests/bonjour.rs`
+(`lnk_06`, macOS, `dns-sd`), unit tests in `link.rs`, `ipc.rs`, `main.rs`. Next: LNK-03, the app.
+
 VZE-08 (2026-12-12, LIB-45): `library::gdtf::export(&Profile) -> Result<Vec<u8>, CoreError>` in
 `cmdmx-core/src/library/gdtf/export.rs` writes a GDTF 1.2 zip (one Stored `description.xml`, fixed time and a
 FixtureTypeID hashed from the names, so the same profile gives the same bytes). Attributes take their Annex A name
