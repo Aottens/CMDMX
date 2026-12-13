@@ -165,7 +165,7 @@ pools missing for GDTF bodies (fixed before the PR). *Kerk* all lit on its own: 
 
 ## Next
 V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
-VZE-11, both in the CMDMX session. Open fix: FIX-66 waits on the owner (VIS-56).
+VZE-11, both in the CMDMX session. Open fixes: FIX-68 (a GDTF body with cells or no Beam: its beam starts below the drawn lens), FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
 - The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in
