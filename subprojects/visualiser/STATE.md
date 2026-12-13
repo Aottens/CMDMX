@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-12 (VZB-17)_
+_Last updated: 2026-12-13 (VZB-23, VZB-24)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -163,8 +163,20 @@ A short look (the full run is VZB-18's): a test GDTF mover with a glTF head, imp
 turned head level to the audience's left; `docs/screenshots/visualiser-gdtf-bodies.png`. The look found the cones and
 pools missing for GDTF bodies (fixed before the PR). *Kerk* all lit on its own: 60, 59, 61, 61 fps.
 
+VZB-23 is V3e, the house light (VIS-59..61):
+- `cmdmx-scene/src/stage.rs` (pure): `HOUSE_FULL` (3000 cd/m² at 100 %), `HOUSE_START` (30), `HOUSE_STEP` (10),
+  `house_brightness`, `house_step`, `house_key` (`[`/`]`, nothing while typing). `Stage::house()` and `set_house`
+  (clamped, rounded to a step); a view setting, so no undo step. The stage file keeps it as the `house` attribute of
+  `<Data provider="CMDMXVIZ" ver="1">`; missing or not a number → 30. Tests: `cmdmx-scene/tests/house.rs`.
+- `cmdmx-viz`: `server::house` steps it like any window change (no guard, the save follows); `ui.rs` adds `-`,
+  "House 30 %" (`HouseLabel`) and `+` at the end of the part-button row (`Click::House`); `operator` in `main.rs`
+  takes `[` and `]`; `house_light` sets `GlobalAmbientLight` when `Current` changes. `rig.rs`'s `AMBIENT` is gone.
+
+The run: `tests/manual/runs/2026-12-13-VZB-24.md` (all four steps; 60–63 fps with *Kerk* all lit at 30 %).
+
 ## Next
-V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
+CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); before that tag VZE-12, the site's
+CMDMXVIZ block, in the CMDMX session. V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
 VZE-11, both in the CMDMX session. Open fixes: FIX-68 (a GDTF body with cells or no Beam: its beam starts below the drawn lens), FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
@@ -178,7 +190,7 @@ VZE-11, both in the CMDMX session. Open fixes: FIX-68 (a GDTF body with cells or
   terminal that started CMDMXVIZ) may control Finder.
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
   `bevy_gltf` needs `reflect_auto_register`, or its world spawner panics on the first model.
-- The look constants (`BEAM_GAIN`, `POOL_LUMENS`, `AMBIENT`, the greys) are in `rig.rs`; Bevy counts a spot light's
+- The look constants (`BEAM_GAIN`, `POOL_LUMENS`, the greys) are in `rig.rs`, the house light's in `cmdmx-scene`; Bevy counts a spot light's
   lumens as if it shone all ways, so the pools need millions.
 - `visualiser (Rust)` also builds when `cmdmx-core`, `cmdmx-protocols` or `cmdmx-daemon` change (VIS-15).
 - Decoder choices the spec leaves open: a colour wheel's slot without a colour (Open) is warm white; a cell's
@@ -199,7 +211,8 @@ VZE-11, both in the CMDMX session. Open fixes: FIX-68 (a GDTF body with cells or
   released near a bar hangs too (⌃ keeps it free); a drag that snaps back to its start sends nothing; a free (⌘)
   drag respawns the rig each frame it moves.
 - Keys (⌘Z, **A**, **P**) without a modifier reached the window in the background in VZB-22's run (computer use's
-  `app_key`); ⌘Z may still need it in front.
+  `app_key`); ⌘Z may still need it in front. `[` and `]` do not: `app_key` refuses them, so they need full-screen
+  control (VZB-24's run).
 - The scene server's `camera.view` and `scene.snapshot` give the run's views and pictures without touching the window.
   A ⌘ or ⌥ sent with a click does not reach it at all (winit reads modifiers from key events): those steps are the
   owner's.

@@ -220,6 +220,11 @@ so, for example **line 2: no data for 5 s**.
 - **Zoom and strobe**: the beam widens and narrows with Zoom over the profile's zoom range; a strobe flashes, from
   1 to 20 flashes a second over its range; a closed shutter is dark. A profile that calls its strobe channel Shutter
   (the Phantom 25, the beamZ Fuze) flashes the same. Values show as they arrive, without smoothing.
+- **House light**: the stage is lit by a house light as well as the lamps, so it can be seen while placing. The end of
+  the row of buttons at the top shows its level, "House 30 %": **−** and **+** move it in steps of 10 %, from 0 % (only
+  the lamps light the stage) to 100 %; so do the keys **[** and **]** when no number is being typed. It changes
+  nothing but the house light, is no step for ⌘Z, and works when CMDMX is locked too. The level is kept with the stage,
+  so a show opens as it was left; a new stage starts at 30 %.
 
 ## Looking around
 
@@ -234,6 +239,7 @@ so, for example **line 2: no data for 5 s**.
 | Scroll wheel, or pinch | Zoom in and out |
 | **F** | Back to the front view: from the audience, at eye height, 12 m from the stage |
 | **P** | Show or hide the frame rate in the corner |
+| **[** and **]** | House light down and up, 10 % a press |
 | ⌘Z, ⇧⌘Z | Undo and redo a change to the stage |
 | **A** | Started on its own: allow the assistant to change the stage, or stop it |
 
