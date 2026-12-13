@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the tracking tools (specs/modules/tracking.md). Run: scripts/test_tracking.py"""
 import importlib.util
+import os
 import re
 import shutil
 import subprocess
@@ -18,7 +19,7 @@ def load_dashboard():
     return module
 
 
-def check_with(state_edit, backlog_edit=lambda b: b):
+def check_with(state_edit, backlog_edit=lambda b: b, env=None):
     """Run check-tracking.py on a copy of the repo's tracking files with STATE.md edited; return its output."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -29,7 +30,10 @@ def check_with(state_edit, backlog_edit=lambda b: b):
         shutil.copytree(ROOT / "tests/hardware", tmp / "tests/hardware", ignore=shutil.ignore_patterns("runs"))
         (tmp / "BACKLOG.md").write_text(backlog_edit((ROOT / "BACKLOG.md").read_text()))
         (tmp / "STATE.md").write_text(state_edit((ROOT / "STATE.md").read_text()))
-        done = subprocess.run([sys.executable, tmp / "scripts/check-tracking.py"], capture_output=True, text=True)
+        env = {**os.environ, "PR_TITLE": "", "PR_BODY": "", **(env or {})}
+        done = subprocess.run(
+            [sys.executable, tmp / "scripts/check-tracking.py"], capture_output=True, text=True, env=env
+        )
         return done.stdout
 
 
@@ -107,6 +111,27 @@ def trk_08_failing_source_keeps_last_good_data():
     dashboard.update(snapshot, "prs", fails, now=200)
     assert snapshot["prs"] == ["good"]
     assert snapshot["sources"]["prs"] == {"at": 100, "error": "offline"}
+
+
+def a_todo_task():
+    return next(r[0] for r in re.findall(r"^\| ([A-Z][A-Z0-9]*-\d+) \|.*\| (todo)[^|]*\|$", (ROOT / "BACKLOG.md").read_text(), re.M))
+
+
+def trk_10_todo_task_in_title_fails():
+    task = a_todo_task()
+    out = check_with(lambda s: s, env={"PR_TITLE": f"core: build it ({task})", "PR_BODY": "## Tracking"})
+    assert f"{task} is in the PR title" in out, out
+
+
+def trk_10_specs_title_skips_task_ids():
+    task = a_todo_task()
+    out = check_with(lambda s: s, env={"PR_TITLE": f"specs: amend {task}", "PR_BODY": "## Tracking"})
+    assert "tracking ok" in out, out
+
+
+def trk_10_specs_title_still_needs_tracking_section():
+    out = check_with(lambda s: s, env={"PR_TITLE": "specs: amend", "PR_BODY": "no section"})
+    assert "## Tracking" in out, out
 
 
 def trk_ui_70_app_cpu_daemon_sends_no_dmx():

@@ -42,7 +42,9 @@ Talk to the owner in **Dutch**; write code, comments, specs and commits in **Eng
    `subprojects/app/Sources` changes without the manual.
    **Every PR description has a `## Tracking` section** with the output of
    `scripts/check-tracking.py --summary origin/main` (new tasks, status moves, ideas, open points),
-   so the owner sees in plain lines what the PR records without reading the tables.
+   so the owner sees in plain lines what the PR records without reading the tables. Before `gh pr create`, run it
+   with the planned title and body, as CI does: `PR_TITLE="…" PR_BODY="$(cat body.md)" scripts/check-tracking.py`.
+   Every BACKLOG id in a title counts as done; a `specs:` title is exempt (TRK-10).
    An app PR that touches `EngineClient` or a view that watches it also carries the line of
    `scripts/app-cpu.sh` (UI-70: at most 5 % idle, 15 % with `--demo`).
 6. **Clean up after the merge.** GitHub deletes the merged branch; delete the local ones too, in

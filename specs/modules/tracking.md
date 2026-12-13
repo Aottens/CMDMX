@@ -17,6 +17,11 @@ state reads it from `main`.
 - **TRK-03** Every `gate3` task is named under *Waiting on the owner* and every `blocked` task under *Blocked*; a
   task under *Blocked* has status `blocked`. CI fails otherwise.
 - **TRK-09** Every BACKLOG id is used by one row. CI fails otherwise (VS8-10 had two rows; one hid the other's `todo`).
+- **TRK-10** With `PR_TITLE` set, every BACKLOG id in the title has a row that is not `todo`, and `PR_BODY` has a
+  `## Tracking` section; CI fails otherwise. A title that starts with `specs:` skips the id rule but not the
+  `## Tracking` rule: a spec PR names criteria, and a criterion can share its id with a build task (#499 named LNK-03).
+  Run it locally before `gh pr create` with the planned title and body (CLAUDE.md step 5). Approved by owner
+  2026-12-13.
 - **TRK-04** Every session start prints `STATE.md` as it is on `main`, whatever the checkout is on.
 
 ## Dashboard
