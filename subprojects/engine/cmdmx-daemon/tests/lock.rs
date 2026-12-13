@@ -906,9 +906,10 @@ fn ipc_65_a_saved_code_lives_in_state_json_and_locks_without_a_code() {
     saw_code_saved(&mut other, true);
     let snap = fresh_snapshot(port);
     assert_eq!(snap["lock_code_saved"], true);
-    assert!(!snap.to_string().contains("4321"), "never the code");
+    // As a JSON string: the port (20000+) or the temp path may hold the digits 4321 (FIX-80).
+    assert!(!snap.to_string().contains("\"4321\""), "never the code");
     let state = std::fs::read_to_string(dir.join("Shows/state.json")).unwrap();
-    assert!(state.contains("4321"), "this Mac's state.json: {state}");
+    assert!(state.contains("\"4321\""), "this Mac's state.json: {state}");
 
     // Locks with the saved code; saving is refused while locked; the code and the master unlock.
     send(&mut other, json!({"cmd": "lock.set", "on": true}));
@@ -935,13 +936,13 @@ fn ipc_65_a_saved_code_lives_in_state_json_and_locks_without_a_code() {
         let path = entry.unwrap().path();
         if path.to_string_lossy().ends_with(".cmdmx.json") {
             let text = std::fs::read_to_string(&path).unwrap_or_default();
-            assert!(!text.contains("4321"), "not in the show: {path:?}");
+            assert!(!text.contains("\"4321\""), "not in the show: {path:?}");
         }
     }
     save_code(&mut app, json!(null));
     saw_code_saved(&mut app, false);
     let state = std::fs::read_to_string(dir.join("Shows/state.json")).unwrap();
-    assert!(!state.contains("4321"), "forgotten: {state}");
+    assert!(!state.contains("\"4321\""), "forgotten: {state}");
     send(&mut app, json!({"cmd": "lock.set", "on": true}));
     saw_warning(&mut app, SAVE_FIRST);
 }
