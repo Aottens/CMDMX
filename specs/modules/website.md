@@ -92,6 +92,8 @@ nothing to run or patch on a server.
   merged, not one release later. (Owner 2026-11-01.)
 - **WEB-37** A release never waits for a follow-up PR to reach the release notes (owner 2026-11-08). Its notes are
   the message of its annotated tag: a first line, then the changes as Markdown, in operator language.
+  They are written for any user and any venue (owner, 2026-12-13): no church, no *Kerk*, no owner's rig as the point
+  or the example; a release that came from a real run says what it fixed, not where it ran.
   `subprojects/website/add-tag-notes.sh <notes file> <latest released tag>` puts in an entry for that tag and every
   older `v*` tag, newest first under the title, stopping at the first tag whose `## <version>` the file already has.
   The entry has the same form as a written one: heading, `Published <d Month yyyy> as "CMDMX <version>".`, the link to

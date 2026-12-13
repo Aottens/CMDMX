@@ -5,6 +5,19 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-13 — Release notes are written for any user, not the church (WEB-37, owner)
+
+**Decision:** WEB-37 gets a line: release notes are written for any user and any venue, with no church, *Kerk* or
+owner's rig as the point or the example. User-facing text was made generic in #518 (DOC-01) and #517; this keeps the
+notes in step. Past notes on GitHub stay as they are.
+
+**Alternatives considered:** only a memory note for the session that cuts releases; rewriting past notes.
+
+**Reasoning:** the owner (2026-12-13): CMDMX is an app for everyone; the church is the first venue and test
+playground, not the audience.
+
+**Reversal trigger:** none foreseen.
+
 ## 2026-12-13 — MVR in the app: File menu, a plan that follows skip and offset (VZE-11, owner)
 
 **Decision:** Import MVR… and Export MVR… live in the File menu only (UI-103). The plan sheet asks the plan again on
