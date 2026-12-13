@@ -36,7 +36,7 @@ and the remote stays off: choose another port.
 ## Walking the patch from a phone
 
 1. Turn the remote on in the **Remote** screen and scan its QR code with the phone's camera; the phone must be on
-   the same network as the Mac. The page needs no internet, so it also works on a church Wi-Fi without it.
+   the same network as the Mac. The page needs no internet, so it also works on a venue Wi-Fi without it.
 2. Log in with the username and password from the Remote screen. The phone remembers the login: a reload, or the
    phone waking up, opens the patch again without asking. After the engine restarts it asks once more.
 3. The list shows every fixture in number order, such as `201 · Front L · Phantom 25 · 1.37–1.50`: number, name,

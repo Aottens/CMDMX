@@ -717,6 +717,7 @@ steps are IDEA-33 (phases confirmed 2026-10-29).
 | TRK-01 | `check-tracking.py`: README `## Status` has lines of at most 120 characters, no version number and names next by BACKLOG ids that are still open; `--summary` warns when a task finished and the status did not change; status rewritten. Owner, 2026-11-01. | CLAUDE.md step 5 | S | done (2026-11-01, #202) |
 | VS8-12 | Release notes on the site come from `main` (`website.yml` restores `release-notes.md` after checking out the tag's manual), so 0.2.5's notes show without a new release. | WEB-35 | S | done (2026-11-01, #193) |
 | VS8-13 | Release notes from the annotated tag (`add-tag-notes.sh`, on the site and in the app's manual), so a release needs no follow-up PR; 0.6.0 to 0.7.0 written. Spec approved by the owner when this PR merges. | WEB-37 | S | done (2026-11-08, #281) |
+| DOC-01 | User-facing text for any user and any venue (owner, 2026-12-13): the README's intro, captions and `## Status`, the manual (shows, patching, reference, second Mac, remote, programming) and the landing page drop the church and *Kerk* as examples; run records, `STATE.md` and gate-3 checklists keep them. `visualiser.md` is the CMDMXVIZ session's. | WEB-33 | S | done (2026-12-13, #518) |
 
 ### The rig plan (IDEA-25; spec P2-03)
 The owner picked the 2D rig overview as the next phase-2 feature (2026-12-06). Spec `plan.md` PLN-01..18, with IPC-71 and SHW-33
