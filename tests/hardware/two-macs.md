@@ -5,12 +5,15 @@ Part A, on one Mac, is `tests/manual/two-macs.md`; this part needs a second real
 
 The owner's MacBook ("Mac 2") and the church Mac ("Mac 1"), both on the same network, the installed CMDMX of the same
 release on both. **Art-Net only**: no Eurolite, no lamps. Mac 1 opens a copy of *Kerk* (never the Demo show).
-Copy it to `tests/hardware/runs/<date>-two-macs.md` and tick it there. While Mac 2 is on the network,
-Claude can count Mac 1's Art-Net frames on it (a listener on UDP 6454) and read Mac 1's values.
+Copy it to `tests/hardware/runs/<date>-two-macs.md` and tick it there. The frames are counted on Mac 1 itself,
+since Mac 2 leaves the network in one step: `scripts/artnet-count.py` in a Terminal on Mac 1 (from a checkout of
+this repository or copied there; the Python that macOS offers to install is enough).
 
 ## Setup
 - [ ] Both Macs on the same network (the church's own Wi-Fi or a cable, not a public Wi-Fi: LNK-18).
-- [ ] Mac 1: CMDMX open on a copy of *Kerk*; its Output screen sends Art-Net to the network, no Eurolite line on.
+- [ ] Mac 1: CMDMX open on a copy of *Kerk*; its Output screen sends Art-Net to the network's broadcast address (such
+      as `192.168.1.255`), so a counter on Mac 1 hears it too; no Eurolite line on. `python3 scripts/artnet-count.py
+      10` on Mac 1 prints about 200 frames per 5 s.
 - [ ] Mac 1: **Network** (beside Remote): a test password of 8 or more characters, port 7322, **Turn on**. It reads
       "On", Mac 1's name and its address (write the address down).
 - [ ] Mac 2: the installed CMDMX started on its own engine: the status bar reads Engine online, `pgrep -l
@@ -43,9 +46,10 @@ Claude can count Mac 1's Art-Net frames on it (a listener on UDP 6454) and read 
 - [ ] Media import on Mac 2 is disabled and says "Do this on <Mac 1>".
 
 ## The network goes (LNK-14, 17)
-- [ ] A cue with a long fade (20 s or more) started from Mac 1. Turn Wi-Fi off on Mac 2 for 30 s: Mac 1's Output
-      screen (its DMX view) goes on changing and the fade ends as it would; Mac 2's status bar reads "<Mac 1>
-      offline: retrying".
+- [ ] On Mac 1, `python3 scripts/artnet-count.py 90` running; it prints a line every 5 s. A cue with a long fade
+      (20 s or more) started from Mac 1. Turn Wi-Fi off on Mac 2 for 30 s: every line on Mac 1 reads about 200
+      frames and a largest gap under 100 ms, the DMX values go on changing and the fade ends as it would; Mac 2's
+      status bar reads "<Mac 1> offline: retrying". Write the last line ("largest gap over the run") here.
 - [ ] Wi-Fi back on: within a few seconds Mac 2 is on Mac 1 again and shows the console as it is now.
 - [ ] Mac 1 has no engine change and no warning from the drop, only "<Mac 2> left" and "<Mac 2> connected".
 
