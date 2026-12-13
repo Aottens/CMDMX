@@ -52,7 +52,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- CMDMXVIZ: approve V3e, house light (VIS-59..62, #493); FIX-66: a soft pool's half, built with inner angle 0, OK?
+- CMDMXVIZ, FIX-66: Bevy can't dim a soft pool to half at its beam angle; built with inner angle 0 (0.65–0.78). OK?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
