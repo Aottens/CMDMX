@@ -177,7 +177,7 @@ The run: `tests/manual/runs/2026-12-13-VZB-24.md` (all four steps; 60–63 fps w
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); before that tag VZE-12, the site's
 CMDMXVIZ block, in the CMDMX session. V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
-VZE-11, both in the CMDMX session. Open fixes: FIX-68 (a GDTF body with cells or no Beam: its beam starts below the drawn lens), FIX-66 waits on the owner (VIS-56).
+VZE-11, both in the CMDMX session. FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
 - The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in
@@ -185,6 +185,7 @@ VZE-11, both in the CMDMX session. Open fixes: FIX-68 (a GDTF body with cells or
 - A place is the point a lamp hangs from: a placed kind body hangs below it and its lens lies its height below along
   the rest beam (`Body::extent`, `Body::lens_at`); GDTF bodies hang as their file says; the unplaced row stands on the
   floor on its lenses (FIX-61). A lamp placed in the Plan at z 0 therefore hangs inside the deck until it gets a height.
+- Every beam starts at its lens as drawn: `Scene::lens_of` lowers it for a kind body only (FIX-68).
 - **Import model…**'s dialog is shown by Finder, which is hidden afterwards so the keyboard is back in the window
   (FIX-62: osascript's own dialog never gets the keyboard). The first import may make macOS ask whether CMDMX (or the
   terminal that started CMDMXVIZ) may control Finder.
