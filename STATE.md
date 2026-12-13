@@ -12,12 +12,11 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`); the service candidate
-   is cut, so the show is programmed on it; the Plan window can go on a second screen while programming.
+2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 5. CMDMXVIZ ships in the service candidate as a preview: next VZE-12, site (CMDMX); FIX-68; VZB-16 after VZE-09.
-6. A second Mac operates the console live, output on Mac 1 (IDEA-77, `link.md`): next LNK-05, manual and two-Mac run.
+6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below and FIX-69, 72, 74, 76, 77.
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
@@ -31,9 +30,9 @@ Runs only the owner can do (gate 3):
 - XTR-07 patching by RDM (`tests/hardware/rdm.md`): buy an RDM-enabled Art-Net node first (the Eurolite has no RDM).
 - MCU-01 the BCF2000 over DIN MIDI through the H4MIDI-WC (`tests/hardware/bcf2000.md`, *Behind a MIDI interface*):
   power-cycle it with faders up; remove its entry from `state.json`, enable it again, then power-cycle it.
+- LNK-05 the owner's Mac on the church Mac's console, Art-Net only, *Kerk* (`tests/manual/two-macs.md`, *Part B*).
 - HWB-01 the USB-MIDI box (`tests/hardware/hw-box.md`): the parts are in; wire it as its Wiring section shows.
-- HWB-10 the screen flap (`tests/hardware/flap.md`): print it, frame and parts as `cad/klep/README.md` lists; the
-  stand can be tested now with an acrylic stand-in, the rest needs the screen below.
+- HWB-10 the screen flap (`tests/hardware/flap.md`): print it (`cad/klep/README.md`); the rest needs the screen.
 
 Programming and small checks:
 - Program the service in *Kerk* at home on Art-Net as `tests/hardware/church.md` asks (steady looks, *Front band*,
@@ -52,6 +51,7 @@ Programming and small checks:
 
 ## Owner to decide
 - FIX-76: a stale Keychain password locks a remote app out (`EngineClient.swift:3347`); LNK-14: stop, open Connect?
+- FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - CMDMXVIZ, FIX-66: Bevy can't dim a soft pool to half at its beam angle; built with inner angle 0 (0.65–0.78). OK?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
