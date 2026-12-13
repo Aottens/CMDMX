@@ -35,20 +35,23 @@ same as two consoles on one Titan user.
 
 ### The listener on Mac 1
 - **LNK-01** **Off until a password is set.** The network listener is off until `link.set {"password":"…"}` (8–64
-  characters) turns it on; `link.off` turns it off and closes every network client. It listens on every interface, port
+  characters) turns it on; `link.off` turns it off and closes every network client. It listens on every IPv4 interface, port
   7322 (`link.set` takes an optional `port`, 1024–65535; 7320 is the phone's, 7321 CMDMXVIZ's); a port in use is a
   `warning` and the listener stays off. The password is stored as RMT-02 stores the phone's (PBKDF2-HMAC-SHA256, a
   16-byte salt from `/dev/urandom`) in Mac 1's `state.json` (SHW-09) as `link: {on, salt, hash, port}`, so it survives
   another show and a restart, never in the show. A restarted daemon with `on` listens again. The loopback port
-  (IPC-01, 02) does not change. Tests `lnk_01_…`.
+  (IPC-01, 02) does not change. IPv4 only, as the phone's listener: IPv6 is later work (amended 2026-12-13, approved
+  by owner, FIX-70). Tests `lnk_01_…`.
 - **LNK-02** **Its own login, not the phone's.** The listener and the password are not the phone remote's (RMT-01):
   the phone's login opens the patch page (RMT-07), this one opens the whole console, so knowing one never opens the
   other, and either can be on alone. The login code (hash, tries, token) is RMT's, shared. Tests `lnk_02_…`.
 - **LNK-03** **What is refused before the login.** A handshake that carries an `Origin` header is refused (as IPC-02:
   no web page can reach it; the app sends none). A connection from an address that is not on the local network is
-  closed before the handshake: only private IPv4 (10/8, 172.16/12, 192.168/16), link-local (169.254/16, fe80::/10) and
-  unique-local IPv6 (fc00::/7) are served, so a port forwarded on the router does not open the console to the
-  internet. The first message must be `{"v":1,"cmd":"login","password":"…","name":"MacBook van Aernout"}` (`name` is
+  closed before the handshake: only private IPv4 (10/8, 172.16/12, 192.168/16), link-local (169.254/16) and loopback
+  (127/8: Mac 1 itself, so the tests and part A of the run reach the listener; the password is still asked) are
+  served, so a port forwarded on the router does not open the console to the internet. The IPv6 ranges (::1,
+  fe80::/10, fc00::/7) are already counted as local and are served once the listener takes IPv6 (LNK-01). Amended
+  2026-12-13, approved by owner (FIX-70, FIX-71). The first message must be `{"v":1,"cmd":"login","password":"…","name":"MacBook van Aernout"}` (`name` is
   the Mac's name, 1–64 characters); right → `{"type":"login","ok":true}` and then the snapshot (IPC-03); wrong →
   `{"type":"login","error":"Wrong password"}` and the connection closes. Anything else first, or nothing within 10 s,
   closes it without a snapshot, so nothing of the show is sent before the login. RMT-05's limit holds: after 5 wrong
@@ -155,7 +158,7 @@ same as two consoles on one Titan user.
 
 ## Out of scope (this spec)
 Taking over the output or the engine when Mac 1 goes (IDEA-69); a programmer, selection or undo of its own per Mac, and
-rights per user (IDEA-34); TLS (LNK-18); media import from Mac 2's disk; surfaces on Mac 2 (LNK-09); CMDMXVIZ on Mac 2
+rights per user (IDEA-34); TLS (LNK-18); IPv6 on the listener (LNK-01, FIX-70); media import from Mac 2's disk; surfaces on Mac 2 (LNK-09); CMDMXVIZ on Mac 2
 (it reads the DMX on Mac 1's loopback); more than one password; operating over the internet or a VPN; a Flash or Swop
 held on Mac 2 when its network drops stays held, as IPC-44 says for any lost client, and is let go from Mac 1.
 
