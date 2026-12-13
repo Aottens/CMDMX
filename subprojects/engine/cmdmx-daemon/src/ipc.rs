@@ -5961,7 +5961,9 @@ fn network_refusal(text: &str, mac1: &str) -> Option<String> {
         "link.set" | "link.off" | "remote.set_login" | "remote.off" => {
             Some(format!("Set this on {mac1}"))
         }
-        "media.import" | "media.replace" | "show.collect" => Some(format!("Do this on {mac1}")),
+        "media.import" | "media.replace" | "show.collect" | "image.import" | "media.relink" => {
+            Some(format!("Do this on {mac1}"))
+        }
         "library.import_gdtf" if v.get("path").is_some() => Some(format!("Do this on {mac1}")),
         _ => None,
     }

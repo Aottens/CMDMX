@@ -695,6 +695,22 @@ fn lnk_11_a_file_over_tungstenites_default_frame_arrives_on_loopback() {
 }
 
 #[test]
+fn lnk_12_image_import_and_media_relink_are_refused_from_the_network() {
+    // FIX-72: both name a file on the client's own disk.
+    let (_dir, _d, _app, snap, port) = console("lnk12-image");
+    let name = snap["link"]["name"].as_str().unwrap().to_string();
+    let (mut ws, _) = logged_in(port);
+    for cmd in [
+        json!({"cmd": "image.import", "path": "/tmp/a.png"}),
+        json!({"cmd": "media.relink", "media": 1, "path": "/tmp/b.mov"}),
+    ] {
+        send(&mut ws, cmd.clone());
+        let e = until(&mut ws, "the refusal", |m| m["type"] == "error");
+        assert_eq!(error_text(&e), format!("Do this on {name}"), "{cmd}");
+    }
+}
+
+#[test]
 fn lnk_12_what_names_a_file_on_mac_2_is_refused_from_the_network_only() {
     let (_dir, _d, mut app, snap, port) = console("lnk12");
     let name = snap["link"]["name"].as_str().unwrap().to_string();
