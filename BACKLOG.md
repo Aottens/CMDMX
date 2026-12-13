@@ -825,8 +825,8 @@ the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07
 | VZB-21 | `cmdmx-scene` and `cmdmx-viz`: a beam and a field angle by kind, the falloff, a cone that fades across and along, a pool with a soft edge and power by beam width; tests `vis_53_…` to `vis_56_…`. Needs VIZ-08, VZB-20. | VIS-53..56 | M | done (2026-12-12, #489) |
 | VZB-22 | The manual's softness under *What it shows*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-21. | VIS-58 | S | done (2026-12-12, #489) |
 | VIZ-09 | Write the module spec for IDEA-74, an adjustable house light in CMDMXVIZ (a level, buttons and keys, kept in the stage file), with the `Builds:` line; the owner approves. Beside V4; before CMDMXVIZ ships with 0.12.0 (owner, 2026-12-13). | IDEA-74 | S | done (2026-12-13, #493) |
-| VZB-23 | `cmdmx-scene` and `cmdmx-viz`: the house light level, its − and + buttons and `[` `]` keys, kept in the stage file's user data; tests `vis_59_…` to `vis_61_…`. Needs VIZ-09. | VIS-59..61 | S | done (2026-12-13, #PRNUM) |
-| VZB-24 | The manual's house light under *What it shows*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-23. | VIS-62 | S | done (2026-12-13, #PRNUM) |
+| VZB-23 | `cmdmx-scene` and `cmdmx-viz`: the house light level, its − and + buttons and `[` `]` keys, kept in the stage file's user data; tests `vis_59_…` to `vis_61_…`. Needs VIZ-09. | VIS-59..61 | S | done (2026-12-13, #495) |
+| VZB-24 | The manual's house light under *What it shows*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-23. | VIS-62 | S | done (2026-12-13, #495) |
 | VZE-12 | CMDMX website: write a `website.md` criterion (amends WEB-10) for a CMDMXVIZ block on the landing page (one sentence, a screenshot from `docs/screenshots/`, marked as a preview, a link to the manual's *The visualiser*) and build it; the owner approves the criterion. Before the 0.12.0 tag (owner, 2026-12-13). For the CMDMX session. | WEB-10 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
