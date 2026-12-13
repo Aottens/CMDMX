@@ -444,3 +444,179 @@ fn pat_53_refused_import_leaves_library_unchanged() {
         "the show and the show folder"
     );
 }
+
+// --- SHW-49: `show.export_mvr {path}` on the real binary (VZE-10). What the file holds is
+// `cmdmx-core/tests/mvr.rs`; here the kept files from the library, the stage file, the write and
+// its warning.
+
+fn unzip(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    (0..zip.len())
+        .map(|i| {
+            let mut f = zip.by_index(i).unwrap();
+            let mut data = Vec::new();
+            f.read_to_end(&mut data).unwrap();
+            (f.name().to_string(), data)
+        })
+        .collect()
+}
+
+/// The GDTF file the export wrote for the fixtures of `spec`'s make and model.
+fn spec_file<'a>(files: &'a BTreeMap<String, Vec<u8>>, model: &str) -> &'a Vec<u8> {
+    files
+        .iter()
+        .find(|(name, _)| name.ends_with(".gdtf") && name.contains(model))
+        .map(|(_, b)| b)
+        .unwrap_or_else(|| panic!("no GDTF for {model} in {:?}", files.keys()))
+}
+
+/// Import the test plot into "Plot" and wait for its kept files.
+fn imported(rig: &mut Rig) {
+    let path = rig.dir.join("plot.mvr");
+    write_mvr(&path, &plot_xml());
+    send(
+        &mut rig.app,
+        json!({"cmd": "patch.import_mvr", "path": path}),
+    );
+    show_fixtures(&rig.shows, |f| f.len() == 4);
+    for model in ["Test RGBW Par", "Test Spot 300"] {
+        bytes_soon(
+            &rig.profiles
+                .join(format!("Colourmotion Test - {model}.gdtf")),
+        );
+    }
+    bytes_soon(&rig.shows.join("Plot.mvr"));
+}
+
+fn export(rig: &mut Rig, path: &Path) -> Value {
+    send(
+        &mut rig.app,
+        json!({"cmd": "show.export_mvr", "path": path}),
+    );
+    until(&mut rig.app, "the export's answer", |m| {
+        // The import's own warnings (a universe's new output) may still be on the socket.
+        m["type"] == "show.export_mvr" || refusal_says(m, "Cannot write the MVR")
+    })
+}
+
+#[test]
+fn shw_49_export_writes_kept_files_the_stage_and_imports_back() {
+    let mut rig = start("shw49-export");
+    imported(&mut rig);
+    let mut other = connect(rig.port);
+    recv(&mut other);
+    let out = rig.dir.join("out/Plot export.mvr");
+    let answer = export(&mut rig, &out);
+    assert_eq!(answer["type"], "show.export_mvr", "{answer}");
+    assert_eq!(answer["path"], out.to_string_lossy().as_ref());
+    // To the asking client only.
+    let seen = drain(&mut other, Duration::from_millis(500));
+    assert!(
+        seen.iter().all(|m| m["type"] != "show.export_mvr"),
+        "{seen:?}"
+    );
+    // Written via a temp file: none is left beside it.
+    let names: Vec<_> = std::fs::read_dir(out.parent().unwrap())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["Plot export.mvr"]);
+
+    let files = unzip(&std::fs::read(&out).unwrap());
+    // The kept files match the show's copies: written as they are.
+    assert_eq!(
+        spec_file(&files, "Test RGBW Par"),
+        &gdtf_archive("rgbw-par")
+    );
+    assert_eq!(spec_file(&files, "Test Spot 300"), &gdtf_archive("spot"));
+    // The stage file (the plot itself, PAT-53) gave its layer, without its fixtures twice.
+    let xml = String::from_utf8(files["GeneralSceneDescription.xml"].clone()).unwrap();
+    assert!(xml.contains("name=\"Lighting\""), "{xml}");
+    assert_eq!(
+        xml.matches(FRONT_1).count() + xml.matches(&FRONT_1.to_uppercase()).count(),
+        1
+    );
+
+    // PAT-53 of the export into a new show gives the same patch.
+    send(&mut rig.app, json!({"cmd": "show.new", "name": "Back"}));
+    until(&mut rig.app, "the new show", |m| {
+        m["type"] == "snapshot" && m["show"]["name"] == "Back"
+    });
+    send(
+        &mut rig.app,
+        json!({"cmd": "patch.import_mvr", "path": out}),
+    );
+    let back = read_soon(&rig.shows.join("Back.cmdmx.json"), |v| {
+        v["patch"]["fixtures"]
+            .as_array()
+            .is_some_and(|f| f.len() == 4)
+    });
+    let key = |f: &Value| {
+        (
+            f["number"].as_u64(),
+            f["name"].as_str().map(String::from),
+            f["profile"].as_str().map(String::from),
+            f["universe"].as_u64(),
+            f["address"].as_u64(),
+            f["uuid"].as_str().map(String::from),
+            f["place"].is_null(),
+        )
+    };
+    let plot = show_fixtures(&rig.shows, |f| f.len() == 4);
+    let mut a: Vec<_> = plot.iter().map(key).collect();
+    let mut b: Vec<_> = back["patch"]["fixtures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(key)
+        .collect();
+    a.sort();
+    b.sort();
+    assert_eq!(a, b);
+}
+
+#[test]
+fn shw_49_a_profile_reimported_with_other_modes_exports_a_made_gdtf() {
+    let mut rig = start("shw49-reimport");
+    imported(&mut rig);
+    // The library's par now has an 8ch mode in place of 6ch; the show keeps 4ch and 6ch.
+    let xml = std::fs::read_to_string(fixtures_dir().join("gdtf/rgbw-par/description.xml"))
+        .unwrap()
+        .replace("Name=\"6ch\"", "Name=\"8ch\"");
+    let other = rig.dir.join("Colourmotion Test@Test RGBW Par.gdtf");
+    std::fs::write(&other, zip_of(&[("description.xml", xml.into_bytes())])).unwrap();
+    send(
+        &mut rig.app,
+        json!({"cmd": "library.import_gdtf", "path": other}),
+    );
+    until(&mut rig.app, "the re-import", |m| {
+        m["type"] == "library.imported"
+    });
+
+    let out = rig.dir.join("reimport.mvr");
+    assert_eq!(export(&mut rig, &out)["type"], "show.export_mvr");
+    let files = unzip(&std::fs::read(&out).unwrap());
+    let par = spec_file(&files, "Test RGBW Par");
+    assert_ne!(
+        par,
+        &std::fs::read(&other).unwrap(),
+        "not the library's new file"
+    );
+    let made = cmdmx_core::library::gdtf::import(par, "gdtf:made")
+        .unwrap()
+        .profile;
+    let modes: Vec<_> = made.modes.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(modes, ["4ch", "6ch"], "the show's modes");
+}
+
+#[test]
+fn shw_49_a_failed_write_is_a_warning() {
+    let mut rig = start("shw49-fail");
+    imported(&mut rig);
+    // A file where the folder should be.
+    let blocker = rig.dir.join("blocker");
+    std::fs::write(&blocker, "a file").unwrap();
+    let answer = export(&mut rig, &blocker.join("out.mvr"));
+    assert!(refusal_says(&answer, "Cannot write the MVR"), "{answer}");
+}

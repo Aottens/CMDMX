@@ -1,8 +1,20 @@
 # engine — State
 
-_Last updated: 2026-12-13 (VZE-09)_
+_Last updated: 2026-12-13 (VZE-10)_
 
 ## Current step
+VZE-10 (2026-12-13, SHW-49): `cmdmx_core::mvr::export(show, kept, stage)` builds an MVR 1.6 zip in memory: every
+patched fixture but zones, by number (uuid, name, `FixtureID` = number, `GDTFSpec` `make@model.gdtf`, `GDTFMode`,
+`universe.address`, `Matrix` = the inverse of the reader's `place()`), placed ones in layer *CMDMX*, unplaced in
+*Unplaced*; one GDTF per profile, `kept(key, show_copy)` or else `gdtf::export`; the stage's `AUXData` and layers copied
+through quick-xml without any `Fixture` subtree, and its other zip entries as they are (ours win on a name clash). An
+unreadable stage is refused ("the stage file is not an MVR"). LIB-45's `xy_of` now uses the exact inverse of the
+importer's matrix and `target_of` snaps float noise below 1e-9 to 0, so a made GDTF re-imports to equal modes. Daemon:
+`show.export_mvr {path}` (class Neutral; refused for assistant clients and, LNK-12, network clients) →
+`Event::ShowExportMvr`; the tick builds the show, thread `mvr-export` reads the stage (≤100 MB) and kept files
+(`kept_gdtf`), writes with `write_atomic` (now `impl AsRef<[u8]>`), answers `show.export_mvr {path}` to the asker or
+warns "Cannot write the MVR: …". Tests `shw_49_…` in `cmdmx-core/tests/mvr.rs` and `cmdmx-daemon/tests/mvr.rs`.
+
 VZE-09 (2026-12-13, PAT-53): `cmdmx_core::mvr` reads an MVR (`read`: zip + `GeneralSceneDescription.xml`, every
 `Fixture` under the layers; uuid lower-cased, `FixtureID`, both address forms, matrix → place with PLN-33's
 rot/tilt/roll, layer *Unplaced* → no place; parent matrices are not composed, a `ponytail:`) and resolves profiles

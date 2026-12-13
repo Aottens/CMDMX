@@ -130,9 +130,10 @@ struct Item<'a> {
 /// CIE xy of a target colour (linear sRGB, D65), the inverse of the importer's `target_of`.
 fn xy_of(c: &TargetColour) -> Option<[f64; 2]> {
     let [r, g, b] = [c.r, c.g, c.b].map(f64::from);
-    let x = 0.412_390_8 * r + 0.357_584_3 * g + 0.180_480_8 * b;
-    let y = 0.212_639 * r + 0.715_168_7 * g + 0.072_192_3 * b;
-    let z = 0.019_330_8 * r + 0.119_194_8 * g + 0.950_532_2 * b;
+    // The exact inverse of the importer's matrix, so a second import gives the colour back (SHW-49).
+    let x = 0.412_395_588_967 * r + 0.357_583_430_764 * g + 0.180_492_647_382 * b;
+    let y = 0.212_586_230_786 * r + 0.715_170_303_703 * g + 0.072_200_498_643 * b;
+    let z = 0.019_297_215_492 * r + 0.119_183_864_581 * g + 0.950_497_125_132 * b;
     let sum = x + y + z;
     (sum > 0.0).then(|| [x / sum, y / sum])
 }

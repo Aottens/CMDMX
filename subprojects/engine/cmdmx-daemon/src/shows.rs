@@ -86,13 +86,13 @@ fn carry_stage(from: &Path, to: &Path, copy: bool) -> Option<String> {
 
 /// SHW-11: write `<path>.tmp`, `fsync` it and rename it over `path`, so `path` is always either
 /// the previous or the new complete file. The folder is created when missing.
-pub fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
+pub fn write_atomic(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
     let tmp = suffixed(path, ".tmp");
     let mut file = fs::File::create(&tmp)?;
-    file.write_all(contents.as_bytes())?;
+    file.write_all(contents.as_ref())?;
     file.sync_all()?;
     fs::rename(&tmp, path)
 }
@@ -108,7 +108,7 @@ pub fn update_state(path: &Path, key: &str, value: serde_json::Value) -> io::Res
         })
         .unwrap_or_default();
     state.insert(key.into(), value);
-    write_atomic(path, &serde_json::Value::Object(state).to_string())
+    write_atomic(path, serde_json::Value::Object(state).to_string())
 }
 
 /// (year, month, day, hour, minute, second) of seconds since the epoch, in UTC.

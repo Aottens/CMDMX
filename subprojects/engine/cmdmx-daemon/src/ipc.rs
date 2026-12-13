@@ -814,6 +814,10 @@ pub enum Command {
     ProfileSave(Profile),
     /// SHW-25: handed to the tick as `Event::ShowReport`, never applied.
     ShowReport,
+    /// SHW-49: handed to the tick as `Event::ShowExportMvr`, never applied.
+    ShowExportMvr {
+        path: String,
+    },
     CueRemove {
         id: PlaybackId,
         cue: CueNumber,
@@ -1265,6 +1269,11 @@ pub enum Event {
     },
     /// SHW-25: the tick renders the report; the writer answers the path to `reply`.
     ShowReport {
+        reply: SyncSender<String>,
+    },
+    /// SHW-49: the tick builds the show; a worker writes the MVR and answers `reply`.
+    ShowExportMvr {
+        path: String,
         reply: SyncSender<String>,
     },
     /// IPC-38: the tick saves the profile into the show; the outcome of the library write
@@ -2470,6 +2479,9 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 .map_err(|e| format!("missing or invalid \"profile\": {e}"))?,
         ))),
         Some("show.report") => Ok(Command::ShowReport),
+        Some("show.export_mvr") => Ok(Command::ShowExportMvr {
+            path: string(&v, "path")?,
+        }),
         Some("patch.profile") => Ok(Command::PatchProfile {
             profile: string(&v, "profile")?,
         }),
@@ -6057,7 +6069,8 @@ fn network_refusal(text: &str, mac1: &str) -> Option<String> {
         | "image.import"
         | "media.relink"
         | "patch.import_mvr"
-        | "patch.import_mvr.read" => Some(format!("Do this on {mac1}")),
+        | "patch.import_mvr.read"
+        | "show.export_mvr" => Some(format!("Do this on {mac1}")),
         "library.import_gdtf" if v.get("path").is_some() => Some(format!("Do this on {mac1}")),
         _ => None,
     }
@@ -6340,6 +6353,12 @@ impl Context {
                     Ok(Command::PatchProfile { profile: key }) => {
                         let reply = reply.clone();
                         if events.send(Event::PatchProfile { key, reply }).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::ShowExportMvr { path }) => {
+                        let reply = reply.clone();
+                        if events.send(Event::ShowExportMvr { path, reply }).is_err() {
                             return;
                         }
                     }

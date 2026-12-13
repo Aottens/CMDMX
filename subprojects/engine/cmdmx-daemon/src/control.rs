@@ -1430,7 +1430,7 @@ impl Control {
             .mappings
             .get(name)
             .ok_or_else(|| format!("unknown mapping '{name}'"))?;
-        write_atomic(&self.dir.join(format!("{name}.json")), &m.to_json())
+        write_atomic(&self.dir.join(format!("{name}.json")), m.to_json())
             .map_err(|e| format!("cannot save mapping '{name}': {e}"))?;
         self.profiles.remove(name);
         Ok(())
