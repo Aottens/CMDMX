@@ -33,7 +33,7 @@ It finds the console on its own (port 7319). One started this way is left open w
 
 Around the rig stands the show's stage: a room, decks, set pieces, stairs, projection screens, LED walls, trusses,
 pipes and imported 3D models. It is kept in a file next to the show, `<show name>.mvr` in the shows folder, so
-A show *Concert* has its stage in `Concert.mvr` beside `Concert.cmdmx.json`. MVR is the exchange format of lighting
+a show *Concert* has its stage in `Concert.mvr` beside `Concert.cmdmx.json`. MVR is the exchange format of lighting
 visualisers, so another visualiser can open the stage too.
 
 - CMDMXVIZ opens the stage of the show CMDMX has open, and the other show's stage when you open another show.
