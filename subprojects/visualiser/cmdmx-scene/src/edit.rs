@@ -21,6 +21,25 @@ pub enum Item {
     Part(String),
 }
 
+impl Scene {
+    /// FIX-68 (VIS-36, VIS-46): where body `index`'s lens lies at rest, or its cell `cell`'s, as
+    /// `rig` draws it. A body drawn by kind hangs its lens below its place ([`Body::lens_at`]); a
+    /// GDTF body hangs from its origin, so a lens it draws lies on its place or cell (a Beam
+    /// geometry's offset is `Fixture3d::aim`'s).
+    pub fn lens_of(&self, index: usize, cell: Option<usize>) -> Option<[f32; 3]> {
+        let b = self.bodies.get(index)?;
+        let at = match cell {
+            None => b.at,
+            Some(k) => b.cells.get(k)?.at,
+        };
+        Some(if self.fixture3d(b.id).is_some() {
+            at
+        } else {
+            b.lens_at(at)
+        })
+    }
+}
+
 impl Body {
     /// VIS-37: the body's box in its own frame, relative to `at`, before turning, as `rig`
     /// draws it (z up; a cell lies inside a bar's box, so a click on a cell picks its fixture).
