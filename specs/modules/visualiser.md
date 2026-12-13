@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -664,6 +664,58 @@ No CMDMX task.
 - **VZB-21 + VZB-22**, one build (VZB-21 is the one M): the two angles, the falloff, the cone and the pool (VIS-53..56);
   then the manual and the run (VIS-58). Needs VZB-20.
 - VIS-57 joins **VZB-17** (V4's GDTF bodies), which now needs VZB-21 too.
+
+## V3e: house light (VIZ-09, IDEA-74; approved by owner 2026-12-13, every recommendation accepted)
+IDEA-74 (owner, 2026-12-12: beside V4): "het omgevingslicht is te donker! Dat moet ook instelbaar worden." The ambient
+light is a fixed 300 cd/m² (`rig.rs`, `AMBIENT`), kept low so pools of light show; while placing by hand the stage is
+hard to see. V3e gives the window a house light the operator sets, kept with the stage. It is the last piece before
+CMDMXVIZ ships with CMDMX 0.12.0 as a preview (owner, 2026-12-13; DECISIONS). Builds on VIS-11, 27, 40 and 41. Needs no
+CMDMX change.
+
+### Definitions (V3e)
+- **House light:** the window's ambient light as a level from 0 to 100 %, in steps of 10 %.
+
+### Criteria
+- **VIS-59** **A house light level.** The ambient brightness is the level × 3000 cd/m², so today's 300 cd/m² is 10 %;
+  at 0 % only the lamps light the stage. A level outside 0 … 100 is clamped. A new stage starts at 30 % (constants in
+  one place, tuned in the run). The level changes nothing but the ambient light: beams, pools and lenses stay as they
+  are. Computed in `cmdmx-scene`. Tests `vis_59_…` (0, 10 and 100 %, clamping, a new stage's level).
+- **VIS-60** **Setting it.** The row of part buttons (VIS-41), always shown, ends with the house light: a − and a +
+  button and the level between them ("House 30 %"). Each press moves it one step; so do the keys `[` and `]` while no
+  field is being typed in (VIS-40). The change shows at once. It works inside CMDMX and on its own, also when the lock
+  refuses edits (VIS-42): it is a view setting, not an edit, so it is no undo step (VIS-28). Tests `vis_60_…` (a step
+  each way, stops at 0 and 100, keys ignored while typing).
+- **VIS-61** **Kept with the stage.** The level is saved in the stage file's CMDMXVIZ user data (VIS-27) when the stage
+  is saved, and a stage opens at its level; a stage file without one opens at 30 %. Other programs ignore it. Tests
+  `vis_61_…` (a round trip, a file without the level).
+- **VIS-62** **A hand run**, `tests/manual/visualiser.md` extended, Claude drives on a copy of *Kerk*
+  (`--show-dir /tmp/…`, Art-Net to 127.0.0.1):
+  - *Kerk* opens at 30 % and the stage is plainly visible while the pools of lit lamps still show;
+  - `]` to 100 % and `[` to 0 %, then the buttons back to 50 %;
+  - quit and open again: the level is 50 %;
+  - the frame rate holds (VIS-13).
+
+  Screenshots at 0, 30 and 100 % go in the run file. The manual's *What it shows* says how to set the house light.
+
+### Out of scope for V3e
+House light from a DMX channel or a fader in CMDMX (a later idea, IDEA-74's third open point). A level per view or per
+mode (editing versus watching). The background colour, fog and haze (V5).
+
+### Questions for the owner (V3e)
+Each with a recommendation.
+1. **Kept with the stage, not per Mac** (VIS-61; IDEA-74's first open point). *Recommended:* *Kerk* and a theatre want
+   different levels, and the stage file is what moves with the show.
+2. **Buttons in the part row and two keys** (VIS-60; the second open point). *Recommended:* always in view and one
+   press per step; a slider in Bevy's UI is more work for little gain.
+3. **30 % for a new stage** (VIS-59). *Recommended:* three times today's, so the stage reads while placing and the pools
+   still show; tuned in the run.
+4. **Not from DMX yet** (out of scope; the third open point). *Recommended:* house lights on a fader is a feature of its
+   own, with a patch entry for the house; recorded as an idea when wanted.
+
+### Builds (V3e, proposed)
+No CMDMX task.
+- **VZB-23 + VZB-24**, one build (both S): the level, its buttons and keys and the stage file (VIS-59..61); then the
+  manual and the run (VIS-62). Needs VIZ-09.
 
 ## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
 V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any
