@@ -1,8 +1,11 @@
 # engine — State
 
-_Last updated: 2026-12-13 (LNK-01, LNK-02)_
+_Last updated: 2026-12-13 (FIX-69, FIX-72)_
 
 ## Current step
+FIX-69 + FIX-72 (2026-12-13, LNK-11, 12): loopback and network listeners share `ipc::ws_config()` (48 MiB
+frames), so a GDTF sent as `data` on loopback arrives; `network_refusal` also refuses `image.import` and `media.relink`.
+
 LNK-01 + LNK-02 (2026-12-13, LNK-01..07, 11, 12): new `cmdmx-daemon/src/link.rs`, the network listener (default
 7322, IPv4, every interface). `Link` (owned by the tick, as `Remote`) keeps `state.json` key `link: {on, salt, hash,
 port}`; `link.set {password 8–64, port?}` is hashed on the client thread (`link::hash_login`, RMT's PBKDF2, without
