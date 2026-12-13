@@ -597,6 +597,8 @@ fn spawn_body(
                 alpha_mode: AlphaMode::Add,
                 double_sided: true,
                 cull_mode: None,
+                // VIS-76: the cone is the haze; the air's fog on each added shell would sum to grey.
+                fog_enabled: false,
                 ..beam(0.0)
             })),
             Transform::default(),
@@ -871,6 +873,8 @@ pub fn relight(
     let Some(scene) = &current.scene else { return };
     let t = time.elapsed_secs_f64();
     let dim = if current.connected { 1.0 } else { DIMMED };
+    // VIS-76: the haze scales the cones; at 0 % none are drawn.
+    let haze = cmdmx_scene::haze_gain(current.stage.haze());
     let shown = |on: bool| {
         if on {
             Visibility::Inherited
@@ -899,9 +903,9 @@ pub fn relight(
     }
     for (e, m, shape, mut v) in &mut cones {
         let l = light_of(scene, e, t);
-        let [r, g, b] = l.beam().map(|c| c * dim * BEAM_GAIN);
+        let [r, g, b] = l.beam().map(|c| c * dim * BEAM_GAIN * haze);
         paint(&m.0, Color::linear_rgb(r, g, b));
-        v.set_if_neq(shown(l.is_lit() && shape.len > 0.0));
+        v.set_if_neq(shown(haze > 0.0 && l.is_lit() && shape.len > 0.0));
     }
     for (e, mut s, mut v, power) in &mut pools {
         let l = light_of(scene, e, t);

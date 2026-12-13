@@ -40,11 +40,17 @@ pub enum Click {
     Step(f32),
     /// VIS-60: the house light one step up (`true`) or down.
     House(bool),
+    /// VIS-77: the haze one step up (`true`) or down.
+    Haze(bool),
 }
 
 /// VIS-60: the text showing the house light level.
 #[derive(Component)]
 pub struct HouseLabel;
+
+/// VIS-77: the text showing the haze level.
+#[derive(Component)]
+pub struct HazeLabel;
 
 /// A node that belongs to the UI: a press that starts on it never reaches the 3D window.
 #[derive(Component)]
@@ -121,26 +127,37 @@ pub fn setup(mut commands: Commands) {
                 ))
                 .with_child(text(label, 14.0, TEXT));
             }
-            for (label, up) in [("-", false), ("+", true)] {
-                let node = (
-                    Click::House(up),
-                    Node {
-                        padding: UiRect::axes(px(8), px(4)),
-                        ..default()
-                    },
-                    BackgroundColor(BUTTON),
-                );
-                if up {
-                    row.spawn((
-                        HouseLabel,
-                        text("House 30 %", 14.0, TEXT),
+            for haze in [false, true] {
+                for (label, up) in [("-", false), ("+", true)] {
+                    let click = if haze {
+                        Click::Haze(up)
+                    } else {
+                        Click::House(up)
+                    };
+                    let node = (
+                        click,
                         Node {
-                            padding: UiRect::axes(px(4), px(4)),
+                            padding: UiRect::axes(px(8), px(4)),
                             ..default()
                         },
-                    ));
+                        BackgroundColor(BUTTON),
+                    );
+                    if up {
+                        let shown = (
+                            text(if haze { "Haze 50 %" } else { "House 30 %" }, 14.0, TEXT),
+                            Node {
+                                padding: UiRect::axes(px(4), px(4)),
+                                ..default()
+                            },
+                        );
+                        if haze {
+                            row.spawn((HazeLabel, shown));
+                        } else {
+                            row.spawn((HouseLabel, shown));
+                        }
+                    }
+                    row.spawn(node).with_child(text(label, 14.0, TEXT));
                 }
-                row.spawn(node).with_child(text(label, 14.0, TEXT));
             }
         });
 }
@@ -227,6 +244,7 @@ pub fn click(
         }
         Some(Click::Step(s)) => edit.turn_step = s,
         Some(Click::House(up)) => server::house(&link.0, up),
+        Some(Click::Haze(up)) => server::haze(&link.0, up),
         Some(Click::Add(label)) => {
             let id = uuid::Uuid::new_v4().to_string();
             let part = point().and_then(|p| new_part(label, id.clone(), p));
@@ -401,6 +419,14 @@ pub fn typing_keys(
 /// VIS-60: the label follows the level.
 pub fn house_label(cur: Res<Current>, mut label: Single<&mut Text, With<HouseLabel>>) {
     let want = format!("House {} %", cur.stage.house());
+    if label.0 != want {
+        label.0 = want;
+    }
+}
+
+/// VIS-77: the label follows the level.
+pub fn haze_label(cur: Res<Current>, mut label: Single<&mut Text, With<HazeLabel>>) {
+    let want = format!("Haze {} %", cur.stage.haze());
     if label.0 != want {
         label.0 = want;
     }

@@ -62,6 +62,17 @@ pub fn house(shared: &Mutex<Shared>, up: bool) {
     }
 }
 
+/// VIS-77: the window's `{` / `}` and − / + buttons step the haze, as the house light: no undo step.
+pub fn haze(shared: &Mutex<Shared>, up: bool) {
+    let mut s = lock(shared);
+    let now = s.stage.haze();
+    let next = cmdmx_scene::haze_step(now, up);
+    if next != now {
+        Arc::make_mut(&mut s.stage).set_haze(i32::from(next));
+        touch(&mut s);
+    }
+}
+
 /// VIS-38, VIS-42: the window's move of parts, in one undo step: the person at the screen, so no
 /// guard. A refused list changes nothing.
 pub fn edit_each(shared: &Mutex<Shared>, parts: Vec<Part>) -> Result<(), String> {
