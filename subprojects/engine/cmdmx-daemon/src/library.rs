@@ -51,6 +51,12 @@ pub fn read_gdtf(path: &str) -> Result<(Import, Vec<u8>), String> {
         return Err(format!("{name}: the file is over 100 MB"));
     }
     let bytes = fs::read(path).map_err(|e| format!("{name}: {e}"))?;
+    convert_gdtf(&name, bytes)
+}
+
+/// LNK-11: convert the bytes of a `.gdtf` file; `name` is the file's name, for the errors and the
+/// profile's source.
+pub fn convert_gdtf(name: &str, bytes: Vec<u8>) -> Result<(Import, Vec<u8>), String> {
     let source = format!("gdtf:{name}");
     let import = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         gdtf::import(&bytes, &source)

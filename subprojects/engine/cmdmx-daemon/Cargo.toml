@@ -17,6 +17,8 @@ serialport = { version = "4.10.1", default-features = false }
 tungstenite = "0.30"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+# LNK-11: GDTF sent from Mac 2 as base64; already in the tree through tungstenite.
+data-encoding = "2.11"
 # RMT-02: the remote password as a salted hash.
 pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 sha2 = { version = "0.11", default-features = false }

@@ -146,6 +146,7 @@ dependencies = [
  "cmdmx-core",
  "cmdmx-protocols",
  "core-foundation-sys",
+ "data-encoding",
  "hidapi",
  "libc",
  "midir",

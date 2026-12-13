@@ -92,6 +92,12 @@ pub enum Command {
     },
     /// RMT-01: stop the listener, keep the login.
     RemoteOff,
+    /// LNK-01: as `RemoteSetLogin`, for the network listener.
+    LinkSet {
+        password: String,
+        port: u16,
+    },
+    LinkOff,
     /// RMT-08: from a phone only (`remote::parse_phone_command`); `None` switches Highlight off.
     RemoteHighlight {
         id: Option<FixtureId>,
@@ -1098,6 +1104,11 @@ pub enum LibraryRequest {
     ImportGdtf {
         path: String,
     },
+    /// LNK-11: the file's name and bytes, sent from Mac 2.
+    ImportGdtfData {
+        name: String,
+        data: Vec<u8>,
+    },
 }
 
 pub enum SurfaceReq {
@@ -1115,6 +1126,29 @@ impl Drop for StopFollowing<'_> {
             client: self.1,
             req: SurfaceReq::Follow(None),
         }));
+    }
+}
+
+/// LNK-04: tells the tick this network client is gone, however its thread ends.
+struct LinkGone<'a>(&'a Sender<Event>, u64);
+
+impl Drop for LinkGone<'_> {
+    fn drop(&mut self) {
+        drop(
+            self.0
+                .send(Event::LinkClient(crate::link::ClientEvent::Left {
+                    id: self.1,
+                })),
+        );
+    }
+}
+
+impl Peer {
+    fn mac1(&self) -> &str {
+        match self {
+            Peer::Network { mac1, .. } => mac1,
+            Peer::Loopback => "",
+        }
     }
 }
 
@@ -1228,6 +1262,10 @@ pub enum Event {
     },
     /// RMT-01, 02: the remote's login (already hashed) or off; allowed while locked.
     Remote(crate::remote::Request),
+    /// LNK-01, 05: the network listener's password (already hashed) or off; allowed while locked.
+    Link(crate::link::Request),
+    /// LNK-04: a network client logged in or its thread ended.
+    LinkClient(crate::link::ClientEvent),
 }
 
 /// An unsigned integer field that fits `T`.
@@ -1359,6 +1397,38 @@ fn string(v: &serde_json::Value, key: &str) -> Result<String, String> {
         .and_then(|s| s.as_str())
         .map(String::from)
         .ok_or_else(|| format!("missing or invalid \"{key}\""))
+}
+
+/// LNK-11: a GDTF import names a `path` on this Mac, or sends `name` and base64 `data`; never both.
+fn parse_import_gdtf(v: &serde_json::Value) -> Result<Command, String> {
+    const MAX: usize = 30 * 1024 * 1024;
+    if v.get("data").is_none() {
+        return Ok(Command::Library(LibraryRequest::ImportGdtf {
+            path: string(v, "path")?,
+        }));
+    }
+    if v.get("path").is_some() {
+        return Err("send either \"path\" or \"data\", not both".into());
+    }
+    let name = string(v, "name")?;
+    if name.is_empty() {
+        return Err("missing or invalid \"name\"".into());
+    }
+    let text = string(v, "data")?;
+    // Base64 is 4 characters for 3 bytes: check before decoding.
+    if text.len() / 4 * 3 > MAX + 2 {
+        return Err("the file is over 30 MB".into());
+    }
+    let data = data_encoding::BASE64
+        .decode(text.as_bytes())
+        .map_err(|_| "\"data\" is not base64".to_string())?;
+    if data.len() > MAX {
+        return Err("the file is over 30 MB".into());
+    }
+    Ok(Command::Library(LibraryRequest::ImportGdtfData {
+        name,
+        data,
+    }))
 }
 
 /// A JSON array of strings; `key` names it in the error. `media.import` needs at least one.
@@ -2375,9 +2445,7 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
         Some("library.save_channel_list") => Ok(Command::Library(LibraryRequest::SaveChannelList(
             serde_json::from_value(v.clone()).map_err(|e| format!("invalid channel list: {e}"))?,
         ))),
-        Some("library.import_gdtf") => Ok(Command::Library(LibraryRequest::ImportGdtf {
-            path: string(&v, "path")?,
-        })),
+        Some("library.import_gdtf") => parse_import_gdtf(&v),
         Some("output.add") => parse_output_add(&v),
         Some("output.edit") => {
             let mut change = v.as_object().cloned().unwrap_or_default();
@@ -3149,6 +3217,19 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             })
         }
         Some("remote.off") => Ok(Command::RemoteOff),
+        // LNK-01
+        Some("link.set") => {
+            let password = string(&v, "password")?;
+            if !(8..=64).contains(&password.chars().count()) {
+                return Err("password must be 8-64 characters".into());
+            }
+            let port = opt_uint::<u16>(&v, "port")?.unwrap_or(crate::link::DEFAULT_PORT);
+            if port < 1024 {
+                return Err("port must be 1024-65535".into());
+            }
+            Ok(Command::LinkSet { password, port })
+        }
+        Some("link.off") => Ok(Command::LinkOff),
         // IPC-50
         Some("lock.set") => Ok(Command::LockSet {
             on: boolean(&v, "on")?,
@@ -4070,6 +4151,8 @@ struct Snapshot<'a> {
     lock_code_saved: bool,
     /// RMT-02: `Remote::info`; never the salt, the hash or the password.
     remote: &'a serde_json::Value,
+    /// LNK-04: `Link::info`; never the password.
+    link: &'a serde_json::Value,
 }
 
 /// OUT-33: one output node with its fields, state and detail.
@@ -4317,6 +4400,7 @@ fn assistant_refusal(cmd: &str) -> Option<&'static str> {
         || (family("output.") && cmd != "output.ports")
         || family("rdm.")
         || family("remote.")
+        || family("link.")
         || family("lock.")
     {
         Some(CANNOT)
@@ -4496,6 +4580,7 @@ pub fn snapshot(
         messages,
         locked,
         remote,
+        &serde_json::Value::Null,
         lock_code_saved,
         (false, 0),
     )
@@ -4513,6 +4598,7 @@ pub fn snapshot_with_assistant(
     messages: &[HistoryMessage],
     locked: bool,
     remote: &serde_json::Value,
+    link: &serde_json::Value,
     lock_code_saved: bool,
     assistant: (bool, u32),
 ) -> String {
@@ -4553,6 +4639,7 @@ pub fn snapshot_with_assistant(
         editing: editing_info(engine),
         lock_code_saved,
         remote,
+        link,
     })
 }
 
@@ -5517,9 +5604,15 @@ fn library_reply(
                 .save_channel_list(&list)?;
             Ok(saved(&list.manufacturer, &list.model))
         }
-        LibraryRequest::ImportGdtf { path } => {
+        req @ (LibraryRequest::ImportGdtf { .. } | LibraryRequest::ImportGdtfData { .. }) => {
             // Read and convert before taking the lock: a big file must not block other clients.
-            let (import, bytes) = crate::library::read_gdtf(&path)?;
+            let (import, bytes) = match req {
+                LibraryRequest::ImportGdtfData { name, data } => {
+                    crate::library::convert_gdtf(&name, data)?
+                }
+                LibraryRequest::ImportGdtf { path } => crate::library::read_gdtf(&path)?,
+                _ => return Err("not a GDTF import".into()),
+            };
             let p = &import.profile;
             let mut guard = lib.write().map_err(|_| LIBRARY_POISONED)?;
             let library = guard.as_mut().ok_or(LIBRARY_LOADING)?;
@@ -5760,6 +5853,12 @@ fn show_event(shows: &Shows, req: ShowRequest) -> Event {
 /// temp folder nobody writes to.
 #[cfg(test)]
 pub fn spawn_server(port: u16) -> std::io::Result<(Receiver<Event>, SocketAddr)> {
+    let (rx, addr, _) = spawn_server_ctx(port)?;
+    Ok((rx, addr))
+}
+
+#[cfg(test)]
+fn spawn_server_ctx(port: u16) -> std::io::Result<(Receiver<Event>, SocketAddr, Context)> {
     let dir = std::env::temp_dir().join(format!("cmdmx-ipc-shows-{}", std::process::id()));
     let shows = Shows::new(dir.join("Shows"), dir.join("state.json"));
     spawn_server_with(
@@ -5785,30 +5884,34 @@ pub fn spawn_server_with(
     locked: Arc<AtomicBool>,
     allowed: Arc<AtomicBool>,
     devices: crate::rdm::SharedDevices,
-) -> std::io::Result<(Receiver<Event>, SocketAddr)> {
+) -> std::io::Result<(Receiver<Event>, SocketAddr, Context)> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
     let addr = listener.local_addr()?;
     let (events, rx) = channel();
+    let ctx = Context {
+        events,
+        library,
+        shows,
+        started,
+        locked,
+        allowed,
+        devices,
+    };
+    let shared = ctx.clone();
     std::thread::Builder::new()
         .name("ipc-listener".into())
         .spawn(move || {
             for stream in listener.incoming().flatten() {
-                let events = events.clone();
-                let library = Arc::clone(&library);
-                let shows = Arc::clone(&shows);
-                let locked = Arc::clone(&locked);
-                let allowed = Arc::clone(&allowed);
-                let devices = Arc::clone(&devices);
+                let ctx = shared.clone();
                 // A failed spawn only loses this one client.
                 let _ = std::thread::Builder::new()
                     .name("ipc-client".into())
                     .spawn(move || {
                         // IPC-07: a panic closes only this client.
                         if catch_unwind(AssertUnwindSafe(|| {
-                            serve_client(
-                                stream, &events, &library, &shows, started, &locked, &allowed,
-                                &devices,
-                            )
+                            if let Ok(ws) = tungstenite::accept_hdr(stream, refuse_origin) {
+                                ctx.serve(ws, &Peer::Loopback);
+                            }
                         }))
                         .is_err()
                         {
@@ -5817,12 +5920,52 @@ pub fn spawn_server_with(
                     });
             }
         })?;
-    Ok((rx, addr))
+    Ok((rx, addr, ctx))
+}
+
+/// What a client thread needs from the daemon; the network listener (LNK-07) serves its logged-in
+/// sockets with the same one.
+#[derive(Clone)]
+pub struct Context {
+    events: Sender<Event>,
+    library: SharedLibrary,
+    shows: Arc<Shows>,
+    started: Instant,
+    locked: Arc<AtomicBool>,
+    allowed: Arc<AtomicBool>,
+    devices: crate::rdm::SharedDevices,
+}
+
+/// Who is on the other end of a served socket.
+pub enum Peer {
+    Loopback,
+    /// LNK-05, 07, 12: a logged-in network client; `stop` is set when the listener is switched off.
+    Network {
+        /// Mac 1's computer name, for the refusals.
+        mac1: String,
+        name: String,
+        address: String,
+        stop: Arc<AtomicBool>,
+    },
+}
+
+/// LNK-05, 12: the answer for a command a network client may not send, decided from the raw
+/// message so a form that would not parse is still refused with the same words.
+fn network_refusal(text: &str, mac1: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    match v.get("cmd")?.as_str()? {
+        "link.set" | "link.off" | "remote.set_login" | "remote.off" => {
+            Some(format!("Set this on {mac1}"))
+        }
+        "media.import" | "media.replace" | "show.collect" => Some(format!("Do this on {mac1}")),
+        "library.import_gdtf" if v.get("path").is_some() => Some(format!("Do this on {mac1}")),
+        _ => None,
+    }
 }
 
 /// IPC-02: browsers always send an Origin header; refuse those.
 #[allow(clippy::result_large_err)] // the error type is dictated by tungstenite's callback trait
-fn refuse_origin(req: &Request, resp: Response) -> Result<Response, ErrorResponse> {
+pub(crate) fn refuse_origin(req: &Request, resp: Response) -> Result<Response, ErrorResponse> {
     if req.headers().contains_key("origin") {
         let mut refusal = ErrorResponse::new(Some("browser origins are not allowed".into()));
         *refusal.status_mut() = StatusCode::FORBIDDEN;
@@ -5879,370 +6022,414 @@ pub fn attach_profile(lib: &RwLock<Option<Library>>, cmd: Command) -> Command {
 /// IPC-59: a number per connection, for the view it watches.
 static CLIENTS: AtomicU64 = AtomicU64::new(1);
 
-#[allow(clippy::too_many_arguments)]
-fn serve_client(
-    stream: TcpStream,
-    events: &Sender<Event>,
-    library: &RwLock<Option<Library>>,
-    shows: &Shows,
-    started: Instant,
-    locked: &AtomicBool,
-    allowed: &AtomicBool,
-    devices: &crate::rdm::SharedDevices,
-) {
-    let Ok(mut ws) = tungstenite::accept_hdr(stream, refuse_origin) else {
-        return;
-    };
-    let (tx, out) = sync_channel::<String>(QUEUE);
-    if events.send(Event::Connected(tx)).is_err() {
-        return;
-    }
-    // IPC-24: the tick answers `cue.view` into this queue. It is not `tx`, because a sender kept
-    // here would stop `out` from reporting that the tick dropped this client (IPC-07).
-    let (reply, replies) = sync_channel::<String>(QUEUE);
-    let client = CLIENTS.fetch_add(1, Ordering::Relaxed);
-    let _stop = StopFollowing(events, client);
-    // AST-04: set by `hello {client: "assistant"}`; the guard tells the tick when the thread ends.
-    let mut assistant: Option<AssistantGone> = None;
-    // After the handshake: short timeouts so one thread can both read and write.
-    let tcp = ws.get_mut();
-    if tcp
-        .set_read_timeout(Some(Duration::from_millis(20)))
-        .is_err()
-        || tcp.set_write_timeout(Some(Duration::from_secs(2))).is_err()
-    {
-        return;
-    }
-    loop {
-        match ws.read() {
-            // AST-06: by family, before the command is read.
-            Ok(Message::Text(text))
-                if assistant.is_some() && assistant_refusal_of(text.as_str()).is_some() =>
-            {
-                let w = assistant_refusal_of(text.as_str()).unwrap_or(CANNOT);
-                if events.send(Event::Warning(w.into())).is_err() {
+impl Context {
+    /// IPC-01..: the loop of one app client after its handshake.
+    pub(crate) fn serve(&self, mut ws: tungstenite::WebSocket<TcpStream>, peer: &Peer) {
+        let events = &self.events;
+        let library = &*self.library;
+        let shows = &*self.shows;
+        let started = self.started;
+        let locked = &*self.locked;
+        let allowed = &*self.allowed;
+        let devices = &self.devices;
+        let (tx, out) = sync_channel::<String>(QUEUE);
+        if events.send(Event::Connected(tx)).is_err() {
+            return;
+        }
+        // IPC-24: the tick answers `cue.view` into this queue. It is not `tx`, because a sender kept
+        // here would stop `out` from reporting that the tick dropped this client (IPC-07).
+        let (reply, replies) = sync_channel::<String>(QUEUE);
+        let client = CLIENTS.fetch_add(1, Ordering::Relaxed);
+        let _stop = StopFollowing(events, client);
+        // LNK-04: the tick learns of a network client here and, by the guard, when its thread ends.
+        let _left = match peer {
+            Peer::Network { name, address, .. } => {
+                let joined = crate::link::ClientEvent::Joined {
+                    id: client,
+                    name: name.clone(),
+                    address: address.clone(),
+                };
+                if events.send(Event::LinkClient(joined)).is_err() {
+                    return;
+                }
+                Some(LinkGone(events, client))
+            }
+            Peer::Loopback => None,
+        };
+        // AST-04: set by `hello {client: "assistant"}`; the guard tells the tick when the thread ends.
+        let mut assistant: Option<AssistantGone> = None;
+        // After the handshake: short timeouts so one thread can both read and write.
+        let tcp = ws.get_mut();
+        if tcp
+            .set_read_timeout(Some(Duration::from_millis(20)))
+            .is_err()
+            || tcp.set_write_timeout(Some(Duration::from_secs(2))).is_err()
+        {
+            return;
+        }
+        loop {
+            if let Peer::Network { stop, .. } = peer {
+                if stop.load(Ordering::Relaxed) {
                     return;
                 }
             }
-            Ok(Message::Text(text)) => match parse_command(text.as_str()) {
-                // AST-04
-                Ok(Command::Hello { client }) => {
-                    if assistant.is_none() && client.as_deref() == Some("assistant") {
-                        if events.send(Event::Assistant(true)).is_err() {
-                            return;
-                        }
-                        assistant = Some(AssistantGone(events));
-                    }
-                }
-                // IPC-50: the requests that write a file are refused before they run.
-                Ok(
-                    Command::Library(
-                        LibraryRequest::SaveProfile(_)
-                        | LibraryRequest::SaveChannelList(_)
-                        | LibraryRequest::DeleteProfile { .. }
-                        | LibraryRequest::DuplicateProfile { .. }
-                        | LibraryRequest::ImportGdtf { .. },
-                    )
-                    | Command::Show(
-                        ShowRequest::New { .. }
-                        | ShowRequest::Open { .. }
-                        | ShowRequest::SaveAs { .. }
-                        | ShowRequest::SaveCopy { .. }
-                        | ShowRequest::Rename { .. }
-                        | ShowRequest::Delete { .. }
-                        | ShowRequest::Merge { .. },
-                    ),
-                ) if locked.load(Ordering::Relaxed)
-                    || (assistant.is_some() && !allowed.load(Ordering::Relaxed)) =>
+            match ws.read() {
+                // LNK-05, 12
+                Ok(Message::Text(text))
+                    if matches!(peer, Peer::Network { .. })
+                        && network_refusal(text.as_str(), peer.mac1()).is_some() =>
                 {
-                    // The lock refuses first (AST-05).
-                    let w = if locked.load(Ordering::Relaxed) {
-                        LOCKED
-                    } else {
-                        NOT_ALLOWED
-                    };
-                    if events.send(Event::Warning(w.into())).is_err() {
-                        return;
-                    }
-                }
-                // AST-05: the tick refuses it while locked; here only "not allowed".
-                Ok(Command::ProfileSave(_))
-                    if assistant.is_some()
-                        && !locked.load(Ordering::Relaxed)
-                        && !allowed.load(Ordering::Relaxed) =>
-                {
-                    if events.send(Event::Warning(NOT_ALLOWED.into())).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::Library(req)) => {
-                    if ws
-                        .send(Message::text(answer_library(library, req)))
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-                Ok(Command::LibraryGdtf { profile: key }) => {
-                    let (tx, rx) = std::sync::mpsc::sync_channel(1);
-                    let copy = if events
-                        .send(Event::ProfileCopy {
-                            key: key.clone(),
-                            reply: tx,
-                        })
-                        .is_ok()
-                    {
-                        rx.recv_timeout(Duration::from_secs(2)).ok().flatten()
-                    } else {
-                        None
-                    };
-                    let reply = library_gdtf(library, &key, copy.as_ref());
-                    if ws.send(Message::text(reply)).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::LibraryGels) => {
-                    let reply = library_gels(&cmdmx_core::gel::GelTable::lee());
-                    if ws.send(Message::text(reply)).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::ProfileEmitter { name, cie }) => {
-                    if ws.send(Message::text(profile_emitter(&name, cie))).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::OutputPorts) => {
-                    // An unreadable port list is an empty one; the tick is not involved.
-                    let ports = serialport::available_ports().unwrap_or_default();
-                    if ws.send(Message::text(ports_reply(&ports))).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::Show(ShowRequest::List)) => {
-                    if ws.send(Message::text(answer_show_list(shows))).is_err() {
-                        return;
-                    }
-                    // SHW-23: the open file changed outside; tell once per change.
-                    if let Some(msg) = shows.outside_notice() {
-                        if events.send(Event::Warning(msg)).is_err() {
-                            return;
-                        }
-                    }
-                }
-                Ok(Command::Show(req)) => {
-                    if events.send(client_show_event(shows, req, &reply)).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::ControlMapping { name }) => {
-                    let reply = reply.clone();
-                    if events.send(Event::ControlMapping { name, reply }).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::PatchProfile { profile: key }) => {
-                    let reply = reply.clone();
-                    if events.send(Event::PatchProfile { key, reply }).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::ShowReport) => {
-                    let reply = reply.clone();
-                    if events.send(Event::ShowReport { reply }).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::ProfileSave(profile)) => {
-                    let reply = reply.clone();
-                    if events.send(Event::ProfileSave { profile, reply }).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::Usage(query)) => {
-                    let reply = reply.clone();
-                    if events.send(Event::Usage { query, reply }).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::RdmDiscover { node }) => {
-                    let reply = reply.clone();
-                    if events.send(Event::RdmDiscover { node, reply }).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::PatchRdm {
-                    uids,
-                    profile,
-                    mode,
-                    ..
-                }) => {
-                    // PAT-51: planned here, off the tick; a refusal goes to this client only.
-                    let planned = devices
-                        .read()
-                        .map_err(|_| {
-                            "RDM devices are unavailable after an internal error".to_string()
-                        })
-                        .and_then(|devs| {
-                            let lib = library.read().map_err(|_| LIBRARY_POISONED.to_string())?;
-                            let lib = lib.as_ref().ok_or(LIBRARY_LOADING.to_string())?;
-                            crate::rdm::plan_patch(
-                                &uids,
-                                profile.as_deref(),
-                                mode.as_deref(),
-                                &devs,
-                                lib,
-                            )
-                        });
-                    match planned {
-                        Ok(adds) => {
-                            let cmd = Command::PatchRdm {
-                                uids,
-                                profile,
-                                mode,
-                                adds,
-                            };
-                            let event = if assistant.is_some() {
-                                let line = assistant_line(text.as_str());
-                                Event::AssistantCommand { cmd, line }
-                            } else {
-                                Event::Command(cmd)
-                            };
-                            if events.send(event).is_err() {
-                                return;
-                            }
-                        }
-                        Err(e) => {
-                            if ws.send(Message::text(error(&e))).is_err() {
-                                return;
-                            }
-                        }
-                    }
-                }
-                Ok(Command::Why(fixture)) => {
-                    let reply = reply.clone();
-                    if events.send(Event::Why { fixture, reply }).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::OutputWatch(view)) => {
-                    let reply = reply.clone();
-                    if events
-                        .send(Event::Watch {
-                            client,
-                            view,
-                            reply,
-                        })
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-                Ok(Command::NdiSources) => {
-                    if events.send(Event::NdiSources).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::ZonePreview { zone, on }) => {
-                    let reply = reply.clone();
-                    if events
-                        .send(Event::Preview {
-                            client,
-                            zone,
-                            on,
-                            reply,
-                        })
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-                Ok(Command::SurfaceFollow { on }) => {
-                    let req = SurfaceReq::Follow(on.then(|| reply.clone()));
-                    if events.send(Event::Surface { client, req }).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::SurfaceArmed { function }) => {
-                    let req = SurfaceReq::Armed(function);
-                    if events.send(Event::Surface { client, req }).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::UpdateTargets) => {
-                    let reply = reply.clone();
-                    if events.send(Event::UpdateTargets { reply }).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::CueView { id, cue }) => {
-                    let reply = reply.clone();
-                    if events.send(Event::CueView { id, cue, reply }).is_err() {
-                        return;
-                    }
-                }
-                // RMT-02: hashed here; only the hash goes to the tick.
-                Ok(Command::RemoteSetLogin {
-                    username,
-                    password,
-                    port,
-                }) => {
-                    let event = match crate::remote::hash_login(&username, &password, port) {
-                        Ok(login) => Event::Remote(crate::remote::Request::Login(login)),
-                        Err(w) => Event::Warning(w),
-                    };
-                    if events.send(event).is_err() {
-                        return;
-                    }
-                }
-                Ok(Command::RemoteOff) => {
-                    if events
-                        .send(Event::Remote(crate::remote::Request::Off))
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-                Ok(cmd) => {
-                    let cmd = stamp(cmd, started.elapsed().as_secs_f64());
-                    let cmd = attach_profile(library, cmd);
-                    let event = if assistant.is_some() {
-                        let line = assistant_line(text.as_str());
-                        Event::AssistantCommand { cmd, line }
-                    } else {
-                        Event::Command(cmd)
-                    };
-                    if events.send(event).is_err() {
-                        return;
-                    }
-                }
-                Err(e) => {
+                    let e = network_refusal(text.as_str(), peer.mac1()).unwrap_or_default();
                     if ws.send(Message::text(error(&e))).is_err() {
                         return;
                     }
                 }
-            },
-            Ok(Message::Close(_)) => return,
-            Ok(_) => {}
-            Err(WsError::Io(e))
-                if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
-            Err(_) => return,
-        }
-        loop {
-            match out.try_recv() {
-                Ok(msg) => {
-                    if ws.send(Message::text(msg)).is_err() {
+                // AST-06: by family, before the command is read.
+                Ok(Message::Text(text))
+                    if assistant.is_some() && assistant_refusal_of(text.as_str()).is_some() =>
+                {
+                    let w = assistant_refusal_of(text.as_str()).unwrap_or(CANNOT);
+                    if events.send(Event::Warning(w.into())).is_err() {
                         return;
                     }
                 }
-                Err(TryRecvError::Empty) => break,
-                // The tick dropped this client (queue full, IPC-07) or is gone.
-                Err(TryRecvError::Disconnected) => return,
+                Ok(Message::Text(text)) => match parse_command(text.as_str()) {
+                    // AST-04
+                    Ok(Command::Hello { client }) => {
+                        if assistant.is_none() && client.as_deref() == Some("assistant") {
+                            if events.send(Event::Assistant(true)).is_err() {
+                                return;
+                            }
+                            assistant = Some(AssistantGone(events));
+                        }
+                    }
+                    // IPC-50: the requests that write a file are refused before they run.
+                    Ok(
+                        Command::Library(
+                            LibraryRequest::SaveProfile(_)
+                            | LibraryRequest::SaveChannelList(_)
+                            | LibraryRequest::DeleteProfile { .. }
+                            | LibraryRequest::DuplicateProfile { .. }
+                            | LibraryRequest::ImportGdtf { .. }
+                            | LibraryRequest::ImportGdtfData { .. },
+                        )
+                        | Command::Show(
+                            ShowRequest::New { .. }
+                            | ShowRequest::Open { .. }
+                            | ShowRequest::SaveAs { .. }
+                            | ShowRequest::SaveCopy { .. }
+                            | ShowRequest::Rename { .. }
+                            | ShowRequest::Delete { .. }
+                            | ShowRequest::Merge { .. },
+                        ),
+                    ) if locked.load(Ordering::Relaxed)
+                        || (assistant.is_some() && !allowed.load(Ordering::Relaxed)) =>
+                    {
+                        // The lock refuses first (AST-05).
+                        let w = if locked.load(Ordering::Relaxed) {
+                            LOCKED
+                        } else {
+                            NOT_ALLOWED
+                        };
+                        if events.send(Event::Warning(w.into())).is_err() {
+                            return;
+                        }
+                    }
+                    // AST-05: the tick refuses it while locked; here only "not allowed".
+                    Ok(Command::ProfileSave(_))
+                        if assistant.is_some()
+                            && !locked.load(Ordering::Relaxed)
+                            && !allowed.load(Ordering::Relaxed) =>
+                    {
+                        if events.send(Event::Warning(NOT_ALLOWED.into())).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::Library(req)) => {
+                        if ws
+                            .send(Message::text(answer_library(library, req)))
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    Ok(Command::LibraryGdtf { profile: key }) => {
+                        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+                        let copy = if events
+                            .send(Event::ProfileCopy {
+                                key: key.clone(),
+                                reply: tx,
+                            })
+                            .is_ok()
+                        {
+                            rx.recv_timeout(Duration::from_secs(2)).ok().flatten()
+                        } else {
+                            None
+                        };
+                        let reply = library_gdtf(library, &key, copy.as_ref());
+                        if ws.send(Message::text(reply)).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::LibraryGels) => {
+                        let reply = library_gels(&cmdmx_core::gel::GelTable::lee());
+                        if ws.send(Message::text(reply)).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::ProfileEmitter { name, cie }) => {
+                        if ws.send(Message::text(profile_emitter(&name, cie))).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::OutputPorts) => {
+                        // An unreadable port list is an empty one; the tick is not involved.
+                        let ports = serialport::available_ports().unwrap_or_default();
+                        if ws.send(Message::text(ports_reply(&ports))).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::Show(ShowRequest::List)) => {
+                        if ws.send(Message::text(answer_show_list(shows))).is_err() {
+                            return;
+                        }
+                        // SHW-23: the open file changed outside; tell once per change.
+                        if let Some(msg) = shows.outside_notice() {
+                            if events.send(Event::Warning(msg)).is_err() {
+                                return;
+                            }
+                        }
+                    }
+                    Ok(Command::Show(req)) => {
+                        if events.send(client_show_event(shows, req, &reply)).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::ControlMapping { name }) => {
+                        let reply = reply.clone();
+                        if events.send(Event::ControlMapping { name, reply }).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::PatchProfile { profile: key }) => {
+                        let reply = reply.clone();
+                        if events.send(Event::PatchProfile { key, reply }).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::ShowReport) => {
+                        let reply = reply.clone();
+                        if events.send(Event::ShowReport { reply }).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::ProfileSave(profile)) => {
+                        let reply = reply.clone();
+                        if events.send(Event::ProfileSave { profile, reply }).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::Usage(query)) => {
+                        let reply = reply.clone();
+                        if events.send(Event::Usage { query, reply }).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::RdmDiscover { node }) => {
+                        let reply = reply.clone();
+                        if events.send(Event::RdmDiscover { node, reply }).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::PatchRdm {
+                        uids,
+                        profile,
+                        mode,
+                        ..
+                    }) => {
+                        // PAT-51: planned here, off the tick; a refusal goes to this client only.
+                        let planned = devices
+                            .read()
+                            .map_err(|_| {
+                                "RDM devices are unavailable after an internal error".to_string()
+                            })
+                            .and_then(|devs| {
+                                let lib =
+                                    library.read().map_err(|_| LIBRARY_POISONED.to_string())?;
+                                let lib = lib.as_ref().ok_or(LIBRARY_LOADING.to_string())?;
+                                crate::rdm::plan_patch(
+                                    &uids,
+                                    profile.as_deref(),
+                                    mode.as_deref(),
+                                    &devs,
+                                    lib,
+                                )
+                            });
+                        match planned {
+                            Ok(adds) => {
+                                let cmd = Command::PatchRdm {
+                                    uids,
+                                    profile,
+                                    mode,
+                                    adds,
+                                };
+                                let event = if assistant.is_some() {
+                                    let line = assistant_line(text.as_str());
+                                    Event::AssistantCommand { cmd, line }
+                                } else {
+                                    Event::Command(cmd)
+                                };
+                                if events.send(event).is_err() {
+                                    return;
+                                }
+                            }
+                            Err(e) => {
+                                if ws.send(Message::text(error(&e))).is_err() {
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                    Ok(Command::Why(fixture)) => {
+                        let reply = reply.clone();
+                        if events.send(Event::Why { fixture, reply }).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::OutputWatch(view)) => {
+                        let reply = reply.clone();
+                        if events
+                            .send(Event::Watch {
+                                client,
+                                view,
+                                reply,
+                            })
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    Ok(Command::NdiSources) => {
+                        if events.send(Event::NdiSources).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::ZonePreview { zone, on }) => {
+                        let reply = reply.clone();
+                        if events
+                            .send(Event::Preview {
+                                client,
+                                zone,
+                                on,
+                                reply,
+                            })
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    Ok(Command::SurfaceFollow { on }) => {
+                        let req = SurfaceReq::Follow(on.then(|| reply.clone()));
+                        if events.send(Event::Surface { client, req }).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::SurfaceArmed { function }) => {
+                        let req = SurfaceReq::Armed(function);
+                        if events.send(Event::Surface { client, req }).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::UpdateTargets) => {
+                        let reply = reply.clone();
+                        if events.send(Event::UpdateTargets { reply }).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::CueView { id, cue }) => {
+                        let reply = reply.clone();
+                        if events.send(Event::CueView { id, cue, reply }).is_err() {
+                            return;
+                        }
+                    }
+                    // RMT-02: hashed here; only the hash goes to the tick.
+                    Ok(Command::RemoteSetLogin {
+                        username,
+                        password,
+                        port,
+                    }) => {
+                        let event = match crate::remote::hash_login(&username, &password, port) {
+                            Ok(login) => Event::Remote(crate::remote::Request::Login(login)),
+                            Err(w) => Event::Warning(w),
+                        };
+                        if events.send(event).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::RemoteOff) => {
+                        if events
+                            .send(Event::Remote(crate::remote::Request::Off))
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    // LNK-01: hashed here, as the phone's.
+                    Ok(Command::LinkSet { password, port }) => {
+                        let event = match crate::link::hash_login(&password, port) {
+                            Ok(login) => Event::Link(crate::link::Request::Set(login)),
+                            Err(w) => Event::Warning(w),
+                        };
+                        if events.send(event).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::LinkOff) => {
+                        if events.send(Event::Link(crate::link::Request::Off)).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(cmd) => {
+                        let cmd = stamp(cmd, started.elapsed().as_secs_f64());
+                        let cmd = attach_profile(library, cmd);
+                        let event = if assistant.is_some() {
+                            let line = assistant_line(text.as_str());
+                            Event::AssistantCommand { cmd, line }
+                        } else {
+                            Event::Command(cmd)
+                        };
+                        if events.send(event).is_err() {
+                            return;
+                        }
+                    }
+                    Err(e) => {
+                        if ws.send(Message::text(error(&e))).is_err() {
+                            return;
+                        }
+                    }
+                },
+                Ok(Message::Close(_)) => return,
+                Ok(_) => {}
+                Err(WsError::Io(e))
+                    if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+                Err(_) => return,
             }
-        }
-        while let Ok(msg) = replies.try_recv() {
-            if ws.send(Message::text(msg)).is_err() {
-                return;
+            loop {
+                match out.try_recv() {
+                    Ok(msg) => {
+                        if ws.send(Message::text(msg)).is_err() {
+                            return;
+                        }
+                    }
+                    Err(TryRecvError::Empty) => break,
+                    // The tick dropped this client (queue full, IPC-07) or is gone.
+                    Err(TryRecvError::Disconnected) => return,
+                }
+            }
+            while let Ok(msg) = replies.try_recv() {
+                if ws.send(Message::text(msg)).is_err() {
+                    return;
+                }
             }
         }
     }
@@ -8739,6 +8926,83 @@ mod tests {
             })
         );
         assert!(parse_command(r#"{"v":1,"cmd":"library.import_gdtf"}"#).is_err());
+    }
+
+    #[test]
+    fn lnk_11_import_gdtf_takes_a_path_or_data_never_both() {
+        let data = data_encoding::BASE64.encode(b"PK-not-really");
+        assert_eq!(
+            parse_command(
+                &json!({"v":1,"cmd":"library.import_gdtf","name":"Robe@Robin Esprite.gdtf","data":data})
+                    .to_string()
+            )
+            .unwrap(),
+            Command::Library(LibraryRequest::ImportGdtfData {
+                name: "Robe@Robin Esprite.gdtf".into(),
+                data: b"PK-not-really".to_vec(),
+            })
+        );
+        for bad in [
+            json!({"v":1,"cmd":"library.import_gdtf","name":"a.gdtf","data":data,"path":"/tmp/a.gdtf"}),
+            json!({"v":1,"cmd":"library.import_gdtf","data":data}),
+            json!({"v":1,"cmd":"library.import_gdtf","name":"","data":data}),
+            json!({"v":1,"cmd":"library.import_gdtf","name":"a.gdtf","data":"not base64!"}),
+            json!({"v":1,"cmd":"library.import_gdtf","name":"a.gdtf","data":3}),
+        ] {
+            assert!(parse_command(&bad.to_string()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn lnk_11_data_over_30_mb_is_refused() {
+        const MB30: usize = 30 * 1024 * 1024;
+        let ok = data_encoding::BASE64.encode(&vec![0u8; MB30]);
+        let cmd = json!({"v":1,"cmd":"library.import_gdtf","name":"a.gdtf","data":ok}).to_string();
+        assert!(parse_command(&cmd).is_ok());
+        let big = data_encoding::BASE64.encode(&vec![0u8; MB30 + 1]);
+        let cmd = json!({"v":1,"cmd":"library.import_gdtf","name":"a.gdtf","data":big}).to_string();
+        let e = parse_command(&cmd).unwrap_err();
+        assert!(e.contains("30 MB"), "{e}");
+    }
+
+    #[test]
+    fn lnk_11_data_imports_as_a_path_does() {
+        let lib = library("gdtf-data");
+        let data = data_encoding::BASE64
+            .encode(&std::fs::read(gdtf_file("Generic@RGBW8@test.gdtf")).unwrap());
+        let v = ask(
+            &lib,
+            &json!({"v":1,"cmd":"library.import_gdtf","name":"Generic@RGBW8@test.gdtf","data":data})
+                .to_string(),
+        );
+        assert_eq!(v["type"], "library.imported", "{v}");
+        assert_eq!(v["manufacturer"], "Generic");
+        assert_eq!(v["model"], "Generic RGBW 8-bit");
+        assert_eq!(v["replaced"], false);
+        let p = ask(
+            &lib,
+            r#"{"v":1,"cmd":"library.profile","manufacturer":"Generic","model":"Generic RGBW 8-bit"}"#,
+        );
+        assert_eq!(p["profile"]["source"], "gdtf:Generic@RGBW8@test.gdtf");
+        // A broken file names itself, as with a path.
+        let v = ask(
+            &lib,
+            &json!({"v":1,"cmd":"library.import_gdtf","name":"not a zip.gdtf",
+                    "data":data_encoding::BASE64.encode(b"hello")})
+            .to_string(),
+        );
+        assert_eq!(v["type"], "error", "{v}");
+        assert!(
+            v["message"].as_str().unwrap().contains("not a zip.gdtf"),
+            "{v}"
+        );
+    }
+
+    #[test]
+    fn lnk_05_the_assistant_may_not_send_link_commands() {
+        for cmd in ["link.set", "link.off", "link.anything_later"] {
+            assert_eq!(assistant_refusal(cmd), Some(CANNOT), "{cmd}");
+        }
     }
 
     #[test]
