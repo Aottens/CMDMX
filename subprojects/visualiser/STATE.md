@@ -175,8 +175,8 @@ VZB-23 is V3e, the house light (VIS-59..61):
 The run: `tests/manual/runs/2026-12-13-VZB-24.md` (all four steps; 60–63 fps with *Kerk* all lit at 30 %).
 
 ## Next
-CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); before that tag VZE-12, the site's
-CMDMXVIZ block, in the CMDMX session. V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
+CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
 VZE-11, both in the CMDMX session. FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
