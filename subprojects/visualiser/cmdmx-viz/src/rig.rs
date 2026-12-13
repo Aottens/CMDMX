@@ -514,69 +514,76 @@ fn spawn_body(
             }
             return;
         }
-        for (m, at) in shape(b) {
-            c.spawn((
-                Mesh3d(meshes.add(m)),
-                MeshMaterial3d(look.metal.clone()),
-                Transform::from_translation(at),
-            ));
-        }
-        let mut lenses = Vec::new();
-        for (emit, dx, _, lens) in emitters {
-            lenses.push((
-                Lens,
-                emit,
-                Mesh3d(meshes.add(lens)),
-                MeshMaterial3d(materials.add(StandardMaterial {
-                    base_color: DARK_LENS,
-                    unlit: true,
-                    ..default()
-                })),
-                Transform::from_translation(Vec3::new(dx, 0.0, 0.0)),
-            ));
-            beams.push(emit);
-        }
-        if b.kind != Kind::Mover {
-            for l in lenses {
-                c.spawn(l);
+        // FIX-61: the drawn body hangs below its place.
+        c.spawn((
+            Transform::from_xyz(0.0, -b.hang_depth(), 0.0),
+            Visibility::default(),
+        ))
+        .with_children(|c| {
+            for (m, at) in shape(b) {
+                c.spawn((
+                    Mesh3d(meshes.add(m)),
+                    MeshMaterial3d(look.metal.clone()),
+                    Transform::from_translation(at),
+                ));
             }
-            return;
-        }
-        // A mover: the arms turn with pan about the beam axis (local Y); the head, with its lens,
-        // turns with tilt about the arms' pivot (local X at their height).
-        let pivot = PIVOT;
-        let arm = |x| (Cuboid::new(0.03, 0.36, 0.08), Vec3::new(x, pivot, 0.0));
-        c.spawn((Yoke(index), Transform::default(), Visibility::default()))
-            .with_children(|y| {
-                for (m, at) in [arm(-0.17), arm(0.17)] {
-                    y.spawn((
-                        Mesh3d(meshes.add(m)),
-                        MeshMaterial3d(look.metal.clone()),
-                        Transform::from_translation(at),
-                    ));
+            let mut lenses = Vec::new();
+            for (emit, dx, _, lens) in emitters {
+                lenses.push((
+                    Lens,
+                    emit,
+                    Mesh3d(meshes.add(lens)),
+                    MeshMaterial3d(materials.add(StandardMaterial {
+                        base_color: DARK_LENS,
+                        unlit: true,
+                        ..default()
+                    })),
+                    Transform::from_translation(Vec3::new(dx, 0.0, 0.0)),
+                ));
+                beams.push(emit);
+            }
+            if b.kind != Kind::Mover {
+                for l in lenses {
+                    c.spawn(l);
                 }
-                y.spawn((
-                    HeadPart(index),
-                    Transform::from_xyz(0.0, pivot, 0.0),
-                    Visibility::default(),
-                ))
-                .with_children(|h| {
-                    h.spawn((
-                        Mesh3d(meshes.add(Cylinder::new(0.13, 0.3))),
-                        MeshMaterial3d(look.metal.clone()),
-                        Transform::from_xyz(0.0, 0.16 - pivot, 0.0),
-                    ));
-                    for (lens, emit, mesh, mat, t) in lenses {
-                        h.spawn((
-                            lens,
-                            emit,
-                            mesh,
-                            mat,
-                            t.with_translation(t.translation - Vec3::Y * pivot),
+                return;
+            }
+            // A mover: the arms turn with pan about the beam axis (local Y); the head, with its lens,
+            // turns with tilt about the arms' pivot (local X at their height).
+            let pivot = PIVOT;
+            let arm = |x| (Cuboid::new(0.03, 0.36, 0.08), Vec3::new(x, pivot, 0.0));
+            c.spawn((Yoke(index), Transform::default(), Visibility::default()))
+                .with_children(|y| {
+                    for (m, at) in [arm(-0.17), arm(0.17)] {
+                        y.spawn((
+                            Mesh3d(meshes.add(m)),
+                            MeshMaterial3d(look.metal.clone()),
+                            Transform::from_translation(at),
                         ));
                     }
+                    y.spawn((
+                        HeadPart(index),
+                        Transform::from_xyz(0.0, pivot, 0.0),
+                        Visibility::default(),
+                    ))
+                    .with_children(|h| {
+                        h.spawn((
+                            Mesh3d(meshes.add(Cylinder::new(0.13, 0.3))),
+                            MeshMaterial3d(look.metal.clone()),
+                            Transform::from_xyz(0.0, 0.16 - pivot, 0.0),
+                        ));
+                        for (lens, emit, mesh, mat, t) in lenses {
+                            h.spawn((
+                                lens,
+                                emit,
+                                mesh,
+                                mat,
+                                t.with_translation(t.translation - Vec3::Y * pivot),
+                            ));
+                        }
+                    });
                 });
-            });
+        });
     });
     // Beams and pools are top level: `aim_beams` sets their world place and size.
     for emit in beams {
@@ -740,6 +747,8 @@ fn beam_of(scene: &Scene, stage: &Stage, e: &Emit) -> Option<Beam> {
         });
     }
     let dir = aim(b.rot, b.tilt, b.roll, pan, tilt);
+    // FIX-61: the lens lies below the place.
+    let from = b.lens_at(from);
     // A mover's lens turns with its head, away from the body's point.
     let from = match (e.cell, kind) {
         (None, Kind::Mover) => mover_lens(from, b.rot, b.tilt, b.roll, pan, tilt),

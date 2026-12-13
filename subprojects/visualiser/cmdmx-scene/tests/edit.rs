@@ -116,15 +116,21 @@ fn vis_37_the_nearest_of_two_wins() {
     let scene = scene_of(vec![
         fixture(1, "dimmer", 0, Some(json!({"x": 0, "y": 2, "z": 4}))),
         fixture(2, "dimmer", 0, Some(json!({"x": 0, "y": 4, "z": 4}))),
-        fixture(3, "dimmer", 0, Some(json!({"x": 1, "y": 1, "z": 0}))),
+        // PLN-33: tilt 180 stands it on the deck (FIX-61: a body hangs from its place).
+        fixture(
+            3,
+            "dimmer",
+            0,
+            Some(json!({"x": 1, "y": 1, "z": 0, "tilt": 180})),
+        ),
     ]);
     let stage = stage_of(&[deck()]);
     assert_eq!(
-        pick(&scene, &stage, [0.0, -10.0, 4.1], BACK),
+        pick(&scene, &stage, [0.0, -10.0, 3.9], BACK),
         Some(Item::Fixture(1))
     );
     assert_eq!(
-        pick(&scene, &stage, [0.0, 20.0, 4.1], [0.0, -1.0, 0.0]),
+        pick(&scene, &stage, [0.0, 20.0, 3.9], [0.0, -1.0, 0.0]),
         Some(Item::Fixture(2)),
         "from behind, the other one is nearer"
     );
@@ -449,6 +455,49 @@ fn vis_39_control_places_it_freely() {
     assert_at(hung[0].1, [1.0, 2.0, 4.355]);
     let free = d.release(&scene, &stage, true).places;
     assert_eq!(free, vec![(1, [1.0, 2.0, 0.0])], "⌃ places it freely");
+}
+
+/// FIX-61: the place is where a lamp hangs from, so one hung on a bar hangs below it, its lens at the bottom.
+#[test]
+fn vis_39_a_lamp_hung_on_a_truss_hangs_below_it() {
+    let stage = stage_of(&[truss(2, 0.0, 2.0, 4.5, 0.0, 10.0)]);
+    let at = hang(&stage, [1.3, 2.2, 0.0]).unwrap();
+    for kind in ["mover", "wash", "bar", "dimmer", "other"] {
+        let place = json!({"x": at[0], "y": at[1], "z": at[2]});
+        let scene = scene_of(vec![fixture(1, kind, 0, Some(place))]);
+        let b = scene.body(1).unwrap();
+        let (lo, hi) = b.extent();
+        assert!(close(hi[2], 0.0), "{kind}: its top at the place, {hi:?}");
+        assert!(lo[2] < -0.05, "{kind}: its body below the place, {lo:?}");
+        assert_at(b.lens_at(b.at), [at[0], at[1], at[2] + lo[2]]);
+    }
+}
+
+/// FIX-61: a turned lamp hangs from its place too: its lens lies along its rest beam, the body's depth away.
+#[test]
+fn vis_18_a_hung_lamp_s_lens_lies_along_its_rest_beam_below_its_place() {
+    // PLN-33's front-truss par: rot 0, tilt 45 aims down and to the back.
+    let place = json!({"x": 0, "y": 0, "z": 4, "tilt": 45});
+    let scene = scene_of(vec![fixture(1, "dimmer", 0, Some(place))]);
+    let b = scene.body(1).unwrap();
+    let s = -b.extent().0[2] / 2f32.sqrt();
+    assert_at(b.lens_at(b.at), [0.0, s, 4.0 - s]);
+    // A cell's lens lies as far below the cell.
+    let place = json!({"x": 0, "y": 0, "z": 4, "cell_pitch": 0.1});
+    let scene = scene_of(vec![fixture(2, "bar", 4, Some(place))]);
+    let b = scene.body(2).unwrap();
+    let c = b.cells[0].at;
+    assert_at(b.lens_at(c), [c[0], c[1], c[2] + b.extent().0[2]]);
+}
+
+/// FIX-61 leaves VIS-06 as it was: the unplaced row stands on the floor on its lenses.
+#[test]
+fn vis_06_the_unplaced_row_still_stands_on_the_floor() {
+    let scene = scene_of(vec![fixture(1, "dimmer", 0, None)]);
+    let b = scene.body(1).unwrap();
+    assert!(!b.placed);
+    assert!(close(b.extent().0[2], 0.0), "its foot on the floor");
+    assert_at(b.lens_at(b.at), b.at);
 }
 
 // VIS-38: the pointer on the drag's plane, and the move drawn as it goes.
