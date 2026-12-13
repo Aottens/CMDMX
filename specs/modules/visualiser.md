@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) awaiting the owner's approval (VIZ-11).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -749,7 +749,7 @@ fixture is built. Builds on VIS-06, 08, 10..12, 37..41, 46, 48..51, 59..61. Need
   - the layouts of VIS-67 (one, two, four views);
   - **Numbers** (VIS-65), a toggle;
   - the house light (VIS-60): a sun with the level under it ("30 %"), a click on its upper half one step up, on its
-    lower half one step down;
+    lower half one step down; under it the haze (VIS-77), a cloud, the same way;
   - at the bottom, **Inspector**, a toggle that shows or hides the inspector.
 
   Each entry is an icon from an icon font kept in `fonts/` with its licence (*Recommended:* Lucide, ISC). The pointer
@@ -871,13 +871,68 @@ Each with a recommendation.
 ### Builds (V3f)
 No CMDMX task.
 - **VZB-25 + VZB-26**, one build (VZB-25 is the one M): the sidebar, the inspector and the numbers (VIS-63..65); then
-  the manual and the run (VIS-66). Needs VIZ-10.
+  the manual and the run (VIS-66). Needs VIZ-10 and VZB-31 (haze, V3g).
 - **VZB-27 + VZB-28**, one build (VZB-27 is the one M): the layouts, view types and input per view (VIS-67..69); then
   keeping them, the frame rate, the manual and the run (VIS-70, 71). Needs VZB-25 (the sidebar holds the layouts, the
   views fill the space it leaves).
 - **VZB-29 + VZB-30**, one build (VZB-29 is the one M): cells by kind, their beams and cells from GDTF (VIS-72..74);
-  then the manual and the run (VIS-75). Needs VIZ-10 only, so it can run beside VZB-25: it touches `rig.rs` and
+  then the manual and the run (VIS-75). Needs VIZ-10 and VZB-31 (haze, V3g), and can run beside VZB-25: it touches `rig.rs` and
   `gdtf.rs`, the window builds touch `ui.rs`, `camera.rs` and `edit.rs`.
+
+## V3g: haze (VIZ-11, IDEA-82; awaiting the owner's approval)
+IDEA-82 (owner, 2026-12-13): haze first, before V3f's builds, "want dan zien we ook beter in het vervolg wat de app
+doet". The brief put haze in V5. Today every lit fixture draws its cone at one fixed brightness (`rig.rs`,
+`BEAM_GAIN`), as if the room always held the same thin haze. V3g makes the haze a level the operator sets, kept with
+the stage: none shows only pools and lenses, a lot shows every beam and the air between them. Builds on VIS-11, 55,
+59..61 and 63. Needs no CMDMX change.
+
+### Definitions (V3g)
+- **Haze level:** how much haze hangs in the room, from 0 to 100 %, in steps of 10 %.
+
+### Criteria
+- **VIS-76** **A haze level.** A cone's brightness (VIS-55) is multiplied by the level over 50 %, so 50 % looks as
+  today, 100 % twice as bright and 0 % draws no cones: then only pools and lenses show. The air holds the haze too: a
+  distance fog whose density grows with the level (none at 0 %; at 100 % a wall 20 m away is half hidden), its colour
+  the house light's (VIS-59) scaled down, so a dark room stays dark. A level outside 0 … 100 is clamped. A new stage
+  starts at 50 % (constants in one place, tuned in the run). Pools, lenses and the house light are unchanged. Computed in
+  `cmdmx-scene`. Tests `vis_76_…` (the cone's factor at 0, 50 and 100 %, the fog's density at 0 and 100 %, clamping, a
+  new stage's level).
+- **VIS-77** **Setting it** (amends VIS-60 and VIS-63). Beside the house light in the row of buttons: a − and a + and
+  the level between them ("Haze 50 %"); each press moves one step, as do `{` and `}` (⇧`[` and ⇧`]`) while no field is
+  being typed in. The change shows at once. It is a view setting, as the house light is: it works inside CMDMX and on
+  its own, also while locked, and is no undo step. In the sidebar (VIS-63) it is an entry under the house light, a
+  cloud with the level under it, clicked the same way. Tests `vis_77_…` (a step each way, stops at 0 and 100, keys
+  ignored while typing).
+- **VIS-78** **Kept with the stage.** The level is saved in the stage file's CMDMXVIZ user data (VIS-61) and a stage
+  opens at its level; a file without it opens at 50 %. Tests `vis_78_…` (a round trip, a file without it).
+- **VIS-79** **A hand run**, `tests/manual/visualiser.md` extended, Claude drives on a copy of a show with movers and
+  washes (`--show-dir /tmp/…`, Art-Net to 127.0.0.1): at 0 % the pools only; at 50 % as before V3g; at 100 % with a
+  mover in a position effect, its beam plain to follow; the house light at 0 and at 50 % under full haze; quit and open
+  again at the level left; the frame rate holds (VIS-13). Screenshots at 0, 50 and 100 % in the run file; the manual's
+  *What it shows* says how to set the haze.
+
+### Out of scope for V3g
+Volumetric light (a beam lit inside the haze, cut by the trusses in its way, Bevy's volumetric fog); haze that drifts
+or moves; haze from a hazer fixture's DMX in the patch; a haze level per view.
+
+### Questions for the owner (V3g)
+Each with a recommendation.
+1. **Haze as the cones' brightness and a light fog in the air**, not Bevy's volumetric fog (VIS-76). *Recommended:* it
+   keeps VIS-13's 60 frames per second on a MacBook Air; volumetric light needs a shadow map per lamp and is measured
+   later as an idea of its own, if the cones fall short.
+2. **50 % looks as today, and a new stage starts there** (VIS-76). *Recommended:* nothing jumps for a stage already
+   made; 100 % is a hazy rock show, 0 % a clean room.
+3. **Buttons beside the house light and `{` `}`** (VIS-77). *Recommended:* the house light's own pattern, one key apart
+   from its `[` `]`.
+4. **Not from DMX yet** (out of scope). *Recommended:* a hazer in the patch driving the level is a feature of its own,
+   recorded as an idea when wanted.
+5. **Before V3f's builds** (owner). *Recommended order:* this build first; then VZB-25 (the sidebar takes the haze
+   entry) and VZB-29 (cells), which both touch what this build touches (`ui.rs`, `rig.rs`).
+
+### Builds (V3g, proposed)
+No CMDMX task.
+- **VZB-31 + VZB-32**, one build (both S): the level, its buttons and keys, the fog and the stage file (VIS-76..78);
+  then the manual and the run (VIS-79). Needs VIZ-11. VZB-25 and VZB-29 wait for VZB-31.
 
 ## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
 V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any

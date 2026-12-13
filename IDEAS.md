@@ -107,6 +107,7 @@ the backlog, not the whole idea.
 | IDEA-79 | CMDMXVIZ's window: a sidebar of icons instead of the row of buttons, an inspector with a fixture's properties, numbers that say what they are | specced: `visualiser.md` VIS-63..66 (VIZ-10) | CMDMXVIZ track, next (owner 2026-12-13) | VIS-06, 40, 41, 60 (`ui.rs`) |
 | IDEA-80 | CMDMXVIZ in two or four views, each its own type (Perspective, Top, Front, Back, Left, Right), as 3ds Max | specced: `visualiser.md` VIS-67..71 (VIZ-10) | CMDMXVIZ track, after IDEA-79 (owner 2026-12-13) | VIS-12, 34, 37..39, 48..51 (`camera.rs`, `edit.rs`) |
 | IDEA-81 | CMDMXVIZ draws multi-cell fixtures as they are built: rings on a wash's or mover's lens, a grid, a line for a bar; cells from GDTF | specced: `visualiser.md` VIS-72..75 (VIZ-10) | CMDMXVIZ track, beside IDEA-79 (owner 2026-12-13) | VIS-08, 10, 46 (`rig.rs`, `gdtf.rs`) |
+| IDEA-82 | Haze in CMDMXVIZ as a level the operator sets: beams that show only in haze, the air hazy, kept with the stage | specced: `visualiser.md` VIS-76..79 (VIZ-11) | CMDMXVIZ track, before V3f's builds (owner 2026-12-13) | VIS-11, 55, 59..61, 63 (`rig.rs` `BEAM_GAIN`) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1430,3 +1431,9 @@ een front en side ofzo. Waar men dat wil natuurlijk! Vrij te assignen. 1 view is
 bar's, lenses in a line, while a moving wash with pixel rings has its cells as rings on one lens. **Phase:** CMDMXVIZ track,
 beside IDEA-79; spec V3f, `visualiser.md` VIS-72..75 (VIZ-10). **What it touches now:** `rig.rs`, `gdtf.rs` (only the
 first `Beam`). **Open:** a layout per profile (QLC+'s `Layout`) when a fixture is not built as its kind.
+
+### IDEA-82 — Haze in CMDMXVIZ (2026-12-13)
+**Owner's intent:** "Eerst haze dacht ik?", then, on hearing the brief put it in V5: "Ja, ik wil hem wel eerst, want dan
+zien we ook beter in het vervolg wat de app doet." **Phase:** CMDMXVIZ track, before V3f's builds; spec V3g,
+`visualiser.md` VIS-76..79 (VIZ-11). **What it touches now:** `rig.rs` (`BEAM_GAIN`, one fixed cone brightness).
+**Open:** volumetric light (beams cut by trusses), a hazer's DMX driving the level.
