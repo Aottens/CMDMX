@@ -13,7 +13,6 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tungstenite::protocol::WebSocketConfig;
 use tungstenite::Message;
 
 use crate::ipc::{self, Context, Peer, PROTOCOL};
@@ -21,8 +20,6 @@ use crate::remote::{self, Auth, Credentials, Login};
 
 /// LNK-01: the port until the app sets another.
 pub const DEFAULT_PORT: u16 = 7322;
-/// LNK-11: a 30 MB file as base64 must fit in one frame; tungstenite's default is 16 MiB.
-const MAX_MESSAGE: usize = 48 * 1024 * 1024;
 /// A handshake that has not finished by now is dropped.
 const HANDSHAKE_WAIT: Duration = Duration::from_secs(2);
 const WRONG: &str = "Wrong password";
@@ -118,10 +115,8 @@ fn serve_connection(stream: TcpStream, peer: SocketAddr, shared: &Shared) {
     {
         return;
     }
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(MAX_MESSAGE))
-        .max_frame_size(Some(MAX_MESSAGE));
-    let Ok(mut ws) = tungstenite::accept_hdr_with_config(stream, ipc::refuse_origin, Some(config))
+    let Ok(mut ws) =
+        tungstenite::accept_hdr_with_config(stream, ipc::refuse_origin, Some(ipc::ws_config()))
     else {
         return;
     };

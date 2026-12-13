@@ -5909,7 +5909,11 @@ pub fn spawn_server_with(
                     .spawn(move || {
                         // IPC-07: a panic closes only this client.
                         if catch_unwind(AssertUnwindSafe(|| {
-                            if let Ok(ws) = tungstenite::accept_hdr(stream, refuse_origin) {
+                            if let Ok(ws) = tungstenite::accept_hdr_with_config(
+                                stream,
+                                refuse_origin,
+                                Some(ws_config()),
+                            ) {
                                 ctx.serve(ws, &Peer::Loopback);
                             }
                         }))
@@ -5961,6 +5965,16 @@ fn network_refusal(text: &str, mac1: &str) -> Option<String> {
         "library.import_gdtf" if v.get("path").is_some() => Some(format!("Do this on {mac1}")),
         _ => None,
     }
+}
+
+/// LNK-11: a 30 MB file as base64 must fit in one frame; tungstenite's default is 16 MiB.
+const MAX_MESSAGE: usize = 48 * 1024 * 1024;
+
+/// The WebSocket limits for loopback and network alike.
+pub(crate) fn ws_config() -> tungstenite::protocol::WebSocketConfig {
+    tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(MAX_MESSAGE))
+        .max_frame_size(Some(MAX_MESSAGE))
 }
 
 /// IPC-02: browsers always send an Origin header; refuse those.
