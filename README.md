@@ -42,7 +42,7 @@ Phase 1, under active development, not yet trusted for a full service: the churc
 CMDMX has driven the real church rig through the Eurolite: fades comparable with Lightkey, and `kill -9` mid-show
 dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pixel effects, zones with video and NDI in
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
-the first service; the Plan's views (ZDB-03); a second Mac on the console, its two-Mac run next (LNK-05). Beside
+the first service; the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs (LNK-05). Beside
 it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the service candidate
 ([spec](specs/modules/visualiser.md); next VZE-12, the site). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
@@ -122,7 +122,8 @@ it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, 
   "On <Mac 1>" in the status bar; it retries when the network drops, connects again at the next launch, and
   **File › Use this Mac's engine** goes back. Quit on Mac 2 leaves Mac 1 running. **Network** on Mac 1 turns it on
   and off, with this Mac's addresses and the Macs connected. Mac 2 opens Mac 1's shows and imports GDTF from its own
-  disk; media import, Collect, the engine log and CMDMXVIZ wait for Mac 1, their buttons say so.
+  disk; media import, Collect, the engine log and CMDMXVIZ wait for Mac 1, their buttons say so. The manual's
+  *Operating from a second Mac* walks through it, with what is shared and why to keep it off public Wi-Fi.
 
 **Programmer**
 - Groups with legends: Record, Copy, Move, Delete and Set Legend on the Groups window, group masters
