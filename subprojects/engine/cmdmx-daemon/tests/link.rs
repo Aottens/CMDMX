@@ -418,6 +418,31 @@ fn lnk_03_nothing_of_the_show_before_the_login() {
 }
 
 #[test]
+fn lnk_03_nothing_within_10_s_closes_without_a_snapshot() {
+    // The real 10 s of the criterion; it runs beside the other tests.
+    let (_dir, _d, _app, _, port) = console("lnk03-silent");
+    let mut ws = mac(port);
+    ws.get_mut()
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    let opened = Instant::now();
+    let mut seen = Vec::new();
+    let shut = loop {
+        match ws.read() {
+            Ok(Message::Close(_)) | Err(_) => break opened.elapsed(),
+            Ok(Message::Text(t)) => seen.push(serde_json::from_str::<Value>(&t).unwrap()),
+            Ok(_) => {}
+        }
+        assert!(opened.elapsed() < Duration::from_secs(20), "never closed");
+    };
+    assert!(seen.is_empty(), "nothing before a login: {seen:?}");
+    assert!(
+        shut >= Duration::from_secs(9) && shut < Duration::from_secs(15),
+        "closed after {shut:?}"
+    );
+}
+
+#[test]
 fn lnk_03_a_wrong_password_closes_and_a_right_one_gets_the_snapshot() {
     let (_dir, _d, _app, _, port) = console("lnk03-login");
     let mut ws = mac(port);
