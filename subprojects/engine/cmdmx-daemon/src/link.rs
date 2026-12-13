@@ -177,14 +177,98 @@ fn serve_connection(stream: TcpStream, peer: SocketAddr, shared: &Shared) {
     shared.ctx.serve(ws, &peer);
 }
 
-/// A running listener: the flag that stops it and its clients, and the accept thread.
+/// LNK-06: the `_cmdmx._tcp` advert through the system's own `dns_sd` (libSystem). The record
+/// stays registered while the ref lives; no callback, so nothing needs processing. Dropping it
+/// withdraws the advert. Elsewhere it is a no-op.
+struct Advert(#[cfg(target_os = "macos")] *mut std::ffi::c_void);
+
+// SAFETY: the ref is only used to deallocate it, and `DNSServiceRefDeallocate` may run on any thread.
+#[cfg(target_os = "macos")]
+unsafe impl Send for Advert {}
+
+#[cfg(target_os = "macos")]
+extern "C" {
+    fn DNSServiceRegister(
+        sd_ref: *mut *mut std::ffi::c_void,
+        flags: u32,
+        interface_index: u32,
+        name: *const std::ffi::c_char,
+        regtype: *const std::ffi::c_char,
+        domain: *const std::ffi::c_char,
+        host: *const std::ffi::c_char,
+        port: u16,
+        txt_len: u16,
+        txt: *const std::ffi::c_void,
+        callback: Option<extern "C" fn()>,
+        context: *mut std::ffi::c_void,
+    ) -> i32;
+    fn DNSServiceRefDeallocate(sd_ref: *mut std::ffi::c_void);
+}
+
+impl Advert {
+    #[cfg(target_os = "macos")]
+    fn register(port: u16) -> Result<Advert, String> {
+        // TXT `v=1` is PROTOCOL as one length-prefixed string.
+        let txt = format!("v={PROTOCOL}");
+        let mut record = vec![u8::try_from(txt.len()).unwrap_or(0)];
+        record.extend_from_slice(txt.as_bytes());
+        let mut sd: *mut std::ffi::c_void = std::ptr::null_mut();
+        // SAFETY: every pointer is valid for the call or NULL (system name, domain, host); the
+        // TXT bytes are copied by the call; `sd` is only used when it returns 0.
+        let err = unsafe {
+            DNSServiceRegister(
+                &mut sd,
+                0,
+                0,
+                std::ptr::null(),
+                c"_cmdmx._tcp".as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                port.to_be(),
+                u16::try_from(record.len()).unwrap_or(0),
+                record.as_ptr().cast(),
+                None,
+                std::ptr::null_mut(),
+            )
+        };
+        if err == 0 && !sd.is_null() {
+            Ok(Advert(sd))
+        } else {
+            Err(format!(
+                "Link: Bonjour advert failed (error {err}); reachable by address"
+            ))
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn register(_port: u16) -> Result<Advert, String> {
+        Ok(Advert())
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Advert {
+    fn drop(&mut self) {
+        // SAFETY: the ref came from a successful `DNSServiceRegister` and is freed once, here.
+        unsafe { DNSServiceRefDeallocate(self.0) }
+    }
+}
+
+/// A running listener: the flag that stops it and its clients, the accept thread, the advert.
 struct Listener {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    _advert: Option<Advert>,
 }
 
 // ponytail: IPv4 only, as the phone's listener; add an IPv6 socket when a network needs it.
-fn listen(port: u16, login: &Login, ctx: &Context, mac1: &str) -> Result<Listener, String> {
+/// The listener and, when the Bonjour advert failed, its warning (the listener stays on).
+fn listen(
+    port: u16,
+    login: &Login,
+    ctx: &Context,
+    mac1: &str,
+) -> Result<(Listener, Option<String>), String> {
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).map_err(|e| {
         if e.kind() == ErrorKind::AddrInUse {
             format!("Link: port {port} is in use")
@@ -228,10 +312,18 @@ fn listen(port: u16, login: &Login, ctx: &Context, mac1: &str) -> Result<Listene
             }
         })
         .map_err(|e| format!("Link: cannot start the listener thread: {e}"))?;
-    Ok(Listener {
-        stop,
-        thread: Some(thread),
-    })
+    let (advert, warning) = match Advert::register(port) {
+        Ok(a) => (Some(a), None),
+        Err(w) => (None, Some(w)),
+    };
+    Ok((
+        Listener {
+            stop,
+            thread: Some(thread),
+            _advert: advert,
+        },
+        warning,
+    ))
 }
 
 /// LNK-04: Mac 1's name for the refusals and the app: `scutil` on macOS, else the hostname.
@@ -302,8 +394,9 @@ impl Link {
                 })
             })();
             if saved.get("on") == Some(&json!(true)) {
-                if let Err(w) = link.start() {
-                    warnings.push(w);
+                match link.start() {
+                    Ok(w) => warnings.extend(w),
+                    Err(w) => warnings.push(w),
                 }
             }
         }
@@ -312,11 +405,13 @@ impl Link {
         (link, warnings)
     }
 
-    fn start(&mut self) -> Result<(), String> {
+    /// `Ok` carries the advert's warning, if any; the listener is on either way.
+    fn start(&mut self) -> Result<Option<String>, String> {
         self.stop();
         let login = self.login.as_ref().ok_or("Link: no password is set")?;
-        self.listener = Some(listen(login.port, login, &self.ctx, &self.name)?);
-        Ok(())
+        let (listener, warning) = listen(login.port, login, &self.ctx, &self.name)?;
+        self.listener = Some(listener);
+        Ok(warning)
     }
 
     /// Close the port and every network client; the accept loop notices within 25 ms, and waiting
@@ -351,11 +446,14 @@ impl Link {
             }
             Request::Off => {
                 self.stop();
-                Ok(())
+                Ok(None)
             }
         };
         let saved = self.save(started.is_ok() && self.listener.is_some());
-        started.err().or(saved.err())
+        match started {
+            Ok(w) => w.or(saved.err()),
+            Err(e) => Some(e),
+        }
     }
 
     /// LNK-04: a client logged in or went. "Left" is the notice to send at once; "connected"
