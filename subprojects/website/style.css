@@ -14,4 +14,5 @@ a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .sha{font-family:ui-monospace,Menlo,monospace;font-size:.85rem;overflow-wrap:anywhere}
 figure{margin:1.5rem 0}
 figcaption{color:var(--muted);font-size:.9rem}
+.preview{font-size:.7rem;font-weight:600;vertical-align:middle;border:1px solid var(--line);border-radius:1rem;padding:.1rem .6rem;color:var(--muted)}
 footer{border-top:1px solid var(--line);color:var(--muted);font-size:.9rem;margin-top:2rem}

@@ -4,8 +4,23 @@
     {
       "name": "dashboard",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["scripts/dashboard.py", "--no-open"],
+      "runtimeArgs": [
+        "scripts/dashboard.py",
+        "--no-open"
+      ],
       "port": 7320
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "7330",
+        "-d",
+        "subprojects/website/_site"
+      ],
+      "port": 7330
     }
   ]
 }

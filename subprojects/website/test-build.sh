@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WEB-02, 03, 11..13, 20..23, 30..34, 37, REL-22: runs build.sh against a fake `gh` and checks _site/.
+# WEB-02, 03, 11..13, 20..23, 30..34, 37, 38, REL-22: runs build.sh against a fake `gh` and checks _site/.
 # Usage: subprojects/website/test-build.sh   (needs jq and mdbook; CI runs it in the website job)
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -98,6 +98,12 @@ if build "$tmp/a" FAKE_GH_JSON="$release"; then
   grep -q 'src="brand/' "$page" || grep -q 'srcset="brand/' "$page" || no "WEB-10: the lockup does not come from brand/"
   ls "$tmp/a/_site"/*/*.png >/dev/null 2>&1 || no "WEB-10: no screenshots in _site"
   [ -e "$tmp/a/_site/CNAME" ] && no "WEB-20: CNAME in _site without subprojects/website/CNAME"
+  # WEB-38: the CMDMXVIZ block: heading, Preview label, a screenshot and the manual's The visualiser.
+  has "$page" ">CMDMXVIZ" "WEB-38 heading"
+  has "$page" "Preview" "WEB-38 preview label"
+  grep -qE 'src="screenshots/visualiser[^"]*\.png"' "$page" || no "WEB-38: no CMDMXVIZ screenshot on the page"
+  has "$page" 'href="manual/visualiser.html"' "WEB-38 manual link"
+  [ -s "$tmp/a/_site/manual/visualiser.html" ] || no "WEB-38: manual/visualiser.html not built"
   # WEB-30: the landing page links the manual instead of "being written".
   has "$page" 'href="manual/"' "WEB-30 landing page"
   grep -q "being written" "$page" && no "WEB-30: the landing page still says the manual is being written"
