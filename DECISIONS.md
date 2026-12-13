@@ -5,6 +5,22 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-13 — The link listener: what LNK-01 + LNK-02 chose where the criteria were silent (LNK-01..07, 11, 12)
+
+**Decision:** (1) Loopback (127/8, ::1) counts as local for LNK-03 beside the private, link-local and unique-local
+ranges: it is Mac 1 itself, opens nothing to the internet, and lets the tests and part A of the run reach the
+listener. (2) The listener binds IPv4 only, as the phone's; an IPv6 socket waits until a network needs it. (3) The
+refusals of LNK-05 and LNK-12 are an `error` to the asking network client only, decided from the raw message, so the
+loopback app never sees "Set this on …". (4) A logged-in network client is served by the app's own client loop
+(`ipc::Context::serve`), so LNK-07 holds by construction. (5) GDTF sent as `data` is converted from the bytes
+directly; no temporary file, because the library keeps the bytes itself (LIB-44). (6) "<name> connected" goes out
+after the `link` delta that lists it. (7) The advert uses the system's computer name (a NULL name to
+`DNSServiceRegister`), the same name `link.name` reports.
+**Alternatives:** loopback refused (no test could log in); a dual-stack socket (a port taken on IPv4 alone would not
+be seen the same way); refusals as warnings to every client; a temp file for `data`.
+**Why:** the smallest change that meets the criteria and reuses RMT's and the app's code.
+**Reversal trigger:** a network where Mac 2 reaches Mac 1 only over IPv6; a reason to keep loopback out.
+
 ## 2026-12-13 — 0.13.0 lets a second Mac operate the console; the output stays on Mac 1 (owner)
 
 **Decision:** The release after the service candidate 0.12.0 is 0.13.0, with the app on a second Mac operating the
