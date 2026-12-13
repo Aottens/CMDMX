@@ -546,7 +546,14 @@ fn target_of(x: f64, y: f64) -> Option<TargetColour> {
     if max <= 0.0 {
         return None;
     }
-    let [r, g, b] = rgb.map(|v| (v / max) as f32);
+    // Below 1e-9 is float noise (an exported colour on a gamut edge), not a colour.
+    let [r, g, b] = rgb.map(|v| {
+        if v / max < 1e-9 {
+            0.0
+        } else {
+            (v / max) as f32
+        }
+    });
     Some(TargetColour { r, g, b })
 }
 

@@ -44,7 +44,7 @@ dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pix
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
 the first service; the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs (LNK-05). Beside
 it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the service candidate
-([spec](specs/modules/visualiser.md); next VZE-10 and VZE-12). [`STATE.md`](STATE.md), [`BACKLOG.md`](BACKLOG.md);
+([spec](specs/modules/visualiser.md); next VZE-11 and VZE-12). [`STATE.md`](STATE.md), [`BACKLOG.md`](BACKLOG.md);
 manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -113,6 +113,9 @@ manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 - An MVR file (a designer's plot, as Vectorworks writes one) patches and places its fixtures in the engine: first a plan
   (numbers, addresses, clashes), then one undo step that checks every fixture before it patches any. Its GDTF files
   become user profiles with their file kept, and the MVR becomes the show's stage file when it has none.
+- The engine writes the show back out as an MVR: every fixture with its number, address, mode and place, a GDTF file per
+  profile (the kept file when it still matches, else one made from the show's copy), and the stage's layers and models
+  without their fixtures. Importing that file into a new show gives the same patch. The app's menu items follow.
 - The church rig (56 fixtures from the owner's Lightkey patch) is patched by a one-off into the
   show *Kerk*.
 - A phone remote behind a login set on the Remote screen: the engine serves a patch page on the network (port 7320),

@@ -3,15 +3,16 @@
 //! (`engine/mvr.rs`). Pure: the bytes come in, the file work is the daemon's.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write};
 
 use quick_xml::events::Event;
-use quick_xml::{Reader, XmlVersion};
+use quick_xml::{Reader, Writer, XmlVersion};
 use serde::Serialize;
 
 use crate::library::gdtf;
 use crate::patch::Place;
 use crate::profile::Profile;
+use crate::show::Show;
 use crate::CoreError;
 
 /// One `Fixture` of the file.
@@ -308,4 +309,220 @@ pub fn sources(
         .into_iter()
         .map(|s| (s.to_string(), source(s)))
         .collect()
+}
+
+fn fail(problem: impl ToString) -> CoreError {
+    CoreError::ExportFailed {
+        model: "MVR".into(),
+        problem: problem.to_string(),
+    }
+}
+
+/// `{x,y,z}`.
+fn vec3(v: [f64; 3]) -> String {
+    format!("{{{},{},{}}}", v[0], v[1], v[2])
+}
+
+/// `place`'s `Matrix`, the inverse of `place()`: R = Rz(-rot)·Rx(tilt)·Ry(-roll), its columns are the
+/// images of the fixture's axes, then the offset in mm. No place: identity at the origin.
+fn matrix(place: Option<&Place>) -> String {
+    let p = place.copied().unwrap_or_default();
+    let (sr, cr) = f64::from(p.rot).to_radians().sin_cos();
+    let (st, ct) = f64::from(p.tilt).to_radians().sin_cos();
+    let (sl, cl) = f64::from(p.roll).to_radians().sin_cos();
+    let turn = |[x, y, z]: [f64; 3]| {
+        let (x, z) = (x * cl - z * sl, x * sl + z * cl);
+        let (y, z) = (y * ct - z * st, y * st + z * ct);
+        [x * cr + y * sr, -x * sr + y * cr, z]
+    };
+    let o = [p.x, p.y, p.z].map(|m| f64::from(m) * 1000.0);
+    [
+        turn([1.0, 0.0, 0.0]),
+        turn([0.0, 1.0, 0.0]),
+        turn([0.0, 0.0, 1.0]),
+        o,
+    ]
+    .map(vec3)
+    .concat()
+}
+
+fn esc(text: &str) -> String {
+    quick_xml::escape::escape(text).into_owned()
+}
+
+/// The stage's `AUXData` children and `Layers` children, each without any `Fixture` element.
+fn stage_parts(xml: &str) -> Result<(String, String), CoreError> {
+    let mut reader = Reader::from_str(xml);
+    let mut out = [Writer::new(Vec::new()), Writer::new(Vec::new())];
+    let (mut path, mut skip) = (Vec::<String>::new(), 0usize);
+    let target = |path: &[String]| match path {
+        [g, s, k, _, ..] if g == "GeneralSceneDescription" && s == "Scene" => match k.as_str() {
+            "AUXData" => Some(0),
+            "Layers" => Some(1),
+            _ => None,
+        },
+        _ => None,
+    };
+    loop {
+        let ev = reader.read_event().map_err(fail)?;
+        let to = match &ev {
+            Event::Eof => break,
+            _ if skip > 0 => {
+                match &ev {
+                    Event::Start(_) => skip += 1,
+                    Event::End(_) => skip -= 1,
+                    _ => {}
+                }
+                None
+            }
+            Event::Start(e) => {
+                let name = e.name().as_ref().to_string();
+                let t = target(&path);
+                if name == "Fixture" && t == Some(1) {
+                    skip = 1;
+                    None
+                } else {
+                    path.push(name);
+                    target(&path)
+                }
+            }
+            Event::Empty(e) => {
+                let t = target(&path);
+                let mut deeper = path.clone();
+                deeper.push(e.name().as_ref().to_string());
+                let is_fixture = e.name().as_ref() == "Fixture" && t == Some(1);
+                (!is_fixture).then(|| target(&deeper)).flatten()
+            }
+            Event::End(_) => {
+                let t = target(&path);
+                path.pop();
+                t
+            }
+            Event::Decl(_) | Event::DocType(_) | Event::PI(_) => None,
+            _ => target(&path),
+        };
+        if let Some(i) = to {
+            if let Some(w) = out.get_mut(i) {
+                w.write_event(ev).map_err(fail)?;
+            }
+        }
+    }
+    let [aux, layers] = out.map(|w| String::from_utf8_lossy(&w.into_inner()).into_owned());
+    Ok((aux, layers))
+}
+
+/// SHW-49: the show as an MVR 1.6 file. `kept(key, show_copy)` gives the kept GDTF file when the
+/// caller has one that matches the show's copy; otherwise the file is made (LIB-45). `stage` is the
+/// show's stage file: its layers (without their fixtures) and resources are carried over.
+pub fn export(
+    show: &Show,
+    kept: impl Fn(&str, &Profile) -> Option<Vec<u8>>,
+    stage: Option<&[u8]>,
+) -> Result<Vec<u8>, CoreError> {
+    let mut fixtures: Vec<_> = (show.patch.fixtures.iter())
+        .filter(|f| !f.is_zone())
+        .collect();
+    fixtures.sort_by_key(|f| f.number);
+    let part = |s: &str| s.replace(['/', '\\'], "_");
+    let mut gdtfs = BTreeMap::<String, Vec<u8>>::new();
+    let (mut placed, mut unplaced) = (String::new(), String::new());
+    for f in fixtures {
+        let profile = (show.profiles.get(&f.profile))
+            .ok_or_else(|| fail(format!("fixture {} has no profile {}", f.number, f.profile)))?;
+        let file = format!(
+            "{}@{}.gdtf",
+            part(&profile.manufacturer),
+            part(&profile.model)
+        );
+        if !gdtfs.contains_key(&file) {
+            let bytes = match kept(&f.profile, profile) {
+                Some(b) => b,
+                None => gdtf::export(profile)?,
+            };
+            gdtfs.insert(file.clone(), bytes);
+        }
+        let mode = (f.mode.as_deref())
+            .or(profile.modes.first().map(|m| m.name.as_str()))
+            .unwrap_or_default();
+        let uuid =
+            (f.uuid.clone()).unwrap_or_else(|| format!("00000000-0000-4000-8000-{:012}", f.number));
+        let xml = format!(
+            "<Fixture name=\"{}\" uuid=\"{}\"><Matrix>{}</Matrix><GDTFSpec>{}</GDTFSpec>\
+             <GDTFMode>{}</GDTFMode><Addresses><Address break=\"0\">{}.{}</Address></Addresses>\
+             <FixtureID>{}</FixtureID></Fixture>",
+            esc(&f.name),
+            esc(&uuid),
+            matrix(f.place.as_ref()),
+            esc(&file),
+            esc(mode),
+            f.universe,
+            f.address,
+            f.number
+        );
+        if f.place.is_some() {
+            placed.push_str(&xml);
+        } else {
+            unplaced.push_str(&xml);
+        }
+    }
+
+    let (mut aux, mut layers, mut extras) = (String::new(), String::new(), Vec::new());
+    if let Some(bytes) = stage {
+        let not_mvr =
+            |e: &dyn std::fmt::Display| fail(format!("the stage file is not an MVR: {e}"));
+        let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| not_mvr(&e))?;
+        for i in 0..zip.len() {
+            let mut entry = zip.by_index(i).map_err(|e| not_mvr(&e))?;
+            let name = entry.name().to_string();
+            if entry.is_dir() {
+                continue;
+            }
+            let mut data = Vec::new();
+            entry.read_to_end(&mut data).map_err(|e| not_mvr(&e))?;
+            if name == "GeneralSceneDescription.xml" {
+                let xml = String::from_utf8(data).map_err(|e| not_mvr(&e))?;
+                (aux, layers) = stage_parts(&xml).map_err(|e| not_mvr(&e))?;
+            } else if !gdtfs.contains_key(&name) {
+                extras.push((name, data));
+            }
+        }
+    }
+    let layer = |name: &str, n: u8, body: &str| {
+        if body.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<Layer name=\"{name}\" uuid=\"00000000-0000-4000-8000-00000000c0{n:02}\">\
+                 <ChildList>{body}</ChildList></Layer>"
+            )
+        }
+    };
+    let aux = if aux.is_empty() {
+        aux
+    } else {
+        format!("<AUXData>{aux}</AUXData>")
+    };
+    let scene = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<GeneralSceneDescription verMajor=\"1\" \
+         verMinor=\"6\" provider=\"CMDMX\" providerVersion=\"{}\"><Scene>{aux}<Layers>{layers}{}{}\
+         </Layers></Scene></GeneralSceneDescription>",
+        env!("CARGO_PKG_VERSION"),
+        layer("CMDMX", 1, &placed),
+        layer("Unplaced", 2, &unplaced)
+    );
+
+    let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let opts =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let files = std::iter::once((
+        "GeneralSceneDescription.xml".to_string(),
+        scene.into_bytes(),
+    ))
+    .chain(gdtfs)
+    .chain(extras);
+    for (name, data) in files {
+        w.start_file(name, opts).map_err(fail)?;
+        w.write_all(&data).map_err(fail)?;
+    }
+    Ok(w.finish().map_err(fail)?.into_inner())
 }

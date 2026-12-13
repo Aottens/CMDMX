@@ -503,3 +503,253 @@ fn pat_53_refusals_name_the_first_failure_and_change_nothing() {
         assert!(e.edit_state() == before, "{says}");
     }
 }
+
+// --- SHW-49: MVR export (VZE-10). `mvr::export(show, kept, stage)` builds the file in memory; the
+// daemon picks the kept GDTF files, reads the stage file and writes the result.
+
+fn meta() -> cmdmx_core::show::Meta {
+    cmdmx_core::show::Meta {
+        name: "Plot".into(),
+        created: String::new(),
+        modified: String::new(),
+        app_version: String::new(),
+    }
+}
+
+fn no_kept(_: &str, _: &Profile) -> Option<Vec<u8>> {
+    None
+}
+
+/// The test plot imported into an engine, plus one fixture with all three turns.
+fn imported_plot() -> Engine {
+    let mut e = engine();
+    import(&mut e, &plot(), &Request::default()).unwrap();
+    let turned = one_fixture(&format!(
+        "<GDTFSpec>{PAR_SPEC}</GDTFSpec><GDTFMode>4ch</GDTFMode>\
+         <Addresses><Address break=\"0\">3.100</Address></Addresses>"
+    ))
+    .replace(
+        "<Matrix>{1,0,0}{0,1,0}{0,0,1}{0,0,0}</Matrix>",
+        &format!(
+            "<Matrix>{}</Matrix>",
+            matrix(30.0, -20.0, 15.0, [250.0, -750.0, 3200.0])
+        ),
+    )
+    .replace("<FixtureID>1</FixtureID>", "<FixtureID>7</FixtureID>");
+    let m = mvr::read(&mvr_of(&turned, &[(PAR_SPEC, "rgbw-par")])).unwrap();
+    import(&mut e, &m, &Request::default()).unwrap();
+    e
+}
+
+/// The names of an archive's files and the text of its scene description.
+fn unzip(bytes: &[u8]) -> (BTreeMap<String, Vec<u8>>, String) {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut files = BTreeMap::new();
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).unwrap();
+        let mut data = Vec::new();
+        f.read_to_end(&mut data).unwrap();
+        files.insert(f.name().to_string(), data);
+    }
+    let xml = String::from_utf8(files["GeneralSceneDescription.xml"].clone()).unwrap();
+    (files, xml)
+}
+
+fn sorted(e: &Engine) -> Vec<cmdmx_core::patch::Fixture> {
+    let mut f: Vec<_> = e.fixtures().cloned().collect();
+    f.sort_by_key(|f| f.number);
+    f
+}
+
+#[test]
+fn shw_49_export_then_import_gives_the_same_patch_and_places() {
+    let e = imported_plot();
+    let bytes = mvr::export(&e.to_show(meta()), no_kept, None).unwrap();
+    let m = mvr::read(&bytes).unwrap();
+    assert_eq!(m.fixtures.len(), 5);
+    // FixtureID is the number, Addresses `universe.address`, GDTFMode the mode.
+    let front2 = m.fixtures.iter().find(|f| f.uuid == FRONT_2).unwrap();
+    assert_eq!(front2.fixture_id, Some(102));
+    assert_eq!(front2.address, Some((2, 5)));
+    assert_eq!(front2.gdtf_mode, "6ch");
+    // Every spec it names is in the file.
+    assert!(m
+        .fixtures
+        .iter()
+        .all(|f| m.files.contains_key(&f.gdtf_spec)));
+    let (_, xml) = unzip(&bytes);
+    assert!(
+        xml.contains("verMajor=\"1\"") && xml.contains("verMinor=\"6\""),
+        "MVR 1.6"
+    );
+    assert!(xml.contains("name=\"Unplaced\""), "Spot 2 sits in Unplaced");
+
+    let mut back = engine();
+    import(&mut back, &m, &Request::default()).unwrap();
+    let (a, b) = (sorted(&e), sorted(&back));
+    assert_eq!(a.len(), b.len());
+    for (a, b) in a.iter().zip(&b) {
+        assert_eq!(
+            (a.number, &a.name, &a.profile, &a.mode, a.universe, a.address, &a.uuid),
+            (b.number, &b.name, &b.profile, &b.mode, b.universe, b.address, &b.uuid)
+        );
+        match (a.place, b.place) {
+            (None, None) => {}
+            (Some(p), q) => assert_place(q, [p.x, p.y, p.z], [p.rot, p.tilt, p.roll]),
+            (None, q) => panic!("{} came back placed at {q:?}", a.name),
+        }
+    }
+    // The generated GDTF gives the show's modes back.
+    assert_eq!(
+        back.profile(PAR).unwrap().modes,
+        e.profile(PAR).unwrap().modes
+    );
+}
+
+#[test]
+fn shw_49_a_kept_gdtf_is_written_as_it_is_and_the_rest_is_made() {
+    let e = imported_plot();
+    let kept = gdtf_archive("rgbw-par");
+    let bytes = mvr::export(
+        &e.to_show(meta()),
+        |key, copy| (key == PAR && copy == e.profile(PAR).unwrap()).then(|| kept.clone()),
+        None,
+    )
+    .unwrap();
+    let m = mvr::read(&bytes).unwrap();
+    let spec_of = |uuid: &str| {
+        m.fixtures
+            .iter()
+            .find(|f| f.uuid == uuid)
+            .unwrap()
+            .gdtf_spec
+            .clone()
+    };
+    assert_eq!(
+        m.files[&spec_of(FRONT_1)],
+        kept,
+        "the kept file, byte for byte"
+    );
+    let spot = gdtf::import(&m.files[&spec_of(SPOT_1)], "gdtf:spot")
+        .unwrap()
+        .profile;
+    assert_eq!(
+        spot.modes,
+        e.profile(SPOT).unwrap().modes,
+        "made from the show's copy"
+    );
+    // One file per profile.
+    assert_eq!(m.files.len(), 2);
+}
+
+#[test]
+fn shw_49_a_qlcplus_profiles_generated_gdtf_imports_back() {
+    let qxf =
+        std::fs::read_to_string(fixtures_dir().join("qlcplus/Showtec-LED-Par-56.qxf")).unwrap();
+    let profile = cmdmx_core::library::qlcplus::import(&qxf, "qlcplus")
+        .unwrap()
+        .profile;
+    let key = format!("{}/{}", profile.manufacturer, profile.model);
+    let mut e = engine();
+    e.add_profile(&key, profile.clone()).unwrap();
+    e.patch_add(&PatchAdd {
+        profile: key.clone(),
+        mode: None,
+        count: 2,
+        universe: 1,
+        address: Some(10),
+        number: Some(1),
+    })
+    .unwrap();
+    e.give_uuids(&mut {
+        let mut n = 0;
+        move || {
+            n += 1;
+            format!("00000000-0000-4000-8000-{n:012}")
+        }
+    });
+    let m = mvr::read(&mvr::export(&e.to_show(meta()), no_kept, None).unwrap()).unwrap();
+    assert_eq!(m.fixtures.len(), 2);
+    assert!(m.fixtures.iter().all(|f| f.place.is_none()), "unplaced");
+    let spec = &m.fixtures[0].gdtf_spec;
+    let back = gdtf::import(&m.files[spec], "gdtf:back").unwrap().profile;
+    assert_eq!(back.modes, e.profile(&key).unwrap().modes);
+}
+
+/// A stage file as CMDMXVIZ or another program writes one: a layer with a truss and a model.
+fn stage_xml(fixtures: &str) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<GeneralSceneDescription verMajor="1" verMinor="6" provider="CMDMXVIZ" providerVersion="1">
+  <Scene>
+    <AUXData><Class name="Rigging" uuid="11111111-0000-4000-8000-0000000000C1"/></AUXData>
+    <Layers>
+      <Layer name="Stage" uuid="11111111-0000-4000-8000-0000000000A1">
+        <ChildList>
+          <Truss name="Truss &amp; front" uuid="11111111-0000-4000-8000-000000000001">
+            <Matrix>{{1,0,0}}{{0,1,0}}{{0,0,1}}{{0,-3000,4500}}</Matrix>
+            <Geometries><Geometry3D fileName="models/truss.glb"/></Geometries>
+          </Truss>
+          {fixtures}
+        </ChildList>
+      </Layer>
+    </Layers>
+  </Scene>
+</GeneralSceneDescription>"#
+    )
+}
+
+#[test]
+fn shw_49_the_stage_layers_and_resources_are_copied_without_their_fixtures() {
+    let e = imported_plot();
+    let foreign = r#"<Fixture name="Stray" uuid="99999999-0000-4000-8000-000000000009">
+            <GDTFSpec>Other@Lamp.gdtf</GDTFSpec><GDTFMode>1ch</GDTFMode>
+            <Addresses><Address break="0">9.1</Address></Addresses><FixtureID>900</FixtureID>
+          </Fixture>"#;
+    let model = b"glTF-binary-model".to_vec();
+    let stage = zip_of(&[
+        (
+            "GeneralSceneDescription.xml",
+            stage_xml(foreign).into_bytes(),
+        ),
+        ("models/truss.glb", model.clone()),
+    ]);
+    let bytes = mvr::export(&e.to_show(meta()), no_kept, Some(&stage)).unwrap();
+    let (files, xml) = unzip(&bytes);
+    assert_eq!(files["models/truss.glb"], model, "the resource as it is");
+    assert!(xml.contains("<Layer name=\"Stage\""), "{xml}");
+    assert!(xml.contains("Truss &amp; front"), "{xml}");
+    assert!(xml.contains("models/truss.glb"));
+    assert!(xml.contains("name=\"Rigging\""), "the stage's classes");
+    assert!(
+        !xml.contains("Stray"),
+        "the stage's own fixtures are left out"
+    );
+    assert_eq!(mvr::read(&bytes).unwrap().fixtures.len(), 5);
+}
+
+#[test]
+fn shw_49_an_imported_plot_exports_each_fixture_once() {
+    // PAT-53 made the plot the stage file: its fixtures are in the stage and in the patch.
+    let stage = mvr_of(&plot_xml(), &[(PAR_SPEC, "rgbw-par"), (SPOT_SPEC, "spot")]);
+    let mut e = engine();
+    import(&mut e, &mvr::read(&stage).unwrap(), &Request::default()).unwrap();
+    let bytes = mvr::export(&e.to_show(meta()), no_kept, Some(&stage)).unwrap();
+    let m = mvr::read(&bytes).unwrap();
+    let uuids: BTreeSet<_> = m.fixtures.iter().map(|f| f.uuid.clone()).collect();
+    assert_eq!(m.fixtures.len(), 4);
+    assert_eq!(uuids.len(), 4);
+    let (_, xml) = unzip(&bytes);
+    assert!(
+        xml.contains("name=\"Lighting\""),
+        "the plot's layer stays, empty"
+    );
+}
+
+#[test]
+fn shw_49_a_stage_file_that_is_not_an_mvr_is_refused() {
+    let e = imported_plot();
+    let err = mvr::export(&e.to_show(meta()), no_kept, Some(b"not a zip")).unwrap_err();
+    assert!(err.to_string().to_lowercase().contains("stage"), "{err}");
+}

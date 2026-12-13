@@ -232,7 +232,7 @@ thread only when its file changed outside, and reaches the tick with the name th
 `show.report` (no fields) is rendered on the tick from the show as it is now and written on a thread of its own to
 `<shows folder>/Reports/<name> <yyyy-mm-dd hhmm>.html`; the asking client alone gets `{"type": "show.report", "path":
 "<absolute path>"}`, a failed write is the `warning` "Cannot write the report: …" (IPC-06). Class neutral; the lock does
-not refuse it (IPC-50), as it changes nothing. A new message type, so `v` stays 1 (IPC-41). Wire details (SHW-b, within the approved criterion): `show.list` is
+not refuse it (IPC-50), as it changes nothing. SHW-49: `show.export_mvr {path}` is built the same way and answers `{"type": "show.export_mvr", "path"}` to the asking client; a failed write is the `warning` "Cannot write the MVR: …". A new message type, so `v` stays 1 (IPC-41). Wire details (SHW-b, within the approved criterion): `show.list` is
 answered by the client thread like `library.*`, with the media folder as `media_dir` (MED-09); `modified` is the file's modification time as
 ISO-8601 UTC; names are checked (SHW-09) and an Open is read from disk in the client thread, so
 the tick never waits on a show file; a switch (new, open, save as) reaches the tick as one event,

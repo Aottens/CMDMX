@@ -721,6 +721,8 @@ fn lnk_12_what_names_a_file_on_mac_2_is_refused_from_the_network_only() {
         json!({"cmd": "media.replace", "media": 1, "path": "/tmp/a.mp4"}),
         json!({"cmd": "show.collect", "path": "/tmp/Kerk"}),
         json!({"cmd": "library.import_gdtf", "path": "/tmp/a.gdtf"}),
+        // SHW-49: the path is on the client's own disk.
+        json!({"cmd": "show.export_mvr", "path": "/tmp/a.mvr"}),
     ];
     for cmd in &refused {
         send(&mut ws, cmd.clone());

@@ -665,6 +665,14 @@ fn main() {
                     write_report(path, html, reply, &library_tx);
                     Ok(())
                 }
+                // SHW-49: built here, the stage and kept files are read and the MVR written off the tick.
+                ipc::Event::ShowExportMvr { path, reply } => {
+                    let name = autosave.state().name;
+                    let show = engine.to_show(shows::new_meta(&name, &wall));
+                    let stage = shows::stage(&shows.path(&name));
+                    export_mvr(show, stage, path.into(), &library, reply, &library_tx);
+                    Ok(())
+                }
                 // IPC-38: the show first (one undo step), then the library file off the tick.
                 ipc::Event::ProfileSave { profile, reply } => {
                     let saved = run(
@@ -1380,6 +1388,54 @@ fn write_report(
     }
 }
 
+/// SHW-49: on a thread of its own: the stage file and the kept GDTF files are read, the MVR is built
+/// and written (temp file, then renamed); the path goes to the asking client, a failure is a warning.
+fn export_mvr(
+    show: cmdmx_core::show::Show,
+    stage: PathBuf,
+    path: PathBuf,
+    library: &ipc::SharedLibrary,
+    reply: std::sync::mpsc::SyncSender<String>,
+    warnings: &std::sync::mpsc::Sender<String>,
+) {
+    const MAX: u64 = 100 * 1024 * 1024;
+    let (lib, failed) = (Arc::clone(library), warnings.clone());
+    let work = move || {
+        let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let stage = match std::fs::metadata(&stage) {
+                Ok(m) if m.len() > MAX => return Err("the stage file is too large".to_string()),
+                Ok(_) => Some(std::fs::read(&stage).map_err(|e| format!("the stage file: {e}"))?),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(format!("the stage file: {e}")),
+            };
+            let kept = |key: &str, copy: &cmdmx_core::profile::Profile| {
+                let file = lib.read().ok()?.as_ref()?.kept_gdtf(key, copy)?;
+                std::fs::read(file).ok()
+            };
+            cmdmx_core::mvr::export(&show, kept, stage.as_deref()).map_err(|e| e.to_string())
+        }))
+        .unwrap_or_else(|_| Err("internal error".to_string()));
+        let written =
+            built.and_then(|bytes| shows::write_atomic(&path, bytes).map_err(|e| e.to_string()));
+        match written {
+            Ok(()) => drop(
+                reply.try_send(
+                    serde_json::json!({"v": ipc::PROTOCOL, "type": "show.export_mvr",
+                    "path": path.to_string_lossy()})
+                    .to_string(),
+                ),
+            ),
+            Err(e) => drop(failed.send(format!("Cannot write the MVR: {e}"))),
+        }
+    };
+    if let Err(e) = std::thread::Builder::new()
+        .name("mvr-export".into())
+        .spawn(work)
+    {
+        drop(warnings.send(format!("Cannot write the MVR: {e}")));
+    }
+}
+
 /// IPC-53: a release of a Flash or Swop that was held when the lock came.
 fn lets_go(engine: &Engine, c: &ipc::Command) -> bool {
     use ipc::Command::*;
@@ -2003,7 +2059,7 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
             update_mode,
         } => engine.update(&playbacks, &palettes, update_mode),
         // Answered through `Event::PatchProfile` (IPC-37).
-        PatchProfile { .. } | ShowReport => Ok(()),
+        PatchProfile { .. } | ShowReport | ShowExportMvr { .. } => Ok(()),
         ProfileSave(p) => engine
             .save_profile(&format!("{}/{}", p.manufacturer, p.model), p)
             .map(drop),
@@ -2132,6 +2188,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | UpdateTargets
         | PatchProfile { .. }
         | ShowReport
+        | ShowExportMvr { .. }
         | Control(_)
         | LockSet { .. }
         | Hello { .. }
@@ -5024,6 +5081,11 @@ mod tests {
         (r#"{"v":1,"cmd":"show.open","name":"Kerk"}"#, Class::Reset),
         (r#"{"v":1,"cmd":"show.list"}"#, Class::Neutral),
         (r#"{"v":1,"cmd":"show.report"}"#, Class::Neutral),
+        // SHW-49: neutral, as the report.
+        (
+            r#"{"v":1,"cmd":"show.export_mvr","path":"/tmp/a.mvr"}"#,
+            Class::Neutral,
+        ),
         (
             r#"{"v":1,"cmd":"show.merge.read","name":"Kerk"}"#,
             Class::Neutral,

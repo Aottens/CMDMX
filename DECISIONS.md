@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-13 — The MVR export runs on a thread of its own, refused for assistant and network clients (SHW-49)
+
+**Decision:** `show.export_mvr` is written on a worker thread of its own, as `show.report` (SHW-25), not on the show
+saver thread that SHW-49 names; the point of the criterion, off the tick, temp file then rename, holds. It is refused
+for an assistant client and, with "Do this on <Mac 1>", for a network client (LNK-12), since its path names a file on
+the asker's own disk.
+
+**Alternatives considered:** a new job kind on the saver thread (its jobs and answers are about the open show file, so
+it would bend `Job` and `Autosave::finished` for one export); allowing the assistant as for `show.report` (the report
+goes to a fixed folder, the export to any path).
+
+**Reasoning:** the smallest change that keeps the tick free and the write atomic.
+
+**Reversal trigger:** an export that must wait for a pending autosave to land first.
+
 ## 2026-12-13 — CMDMXVIZ: a soft pool stays as Bevy can draw it (FIX-66, owner)
 
 **Decision:** Where Bevy 0.20's spot falloff cannot make a soft pool half as bright at its beam angle (softness above
