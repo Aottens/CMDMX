@@ -102,6 +102,7 @@ the backlog, not the whole idea.
 | IDEA-74 | CMDMXVIZ's ambient light is too dark; make it adjustable | triaged; spec VIS-59..62 (VIZ-09); next VZB-23 | CMDMXVIZ track, beside V4 (owner 2026-12-12) | `rig.rs` `AMBIENT` (300 cd/m², fixed), `visualiser.md` |
 | IDEA-75 | A finer step for height in CMDMXVIZ: an ⌥-drag moves on the plan grid, 0.5 m in *Kerk*, too coarse for a height | built (VZB-19, VZB-20); spec VIS-51 (VIZ-07) | CMDMXVIZ track, with IDEA-73's handles in V3c (owner 2026-12-12) | VIS-38, PLN-02 (`plan_grid`) |
 | IDEA-76 | Realistic beam falloff in CMDMXVIZ: a soft edge and a bright centre, so a wash looks like a wash and not every beam like a hard spot | built (VZB-21, VZB-22); spec VIS-53..58 (VIZ-08); VIS-57 with VZB-17 (V4) | CMDMXVIZ track, after V3c, before V4 (owner 2026-12-12) | VIS-10, 11, 36, 46 (V4's `Beam`), `rig.rs` (cone and pool) |
+| IDEA-77 | Operate the console from a second Mac: the full app on Mac 2 drives Mac 1's engine live, output stays on Mac 1 | specced: `link.md` LNK-01..18 (P2-17, waiting for the owner) | the release after the service candidate (owner 2026-12-13) | IPC-01 (loopback stays), RMT login code, REL-26, REL-31, AST-06 |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1374,3 +1375,21 @@ Focus and a sharp gobo edge stay with V5 (VIZ-03's question 2).
 **Phase:** CMDMXVIZ track, a small step after V3c with the kind's defaults, before V4, which adds GDTF's values
 (owner, 2026-12-12); spec V3d, `visualiser.md` VIS-53..58 (VIZ-08). **What it touches now:** nothing. **Open:** whether the zoom changes
 the softness too; how bright a soft cone may be before haze (V5) makes it a real beam.
+
+### IDEA-77 — Operate the console from a second Mac (2026-12-13)
+**Owner's intent:** "0.13.0 moet eigenlijk de release worden met de remote control erin. Dus dat ik op een 2e mac ook de
+sessie kan openen" and "DMX overnemen hoefde nog niet van mij. Eerst bedienen en meekijken. Dus wat je op Mac 2 bedient
+zie je ook op Mac 1 veranderen." The full app on Mac 2 operates Mac 1's engine live; the output stays on Mac 1.
+**Triage:**
+- Phase: ships in **0.13.0**, the release after the service candidate 0.12.0 (owner, 2026-12-13). Spec `link.md`
+  LNK-01..18 (P2-17).
+- Related, not repeated here: IDEA-06 (our own web remote with a password, phase 2) and its first slice RMT
+  (`remote.md`, the phone's patch page on its own LAN listener with a login), whose login code this reuses with a
+  listener and password of its own; IPC-01 (the app's port is loopback only, and stays so); IDEA-34 (multi-user,
+  phase 3: a programmer per user), which this does not do, as both Macs share one programmer; IDEA-37 / REL-31 (an app
+  takes over when another engine on the same Mac goes), which must never fire for a remote app; IDEA-69 (tracking
+  backup: taking over the output when Mac 1 goes), later.
+**What it touches now:** the daemon (a third listener, a login, Bonjour), the app (connect, stay connected, what waits
+for Mac 1), `release.md` REL-26 (0.13.0 between 0.12.0 and 1.0.0), `assistant.md` AST-06 (`link.*` refused).
+**Open questions:** answered with P2-17's recommendations, once approved. Left for later: TLS with a certificate Mac 2
+pins on first contact; media import from Mac 2's disk; CMDMXVIZ and surfaces on Mac 2; a programmer per Mac (IDEA-34).

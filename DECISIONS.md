@@ -5,6 +5,23 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-13 — 0.13.0 lets a second Mac operate the console; the output stays on Mac 1 (owner)
+
+**Decision:** The release after the service candidate 0.12.0 is 0.13.0, with the app on a second Mac operating the
+running session of the first over the network, live both ways (IDEA-77, `link.md`). DMX output and the engine stay on
+Mac 1; taking them over is later (IDEA-69). 1.0.0 still follows a service that went well (REL-26). How it is done is
+in P2-17's questions, proposed with recommendations: its own listener and password, one shared programmer, Bonjour
+with a typed fallback, no TLS for now.
+
+**Alternatives considered:** 1.0.0 straight after the service with no feature release between; per-user programmers at
+once (IDEA-34, phase 3); output takeover in the same release (IDEA-69).
+
+**Reasoning:** the owner's words: "Eerst bedienen en meekijken. Dus wat je op Mac 2 bedient zie je ook op Mac 1
+veranderen." The daemon already sends every change to every client, so one shared console over a LAN listener is the
+smallest step that gives that.
+
+**Reversal trigger:** two operators get in each other's way in the shared programmer, which pulls IDEA-34 forward.
+
 ## 2026-12-13 — CMDMXVIZ ships with CMDMX 0.12.0, as a preview (owner)
 
 **Decision:** CMDMXVIZ has no version of its own: it goes out inside `CMDMX.app` with CMDMX's version (REL-32), and
