@@ -517,6 +517,16 @@ fn main() {
             )
                 .chain(),
         );
+    // FIX-60: Bevy's default font is a subset without "—", "…", "·" and "°"; every text without a font of its own
+    // takes the font at the default id, so one font with them goes there (SIL OFL 1.1, `fonts/OFL.txt`).
+    let font = Font::from_bytes(include_bytes!("../fonts/AtkinsonHyperlegible-Bold.ttf").to_vec());
+    if let Err(e) = app
+        .world_mut()
+        .resource_mut::<Assets<Font>>()
+        .insert(AssetId::default(), font)
+    {
+        eprintln!("cmdmx-viz: the window's font: {e:?}");
+    }
     app.run();
 }
 

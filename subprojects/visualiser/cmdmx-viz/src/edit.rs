@@ -373,8 +373,7 @@ pub fn run(
                     if let Some(angle) = ring_angle(o, d, h.centre, *axis) {
                         let v = t.follow(angle, (!cmd).then_some(*turn_step));
                         a.moves = t.release(&a.scene, &a.stage);
-                        // FIX-60: the window's font has no degree sign.
-                        h.label = turn_label(r, v).replace('°', " deg");
+                        h.label = turn_label(r, v);
                     }
                 }
                 (Grip::Arrow(k), _) if h.live => {

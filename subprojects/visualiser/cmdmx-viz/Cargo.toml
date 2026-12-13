@@ -33,5 +33,9 @@ features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { version = "0.2.2", default-features = false, features = ["NSProcessInfo", "NSString"] }
 
+# FIX-60: reads the window's font in a test; the same ttf-parser Bevy's stack already builds.
+[dev-dependencies]
+ttf-parser = "0.25"
+
 [lints]
 workspace = true
