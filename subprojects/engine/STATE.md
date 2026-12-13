@@ -1,8 +1,21 @@
 # engine — State
 
-_Last updated: 2026-12-13 (FIX-69, FIX-72)_
+_Last updated: 2026-12-13 (VZE-09)_
 
 ## Current step
+VZE-09 (2026-12-13, PAT-53): `cmdmx_core::mvr` reads an MVR (`read`: zip + `GeneralSceneDescription.xml`, every
+`Fixture` under the layers; uuid lower-cased, `FixtureID`, both address forms, matrix → place with PLN-33's
+rot/tilt/roll, layer *Unplaced* → no place; parent matrices are not composed, a `ponytail:`) and resolves profiles
+(`sources`: each GDTF of a fixture not skipped parsed in memory; a user profile of the same make and model wins).
+`Engine::import_mvr(mvr, sources, request, dry_run)` (`engine/mvr.rs`) plans without changing anything (numbers, the
+first clash per fixture against the patch and the file's earlier fixtures) and, unless a dry run, refuses on any clash
+or else installs the show copies and patches every fixture, restoring the edit state on a late error; a uuid the show
+holds is left `None` for `give_uuids`. Daemon: `patch.import_mvr.read` / `patch.import_mvr` read the file on the client
+thread (≤500 MB, `catch_unwind`), `Event::ImportMvr` on the tick: the plan (`stage`: no `<show>.mvr` yet) to the asker,
+or one undo step "Import MVR", then `write_mvr_files` off the tick: `save_gdtf` per new profile, then the stage copy
+(temp + rename). Locked: refused; on Mac 2: "Do this on". Tests `pat_53_…` in `cmdmx-core/tests/mvr.rs` and
+`cmdmx-daemon/tests/mvr.rs`; test plot `tests/fixtures/mvr`.
+
 FIX-69 + FIX-72 (2026-12-13, LNK-11, 12): loopback and network listeners share `ipc::ws_config()` (48 MiB
 frames), so a GDTF sent as `data` on loopback arrives; `network_refusal` also refuses `image.import` and `media.relink`.
 

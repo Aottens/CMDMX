@@ -44,3 +44,7 @@ test = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# PAT-53: the tests zip a test MVR in memory; already in the tree through cmdmx-core.
+zip = { version = "8.6", default-features = false }

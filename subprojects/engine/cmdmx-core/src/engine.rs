@@ -24,6 +24,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 mod merge;
+mod mvr;
 mod zones;
 
 use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};

@@ -57,7 +57,7 @@ fn move_with_bak(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// SHW-48: the stage file next to a show file: `<dir>/<name>.cmdmx.json` -> `<dir>/<name>.mvr`.
-fn stage(path: &Path) -> PathBuf {
+pub(crate) fn stage(path: &Path) -> PathBuf {
     let file = path
         .file_name()
         .and_then(|f| f.to_str())

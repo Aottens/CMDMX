@@ -327,6 +327,7 @@ fn main() {
                 | ipc::Event::ProfileSave { .. }
                 | ipc::Event::ShowOpened(_)
                 | ipc::Event::Merge { .. }
+                | ipc::Event::ImportMvr { dry_run: false, .. }
                     if lock.is_on() =>
                 {
                     warn(&mut clients, ipc::LOCKED);
@@ -541,6 +542,52 @@ fn main() {
                             clients.notice(&plan.summary(&name));
                         }
                     })
+                }
+                // PAT-53: a dry run answers the asker with the plan; an import is one undo step, then
+                // the profiles and the stage copy are written off the tick.
+                ipc::Event::ImportMvr {
+                    name,
+                    bytes,
+                    mvr,
+                    sources,
+                    request,
+                    dry_run,
+                    reply,
+                } => {
+                    let stage = shows::stage(&shows.path(&autosave.state().name));
+                    let no_stage = !stage.exists();
+                    if dry_run {
+                        let plan = engine.import_mvr(&mvr, &sources, &request, true);
+                        plan.map(|plan| {
+                            let extra = [("stage", no_stage.into())];
+                            let msg = ipc::merge_message("patch.import_mvr.plan", &plan, extra);
+                            drop(reply.try_send(msg));
+                        })
+                    } else {
+                        let plan = history.edit(&mut engine, "Import MVR", None, |e| {
+                            let plan = e.import_mvr(&mvr, &sources, &request, false)?;
+                            e.give_uuids(&mut uuid_v4);
+                            Ok(plan)
+                        });
+                        plan.map(|plan| {
+                            clients.notice(&format!(
+                                "Imported {} fixtures from {name}",
+                                plan.fixtures.len()
+                            ));
+                            let saves = (plan.profiles.iter())
+                                .filter_map(|key| {
+                                    sources.iter().find_map(|(spec, s)| match s {
+                                        Ok(s) if &s.key == key => {
+                                            Some((s.profile.clone(), mvr.files.get(spec)?.clone()))
+                                        }
+                                        _ => None,
+                                    })
+                                })
+                                .collect();
+                            let stage = no_stage.then_some((stage, bytes));
+                            write_mvr_files(&library, saves, stage, &library_tx);
+                        })
+                    }
                 }
                 // IPC-54: counted by the core; an unknown palette is a warning like the delete's.
                 ipc::Event::Usage { query, reply } => {
@@ -1259,6 +1306,47 @@ fn write_library_file(
     }
 }
 
+/// PAT-53: after an import, on a thread of its own: each new profile with its kept `.gdtf` file, one
+/// after the other, then the stage copy (a temp file, then renamed). A failure is one warning and
+/// leaves the patch as it is.
+fn write_mvr_files(
+    library: &ipc::SharedLibrary,
+    profiles: Vec<(cmdmx_core::profile::Profile, Vec<u8>)>,
+    stage: Option<(PathBuf, Vec<u8>)>,
+    warnings: &std::sync::mpsc::Sender<String>,
+) {
+    let lib = Arc::clone(library);
+    let tx = warnings.clone();
+    let work = move || {
+        let saved = (|| {
+            let mut guard = lib
+                .write()
+                .map_err(|_| "the library is unavailable".to_string())?;
+            let library = guard.as_mut().ok_or("the library is loading")?;
+            profiles
+                .iter()
+                .try_for_each(|(profile, gdtf)| library.save_gdtf(profile, gdtf))
+        })();
+        if let Err(e) = saved {
+            drop(tx.send(format!("Patched, but not saved in the library: {e}")));
+        }
+        if let Some((path, bytes)) = stage {
+            let tmp = path.with_extension("mvr.tmp");
+            let copied = std::fs::write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, &path));
+            if let Err(e) = copied {
+                drop(std::fs::remove_file(&tmp));
+                drop(tx.send(format!("Patched, but the stage was not copied: {e}")));
+            }
+        }
+    };
+    if let Err(e) = std::thread::Builder::new()
+        .name("mvr-files".into())
+        .spawn(work)
+    {
+        drop(warnings.send(format!("Patched, but the files were not written: {e}")));
+    }
+}
+
 /// SHW-25: write the report on a thread of its own; the path goes to the asking client.
 fn write_report(
     path: std::path::PathBuf,
@@ -1544,8 +1632,8 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         GroupLegend { group, legend } => engine.set_group_legend(group, &legend),
         // Answered in the client thread; the tick never sees it (LIB-14).
         Library(_) => Ok(()),
-        // Handled before `apply` (SHW-15).
-        Show(_) => Ok(()),
+        // Handled before `apply` (SHW-15); an MVR import is `Event::ImportMvr` (PAT-53).
+        Show(_) | PatchImportMvr { .. } => Ok(()),
         // Handled by the control layer on the tick (CTL-40).
         Control(_) | LockSet { .. } | LockSaveCode { .. } | ControlMapping { .. } => Ok(()),
         // Handled on the client thread and the tick (AST-04, AST-05).
@@ -2031,6 +2119,7 @@ fn class(cmd: &ipc::Command) -> Class {
             | Collect { .. }
             | Merge { .. },
         )
+        | PatchImportMvr { .. }
         | CueView { .. }
         | Usage(_)
         | Why(_)

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<!-- Written for CMDMX tests (PAT-53), laid out as Vectorworks 2025 writes an MVR 1.6. Not a real plot. -->
+<GeneralSceneDescription verMajor="1" verMinor="6" provider="Vectorworks" providerVersion="2025">
+  <UserData/>
+  <Scene>
+    <AUXData>
+      <Class name="Lighting-Front" uuid="2B5A3C1E-0000-4000-8000-0000000000C1"/>
+    </AUXData>
+    <Layers>
+      <Layer name="Lighting" uuid="2B5A3C1E-0000-4000-8000-0000000000A1">
+        <ChildList>
+          <Fixture name="Front 1" uuid="A1B2C3D4-0001-4000-8000-000000000001">
+            <Matrix>{1.000000,0.000000,0.000000}{0.000000,1.000000,0.000000}{0.000000,0.000000,1.000000}{-2000.000000,-1000.000000,4500.000000}</Matrix>
+            <Classing>2B5A3C1E-0000-4000-8000-0000000000C1</Classing>
+            <GDTFSpec>Colourmotion Test@Test RGBW Par.gdtf</GDTFSpec>
+            <GDTFMode>4ch</GDTFMode>
+            <Focus/>
+            <CastShadow>false</CastShadow>
+            <Addresses>
+              <Address break="0">1.1</Address>
+            </Addresses>
+            <FixtureID>101</FixtureID>
+            <UnitNumber>1</UnitNumber>
+            <FixtureTypeId>0</FixtureTypeId>
+            <CustomId>0</CustomId>
+            <Color>0.312712,0.329008,100.000000</Color>
+          </Fixture>
+          <Fixture name="Front 2" uuid="A1B2C3D4-0002-4000-8000-000000000002">
+            <Matrix>{0.000000,-1.000000,0.000000}{0.707107,0.000000,0.707107}{-0.707107,0.000000,0.707107}{0.000000,-3000.000000,4500.000000}</Matrix>
+            <Classing>2B5A3C1E-0000-4000-8000-0000000000C1</Classing>
+            <GDTFSpec>Colourmotion Test@Test RGBW Par.gdtf</GDTFSpec>
+            <GDTFMode>6ch</GDTFMode>
+            <Focus/>
+            <CastShadow>false</CastShadow>
+            <Addresses>
+              <Address break="0">517</Address>
+            </Addresses>
+            <FixtureID>102</FixtureID>
+            <UnitNumber>2</UnitNumber>
+            <FixtureTypeId>0</FixtureTypeId>
+            <CustomId>0</CustomId>
+            <Color>0.312712,0.329008,100.000000</Color>
+          </Fixture>
+          <Fixture name="Spot 1" uuid="A1B2C3D4-0003-4000-8000-000000000003">
+            <Matrix>{1.000000,0.000000,0.000000}{0.000000,1.000000,0.000000}{0.000000,0.000000,1.000000}{1500.000000,2000.000000,5000.000000}</Matrix>
+            <GDTFSpec>Colourmotion Test@Test Spot 300.gdtf</GDTFSpec>
+            <GDTFMode>Standard</GDTFMode>
+            <Focus/>
+            <CastShadow>false</CastShadow>
+            <Addresses>
+              <Address break="0">1.20</Address>
+            </Addresses>
+            <FixtureID></FixtureID>
+            <UnitNumber>3</UnitNumber>
+            <FixtureTypeId>0</FixtureTypeId>
+            <CustomId>0</CustomId>
+            <Color>0.312712,0.329008,100.000000</Color>
+          </Fixture>
+        </ChildList>
+      </Layer>
+      <Layer name="Unplaced" uuid="2B5A3C1E-0000-4000-8000-0000000000A2">
+        <ChildList>
+          <Fixture name="Spot 2" uuid="A1B2C3D4-0004-4000-8000-000000000004">
+            <Matrix>{1.000000,0.000000,0.000000}{0.000000,1.000000,0.000000}{0.000000,0.000000,1.000000}{0.000000,0.000000,0.000000}</Matrix>
+            <GDTFSpec>Colourmotion Test@Test Spot 300.gdtf</GDTFSpec>
+            <GDTFMode>Standard</GDTFMode>
+            <Focus/>
+            <CastShadow>false</CastShadow>
+            <Addresses>
+              <Address break="0">1.30</Address>
+            </Addresses>
+            <FixtureID>101</FixtureID>
+            <UnitNumber>4</UnitNumber>
+            <FixtureTypeId>0</FixtureTypeId>
+            <CustomId>0</CustomId>
+            <Color>0.312712,0.329008,100.000000</Color>
+          </Fixture>
+        </ChildList>
+      </Layer>
+    </Layers>
+  </Scene>
+</GeneralSceneDescription>

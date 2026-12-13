@@ -779,6 +779,13 @@ pub enum Command {
         mode: Option<String>,
         adds: Vec<crate::rdm::RdmAdd>,
     },
+    /// PAT-53: read by the client thread and handed to the tick as `Event::ImportMvr`, never applied.
+    PatchImportMvr {
+        path: String,
+        offset: [f32; 3],
+        skip: std::collections::BTreeSet<String>,
+        dry_run: bool,
+    },
     /// IPC-60: handed to the tick as `Event::Why`, never applied.
     Why(FixtureId),
     /// IPC-59: handed to the tick as `Event::Watch`, never applied.
@@ -1190,6 +1197,17 @@ pub enum Event {
         dry_run: bool,
         reply: SyncSender<String>,
     },
+    /// PAT-53: an MVR read by the client thread. A dry run answers `reply` with the plan; an import
+    /// patches it as one undo step, then the profiles and the stage copy are written off the tick.
+    ImportMvr {
+        name: String,
+        bytes: Vec<u8>,
+        mvr: Box<cmdmx_core::mvr::Mvr>,
+        sources: std::collections::BTreeMap<String, Result<cmdmx_core::mvr::Source, String>>,
+        request: cmdmx_core::mvr::Request,
+        dry_run: bool,
+        reply: SyncSender<String>,
+    },
     /// IPC-24: the answer goes to `reply`, the asking client's own queue, and nowhere else.
     CueView {
         id: PlaybackId,
@@ -1440,6 +1458,28 @@ fn string_list(v: &serde_json::Value, key: &str) -> Result<Vec<String>, String> 
         Some(l) if key != "paths" || !l.is_empty() => Ok(l),
         _ => Err(format!("invalid \"{key}\" (expected an array of strings)")),
     }
+}
+
+/// PAT-53: `path`, an optional `offset {x, y, z}` in metres and an optional `skip` list of uuids.
+fn parse_import_mvr(v: &serde_json::Value) -> Result<Command, String> {
+    let offset = match v.get("offset") {
+        None => [0.0; 3],
+        Some(o) if o.is_object() => {
+            let axis = |k| opt_f32(o, k).map(Option::unwrap_or_default);
+            [axis("x")?, axis("y")?, axis("z")?]
+        }
+        Some(_) => return Err("invalid \"offset\" (expected {x, y, z} in metres)".into()),
+    };
+    let skip = match v.get("skip") {
+        None => Vec::new(),
+        Some(list) => string_list(list, "skip")?,
+    };
+    Ok(Command::PatchImportMvr {
+        path: string(v, "path")?,
+        offset,
+        skip: skip.iter().map(|u| u.to_lowercase()).collect(),
+        dry_run: false,
+    })
 }
 
 /// An optional string field: absent is `None`, present but not a string is an error.
@@ -2492,6 +2532,13 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 .map_err(|e| format!("invalid merge: {e}"))?,
             dry_run: opt_bool(&v, "dry_run")?,
         })),
+        Some("patch.import_mvr.read") => Ok(Command::PatchImportMvr {
+            path: string(&v, "path")?,
+            offset: [0.0; 3],
+            skip: Default::default(),
+            dry_run: true,
+        }),
+        Some("patch.import_mvr") => parse_import_mvr(&v),
         Some("show.save_copy") => Ok(Command::Show(ShowRequest::SaveCopy {
             name: string(&v, "name")?,
         })),
@@ -5763,6 +5810,49 @@ pub fn merge_message<T: Serialize, const N: usize>(
     serde_json::Value::Object(fields).to_string()
 }
 
+/// PAT-53: read the MVR on the client thread (at most 500 MB), parse it and the GDTF files it names
+/// in memory; user profiles of the same make and model win. Every error names the file.
+fn read_mvr(
+    library: &RwLock<Option<Library>>,
+    path: &str,
+    request: cmdmx_core::mvr::Request,
+    dry_run: bool,
+    reply: &SyncSender<String>,
+) -> Result<Event, String> {
+    const MAX: u64 = 500 * 1024 * 1024;
+    let name = std::path::Path::new(path)
+        .file_name()
+        .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned());
+    let size = std::fs::metadata(path)
+        .map_err(|e| format!("{name}: {e}"))?
+        .len();
+    if size > MAX {
+        return Err(format!("{name}: the file is over 500 MB"));
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("{name}: {e}"))?;
+    let guard = library.read().map_err(|_| LIBRARY_POISONED.to_string())?;
+    let lib = guard.as_ref().ok_or(LIBRARY_LOADING)?;
+    let user = |make: &str, model: &str| {
+        let mine = lib.has_user_profile(make, model);
+        mine.then(|| lib.profile(make, model).ok()).flatten()
+    };
+    let (mvr, sources) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mvr = cmdmx_core::mvr::read(&bytes).map_err(|e| format!("{name}: {e}"))?;
+        let sources = cmdmx_core::mvr::sources(&mvr, &request, user);
+        Ok::<_, String>((mvr, sources))
+    }))
+    .map_err(|_| format!("{name}: the MVR importer failed on this file"))??;
+    Ok(Event::ImportMvr {
+        name,
+        bytes,
+        mvr: Box::new(mvr),
+        sources,
+        request,
+        dry_run,
+        reply: reply.clone(),
+    })
+}
+
 /// SHW-15: what a show request becomes. Names are checked here (SHW-09) and an Open is read
 /// here, so the tick only switches. A refusal is a warning for every client (IPC-06).
 fn client_show_event(shows: &Shows, req: ShowRequest, reply: &SyncSender<String>) -> Event {
@@ -5961,9 +6051,13 @@ fn network_refusal(text: &str, mac1: &str) -> Option<String> {
         "link.set" | "link.off" | "remote.set_login" | "remote.off" => {
             Some(format!("Set this on {mac1}"))
         }
-        "media.import" | "media.replace" | "show.collect" | "image.import" | "media.relink" => {
-            Some(format!("Do this on {mac1}"))
-        }
+        "media.import"
+        | "media.replace"
+        | "show.collect"
+        | "image.import"
+        | "media.relink"
+        | "patch.import_mvr"
+        | "patch.import_mvr.read" => Some(format!("Do this on {mac1}")),
         "library.import_gdtf" if v.get("path").is_some() => Some(format!("Do this on {mac1}")),
         _ => None,
     }
@@ -6137,7 +6231,8 @@ impl Context {
                             | ShowRequest::Rename { .. }
                             | ShowRequest::Delete { .. }
                             | ShowRequest::Merge { .. },
-                        ),
+                        )
+                        | Command::PatchImportMvr { dry_run: false, .. },
                     ) if locked.load(Ordering::Relaxed)
                         || (assistant.is_some() && !allowed.load(Ordering::Relaxed)) =>
                     {
@@ -6214,6 +6309,21 @@ impl Context {
                             if events.send(Event::Warning(msg)).is_err() {
                                 return;
                             }
+                        }
+                    }
+                    Ok(Command::PatchImportMvr {
+                        path,
+                        offset,
+                        skip,
+                        dry_run,
+                    }) => {
+                        let request = cmdmx_core::mvr::Request { offset, skip };
+                        let event = match read_mvr(library, &path, request, dry_run, &reply) {
+                            Ok(event) => event,
+                            Err(e) => Event::Warning(e),
+                        };
+                        if events.send(event).is_err() {
+                            return;
                         }
                     }
                     Ok(Command::Show(req)) => {
