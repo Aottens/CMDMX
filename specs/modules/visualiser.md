@@ -605,7 +605,7 @@ them: by kind now, from GDTF in V4 (VIS-57). Builds on VIS-10, 11, 19, 29 and 36
   softness stays. Computed in `cmdmx-scene`. Tests `vis_53_…` (each kind's field angle, a zoomed mover keeps 1.3).
 - **VIS-54** **The falloff.** One function in `cmdmx-scene` gives the brightness at an angle off the axis, relative to
   the axis: 1 on the axis, 0.5 at half the beam angle, 0.1 at half the field angle, 0 at half the cut-off and beyond.
-  Between these points it falls smoothly and never rises. Cone and pool both follow it. Tests `vis_54_…` (the four
+  Between these points it falls smoothly and never rises. The cone follows it; the pool as near as VIS-56 allows. Tests `vis_54_…` (the four
   points for a hard and a soft beam, falling everywhere, 0 outside).
 - **VIS-55** **A cone that fades** (amends VIS-11 and VIS-36). A cone starts as wide as its lens (VIS-36) and widens
   at its cut-off, so its rim is where the light is gone. Across its width it is brightest on its axis and fades as
@@ -617,11 +617,13 @@ them: by kind now, from GDTF in V4 (VIS-57). Builds on VIS-10, 11, 19, 29 and 36
   floor).
 - **VIS-56** **A pool with a soft edge** (amends VIS-11 and VIS-36). A pool's light reaches to the cut-off (VIS-36's
   radius at the cut-off angle) and is half as bright at the beam angle as at its centre: its spot light's outer angle is
-  half the cut-off and its inner angle is computed from Bevy's falloff to give that half. A wider beam spreads the same
+  half the cut-off and its inner angle is computed from Bevy's falloff to give that half. Where Bevy's falloff cannot
+  give that half (a softness above about 1.54: wash, bar, dimmer), the inner angle is 0, the softest pool Bevy draws,
+  about 0.65 to 0.78 at the beam angle (owner, 2026-12-13, FIX-66). A wider beam spreads the same
   light: at the same level a pool's power scales with the solid angle of a 25° beam over its own (25° keeps today's
   power, 50° about a quarter, 12.5° about four times), so a zoom out dims the pool. Distance already dims it (Bevy's
   inverse square). Computed in `cmdmx-scene`. Tests `vis_56_…` (inner and outer for a hard and a soft beam, half at the
-  beam angle, the power at 12.5°, 25° and 50°).
+  beam angle where Bevy can, else inner 0, the power at 12.5°, 25° and 50°).
 - **VIS-57** **GDTF's angles** (V4; amends VIS-46). A GDTF beam's `BeamAngle` is its beam angle and its `FieldAngle` its
   field angle. When the field angle is not wider than the beam angle (many files leave both at 25), the softness comes
   from `BeamType`: `Spot` 1.3, `PC` 1.8, `Wash` 2.0, `Fresnel` 2.5, any other the kind's (VIS-53). Zoom keeps the
