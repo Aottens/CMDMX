@@ -1886,6 +1886,27 @@ struct MergePlan: Decodable, Equatable {
     }
 }
 
+/// UI-104, PAT-53: what the engine would patch from an MVR (a dry run); the app computes none of it.
+struct MvrPlan: Decodable, Equatable {
+    struct Place: Decodable, Equatable { let x: Double, y: Double, z: Double }
+    struct Fixture: Decodable, Equatable, Identifiable {
+        let uuid: String, name: String, number: Int, mode: String
+        let profile: String?, universe: Int?, address: Int?, place: Place?, clash: String?
+        var id: String { uuid }
+    }
+    let fixtures: [Fixture]
+    var profiles: [String] = []
+    var stage = false
+
+    private enum CodingKeys: String, CodingKey { case fixtures, profiles, stage }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        fixtures = try c.decode([Fixture].self, forKey: .fixtures)
+        profiles = try c.decodeIfPresent([String].self, forKey: .profiles) ?? []
+        stage = try c.decodeIfPresent(Bool.self, forKey: .stage) ?? false
+    }
+}
+
 /// UI-39: one line of the Messages sheet; `level` is "warning", "notice" or "error".
 struct MessageLine: Identifiable {
     let id = UUID()
@@ -2057,6 +2078,8 @@ final class EngineClient: ObservableObject {
     /// UI-89: the merge sheet's contents of the other show and the latest plan (this client only).
     @Published private(set) var mergeContents: MergeContents?
     @Published private(set) var mergePlan: MergePlan?
+    /// UI-104: the latest plan of the MVR import sheet (this client only).
+    @Published private(set) var mvrPlan: MvrPlan?
     /// SHW-22: the shows folder's absolute path, from the last `show.list`.
     @Published private(set) var showsDir: String?
     /// MED-09: the media folder's absolute path, from the last `show.list`.
@@ -3009,6 +3032,26 @@ final class EngineClient: ObservableObject {
         sendJSON("show.merge.read", ["name": name])
     }
 
+    private static func mvrFields(_ path: String, _ offset: [Double], _ skip: [String]) -> [String: Any] {
+        var f: [String: Any] = ["path": path]
+        if offset.contains(where: { $0 != 0 }) { f["offset"] = ["x": offset[0], "y": offset[1], "z": offset[2]] }
+        if !skip.isEmpty { f["skip"] = skip }
+        return f
+    }
+
+    /// UI-103, UI-104: the plan for a file with this offset (metres) and skip; a read error lands in `lastMessage`.
+    func readMvr(path: String, offset: [Double] = [0, 0, 0], skip: [String] = [], fresh: Bool = false) {
+        if fresh { mvrPlan = nil; lastMessage = nil }
+        sendJSON("patch.import_mvr.read", Self.mvrFields(path, offset, skip))
+    }
+    /// UI-105: an edit; the engine answers with a notice or a refusal.
+    func importMvr(path: String, offset: [Double], skip: [String]) {
+        lastMessage = nil
+        sendJSON("patch.import_mvr", Self.mvrFields(path, offset, skip))
+    }
+    /// UI-107, SHW-49.
+    func exportMvr(path: String) { sendJSON("show.export_mvr", ["path": path]) }
+
     /// UI-89, SHW-28..31: `map` holds only the lines the operator changed (nil = leave out).
     /// A dry run is an ask, not an edit (REL-27, UI-79).
     func merge(_ name: String, map: [Int: Int?], groups: [Int], palettes: [Int], playbacks: [(page: Int, slot: Int)], dryRun: Bool) {
@@ -3042,7 +3085,7 @@ final class EngineClient: ObservableObject {
     }
 
     /// The app's own reads, not the operator's commands (REL-27).
-    private static let asks: Set<String> = ["cue.view", "usage", "why", "update.targets", "show.list", "show.merge.read", "show.report", "library.manufacturers", "library.models", "library.profile", "library.gels", "patch.profile", "profile.emitter", "output.ports", "ndi.sources", "output.watch", "control.mapping", "effect.wheels", "surface.follow", "surface.armed", "rdm.discover"]
+    private static let asks: Set<String> = ["cue.view", "usage", "why", "update.targets", "show.list", "show.merge.read", "show.report", "patch.import_mvr.read", "library.manufacturers", "library.models", "library.profile", "library.gels", "patch.profile", "profile.emitter", "output.ports", "ndi.sources", "output.watch", "control.mapping", "effect.wheels", "surface.follow", "surface.armed", "rdm.discover"]
 
     private func sendJSON(_ cmd: String, _ fields: [String: Any] = [:], ask: Bool = false) {
         let isAsk = ask || Self.asks.contains(cmd)
@@ -3419,6 +3462,10 @@ final class EngineClient: ObservableObject {
             mergeContents = try? JSONDecoder().decode(MergeContents.self, from: data)
         case "show.merge.plan":
             mergePlan = try? JSONDecoder().decode(MergePlan.self, from: data)
+        case "patch.import_mvr.plan":
+            mvrPlan = try? JSONDecoder().decode(MvrPlan.self, from: data)
+        case "show.export_mvr":   // UI-107
+            if let path = incoming.path { addMessage(level: "notice", message: "MVR written: \(path)", at: Date()); lastMessage = "MVR written: \(path)"; lastMessageLevel = "notice" }
         case "show.report":
             if let mac1, let path = incoming.path {   // LNK-12: the path is on Mac 1's disk
                 addMessage(level: "notice", message: "Report written on \(mac1): \(path)", at: Date()); break

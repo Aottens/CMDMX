@@ -1,8 +1,11 @@
 # engine — State
 
-_Last updated: 2026-12-13 (VZE-10)_
+_Last updated: 2026-12-13 (VZE-11)_
 
 ## Current step
+VZE-11 (2026-12-13, PAT-53 amended): `patch.import_mvr.read` takes `offset` and `skip` as the import does (one parser,
+`parse_import_mvr(v, dry_run)`); test `pat_53_read_takes_offset_and_skip`.
+
 VZE-10 (2026-12-13, SHW-49): `cmdmx_core::mvr::export(show, kept, stage)` builds an MVR 1.6 zip in memory: every
 patched fixture but zones, by number (uuid, name, `FixtureID` = number, `GDTFSpec` `make@model.gdtf`, `GDTFMode`,
 `universe.address`, `Matrix` = the inverse of the reader's `place()`), placed ones in layer *CMDMX*, unplaced in

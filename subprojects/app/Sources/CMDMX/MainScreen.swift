@@ -126,6 +126,9 @@ final class UIState: ObservableObject {
     /// LNK-13: the Connect to a Mac sheet, and the address it opens with (nil = empty).
     @Published var linkOpen = false
     var linkPrefill: String?
+    /// UI-103: the MVR the plan sheet is about; the sheet opens when its plan arrives.
+    @Published var mvrFile: URL?
+    @Published var mvrOpen = false
     /// UI-90: the question before Blind is left with values in the programmer.
     @Published var blindLeave: BlindLeave?
     /// UI-38: the Lock prompt, and the digits typed into it or into the cover.
@@ -653,6 +656,15 @@ private struct Frame: View {
                 .environmentObject(engine)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
+        }
+        .onChange(of: engine.mvrPlan) { _, plan in if plan != nil && ui.mvrFile != nil { ui.mvrOpen = true } }   // UI-103
+        .sheet(isPresented: $ui.mvrOpen, onDismiss: { ui.mvrFile = nil }) {
+            if let file = ui.mvrFile {
+                MvrImportSheet(file: file)
+                    .environmentObject(engine)
+                    .environment(\.theme, t)
+                    .preferredColorScheme(day ? .light : .dark)
+            }
         }
         .sheet(isPresented: $ui.messagesOpen) {
             MessagesSheet()

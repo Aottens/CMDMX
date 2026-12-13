@@ -49,7 +49,7 @@ Setup:
       Mac 1.
 
 ### What waits for Mac 1 (LNK-11, 12)
-- [ ] Mac 2's media Import… and Collect, Show engine log and Window › CMDMXVIZ are disabled with "Do this on <name>"
+- [ ] Mac 2's media Import… and Collect, Show engine log, Window › CMDMXVIZ and File › Import MVR… and Export MVR… (UI-108) are disabled with "Do this on <name>"
       as help.
 - [ ] Import GDTF… on Mac 2 with a file outside the daemon's folders: the profile lands in the daemon's
       `--profiles-dir`.

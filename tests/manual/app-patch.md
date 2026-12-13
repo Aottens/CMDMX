@@ -1,4 +1,4 @@
-# App patch checklist (PAT-09, PAT-10, PAT-25, PAT-35, UI-72, UI-75, UI-76, LIB-22, LIB-35) — template
+# App patch checklist (PAT-09, PAT-10, PAT-25, PAT-35, UI-72, UI-75, UI-76, LIB-22, LIB-35, UI-103..108) — template
 
 No Swift test target exists (CLAUDE.md), so the Patch screen of `specs/modules/patch.md` PAT-10
 is checked by hand. Copy to `tests/manual/runs/<date>-<task>.md` and tick it there.
@@ -225,6 +225,33 @@ From a fresh Demo, with an Art-Net monitor on universe 1.
 - [ ] Swap Pan and Tilt: Pan's value on the Tilt channels and the other way round; off: back
 - [ ] Reset: tags gone, output as it was; Swap Pan and Tilt stays
 - [ ] Undo (each one step); save, quit, reopen: behaviour and the tags are back
+
+## MVR in and out (UI-103..109, PAT-53, SHW-49)
+Claude drives. Daemon with `--show-dir /tmp/cmdmx-mvr --profiles-dir /tmp/cmdmx-mvr/profiles`, Art-Net to 127.0.0.1
+only. Make the test MVR from the repo root (the layout `tests/fixtures/mvr/README.md` names):
+```bash
+d=/tmp/cmdmx-mvr/plot && rm -rf $d && mkdir -p $d && cp tests/fixtures/mvr/GeneralSceneDescription.xml $d/
+(cd tests/fixtures/gdtf/rgbw-par && zip -qr "$d/Colourmotion Test@Test RGBW Par.gdtf" .)
+(cd tests/fixtures/gdtf/spot && zip -qr "$d/Colourmotion Test@Test Spot 300.gdtf" .)
+(cd $d && zip -q ../plot.mvr *)
+```
+- [ ] The File menu has Import MVR… and Export MVR… below Connect to a Mac…, after a divider (UI-103)
+- [ ] In the Demo show, Import MVR… on `plot.mvr`: the sheet "Import plot.mvr" lists Front 1, Front 2, Spot 1, Spot 2
+      with numbers, *new* profiles, modes, addresses, places (Spot 2 *unplaced*); the universe-1 fixtures show a red
+      problem (the Demo uses 1.1–1.150), the footer counts them and Import is disabled (UI-104, UI-105)
+- [ ] Untick every row with a problem: Import is enabled; untick the rest: "Nothing to import"
+- [ ] Cancel; File › New show (empty), Import MVR… again: no problems; Offset X 1: the placed rows' x move by 1, Spot 2
+      stays *unplaced*; untick Front 2: its row greys with —, the others keep their numbers
+- [ ] Import: the sheet closes, "Imported 3 fixtures from plot.mvr" shows, the patch table and the Plan have them;
+      Undo takes them back, Redo brings them (UI-106)
+- [ ] With the sheet open, add a fixture at 1.1 from the Add panel in a second app window or by the assistant, then
+      Import: the refusal shows red in the sheet, the rows are asked again and Front 1 shows the clash; nothing changed
+- [ ] Export MVR…: the save panel offers "<show>.mvr"; Save gives "MVR written: <path>"; import that file into another
+      new show: the same patch and places (UI-107)
+- [ ] Export to a folder that cannot be written (e.g. `/`): the amber "Cannot write the MVR: …"
+- [ ] Lock (⌘L): Import MVR… is disabled, Export MVR… works; unlock
+- [ ] Connected from a second app as Mac 2 (`two-macs.md` part A): both items are greyed and read "— do this on
+      <name>" (UI-108)
 
 ## Still works
 - [ ] A second app window (or a restart of the app) shows the same patch: the table comes from the
