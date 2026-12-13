@@ -19,7 +19,7 @@ Setup:
   `HOME=/tmp/cmdmx-link subprojects/engine/target/release/cmdmx-daemon --demo --show-dir /tmp/cmdmx-link/Shows
   --profiles-dir /tmp/cmdmx-link/Profiles --ipc-port 7352 --no-sacn --no-serial`. The Demo show's Art-Net line
   broadcasts: at once set it to **127.0.0.1** and disable the other lines (`output.edit` over IPC).
-- An Art-Net listener on UDP 6454 that counts frames per second and the largest gap, and prints DMX 1–8.
+- `scripts/artnet-count.py` (UDP 6454): frames per 5 s, the largest gap and DMX 1–8.
 - The listener: `link.set {"password":"<throwaway test password>"}` over IPC on loopback.
 - Two copies of a `bundle-app.sh` release bundle (no daemon inside) in `~/Applications`: `CMDMX-lnk-a.app`
   ("Mac 1", bundle id `nl.colourmotion.dmx.lnka`, `--ipc-port 7352 -consoleMode NO`) and `CMDMX-lnk-b.app` ("Mac 2",
