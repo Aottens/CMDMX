@@ -2,7 +2,8 @@
 //! both: plan is x right as the audience sees it, y from the front edge to the back, z up; Bevy is
 //! x right, y up, z toward the audience.
 
-use bevy::math::{Quat, Vec3};
+use bevy::math::{Mat4, Quat, Vec3, Vec4};
+use bevy::transform::components::Transform;
 use cmdmx_scene::Deck;
 
 /// The camera's vertical field of view.
@@ -38,6 +39,18 @@ pub fn yoke(pan: f32) -> Quat {
 /// VIS-23: the head turned by `tilt` degrees about the yoke's arms (its x axis).
 pub fn head_tilt(tilt: f32) -> Quat {
     Quat::from_rotation_x(tilt.to_radians())
+}
+
+/// VIS-46: a GDTF part's own-frame matrix (row-major, offset in the last column) in the body's
+/// Bevy frame: `C M C^-1`, with `C` the plan to Bevy map of [`to_bevy`].
+pub fn part(m: [[f32; 4]; 4]) -> Transform {
+    let c = Mat4::from_cols(
+        Vec4::new(1.0, 0.0, 0.0, 0.0),
+        Vec4::new(0.0, 0.0, -1.0, 0.0),
+        Vec4::new(0.0, 1.0, 0.0, 0.0),
+        Vec4::W,
+    );
+    Transform::from_matrix(c * Mat4::from_cols_array_2d(&m).transpose() * c.inverse())
 }
 
 /// How far a mover's tilt pivot sits above its hanging point (and its lens below the pivot), in metres.
@@ -156,6 +169,87 @@ mod tests {
                 close(q * Vec3::NEG_Y, want),
                 "{rot} {tilt} {roll} pan {pan} tilt {head}: {:?}, want {want:?}",
                 q * Vec3::NEG_Y
+            );
+        }
+    }
+
+    /// A hung test mover as `cmdmx_scene::gdtf::read` gives one: Base, Yoke (pan), Head (tilt),
+    /// Beam; the head's own matrix tilted 30° so a part's rotation is not the identity.
+    fn gdtf_mover() -> cmdmx_scene::gdtf::Fixture3d {
+        use cmdmx_scene::gdtf::{Beam, BeamType, Fixture3d, Part};
+        let at = |z: f32| {
+            [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, z],
+                [0.0, 0.0, 0.0, 1.0],
+            ]
+        };
+        let (s, c) = 30.0_f32.to_radians().sin_cos();
+        let tilted = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, c, -s, 0.0],
+            [0.0, s, c, -0.2],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let part = |name: &str, parent, matrix| Part {
+            name: name.into(),
+            parent,
+            matrix,
+            model: None,
+        };
+        Fixture3d {
+            parts: vec![
+                part("Base", None, at(0.0)),
+                part("Yoke", Some(0), at(-0.1)),
+                part("Head", Some(1), tilted),
+                part("Beam", Some(2), at(-0.15)),
+            ],
+            pan: Some(1),
+            tilt: Some(2),
+            beam: Some(Beam {
+                part: 3,
+                beam_angle: 20.0,
+                field_angle: 30.0,
+                radius: 0.07,
+                beam_type: BeamType::Spot,
+            }),
+        }
+    }
+
+    #[test]
+    fn vis_46_a_drawn_gdtf_part_sits_where_its_pose_says() {
+        // Each part is drawn under the body's root at `part(pose)`; the beam part's -z (Bevy -Y)
+        // is where `aim` says the beam goes, from where it says it starts.
+        use bevy::transform::components::Transform;
+        let f = gdtf_mover();
+        let at = [1.0, 2.0, 5.0];
+        for (rot, tilt, roll, pan, head) in [
+            (0.0, 0.0, 0.0, 0.0, 0.0),
+            (0.0, 0.0, 0.0, 90.0, 90.0),
+            (45.0, 180.0, 0.0, -120.0, 60.0),
+            (10.0, 30.0, 15.0, 200.0, -100.0),
+        ] {
+            let root = Transform {
+                translation: to_bevy(at),
+                rotation: orientation(rot, tilt, roll),
+                ..Transform::default()
+            };
+            let pose = f.pose(pan, head);
+            let drawn = root * part(pose[3]);
+            let (from, dir) = f.aim(rot, tilt, roll, pan, head).unwrap();
+            let what = format!("{rot} {tilt} {roll} pan {pan} tilt {head}");
+            assert!(
+                close(drawn.translation, to_bevy(at) + to_bevy(from)),
+                "{what}: drawn at {:?}, beam from {:?}",
+                drawn.translation,
+                to_bevy(at) + to_bevy(from)
+            );
+            assert!(
+                close(drawn.rotation * Vec3::NEG_Y, to_bevy(dir)),
+                "{what}: drawn {:?}, beam {:?}",
+                drawn.rotation * Vec3::NEG_Y,
+                to_bevy(dir)
             );
         }
     }

@@ -167,6 +167,12 @@ struct Motion {
 
 /// VIS-16: the fixture at `address` (1-based) on `dmx`, a line of up to 512 bytes.
 pub fn decode(mode: &Mode, address: u16, dmx: &[u8]) -> Decoded {
+    decode_at(mode, address, dmx, None)
+}
+
+/// As [`decode`], with the beam angle a mode without zoom rests at (VIS-46: a GDTF beam's); `None`
+/// is the kind's.
+pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> Decoded {
     let base = usize::from(address).saturating_sub(1);
     let dimmer = find(&mode.attributes, "Dimmer").map(|a| value(dmx, base, a));
     let wheel_rgb = wheel(dmx, base, &mode.attributes);
@@ -188,7 +194,7 @@ pub fn decode(mode: &Mode, address: u16, dmx: &[u8]) -> Decoded {
         rgb,
         pan: m.pan.unwrap_or(0.0),
         tilt: m.tilt.unwrap_or(0.0),
-        zoom: m.zoom.unwrap_or(kind.beam_angle()),
+        zoom: m.zoom.unwrap_or(rest.unwrap_or(kind.beam_angle())),
         shutter: m.shutter.unwrap_or(Shutter::Open),
     };
     let cells = mode

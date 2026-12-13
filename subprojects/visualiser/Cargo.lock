@@ -1872,6 +1872,7 @@ version = "0.1.0"
 dependencies = [
  "cmdmx-core",
  "cmdmx-protocols",
+ "gdtf",
  "quick-xml 0.42.0",
  "serde",
  "serde_json",
