@@ -3083,7 +3083,8 @@ final class EngineClient: ObservableObject {
         let task = URLSession.shared.webSocketTask(with: url)
         task.resume()
         var timedOut = false
-        let timeout = Task { try? await Task.sleep(nanoseconds: 10_000_000_000); timedOut = true; task.cancel(with: .goingAway, reason: nil) }
+        // FIX-75: a cancelled sleep (the success path's `defer`) must not cancel the socket just handed over.
+        let timeout = Task { guard (try? await Task.sleep(nanoseconds: 10_000_000_000)) != nil else { return }; timedOut = true; task.cancel(with: .goingAway, reason: nil) }
         defer { timeout.cancel() }
         do {
             try await task.send(.string(text))
