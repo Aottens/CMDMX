@@ -31,12 +31,12 @@ holds every show in the shows folder; the open one is marked `open`.*
 - **Keep this Mac's output**: on by default, under **Open**. The show opens with the outputs that
   are running now (the nodes of the **Output** screen), not the ones saved in the show, and the
   show saves them from then on. This is what you want when a show comes from another Mac: the
-  church Mac keeps sending to its own USB interface. Untick it to use the outputs saved in the
+  venue's Mac keeps sending to its own USB interface. Untick it to use the outputs saved in the
   show. The app remembers your choice.
 - **New**: type a name, choose what the new show keeps, and click **New**, then confirm.
   - **Patch, groups and palettes** (the default): next week's show. The fixtures, groups and
     palettes stay; playbacks, cue lists, masters and page names start empty, and so does Undo. The
-    button says so before you confirm (`New Kerk 16 nov — playbacks and cue lists start empty`).
+    button says so before you confirm (`New Sunday 16 Nov — playbacks and cue lists start empty`).
   - **The patch**: the fixtures with their numbers, names, addresses, modes and parked state, and
     the settings. Groups, palettes, playbacks and masters start empty.
   - **Empty**: no fixtures, groups or playbacks, and the default settings.
@@ -59,7 +59,7 @@ A show selected in the list has four more buttons:
 - **Rename**: type the new name in the field next to it and click **Rename**. The file gets the new
   name, and so do its `.bak` and its stage file (`.mvr`) if it has them. Renaming the open show first saves it; you go on
   working in it under the new name, with its Undo.
-- **Delete**: click **Delete**, then confirm (`Delete Kerk oud — it goes to the Trash`). The show
+- **Delete**: click **Delete**, then confirm (`Delete Old rig — it goes to the Trash`). The show
   goes to the Trash with its stage file, so you can still drag it back from there in Finder. The open show cannot be
   deleted: open another show first.
 - **Show in Finder**: opens the shows folder in Finder with the show's file selected.
@@ -87,7 +87,7 @@ put on top of what this show has: a number or handle that is taken moves to the 
 palette or group that this show already has, the same and on the same fixtures, is used as it is.
 
 Click **Merge** to do it. The sheet closes and a message says what came in, for example `Merged
-from Kerk 9 nov: 2 playbacks, 5 palettes, 1 group; 3 fixtures not in this show, 12 values left out`.
+from Sunday 9 Nov: 2 playbacks, 5 palettes, 1 group; 3 fixtures not in this show, 12 values left out`.
 Merged playbacks arrive off. One **Undo** takes the whole merge back. If CMDMX refuses (a target that
 is not the same kind of lamp, no free handle left, the console locked), the reason shows in the sheet
 and nothing changes.
@@ -109,7 +109,7 @@ four tables and opens it in your web browser:
 
 The show's name and the time are at the top. Print it from the browser (**File › Print**) on A4,
 or choose **Save as PDF** there. The file stays in the *Reports* folder next to your shows, named
-after the show and the minute, for example `Kerk 2026-11-15 0930.html`. The report only reads the
+after the show and the minute, for example `Sunday 2026-11-15 0930.html`. The report only reads the
 show: it changes nothing on stage. If the file cannot be written, a message says why.
 
 ## What a show holds

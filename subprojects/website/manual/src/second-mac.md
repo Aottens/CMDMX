@@ -1,6 +1,6 @@
 # Operating from a second Mac
 
-The console Mac stands at the back of the church, and you want to program from the front row, or a second operator
+The console Mac stands at the back of the hall, and you want to program from the front row, or a second operator
 wants to help. The CMDMX app on another Mac can open the console that runs on the first one, over the network: the
 whole app, every window, live. What you do on one Mac shows on the other at once.
 
@@ -105,5 +105,5 @@ listens, as with the [phone remote](remote.md). What keeps the console safe inst
   internet, and no web page can reach it.
 - The lock refuses every change from both Macs.
 
-Use it on the church's own network or a cable between the Macs, never on a public Wi-Fi, and use a password you use
+Use it on the venue's own network or a cable between the Macs, never on a public Wi-Fi, and use a password you use
 nowhere else. Turn Network off when you do not need it.

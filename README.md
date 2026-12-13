@@ -22,29 +22,28 @@ MIDI controller, or both.
 yet: the first open needs right-click › Open, or *Open Anyway* in Privacy & Security on
 macOS 15+.
 
-The goal is a well-working general DMX console. Its first proof is a real Sunday service in the
-owner's church run on it instead of Lightkey: moving-head washes, mixed RGBW / RGB+Lime / RGB
-pars and theatre spots.
+The goal is a well-working general DMX console for any venue and any operator. Its first proof is a full live show
+run on it from start to finish: moving-head washes, mixed RGBW / RGB+Lime / RGB pars and theatre spots.
 
 ![The main screen: fixtures, groups, gel colour palettes, the programmer, function keys, keypad, softkeys and playback faders](docs/screenshots/main-screen.png)
 
-*The main screen on a copy of the church show: LEE gel palettes, five pars in the programmer (red) at 80 % on L164
+*The main screen on a copy of a real show: LEE gel palettes, five pars in the programmer (red) at 80 % on L164
 Flame Red, four playbacks up on page 1.*
 
-![The Plan window: the church rig from above in its live colours, with two zones drawn as frames](docs/screenshots/plan-window.png)
+![The Plan window: a rig from above in its live colours, with two zones drawn as frames](docs/screenshots/plan-window.png)
 
 *The Plan window: the rig from above in its live colours; the zones Kerstavond (a video) and Achterwand (a colour
 wave with a ripple on top) colour the fixtures inside their frames.*
 
 ## Status
 
-Phase 1, under active development, not yet trusted for a full service: the church runs on Lightkey until Christmas.
-CMDMX has driven the real church rig through the Eurolite: fades comparable with Lightkey, and `kill -9` mid-show
-dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pixel effects, zones with video and NDI in
-planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
-the first service; the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs (LNK-05). Beside
-it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the service candidate
-([spec](specs/modules/visualiser.md); next VZB-16). [`STATE.md`](STATE.md), [`BACKLOG.md`](BACKLOG.md);
+Phase 1, under active development, not yet trusted for a full show. CMDMX has driven a real 56-fixture rig through a
+USB interface: fades comparable with Lightkey, and `kill -9` mid-show dropped no DMX frame. Phase 2 is well along: the
+rig plan, effect layers and pixel effects, zones with video and NDI in planes and volumes, the media library, and
+programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03); the Plan's
+views (ZDB-03); a second Mac on the console, built, its run on two Macs (LNK-05). Beside it run the open-hardware desk
+(HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next release ([spec](specs/modules/visualiser.md);
+next VZB-16). [`STATE.md`](STATE.md), [`BACKLOG.md`](BACKLOG.md);
 manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -53,7 +52,7 @@ manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 - The engine runs at 40 Hz and sends every patched universe over Art-Net, sACN and USB (ENTTEC
   Pro protocol). A universe gets Art-Net and sACN by itself when its first fixture is patched;
   outputs are part of the show and can be added, changed, named and removed on the Output screen
-  without the others dropping a frame. A named node reads `Kerk Eurolite (serial #3)` in messages and logs.
+  without the others dropping a frame. A named node reads `FOH USB-DMX (serial #3)` in messages and logs.
 - The Eurolite USB-DMX512 PRO MK2 drives real dimmers and LED pars (250000 baud, about 33 Hz).
   The port chosen on the Output screen survives a restart; unplugging and replugging needs no
   restart. `--no-artnet`, `--no-sacn` and `--no-serial` silence a protocol for one run.
@@ -119,8 +118,6 @@ manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 - **File › Import MVR…** shows the plan in a sheet: number, profile, mode, address, place and any clash per fixture, a
   tick to leave one out and an offset in metres, each change asked of the engine again; a clash keeps Import waiting.
   **File › Export MVR…** saves the show's rig as an MVR. On a second Mac both are greyed: they are done on Mac 1.
-- The church rig (56 fixtures from the owner's Lightkey patch) is patched by a one-off into the
-  show *Kerk*.
 - A phone remote behind a login set on the Remote screen: the engine serves a patch page on the network (port 7320),
   shown as an address and a QR code. On the phone: the fixtures in number order with search, a card to rename and
   readdress, and Previous / Next with Highlight following, so walking the rig is one tap per lamp. Park and Unpark
@@ -362,8 +359,8 @@ drag onto a card.*
   back on 9000; an existing layout's own addresses can be learned, so it needs no editing.
 - A ready TouchOSC Mk1 layout for an iPad ([`touchosc/`](touchosc/), regenerated for any faders
   per page): faders with legends, page, Go/Back/Stop with cue texts, GM, DBO and the message line.
-  `touchosc/serve.sh` puts it on the iPad over wifi, no TouchOSC Editor needed; checked on the
-  church iPad mini.
+  `touchosc/serve.sh` puts it on the iPad over wifi, no TouchOSC Editor needed; checked on an
+  iPad mini.
 - Elgato Stream Decks (Original, MK.2, Mini, XL, Neo, +, Pedal) driven by the engine itself, no
   Elgato app needed: a fresh deck gets playback keys, page and Go, each key drawn with the
   playback's legend, colour, level and state. The Control screen draws the deck on screen, where you link keys by
@@ -404,7 +401,7 @@ drag onto a card.*
 - Every change to the stage is one undo step: ⌘Z and ⇧⌘Z in the window, the last 100; a change is written at once
   when CMDMXVIZ quits.
 - Drag orbits, ⇧-drag or two fingers pan, scroll or pinch zoom, **F** is the front view and **P** the frame rate: 60 fps
-  with *Kerk*'s rig and the Demo rig all lit on a MacBook Air. Without CMDMX it says so and waits; a drop keeps the
+  with a 56-fixture rig and the Demo rig all lit on a MacBook Air. Without CMDMX it says so and waits; a drop keeps the
   last picture, dimmed, until CMDMX is back.
 - It reads every lamp's DMX through its profile: movers turn their yoke and head, beams follow pan and tilt, widen with
   zoom and flash with strobe (a channel named Shutter too), and a place's tilt and roll hang the body; 60 fps with every mover in an effect.
@@ -443,7 +440,7 @@ drag onto a card.*
   by number and profile (each line editable), nothing is overwritten, what they use comes along, the sheet shows the
   plan before you press Merge, and Undo takes it back in one step.
 - Open keeps this Mac's outputs (*Keep this Mac's output*, on by default and remembered), so a show from home plays on
-  the church's interface at once and saves it from then on.
+  the venue's interface at once and saves it from then on.
 - Rename, Delete (to the Trash, never the open show) and Show in Finder on the Show screen; the open show carries on
   under its new name. The show's 3D stage (`<show>.mvr`) goes along: renamed, copied by Save As and Save Copy, and
   moved to the Trash with it.

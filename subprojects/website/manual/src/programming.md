@@ -411,7 +411,7 @@ A place is a real position in metres from the front edge of the stage, in the mi
 
 ### The Plan window
 
-![The Plan window on a church rig: 101 to 109 selected in a box from left to right and in the programmer at 50 %; the Not placed strip at the bottom](images/plan-window.png)
+![The Plan window on a show with pars and movers: 101 to 109 selected in a box from left to right and in the programmer at 50 %; the Not placed strip at the bottom](images/plan-window.png)
 
 The Plan window shows the same plan as the Fixtures window, with its own zoom, its own **Edit** and **Fit**: select,
 place and arrange there as described on this page; the Arrange softkeys show in the main window while its Edit is
