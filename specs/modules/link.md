@@ -1,7 +1,7 @@
 # Module spec: link (LNK)
 
 Owner: `cmdmx-daemon` (the network listener, its login and the Bonjour advert) and `subprojects/app` (Settings ›
-Network on Mac 1, Connect to a Mac on Mac 2). Status: **proposed 2026-12-13 (P2-17, IDEA-77), waiting for the owner.**
+Network on Mac 1, Connect to a Mac on Mac 2). Status: **LNK-01..18 approved by owner 2026-12-13 (P2-17, IDEA-77, every recommendation accepted).**
 Builds on `ipc.md` (IPC-01..08, 41, 44, 45, 50, 59, 64, 65), `remote.md` (RMT-01..05), `release.md` (REL-10..13, 18,
 26, 31), `assistant.md` (AST-06, 08), `media.md` (MED-08, 09) and `showfile.md` (SHW-09, 15).
 
@@ -158,6 +158,13 @@ Taking over the output or the engine when Mac 1 goes (IDEA-69); a programmer, se
 rights per user (IDEA-34); TLS (LNK-18); media import from Mac 2's disk; surfaces on Mac 2 (LNK-09); CMDMXVIZ on Mac 2
 (it reads the DMX on Mac 1's loopback); more than one password; operating over the internet or a VPN; a Flash or Swop
 held on Mac 2 when its network drops stays held, as IPC-44 says for any lost client, and is let go from Mac 1.
+
+## Owner decisions (P2-17, approved 2026-12-13: "akkoord, alles")
+All ten questions as recommended: its own listener and password on 7322; one shared programmer, selection and undo;
+Bonjour with a typed address; no TLS now, later as its own task; media import, the engine log, Show in Finder and
+CMDMXVIZ wait for Mac 1, GDTF import works from Mac 2; the logins are set on Mac 1 only; the assistant switch works from
+both Macs; Mac 2 remembers its console; builds LNK-01 + LNK-02 and LNK-03 + LNK-04 + LNK-05; 0.13.0 carries it, after
+0.12.0 and before 1.0.0 (REL-26).
 
 ## Questions for the owner (P2-17)
 Each has a recommendation; "akkoord, alles" accepts them all.

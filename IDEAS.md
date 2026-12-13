@@ -102,7 +102,7 @@ the backlog, not the whole idea.
 | IDEA-74 | CMDMXVIZ's ambient light is too dark; make it adjustable | triaged; spec VIS-59..62 (VIZ-09); next VZB-23 | CMDMXVIZ track, beside V4 (owner 2026-12-12) | `rig.rs` `AMBIENT` (300 cd/m², fixed), `visualiser.md` |
 | IDEA-75 | A finer step for height in CMDMXVIZ: an ⌥-drag moves on the plan grid, 0.5 m in *Kerk*, too coarse for a height | built (VZB-19, VZB-20); spec VIS-51 (VIZ-07) | CMDMXVIZ track, with IDEA-73's handles in V3c (owner 2026-12-12) | VIS-38, PLN-02 (`plan_grid`) |
 | IDEA-76 | Realistic beam falloff in CMDMXVIZ: a soft edge and a bright centre, so a wash looks like a wash and not every beam like a hard spot | built (VZB-21, VZB-22); spec VIS-53..58 (VIZ-08); VIS-57 with VZB-17 (V4) | CMDMXVIZ track, after V3c, before V4 (owner 2026-12-12) | VIS-10, 11, 36, 46 (V4's `Beam`), `rig.rs` (cone and pool) |
-| IDEA-77 | Operate the console from a second Mac: the full app on Mac 2 drives Mac 1's engine live, output stays on Mac 1 | specced: `link.md` LNK-01..18 (P2-17, #494) | the release after the service candidate (owner 2026-12-13) | IPC-01 (loopback stays), RMT login code, REL-26, REL-31, AST-06 |
+| IDEA-77 | Operate the console from a second Mac: the full app on Mac 2 drives Mac 1's engine live, output stays on Mac 1 | specced: `link.md` LNK-01..18 (P2-17, #494; approved 2026-12-13) | the release after the service candidate (owner 2026-12-13) | IPC-01 (loopback stays), RMT login code, REL-26, REL-31, AST-06 |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1391,5 +1391,5 @@ zie je ook op Mac 1 veranderen." The full app on Mac 2 operates Mac 1's engine l
   backup: taking over the output when Mac 1 goes), later.
 **What it touches now:** the daemon (a third listener, a login, Bonjour), the app (connect, stay connected, what waits
 for Mac 1), `release.md` REL-26 (0.13.0 between 0.12.0 and 1.0.0), `assistant.md` AST-06 (`link.*` refused).
-**Open questions:** answered with P2-17's recommendations, once approved. Left for later: TLS with a certificate Mac 2
+**Open questions:** answered: the owner accepted P2-17's recommendations (2026-12-13, "akkoord, alles"). Left for later: TLS with a certificate Mac 2
 pins on first contact; media import from Mac 2's disk; CMDMXVIZ and surfaces on Mac 2; a programmer per Mac (IDEA-34).

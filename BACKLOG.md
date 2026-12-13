@@ -947,14 +947,15 @@ so the assistant is usable as soon as the build merges.
 
 ### Operating from a second Mac (IDEA-77; spec P2-17)
 The owner wants 0.13.0, the release after the service candidate 0.12.0, to let the app on a second Mac operate the
-engine on the first, live both ways; the output stays on Mac 1 (owner, 2026-12-13). Spec `link.md` LNK-01..18.
+engine on the first, live both ways; the output stays on Mac 1 (owner, 2026-12-13). Spec `link.md` LNK-01..18,
+approved by the owner 2026-12-13, every recommendation accepted.
 Builds: LNK-01 + LNK-02 (the daemon: listener, login, limits and Bonjour, one behaviour; LNK-01 is the one M);
 LNK-03 + LNK-04 + LNK-05 (the app: connecting and staying connected, Settings › Network and what waits for Mac 1, the
 manual and the run; LNK-03 is the one M). The second build needs the first's wire.
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
-| P2-17 | Spec operating from a second Mac (IDEA-77, owner 2026-12-13): `link.md` LNK-01..18, REL-26 and AST-06 amended, build rows LNK-01..05; owner approves. | LNK, REL, AST | S | done (2026-12-13, #494) |
+| P2-17 | Spec operating from a second Mac (IDEA-77, owner 2026-12-13): `link.md` LNK-01..18, REL-26 and AST-06 amended, build rows LNK-01..05; owner approves. | LNK, REL, AST | S | done (2026-12-13, #494; every recommendation accepted) |
 | LNK-01 | Daemon: the network listener on 7322 behind `link.set`/`link.off` with the password in `state.json`, the Origin, address, first-message and tries limits, `link` in the snapshot and its notices, `link.*` and `remote.*` login commands from loopback only, the refusals of LNK-12 and the `data` form of `library.import_gdtf`; tests `lnk_01_…` to `lnk_05_…`, `lnk_07_…`, `lnk_11_…`, `lnk_12_…`. Needs P2-17. | LNK-01..05, 07, 11, 12 | M | todo |
 | LNK-02 | Daemon: the `_cmdmx._tcp` Bonjour advert through `DNSServiceRegister` while the listener is on, with `v` in its TXT; test `lnk_06_…`. Needs LNK-01. | LNK-06 | S | todo |
 | LNK-03 | App: File › Connect to a Mac… with Bonjour and a typed address, the Keychain, `--connect`, no own engine and no REL-31 while remote, offline and retry, Use this Mac's engine, Quit that leaves Mac 1 running, the status bar line; `scripts/app-cpu.sh` line. Needs LNK-02. | LNK-08, 09, 13, 14, 15 | M | todo |

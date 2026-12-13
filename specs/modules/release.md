@@ -37,7 +37,7 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   with a message naming the tag. Cargo crate versions are not the product version and are not
   changed by a release.
 - **REL-26** *(amended 2026-11-14, owner: releases go by milestone; 2026-11-16, owner: 1.0.0 after the service;
-  2026-12-05, owner: the service runs on 0.11.0; 2026-12-09, owner (P2-12): the service runs on 0.12.0; 2026-12-13, owner (P2-17, proposed): 0.13.0 adds a second Mac)* A
+  2026-12-05, owner: the service runs on 0.11.0; 2026-12-09, owner (P2-12): the service runs on 0.12.0; 2026-12-13, owner (P2-17, approved): 0.13.0 adds a second Mac)* A
   release goes out only when there is something to install, on the owner's word; a finished batch alone is no
   reason. The release the first service runs on (VS4-03) is **0.12.0**, the service candidate, cut from `main` after
   the assistant build (`assistant.md`, MCP-01..03) so a show the assistant programmed opens on it; 0.11.0 is never

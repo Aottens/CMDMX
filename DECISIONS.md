@@ -10,8 +10,8 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 **Decision:** The release after the service candidate 0.12.0 is 0.13.0, with the app on a second Mac operating the
 running session of the first over the network, live both ways (IDEA-77, `link.md`). DMX output and the engine stay on
 Mac 1; taking them over is later (IDEA-69). 1.0.0 still follows a service that went well (REL-26). How it is done is
-in P2-17's questions, proposed with recommendations: its own listener and password, one shared programmer, Bonjour
-with a typed fallback, no TLS for now.
+`link.md`'s owner decisions (P2-17, approved 2026-12-13, "akkoord, alles"): its own listener and password, one
+shared programmer, selection and undo, Bonjour with a typed fallback, no TLS for now, the logins set on Mac 1 only.
 
 **Alternatives considered:** 1.0.0 straight after the service with no feature release between; per-user programmers at
 once (IDEA-34, phase 3); output takeover in the same release (IDEA-69).
