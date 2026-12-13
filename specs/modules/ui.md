@@ -823,6 +823,59 @@ Owner decisions (VZE-04, 2026-12-11: every recommendation accepted):
 3. **Local bundles without the helper** unless `VIZ=1` (REL-32). *Recommended:* an app build stays quick; the menu
    item says it is not in the build.
 
+### MVR in and out (VZE-11; approved by owner 2026-12-13, every recommendation accepted)
+Behaviour in `patch.md` PAT-53 (import) and `showfile.md` SHW-49 (export); the limits on Mac 2 in `link.md` LNK-12. The
+questions are below, *Owner decisions (VZE-11)*.
+- **UI-103** **The File menu.** The File menu has **Import MVR…** and **Export MVR…**, in that order, after a divider below
+  Connect to a Mac…, without a shortcut. Import MVR… opens an open panel for `.mvr` files; the chosen path goes out as
+  `patch.import_mvr.read {path}` and the plan that comes back opens the plan sheet (UI-104). A file the daemon cannot read
+  (not a zip, no `GeneralSceneDescription.xml`, over 500 MB) shows its error in the message zone and opens no sheet.
+  Import MVR… is disabled while locked (IPC-50 refuses the import); Export MVR… works while locked, as Report does
+  (SHW-25: it changes nothing in the show).
+- **UI-104** **The plan sheet.** A sheet "Import <file name>" with a table, one row per fixture of the file in the file's
+  order: a checkbox *Import* (on; off puts its uuid in `skip`), *Number*, *Name*, *Profile* ("Manufacturer Model", with
+  *new* beside a profile that the file's GDTF will make, from `profiles`), *Mode*, *Address* (`u.a`), *Place* (x, y, z in
+  metres to two decimals, or *unplaced*) and *Problem* (the plan's `clash`, in red). Under the table: *Offset* X, Y and Z
+  fields in metres (0 by default), the line "The file becomes this show's stage" when `stage` is true, and Cancel and
+  Import. Every change of a checkbox or an offset field asks the plan again with that `offset` and `skip` (PAT-53, amended
+  for this) and the rows show the answer: numbers, places and problems are the engine's, and the app computes none of them
+  (as UI-89). A skipped row stays in the table, greyed, with *—* for its number, place and problem. The sheet keeps the
+  path and asks nothing of the file itself.
+- **UI-105** **A clash blocks Import.** While a row that is not skipped has a problem, Import is disabled and the footer says
+  "<n> fixtures cannot be patched: skip them or change the patch first" in red. With every row skipped Import is disabled
+  and the footer says "Nothing to import". Import sends `patch.import_mvr {path, offset, skip}` (no `offset` when it is
+  0, 0, 0, no `skip` when it is empty); until the answer both buttons are disabled and Import reads "Importing…".
+- **UI-106** **Refused or done.** A refusal (PAT-53's step 1, for example the patch changed since the plan or a GDTF file
+  that will not parse) shows in red under the table, names the first failure, keeps the sheet open and asks the plan again,
+  so the rows show the state as it is now; nothing has changed (PAT-53). A done import closes the sheet; its notice
+  "Imported <n> fixtures from <file>" shows in the message zone (UI-99), and a "Patched, but …" warning (PAT-53 step 2)
+  in amber. Undo takes the patch and the places back in one step, *Import MVR*.
+- **UI-107** **Export MVR….** It opens a save panel with "<show name>.mvr" as the name and MVR as the type; replacing a file
+  that exists is asked by the panel itself. Save sends `show.export_mvr {path}`. The answer shows the notice "MVR written:
+  <path>" in the message zone; a failed write shows the engine's warning "Cannot write the MVR: …" in amber.
+- **UI-108** **On Mac 2** (LNK-12). In a remote app both items stay in the File menu, disabled, as "Import MVR… — do this on
+  <name of Mac 1>" and "Export MVR… — do this on <name of Mac 1>" (a menu shows no help, FIX-77, as Window › CMDMXVIZ).
+  The engine refuses both from a network client with "Do this on <name of Mac 1>" anyway.
+- **UI-109** **The manual and the run.** The manual's *Patching* page gets a section *MVR in and out*: what an MVR carries,
+  Import MVR… with the sheet, skip, offset, a clash and the stage, Export MVR… and what it writes, and that both are done on
+  Mac 1. `tests/manual/app-patch.md` gets *MVR in and out*, Claude drives, with `--show-dir /tmp/…` and Art-Net to
+  127.0.0.1: an MVR zipped from `tests/fixtures/mvr` with its two GDTF test files is read; a skip and an offset change the
+  rows; a clash blocks Import; Import patches and places the rest and Undo takes it back; Export MVR… writes a file that
+  imported into a new show gives the same patch and places.
+
+Owner decisions (VZE-11, 2026-12-13: every recommendation accepted):
+1. **Where the items live** (UI-103). *Recommended:* the File menu only: an MVR carries the whole rig, as a show does, and
+   other consoles put it under File. Not chosen: buttons on the Patch screen beside Import GDTF… as well (two ways to the
+   same sheet, and the Patch screen's button row is full).
+2. **The plan follows skip and offset** (UI-104, amends PAT-53). *Recommended:* `patch.import_mvr.read` takes the same
+   `offset` and `skip` as the import, and the sheet asks again on every change, so it shows exactly what Import will do; the
+   core already plans with them, only the daemon's reading of the command changes. Not chosen: the first plan only, with
+   the app greying skipped rows: a fixture that clashes only with a skipped one would still block Import, and the places
+   would not show the offset.
+3. **Numbers are not edited in the sheet** (UI-104). *Recommended:* the plan's numbers (the file's `FixtureID`, else the next
+   free); renumber afterwards on the Patch screen (PAT-09). Not chosen: an editable *Number* column, which needs a new
+   `numbers` key in PAT-53.
+
 ## Out of scope (this spec)
 Palette, cue and playback behaviour (their own specs fill in the disabled controls), undo
 (P1-10), freely configurable workspaces, legends and halos, picture legends, a remote/touch layout
