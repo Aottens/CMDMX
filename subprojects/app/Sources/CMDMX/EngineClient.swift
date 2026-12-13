@@ -3159,7 +3159,9 @@ final class EngineClient: ObservableObject {
         } else {
             var login: String?
             if let c = linkConsole {   // LNK-03, LNK-14: the first message is the login, with the Keychain's password
-                guard let pw = c.password, let text = LinkConsole.loginText(pw) else {
+                let pw = await c.loadPassword()
+                guard linkConsole == c else { return }   // switched away while the Keychain asked
+                guard let pw, let text = LinkConsole.loginText(pw) else {
                     if !linkNeedsPassword { linkNeedsPassword = true }
                     return
                 }
