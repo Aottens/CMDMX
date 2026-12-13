@@ -41,6 +41,13 @@ nothing to run or patch on a server.
   with the README's *What works today* groups); the install steps (WEB-12); links to the manual,
   the repo and the issue tracker; a footer with `CMDMX by Colourmotion`, the licence line (WEB-14)
   and the year.
+  Amended by WEB-38: a CMDMXVIZ block after the screenshots.
+- **WEB-38** (VZE-12, amends WEB-10) Between the screenshots and *What works today* the page has a **CMDMXVIZ
+  block**: a heading `CMDMXVIZ` with a visible label `Preview` beside it (text, not only colour); one sentence on what
+  it is (CMDMXVIZ shows the rig in 3D while you program, from the DMX each lamp gets; it comes with CMDMX and opens from
+  **Window › CMDMXVIZ**); the screenshot `docs/screenshots/visualiser.png` with alt text and a caption; and a link
+  `manual/visualiser.html` to the manual's *The visualiser*. Like the rest of the page it works without JavaScript, at
+  phone width, dark and light (WEB-03). The block stays marked as a preview until a decision drops that label.
 - **WEB-11** The download block shows the latest release's version, date, DMG size, "macOS 14 or
   later, Apple Silicon and Intel" (REL-04), and the SHA-256 of the DMG; its button links straight
   to the DMG asset's download URL, and a "Release notes" link goes to the release page. When there
@@ -138,6 +145,8 @@ nothing to run or patch on a server.
 - WEB-13, 11 (no release), 34: `subprojects/website/test-build.sh` runs `build.sh` against a fake
   `gh` (a release JSON and an empty one) and checks the version, URL, SHA-256 and "No release yet"
   in `_site/index.html`, no `{{` left, and that a broken link fails the build. In PR CI (WEB-22).
+- WEB-38: the same script checks that `_site/index.html` has the `CMDMXVIZ` heading, the word `Preview`, the
+  screenshot (present in `_site/screenshots/`) and the link `manual/visualiser.html`, and that the manual page is built.
 - WEB-02, 03: the same script fails on `http(s)://` in `src`/`href` of scripts, styles and fonts
   outside GitHub links; the owner checks phone width and dark/light once in the PR (preview).
 - WEB-20, 21, 23, 35: `tests/hardware/website.md` (owner, gate 3 style): after the first deploy the page
