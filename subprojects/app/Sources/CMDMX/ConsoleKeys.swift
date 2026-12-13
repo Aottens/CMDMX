@@ -233,7 +233,7 @@ struct ConsoleCommands: Commands {
                 }
             }
             Divider()
-            Button("Show engine log") { DaemonLauncher.shared.revealLog() }   // REL-30
+            EngineLogItem(engine: engine)   // REL-30
         }
     }
 }
@@ -287,5 +287,14 @@ enum SurfaceKeys {
             guard ui.recordArmed || ui.function != nil else { return }
             _ = TokenLine.armedTap(e.group != nil ? "Group" : "Palette", n, engine: engine, ui: ui)
         }
+    }
+}
+
+/// REL-30; LNK-12: the log is on Mac 1 for a remote app.
+private struct EngineLogItem: View {
+    @ObservedObject var engine: EngineClient
+    var body: some View {
+        Button("Show engine log") { DaemonLauncher.shared.revealLog() }
+            .disabled(engine.mac1 != nil).help(engine.mac1.map { "Do this on \($0)" } ?? "")
     }
 }

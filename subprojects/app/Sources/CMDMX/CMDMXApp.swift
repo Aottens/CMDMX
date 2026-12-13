@@ -53,7 +53,7 @@ struct CMDMXApp: App {
             }
             // UI-100: CMDMXVIZ from the Window menu, beside Plan, Composer and Media; works locked, no shortcut.
             CommandGroup(after: .windowList) {
-                Button("CMDMXVIZ") { VizLauncher.shared.open() }
+                VizItem(engine: engine)   // LNK-12
             }
             // UI-55: replaces the default "CMDMX Help".
             CommandGroup(replacing: .help) {
@@ -102,5 +102,13 @@ private struct UseLocalEngineItem: View {
     @ObservedObject var engine: EngineClient
     var body: some View {
         Button("Use this Mac's engine") { engine.useLocalEngine() }.disabled(engine.linkConsole == nil)
+    }
+}
+
+private struct VizItem: View {
+    @ObservedObject var engine: EngineClient
+    var body: some View {
+        Button("CMDMXVIZ") { VizLauncher.shared.open() }
+            .disabled(engine.mac1 != nil).help(engine.mac1.map { "Do this on \($0)" } ?? "")
     }
 }

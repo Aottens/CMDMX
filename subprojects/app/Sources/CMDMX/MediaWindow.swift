@@ -141,9 +141,11 @@ private struct MediaWindow: View {
                 Image(systemName: "list.bullet").tag(true)
             }.pickerStyle(.segmented).labelsHidden().frame(width: 70).help("Grid or list")
             Button("Import…", action: pickImport).buttonStyle(FlatButton(compact: true))
+                .disabled(engine.mac1 != nil).help(engine.mac1.map { "Do this on \($0)" } ?? "")   // LNK-12
             if let c = engine.collect { Text("Collecting \(c.done)/\(c.total)").font(.caption).foregroundStyle(.secondary) }
             Button("Collect media…", action: pickCollect).buttonStyle(FlatButton(compact: true))
-                .disabled(engine.collect != nil)
+                .disabled(engine.collect != nil || engine.mac1 != nil)
+                .help(engine.mac1.map { "Do this on \($0)" } ?? "")   // LNK-12
             Button("Remove unused") { engine.mediaRemoveUnused() }
                 .buttonStyle(FlatButton(compact: true))
                 .disabled(!engine.media.contains { $0.users.isEmpty })
@@ -174,7 +176,7 @@ private struct MediaWindow: View {
             if let item = try? await p.loadItem(forTypeIdentifier: UTType.fileURL.identifier),
                let data = item as? Data, let u = URL(dataRepresentation: data, relativeTo: nil) { paths.append(u.path) }
         }
-        if !paths.isEmpty { engine.mediaImport(paths: paths) }
+        if !paths.isEmpty, engine.mac1 == nil { engine.mediaImport(paths: paths) }   // LNK-12
     }
 
     // MARK: Grid and list
@@ -366,10 +368,12 @@ private struct MediaWindow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Button("Rename") { newName = m.name; renaming = true }
-                Button("Replace…") { replace(m) }.disabled(m.kind == "Source")
+                Button("Replace…") { replace(m) }.disabled(m.kind == "Source" || engine.mac1 != nil)
+                    .help(engine.mac1.map { "Do this on \($0)" } ?? "")   // LNK-12
                 Button("Reveal in Finder") {
                     if let u = url(m) { NSWorkspace.shared.activateFileViewerSelecting([u]) }
-                }.disabled(m.kind == "Source" || url(m) == nil)
+                }.disabled(m.kind == "Source" || url(m) == nil || engine.mac1 != nil)
+                    .help(engine.mac1.map { "Do this on \($0)" } ?? "")   // LNK-12
             }
             Button("Remove") { engine.mediaRemove(m.id); selection = nil }
                 .disabled(!m.users.isEmpty)

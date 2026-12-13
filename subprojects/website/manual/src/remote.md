@@ -65,6 +65,11 @@ Remember that the password crosses the network readable (see *Plain HTTP* above)
 
 ## Operating from a second Mac
 
+Turn the network listener on at Mac 1, on the **Network** screen beside Remote: type a password of 8 to 64
+characters, keep port 7322 or choose another, and **Turn on**. The screen shows this Mac's name, the addresses a second
+Mac can type, and the Macs connected. **Turn off** closes every connection. The password and the show cross the
+network readable, so use it on your own network, not a public Wi-Fi. Network and Remote are set on Mac 1 only.
+
 With the network listener on at Mac 1, the CMDMX app on another Mac can operate the same console. On that Mac choose
 **File › Connect to a Mac…**: the sheet lists the consoles it finds on the network by name; when it finds none, type
 Mac 1's address (`192.168.1.20`, or `192.168.1.20:7322` for another port). Type the password and **Connect**. The
@@ -74,3 +79,8 @@ password is kept in this Mac's Keychain, and the next launch connects to the sam
 When the network drops, the status bar says Mac 1 is offline and the app tries again every 2 seconds; Mac 1 and its
 output carry on. **File › Use this Mac's engine** goes back to this Mac's own engine. Quitting the app on the second
 Mac leaves Mac 1 running.
+
+The shows stay on Mac 1: the Show screen on the second Mac says **Shows on** Mac 1's name and opens, saves and merges
+there. **Import GDTF…** reads the file on the second Mac and sends it along (up to 30 MB). What needs a file on Mac 1
+waits for Mac 1, and its button says so: media import and Replace, Collect, Reveal in Finder, Show engine log and
+CMDMXVIZ. **Report** writes the report on Mac 1 and names where.

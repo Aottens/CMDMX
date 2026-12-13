@@ -18,6 +18,8 @@ Setup:
   `open -n .build/CMDMX.app --args --connect 127.0.0.1`. The bundle's own engine finds port 7319 taken (REL-11).
 - After the run: `defaults delete nl.colourmotion.dmx linkConsole` and the Keychain item *CMDMX link* for
   `127.0.0.1:7322`, so the owner's app starts on its own engine again.
+- A GDTF imported in the run lands in the owner's real profiles folder (`~/Library/Application Support/CMDMX/profiles`),
+  not in `--show-dir`: move the files the run made to the Trash.
 
 ### Connect (LNK-13)
 Claude cannot type into a password field, so the owner types the test password Claude gives in chat, once.
@@ -44,6 +46,20 @@ Claude cannot type into a password field, so the owner types the test password C
 - [ ] Quit asks, says the console keeps running, and the daemon still runs after it.
 - [ ] **File › Use this Mac's engine**: the status line goes, the app starts its own engine (or, with the port taken,
       says another engine runs, REL-11) and the next launch starts on this Mac's engine.
+
+### Settings › Network and what waits for Mac 1 (LNK-10, 11, 12, 16)
+A second app on this Mac's own engine plays Mac 1 (`open -n .build/CMDMX.app`, no `--connect`; the bundle has no
+engine, so it finds the daemon on 7319).
+- [ ] Mac 1's **Network** screen (beside Remote): Turn on with a password and port 7322; it reads "On", this Mac's
+      name and its addresses; the connected Macs list the remote app by name and 127.0.0.1. A password of 7
+      characters is refused; Turn off closes the remote app's connection, Turn on brings it back.
+- [ ] The remote app's Network and Remote screens show "Set on <name>" and nothing to edit.
+- [ ] The remote app's Show screen reads "Shows on <name>" over the list; its Show in Finder is disabled.
+- [ ] Import GDTF… in the remote app: a `.gdtf` file is sent as `data` and the report shows as on Mac 1; the profile
+      is in the daemon's library.
+- [ ] Disabled in the remote app, with "Do this on <name>" as help: media Import… and drop, Replace…, Reveal in
+      Finder, Collect, Show engine log, Window › CMDMXVIZ. Report gives the notice "Report written on <name>: <path>"
+      and opens nothing.
 
 ## Part B: two Macs (owner and Claude, LNK-05)
 

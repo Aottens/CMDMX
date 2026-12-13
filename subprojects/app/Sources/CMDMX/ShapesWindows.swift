@@ -540,6 +540,7 @@ struct EffectWindow: View {
                 }
             }
             Button("Import…") { importMedia(engine, stillsOnly: true) }.buttonStyle(FlatButton())
+                .disabled(engine.mac1 != nil).help(engine.mac1.map { "Do this on \($0)" } ?? "")   // LNK-12
         }
         // MED-09: a still dragged from the Media window is the effect's image.
         .onDrop(of: [.plainText], isTargeted: nil) { providers in

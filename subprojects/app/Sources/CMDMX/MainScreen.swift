@@ -102,7 +102,7 @@ struct TimeCells: Equatable {
 /// UI-only state shared by the zones. None of this reaches the engine.
 @MainActor
 final class UIState: ObservableObject {
-    enum Screen { case patch, views, output, control, show, remote, assistant, options }
+    enum Screen { case patch, views, output, control, show, remote, network, assistant, options }
 
     @Published var workspace = UserDefaults.standard.integer(forKey: "workspace") {   // launch arg -workspace n (UI-70's app-cpu.sh --plan)
         didSet { if workspace != oldValue { planEdit = nil; planExpand = nil } }   // PLN-13, PLN-25: Edit and Expand end when the workspace is left
@@ -573,6 +573,7 @@ private struct Frame: View {
                                     case .control: ControlView()
                                     case .show: ShowView()
                                     case .remote: RemoteView()
+                                    case .network: NetworkView()
                                     case .assistant: AssistantView()
                                     case .options: PlaybackOptionsView()
                                     }
@@ -953,6 +954,7 @@ private struct Rail: View {
                 RailItem(title: "Macros", small: "later")
                 RailItem(title: "Show", small: "screen", on: ui.screen == .show) { ui.screen = ui.screen == .show ? nil : .show }
                 RailItem(title: "Remote", small: "screen", on: ui.screen == .remote) { ui.screen = ui.screen == .remote ? nil : .remote }
+                RailItem(title: "Network", small: "screen", on: ui.screen == .network) { ui.screen = ui.screen == .network ? nil : .network }
                 RailItem(title: "Assistant", small: "screen", on: ui.screen == .assistant) { ui.screen = ui.screen == .assistant ? nil : .assistant }
                 RailItem(title: "Media", small: "window") { openWindow(id: "media") }
                 divider
@@ -1027,7 +1029,8 @@ private struct MessagesSheet: View {
                     }
                 }
             }
-            HStack { Button("Show engine log") { DaemonLauncher.shared.revealLog() }; Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
+            HStack { Button("Show engine log") { DaemonLauncher.shared.revealLog() }.disabled(engine.mac1 != nil).help(engine.mac1.map { "Do this on \($0)" } ?? "")   // LNK-12
+                Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
         }
         // Escape closes like Done; zero-size rather than .hidden(), which disables the shortcut.
         .background(Button("") { dismiss() }.keyboardShortcut(.cancelAction).frame(width: 0, height: 0).opacity(0))

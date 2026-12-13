@@ -1778,6 +1778,16 @@ struct RemoteState: Decodable, Equatable {
     var clients = 0
 }
 
+/// LNK-04: Mac 1's network login as the engine reports it; the password is never part of it.
+struct LinkState: Decodable, Equatable {
+    struct Client: Decodable, Equatable { var name: String; var address: String }
+    var on = false
+    var port = 7322
+    var name = ""
+    var addresses: [String] = []
+    var clients: [Client] = []
+}
+
 /// The open show (SHW-15): name, last successful autosave and whether autosave works. An empty
 /// name means no snapshot has arrived yet.
 struct ShowState: Decodable, Equatable {
@@ -2053,6 +2063,10 @@ final class EngineClient: ObservableObject {
     @Published private(set) var mediaDir: String?
     /// RMT-15: the phone remote; default off until the snapshot says otherwise.
     @Published private(set) var remote = RemoteState()
+    /// LNK-04: Mac 1's network login; default off until the snapshot says otherwise.
+    @Published private(set) var link = LinkState()
+    /// LNK-10..12, 16: Mac 1's name when this app operates another Mac's engine.
+    var mac1: String? { linkConsole.map { $0.name.isEmpty ? "Mac 1" : $0.name } }
 
     /// UI-22 / IPC-05 "touch": playback ids and the GM held by this client's pointer. While held,
     /// engine levels are parked here (not shown) so the bar follows the finger. After release the
@@ -2465,7 +2479,17 @@ final class EngineClient: ObservableObject {
     /// LIB-34: a refused file comes back as an `error`, which lands in `lastMessage`.
     func importGdtf(path: String) {
         lastMessage = nil
-        sendJSON("library.import_gdtf", ["path": path])
+        // LNK-11: a remote app sends the file's bytes; Mac 1 cannot read this Mac's disk.
+        guard let mac1 else { sendJSON("library.import_gdtf", ["path": path]); return }
+        let url = URL(fileURLWithPath: path)
+        do {
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            if size > 30 * 1024 * 1024 { lastMessage = "Import files over 30 MB on \(mac1)"; return }
+            let data = try Data(contentsOf: url)
+            sendJSON("library.import_gdtf", ["name": url.lastPathComponent, "data": data.base64EncodedString()])
+        } catch {
+            lastMessage = "Could not read \(url.lastPathComponent): \(error.localizedDescription)"
+        }
     }
 
     /// IPC-39: an ordinary programmer value for the selected fixtures that have the attribute.
@@ -3006,6 +3030,9 @@ final class EngineClient: ObservableObject {
         patch("remote.set_login", ["username": username, "password": password, "port": port])
     }
     func remoteOff() { patch("remote.off", [:]) }
+    /// LNK-05: the daemon validates (8-64 characters, port 1024-65535) and refuses from a network client.
+    func setLink(password: String, port: Int) { patch("link.set", ["password": password, "port": port]) }
+    func linkOff() { patch("link.off", [:]) }
     /// AST-04: the engine starts with it off and tells every client when it changes.
     func assistantAllow(_ on: Bool) { sendJSON("assistant.allow", ["on": on]) }
 
@@ -3155,7 +3182,8 @@ final class EngineClient: ObservableObject {
 
     // MARK: - Messages (engine → app)
 
-    private struct LinkInfo: Decodable { let name: String? }
+    private struct LinkInfo: Decodable { let name: String? }   // only the name; `link` is also decoded as LinkState
+    private struct LinkEnvelope: Decodable { let link: Tolerant<LinkState>? }
     private struct WireMessage: Decodable { let at: String?; let level: String; let message: String }
 
     /// Union of all server message shapes; unused fields stay nil.
@@ -3294,6 +3322,7 @@ final class EngineClient: ObservableObject {
             if let name = shownMapping { sendJSON("control.mapping", ["name": name]) }
             if let show = incoming.show?.value { self.show = show }
             remote = incoming.remote?.value ?? RemoteState()
+            link = (try? JSONDecoder().decode(LinkEnvelope.self, from: data))?.link?.value ?? LinkState()
             assistantAllowed = incoming.assistant?.value?.allowed ?? false
             assistantConnected = incoming.assistant?.value?.connected ?? 0
             let labels = (try? JSONDecoder().decode(SnapshotUndo.self, from: data))?.undo?.value
@@ -3367,6 +3396,9 @@ final class EngineClient: ObservableObject {
         case "remote":
             // RMT-15: the delta carries the whole section under `remote`.
             if let state = incoming.remote?.value { remote = state }
+        case "link":
+            // LNK-04: the delta carries the whole section under `link`.
+            if let state = (try? JSONDecoder().decode(LinkEnvelope.self, from: data))?.link?.value { link = state }
         case "assistant":
             // AST-08: the delta carries `allowed` and `connected` at top level (`connected` is also the snapshot's own key).
             if let state = try? JSONDecoder().decode(AssistantState.self, from: data) {
@@ -3381,6 +3413,9 @@ final class EngineClient: ObservableObject {
         case "show.merge.plan":
             mergePlan = try? JSONDecoder().decode(MergePlan.self, from: data)
         case "show.report":
+            if let mac1, let path = incoming.path {   // LNK-12: the path is on Mac 1's disk
+                addMessage(level: "notice", message: "Report written on \(mac1): \(path)", at: Date()); break
+            }
             if let path = incoming.path, NSWorkspace.shared.open(URL(fileURLWithPath: path)) { break }
             say("The report could not be opened.")
         case "library.manufacturers":
