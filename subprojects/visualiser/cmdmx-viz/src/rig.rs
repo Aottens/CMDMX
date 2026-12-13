@@ -715,12 +715,14 @@ fn light_of(scene: &Scene, e: &Emit, t: f64) -> Light {
 
 fn beam_of(scene: &Scene, stage: &Stage, e: &Emit) -> Option<Beam> {
     let b = scene.bodies.get(e.body)?;
-    let (from, head, kind, lens) = match e.cell {
-        None => (b.at, b.head, b.kind, b.kind.lens()),
+    // FIX-68: the lens as drawn, below the place for a kind body, on it for a GDTF body.
+    let from = scene.lens_of(e.body, e.cell)?;
+    let (head, kind, lens) = match e.cell {
+        None => (b.head, b.kind, b.kind.lens()),
         // The cells of any body shine as a bar's do.
         Some(k) => {
             let c = b.cells.get(k)?;
-            (c.at, c.head, Kind::Bar, b.cell_lens())
+            (c.head, Kind::Bar, b.cell_lens())
         }
     };
     let gdtf = (e.cell.is_none())
@@ -745,11 +747,12 @@ fn beam_of(scene: &Scene, stage: &Stage, e: &Emit) -> Option<Beam> {
         });
     }
     let dir = aim(b.rot, b.tilt, b.roll, pan, tilt);
-    // FIX-61: the lens lies below the place.
-    let from = b.lens_at(from);
-    // A mover's lens turns with its head, away from the body's point.
+    // A kind mover's lens turns with its head, away from the body's point; a GDTF body without a
+    // Beam draws its lens fixed on its place (FIX-68).
     let from = match (e.cell, kind) {
-        (None, Kind::Mover) => mover_lens(from, b.rot, b.tilt, b.roll, pan, tilt),
+        (None, Kind::Mover) if scene.fixture3d(b.id).is_none() => {
+            mover_lens(from, b.rot, b.tilt, b.roll, pan, tilt)
+        }
         _ => from,
     };
     let (len, normal) = stage.end(from, dir);

@@ -175,8 +175,13 @@ fn vis_46_a_broken_file_is_an_error() {
 // ---- VIS-46: inside CMDMX (IPC-76) --------------------------------------------------------------
 
 fn snapshot() -> String {
+    snapshot_with(0)
+}
+
+/// The test mover patched once, with `cells` cells, hung at 4 m.
+fn snapshot_with(cells: u32) -> String {
     json!({"v": 1, "type": "snapshot", "faders_per_page": 8, "output": [], "fixtures": [
-        {"id": 1, "number": 101, "name": "", "kind": "mover", "cells": 0, "parked": false,
+        {"id": 1, "number": 101, "name": "", "kind": "mover", "cells": cells, "parked": false,
          "universe": 1, "address": 1, "profile": KEY, "mode": "Standard",
          "place": {"x": 0.0, "y": 0.0, "z": 4.0}},
     ]})
@@ -185,8 +190,12 @@ fn snapshot() -> String {
 
 /// A scene with the test mover's profile answered, as CMDMX imported it (LIB-28).
 fn scene() -> Scene {
+    scene_with(0)
+}
+
+fn scene_with(cells: u32) -> Scene {
     let mut s = Scene::new(Deck::default());
-    assert!(s.apply(&snapshot()).faults.is_empty());
+    assert!(s.apply(&snapshot_with(cells)).faults.is_empty());
     let import = cmdmx_core::library::gdtf::import(&mover(MOVER), "gdtf:viz-mover.gdtf").unwrap();
     let answer = json!({"type": "patch.profile", "profile_key": KEY, "profile": import.profile});
     assert!(s.apply(&answer.to_string()).faults.is_empty());
@@ -279,6 +288,51 @@ fn vis_46_the_files_beam_angle_is_the_rest_angle_without_zoom() {
     s.gdtf_wanted();
     s.set_gdtf(KEY, Ok(mover(MOVER)));
     assert_eq!(s.body(1).unwrap().head.unwrap().zoom, 20.0);
+}
+
+#[test]
+fn vis_46_a_gdtf_bodys_beams_start_at_the_lenses_drawn() {
+    // FIX-68: a GDTF body hangs from its origin, so where it has no Beam geometry, or has cells,
+    // its lenses are drawn on its place or its cells; the beams start there, not a kind body's
+    // height below. A kind body's lens stays its height below (FIX-61).
+    let no_beam = MOVER.replace(
+        r#"<Beam Name="Beam" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.15}{0,0,0,1}" LampType="Discharge" BeamAngle="20" FieldAngle="30" BeamRadius="0.07" BeamType="Spot"/>"#,
+        r#"<Geometry Name="Beam" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.15}{0,0,0,1}"/>"#,
+    );
+    assert_ne!(no_beam, MOVER);
+    let with = |cells, xml: &str| {
+        let mut s = scene_with(cells);
+        let by_kind = s.bodies[0].lens_at(s.bodies[0].at);
+        assert_eq!(
+            s.lens_of(0, None),
+            Some(by_kind),
+            "drawn by kind until the file is in"
+        );
+        assert!(
+            by_kind[2] < 4.0 - 0.5,
+            "a kind mover's lens hangs its height below"
+        );
+        s.set_gdtf(KEY, Ok(mover(xml)));
+        assert!(s.fixture3d(1).is_some());
+        s
+    };
+    // A Beam geometry: the beam leaves it, `Fixture3d::aim`'s offset from the place.
+    let s = with(0, MOVER);
+    assert!(s.fixture3d(1).unwrap().beam.is_some());
+    assert_eq!(s.lens_of(0, None), Some(s.bodies[0].at));
+    // No Beam geometry: the lens on the place.
+    let s = with(0, &no_beam);
+    assert!(s.fixture3d(1).unwrap().beam.is_none());
+    assert_eq!(s.lens_of(0, None), Some(s.bodies[0].at));
+    // Cells: each lens on its cell.
+    let s = with(3, MOVER);
+    let b = &s.bodies[0];
+    assert_eq!(b.cells.len(), 3);
+    for (k, c) in b.cells.iter().enumerate() {
+        assert_eq!(s.lens_of(0, Some(k)), Some(c.at), "cell {k}");
+    }
+    assert_eq!(s.lens_of(0, Some(3)), None);
+    assert_eq!(s.lens_of(1, None), None);
 }
 
 // ---- VIS-57: GDTF's angles ----------------------------------------------------------------------
