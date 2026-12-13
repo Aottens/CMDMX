@@ -108,7 +108,8 @@ private struct UseLocalEngineItem: View {
 private struct VizItem: View {
     @ObservedObject var engine: EngineClient
     var body: some View {
-        Button("CMDMXVIZ") { VizLauncher.shared.open() }
-            .disabled(engine.mac1 != nil).help(engine.mac1.map { "Do this on \($0)" } ?? "")
+        // LNK-12 (FIX-77): a menu shows no help, so the label says it
+        Button(engine.mac1.map { "CMDMXVIZ — do this on \($0)" } ?? "CMDMXVIZ") { VizLauncher.shared.open() }
+            .disabled(engine.mac1 != nil)
     }
 }

@@ -294,7 +294,8 @@ enum SurfaceKeys {
 private struct EngineLogItem: View {
     @ObservedObject var engine: EngineClient
     var body: some View {
-        Button("Show engine log") { DaemonLauncher.shared.revealLog() }
-            .disabled(engine.mac1 != nil).help(engine.mac1.map { "Do this on \($0)" } ?? "")
+        // LNK-12 (FIX-77): a menu shows no help, so the label says it
+        Button(engine.mac1.map { "Show engine log — do this on \($0)" } ?? "Show engine log") { DaemonLauncher.shared.revealLog() }
+            .disabled(engine.mac1 != nil)
     }
 }

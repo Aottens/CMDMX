@@ -70,7 +70,7 @@ Delete and Merge act there. Mac 2 keeps no copy.
 to import it on Mac 1.
 
 What needs a file or a window on Mac 1 is done at Mac 1. On Mac 2 these are grey, and their help says **Do this on**
-Mac 1's name:
+Mac 1's name (in a menu, the item itself says so):
 
 - media **Import…**, Replace… and Collect media (videos are too large to send);
 - Show in Finder and Reveal in Finder;

@@ -938,8 +938,9 @@ private struct MediaMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content.contextMenu {
-            Button("Import…") { importMedia(engine, stillsOnly: stillsOnly) }
-                .disabled(engine.mac1 != nil)   // LNK-12
+            // LNK-12 (FIX-77): a menu shows no help, so the label says it
+            Button(engine.mac1.map { "Import… — do this on \($0)" } ?? "Import…") { importMedia(engine, stillsOnly: stillsOnly) }
+                .disabled(engine.mac1 != nil)
             Button(m.users.first.map { "Remove (used by \($0.label))" } ?? "Remove") { engine.mediaRemove(m.id) }
                 .disabled(!m.users.isEmpty)
             Button("Show in Media") {
