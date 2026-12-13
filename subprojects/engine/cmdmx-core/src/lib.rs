@@ -33,6 +33,7 @@ pub mod gel;
 pub mod image;
 pub mod library;
 pub mod merge;
+pub mod mvr;
 pub mod output;
 pub mod palette;
 pub mod patch;

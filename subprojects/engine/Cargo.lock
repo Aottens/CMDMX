@@ -157,6 +157,7 @@ dependencies = [
  "serialport",
  "sha2",
  "tungstenite",
+ "zip",
  "zune-jpeg",
 ]
 

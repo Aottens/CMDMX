@@ -251,6 +251,11 @@ follow as for any edit, and every client gets the `notice` of SHW-31. The lock r
 included, on the client thread like the other show requests; `show.merge.read` passes. A merged group master arrives at
 the level where it changes nothing (GRM-05). A speed master whose number the open show already uses does not fit
 (SHW-29). New message types and commands, so `v` stays 1 (IPC-41).
+MVR import (PAT-53): `patch.import_mvr.read {path}` reads the file on the client thread (at most 500 MB; an error names
+the file) and answers the asking client only with `patch.import_mvr.plan {fixtures, profiles, stage}`; it changes nothing
+and passes the lock. `patch.import_mvr {path, offset?: {x, y, z}, skip?: [uuid]}` is a patch edit (one undo step
+"Import MVR", a `notice`; the lock refuses it, IPC-50); a refusal is a `warning` naming the first clash. The new profiles
+and the stage copy are written off the tick after the patch. Both refuse a network client ("Do this on <Mac 1>").
 
 ### Pages (VS1-06)
 The `page` object in the snapshot, the `page` delta and `page.set` are specified in
