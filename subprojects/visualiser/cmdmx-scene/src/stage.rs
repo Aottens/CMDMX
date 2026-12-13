@@ -661,9 +661,41 @@ impl Part {
     }
 }
 
+/// VIS-59: the house light's brightness at 100 %, in cd/m².
+pub const HOUSE_FULL: f32 = 3000.0;
+/// VIS-59: the level of a new stage, in percent.
+pub const HOUSE_START: u8 = 30;
+/// VIS-60: one step of the level, in percent.
+pub const HOUSE_STEP: u8 = 10;
+
+/// VIS-59: the ambient brightness of a level (clamped to 100).
+pub fn house_brightness(level: u8) -> f32 {
+    f32::from(level.min(100)) * HOUSE_FULL / 100.0
+}
+
+/// VIS-60: the level one step up or down, stopping at 0 and 100.
+pub fn house_step(level: u8, up: bool) -> u8 {
+    if up {
+        level.saturating_add(HOUSE_STEP).min(100)
+    } else {
+        level.saturating_sub(HOUSE_STEP)
+    }
+}
+
+/// VIS-60: `]` steps up, `[` down; nothing while a field is typed in.
+pub fn house_key(key: char, typing: bool) -> Option<bool> {
+    match (key, typing) {
+        (']', false) => Some(true),
+        ('[', false) => Some(false),
+        _ => None,
+    }
+}
+
 /// VIS-26..29: the parts, the models of the Meshes among them, and the undo steps.
 #[derive(Debug, Clone, Default)]
 pub struct Stage {
+    /// VIS-59: the house light, a view setting (no undo step); `None` is `HOUSE_START`.
+    house: Option<u8>,
     parts: Vec<Part>,
     /// By the Mesh's `file`; kept for the stage's life so an undone removal has its model back.
     models: BTreeMap<String, Vec<u8>>,
@@ -674,6 +706,18 @@ pub struct Stage {
 impl Stage {
     pub fn new() -> Stage {
         Stage::default()
+    }
+
+    /// VIS-59: the house light level, 0..=100 in steps of 10.
+    pub fn house(&self) -> u8 {
+        self.house.unwrap_or(HOUSE_START)
+    }
+
+    /// VIS-59: set the level, clamped to 0..=100 and rounded to the nearest step (a half up).
+    pub fn set_house(&mut self, level: i32) {
+        let step = i32::from(HOUSE_STEP);
+        let l = (level.clamp(0, 100) + step / 2) / step * step;
+        self.house = Some(u8::try_from(l.min(100)).unwrap_or(HOUSE_START));
     }
 
     /// VIS-31: without a stage file, V1's deck as the one part.
@@ -962,10 +1006,11 @@ impl Stage {
         let xml = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n\
              <GeneralSceneDescription verMajor=\"1\" verMinor=\"6\" provider=\"CMDMXVIZ\" providerVersion=\"{}\">\n\
-             <UserData><Data provider=\"CMDMXVIZ\" ver=\"1\">\n{data}</Data></UserData>\n\
+             <UserData><Data provider=\"CMDMXVIZ\" ver=\"1\" house=\"{}\">\n{data}</Data></UserData>\n\
              <Scene><Layers><Layer uuid=\"{LAYER}\" name=\"CMDMXVIZ stage\"><ChildList>\n{objects}</ChildList></Layer></Layers></Scene>\n\
              </GeneralSceneDescription>\n",
-            env!("CARGO_PKG_VERSION")
+            env!("CARGO_PKG_VERSION"),
+            self.house()
         );
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         files.insert(0, (XML.to_string(), xml.into_bytes()));
@@ -1000,6 +1045,7 @@ impl Stage {
         let (mut depth, mut root, mut object) = (0, false, None);
         let mut parts: Vec<Part> = Vec::new();
         let mut geometry: BTreeMap<String, String> = BTreeMap::new();
+        let mut house = None;
         loop {
             match reader.read_event().map_err(bad)? {
                 Event::Eof => break,
@@ -1019,6 +1065,9 @@ impl Stage {
                     name => {
                         depth += 1;
                         root |= name == "GeneralSceneDescription";
+                        if name == "Data" && attr(&e, "provider").as_deref() == Some("CMDMXVIZ") {
+                            house = attr(&e, "house").and_then(|h| h.trim().parse::<i32>().ok());
+                        }
                         if name == "SceneObject" {
                             object = attr(&e, "uuid");
                         } else if let ("Geometry3D", Some(id), Some(f)) =
@@ -1043,6 +1092,9 @@ impl Stage {
             return Err(format!("{XML} is not a scene description"));
         }
         let mut stage = Stage::new();
+        if let Some(h) = house {
+            stage.set_house(h);
+        }
         for p in parts {
             let model = geometry.get(&p.id).and_then(|f| entry(f).ok());
             stage.add(p, model)?;

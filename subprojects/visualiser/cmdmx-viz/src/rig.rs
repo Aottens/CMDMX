@@ -22,8 +22,6 @@ use std::path::{Path, PathBuf};
 use crate::view::{head_tilt, mover_lens, orientation, part, to_bevy, yoke, PIVOT};
 use crate::Current;
 
-/// The ambient light (cd/m²): low, so pools of light show.
-pub const AMBIENT: f32 = 300.0;
 /// A beam cone's brightness at full intensity (additive, so overlaps add up); tuned in the run.
 const BEAM_GAIN: f32 = 0.05;
 /// A pool's luminous power in lumens at full intensity (Bevy counts a spot light's lumens as if it

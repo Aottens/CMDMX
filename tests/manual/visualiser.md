@@ -1,4 +1,4 @@
-# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52) — template
+# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52; V3d: VIS-53..58; V3e: VIS-59..62) — template
 
 VIS-14's hand run: the window, the bodies, the beams, the camera and the frame rate cannot be tested headless. Copy to
 `tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step; each step message shows done/total
@@ -157,6 +157,17 @@ off). This part counts its own steps: Stap 1/5 is Stap 42.
       do not stop at a hard rim. A screenshot.
 - [ ] Stap 45: **P** with *Kerk* all lit, window 1440 × 900: at least 60 fps (VIS-13). Write the numbers down.
 - [ ] Stap 46: the manual's *What it shows* says what the softness is.
+
+## V3e: house light (VIS-59..62)
+Setup as V3d, on a copy of *Kerk* with its stage (`--show-dir /tmp/…`, Art-Net to 127.0.0.1 only, sACN and serial
+off), a few lamps lit. This part counts its own steps: Stap 1/4 is Stap 47.
+- [ ] Stap 47: *Kerk* opens at "House 30 %": the stage is plainly visible and the pools of the lit lamps still show.
+      A screenshot at 30 %.
+- [ ] Stap 48: `]` up to 100 % and `[` down to 0 %, one step a press, stopping at each end; then the + button up to
+      50 %. Screenshots at 100 % and 0 %.
+- [ ] Stap 49: quit CMDMXVIZ and start it again: the level is 50 %.
+- [ ] Stap 50: **P** with *Kerk* all lit at 30 %: the frame rate holds (VIS-13). The manual's *What it shows* says how
+      to set the house light.
 
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,

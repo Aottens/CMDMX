@@ -16,7 +16,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
    is cut, so the show is programmed on it; the Plan window can go on a second screen while programming.
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ ships in the service candidate as a preview: next VZB-23, house light, VZE-12, site; FIX-68; VZB-16 later.
+5. CMDMXVIZ ships in the service candidate as a preview: next VZE-12, site (CMDMX); FIX-68; VZB-16 after VZE-09.
 6. A second Mac operates the console live, output on Mac 1 (IDEA-77, `link.md` approved): next LNK-01 + LNK-02.
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
