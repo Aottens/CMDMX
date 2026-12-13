@@ -3159,6 +3159,7 @@ final class EngineClient: ObservableObject {
         } else {
             var login: String?
             if let c = linkConsole {   // LNK-03, LNK-14: the first message is the login, with the Keychain's password
+                if linkNeedsPassword { return }   // LNK-14 (FIX-76): no login until connect(to:) or useLocalEngine() resets it
                 let pw = await c.loadPassword()
                 guard linkConsole == c else { return }   // switched away while the Keychain asked
                 guard let pw, let text = LinkConsole.loginText(pw) else {
@@ -3346,7 +3347,11 @@ final class EngineClient: ObservableObject {
             listShows()
         case "login":
             // LNK-03: only a refusal reaches here (the reply to a good login is `ok`); the listener closes the socket.
-            if let e = incoming.error { linkError = e; socket?.cancel(with: .goingAway, reason: nil) }
+            if let e = incoming.error {
+                linkError = e
+                if e == "Wrong password" { linkNeedsPassword = true }   // LNK-14 (FIX-76): stop retrying, ask for a new password
+                socket?.cancel(with: .goingAway, reason: nil)
+            }
         case "page":
             // PBK-03: the delta carries the page fields at top level.
             if let state = try? JSONDecoder().decode(PageState.self, from: data) {

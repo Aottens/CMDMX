@@ -123,7 +123,11 @@ same as two consoles on one Titan user.
 - **LNK-14** **Staying on the other Mac.** A remote app starts no engine of its own and adopts none (REL-10, 11), and
   REL-31 never fires for it: losing Mac 1 never starts this Mac's engine. When the connection drops, the offline
   banner (IPC-08) reads "<name of Mac 1> offline: retrying" and the app retries every 2 s, logging in again with the
-  Keychain's password and rebuilding from the snapshot (IPC-08). Mac 1, its show, its output and its other clients carry
+  Keychain's password and rebuilding from the snapshot (IPC-08). A retry whose login is refused with "Wrong password"
+  (Mac 1's password changed) stops the retries, so a stale password never locks this Mac out (LNK-03's five tries): the
+  app sends no further login, the banner shows the refusal, and the Connect sheet (LNK-13) opens with the address
+  filled, the refusal shown and the password field empty; a dropped connection keeps retrying. Amended 2026-12-13,
+  approved by owner (FIX-76). Mac 1, its show, its output and its other clients carry
   on untouched (IPC-44 holds for a network client). The choice is kept per Mac: the next launch connects to the same
   console again. **File › Use this Mac's engine** ends it: the app disconnects and starts its own engine as at launch
   (REL-10). Quit on Mac 2 asks as UI-36 does, says it leaves <name of Mac 1> running, and never stops Mac 1's engine

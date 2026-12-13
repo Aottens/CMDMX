@@ -16,7 +16,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 5. CMDMXVIZ ships in the service candidate as a preview: next VZE-12, site (CMDMX); FIX-68; VZB-16 after VZE-09.
-6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below and FIX-76, 77.
+6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
@@ -50,7 +50,6 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- FIX-76: a stale Keychain password locks a remote app out (`EngineClient.swift:3347`); LNK-14: stop, open Connect?
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - CMDMXVIZ, FIX-66: Bevy can't dim a soft pool to half at its beam angle; built with inner angle 0 (0.65–0.78). OK?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?

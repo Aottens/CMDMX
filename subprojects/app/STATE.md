@@ -1,10 +1,14 @@
 # app — State
 
-_Last updated: 2026-12-13 (FIX-74)_
+_Last updated: 2026-12-13 (FIX-76, 77)_
 
 ## Current step
+FIX-76, 77 (2026-12-13, LNK-14, 12): a login refused with "Wrong password" sets `linkNeedsPassword`, so the retry
+loop sends no login and the Connect sheet opens with the refusal and an empty password; in a menu, an item that waits
+for Mac 1 says "— do this on <Mac 1>" in its label (Import… in the media context menu, CMDMXVIZ, Show engine log).
+
 FIX-74 (2026-12-13, LNK-14): `LinkConsole.loadPassword()` reads the Keychain in a detached task, at connect and in
-the Connect sheet, so the window appears while macOS asks for access. Next for the link: FIX-76, 77.
+the Connect sheet, so the window appears while macOS asks for access.
 
 LNK-05 (2026-12-13, LNK-17, 18): no app code. The manual's *Operating from a second Mac* (`second-mac.md`), and
 `tests/manual/two-macs.md` part A (one Mac, run `tests/manual/runs/2026-12-13-LNK-05.md`) and part B (two Macs, gate 3,

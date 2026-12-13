@@ -5,6 +5,16 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-13 — A remote app stops retrying on a refused password and opens Connect (LNK-14, FIX-76)
+
+**Decision:** When a remote app's reconnect is refused with "Wrong password", it stops retrying and opens the Connect
+sheet with the address filled, the refusal shown and the password empty. A dropped connection still retries every 2 s.
+**Alternatives:** keep retrying with the Keychain's password (Mac 1 locks the app out after five tries by itself);
+retry less often (still locks out, only later).
+**Approved:** by the owner 2026-12-13 ("Ja, zo"); LNK-14 is amended to match.
+**Why:** a changed password can only be fixed by the person at Mac 2; retrying a stale one only earns a lockout.
+**Reversal trigger:** a refusal that is not about the password but reads as "Wrong password".
+
 ## 2026-12-13 — The link listener: what LNK-01 + LNK-02 chose where the criteria were silent (LNK-01..07, 11, 12)
 
 **Decision:** (1) Loopback (127/8, ::1) counts as local for LNK-03 beside the private, link-local and unique-local
