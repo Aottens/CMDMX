@@ -954,7 +954,7 @@ manual and the run; LNK-03 is the one M). The second build needs the first's wir
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
-| P2-17 | Spec operating from a second Mac (IDEA-77, owner 2026-12-13): `link.md` LNK-01..18, REL-26 and AST-06 amended, build rows LNK-01..05; owner approves. | LNK, REL, AST | S | todo (PR open, waiting for the owner) |
+| P2-17 | Spec operating from a second Mac (IDEA-77, owner 2026-12-13): `link.md` LNK-01..18, REL-26 and AST-06 amended, build rows LNK-01..05; owner approves. | LNK, REL, AST | S | done (2026-12-13, #494) |
 | LNK-01 | Daemon: the network listener on 7322 behind `link.set`/`link.off` with the password in `state.json`, the Origin, address, first-message and tries limits, `link` in the snapshot and its notices, `link.*` and `remote.*` login commands from loopback only, the refusals of LNK-12 and the `data` form of `library.import_gdtf`; tests `lnk_01_…` to `lnk_05_…`, `lnk_07_…`, `lnk_11_…`, `lnk_12_…`. Needs P2-17. | LNK-01..05, 07, 11, 12 | M | todo |
 | LNK-02 | Daemon: the `_cmdmx._tcp` Bonjour advert through `DNSServiceRegister` while the listener is on, with `v` in its TXT; test `lnk_06_…`. Needs LNK-01. | LNK-06 | S | todo |
 | LNK-03 | App: File › Connect to a Mac… with Bonjour and a typed address, the Keychain, `--connect`, no own engine and no REL-31 while remote, offline and retry, Use this Mac's engine, Quit that leaves Mac 1 running, the status bar line; `scripts/app-cpu.sh` line. Needs LNK-02. | LNK-08, 09, 13, 14, 15 | M | todo |
