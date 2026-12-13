@@ -13,8 +13,8 @@
 - STATE.md (TRK-01..03): exactly STATE_SECTIONS, at most STATE_MAX_LINES lines of STATUS_MAX_WIDTH characters, no
   version number, no done task named; ## Next names an open task; every gate3 task is under
   ## Waiting on the owner, every blocked task under ## Blocked and only those there.
-- With PR_TITLE set: every backlog task id in the title is not `todo` (the PR updates its row), and
-  PR_BODY has a `## Tracking` section.
+- With PR_TITLE set (TRK-10): every backlog task id in the title is not `todo` (the PR updates its row), unless
+  the title starts with `specs:`, and PR_BODY has a `## Tracking` section.
 
 With --summary <base> it prints, in Markdown, what this branch changes against <base>: new and
 moved BACKLOG and IDEAS rows and the open points of the run files it touches. CI writes it to the
@@ -180,7 +180,8 @@ for task in sorted(t for t in blocked if status[t] != "blocked"):
 if os.environ.get("PR_TITLE") and "## Tracking" not in os.environ.get("PR_BODY", ""):
     errors.append("PR description: add a `## Tracking` section with `scripts/check-tracking.py --summary origin/main`")
 
-for task in re.findall(TASK, os.environ.get("PR_TITLE", "")):
+title = os.environ.get("PR_TITLE", "")
+for task in [] if title.startswith("specs:") else re.findall(TASK, title):  # TRK-10
     if status.get(task) == "todo":
         errors.append(f"BACKLOG.md: {task} is in the PR title but still todo; set it to done (date, #PR)")
 
