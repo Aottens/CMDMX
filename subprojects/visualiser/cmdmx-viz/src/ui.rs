@@ -230,12 +230,23 @@ pub fn click(
 fn import_model(shared: &Mutex<crate::Shared>, tx: &Sender<String>, at: [f32; 3]) {
     use cmdmx_scene::{Part, Shape};
     use std::path::PathBuf;
-    let script =
-        r#"POSIX path of (choose file of type {"glb","gltf"} with prompt "Import a glTF model")"#;
+    // FIX-62: osascript cannot take the keyboard, so its own dialog opened behind the window's focus. Finder shows
+    // it in front instead; hiding Finder afterwards gives the keyboard back to this window (and hides Finder's
+    // windows until it is clicked again).
+    let script = r#"tell application "Finder"
+        activate
+        try
+            set p to POSIX path of (choose file of type {"glb","gltf"} with prompt "Import a glTF model")
+        on error
+            set p to ""
+        end try
+        set visible to false
+    end tell
+    return p"#;
     let out = std::process::Command::new("osascript")
         .args(["-e", script])
         .output();
-    // Cancelled (a non-zero exit) does nothing.
+    // Cancelled (an empty answer) does nothing.
     let Some(path) = out
         .ok()
         .filter(|o| o.status.success())
