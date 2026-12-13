@@ -17,6 +17,10 @@ struct RemoteView: View {
         let remote = engine.remote
         HStack(alignment: .top, spacing: 8) {
             PanelWindow(title: "Remote", framed: true, accessory: { EmptyView() }) {
+                if let mac1 = engine.mac1 {   // LNK-16: set on Mac 1 only
+                    Text("Set on \(mac1)").font(Typo.ui(11)).foregroundStyle(t.fg2)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(status(remote)).font(Typo.legend(Typo.large, .semibold))
                         .foregroundStyle(remote.on ? t.green : t.fg2)
@@ -38,9 +42,10 @@ struct RemoteView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
+                }
             }
             .frame(width: 320)
-            if remote.on {
+            if remote.on, engine.mac1 == nil {
                 PanelWindow(title: "Address", framed: true, accessory: { EmptyView() }) {
                     VStack(alignment: .leading, spacing: 8) {
                         if remote.addresses.isEmpty {

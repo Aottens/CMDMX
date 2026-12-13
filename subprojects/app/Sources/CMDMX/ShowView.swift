@@ -82,6 +82,11 @@ struct ShowView: View {
             }
             .frame(width: 320)
             PanelWindow(title: "Shows", info: "\(engine.shows.count) shows", framed: true, accessory: { EmptyView() }) {
+                VStack(spacing: 0) {
+                if let mac1 = engine.mac1 {   // LNK-10
+                    Text("Shows on \(mac1)").font(Typo.ui(11)).foregroundStyle(t.fg2)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                }
                 Table(engine.shows, selection: $selection) {
                     TableColumn("Name") { Text($0.name) }.width(min: 100, ideal: 200)
                     TableColumn("Modified") { show in
@@ -90,6 +95,7 @@ struct ShowView: View {
                     TableColumn("") { show in
                         if show.name == engine.show.name { Text("open").foregroundStyle(t.green) }
                     }.width(min: 40, ideal: 50, max: 60)
+                }
                 }
             }
         }
@@ -116,7 +122,8 @@ struct ShowView: View {
                 Button("Rename") { if let selection { engine.renameShow(selection, to: renameTo) } }
                     .disabled(selection == nil || renameTo.isEmpty)
                 Button("Show in Finder") { reveal() }
-                    .disabled(selection == nil || engine.showsDir == nil)
+                    .disabled(selection == nil || engine.showsDir == nil || engine.mac1 != nil)
+                    .help(engine.mac1.map { "Do this on \($0)" } ?? "")   // LNK-10, LNK-12
                 // UI-89: merge from another show; the open show cannot merge into itself.
                 Button("Merge…") { if let selection { merging = MergeTarget(id: selection) } }
                     .disabled(selection == nil || selection == engine.show.name)

@@ -1,8 +1,15 @@
 # app — State
 
-_Last updated: 2026-12-13 (FIX-75)_
+_Last updated: 2026-12-13 (LNK-04)_
 
 ## Current step
+LNK-04 (2026-12-13, LNK-10, 11, 12, 16): `NetworkView.swift`, the **Network** screen beside Remote (`link.set` /
+`link.off`, this Mac's name and addresses, the connected Macs); `EngineClient.link` (`LinkState`) from the snapshot
+and the `link` delta; `EngineClient.mac1` is Mac 1's name on a remote app. A remote app: Network and Remote say "Set
+on <Mac 1>", the Show screen "Shows on <Mac 1>", Import GDTF sends `{name, data}` (30 MB limit), Report is a notice;
+media Import, Replace, Reveal, Collect, Show in Finder, Show engine log and Window › CMDMXVIZ are disabled with "Do
+this on <Mac 1>" (menu items as small observing views). Hand run: `tests/manual/runs/2026-12-13-LNK-04.md`.
+
 FIX-75 (2026-12-13, LNK-13): `connect(to:password:)`'s timeout task returns when its sleep is cancelled, so the
 success path no longer cancels the probe socket it hands over.
 

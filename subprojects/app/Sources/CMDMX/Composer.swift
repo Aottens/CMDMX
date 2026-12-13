@@ -383,6 +383,7 @@ private struct Composer: View {
 
     /// ZON-19: Video with an empty library asks for a file; the zone is made once the movie is in the library.
     private func pickMovie(thenVideo: Bool) {
+        if let mac1 = engine.mac1 { engine.say("Do this on \(mac1)"); return }   // LNK-12
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.quickTimeMovie, .mpeg4Movie, .movie]
         panel.allowsMultipleSelection = false
@@ -870,6 +871,7 @@ private struct Browser: View {
 
     private var importButton: some View {
         Button("Import…") { importMedia(engine) }.buttonStyle(FlatButton(compact: true))
+            .disabled(engine.mac1 != nil).help(engine.mac1.map { "Do this on \($0)" } ?? "")   // LNK-12
     }
 
     @ViewBuilder private var ndiSection: some View {
@@ -937,6 +939,7 @@ private struct MediaMenu: ViewModifier {
     func body(content: Content) -> some View {
         content.contextMenu {
             Button("Import…") { importMedia(engine, stillsOnly: stillsOnly) }
+                .disabled(engine.mac1 != nil)   // LNK-12
             Button(m.users.first.map { "Remove (used by \($0.label))" } ?? "Remove") { engine.mediaRemove(m.id) }
                 .disabled(!m.users.isEmpty)
             Button("Show in Media") {
