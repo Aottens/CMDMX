@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) awaiting the owner's approval (VIZ-11).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -879,7 +879,7 @@ No CMDMX task.
   then the manual and the run (VIS-75). Needs VIZ-10 and VZB-31 (haze, V3g), and can run beside VZB-25: it touches `rig.rs` and
   `gdtf.rs`, the window builds touch `ui.rs`, `camera.rs` and `edit.rs`.
 
-## V3g: haze (VIZ-11, IDEA-82; awaiting the owner's approval)
+## V3g: haze (VIZ-11, IDEA-82; approved by owner 2026-12-13, every recommendation accepted)
 IDEA-82 (owner, 2026-12-13): haze first, before V3f's builds, "want dan zien we ook beter in het vervolg wat de app
 doet". The brief put haze in V5. Today every lit fixture draws its cone at one fixed brightness (`rig.rs`,
 `BEAM_GAIN`), as if the room always held the same thin haze. V3g makes the haze a level the operator sets, kept with
@@ -929,7 +929,7 @@ Each with a recommendation.
 5. **Before V3f's builds** (owner). *Recommended order:* this build first; then VZB-25 (the sidebar takes the haze
    entry) and VZB-29 (cells), which both touch what this build touches (`ui.rs`, `rig.rs`).
 
-### Builds (V3g, proposed)
+### Builds (V3g)
 No CMDMX task.
 - **VZB-31 + VZB-32**, one build (both S): the level, its buttons and keys, the fog and the stage file (VIS-76..78);
   then the manual and the run (VIS-79). Needs VIZ-11. VZB-25 and VZB-29 wait for VZB-31.
