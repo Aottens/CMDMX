@@ -5,6 +5,20 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-13 — CMDMXVIZ ships with CMDMX 0.12.0, as a preview (owner)
+
+**Decision:** CMDMXVIZ has no version of its own: it goes out inside `CMDMX.app` with CMDMX's version (REL-32), and
+0.12.0, the service candidate (REL-26), is the first release that carries it, marked as a preview. Before that tag the
+house light (IDEA-74, VIZ-09) is built and the site gets a CMDMXVIZ block (VZE-12); 0.12.0's tag notes name it.
+
+**Alternatives considered:** a tag `v0.1.0` for CMDMXVIZ (would start CMDMX's release job, REL-01, and build a CMDMX
+0.1.0); a tag scheme and download of its own (`viz-v*`, for use beside other consoles), a release spec of its own.
+
+**Reasoning:** one DMG, one version, one manual; CMDMXVIZ only starts from Window › CMDMXVIZ and never touches DMX
+output, so shipping it does not put the service at risk. MVR (V4's VZB-16, VZB-18) is not needed for a preview.
+
+**Reversal trigger:** someone wants CMDMXVIZ on its own with another console, which asks for its own download.
+
 ## 2026-12-13 — CMDMXVIZ: a place is the point a lamp hangs from (FIX-61)
 
 **Decision:** A fixture's place is the point its body hangs from, for every body: a kind body hangs below its place

@@ -775,6 +775,8 @@ V3c spec `visualiser.md` VIS-48..52, handles (VIZ-07, IDEA-73, IDEA-75). Builds:
 manual and run; VZB-19 is the one M; needs VZB-15). No CMDMX task.
 V3d spec `visualiser.md` VIS-53..58, beam falloff (VIZ-08, IDEA-76). Builds: VZB-21 + VZB-22 (the angles, falloff,
 cone and pool, then the manual and run; VZB-21 is the one M; needs VZB-20); VIS-57 joins VZB-17. No CMDMX task.
+V3e spec `visualiser.md` VIS-59..62, house light (VIZ-09, IDEA-74). Builds: VZB-23 + VZB-24 (the level, buttons, keys
+and stage file, then the manual and run; both S). No CMDMX task.
 V4 spec `visualiser.md` VIS-44..47 with LIB-44, 45, IPC-76, PAT-53, SHW-49 (VIZ-06). Builds: VZE-07 alone (S, first);
 VZE-08 alone (M); VZE-09 alone (M); VZE-10 + VZE-11 (export, then the app's Import and Export; VZE-10 is the one M) for
 the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07); VZB-18 alone (S, the run).
@@ -822,6 +824,10 @@ the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07
 | VIZ-08 | Write the module spec for IDEA-76, realistic beam falloff in CMDMXVIZ (a beam and a field angle, a soft or hard profile by kind, the cone and pool fading to their rim; GDTF's `FieldAngle` and `BeamType` for V4, amending VIS-46) with the `Builds:` line; the owner approves. After V3c, before V4 (owner, 2026-12-12). Needs VZB-20. | IDEA-76 | S | done (2026-12-12, #488) |
 | VZB-21 | `cmdmx-scene` and `cmdmx-viz`: a beam and a field angle by kind, the falloff, a cone that fades across and along, a pool with a soft edge and power by beam width; tests `vis_53_…` to `vis_56_…`. Needs VIZ-08, VZB-20. | VIS-53..56 | M | done (2026-12-12, #489) |
 | VZB-22 | The manual's softness under *What it shows*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-21. | VIS-58 | S | done (2026-12-12, #489) |
+| VIZ-09 | Write the module spec for IDEA-74, an adjustable house light in CMDMXVIZ (a level, buttons and keys, kept in the stage file), with the `Builds:` line; the owner approves. Beside V4; before CMDMXVIZ ships with 0.12.0 (owner, 2026-12-13). | IDEA-74 | S | done (2026-12-13, #493) |
+| VZB-23 | `cmdmx-scene` and `cmdmx-viz`: the house light level, its − and + buttons and `[` `]` keys, kept in the stage file's user data; tests `vis_59_…` to `vis_61_…`. Needs VIZ-09. | VIS-59..61 | S | todo |
+| VZB-24 | The manual's house light under *What it shows*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-23. | VIS-62 | S | todo |
+| VZE-12 | CMDMX website: write a `website.md` criterion (amends WEB-10) for a CMDMXVIZ block on the landing page (one sentence, a screenshot from `docs/screenshots/`, marked as a preview, a link to the manual's *The visualiser*) and build it; the owner approves the criterion. Before the 0.12.0 tag (owner, 2026-12-13). For the CMDMX session. | WEB-10 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
