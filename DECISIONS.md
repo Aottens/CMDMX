@@ -5,6 +5,19 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-13 — CMDMXVIZ: a soft pool stays as Bevy can draw it (FIX-66, owner)
+
+**Decision:** Where Bevy 0.20's spot falloff cannot make a soft pool half as bright at its beam angle (softness above
+about 1.54), the pool's inner angle is 0: about 0.65 to 0.78 at the beam angle. VIS-54 and VIS-56 are amended; the
+cone still follows VIS-54 exactly.
+
+**Alternatives considered:** a smaller outer angle so the half lands on the beam angle (the pool goes dark by the field
+angle and looks harder); two spot lights per pool (twice the lights, VIS-13); a pool drawn by a shader of its own.
+
+**Reasoning:** the softest pool Bevy draws looks right in the run (VZB-22); the others cost frames or hardness.
+
+**Reversal trigger:** a pool drawn by our own shader comes along anyway (haze or gobos, V5).
+
 ## 2026-12-13 — A remote app stops retrying on a refused password and opens Connect (LNK-14, FIX-76)
 
 **Decision:** When a remote app's reconnect is refused with "Wrong password", it stops retrying and opens the Connect
