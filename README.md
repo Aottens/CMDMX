@@ -42,8 +42,8 @@ Phase 1, under active development, not yet trusted for a full service: the churc
 CMDMX has driven the real church rig through the Eurolite: fades comparable with Lightkey, and `kill -9` mid-show
 dropped no DMX frame. Phase 2 is well along: the rig plan, effect layers and pixel effects, zones with video and NDI in
 planes and volumes, the media library, and programming by asking an assistant. Next: VS4-07 (with VS8-01) and VS4-03,
-the first service; the Plan's views (ZDB-03); a second Mac on the console, the app next (LNK-03). Beside it run the
-open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the service candidate
+the first service; the Plan's views (ZDB-03); a second Mac on the console, Settings › Network next (LNK-04). Beside
+it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the service candidate
 ([spec](specs/modules/visualiser.md); next VZE-12, the site). Progress: [`STATE.md`](STATE.md), plan:
 [`BACKLOG.md`](BACKLOG.md); site and manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
@@ -116,9 +116,11 @@ open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview i
   shown as an address and a QR code. On the phone: the fixtures in number order with search, a card to rename and
   readdress, and Previous / Next with Highlight following, so walking the rig is one tap per lamp. Park and Unpark
   on the card, and Park and move when a new address is taken.
-- A second Mac, engine side: behind a password set on Mac 1 (`link.set`), the engine opens the whole console on the
-  local network (port 7322, found by Bonjour as `_cmdmx._tcp`); a Mac that logs in sees and does what the app on
-  Mac 1 does. Connecting from the app on Mac 2 follows (LNK-03).
+- A second Mac on the console: behind a password set on Mac 1 (`link.set`), the engine opens the whole console on the
+  local network (port 7322, found by Bonjour as `_cmdmx._tcp`). On Mac 2, **File › Connect to a Mac…** lists the
+  consoles Bonjour finds or takes an address, keeps the password in the Keychain, stops Mac 2's own engine and shows
+  "On <Mac 1>" in the status bar; it retries when the network drops, connects again at the next launch, and
+  **File › Use this Mac's engine** goes back. Quit on Mac 2 leaves Mac 1 running. Settings › Network follows.
 
 **Programmer**
 - Groups with legends: Record, Copy, Move, Delete and Set Legend on the Groups window, group masters

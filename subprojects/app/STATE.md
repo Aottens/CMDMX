@@ -1,8 +1,19 @@
 # app — State
 
-_Last updated: 2026-12-11 (VZE-04)_
+_Last updated: 2026-12-13 (LNK-03)_
 
 ## Current step
+LNK-03 (2026-12-13, LNK-08, 09, 13, 14, 15): `Link.swift` holds `LinkConsole` (host, port, name; `linkConsole` in
+UserDefaults, the password a generic Keychain item *CMDMX link* per `host:port`), `LinkBrowser` (`NWBrowser` for
+`_cmdmx._tcp` while the sheet is open; a found console resolved to IPv4, as the listener binds IPv4 only) and
+`ConnectSheet` (**File › Connect to a Mac…**). `EngineClient.connect(to:password:)` logs in on a probe socket; a
+refusal changes nothing, a login stops this Mac's engine (`DaemonLauncher.stop()`) and the connection loop takes the
+probe over. Remote: the login first on every attempt, 2 s retries, "<name> offline: retrying", no `engineLost()`
+(REL-31), no `surface.follow`/`armed`; `--connect <address>[:port]`; no Keychain password opens the sheet.
+`useLocalEngine()` and `DaemonLauncher.resume()` go back. The status bar's "On <name>", the window title, the quit
+text. `bundle-app.sh`: `NSBonjourServices`, `NSAllowsLocalNetworking`, the REL-18 text. Hand run:
+`tests/manual/runs/2026-12-13-LNK-03.md`.
+
 VZE-04 (2026-12-11, UI-100..102, REL-32..34): `VizLauncher.swift` opens `Contents/Helpers/CMDMXVIZ.app` from
 **Window › CMDMXVIZ** (`CommandGroup(after: .windowList)`, no shortcut, works locked) with `--ipc-port
 <EngineClient.ipcPort>` through `NSWorkspace.openApplication`, brings a running one from this bundle forward, says

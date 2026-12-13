@@ -208,6 +208,7 @@ final class DaemonLauncher: ObservableObject {
     /// REL-31: and a bundled app then starts its own engine at once and owns it (restart/backoff, quit-stops-it, "back" line apply).
     /// If the port is taken again, the new engine exits with code 2 and `exited(code:)` goes back to the other engine.
     func engineLost() {
+        guard EngineClient.shared.linkConsole == nil else { return }   // LNK-14: belt and braces, REL-31 never fires for a remote app
         guard note == Self.otherEngine else { return }
         guard !stopping, fm.isExecutableFile(atPath: daemonURL.path) else { note = nil; return }
         ownsEngine = true
@@ -217,9 +218,16 @@ final class DaemonLauncher: ObservableObject {
         launch()
     }
 
+    /// LNK-14: File › Use this Mac's engine starts it as at launch (REL-10).
+    func resume() {
+        stopping = false; failures = 0; note = nil
+        start()
+    }
+
     /// REL-13: SIGTERM, wait up to 5 s, then SIGKILL; remove the pid file. Leaves a developer's daemon alone.
     func stop() {
         stopping = true
+        defer { ownsEngine = false }   // LNK-13: a remote app owns no engine
         let pid = child?.processIdentifier ?? adopted
         guard let pid else { return }
         kill(pid, SIGTERM)

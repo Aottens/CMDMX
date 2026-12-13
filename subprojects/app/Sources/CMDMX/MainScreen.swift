@@ -123,6 +123,9 @@ final class UIState: ObservableObject {
     let softkeyPress = PassthroughSubject<Int, Never>()
     /// UI-39: the Messages sheet.
     @Published var messagesOpen = false
+    /// LNK-13: the Connect to a Mac sheet, and the address it opens with (nil = empty).
+    @Published var linkOpen = false
+    var linkPrefill: String?
     /// UI-90: the question before Blind is left with values in the programmer.
     @Published var blindLeave: BlindLeave?
     /// UI-38: the Lock prompt, and the digits typed into it or into the cover.
@@ -640,6 +643,16 @@ private struct Frame: View {
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
+        .navigationTitle(engine.linkConsole.map { "CMDMX — On \($0.name)" } ?? "CMDMX")   // LNK-13
+        .onChange(of: engine.linkNeedsPassword, initial: true) { _, need in   // LNK-14: no password in the Keychain
+            if need { ui.linkPrefill = engine.linkConsole?.account; ui.linkOpen = true }
+        }
+        .sheet(isPresented: $ui.linkOpen) {
+            ConnectSheet(prefill: ui.linkPrefill)
+                .environmentObject(engine)
+                .environment(\.theme, t)
+                .preferredColorScheme(day ? .light : .dark)
+        }
         .sheet(isPresented: $ui.messagesOpen) {
             MessagesSheet()
                 .environmentObject(engine).environmentObject(engine.livePlaybacks).environmentObject(ui)
@@ -794,8 +807,12 @@ private struct StatusBar: View {
             ShowLabel()
 
             Dot(color: engine.connection == .online ? t.green : t.fg3, label: "Engine")
+            if let c = engine.linkConsole, engine.connection == .online {
+                Text("On \(c.name)").foregroundStyle(Color.accentColor)   // LNK-13
+            }
             if engine.connection != .online {
                 Text(engine.protocolMismatch.map { "Engine speaks protocol \($0), this app speaks v\(EngineClient.protocolVersion): install the app and engine from the same release." }
+                    ?? (engine.linkConsole.map { engine.linkError ?? "\($0.name) offline: retrying" })   // LNK-14
                     ?? (engine.connection == .connecting ? "Connecting to engine…" : "Engine offline — faders are not driving output"))
                     .foregroundStyle(t.amber)
             }

@@ -9,7 +9,7 @@ private let consoleKey = "consoleMode"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        MainActor.assumeIsolated { DaemonLauncher.shared.start() }
+        MainActor.assumeIsolated { if EngineClient.shared.linkConsole == nil { DaemonLauncher.shared.start() } }   // LNK-14: a remote app starts and adopts no engine
     }
 
     /// REL-13: the bundled engine stops with the app (frees the serial port for Lightkey).
@@ -31,9 +31,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if refused { return .terminateCancel }
         let alert = NSAlert()
         alert.messageText = "Quit the app?"
-        alert.informativeText = MainActor.assumeIsolated { DaemonLauncher.shared.ownsEngine }
-            ? "The engine stops with the app: DMX output stops and the USB interface is free for another program."
-            : "This app did not start the engine, so DMX keeps running."
+        alert.informativeText = MainActor.assumeIsolated { () -> String in
+            if let c = EngineClient.shared.linkConsole { return "This app operates \(c.name): \(c.name) keeps running, with its show and its output." }   // LNK-14
+            return DaemonLauncher.shared.ownsEngine
+                ? "The engine stops with the app: DMX output stops and the USB interface is free for another program."
+                : "This app did not start the engine, so DMX keeps running."
+        }
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")
         // Return must not quit by accident during a show: Cancel is the default button.

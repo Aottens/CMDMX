@@ -62,3 +62,15 @@ fields, Save and Highlight are greyed; Previous and Next still move the card. Wh
 page shows its list and its name at the top.
 
 Remember that the password crosses the network readable (see *Plain HTTP* above).
+
+## Operating from a second Mac
+
+With the network listener on at Mac 1, the CMDMX app on another Mac can operate the same console. On that Mac choose
+**File › Connect to a Mac…**: the sheet lists the consoles it finds on the network by name; when it finds none, type
+Mac 1's address (`192.168.1.20`, or `192.168.1.20:7322` for another port). Type the password and **Connect**. The
+app stops this Mac's own engine, so only Mac 1 sends DMX, and the status bar reads **On** with Mac 1's name. The
+password is kept in this Mac's Keychain, and the next launch connects to the same console again.
+
+When the network drops, the status bar says Mac 1 is offline and the app tries again every 2 seconds; Mac 1 and its
+output carry on. **File › Use this Mac's engine** goes back to this Mac's own engine. Quitting the app on the second
+Mac leaves Mac 1 running.

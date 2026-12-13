@@ -55,7 +55,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
-  <key>NSLocalNetworkUsageDescription</key><string>CMDMX sends DMX to Art-Net and sACN nodes and receives NDI pictures on your network.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>CMDMX uses the local network to send DMX over the network, to receive NDI pictures and to operate another Mac's console.</string>
+  <key>NSBonjourServices</key><array><string>_cmdmx._tcp</string></array>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
