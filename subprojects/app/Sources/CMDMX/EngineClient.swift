@@ -2069,7 +2069,15 @@ final class EngineClient: ObservableObject {
     private let settleTimeout: UInt64 = 1_000_000_000
     private let echoEpsilon = 0.001
 
-    private let url = URL(string: "ws://127.0.0.1:\(EngineClient.ipcPort)")
+    /// LNK-13: the other Mac's console this app operates, or nil for this Mac's own engine (LNK-14).
+    @Published private(set) var linkConsole: LinkConsole?
+    /// LNK-03: the login's refusal ("Wrong password", ...), shown in the status bar; cleared by a snapshot.
+    @Published private(set) var linkError: String?
+    /// LNK-14: the Keychain holds no password for the console, so the main screen opens the Connect sheet.
+    @Published private(set) var linkNeedsPassword = false
+    /// LNK-13: a logged-in socket from `connect(to:password:)`; the next attempt takes it instead of opening one.
+    private var handover: URLSessionWebSocketTask?
+    private var url: URL? { linkConsole.map(\.url) ?? URL(string: "ws://127.0.0.1:\(EngineClient.ipcPort)") }
     private var socket: URLSessionWebSocketTask?
 
     /// The engine's WebSocket port (IPC-08): `--ipc-port <n>` (1...65535), else 7319.
@@ -2088,6 +2096,13 @@ final class EngineClient: ObservableObject {
     @Published private(set) var protocolMismatch: String?
 
     init() {
+        // LNK-14: `--connect <address>[:port]` for the run, else the choice kept per Mac; saved only once a login succeeds.
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--connect"), i + 1 < args.count, let c = LinkConsole.parse(args[i + 1]) {
+            linkConsole = c
+        } else {
+            linkConsole = LinkConsole.saved
+        }
         rebuildSlots()
         liveZones.send = { [weak self] cmd, fields in self?.sendJSON(cmd, fields, ask: true) }   // ZON-15: not an edit
         // UI-39: the launcher's notes (REL-12, 24..28); the sheet gets a line per change of text, not per attempt (REL-28).
@@ -2365,6 +2380,7 @@ final class EngineClient: ObservableObject {
     func surfaceArmed(_ name: String?) {
         guard name != armedSent else { return }
         armedSent = name
+        guard linkConsole == nil else { return }   // LNK-09
         sendJSON("surface.armed", ["function": name as Any? ?? NSNull()])
     }
 
@@ -3042,30 +3058,91 @@ final class EngineClient: ObservableObject {
 
     // MARK: - Connection (IPC-08)
 
-    /// One connection attempt after another, 1 s apart, for the life of the app.
+    /// One connection attempt after another, 1 s apart (2 s to another Mac, LNK-14), for the life of the app.
     private func connectForever() async {
         while !Task.isCancelled {
             await runOneConnection()
             socket = nil
-            if connection == .online {
-                addMessage(level: "warning", message: "Engine offline", at: Date())
-                DaemonLauncher.shared.engineLost()   // REL-27
+            if connection == .online && handover == nil {
+                addMessage(level: "warning", message: linkConsole.map { "\($0.name) offline: retrying" } ?? "Engine offline", at: Date())
+                if linkConsole == nil { DaemonLauncher.shared.engineLost() }   // REL-27; LNK-14: REL-31 never fires for a remote app
             }
             connection = .offline
             outputs = []; live.resetWatched(); liveZones.reset()
             control = ControlState(); controlMapping = nil; remote = RemoteState()
             assistantAllowed = false; assistantConnected = 0
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if handover == nil { try? await Task.sleep(nanoseconds: linkConsole == nil ? 1_000_000_000 : 2_000_000_000) }
         }
+    }
+
+    /// LNK-13: logs in to `console` on a probe socket; returns the error text, nil on success. On an error nothing else changes.
+    /// On success this Mac's own engine stops (as Quit does, REL-13), the console and its password are kept, and the
+    /// next attempt of the connection loop takes over the probe socket.
+    func connect(to console: LinkConsole, password: String) async -> String? {
+        guard let url = console.url, let text = LinkConsole.loginText(password) else { return "Not an address" }
+        let task = URLSession.shared.webSocketTask(with: url)
+        task.resume()
+        var timedOut = false
+        let timeout = Task { try? await Task.sleep(nanoseconds: 10_000_000_000); timedOut = true; task.cancel(with: .goingAway, reason: nil) }
+        defer { timeout.cancel() }
+        do {
+            try await task.send(.string(text))
+            guard case .string(let reply) = try await task.receive(),
+                  let login = try? JSONDecoder().decode(Incoming.self, from: Data(reply.utf8)), login.type == "login" else {
+                task.cancel(with: .goingAway, reason: nil)
+                return "\(console.name) is not a CMDMX console"
+            }
+            if let error = login.error ?? (login.ok == true ? nil : "Login refused") {
+                task.cancel(with: .goingAway, reason: nil)
+                return error
+            }
+        } catch {
+            task.cancel(with: .goingAway, reason: nil)
+            return timedOut ? "No answer from \(console.name)" : "Could not reach \(console.name)"
+        }
+        DaemonLauncher.shared.stop()   // REL-13: only Mac 1 sends DMX
+        console.savePassword(password)
+        LinkConsole.persist(console)
+        handover = task
+        linkConsole = console
+        linkError = nil; linkNeedsPassword = false
+        socket?.cancel(with: .goingAway, reason: nil)
+        return nil
+    }
+
+    /// LNK-14: File › Use this Mac's engine; the Keychain item stays.
+    func useLocalEngine() {
+        linkConsole = nil
+        linkError = nil; linkNeedsPassword = false
+        LinkConsole.forget()
+        handover?.cancel(with: .goingAway, reason: nil); handover = nil
+        socket?.cancel(with: .goingAway, reason: nil)
+        DaemonLauncher.shared.resume()
     }
 
     /// Returns when the socket fails or closes. No `Origin` header is set (IPC-02).
     private func runOneConnection() async {
         guard let url else { return }
-        connection = .connecting
-        let task = URLSession.shared.webSocketTask(with: url)
-        socket = task
-        task.resume()
+        let task: URLSessionWebSocketTask
+        if let h = handover {
+            task = h; handover = nil   // already logged in: its snapshot is buffered
+            connection = .connecting
+            socket = task
+        } else {
+            var login: String?
+            if let c = linkConsole {   // LNK-03, LNK-14: the first message is the login, with the Keychain's password
+                guard let pw = c.password, let text = LinkConsole.loginText(pw) else {
+                    if !linkNeedsPassword { linkNeedsPassword = true }
+                    return
+                }
+                login = text
+            }
+            connection = .connecting
+            task = URLSession.shared.webSocketTask(with: url)
+            socket = task
+            task.resume()
+            if let login { task.send(.string(login)) { if $0 != nil { task.cancel(with: .goingAway, reason: nil) } } }
+        }
         do {
             while true {
                 handle(try await task.receive())
@@ -3077,6 +3154,7 @@ final class EngineClient: ObservableObject {
 
     // MARK: - Messages (engine → app)
 
+    private struct LinkInfo: Decodable { let name: String? }
     private struct WireMessage: Decodable { let at: String?; let level: String; let message: String }
 
     /// Union of all server message shapes; unused fields stay nil.
@@ -3126,9 +3204,13 @@ final class EngineClient: ObservableObject {
         fileprivate let dir: String?
         fileprivate let mediaDir: String?
         fileprivate let path: String?
+        /// LNK-03: the login reply; LNK-04: the snapshot's `link`.
+        let ok: Bool?
+        let error: String?
+        fileprivate let link: Tolerant<LinkInfo>?
 
         enum CodingKeys: String, CodingKey {
-            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, zones, media, ndi, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant
+            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, zones, media, ndi, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant, ok, error, link
             case fadersPerPage = "faders_per_page"
             case mediaDir = "media_dir"
             case grandMaster = "grand_master"
@@ -3160,8 +3242,14 @@ final class EngineClient: ObservableObject {
             }
             protocolMismatch = nil
             // UI-84, IPC-64: follow surfaces on every (re)connect and tell the daemon what is armed.
-            sendJSON("surface.follow", ["on": true])
-            sendJSON("surface.armed", ["function": armedSent as Any? ?? NSNull()])
+            if linkConsole == nil {   // LNK-09: a remote app never sends them
+                sendJSON("surface.follow", ["on": true])
+                sendJSON("surface.armed", ["function": armedSent as Any? ?? NSNull()])
+            } else {   // LNK-13: a snapshot means the login held; the console is named by Mac 1 and kept
+                if let n = incoming.link?.value?.name, !n.isEmpty { linkConsole?.name = n }
+                linkConsole.map(LinkConsole.persist)
+                linkError = nil
+            }
             releaseTasks.values.forEach { $0.cancel() }; releaseTasks = [:]
             heldFaders = [:]; settling = []; lastSent = [:]
             gmHeld = false; gmSettling = false; gmLastSent = nil; gmEngineLevel = nil
@@ -3224,6 +3312,9 @@ final class EngineClient: ObservableObject {
             connection = .online
             DaemonLauncher.shared.engineConnected(show: incoming.show?.value?.name, pid: incoming.pid)   // REL-26
             listShows()
+        case "login":
+            // LNK-03: only a refusal reaches here (the reply to a good login is `ok`); the listener closes the socket.
+            if let e = incoming.error { linkError = e; socket?.cancel(with: .goingAway, reason: nil) }
         case "page":
             // PBK-03: the delta carries the page fields at top level.
             if let state = try? JSONDecoder().decode(PageState.self, from: data) {

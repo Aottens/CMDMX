@@ -17,7 +17,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 5. CMDMXVIZ ships in the service candidate as a preview: next VZE-12, site (CMDMX); FIX-68; VZB-16 after VZE-09.
-6. A second Mac operates the console live, output on Mac 1 (IDEA-77, `link.md`): the engine listens; next LNK-03.
+6. A second Mac operates the console live, output on Mac 1 (IDEA-77, `link.md`): the app connects; next LNK-04.
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner

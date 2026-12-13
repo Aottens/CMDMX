@@ -36,6 +36,11 @@ struct CMDMXApp: App {
         }
         .commands {
             ConsoleCommands(ui: ui, line: line, engine: engine)
+            // LNK-13, LNK-14: operate another Mac's console.
+            CommandGroup(after: .newItem) {
+                Button("Connect to a Mac…") { ui.linkPrefill = nil; ui.linkOpen = true }
+                UseLocalEngineItem(engine: engine)
+            }
             // ZON-14: the standard About panel with NDI's trademark line and link in its credits.
             CommandGroup(replacing: .appInfo) {
                 Button("About CMDMX") {
@@ -89,5 +94,13 @@ struct CMDMXApp: App {
         }
         .defaultSize(width: 1000, height: 640)
         .keyboardShortcut("m", modifiers: [.command, .shift])
+    }
+}
+
+/// LNK-14: a view of its own, so the menu body does not observe the engine (UI-70).
+private struct UseLocalEngineItem: View {
+    @ObservedObject var engine: EngineClient
+    var body: some View {
+        Button("Use this Mac's engine") { engine.useLocalEngine() }.disabled(engine.linkConsole == nil)
     }
 }
