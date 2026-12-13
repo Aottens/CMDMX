@@ -1,8 +1,11 @@
 # app — State
 
-_Last updated: 2026-12-13 (LNK-03)_
+_Last updated: 2026-12-13 (FIX-75)_
 
 ## Current step
+FIX-75 (2026-12-13, LNK-13): `connect(to:password:)`'s timeout task returns when its sleep is cancelled, so the
+success path no longer cancels the probe socket it hands over.
+
 LNK-03 (2026-12-13, LNK-08, 09, 13, 14, 15): `Link.swift` holds `LinkConsole` (host, port, name; `linkConsole` in
 UserDefaults, the password a generic Keychain item *CMDMX link* per `host:port`), `LinkBrowser` (`NWBrowser` for
 `_cmdmx._tcp` while the sheet is open; a found console resolved to IPv4, as the listener binds IPv4 only) and
