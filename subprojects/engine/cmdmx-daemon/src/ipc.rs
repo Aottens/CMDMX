@@ -1470,7 +1470,7 @@ fn string_list(v: &serde_json::Value, key: &str) -> Result<Vec<String>, String> 
 }
 
 /// PAT-53: `path`, an optional `offset {x, y, z}` in metres and an optional `skip` list of uuids.
-fn parse_import_mvr(v: &serde_json::Value) -> Result<Command, String> {
+fn parse_import_mvr(v: &serde_json::Value, dry_run: bool) -> Result<Command, String> {
     let offset = match v.get("offset") {
         None => [0.0; 3],
         Some(o) if o.is_object() => {
@@ -1487,7 +1487,7 @@ fn parse_import_mvr(v: &serde_json::Value) -> Result<Command, String> {
         path: string(v, "path")?,
         offset,
         skip: skip.iter().map(|u| u.to_lowercase()).collect(),
-        dry_run: false,
+        dry_run,
     })
 }
 
@@ -2544,13 +2544,8 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 .map_err(|e| format!("invalid merge: {e}"))?,
             dry_run: opt_bool(&v, "dry_run")?,
         })),
-        Some("patch.import_mvr.read") => Ok(Command::PatchImportMvr {
-            path: string(&v, "path")?,
-            offset: [0.0; 3],
-            skip: Default::default(),
-            dry_run: true,
-        }),
-        Some("patch.import_mvr") => parse_import_mvr(&v),
+        Some("patch.import_mvr.read") => parse_import_mvr(&v, true),
+        Some("patch.import_mvr") => parse_import_mvr(&v, false),
         Some("show.save_copy") => Ok(Command::Show(ShowRequest::SaveCopy {
             name: string(&v, "name")?,
         })),

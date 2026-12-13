@@ -1,8 +1,15 @@
 # app — State
 
-_Last updated: 2026-12-13 (FIX-76, 77)_
+_Last updated: 2026-12-13 (VZE-11)_
 
 ## Current step
+VZE-11 (2026-12-13, UI-103..109): **File › Import MVR…** and **Export MVR…** (`MvrItems` in `CMDMXApp.swift`, after a
+divider below Connect to a Mac…; Import greyed while locked, both greyed on Mac 2 with "— do this on <Mac 1>").
+`MvrImportSheet.swift` keeps the first plan's rows and fills numbers, places and clashes from the latest
+`patch.import_mvr.plan` (`EngineClient.mvrPlan`), asked again with `offset` and `skip` on every tick or offset change;
+while importing, the "Imported …" notice closes it and a warning or error is the refusal. `show.export_mvr`'s answer is
+the notice "MVR written: <path>". Hand run: `tests/manual/runs/2026-12-13-VZE-11.md`.
+
 FIX-76, 77 (2026-12-13, LNK-14, 12): a login refused with "Wrong password" sets `linkNeedsPassword`, so the retry
 loop sends no login and the Connect sheet opens with the refusal and an empty password; in a menu, an item that waits
 for Mac 1 says "— do this on <Mac 1>" in its label (Import… in the media context menu, CMDMXVIZ, Show engine log).

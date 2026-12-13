@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Entry point. The app is a thin client: it renders what the engine reports
 /// and sends commands back. No lighting logic lives here (see
@@ -40,6 +41,8 @@ struct CMDMXApp: App {
             CommandGroup(after: .newItem) {
                 Button("Connect to a Mac…") { ui.linkPrefill = nil; ui.linkOpen = true }
                 UseLocalEngineItem(engine: engine)
+                Divider()
+                MvrItems(engine: engine, ui: ui)   // UI-103, UI-107, UI-108
             }
             // ZON-14: the standard About panel with NDI's trademark line and link in its credits.
             CommandGroup(replacing: .appInfo) {
@@ -102,6 +105,31 @@ private struct UseLocalEngineItem: View {
     @ObservedObject var engine: EngineClient
     var body: some View {
         Button("Use this Mac's engine") { engine.useLocalEngine() }.disabled(engine.linkConsole == nil)
+    }
+}
+
+/// UI-103, UI-107, UI-108: Import MVR… and Export MVR…; a view of its own so the menu body does not observe the engine (UI-70).
+private struct MvrItems: View {
+    @ObservedObject var engine: EngineClient
+    let ui: UIState
+    private var mvr: UTType? { UTType(filenameExtension: "mvr") }
+    var body: some View {
+        let here = engine.mac1 == nil
+        Button(engine.mac1.map { "Import MVR… — do this on \($0)" } ?? "Import MVR…") {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = mvr.map { [$0] } ?? []
+            panel.allowsMultipleSelection = false
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            ui.mvrFile = url
+            engine.readMvr(path: url.path, fresh: true)
+        }.disabled(!here || engine.locked)
+        Button(engine.mac1.map { "Export MVR… — do this on \($0)" } ?? "Export MVR…") {
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = mvr.map { [$0] } ?? []
+            panel.nameFieldStringValue = (engine.show.name.isEmpty ? "Show" : engine.show.name) + ".mvr"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            engine.exportMvr(path: url.path)
+        }.disabled(!here)
     }
 }
 

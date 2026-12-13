@@ -283,6 +283,45 @@ original. A name that is already in the library is refused.
 **Delete profile** appears on your own user profiles and asks once more before it goes. There is no undo. Shows that use the type keep their
 copy, and a bundled type your profile was hiding is listed again.
 
+## MVR in and out
+
+An MVR file (My Virtual Rig) carries a whole rig: every fixture with its number, address, mode and
+position, the GDTF files of its fixture types, and the stage around it. Vectorworks, Capture,
+grandMA and many visualisers read and write it, so a rig drawn there can be patched here, and
+CMDMX's rig can go back.
+
+### Importing an MVR
+
+**File › Import MVR…** opens an `.mvr` file and shows what the import will do, before anything
+changes. One row per fixture, in the file's order:
+
+- **Import**: untick a fixture to leave it out.
+- **Number**: the file's fixture id, or the next free number when it has none or it is taken.
+- **Profile** and **Mode**: a user profile of the same make and model, or the one the file's GDTF
+  will make (marked *new*).
+- **Address** as universe.address, and **Place** in metres, or *unplaced*.
+- **Problem**, in red: a clash with the patch or with a fixture before it, a mode the profile does
+  not have, or no address.
+
+**Offset** X, Y and Z move every placed fixture by that many metres, for a plot drawn with its
+origin somewhere else. Every change of a tick or an offset asks the engine again, so the rows always
+show what **Import** will do. While a fixture that is not left out has a problem, Import waits:
+untick it, or change the patch first. Renumber afterwards in the patch table.
+
+Import patches every fixture at once, as one step that **Undo** takes back. The new profiles join
+your user library with their `.gdtf` files and stay after an Undo. When the show has no stage yet,
+the file becomes its stage, which the visualiser draws. If anything changed since the rows were
+shown, the import is refused, the reason shows in the sheet and nothing changes.
+
+### Exporting an MVR
+
+**File › Export MVR…** saves the show's rig as an `.mvr` file: every patched fixture with its
+number, address, mode and place (unplaced ones in a layer *Unplaced*), one GDTF file per fixture
+type, and the stage's layers. It works while the console is locked. If the file cannot be written,
+a warning says why.
+
+On a second Mac both items are greyed: do them on the Mac that runs the console.
+
 ## Patching by RDM
 
 RDM lets a fixture tell the console what it is and where it sits. CMDMX speaks it over Art-Net, so you need an Art-Net node

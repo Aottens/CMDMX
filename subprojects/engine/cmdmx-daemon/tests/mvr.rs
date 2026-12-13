@@ -397,6 +397,47 @@ fn pat_53_import_patches_saves_the_profiles_and_the_stage_and_undo_keeps_them() 
     assert_eq!(std::fs::read(&stage).unwrap(), mvr);
 }
 
+/// PAT-53 (amended for VZE-11, UI-104): the dry run takes the import's `offset` and `skip`, so the
+/// plan is what the import will do.
+#[test]
+fn pat_53_read_takes_offset_and_skip() {
+    let mut rig = start("pat53-read-skip");
+    let path = rig.dir.join("plot.mvr");
+    write_mvr(&path, &plot_xml());
+    send(
+        &mut rig.app,
+        json!({"cmd": "patch.import_mvr.read", "path": path}),
+    );
+    let first = until(&mut rig.app, "the plan", |m| {
+        m["type"] == "patch.import_mvr.plan"
+    });
+    send(
+        &mut rig.app,
+        json!({"cmd": "patch.import_mvr.read", "path": path,
+               "offset": {"x": 1.0, "y": -2.0, "z": 0.5},
+               "skip": ["A1B2C3D4-0002-4000-8000-000000000002"]}),
+    );
+    let plan = until(&mut rig.app, "the plan with skip", |m| {
+        m["type"] == "patch.import_mvr.plan"
+    });
+    assert_eq!(len(&plan["fixtures"]), 3, "{plan}");
+    assert!(plan["fixtures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|f| f["uuid"] != "a1b2c3d4-0002-4000-8000-000000000002"));
+    let (a, b) = (&first["fixtures"][0], &plan["fixtures"][0]);
+    assert_eq!(a["uuid"], b["uuid"]);
+    if a["place"].is_object() {
+        for (k, d) in [("x", 1.0), ("y", -2.0), ("z", 0.5)] {
+            let moved = b["place"][k].as_f64().unwrap() - a["place"][k].as_f64().unwrap();
+            assert!((moved - d).abs() < 1e-4, "{k}: {moved}");
+        }
+    } else {
+        panic!("the first fixture of the plot is placed: {a}");
+    }
+}
+
 #[test]
 fn pat_53_skip_leaves_a_fixture_out_of_the_patch() {
     let mut rig = start("pat53-skip");
