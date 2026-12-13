@@ -18,6 +18,8 @@ after the `link` delta that lists it. (7) The advert uses the system's computer 
 `DNSServiceRegister`), the same name `link.name` reports.
 **Alternatives:** loopback refused (no test could log in); a dual-stack socket (a port taken on IPv4 alone would not
 be seen the same way); refusals as warnings to every client; a temp file for `data`.
+**Approved:** (1) and (2) by the owner 2026-12-13 ("Ja, is goed denk ik?"); LNK-01 and LNK-03 are amended to
+match (FIX-70, FIX-71); IPv6 on the listener is later work.
 **Why:** the smallest change that meets the criteria and reuses RMT's and the app's code.
 **Reversal trigger:** a network where Mac 2 reaches Mac 1 only over IPv6; a reason to keep loopback out.
 
