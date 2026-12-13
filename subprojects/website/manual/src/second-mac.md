@@ -90,8 +90,9 @@ on Mac 1.
 
 **Quit** on Mac 2 asks first and says that Mac 1 keeps running. It never stops Mac 1's engine.
 
-If Mac 1's password changed, Mac 2 cannot log in again: choose **File › Use this Mac's engine** and connect again
-with the new password.
+If Mac 1's password changed, Mac 2's next login is refused: it stops trying, so the old password cannot lock it out,
+and the **Connect to a Mac** sheet opens with Mac 1's address filled in and **Wrong password** shown. Type the new
+password and click **Connect**.
 
 ## Security
 

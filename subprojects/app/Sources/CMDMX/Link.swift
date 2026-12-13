@@ -165,7 +165,7 @@ struct ConnectSheet: View {
 
     /// The saved password of the console this sheet points at (a list row is known by its name only).
     private func fillPassword() {
-        guard password.isEmpty else { return }
+        guard password.isEmpty, !(engine.linkNeedsPassword && engine.linkError != nil) else { return }   // LNK-14 (FIX-76): a refused password is not filled back in
         let saved = LinkConsole.saved
         let target = found.map { f in saved.flatMap { $0.name == f.id ? $0 : nil } } ?? LinkConsole.parse(address)
         Task {
@@ -230,6 +230,7 @@ struct ConnectSheet: View {
         .onAppear {
             browser.start()
             if let prefill { address = prefill }
+            if engine.linkNeedsPassword, let e = engine.linkError { error = e }   // LNK-14 (FIX-76): show the refusal, password stays empty
             fillPassword()
         }
         .onDisappear { browser.stop() }
