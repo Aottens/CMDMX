@@ -12,6 +12,7 @@ running session of the first over the network, live both ways (IDEA-77, `link.md
 Mac 1; taking them over is later (IDEA-69). 1.0.0 still follows a service that went well (REL-26). How it is done is
 `link.md`'s owner decisions (P2-17, approved 2026-12-13, "akkoord, alles"): its own listener and password, one
 shared programmer, selection and undo, Bonjour with a typed fallback, no TLS for now, the logins set on Mac 1 only.
+CMDMXVIZ's house light (VZB-23/24, #495), built after 0.12.0 was cut, ships in 0.13.0 too (owner, 2026-12-13).
 
 **Alternatives considered:** 1.0.0 straight after the service with no feature release between; per-user programmers at
 once (IDEA-34, phase 3); output takeover in the same release (IDEA-69).
