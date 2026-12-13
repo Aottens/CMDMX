@@ -972,7 +972,7 @@ manual and the run; LNK-03 is the one M). The second build needs the first's wir
 | LNK-02 | Daemon: the `_cmdmx._tcp` Bonjour advert through `DNSServiceRegister` while the listener is on, with `v` in its TXT; test `lnk_06_…`. Needs LNK-01. | LNK-06 | S | done (2026-12-13, #497) |
 | LNK-03 | App: File › Connect to a Mac… with Bonjour and a typed address, the Keychain, `--connect`, no own engine and no REL-31 while remote, offline and retry, Use this Mac's engine, Quit that leaves Mac 1 running, the status bar line; `scripts/app-cpu.sh` line. Needs LNK-02. | LNK-08, 09, 13, 14, 15 | M | done (2026-12-13, #501) |
 | LNK-04 | App: Settings › Network on Mac 1, the remote app's Show screen line, GDTF import sent as `data`, the disabled buttons of what waits for Mac 1. Needs LNK-03. | LNK-10, 11, 12, 16 | S | done (2026-12-13, #503) |
-| LNK-05 | The manual's *Operating from a second Mac*; `tests/manual/two-macs.md` part A on one Mac and part B on the owner's Mac and the church Mac on Art-Net. Needs LNK-04. | LNK-17, 18 | S | gate3: `tests/manual/two-macs.md` |
+| LNK-05 | The manual's *Operating from a second Mac*; `tests/manual/two-macs.md` part A on one Mac and part B (`tests/hardware/two-macs.md`) on the owner's Mac and the church Mac on Art-Net. Needs LNK-04. | LNK-17, 18 | S | gate3: `tests/hardware/two-macs.md` |
 
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.

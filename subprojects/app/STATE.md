@@ -4,8 +4,8 @@ _Last updated: 2026-12-13 (LNK-05)_
 
 ## Current step
 LNK-05 (2026-12-13, LNK-17, 18): no app code. The manual's *Operating from a second Mac* (`second-mac.md`), and
-`tests/manual/two-macs.md` part A (one Mac, run `tests/manual/runs/2026-12-13-LNK-05.md`) and part B (two Macs,
-gate 3). Next for the link: the fix block FIX-69, 72, 74, 76, 77.
+`tests/manual/two-macs.md` part A (one Mac, run `tests/manual/runs/2026-12-13-LNK-05.md`) and part B (two Macs, gate 3,
+`tests/hardware/two-macs.md`). Next for the link: the fix block FIX-69, 72, 74, 76, 77.
 
 LNK-04 (2026-12-13, LNK-10, 11, 12, 16): `NetworkView.swift`, the **Network** screen beside Remote (`link.set` /
 `link.off`, this Mac's name and addresses, the connected Macs); `EngineClient.link` (`LinkState`) from the snapshot

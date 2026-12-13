@@ -30,7 +30,7 @@ Runs only the owner can do (gate 3):
 - XTR-07 patching by RDM (`tests/hardware/rdm.md`): buy an RDM-enabled Art-Net node first (the Eurolite has no RDM).
 - MCU-01 the BCF2000 over DIN MIDI through the H4MIDI-WC (`tests/hardware/bcf2000.md`, *Behind a MIDI interface*):
   power-cycle it with faders up; remove its entry from `state.json`, enable it again, then power-cycle it.
-- LNK-05 the owner's Mac on the church Mac's console, Art-Net only, *Kerk* (`tests/manual/two-macs.md`, *Part B*).
+- LNK-05 the owner's Mac on the church Mac's console, Art-Net only, *Kerk* (`tests/hardware/two-macs.md`).
 - HWB-01 the USB-MIDI box (`tests/hardware/hw-box.md`): the parts are in; wire it as its Wiring section shows.
 - HWB-10 the screen flap (`tests/hardware/flap.md`): print it (`cad/klep/README.md`); the rest needs the screen.
 
