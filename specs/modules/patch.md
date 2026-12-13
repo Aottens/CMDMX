@@ -354,7 +354,7 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
 
     `stage` says whether the import will become the show's stage file.
 
-    The dry run also takes the import's `offset` and `skip` (amended for VZE-11, UI-104; awaiting owner approval), so the
+    The dry run also takes the import's `offset` and `skip` (amended 2026-12-13 for VZE-11, UI-104; approved by owner), so the
     plan is what the import will do: a skipped fixture is left out, the numbers and clashes are reckoned without it, and
     the places are moved by the offset. Test `pat_53_read_takes_offset_and_skip`.
   - **The import.** `patch.import_mvr {path, offset? {x, y, z}, skip? [uuid]}` checks everything before it writes

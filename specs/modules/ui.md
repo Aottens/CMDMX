@@ -823,7 +823,7 @@ Owner decisions (VZE-04, 2026-12-11: every recommendation accepted):
 3. **Local bundles without the helper** unless `VIZ=1` (REL-32). *Recommended:* an app build stays quick; the menu
    item says it is not in the build.
 
-### MVR in and out (VZE-11; awaiting owner approval)
+### MVR in and out (VZE-11; approved by owner 2026-12-13, every recommendation accepted)
 Behaviour in `patch.md` PAT-53 (import) and `showfile.md` SHW-49 (export); the limits on Mac 2 in `link.md` LNK-12. The
 questions are below, *Owner decisions (VZE-11)*.
 - **UI-103** **The File menu.** The File menu has **Import MVR…** and **Export MVR…**, in that order, after a divider below
@@ -863,7 +863,7 @@ questions are below, *Owner decisions (VZE-11)*.
   rows; a clash blocks Import; Import patches and places the rest and Undo takes it back; Export MVR… writes a file that
   imported into a new show gives the same patch and places.
 
-Owner decisions (VZE-11), each with a recommendation:
+Owner decisions (VZE-11, 2026-12-13: every recommendation accepted):
 1. **Where the items live** (UI-103). *Recommended:* the File menu only: an MVR carries the whole rig, as a show does, and
    other consoles put it under File. Not chosen: buttons on the Patch screen beside Import GDTF… as well (two ways to the
    same sheet, and the Patch screen's button row is full).

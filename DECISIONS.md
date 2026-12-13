@@ -5,6 +5,20 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-13 — MVR in the app: File menu, a plan that follows skip and offset (VZE-11, owner)
+
+**Decision:** Import MVR… and Export MVR… live in the File menu only (UI-103). The plan sheet asks the plan again on
+every skip or offset change, so PAT-53's dry run takes the import's `offset` and `skip` (UI-104). Numbers are the
+plan's; renumbering happens afterwards on the Patch screen.
+
+**Alternatives considered:** buttons on the Patch screen as well; showing only the first plan, with the app greying
+skipped rows; an editable *Number* column with a new `numbers` key in PAT-53.
+
+**Reasoning:** the sheet shows exactly what Import will do and the app computes nothing (as UI-89); the core already
+plans with offset and skip.
+
+**Reversal trigger:** an MVR whose numbers clash so often that renumbering afterwards becomes the usual step.
+
 ## 2026-12-13 — The MVR export runs on a thread of its own, refused for assistant and network clients (SHW-49)
 
 **Decision:** `show.export_mvr` is written on a worker thread of its own, as `show.report` (SHW-25), not on the show
