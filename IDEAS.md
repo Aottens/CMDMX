@@ -103,6 +103,7 @@ the backlog, not the whole idea.
 | IDEA-75 | A finer step for height in CMDMXVIZ: an ⌥-drag moves on the plan grid, 0.5 m in *Kerk*, too coarse for a height | built (VZB-19, VZB-20); spec VIS-51 (VIZ-07) | CMDMXVIZ track, with IDEA-73's handles in V3c (owner 2026-12-12) | VIS-38, PLN-02 (`plan_grid`) |
 | IDEA-76 | Realistic beam falloff in CMDMXVIZ: a soft edge and a bright centre, so a wash looks like a wash and not every beam like a hard spot | built (VZB-21, VZB-22); spec VIS-53..58 (VIZ-08); VIS-57 with VZB-17 (V4) | CMDMXVIZ track, after V3c, before V4 (owner 2026-12-12) | VIS-10, 11, 36, 46 (V4's `Beam`), `rig.rs` (cone and pool) |
 | IDEA-77 | Operate the console from a second Mac: the full app on Mac 2 drives Mac 1's engine live, output stays on Mac 1 | specced: `link.md` LNK-01..18 (P2-17, #494; approved 2026-12-13) | the release after the service candidate (owner 2026-12-13) | IPC-01 (loopback stays), RMT login code, REL-26, REL-31, AST-06 |
+| IDEA-78 | A showcase show for the site and demos: a rig with a ground package and interesting fixtures (movers, washes, beams), looks in gel colours, for CMDMXVIZ screenshots | new | proposed: right after VZE-12, beside phase 1; its screenshot replaces the site's (WEB-38) | WEB-38, VZB-16 (trusses as MVR stage objects), VZB-17 (GDTF bodies), PAT-53 (MVR import) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1393,3 +1394,17 @@ zie je ook op Mac 1 veranderen." The full app on Mac 2 operates Mac 1's engine l
 for Mac 1), `release.md` REL-26 (0.13.0 between 0.12.0 and 1.0.0), `assistant.md` AST-06 (`link.*` refused).
 **Open questions:** answered: the owner accepted P2-17's recommendations (2026-12-13, "akkoord, alles"). Left for later: TLS with a certificate Mac 2
 pins on first contact; media import from Mac 2's disk; CMDMXVIZ and surfaces on Mac 2; a programmer per Mac (IDEA-34).
+
+### IDEA-78 — A showcase show for the site and demos (2026-12-13, VZE-12 spec)
+**Owner's intent:** on the site's CMDMXVIZ screenshot: "Echt spectaculair is de show nou nog niet echt he... Moet dat
+niet mooier?" and "Misschien ook de rig interessanter maken? Ground package erin, wat leuke fixtures? etc?"
+**Triage:**
+- Phase: proposed right after VZE-12, beside phase 1 (owner to confirm). VZE-12 ships first with the best screenshot
+  *Kerk* gives today; this show's screenshot replaces it, which WEB-38 allows without a spec change.
+- Shape: a show file in the repo (not *Kerk*, not the Demo show that must never run on the real rig), built through
+  the app or the assistant: a truss and a ground package, GDTF movers, washes and beams, a few looks in LEE gels.
+**What it touches now:** a show file and its screenshots in `docs/screenshots/`; CMDMXVIZ draws only what it can today
+(GDTF bodies, VZB-17; trusses as stage objects need VZB-16, the CMDMXVIZ session's row); MVR import (PAT-53) could bring
+a rig in from another program.
+**Open questions:** which fixtures (GDTF files we may ship in the repo); a truss before VZB-16 lands, or wait for it;
+haze in CMDMXVIZ (not built) for visible beams in a photo.

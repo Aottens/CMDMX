@@ -45,7 +45,8 @@ nothing to run or patch on a server.
 - **WEB-38** (VZE-12, amends WEB-10) Between the screenshots and *What works today* the page has a **CMDMXVIZ
   block**: a heading `CMDMXVIZ` with a visible label `Preview` beside it (text, not only colour); one sentence on what
   it is (CMDMXVIZ shows the rig in 3D while you program, from the DMX each lamp gets; it comes with CMDMX and opens from
-  **Window › CMDMXVIZ**); the screenshot `docs/screenshots/visualiser.png` with alt text and a caption; and a link
+  **Window › CMDMXVIZ**); a screenshot of CMDMXVIZ from `docs/screenshots/` that the owner approves in the build PR, with alt text and a
+  caption (a later, better one replaces it without a change here; IDEA-78); and a link
   `manual/visualiser.html` to the manual's *The visualiser*. Like the rest of the page it works without JavaScript, at
   phone width, dark and light (WEB-03). The block stays marked as a preview until a decision drops that label.
 - **WEB-11** The download block shows the latest release's version, date, DMG size, "macOS 14 or
