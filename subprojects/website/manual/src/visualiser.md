@@ -5,7 +5,7 @@ where the Plan puts it, and when you raise a fader its beam lights in its colour
 Movers turn, zooms widen and strobes flash, because CMDMXVIZ reads the DMX each lamp gets and decodes it with the
 fixture's profile. It changes nothing in the show.
 
-![CMDMXVIZ: Kerk's rig lit in L126 Mauve, cones down to the deck and the floor](images/visualiser.png)
+![CMDMXVIZ: a rig lit in L126 Mauve, cones down to the deck and the floor](images/visualiser.png)
 
 ## Starting it
 
@@ -33,8 +33,8 @@ It finds the console on its own (port 7319). One started this way is left open w
 
 Around the rig stands the show's stage: a room, decks, set pieces, stairs, projection screens, LED walls, trusses,
 pipes and imported 3D models. It is kept in a file next to the show, `<show name>.mvr` in the shows folder, so
-*Kerk*'s stage is `Kerk.mvr` beside `Kerk.cmdmx.json`. MVR is the exchange format of lighting visualisers, so another
-visualiser can open the stage too.
+a show *Concert* has its stage in `Concert.mvr` beside `Concert.cmdmx.json`. MVR is the exchange format of lighting
+visualisers, so another visualiser can open the stage too.
 
 - CMDMXVIZ opens the stage of the show CMDMX has open, and the other show's stage when you open another show.
 - When you rename a show in CMDMX, CMDMXVIZ keeps the stage on screen and saves it under the new name.
@@ -58,7 +58,7 @@ under the lowest room or deck. You build the stage by hand (*Placing by hand* be
 | `--deck-height <m>` | How far the room floor lies below that deck. 0 to 5. | `0.6` |
 | `--ipc-port <n>` | The console's port, when it runs on another than 7319. | `7319` |
 
-For *Kerk* without a stage file: `cargo run --release -p cmdmx-viz -- --deck 10x5`.
+For a 10 × 5 m deck without a stage file: `cargo run --release -p cmdmx-viz -- --deck 10x5`.
 
 ## Building the stage
 
@@ -71,13 +71,13 @@ the deck top.
 
 Example requests, in Dutch or in English:
 
-- "Bouw het podium van de kerk: 10 meter breed, 5 meter diep, 60 cm hoog, in een zaal van 20 bij 25 meter en 8 meter
+- "Bouw een podium van 10 meter breed, 5 meter diep, 60 cm hoog, in een zaal van 20 bij 25 meter en 8 meter
   hoog."
 - "Hang een truss van 10 meter boven de voorrand op 4,5 meter, en een tweede achterin op 5 meter."
 - "Zet een projectiescherm van 4 bij 2,25 meter achter op het podium, onderkant op 1 meter."
 - "Hang de frontlampen gelijk verdeeld op de voortruss."
 - "Make the back truss 30 cm higher and paint it black."
-- "Import the organ model orgel.glb from the Kerk folder in Documents and stand it against the back wall."
+- "Import the drum riser model riser.glb from my Documents folder and stand it at the back of the deck."
 - "Show me the stage from the top."
 
 The parts it can build:
@@ -176,7 +176,7 @@ CMDMXVIZ can also show what another console sends, or what CMDMX sends on the ne
 then needs a CMDMX show file for the patch, the places and the profiles:
 
 ```bash
-cargo run --release -p cmdmx-viz -- --show ~/Documents/CMDMX/Shows/Kerk.cmdmx.json --artnet --sacn --deck 10x5
+cargo run --release -p cmdmx-viz -- --show ~/Documents/CMDMX/Shows/Concert.cmdmx.json --artnet --sacn --deck 10x5
 ```
 
 | Option | What it does |
@@ -184,7 +184,7 @@ cargo run --release -p cmdmx-viz -- --show ~/Documents/CMDMX/Shows/Kerk.cmdmx.js
 | `--show <file>` | The show file to take the fixtures from. It is only read, and read again when it changes on disk, so a save in CMDMX shows at once. |
 | `--artnet` | Listens for Art-Net on port 6454. Art-Net universe (port-address) 0 is line 1, 1 is line 2, as CMDMX sends them. |
 | `--sacn` | Listens for sACN on port 5568 and joins the multicast group of every line the show patches. sACN universe 1 is line 1. When two consoles send the same universe, the higher priority wins. |
-| `--stage <file.mvr>` | The stage file to use. Without it, the stage is the show file's name with `.mvr`: `Kerk.mvr` for `Kerk.cmdmx.json`. |
+| `--stage <file.mvr>` | The stage file to use. Without it, the stage is the show file's name with `.mvr`: `Concert.mvr` for `Concert.cmdmx.json`. |
 
 `--artnet` and `--sacn` may go together; the newest frame of a line wins. Without `--show` they are refused. Both
 share their port with CMDMX, so they work on the same Mac while CMDMX sends: point its Art-Net output at 127.0.0.1,
