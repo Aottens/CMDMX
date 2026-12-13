@@ -53,7 +53,7 @@ pub fn part(m: [[f32; 4]; 4]) -> Transform {
     Transform::from_matrix(c * Mat4::from_cols_array_2d(&m).transpose() * c.inverse())
 }
 
-/// How far a mover's tilt pivot sits above its hanging point (and its lens below the pivot), in metres.
+/// How far a mover's tilt pivot sits above its lens plane (and its lens below the pivot), in metres.
 pub const PIVOT: f32 = 0.26;
 
 /// VIS-23: where a mover's lens is, in plan: the head turns about the pivot, so the lens sits

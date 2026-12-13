@@ -24,8 +24,36 @@ pub enum Item {
 impl Body {
     /// VIS-37: the body's box in its own frame, relative to `at`, before turning, as `rig`
     /// draws it (z up; a cell lies inside a bar's box, so a click on a cell picks its fixture).
+    /// A placed body hangs from its place (`-h … 0`, FIX-61); an unplaced one stands on its lens.
     pub fn extent(&self) -> ([f32; 3], [f32; 3]) {
-        let (w, d, h) = match self.kind {
+        let (w, d, h) = self.size();
+        let (lo, hi) = if self.placed { (-h, 0.0) } else { (0.0, h) };
+        ([-w / 2.0, -d / 2.0, lo], [w / 2.0, d / 2.0, hi])
+    }
+
+    /// FIX-61 (VIS-18, VIS-39): how far below its place, along its rest beam, the lens lies:
+    /// the body's height when placed (it hangs from its place), 0 in the unplaced row.
+    pub fn hang_depth(&self) -> f32 {
+        if self.placed {
+            self.size().2
+        } else {
+            0.0
+        }
+    }
+
+    /// FIX-61: where the lens lies for `at`, the body's place or one of its cells' `at`.
+    pub fn lens_at(&self, at: [f32; 3]) -> [f32; 3] {
+        let o = orient(
+            self.rot,
+            self.tilt,
+            self.roll,
+            [0.0, 0.0, -self.hang_depth()],
+        );
+        [at[0] + o[0], at[1] + o[1], at[2] + o[2]]
+    }
+
+    fn size(&self) -> (f32, f32, f32) {
+        match self.kind {
             Kind::Mover => (0.37, 0.26, 0.54),
             Kind::Wash => (0.28, 0.28, 0.31),
             Kind::Dimmer => (0.24, 0.24, 0.26),
@@ -46,8 +74,7 @@ impl Body {
                 };
                 (len, 0.1, 0.09)
             }
-        };
-        ([-w / 2.0, -d / 2.0, 0.0], [w / 2.0, d / 2.0, h])
+        }
     }
 }
 
@@ -219,7 +246,7 @@ impl Drag {
 }
 
 /// VIS-39: where a fixture released at `at` hangs: under the nearest Truss or Pipe whose axis is
-/// within [`HANG_REACH`] of it seen from above, at the axis point nearest to it, its lens at the
+/// within [`HANG_REACH`] of it seen from above, at the axis point nearest to it, it hangs from the
 /// bar's bottom. `None` when no bar is near.
 // ponytail: the bottom is half the size below the axis, right for a level bar; a tilted one
 // should take the lowest point of its section.
