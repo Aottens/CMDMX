@@ -5,7 +5,7 @@ import Security
 import SwiftUI
 
 /// LNK-13, LNK-14: the console on another Mac this app operates. nil = this Mac's own engine.
-struct LinkConsole: Codable, Equatable {
+struct LinkConsole: Codable, Equatable, Sendable {
     var host: String
     var port: Int
     var name: String
@@ -68,6 +68,8 @@ struct LinkConsole: Codable, Equatable {
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
+    /// FIX-74/LNK-14: the Keychain may prompt the user; read it off the main actor so the window still appears.
+    func loadPassword() async -> String? { await Task.detached { self.password }.value }
     func savePassword(_ password: String) {
         let data = Data(password.utf8)
         if SecItemUpdate(query() as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecItemNotFound {
@@ -166,7 +168,9 @@ struct ConnectSheet: View {
         guard password.isEmpty else { return }
         let saved = LinkConsole.saved
         let target = found.map { f in saved.flatMap { $0.name == f.id ? $0 : nil } } ?? LinkConsole.parse(address)
-        if let p = target?.password { password = p }
+        Task {
+            if let p = await target?.loadPassword(), password.isEmpty { password = p }
+        }
     }
 
     private func connect() {

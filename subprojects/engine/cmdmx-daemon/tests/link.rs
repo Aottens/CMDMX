@@ -681,6 +681,36 @@ fn lnk_11_a_file_over_tungstenites_default_frame_arrives() {
 }
 
 #[test]
+fn lnk_11_a_file_over_tungstenites_default_frame_arrives_on_loopback() {
+    // FIX-69: the loopback socket takes the same 20 MB message as the network one.
+    let (_dir, _d, mut app, _, _) = console("lnk11-big-loopback");
+    let data = data_encoding::BASE64.encode(&vec![0u8; 20 * 1024 * 1024]);
+    let v = library_answer(
+        &mut app,
+        &json!({"cmd": "library.import_gdtf", "name": "zeros.gdtf", "data": data}),
+    );
+    let text = error_text(&v);
+    assert!(text.contains("zeros.gdtf"), "{text}");
+    assert!(!text.contains("30 MB"), "{text}");
+}
+
+#[test]
+fn lnk_12_image_import_and_media_relink_are_refused_from_the_network() {
+    // FIX-72: both name a file on the client's own disk.
+    let (_dir, _d, _app, snap, port) = console("lnk12-image");
+    let name = snap["link"]["name"].as_str().unwrap().to_string();
+    let (mut ws, _) = logged_in(port);
+    for cmd in [
+        json!({"cmd": "image.import", "path": "/tmp/a.png"}),
+        json!({"cmd": "media.relink", "media": 1, "path": "/tmp/b.mov"}),
+    ] {
+        send(&mut ws, cmd.clone());
+        let e = until(&mut ws, "the refusal", |m| m["type"] == "error");
+        assert_eq!(error_text(&e), format!("Do this on {name}"), "{cmd}");
+    }
+}
+
+#[test]
 fn lnk_12_what_names_a_file_on_mac_2_is_refused_from_the_network_only() {
     let (_dir, _d, mut app, snap, port) = console("lnk12");
     let name = snap["link"]["name"].as_str().unwrap().to_string();
