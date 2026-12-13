@@ -5,6 +5,24 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-13 — CMDMXVIZ: a place is the point a lamp hangs from (FIX-61)
+
+**Decision:** A fixture's place is the point its body hangs from, for every body: a kind body hangs below its place
+and its lens lies the body's height below along the rest beam, as GDTF bodies (whose origin is their hanging point)
+already did. The unplaced row (VIS-06) keeps standing on the floor on its lenses. The window's font is Atkinson
+Hyperlegible Bold, the font `cmdmx-control` already bundles (FIX-60). **Import model…**'s dialog is Finder's (FIX-62).
+
+**Alternatives considered:** keep the place as the lens and have VIS-39 hang a lamp its height under the bar (the
+stored place would then depend on the body drawn); a system font fallback (`system_font_discovery`, depends on the
+Mac); an in-process `NSOpenPanel` (needs a non-modal panel: a modal one re-enters winit, which panics).
+
+**Reasoning:** VIS-18 and VIS-39 say a lamp hangs, PLN-33's tilt 180 stands it on the floor, and GDTF and MVR put a
+fixture's origin at its hanging point; one meaning for kind and GDTF bodies. osascript cannot take the keyboard, and
+`activate` in its script does nothing, so Finder shows the dialog and is hidden afterwards to hand the keyboard back.
+
+**Reversal trigger:** shows placed in the Plan at z 0 look wrong in 3D often enough that a default height is wanted;
+the Finder dialog's permission question or hidden Finder windows bother the operator.
+
 ## 2026-12-11 — CMDMXVIZ inside the app: what VZE-04 chose (UI-100..102, REL-32..34)
 
 **Decision:** The owner approved VZE-04's criteria with every recommendation: the helper is universal as the rest, the

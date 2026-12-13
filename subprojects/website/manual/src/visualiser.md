@@ -139,6 +139,8 @@ lamps' places stay CMDMX's: a lamp you move in 3D moves in the Plan too, and the
   | Pipe | 3 m |
 
 - **Import model…** opens a file dialog for a glTF model (`.glb` or `.gltf`); it lands in the middle of the view.
+  Finder shows the dialog, so you can type in it at once (⇧⌘G for a path); Finder is hidden again afterwards. The
+  first time, macOS may ask whether CMDMX may control Finder: allow it.
 - **⌫** removes the selected parts in one step. Lamps are never added or removed here: patch them in CMDMX.
 - **Undo.** ⌘Z in CMDMXVIZ undoes the stage. A lamp's move is a change to the show: undo it in CMDMX, where each drag
   or typed value is one step.
@@ -207,8 +209,9 @@ so, for example **line 2: no data for 5 s**.
 - **GDTF bodies**: inside CMDMX, a fixture whose profile was imported from a GDTF file is drawn from that file: its
   own parts and models, pan and tilt about its own axes, and its beam from its own lens with the file's beam and
   field angles. A file it cannot read leaves the body by kind and a line in the status line.
-- **Hanging**: a fixture hangs as its place's rotation, tilt and roll say, so a par tilted 45° on the front truss
-  aims at the stage.
+- **Hanging**: a fixture hangs from its place, its body below it, as its place's rotation, tilt and roll say, so a
+  par hung on a truss hangs under it and one tilted 45° on the front truss aims at the stage. A fixture placed at
+  height 0 hangs inside the deck until it gets a height; tilt 180 stands it on the floor.
 - **Soft and hard beams**: a beam is brightest on its axis and fades to its edge, along its length too, as it
   spreads. How soft it is depends on the fixture's kind: a mover is a hard spot with a crisp pool, a wash and a bar
   are soft, a dimmer (a fresnel) is softest, anything else is a par in between. At its beam angle the light is half

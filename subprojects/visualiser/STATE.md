@@ -126,7 +126,7 @@ VZB-19 is V3c, the handle (VIS-48..51):
   `HEIGHT_STEP` (0.05 m), also for an ⌥-drag. `Scene::preview_turns` draws a turn live.
 - `cmdmx-viz/src/edit.rs`: the handle sized to 0.15 of the camera's distance, drawn with gizmos on top, the hovered or
   held grip lit; a press on a grip follows after `CLICK` px; the release sends `scene.edit_each`, `patch.place_each`
-  and the turns. `Readout` is the label by the pointer ("°" written "deg": the font has none, FIX-60). `ui.rs`: the
+  and the turns. `Readout` is the label by the pointer ("tilt 45°"). `ui.rs`: the
   panel's *turn step* row (`Click::Step`), 45 by default, not saved.
 
 The run: `tests/manual/runs/2026-12-12-VZB-20.md` (all seven steps; 57–58 fps turning the back truss).
@@ -164,11 +164,18 @@ turned head level to the audience's left; `docs/screenshots/visualiser-gdtf-bodi
 pools missing for GDTF bodies (fixed before the PR). *Kerk* all lit on its own: 60, 59, 61, 61 fps.
 
 ## Next
-FIX-60..62, the window's own fixes. Then V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with
-GDTF bodies and a test MVR) after VZE-11, both in the CMDMX session. Open fixes: FIX-60 (the font has no "—", "…" and
-"°"), FIX-61 (a hung lamp drawn inside the truss), FIX-62 (the import dialog without the keyboard).
+V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
+VZE-11, both in the CMDMX session. Open fix: FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
+- The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in
+  `main.rs`: Bevy's own default is a subset without "—", "…", "·" and "°" (FIX-60).
+- A place is the point a lamp hangs from: a placed kind body hangs below it and its lens lies its height below along
+  the rest beam (`Body::extent`, `Body::lens_at`); GDTF bodies hang as their file says; the unplaced row stands on the
+  floor on its lenses (FIX-61). A lamp placed in the Plan at z 0 therefore hangs inside the deck until it gets a height.
+- **Import model…**'s dialog is shown by Finder, which is hidden afterwards so the keyboard is back in the window
+  (FIX-62: osascript's own dialog never gets the keyboard). The first import may make macOS ask whether CMDMX (or the
+  terminal that started CMDMXVIZ) may control Finder.
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
   `bevy_gltf` needs `reflect_auto_register`, or its world spawner panics on the first model.
 - The look constants (`BEAM_GAIN`, `POOL_LUMENS`, `AMBIENT`, the greys) are in `rig.rs`; Bevy counts a spot light's
