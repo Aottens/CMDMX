@@ -9,7 +9,7 @@ A spec written from our own head alone reinvents what other consoles solved year
 session first judges whether it needs to look, and when it does, agents look before any criterion is written. Titan
 stays the behavioural reference (`CLAUDE.md`); research widens the view, it does not replace that rule.
 
-First example, by hand before these criteria: the Easy mode spec (IDEA-83), `docs/research/easy-mode.md`.
+First example, by hand before these criteria: the Easy mode spec (IDEA-83, #526), `docs/research/easy-mode.md`.
 
 ## The judgement
 - **RSC-01** Before it writes or extends criteria, the spec session decides whether field research is needed. It is
