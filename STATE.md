@@ -56,7 +56,7 @@ Programming and small checks:
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
 - Apple Developer Program: when, and as Colourmotion or as an individual; unlocks VS8-08 and VS8-10.
 - The dashboard's port: it shares 7320 with the phone remote's default (TRB-03). The website's domain name. Find the
-  Colourmotion logo (VS8-02). Phases of IDEA-10, 29, 30, 47, 49. Licence (`BACKLOG.md`, open questions; IDEA-21).
+  Colourmotion logo (VS8-02). Phases of IDEA-10, 29, 30, 47, 49, 83. Licence (`BACKLOG.md`, open questions; IDEA-21).
 
 ## Good to know
 - *Kerk* (owner, 2026-12-11): deck 10 × 5 × 0.6 m (height assumed), trusses on both edges 4.5 m up, room ~16 × 20 × 4.5.
