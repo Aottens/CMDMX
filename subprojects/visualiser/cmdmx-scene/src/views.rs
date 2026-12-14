@@ -207,6 +207,13 @@ pub struct Rect {
     pub h: f32,
 }
 
+impl Rect {
+    /// VIS-65, VIS-69 (FIX-90): whether a box lies wholly inside the rectangle.
+    pub fn holds(&self, left: f32, top: f32, w: f32, h: f32) -> bool {
+        left >= self.x && top >= self.y && left + w <= self.x + self.w && top + h <= self.y + self.h
+    }
+}
+
 /// VIS-67..69: the layout, each view's type, the current view and the only one.
 #[derive(Debug, Clone)]
 pub struct Views {
