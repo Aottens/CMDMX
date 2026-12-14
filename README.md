@@ -43,8 +43,8 @@ plan, effect layers and pixel effects, zones with video and NDI in planes and vo
 programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), a volunteer
 perhaps in Easy mode; the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs
 (LNK-05). Beside it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next
-release ([spec](specs/modules/visualiser.md); next other programs' stage objects, VZB-16). [`STATE.md`](STATE.md),
-[`BACKLOG.md`](BACKLOG.md); manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
+release that opens MVR plots too ([spec](specs/modules/visualiser.md); next its beam look, FIX-85).
+[`STATE.md`](STATE.md), [`BACKLOG.md`](BACKLOG.md), [manual](https://aottens.github.io/CMDMX/).
 
 ## What works today
 
@@ -444,6 +444,10 @@ drag onto a card.*
   each lamp or part turns about its own place, and the move or turn shows beside the handle. One drag is one undo step.
 - On its own, without CMDMX: `cmdmx-viz --show <file> --artnet` or `--sacn` takes the patch and places from a show file,
   reads it again when it is saved, and says which line has gone quiet.
+- Other programs' MVR files: a stage file another program wrote (or the plot **Import MVR…** made the show's stage)
+  shows its trusses, supports, screens and objects as glTF models, keeps them when CMDMXVIZ saves, and says how many it
+  skipped (3DS only, or a missing file). `cmdmx-viz --mvr <plot.mvr> --artnet` runs on an MVR alone: its fixtures at
+  their addresses and places, drawn from the file's GDTF bodies, its stage around them; the file is only ever read.
 
 **Show, undo and app**
 - A delete says what it does before you confirm: how many cues on how many playbacks use a palette, a running playback's output ending, the live cue; under Patch's Confirm remove, where a fixture is used and what ends up empty.

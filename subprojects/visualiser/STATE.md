@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-14 (VZB-27, VZB-28)_
+_Last updated: 2026-12-14 (VZB-16, VZB-18)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -236,10 +236,20 @@ V3f's split views, VZB-27 + VZB-28 (VIS-67..71):
 - The run: `tests/manual/runs/2026-12-14-VZB-28.md`. FIX-87's run (`2026-12-14-FIX-87.md`): with *Kerk* all lit
   four views hold 32–58 fps at *Full*, one view 58–61; the Metal HUD (`MTL_HUD_ENABLED=1`) gives the GPU time.
 
+V4's MVR side, VZB-16 + VZB-18 (VIS-44, 45, 47):
+- `Stage::from_mvr` also reads other programs' `SceneObject`, `Truss`, `Support`, `VideoScreen` and `Projector`
+  (nested too, never under a `Fixture`) as Mesh parts at `cmdmx_core::mvr::place` of their own Matrix, the first
+  Geometry3D's glTF or glb as the model; a 3DS, a missing file or one `add` refuses counts in `skipped()`. A group's
+  Matrix is not composed (DECISIONS 2026-12-14). Saved, they become CMDMXVIZ's own parts.
+- `Scene::load_mvr(bytes)` is `Engine::import_mvr` on an empty engine (a dry run first; a clash is skipped and named),
+  then `load_show` and the MVR's GDTF files through `set_gdtf`. `cmdmx-viz --mvr <file> --artnet / --sacn`: `follow`
+  reads it again when it changes and sends `Event::Stage`, which opens the file read only (`StageFile::open_read_only`:
+  shown, never written). The status line names skipped fixtures and stage objects.
+- The run: `tests/manual/runs/2026-12-14-VZB-18.md` (`tests/fixtures/mvr/make-viz-plot.py`'s MVR in and out).
+
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V3f is built. Next: VZB-16 (VIS-44, 45)
-after VZE-09 and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after VZE-11, and the beam look's FIX rows
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 is built. Next: the beam look's FIX rows
 (FIX-85, 86, 88, 90). FIX-66 waits on the owner (VIS-56).
 
 ## Good to know

@@ -1,4 +1,4 @@
-# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52; V3d: VIS-53..58; V3e: VIS-59..62; V3h: VIS-80..85; V3f: VIS-63..66) — template
+# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52; V3d: VIS-53..58; V3e: VIS-59..62; V3h: VIS-80..85; V3f: VIS-63..66; V4: VIS-44..47) — template
 
 VIS-14's hand run: the window, the bodies, the beams, the camera and the frame rate cannot be tested headless. Copy to
 `tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step; each step message shows done/total
@@ -267,6 +267,34 @@ macOS). This part counts its own steps: Stap 1/8 is Stap 74.
 - [ ] Stap 80: **P**, haze 50 %, every lamp lit: one view and four views, *Full* and *Fast* (VIS-71: one view 60, four
       at least 30). Write the numbers down.
 - [ ] Stap 81: the manual's *Split views* matches what the window does.
+
+## V4: MVR in and out, GDTF bodies (VIS-44..47)
+A new show in the temp shows folder, the daemon as above, CMDMXVIZ inside CMDMX. The test MVR is written by
+`python3 tests/fixtures/mvr/make-viz-plot.py /tmp/<run>/plot.mvr` (`tests/fixtures/mvr/README.md`): its fixtures are on
+universe 9, so the daemon's Art-Net node sends line 9 to 127.0.0.1 only. Import and export may be driven through the
+app's **File** menu or the daemon's IPC (`patch.import_mvr`, `show.export_mvr`); say which. Start the daemon with
+`--no-artnet` until every Art-Net node is set: a patch on a new universe adds a node that broadcasts. A second
+CMDMXVIZ from the same bundle cannot be screenshot while the first runs: check it by `scene.snapshot` or stop the
+first. This part counts its own steps: Stap 1/6 is Stap 82.
+- [ ] Stap 82: the test MVR imported into the new show: Par 1..4 and Mover 1..2 patched as numbers 1..6 at 9.1, 9.7,
+      9.13, 9.19, 9.31 and 9.41 and placed; the MVR became the show's stage file. CMDMXVIZ shows the deck, the two
+      trusses and the tower as models where the file puts them, the pars under the front truss tilted toward the back,
+      the movers under the back truss with their GDTF head; the top of the window says one object was skipped (the 3DS
+      speaker). Screenshot.
+- [ ] Stap 83: the pars lit: their beams leave the lenses tilted 30° toward the back. A mover lit at pan 90° and tilt
+      90° (through the programmer): its yoke turns about its own vertical axis and its head about the yoke's, and the
+      beam leaves the head. Screenshot.
+- [ ] Stap 84: a truss moved in the window: a few seconds later the stage file holds the deck, trusses and tower as
+      CMDMXVIZ's own parts (imported models), no fixtures, and the skipped speaker is gone from it; reopened (another
+      show and back), the same stage, nothing skipped.
+- [ ] Stap 85: the show exported to `/tmp/<run>/export.mvr`. A second CMDMXVIZ on its own, `--mvr
+      /tmp/<run>/export.mvr --artnet --scene-port <free port>`, while CMDMX sends line 9 to 127.0.0.1: the same rig, its
+      bodies, places and light as inside CMDMX, the stage with it. A truss dragged there leaves `export.mvr` unchanged.
+      Screenshot.
+- [ ] Stap 86: a show with a fixture from a QLC+ profile exported to MVR; that file imported into a new show: the
+      fixture is patched with a profile from its generated GDTF (LIB-45), at its address and place.
+- [ ] Stap 87: the manual's *GDTF bodies* and *On Art-Net or sACN* (`--mvr`) in the visualiser chapter, and *MVR in
+      and out* in *Patching*, match what CMDMX and CMDMXVIZ do.
 
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,

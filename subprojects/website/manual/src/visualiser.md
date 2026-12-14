@@ -108,6 +108,11 @@ visualisers, so another visualiser can open the stage too.
   file.
 - A stage file that cannot be read is never written over. CMDMXVIZ then shows the plain deck, says so at the top of
   the window, and before it saves a new stage it renames the old file to `<show name> (unreadable).mvr`.
+- A stage file from another program (Vectorworks, Capture, grandMA and others write MVR), or the MVR that **Import
+  MVR…** made the show's stage: its trusses, supports, screens, projectors and other objects show as imported models,
+  with their names, where the file puts them. An object with only a 3DS model, or whose model is missing from the
+  file, is left out, and the top of the window says how many. The file's fixtures are not drawn from it: the patch
+  is CMDMX's. When CMDMXVIZ saves the stage, the objects stay in it as imported models.
 
 How the stage is drawn: a truss with its four chords and diagonals, a screen matte white, an LED wall black, a room's
 walls only from the inside (so from outside you look in), the rest in greys or the part's own colour. The floor lies
@@ -235,10 +240,11 @@ A move or turn is sent when you let go, as one step: ⌘Z in CMDMX undoes the la
 ## On Art-Net or sACN, without CMDMX running
 
 CMDMXVIZ can also show what another console sends, or what CMDMX sends on the network, without talking to CMDMX. It
-then needs a CMDMX show file for the patch, the places and the profiles:
+then needs a CMDMX show file, or an MVR file, for the patch, the places and the profiles:
 
 ```bash
 cargo run --release -p cmdmx-viz -- --show ~/Documents/CMDMX/Shows/Concert.cmdmx.json --artnet --sacn --deck 10x5
+cargo run --release -p cmdmx-viz -- --mvr ~/Desktop/Concert.mvr --artnet
 ```
 
 | Option | What it does |
@@ -246,9 +252,17 @@ cargo run --release -p cmdmx-viz -- --show ~/Documents/CMDMX/Shows/Concert.cmdmx
 | `--show <file>` | The show file to take the fixtures from. It is only read, and read again when it changes on disk, so a save in CMDMX shows at once. |
 | `--artnet` | Listens for Art-Net on port 6454. Art-Net universe (port-address) 0 is line 1, 1 is line 2, as CMDMX sends them. |
 | `--sacn` | Listens for sACN on port 5568 and joins the multicast group of every line the show patches. sACN universe 1 is line 1. When two consoles send the same universe, the higher priority wins. |
-| `--stage <file.mvr>` | The stage file to use. Without it, the stage is the show file's name with `.mvr`: `Concert.mvr` for `Concert.cmdmx.json`. |
+| `--mvr <file>` | An MVR file to take the fixtures, their places and their GDTF files from, and its stage. It is only read, and read again when it changes on disk. Instead of `--show`, not with it. |
+| `--stage <file.mvr>` | The stage file to use with `--show`. Without it, the stage is the show file's name with `.mvr`: `Concert.mvr` for `Concert.cmdmx.json`. |
 
-`--artnet` and `--sacn` may go together; the newest frame of a line wins. Without `--show` they are refused. Both
+With `--mvr`, each fixture is patched at its address on its line (universe 1 is line 1) and placed where the file
+puts it; the fixture id is its number. A fixture that overlaps one before it, has no address or has a mode its GDTF
+file lacks is left out, and the top of the window says so. The stage is the file's own (*The stage* above). The MVR
+belongs to the program that wrote it, so CMDMXVIZ never writes it: a change to the stage in the window lasts until
+the file changes or the window closes.
+
+`--artnet` and `--sacn` may go together; the newest frame of a line wins. Without `--show` or `--mvr` they are
+refused. Both
 share their port with CMDMX, so they work on the same Mac while CMDMX sends: point its Art-Net output at 127.0.0.1,
 or leave it on broadcast. Frames sent to 127.0.0.1 reach one CMDMXVIZ only: for two on one Mac, use broadcast or sACN
 multicast. When a line stops sending, its lamps keep their last state and the top of the window says
@@ -278,9 +292,12 @@ so, for example **line 2: no data for 5 s**.
   beam's size and angles; otherwise its cells lie on the file's first beam, laid out by kind.
 - **Movement**: a mover's yoke turns with pan and its head with tilt, and its beam goes where the head points. With pan
   and tilt at half their range the head points along its rest beam: straight down for a hung fixture.
-- **GDTF bodies**: inside CMDMX, a fixture whose profile was imported from a GDTF file is drawn from that file: its
-  own parts and models, pan and tilt about its own axes, and its beam from its own lens with the file's beam and
-  field angles. A file it cannot read leaves the body by kind and a line in the status line.
+- **GDTF bodies**: a fixture whose profile was imported from a GDTF file is drawn from that file: its own parts and
+  models, pan and tilt about its own axes, and its beam from its own lens with the file's beam and field angles.
+  Inside CMDMX the file is the one the library kept for that profile (a profile changed since, or one made by hand,
+  keeps the body by kind); on its own with `--mvr`, the GDTF files in the MVR. A part with a glTF model is drawn as
+  that model; a part with only a 3DS model, or a plain shape, as a box of the size the file gives it. A file it
+  cannot read leaves the body by kind and a line in the status line.
 - **Hanging**: a fixture hangs from its place, its body below it, as its place's rotation, tilt and roll say, so a
   par hung on a truss hangs under it and one tilted 45° on the front truss aims at the stage. A fixture placed at
   height 0 hangs inside the deck until it gets a height; tilt 180 stands it on the floor.
@@ -337,6 +354,9 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
 - **Focus, gobos, prisms, iris and frost.** A pool has a soft edge whatever the lamp is set to.
 - **Each type's own pan and tilt without a GDTF file.** A fixture with no GDTF file turns the same way round as every
   other; a lamp that pans the other way shows mirrored.
+- **3DS models.** A stage object with only a 3DS model is left out, and a GDTF part with one is a box.
+- **Groups in an MVR moved as a whole.** An object or fixture inside a group that the file moves or turns stands
+  where it would without the group's move.
 - **Shadows.** A part stops a beam, but casts no shadow on what lies behind it.
 - **Uneven haze.** The haze is the same everywhere; it does not drift through the beams.
 - **Selecting** a fixture in 3D, and screens and media.

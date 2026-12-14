@@ -59,10 +59,7 @@ impl StageFile {
         };
         self.path = path;
         if stage.skipped() > 0 {
-            let skipped = format!(
-                "{} stage objects skipped (3DS or missing file)",
-                stage.skipped()
-            );
+            let skipped = skipped_note(stage.skipped());
             note = if note.is_empty() {
                 skipped
             } else {
@@ -131,6 +128,12 @@ impl StageFile {
         self.due = None;
         Ok(())
     }
+}
+
+/// VIS-44: the status line's words for `n` (at least 1) objects left out.
+fn skipped_note(n: usize) -> String {
+    let objects = if n == 1 { "object" } else { "objects" };
+    format!("{n} stage {objects} skipped (3DS or missing file)")
 }
 
 #[cfg(test)]
@@ -323,7 +326,11 @@ mod tests {
         let (mut file, mut stage) = (StageFile::default(), Stage::new());
         let note = file.open(&mut stage, Some(path), &Deck::default());
         assert_eq!(stage.parts().len(), 1, "the truss");
-        assert!(note.contains('2') && note.contains("skipped"), "{note}");
+        assert_eq!(note, "2 stage objects skipped (3DS or missing file)");
+        assert_eq!(
+            skipped_note(1),
+            "1 stage object skipped (3DS or missing file)"
+        );
     }
 
     #[test]

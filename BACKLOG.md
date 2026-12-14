@@ -821,7 +821,8 @@ VZB-33 + VZB-32 (the beam shader, quality and bench, then the manual and the run
 M; needs VZB-34). VZB-25 and VZB-29 wait for VZB-33. No CMDMX task.
 V4 spec `visualiser.md` VIS-44..47 with LIB-44, 45, IPC-76, PAT-53, SHW-49 (VIZ-06). Builds: VZE-07 alone (S, first);
 VZE-08 alone (M); VZE-09 alone (M); VZE-10 + VZE-11 (export, then the app's Import and Export; VZE-10 is the one M) for
-the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07); VZB-18 alone (S, the run).
+the CMDMX session; VZB-17 alone (M, needs VZE-07); VZB-16 + VZB-18 (stage objects and `--mvr`, then the run; VZB-16
+is the one M).
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
@@ -857,9 +858,9 @@ the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07
 | VZE-09 | CMDMX core and daemon: `patch.import_mvr.read` (the plan) and `patch.import_mvr` (every check first with the GDTF files parsed in memory, so a refused import changes nothing; then the fixtures patched with their uuid and placed as one undo step, the profiles and kept files saved, the MVR as stage file when there is none; undo keeps the profiles and the stage file); tests `pat_53_…`. For the CMDMX session. Needs VZE-07. | PAT-53 | M | done (2026-12-13, #510) |
 | VZE-10 | CMDMX daemon: `show.export_mvr {path}` writes fixtures, GDTF files (kept or made) and the stage's layers without their fixtures; tests `shw_49_…`. For the CMDMX session. Needs VZE-07, VZE-08, VZE-09. | SHW-49 | M | done (2026-12-13, #511) |
 | VZE-11 | CMDMX app: **Import MVR…** with the plan sheet (numbers, addresses, clashes, offset, skip) and **Export MVR…**; its `ui.md` criteria written first for the owner (gate 1), then the build and the manual's *MVR in and out*. For the CMDMX session. Needs VZE-10. | UI-103..109, PAT-53 | S | done (2026-12-13, #513) |
-| VZB-16 | `cmdmx-viz` reads other programs' stage objects as Mesh parts (VIS-44) and runs on its own from an MVR with `--mvr` (VIS-45); tests `vis_44_…`, `vis_45_…`. Needs VZE-09. | VIS-44, 45 | M | todo |
+| VZB-16 | `cmdmx-viz` reads other programs' stage objects as Mesh parts (VIS-44) and runs on its own from an MVR with `--mvr` (VIS-45); tests `vis_44_…`, `vis_45_…`. Needs VZE-09. | VIS-44, 45 | M | done (2026-12-14, #539) |
 | VZB-17 | GDTF bodies: geometry, models, Pan and Tilt about their own axes, the beam from `Beam` with its field angle and `BeamType`; tests `vis_46_…`, `vis_57_…`. Needs VZE-07, VZB-21. | VIS-46, 57 | M | done (2026-12-12, #490) |
-| VZB-18 | The manual's *GDTF bodies*, `tests/manual/visualiser.md` extended, the run with a test MVR in and out. Needs VZB-16, VZB-17, VZE-11. | VIS-47 | S | todo |
+| VZB-18 | The manual's *GDTF bodies*, `tests/manual/visualiser.md` extended, the run with a test MVR in and out. Needs VZB-16, VZB-17, VZE-11. | VIS-47 | S | done (2026-12-14, #539) |
 | VIZ-07 | Write the module spec for IDEA-73, handles in CMDMXVIZ (arrows that move along one axis, rings that turn with angle snaps of 90°, 45°, 22.5°, for fixtures and parts), with IDEA-75's finer height step if the owner joins them, and the `Builds:` line; the owner approves. Before V4 (owner, 2026-12-12). Needs VZB-15. | IDEA-73 | S | done (2026-12-12, #482) |
 | VZB-19 | `cmdmx-scene` and `cmdmx-viz`: the handle on the edit selection, moving by arrow, turning by ring with the turn step, and the 0.05 m height step; tests `vis_48_…` to `vis_51_…`. Needs VZB-15, VIZ-07. | VIS-48..51 | M | done (2026-12-12, #487) |
 | VZB-20 | The manual's *Handles* under *Placing by hand*, `tests/manual/visualiser.md` extended, the run. Needs VZB-19. | VIS-52 | S | done (2026-12-12, #487) |
