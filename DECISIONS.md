@@ -5,6 +5,23 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-14 — CMDMXVIZ's views use FXAA, not 4× MSAA, and *Full* marches 4 steps (FIX-87, VIS-71, VIS-84)
+
+**Decision:** every view camera (and the snapshot's) uses FXAA with MSAA off, and *Full* marches a near or large beam
+in a fixed 4 jittered steps (`MARCH_STEPS` in `cmdmx-scene/src/scatter.rs`), not 4 to 8. Far and small beams and
+*Fast* stay one step (VIS-83).
+
+**Alternatives considered:** Gauss–Legendre nodes spread by the fade (better accuracy than 8 jittered steps at 3–4
+nodes, but the same GPU cost and VIS-80 says the steps are jittered); beams at half resolution (an extra pass and an
+upsample); other views than the current one at *Fast* (a criterion change).
+
+**Reasoning:** the Metal HUD showed four views at *Full* spending 44 ms of GPU time a frame with *Kerk* all lit:
+~15 ms was 4× MSAA, paid once per view (a full-size multisampled target and depth copy each), and ~10 ms the march.
+FXAA and 4 steps bring it to 23 ms (four views 32–58 fps) and one view to 13 ms (58–61), with no visible change in the
+reference scenes (`tests/manual/runs/2026-12-14-FIX-87.md`). Anti-aliasing is in no criterion; the beams never used it.
+
+**Reversal trigger:** jagged edges on trusses or bodies the owner notices, or grain in a beam at 4 steps.
+
 ## 2026-12-14 — A static fixture with cells draws its cells in a line; grids and rings come from GDTF (FIX-89, VIS-72, owner)
 
 **Decision:** VIS-72 is amended, PLN-19 stays: from CMDMX a fixture with cells and no Pan and Tilt is a `bar`, so
