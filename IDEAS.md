@@ -108,7 +108,7 @@ the backlog, not the whole idea.
 | IDEA-80 | CMDMXVIZ in two or four views, each its own type (Perspective, Top, Front, Back, Left, Right), as 3ds Max | specced: `visualiser.md` VIS-67..71 (VIZ-10) | CMDMXVIZ track, after IDEA-79 (owner 2026-12-13) | VIS-12, 34, 37..39, 48..51 (`camera.rs`, `edit.rs`) |
 | IDEA-81 | CMDMXVIZ draws multi-cell fixtures as they are built: rings on a wash's or mover's lens, a grid, a line for a bar; cells from GDTF | specced: `visualiser.md` VIS-72..75 (VIZ-10) | CMDMXVIZ track, beside IDEA-79 (owner 2026-12-13) | VIS-08, 10, 46 (`rig.rs`, `gdtf.rs`) |
 | IDEA-82 | Haze in CMDMXVIZ as a level the operator sets: beams that show only in haze, the air hazy, kept with the stage | specced: `visualiser.md` VIS-76..79 (VIZ-11) | CMDMXVIZ track, before V3f's builds (owner 2026-12-13) | VIS-11, 55, 59..61, 63 (`rig.rs` `BEAM_GAIN`) |
-| IDEA-83 | Easy (volunteer) mode: a separate playback-only screen, on looks the LD defines, so non-experts can run the same show without being daunted | triaged | 2 (owner 2026-12-14); usable at the first service (VS4-03) | UI, `playbacks.md`, `cuelists.md`, `showfile.md` |
+| IDEA-83 | Easy (volunteer) mode: a separate playback-only screen, on looks the LD defines, so non-experts can run the same show without being daunted | specced: `easy.md` EZY-01..19 (P2-18) | 2 (owner 2026-12-14); usable at the first service (VS4-03) | UI, `playbacks.md`, `cuelists.md`, `showfile.md` |
 | IDEA-84 | Before a spec is written, the harness judges whether field research is needed; if so, research agents report on how others solve it first | specced: `research.md` RSC-01..09 (RSB-01 todo) | harness, now (owner, 2026-12-14) | RSC: the harness (`CLAUDE.md`), `docs/research/` |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
@@ -1463,6 +1463,7 @@ later extensions.
 sets; how the LD builds the view (picking looks, playbacks and cue lists onto a grid, or generated from the show's
 looks); how you leave Easy mode (a code, or the lock); whether it comes to the phone or iPad later; which Lightkey
 features it is measured against.
+**Spec:** `easy.md` EZY-01..19 (P2-18), with a recommendation for each open question; builds EZB-01..04 in `BACKLOG.md`.
 
 ### IDEA-84 — Field research before a spec (2026-12-14)
 **Owner's intent:** "idee voor het harnas. Als er een spec geschreven wordt, moet het harnas inschatten of veld research
