@@ -1,4 +1,5 @@
-//! FIX-60: the window's font has every sign the window writes (`specs/modules/visualiser.md` VIS-40, VIS-41, VIS-50).
+//! FIX-60: the window's font has every sign the window writes (`specs/modules/visualiser.md` VIS-40, VIS-41, VIS-50);
+//! VIS-63: the icon font has every sidebar icon.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use cmdmx_scene::{turn_label, Ring, NOT_SHARED};
@@ -19,4 +20,26 @@ fn vis_40_the_window_font_has_every_sign_the_window_writes() {
         .filter(|c| face.glyph_index(*c).is_none())
         .collect();
     assert_eq!(missing, "", "signs the font cannot draw");
+}
+
+#[test]
+fn vis_63_the_icon_font_has_every_sidebar_icon_and_the_window_font_every_tooltip() {
+    let icons = ttf_parser::Face::parse(include_bytes!("../fonts/Lucide.ttf"), 0).expect("a font");
+    let face = ttf_parser::Face::parse(FONT, 0).expect("a font");
+    for e in cmdmx_scene::SIDEBAR {
+        assert!(
+            icons.glyph_index(e.icon).is_some(),
+            "{}: no glyph {:?} in Lucide.ttf",
+            e.name,
+            e.icon
+        );
+        let tip = e.tooltip();
+        let missing: String = tip
+            .chars()
+            .filter(|c| face.glyph_index(*c).is_none())
+            .collect();
+        assert_eq!(missing, "", "{tip}: signs the font cannot draw");
+    }
+    let caption = cmdmx_scene::CAPTION;
+    assert!(caption.chars().all(|c| face.glyph_index(c).is_some()));
 }

@@ -70,6 +70,14 @@ pub fn quality(shared: &Mutex<Shared>) {
     touch(&mut s);
 }
 
+/// VIS-65: the window's **N** or the sidebar's Numbers: no undo step, kept with the stage.
+pub fn numbers(shared: &Mutex<Shared>) {
+    let mut s = lock(shared);
+    let next = !s.stage.numbers();
+    Arc::make_mut(&mut s.stage).set_numbers(next);
+    touch(&mut s);
+}
+
 /// VIS-77: the window's `{` / `}` and − / + buttons step the haze, as the house light: no undo step.
 pub fn haze(shared: &Mutex<Shared>, up: bool) {
     let mut s = lock(shared);

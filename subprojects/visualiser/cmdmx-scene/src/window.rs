@@ -1,0 +1,349 @@
+//! VIS-63..65 (V3f): the sidebar's entries, the inspector's sections and rows, and the labels
+//! that say what a number is. Pure: the window draws these and sends what the fields type.
+//! Plan coordinates: x to the audience's right, y from the front edge to the back, z up, metres.
+
+use crate::panel::{fmt, panel, Row};
+use crate::{Body, Item, Kind, Scene, Shutter, Stage, ADDABLE, ROW_SPACING};
+
+/// VIS-63: what an entry of the sidebar does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Add(&'static str),
+    Import,
+    Numbers,
+    House,
+    Haze,
+    Quality,
+    Inspector,
+}
+
+/// VIS-63: one entry: an icon of the icon font, its name, its key and its action.
+#[derive(Debug, Clone, Copy)]
+pub struct Entry {
+    pub icon: char,
+    pub name: &'static str,
+    pub key: Option<&'static str>,
+    pub action: Action,
+    /// Entries of one group stand together; a line runs between groups.
+    pub group: u8,
+}
+
+impl Entry {
+    /// The name, with the key in brackets when there is one.
+    pub fn tooltip(&self) -> String {
+        match self.key {
+            Some(k) => format!("{} ({k})", self.name),
+            None => self.name.to_string(),
+        }
+    }
+}
+
+const fn e(
+    icon: char,
+    name: &'static str,
+    key: Option<&'static str>,
+    action: Action,
+    group: u8,
+) -> Entry {
+    Entry {
+        icon,
+        name,
+        key,
+        action,
+        group,
+    }
+}
+
+/// VIS-63: the sidebar, top to bottom (the layouts of VIS-67 come later).
+pub const SIDEBAR: [Entry; 14] = [
+    e('\u{e0f5}', "Room", None, Action::Add("Room"), 0),
+    e('\u{e376}', "Deck", None, Action::Add("Deck"), 0),
+    e('\u{e061}', "Box", None, Action::Add("Box"), 0),
+    e('\u{e8ab}', "Stairs", None, Action::Add("Stairs"), 0),
+    e('\u{e4ae}', "Screen", None, Action::Add("Screen"), 0),
+    e('\u{e0e9}', "LED wall", None, Action::Add("LED wall"), 0),
+    e('\u{e582}', "Truss", None, Action::Add("Truss"), 0),
+    e('\u{e525}', "Pipe", None, Action::Add("Pipe"), 0),
+    e('\u{e22f}', "Import model…", None, Action::Import, 0),
+    e('\u{e0ef}', "Numbers", Some("N"), Action::Numbers, 1),
+    e('\u{e178}', "House light", Some("[ ]"), Action::House, 2),
+    e('\u{e0f0}', "Haze", Some("{ }"), Action::Haze, 2),
+    e('\u{e412}', "Beam quality", Some("B"), Action::Quality, 2),
+    e('\u{e431}', "Inspector", None, Action::Inspector, 3),
+];
+
+/// VIS-63: seconds of hovering before a tooltip shows.
+pub const TOOLTIP_DELAY: f32 = 0.5;
+
+/// VIS-65: N toggles the numbers, unless a field is being typed in.
+pub fn numbers_key(key: char, typing: bool) -> bool {
+    key == 'n' && !typing
+}
+
+/// VIS-65: the caption at the unplaced row's left end.
+pub const CAPTION: &str = "Not placed in CMDMX";
+
+/// VIS-65: a body's label; `None` for a placed fixture while the numbers are off.
+pub fn label(body: &Body, numbers: bool) -> Option<String> {
+    let number = body.number.to_string();
+    match (body.placed, body.name.is_empty()) {
+        (false, true) => Some(number),
+        (false, false) => Some(format!("{number} {}", body.name)),
+        (true, _) => numbers.then_some(number),
+    }
+}
+
+/// VIS-65: where the caption ends: one spacing left of the row's leftmost fixture.
+pub fn caption_at(scene: &Scene) -> Option<[f32; 3]> {
+    let first =
+        (scene.bodies.iter().filter(|b| !b.placed)).min_by(|a, b| a.at[0].total_cmp(&b.at[0]))?;
+    let [x, y, z] = first.at;
+    Some([x - ROW_SPACING, y, z])
+}
+
+/// VIS-64: one line of the inspector; `value` `None` is "not shared" or "not known".
+#[derive(Debug, Clone, PartialEq)]
+pub struct Line {
+    pub label: String,
+    pub value: Option<String>,
+    pub unit: &'static str,
+    /// A typed field: the name `typed()` takes.
+    pub field: Option<&'static str>,
+    /// A colour, rgb 0..1.
+    pub swatch: Option<[f32; 3]>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Section {
+    pub title: &'static str,
+    pub lines: Vec<Line>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Inspector {
+    pub heading: String,
+    pub sections: Vec<Section>,
+}
+
+/// A read only line; the unit only goes with a value.
+fn read(label: &str, value: Option<String>, unit: &'static str) -> Line {
+    Line {
+        unit: if value.is_some() { unit } else { "" },
+        label: label.to_string(),
+        value,
+        field: None,
+        swatch: None,
+    }
+}
+
+fn hex(rgb: [f32; 3]) -> String {
+    let [r, g, b] = rgb.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+fn colour(label: &str, rgb: [f32; 3]) -> Line {
+    Line {
+        swatch: Some(rgb),
+        ..read(label, Some(hex(rgb)), "")
+    }
+}
+
+fn parse_hex(s: &str) -> Option<[f32; 3]> {
+    let h = s.strip_prefix('#').filter(|h| h.len() == 6)?;
+    let c = |i: usize| h.get(i..i + 2).and_then(|t| u8::from_str_radix(t, 16).ok());
+    Some([c(0)?, c(2)?, c(4)?].map(|v| f32::from(v) / 255.0))
+}
+
+/// A typed line from a panel row: the field name with a capital, its unit.
+fn typed_line(r: &Row) -> Line {
+    let mut label = r.field.to_string();
+    if let Some(c) = label.get_mut(..1) {
+        c.make_ascii_uppercase();
+    }
+    let unit = match r.field {
+        "x" | "y" | "z" | "width" | "depth" | "height" | "length" | "size" | "diameter"
+        | "pitch" => "m",
+        "rot" | "tilt" | "roll" => "°",
+        _ => "",
+    };
+    Line {
+        field: Some(r.field),
+        swatch: (r.field == "colour")
+            .then(|| r.value.as_deref().and_then(parse_hex))
+            .flatten(),
+        ..read(&label, r.value.clone(), unit)
+    }
+}
+
+fn kind_name(k: Kind) -> &'static str {
+    match k {
+        Kind::Mover => "Mover",
+        Kind::Wash => "Wash",
+        Kind::Bar => "Bar",
+        Kind::Dimmer => "Dimmer",
+        Kind::Other => "Other",
+    }
+}
+
+/// VIS-64: nothing selected: the stage.
+fn stage_lines(scene: Option<&Scene>, stage: &Stage, source: &str) -> Inspector {
+    let mut lines = Vec::new();
+    let count =
+        |f: &dyn Fn(&str) -> bool| stage.parts().iter().filter(|p| f(p.shape.kind())).count();
+    for kind in ADDABLE {
+        let key = kind.replace(' ', "");
+        let n = count(&|k| k.eq_ignore_ascii_case(&key));
+        if n > 0 {
+            lines.push(read(kind, Some(n.to_string()), ""));
+        }
+    }
+    let models = count(&|k| k == "Mesh");
+    if models > 0 {
+        lines.push(read("Model", Some(models.to_string()), ""));
+    }
+    let bodies = scene.map(|s| s.bodies.as_slice()).unwrap_or_default();
+    let row: Vec<String> = (bodies.iter())
+        .filter(|b| !b.placed)
+        .map(|b| b.number.to_string())
+        .collect();
+    let mut unplaced = row.len().to_string();
+    if !row.is_empty() {
+        let more = if row.len() > 6 { ", …" } else { "" };
+        let shown: Vec<_> = row.iter().take(6).map(String::as_str).collect();
+        unplaced = format!("{unplaced} ({}{more})", shown.join(", "));
+    }
+    lines.push(read(
+        "Placed",
+        Some(bodies.iter().filter(|b| b.placed).count().to_string()),
+        "",
+    ));
+    lines.push(read(CAPTION, Some(unplaced), ""));
+    lines.push(read("House light", Some(stage.house().to_string()), "%"));
+    lines.push(read("Light from", Some(source.to_string()), ""));
+    Inspector {
+        heading: "Nothing selected".into(),
+        sections: vec![Section {
+            title: "Stage",
+            lines,
+        }],
+    }
+}
+
+/// VIS-64: what the inspector shows for `items`; `source` is where the light comes from.
+pub fn inspector(scene: Option<&Scene>, stage: &Stage, items: &[Item], source: &str) -> Inspector {
+    let Some(p) = panel(scene, stage, items) else {
+        return stage_lines(scene, stage, source);
+    };
+    let place = ["x", "y", "z", "rot", "tilt", "roll"];
+    let of = |fields: &dyn Fn(&str) -> bool| -> Vec<Line> {
+        (p.rows.iter())
+            .filter(|r| fields(r.field))
+            .map(typed_line)
+            .collect()
+    };
+    let section = |title, lines| Section { title, lines };
+    let in_place = |f: &str| place.contains(&f);
+    let one_fixture = match items {
+        [Item::Fixture(id)] => scene.and_then(|s| s.body(*id)).map(|b| (scene, b)),
+        _ => None,
+    };
+    let sections = if let Some((Some(scene), b)) = one_fixture {
+        fixture_sections(scene, b, of(&in_place))
+    } else if (items.iter()).any(|i| matches!(i, Item::Fixture(_))) {
+        vec![section("Place", of(&in_place))]
+    } else {
+        let mut part = of(&|f| !in_place(f) && f != "colour");
+        if let [Item::Part(_)] = items {
+            let kind = stage
+                .parts()
+                .iter()
+                .find(|q| matches!(items, [Item::Part(id)] if *id == q.id));
+            let kind = kind.map(|q| q.shape.kind().to_string());
+            part.insert(0, read("Kind", kind, ""));
+        }
+        vec![
+            section("Part", part),
+            section("Place", of(&in_place)),
+            section("Look", of(&|f| f == "colour")),
+        ]
+    };
+    Inspector {
+        heading: p.title,
+        sections,
+    }
+}
+
+fn fixture_sections(scene: &Scene, b: &Body, mut place: Vec<Line>) -> Vec<Section> {
+    let section = |title, lines| Section { title, lines };
+    let profile = scene.profiles.get(&b.profile);
+    let mode = profile.and_then(|p| p.mode(b.mode.as_deref()));
+    let text = |s: Option<&String>| s.cloned();
+    let fixture = vec![
+        read("Make", text(profile.map(|p| &p.manufacturer)), ""),
+        read("Model", text(profile.map(|p| &p.model)), ""),
+        read("Mode", b.mode.clone(), ""),
+        read("Kind", Some(kind_name(b.kind).into()), ""),
+        read("Cells", Some(b.cells.len().to_string()), ""),
+    ];
+    let patch = vec![
+        read(
+            "Address",
+            Some(format!("{}.{:03}", b.universe, b.address)),
+            "",
+        ),
+        read("Channels", mode.map(|m| m.footprint.to_string()), ""),
+    ];
+    if !b.placed {
+        place = vec![read(CAPTION, Some(String::new()), "")];
+    } else if !b.cells.is_empty() {
+        let pitch = Row {
+            field: "pitch",
+            value: Some(fmt(b.cell_lens())),
+        };
+        place.push(typed_line(&pitch));
+    }
+    let (beam, field, from) = match scene.fixture3d(b.id).and_then(|f| f.beam.as_ref()) {
+        Some(g) => (g.beam_angle, g.field_angle, "GDTF file"),
+        None => (
+            b.kind.beam_angle(),
+            b.kind.field_angle(b.kind.beam_angle()),
+            "kind",
+        ),
+    };
+    let optics = vec![
+        read("Beam", Some(fmt(beam)), "°"),
+        read("Field", Some(fmt(field)), "°"),
+        read("From", Some(from.into()), ""),
+    ];
+    let head = |f: &dyn Fn(&crate::Head) -> f32| b.head.as_ref().map(|h| fmt(f(h)));
+    let strobe = b.head.map(|h| match h.shutter {
+        Shutter::Open => ("open".to_string(), ""),
+        Shutter::Closed => ("closed".to_string(), ""),
+        Shutter::Strobe(hz) => (fmt(hz), "Hz"),
+    });
+    let mut live = vec![
+        read(
+            "Intensity",
+            Some(format!("{}", (b.light.i * 100.0).round())),
+            "%",
+        ),
+        colour("Colour", b.light.rgb),
+        read("Pan", head(&|h| h.pan), "°"),
+        read("Tilt", head(&|h| h.tilt), "°"),
+        read("Zoom", head(&|h| h.zoom), "°"),
+        match strobe {
+            Some((v, u)) => read("Strobe", Some(v), u),
+            None => read("Strobe", None, ""),
+        },
+    ];
+    for (k, c) in b.cells.iter().enumerate() {
+        live.push(colour(&format!("Cell {}", k + 1), c.light.rgb));
+    }
+    vec![
+        section("Fixture", fixture),
+        section("Patch", patch),
+        section("Place", place),
+        section("Optics", optics),
+        section("Live", live),
+    ]
+}

@@ -38,8 +38,8 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use camera::View;
 use cmdmx_scene::{
-    haze_colour, haze_density, haze_key, house_brightness, house_key, quality_key, stage_for_show,
-    Deck, Follow, Move, Scene, Stage, HOUSE_START,
+    haze_colour, haze_density, haze_key, house_brightness, house_key, numbers_key, quality_key,
+    stage_for_show, Deck, Follow, Move, Scene, Stage, HOUSE_START,
 };
 use stagefile::StageFile;
 use tungstenite::Message;
@@ -396,6 +396,17 @@ fn main() {
         }
     };
     let inside_cmdmx = matches!(source, Source::Ipc(_));
+    // VIS-64: "Light from".
+    let light_from = match &source {
+        Source::Ipc(_) => "CMDMX".to_string(),
+        Source::Net { artnet, sacn, .. } => match (artnet, sacn) {
+            (true, true) => "Art-Net, sACN",
+            (true, false) => "Art-Net",
+            (false, true) => "sACN",
+            (false, false) => "file",
+        }
+        .to_string(),
+    };
     let ipc_port = match &source {
         Source::Ipc(p) => Some(*p),
         Source::Net { .. } => None,
@@ -477,6 +488,8 @@ fn main() {
         })
         .insert_resource(QuitSave(shared.clone()))
         .insert_resource(Link(shared))
+        .insert_resource(ui::LightFrom(light_from))
+        .init_resource::<ui::Inspect>()
         .insert_resource(camera::ViewDeck(deck))
         .insert_resource(edit::Port(ipc_port))
         .init_resource::<edit::Edit>()
@@ -525,8 +538,7 @@ fn main() {
         .add_systems(
             Update,
             (
-                ui::house_label,
-                ui::haze_label,
+                ui::sidebar,
                 haze_fog,
                 house_light.run_if(resource_changed::<Current>),
             )
@@ -535,6 +547,10 @@ fn main() {
     // FIX-60: Bevy's default font is a subset without "—", "…", "·" and "°"; every text without a font of its own
     // takes the font at the default id, so one font with them goes there (SIL OFL 1.1, `fonts/OFL.txt`).
     let font = Font::from_bytes(include_bytes!("../fonts/AtkinsonHyperlegible-Bold.ttf").to_vec());
+    // VIS-63: the sidebar's icons come from a font of their own (ISC, `fonts/Lucide-LICENSE.txt`).
+    let icons = Font::from_bytes(include_bytes!("../fonts/Lucide.ttf").to_vec());
+    let icons = app.world_mut().resource_mut::<Assets<Font>>().add(icons);
+    app.insert_resource(ui::IconFont(icons));
     if let Err(e) = app
         .world_mut()
         .resource_mut::<Assets<Font>>()
@@ -575,7 +591,7 @@ fn banner(mut commands: Commands) {
         Node {
             position_type: PositionType::Absolute,
             top: px(8),
-            left: px(8),
+            left: px(ui::SIDEBAR_WIDTH + 8.0),
             ..default()
         },
         Visibility::Hidden,
@@ -595,6 +611,10 @@ fn operator(
         let mut s = lock(&link.0);
         s.allowed = !s.allowed;
         s.generation += 1;
+    }
+    // VIS-65: **N** shows the numbers over the placed fixtures.
+    if keys.just_pressed(KeyCode::KeyN) && numbers_key('n', typing.active()) {
+        server::numbers(&link.0);
     }
     // VIS-83: **B** switches the beam quality.
     if keys.just_pressed(KeyCode::KeyB) && quality_key('b', typing.active()) {

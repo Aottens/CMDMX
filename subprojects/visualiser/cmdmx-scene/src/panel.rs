@@ -41,7 +41,7 @@ pub struct Typed {
 }
 
 /// At most 3 decimals, trailing zeros and dot trimmed, never "-0".
-fn fmt(v: f32) -> String {
+pub(crate) fn fmt(v: f32) -> String {
     let s = format!("{v:.3}");
     match s.trim_end_matches('0').trim_end_matches('.') {
         "-0" => "0".into(),
@@ -266,7 +266,7 @@ pub fn typed(
 ) -> Result<Typed, String> {
     let text = text.trim();
     let place = PLACE.contains(&field);
-    if !(place || SIZES.contains(&field) || matches!(field, "name" | "colour")) {
+    if !(place || SIZES.contains(&field) || matches!(field, "name" | "colour" | "pitch")) {
         return Err(format!("no field {field}"));
     }
     let mut out = Typed::default();
@@ -277,15 +277,20 @@ pub fn typed(
         })
         .collect();
     if !ids.is_empty() {
-        if !place {
+        if !(place || field == "pitch") {
             return Err(format!("a fixture has no {field}"));
         }
+        // VIS-64: the pitch is PLN-27's cell pitch.
+        let key = if field == "pitch" {
+            "cell_pitch"
+        } else {
+            field
+        };
         // The f32's own digits, so 5.2 goes out as 5.2.
         let v = number(field, text)?.to_string().parse::<f64>();
         let v = v.map_err(|e| e.to_string())?;
-        out.place = Some(
-            serde_json::json!({"v": 1, "cmd": "patch.place", "ids": ids, field: v}).to_string(),
-        );
+        out.place =
+            Some(serde_json::json!({"v": 1, "cmd": "patch.place", "ids": ids, key: v}).to_string());
     }
     for item in items {
         let Item::Part(id) = item else { continue };
