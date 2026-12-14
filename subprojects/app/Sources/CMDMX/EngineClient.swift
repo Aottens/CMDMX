@@ -1788,6 +1788,53 @@ struct LinkState: Decodable, Equatable {
     var clients: [Client] = []
 }
 
+/// The Easy view (EZY-04): the snapshot's `easy` and the `easy` delta. Tolerant like the rest: an odd tile or section
+/// stays as an empty placeholder, so the indexes `easy.tap` and `easy.level` count by still match the engine's.
+struct EasyState: Decodable, Equatable {
+    struct Tile: Decodable, Equatable {
+        /// `look`, `list`, `fader`, `grand_master`, `blackout`; anything else is drawn greyed and does nothing.
+        var kind = ""
+        var playback: Int?
+        /// Percent 1...100; nil = 100.
+        var max: Double?
+        var legend: String?
+
+        init() {}
+        private enum CodingKeys: String, CodingKey { case kind, playback, max, legend }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            kind = (try? c.decode(String.self, forKey: .kind)) ?? ""
+            playback = try? c.decode(Int.self, forKey: .playback)
+            max = try? c.decode(Double.self, forKey: .max)
+            legend = try? c.decode(String.self, forKey: .legend)
+        }
+    }
+    struct Section: Decodable, Equatable {
+        var name = ""
+        var solo = false
+        var tiles: [Tile] = []
+
+        init() {}
+        private enum CodingKeys: String, CodingKey { case name, solo, tiles }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = (try? c.decode(String.self, forKey: .name)) ?? ""
+            solo = (try? c.decode(Bool.self, forKey: .solo)) ?? false
+            tiles = ((try? c.decode([Tolerant<Tile>].self, forKey: .tiles)) ?? []).map { $0.value ?? Tile() }
+        }
+    }
+    var sections: [Section] = []
+    var hasCode = false
+
+    init() {}
+    private enum CodingKeys: String, CodingKey { case sections, hasCode = "has_code" }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sections = ((try? c.decode([Tolerant<Section>].self, forKey: .sections)) ?? []).map { $0.value ?? Section() }
+        hasCode = (try? c.decode(Bool.self, forKey: .hasCode)) ?? false
+    }
+}
+
 /// The open show (SHW-15): name, last successful autosave and whether autosave works. An empty
 /// name means no snapshot has arrived yet.
 struct ShowState: Decodable, Equatable {
@@ -2074,6 +2121,11 @@ final class EngineClient: ObservableObject {
     /// SHW-15: the open show; keeps the last known value while offline. `shows` is the reply to the
     /// last `show.list` (this client only).
     @Published private(set) var show = ShowState()
+    /// EZY-04: the show's Easy view; a view with no tiles counts as none (`hasEasyView`).
+    @Published private(set) var easy = EasyState()
+    var hasEasyView: Bool { easy.sections.contains { !$0.tiles.isEmpty } }
+    /// EZY-13: the engine accepted `easy.leave` (answered to this app only).
+    let easyLeft = PassthroughSubject<Void, Never>()
     @Published private(set) var shows: [ShowEntry] = []
     /// UI-89: the merge sheet's contents of the other show and the latest plan (this client only).
     @Published private(set) var mergeContents: MergeContents?
@@ -3066,6 +3118,14 @@ final class EngineClient: ObservableObject {
     /// UI-38: the engine checks the code; a wrong one comes back as a warning.
     /// UI-85: keep (a string) or forget (nil) this console's lock code.
     func saveLockCode(_ code: String?) { sendJSON("lock.save_code", ["code": code ?? NSNull()]) }
+    /// EZY-06..08, 13: the engine decides what a tap, a level or a leave means; a refusal comes back as a warning.
+    func easyTap(section: Int, tile: Int, button: String? = nil) {
+        var m: [String: Any] = ["section": section, "tile": tile]
+        if let button { m["button"] = button }
+        sendJSON("easy.tap", m)
+    }
+    func easyLevel(section: Int, tile: Int, level: Double) { sendJSON("easy.level", ["section": section, "tile": tile, "level": level.clamped01]) }
+    func easyLeave(code: String?) { lastMessage = nil; sendJSON("easy.leave", code.map { ["code": $0 as Any] } ?? [:]) }
     func setLock(_ on: Bool, code: String) { lastMessage = nil; sendJSON("lock.set", ["on": on, "code": code]) }
 
     /// RMT-15: the engine validates (1-64 characters, port 1024-65535) and refuses with a message.
@@ -3085,7 +3145,7 @@ final class EngineClient: ObservableObject {
     }
 
     /// The app's own reads, not the operator's commands (REL-27).
-    private static let asks: Set<String> = ["cue.view", "usage", "why", "update.targets", "show.list", "show.merge.read", "show.report", "patch.import_mvr.read", "library.manufacturers", "library.models", "library.profile", "library.gels", "patch.profile", "profile.emitter", "output.ports", "ndi.sources", "output.watch", "control.mapping", "effect.wheels", "surface.follow", "surface.armed", "rdm.discover"]
+    private static let asks: Set<String> = ["cue.view", "usage", "why", "update.targets", "show.list", "show.merge.read", "show.report", "patch.import_mvr.read", "library.manufacturers", "library.models", "library.profile", "library.gels", "patch.profile", "profile.emitter", "output.ports", "ndi.sources", "output.watch", "easy.leave", "control.mapping", "effect.wheels", "surface.follow", "surface.armed", "rdm.discover"]
 
     private func sendJSON(_ cmd: String, _ fields: [String: Any] = [:], ask: Bool = false) {
         let isAsk = ask || Self.asks.contains(cmd)
@@ -3273,6 +3333,7 @@ final class EngineClient: ObservableObject {
         fileprivate let control: Tolerant<ControlState>?
         fileprivate let ports: Tolerant<[Tolerant<SerialPort>]>?
         fileprivate let show: Tolerant<ShowState>?
+        fileprivate let easy: Tolerant<EasyState>?
         fileprivate let remote: Tolerant<RemoteState>?
         fileprivate let assistant: Tolerant<AssistantState>?
         fileprivate let shows: Tolerant<[Tolerant<ShowEntry>]>?
@@ -3285,7 +3346,7 @@ final class EngineClient: ObservableObject {
         fileprivate let link: Tolerant<LinkInfo>?
 
         enum CodingKeys: String, CodingKey {
-            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, zones, media, ndi, programmer, outputs, control, ports, show, shows, dir, path, remote, assistant, ok, error, link
+            case type, v, pid, page, pages, playbacks, dbo, on, locked, blind, editing, lockCodeSaved = "lock_code_saved", level, message, at, messages, fixtures, groups, connected, id, palettes, zones, media, ndi, programmer, outputs, control, ports, show, easy, shows, dir, path, remote, assistant, ok, error, link
             case fadersPerPage = "faders_per_page"
             case mediaDir = "media_dir"
             case grandMaster = "grand_master"
@@ -3367,6 +3428,7 @@ final class EngineClient: ObservableObject {
             control = incoming.control?.value ?? ControlState()
             if let name = shownMapping { sendJSON("control.mapping", ["name": name]) }
             if let show = incoming.show?.value { self.show = show }
+            easy = incoming.easy?.value ?? EasyState()
             remote = incoming.remote?.value ?? RemoteState()
             link = (try? JSONDecoder().decode(LinkEnvelope.self, from: data))?.link?.value ?? LinkState()
             assistantAllowed = incoming.assistant?.value?.allowed ?? false
@@ -3443,6 +3505,10 @@ final class EngineClient: ObservableObject {
             // list too, so ask again.
             if let state = try? JSONDecoder().decode(ShowState.self, from: data) { show = state }
             listShows()
+        case "easy":   // EZY-04: the delta carries the whole view under `easy`
+            if let state = incoming.easy?.value { easy = state }
+        case "easy.leave":   // EZY-13: the asker only
+            if incoming.ok == true { easyLeft.send() }
         case "remote":
             // RMT-15: the delta carries the whole section under `remote`.
             if let state = incoming.remote?.value { remote = state }

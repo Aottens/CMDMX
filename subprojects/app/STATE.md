@@ -1,8 +1,17 @@
 # app — State
 
-_Last updated: 2026-12-13 (VZE-11)_
+_Last updated: 2026-12-14 (EZB-03)_
 
 ## Current step
+EZB-03 (2026-12-14, EZY-09, 10, 12, 13, 15, 17): `EasyScreen.swift` draws `EngineClient.easy` (`EasyState`, from the
+snapshot and the `easy` delta; `hasEasyView` = any tile) instead of the whole Regular tree when `UIState.easy`; tiles send
+`easy.tap` / `easy.level` and `easy.leave` answers through `easyLeft`. `EasyChooser` after the first snapshot only
+(`easyChoice` per Mac), `--easy`, the **Easy** bar button and Console › Easy Mode ⌘E (`EasyModeItem`), all absent
+without a view. In Easy `MacKeys` swallows every key but ⌘Q (and the prompt's digits, Delete, Return, Esc), `ConsoleKey`
+and `SurfaceKeys` return early, the full-screen options hide the Dock and menu bar, `WindowConfigurator` forces full
+screen without writing `consoleMode` and orders the other windows out, and quitting says "Leave Easy to quit."
+(`AppDelegate.easyOn`). `CodeKeypad` takes a code binding and Enter. Hand run: `tests/manual/runs/2026-12-14-EZB-03.md`.
+
 VZE-11 (2026-12-13, UI-103..109): **File › Import MVR…** and **Export MVR…** (`MvrItems` in `CMDMXApp.swift`, after a
 divider below Connect to a Mac…; Import greyed while locked, both greyed on Mac 2 with "— do this on <Mac 1>").
 `MvrImportSheet.swift` keeps the first plan's rows and fills numbers, places and clashes from the latest
