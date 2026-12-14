@@ -1003,14 +1003,14 @@ manual and the run; LNK-03 is the one M). The second build needs the first's wir
 ### Easy mode for volunteers (IDEA-83; spec P2-18)
 The owner wants a volunteer to run a show from a playback-only screen the LD prepares, to compete with Lightkey on
 ease; phase 2, usable at the first service (VS4-03) (owner, 2026-12-14). Spec `easy.md` EZY-01..19, SHW-50, IPC-77,
-after field research (`docs/research/easy-mode.md`).
+after field research (`docs/research/easy-mode.md`); approved by the owner 2026-12-14, every recommendation accepted.
 Builds: EZB-01 + EZB-02 (the view and what a tap does, in core and daemon; one behaviour, EZB-01 is the one M);
 EZB-03 alone (M; the Easy screen, shown on the demo show's view, EZY-05); EZB-04 + EZB-05 (the editor, then the manual
 and the run on the finished feature; EZB-04 is the one M). About two days, before VS4-03.
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
-| P2-18 | Spec Easy mode (IDEA-83, owner 2026-12-14) after field research (`docs/research/easy-mode.md`): `easy.md` EZY-01..19, SHW-50, IPC-77, AST-06 amended, build rows EZB-01..05; owner approves. | EZY, SHW, IPC, AST | S | done (2026-12-14, #526) |
+| P2-18 | Spec Easy mode (IDEA-83, owner 2026-12-14) after field research (`docs/research/easy-mode.md`): `easy.md` EZY-01..19, SHW-50, IPC-77, AST-06 amended, build rows EZB-01..05; owner approves. | EZY, SHW, IPC, AST | S | done (2026-12-14, #526; every recommendation accepted) |
 | EZB-01 | Core and daemon: `easy` in the show under the next schema, `easy.set` with its refusals and undo step, tiles leaving with their playback, no view after a merge or a new show, `easy` with `has_code` in the snapshot and delta, `easy.code`, `easy.leave` with the master code, the assistant's refusal, the demo show's view; tests `ezy_01_…` to `ezy_05_…`, `shw_50_…`. Needs P2-18. | EZY-01..05, SHW-50, IPC-77 | M | todo |
 | EZB-02 | Core and daemon: `easy.tap` and `easy.level`: a look on and off through its fader, `solo` sections, Go and Back with Go raising a fader at 0, caps, blackout, refused while locked; tests `ezy_06_…` to `ezy_08_…`. Needs EZB-01. | EZY-04, 06..08 | S | todo |
 | EZB-03 | App: the Easy screen with its tiles sending `easy.tap` and `easy.level`, the chooser at launch, the Easy button and ⌘E, `--easy`, keys and menus off, quit refused, Leave Easy with the code, the lock, Mac 2 and a show switch; the `scripts/app-cpu.sh --easy` line. Needs EZB-02. | EZY-09, 10, 12, 13, 15..17 | M | todo |

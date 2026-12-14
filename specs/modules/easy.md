@@ -1,7 +1,7 @@
 # Module spec: Easy mode (EZY)
 
 Owner: `cmdmx-core::show` (the Easy view in the show, its checks, what a tap does), `cmdmx-daemon` (IPC) and
-`subprojects/app` (the Easy screen, the chooser, the editor). Status: **draft for owner approval (P2-18, IDEA-83).**
+`subprojects/app` (the Easy screen, the chooser, the editor). Status: **EZY-01..19 approved by owner 2026-12-14 (P2-18, IDEA-83, every recommendation accepted).**
 Builds on `playbacks.md` (PBK-15..17, 25, 35, 37, 41), `cuelists.md` (CUE-42), `group-masters.md` (GRM-01),
 `ui.md` (UI-03, 06, 22, 24, 26, 35, 36, 37, 38, 70, 71, 86), `ipc.md` (IPC-09, 14, 41, 50), `showfile.md` (SHW-03, 04,
 19, 20, 27..31), `link.md` (LNK-07), `remote.md` (RMT) and `assistant.md` (AST-06).
@@ -160,7 +160,7 @@ its own.
   Easy (Titan's Venue Mode keeps them); a free layout (QLC+, Eos, Lightkey); a tile that does several things (Eos
   macro buttons); several Easy views per show; users and rights (grandMA3; IDEA-34).
 
-## Open questions (recommendations; owner decides)
+## Owner decisions (P2-18, 2026-12-14: "Akkoord, alles", every recommendation accepted)
 1. **What may a volunteer change?** *Recommended:* only what the LD put on the view: looks on and off, Go and Back,
    and level bars with a cap the LD sets (EZY-08, as QLC+). No colour or position: no product researched offers it,
    and it needs the programmer.
