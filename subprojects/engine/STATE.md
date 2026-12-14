@@ -1,8 +1,17 @@
 # engine — State
 
-_Last updated: 2026-12-13 (VZE-11)_
+_Last updated: 2026-12-14 (EZB-01, EZB-02)_
 
 ## Current step
+EZB-01 + EZB-02 (2026-12-14, EZY-01..08, SHW-50, IPC-77): `cmdmx_core::easy` (`EasyView`, `Section`, `Tile`,
+`TileKind` with a serde `Unknown`, `EasyButton`); `Show::easy`, schema 32; `Engine::set_easy` (checks every EZY-02
+limit first, keeps the code), `set_easy_code`, `easy_tap`, `easy_level`; the view is in `EditState`, leaves with a
+deleted playback's tiles, and is not carried by `merge` or `new_keeping`. Errors are `CoreError::InvalidEasy` (plain
+text). Daemon: `easy.set/code` (edit), `easy.leave` (`Event::EasyLeave` with a reply, before the lock), `easy.tap/level`
+(live); `easy` {sections, has_code} in the snapshot and in `Published`; AST-06 refuses `easy.code`; the demo show has
+a view. Tests `ezy_01_…`..`ezy_08_…`, `shw_50_…` in `cmdmx-core/tests/easy.rs` and `cmdmx-daemon/tests/easy.rs`.
+Next: EZB-03, the Easy screen in the app.
+
 VZE-11 (2026-12-13, PAT-53 amended): `patch.import_mvr.read` takes `offset` and `skip` as the import does (one parser,
 `parse_import_mvr(v, dry_run)`); test `pat_53_read_takes_offset_and_skip`.
 
