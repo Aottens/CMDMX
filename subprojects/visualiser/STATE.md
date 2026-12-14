@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-14 (VZB-16, VZB-18)_
+_Last updated: 2026-12-14 (FIX-88, FIX-90)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -212,6 +212,11 @@ V3f's first build, VZB-25 + VZB-26 (VIS-63..66):
   out (i × the brightest of r, g, b, for virtual dimmers), the turn step sits under *Place* and cells are chips that
   wrap. The run: `tests/manual/runs/2026-12-14-VZB-26.md` (FIX-87: *Full* at 30 fps with *Kerk* all lit, main too;
   FIX-88: the inspector's small points). `[ ] { }`, ⌘-click and the Finder dialog need the window in front.
+- FIX-88 + FIX-90 (`tests/manual/runs/2026-12-14-FIX-88-90.md`): `window.rs` gives `fit` (a value cut with "…" to
+  `LINE_CHARS`, 30, measured) and `scroll`; Cells, Pan and Tilt are "—" where the fixture has none. `ui.rs` scrolls the
+  inspector (`InspectorScroll` keeps the offset across its rebuilds, `ui::scroll`; the wheel over the UI moves no view)
+  and draws it at `GlobalZIndex(5)`; the stage's unplaced list still wraps. `rig.rs` `labels` shows a label or the
+  caption only when `Rect::holds` its whole box in the current view. FIX-91: numbers of near lamps overlap.
 
 V3f's cells, VZB-29 + VZB-30 (VIS-72..75):
 - `cmdmx-scene/src/cells.rs` (pure): `Kind::layout()` (line, rings, grid), `lay_cells`, and on `Scene` `sources`

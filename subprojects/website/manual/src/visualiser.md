@@ -49,7 +49,8 @@ The sidebar, from the top:
 | Inspector | Shows or hides the inspector; lit while shown | |
 
 The inspector shows what is selected, in sections. A value with a light field behind it can be typed: click it, type,
-and press Return (*Placing by hand*). The rest only shows.
+and press Return (*Placing by hand*). The rest only shows. A long list scrolls with the wheel or two fingers over the
+inspector; a value too long for its line ends in "…", and "—" stands for what a lamp does not have (no cells, no pan).
 
 - **Nothing selected:** the stage: how many parts of each kind, how many lamps are placed and which are not placed in
   CMDMX, the house light, and where the light comes from (CMDMX, Art-Net, sACN or a file).
@@ -63,7 +64,8 @@ and press Return (*Placing by hand*). The rest only shows.
 
 Lamps not yet placed in CMDMX stand in a row behind the stage, under the caption **Not placed in CMDMX**, each with its
 number and name ("120 Spot L"). **Numbers** shows the number over every placed lamp as well; it starts off and is
-kept with the stage.
+kept with the stage. A label shows only when all of it fits in its view, so with two or four views none runs over the
+sidebar or into the next view.
 
 ### Split views
 
