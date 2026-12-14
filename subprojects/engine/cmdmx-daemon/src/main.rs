@@ -1903,6 +1903,16 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         PageLegend { page, legend } => engine.set_page_legend(page, &legend),
         EasySet { sections } => engine.set_easy(sections),
         EasyCode { code } => engine.set_easy_code(code.as_deref()),
+        EasyTap {
+            section,
+            tile,
+            button,
+        } => engine.easy_tap(section, tile, button, now),
+        EasyLevel {
+            section,
+            tile,
+            level,
+        } => engine.easy_level(section, tile, level, now),
         DboSet { on } => {
             engine.set_dbo(on);
             Ok(())
@@ -2155,6 +2165,8 @@ fn class(cmd: &ipc::Command) -> Class {
         | UnfoldSet { .. }
         | GrandMasterSet { .. }
         | DboSet { .. }
+        | EasyTap { .. }
+        | EasyLevel { .. }
         | PageSet { .. }
         | PlaybackButton { .. }
         | PlaybackFlash { .. }
@@ -5514,6 +5526,19 @@ mod tests {
         (r#"{"v":1,"cmd":"easy.code","code":"1"}"#, Class::Edit),
         (r#"{"v":1,"cmd":"easy.code","code":null}"#, Class::Edit),
         (r#"{"v":1,"cmd":"easy.leave","code":"1"}"#, Class::Neutral),
+        // EZY-06..08.
+        (
+            r#"{"v":1,"cmd":"easy.tap","section":0,"tile":2}"#,
+            Class::Live,
+        ),
+        (
+            r#"{"v":1,"cmd":"easy.tap","section":0,"tile":2,"button":"go"}"#,
+            Class::Live,
+        ),
+        (
+            r#"{"v":1,"cmd":"easy.level","section":0,"tile":3,"level":0.6}"#,
+            Class::Live,
+        ),
         (
             r#"{"v":1,"cmd":"lock.set","on":true,"code":"1"}"#,
             Class::Neutral,

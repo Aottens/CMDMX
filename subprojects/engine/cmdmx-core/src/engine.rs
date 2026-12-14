@@ -31,7 +31,7 @@ use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
 use crate::colour::{self, ColourModel, CtStep, TargetColour};
 use crate::command::{self, Cells, Kind};
 use crate::cuelist::{Ctx, Env, ListRun};
-use crate::easy::{EasyView, Section, TileKind};
+use crate::easy::{EasyButton, EasyView, Section, TileKind};
 use crate::effect::{self, Beats, Clock, EffectApply, EffectSet, EntryId, StepsOp};
 use crate::gel::{GelRef, GelTable};
 use crate::image::{self, Image, ImageId};
@@ -6701,6 +6701,89 @@ impl Engine {
         }
         self.easy.sections = sections;
         Ok(())
+    }
+
+    /// EZY-06..08: the tile at (section, tile), copied out.
+    fn easy_tile(&self, section: usize, tile: usize) -> Result<crate::easy::Tile, CoreError> {
+        (self.easy.sections.get(section))
+            .and_then(|s| s.tiles.get(tile))
+            .cloned()
+            .ok_or_else(|| CoreError::InvalidEasy("No such Easy tile".to_string()))
+    }
+
+    /// EZY-06, 07, 08: a tap on a tile. Look: on or off (a solo section turns its other looks
+    /// off); list: Go (a list at fader 0 gets its fader raised) or Back; Blackout: toggles DBO.
+    pub fn easy_tap(
+        &mut self,
+        section: usize,
+        tile: usize,
+        button: Option<EasyButton>,
+        now: Timestamp,
+    ) -> Result<(), CoreError> {
+        let t = self.easy_tile(section, tile)?;
+        let bad = |m: &str| Err(CoreError::InvalidEasy(m.to_string()));
+        let id = t.playback.unwrap_or_default();
+        match t.kind {
+            TileKind::Look => {
+                let on =
+                    (self.states.get(&id)).is_some_and(|s| s.activated.is_some() && s.level > 0.0);
+                if on {
+                    return self.set_fader(id, 0.0, now);
+                }
+                let solo = self.easy.sections.get(section).is_some_and(|s| s.solo);
+                let others: Vec<PlaybackId> = (self.easy.sections.get(section))
+                    .filter(|_| solo)
+                    .map(|s| {
+                        (s.tiles.iter())
+                            .filter(|o| o.kind == TileKind::Look)
+                            .filter_map(|o| o.playback)
+                            .filter(|&p| p != id)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for other in others {
+                    self.set_fader(other, 0.0, now)?;
+                }
+                self.set_fader(id, 1.0, now)
+            }
+            TileKind::List => match button {
+                None => bad("A list tile needs a button"),
+                Some(EasyButton::Back) => self.cuelist(Some(id), ListAction::Back, now),
+                Some(EasyButton::Go) => {
+                    let off = self.states.get(&id).is_none_or(|s| s.level <= 0.0);
+                    self.cuelist(Some(id), ListAction::Go, now)?;
+                    if off {
+                        self.set_fader(id, 1.0, now)?;
+                    }
+                    Ok(())
+                }
+            },
+            TileKind::Blackout => {
+                self.set_dbo(!self.dbo());
+                Ok(())
+            }
+            _ => bad("This tile is not tapped"),
+        }
+    }
+
+    /// EZY-08: a level on a Fader or Grand Master tile, capped at the tile's max.
+    pub fn easy_level(
+        &mut self,
+        section: usize,
+        tile: usize,
+        level: f32,
+        now: Timestamp,
+    ) -> Result<(), CoreError> {
+        let t = self.easy_tile(section, tile)?;
+        if !(0.0..=1.0).contains(&level) {
+            return Err(CoreError::InvalidLevel(level));
+        }
+        let level = level.min(t.max.map_or(1.0, |m| m / 100.0));
+        match (t.kind, t.playback) {
+            (TileKind::Fader, Some(id)) => self.set_fader(id, level, now),
+            (TileKind::GrandMaster, _) => self.set_grand_master(level),
+            _ => Err(CoreError::InvalidEasy("This tile has no level".to_string())),
+        }
     }
 
     /// EZY-04: `None` clears the code.

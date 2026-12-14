@@ -30,12 +30,13 @@
 
 mod common;
 
-use cmdmx_core::easy::{EasyView, Section, Tile, TileKind};
+use cmdmx_core::easy::{EasyButton, EasyView, Section, Tile, TileKind};
 use cmdmx_core::engine::{Engine, Keep};
 use cmdmx_core::merge::{FixtureMap, Request, Slot};
-use cmdmx_core::playback::{Cue, CueNumber, Layout, Playback, Values};
+use cmdmx_core::playback::{Cue, CueNumber, Layout, ListOptions, Playback, PlaybackChange, Values};
 use cmdmx_core::programmer::Item;
 use cmdmx_core::show::{Meta, Show, SCHEMA_VERSION};
+use common::dmx;
 
 // ---- helpers -------------------------------------------------------------------------------
 
@@ -457,5 +458,192 @@ fn ezy_04_a_code_alone_is_kept_in_the_file() {
     let _ = EasyView::default();
 }
 
-// ---- EZY-06: a look tile -------------------------------------------------------------------
-// The tap tests are EZB-02's; they share this file's rig.
+fn level(e: &Engine, id: u32) -> f32 {
+    e.playback_state(id).map_or(0.0, |s| s.level)
+}
+
+// ---- EZY-06..08: what a tile does (EZB-02) --------------------------------------------------
+
+/// The rig with `sections`, ticked once at 0.
+fn tapped(sections: Vec<Section>) -> Engine {
+    let mut e = rig();
+    e.set_easy(sections).unwrap();
+    e.tick(0.0);
+    e
+}
+
+fn tap(e: &mut Engine, section: usize, tile: usize, button: Option<EasyButton>, now: f64) {
+    e.easy_tap(section, tile, button, now).unwrap();
+    e.tick(now);
+}
+
+fn current(e: &Engine) -> Option<f64> {
+    e.list_live(1).unwrap().current.map(CueNumber::as_f64)
+}
+
+#[test]
+fn ezy_06_a_tap_turns_a_look_on_then_off() {
+    let mut e = tapped(view());
+    tap(&mut e, 0, 0, None, 0.025);
+    assert_eq!(level(&e, 2), 1.0);
+    assert_eq!(dmx(&e, 21), 255);
+    tap(&mut e, 0, 0, None, 0.05);
+    assert_eq!(level(&e, 2), 0.0);
+    e.tick(0.075);
+    assert_eq!(dmx(&e, 21), 0);
+}
+
+#[test]
+fn ezy_06_without_solo_looks_add_up() {
+    let mut e = tapped(view());
+    tap(&mut e, 0, 0, None, 0.025);
+    tap(&mut e, 0, 1, None, 0.05);
+    assert_eq!((level(&e, 2), level(&e, 3)), (1.0, 1.0));
+}
+
+#[test]
+fn ezy_06_in_a_solo_section_a_look_turned_on_turns_the_others_off() {
+    let mut e = tapped(vec![
+        section("Solo", true, vec![look(2), look(3)]),
+        section("Other", false, vec![look(4)]),
+    ]);
+    tap(&mut e, 1, 0, None, 0.025);
+    tap(&mut e, 0, 0, None, 0.05);
+    tap(&mut e, 0, 1, None, 0.075);
+    assert_eq!(level(&e, 2), 0.0);
+    assert_eq!(level(&e, 3), 1.0);
+    // Another section is not touched.
+    assert_eq!(level(&e, 4), 1.0);
+    e.tick(0.1);
+    assert_eq!((dmx(&e, 21), dmx(&e, 22)), (0, 255));
+    // Turning the one look off leaves the others off.
+    tap(&mut e, 0, 1, None, 0.125);
+    assert_eq!((level(&e, 2), level(&e, 3)), (0.0, 0.0));
+}
+
+#[test]
+fn ezy_06_a_fader_moved_elsewhere_then_tapped_goes_to_0() {
+    let mut e = tapped(view());
+    e.set_fader(2, 0.5, 0.025).unwrap();
+    e.tick(0.025);
+    tap(&mut e, 0, 0, None, 0.05);
+    assert_eq!(level(&e, 2), 0.0);
+}
+
+fn fire_first_cue(e: &mut Engine, on: bool) {
+    let list = ListOptions {
+        fire_first_cue: on,
+        ..e.playback(1).unwrap().list.clone()
+    };
+    e.change_playback(
+        1,
+        &PlaybackChange {
+            list: Some(list),
+            ..PlaybackChange::default()
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn ezy_07_go_at_fader_0_on_a_list_that_is_off_runs_q1_and_raises_the_fader() {
+    for on in [true, false] {
+        let mut e = rig();
+        fire_first_cue(&mut e, on);
+        e.set_easy(view()).unwrap();
+        e.tick(0.0);
+        assert_eq!(level(&e, 1), 0.0);
+        tap(&mut e, 1, 0, Some(EasyButton::Go), 0.025);
+        for i in 2..10 {
+            e.tick(f64::from(i) * 0.025);
+        }
+        assert_eq!(current(&e), Some(1.0), "fire_first_cue {on}");
+        assert_eq!(level(&e, 1), 1.0, "fire_first_cue {on}");
+        assert_eq!((dmx(&e, 24), dmx(&e, 25)), (255, 0), "fire_first_cue {on}");
+        // CUE-68: the Go guard (0.5 s) holds for Easy too.
+        tap(&mut e, 1, 0, Some(EasyButton::Go), 1.0);
+        e.tick(1.025);
+        assert_eq!(current(&e), Some(2.0), "fire_first_cue {on}");
+    }
+}
+
+#[test]
+fn ezy_07_back_steps_back() {
+    let mut e = tapped(view());
+    tap(&mut e, 1, 0, Some(EasyButton::Go), 0.025);
+    // CUE-68: past the Go guard.
+    tap(&mut e, 1, 0, Some(EasyButton::Go), 1.0);
+    e.tick(1.025);
+    assert_eq!(current(&e), Some(2.0));
+    tap(&mut e, 1, 0, Some(EasyButton::Back), 2.0);
+    e.tick(2.025);
+    assert_eq!(current(&e), Some(1.0));
+}
+
+#[test]
+fn ezy_07_a_fader_between_0_and_full_stays_as_it_is() {
+    let mut e = tapped(view());
+    e.set_fader(1, 0.4, 0.025).unwrap();
+    e.tick(0.025);
+    tap(&mut e, 1, 0, Some(EasyButton::Go), 0.05);
+    assert_eq!(level(&e, 1), 0.4);
+}
+
+#[test]
+fn ezy_07_a_list_tile_needs_a_button() {
+    let mut e = tapped(view());
+    assert!(e.easy_tap(1, 0, None, 0.025).is_err());
+}
+
+#[test]
+fn ezy_08_a_fader_tile_is_capped_and_a_higher_level_set_elsewhere_stays() {
+    let mut e = tapped(view());
+    e.easy_level(1, 1, 0.9, 0.025).unwrap();
+    assert_eq!(level(&e, 4), 0.6);
+    e.easy_level(1, 1, 0.3, 0.05).unwrap();
+    assert_eq!(level(&e, 4), 0.3);
+    e.set_fader(4, 0.9, 0.075).unwrap();
+    e.tick(0.075);
+    assert_eq!(level(&e, 4), 0.9);
+}
+
+#[test]
+fn ezy_08_the_grand_master_tile_is_capped() {
+    let mut e = tapped(view());
+    e.easy_level(1, 2, 1.0, 0.025).unwrap();
+    assert!((e.grand_master() - 0.8).abs() < 1e-6);
+    e.easy_level(1, 2, 0.5, 0.05).unwrap();
+    assert_eq!(e.grand_master(), 0.5);
+}
+
+#[test]
+fn ezy_08_blackout_toggles_dbo() {
+    let mut e = tapped(view());
+    tap(&mut e, 1, 3, None, 0.025);
+    assert!(e.dbo());
+    tap(&mut e, 1, 3, None, 0.05);
+    assert!(!e.dbo());
+}
+
+#[test]
+fn ezy_08_only_what_a_tile_takes_and_only_tiles_that_exist() {
+    let mut e = tapped(view());
+    assert!(
+        e.easy_level(0, 0, 0.5, 0.025).is_err(),
+        "a look has no level"
+    );
+    assert!(
+        e.easy_tap(1, 1, None, 0.025).is_err(),
+        "a fader is not tapped"
+    );
+    assert!(
+        e.easy_tap(1, 2, None, 0.025).is_err(),
+        "nor the Grand Master"
+    );
+    assert!(e.easy_level(1, 1, 1.5, 0.025).is_err());
+    assert!(e.easy_level(1, 1, f32::NAN, 0.025).is_err());
+    assert!(e.easy_tap(2, 0, None, 0.025).is_err());
+    assert!(e.easy_tap(0, 2, None, 0.025).is_err());
+    assert!(e.easy_level(1, 9, 0.5, 0.025).is_err());
+    assert_eq!((level(&e, 2), level(&e, 4)), (0.0, 0.0));
+}

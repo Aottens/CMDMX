@@ -335,3 +335,63 @@ fn ezy_04_an_assistant_may_build_the_view_but_not_set_the_code() {
         e["sections"][0]["name"] == "Bot"
     });
 }
+
+#[test]
+fn ezy_06_a_tap_and_a_level_on_the_wire_and_both_refused_while_locked() {
+    let (_d, _port, mut app, snap) = start("06-wire");
+    // The demo view: section 1 is Grand Master, Blackout.
+    send(
+        &mut app,
+        json!({"cmd": "easy.tap", "section": 1, "tile": 1}),
+    );
+    until(&mut app, "blackout on", |m| {
+        m["type"] == "dbo" && m["on"] == true
+    });
+    send(
+        &mut app,
+        json!({"cmd": "easy.tap", "section": 1, "tile": 1}),
+    );
+    until(&mut app, "blackout off", |m| {
+        m["type"] == "dbo" && m["on"] == false
+    });
+    send(
+        &mut app,
+        json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": 0.5}),
+    );
+    until(&mut app, "the Grand Master", |m| {
+        m["type"] == "grand_master" && m["level"] == 0.5
+    });
+    // A look: playback of the first tile goes to full.
+    let first = snap["easy"]["sections"][0]["tiles"][0]["playback"].clone();
+    send(
+        &mut app,
+        json!({"cmd": "easy.tap", "section": 0, "tile": 0}),
+    );
+    until(&mut app, "the look on", |m| {
+        m["type"] == "playback" && m["id"] == first && m["level"] == 1.0
+    });
+    // No tile there: a warning.
+    send(
+        &mut app,
+        json!({"cmd": "easy.tap", "section": 7, "tile": 0}),
+    );
+    until(&mut app, "the refusal", |m| m["type"] == "warning");
+
+    send(
+        &mut app,
+        json!({"cmd": "lock.set", "on": true, "code": "1234"}),
+    );
+    until(&mut app, "locked", |m| {
+        m["type"] == "locked" && m["locked"] == true
+    });
+    send(
+        &mut app,
+        json!({"cmd": "easy.tap", "section": 1, "tile": 1}),
+    );
+    saw_warning(&mut app, "Console is locked");
+    send(
+        &mut app,
+        json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": 0.2}),
+    );
+    saw_warning(&mut app, "Console is locked");
+}

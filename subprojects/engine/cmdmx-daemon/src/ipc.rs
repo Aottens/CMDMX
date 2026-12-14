@@ -667,6 +667,18 @@ pub enum Command {
     EasyCode {
         code: Option<String>,
     },
+    /// EZY-06, 07: a tap on a tile.
+    EasyTap {
+        section: usize,
+        tile: usize,
+        button: Option<cmdmx_core::easy::EasyButton>,
+    },
+    /// EZY-08: a level on a tile.
+    EasyLevel {
+        section: usize,
+        tile: usize,
+        level: f32,
+    },
     /// EZY-04: asks to leave Easy mode; handled on the tick, answered to this client only.
     EasyLeave {
         code: Option<String>,
@@ -2956,6 +2968,21 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 Some(_) => Some(string(&v, "code")?),
                 None => return Err("missing code".into()),
             },
+        }),
+        Some("easy.tap") => Ok(Command::EasyTap {
+            section: uint(&v, "section")?,
+            tile: uint(&v, "tile")?,
+            button: match opt_string(&v, "button")?.as_deref() {
+                None => None,
+                Some("go") => Some(cmdmx_core::easy::EasyButton::Go),
+                Some("back") => Some(cmdmx_core::easy::EasyButton::Back),
+                Some(_) => return Err("button is \"go\" or \"back\"".into()),
+            },
+        }),
+        Some("easy.level") => Ok(Command::EasyLevel {
+            section: uint(&v, "section")?,
+            tile: uint(&v, "tile")?,
+            level: number(&v, "level")?,
         }),
         Some("easy.leave") => Ok(Command::EasyLeave {
             code: opt_string(&v, "code")?,
