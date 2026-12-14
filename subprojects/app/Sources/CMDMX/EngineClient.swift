@@ -3125,6 +3125,23 @@ final class EngineClient: ObservableObject {
         sendJSON("easy.tap", m)
     }
     func easyLevel(section: Int, tile: Int, level: Double) { sendJSON("easy.level", ["section": section, "tile": tile, "level": level.clamped01]) }
+    /// EZY-14: replaces the whole view (the code is kept); the engine validates and refuses with a warning.
+    func easySet(_ sections: [EasyState.Section]) {
+        lastMessage = nil
+        sendJSON("easy.set", ["sections": sections.map { s -> [String: Any] in
+            var m: [String: Any] = ["name": s.name, "tiles": s.tiles.map { t -> [String: Any] in
+                var d: [String: Any] = ["kind": t.kind]
+                if let p = t.playback { d["playback"] = p }
+                if let l = t.legend, !l.isEmpty { d["legend"] = l }
+                if let x = t.max, x < 100 { d["max"] = x }
+                return d
+            }]
+            if s.solo { m["solo"] = true }
+            return m
+        }])
+    }
+    /// EZY-04, EZY-14: nil clears the code.
+    func easyCode(_ code: String?) { lastMessage = nil; sendJSON("easy.code", ["code": code ?? NSNull()]) }
     func easyLeave(code: String?) { lastMessage = nil; sendJSON("easy.leave", code.map { ["code": $0 as Any] } ?? [:]) }
     func setLock(_ on: Bool, code: String) { lastMessage = nil; sendJSON("lock.set", ["on": on, "code": code]) }
 

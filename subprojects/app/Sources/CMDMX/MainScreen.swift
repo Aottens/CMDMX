@@ -102,7 +102,7 @@ struct TimeCells: Equatable {
 /// UI-only state shared by the zones. None of this reaches the engine.
 @MainActor
 final class UIState: ObservableObject {
-    enum Screen { case patch, views, output, control, show, remote, network, assistant, options }
+    enum Screen { case patch, views, output, control, show, remote, network, assistant, options, easy }
 
     @Published var workspace = UserDefaults.standard.integer(forKey: "workspace") {   // launch arg -workspace n (UI-70's app-cpu.sh --plan)
         didSet { if workspace != oldValue { planEdit = nil; planExpand = nil } }   // PLN-13, PLN-25: Edit and Expand end when the workspace is left
@@ -616,6 +616,7 @@ private struct Frame: View {
                                     case .network: NetworkView()
                                     case .assistant: AssistantView()
                                     case .options: PlaybackOptionsView()
+                                    case .easy: EasyEditor()
                                     }
                                 }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -743,7 +744,8 @@ private struct Frame: View {
             guard now == .online, !ui.easyLaunchDone else { return }
             ui.easyLaunchDone = true
             guard engine.hasEasyView else { return }
-            if CommandLine.arguments.contains("--easy") { ui.enterEasy(engine, line: line) } else { ui.easyChoose = true }
+            // EZY-11: "always start in Easy" on this Mac skips the chooser like --easy.
+            if CommandLine.arguments.contains("--easy") || UserDefaults.standard.bool(forKey: "easyAlwaysStart") { ui.enterEasy(engine, line: line) } else { ui.easyChoose = true }
         }
         // UI-38: locking takes the console's open modes with it; Learn ends in the Lock softkey (the engine refuses commands while locked).
         .onChange(of: engine.locked) { _, on in
@@ -1034,6 +1036,7 @@ private struct Rail: View {
                 RailItem(title: "Control", small: "screen", on: ui.screen == .control) { ui.screen = ui.screen == .control ? nil : .control }
                 RailItem(title: "Macros", small: "later")
                 RailItem(title: "Show", small: "screen", on: ui.screen == .show) { ui.screen = ui.screen == .show ? nil : .show }
+                RailItem(title: "Easy", small: "screen", on: ui.screen == .easy) { ui.screen = ui.screen == .easy ? nil : .easy }
                 RailItem(title: "Remote", small: "screen", on: ui.screen == .remote) { ui.screen = ui.screen == .remote ? nil : .remote }
                 RailItem(title: "Network", small: "screen", on: ui.screen == .network) { ui.screen = ui.screen == .network ? nil : .network }
                 RailItem(title: "Assistant", small: "screen", on: ui.screen == .assistant) { ui.screen = ui.screen == .assistant ? nil : .assistant }

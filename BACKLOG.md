@@ -1027,8 +1027,8 @@ and the run on the finished feature; EZB-04 is the one M). About two days, befor
 | EZB-01 | Core and daemon: `easy` in the show under the next schema, `easy.set` with its refusals and undo step, tiles leaving with their playback, no view after a merge or a new show, `easy` with `has_code` in the snapshot and delta, `easy.code`, `easy.leave` with the master code, the assistant's refusal, the demo show's view; tests `ezy_01_…` to `ezy_05_…`, `shw_50_…`. Needs P2-18. | EZY-01..05, SHW-50, IPC-77 | M | done (2026-12-14, #528) |
 | EZB-02 | Core and daemon: `easy.tap` and `easy.level`: a look on and off through its fader, `solo` sections, Go and Back with Go raising a fader at 0, caps, blackout, refused while locked; tests `ezy_06_…` to `ezy_08_…`. Needs EZB-01. | EZY-04, 06..08 | S | done (2026-12-14, #528) |
 | EZB-03 | App: the Easy screen with its tiles sending `easy.tap` and `easy.level`, the chooser at launch, the Easy button and ⌘E, `--easy`, keys and menus off, quit refused, Leave Easy with the code, the lock, Mac 2 and a show switch; the `scripts/app-cpu.sh --easy` line. Needs EZB-02. | EZY-09, 10, 12, 13, 15..17 | M | done (2026-12-14, #530) |
-| EZB-04 | App: the Easy editor (sections with solo, tiles from the show's playbacks, Add page, drag, legend, kind, cap, the code, Try Easy) and the per-Mac *always start in Easy*. Needs EZB-03. | EZY-11, 14 | M | todo |
-| EZB-05 | The manual's *Easy mode*; `tests/manual/easy.md` on Art-Net, Claude driving; the optional Easy line in `tests/hardware/church.md`. Needs EZB-04. | EZY-18, 19 | S | todo |
+| EZB-04 | App: the Easy editor (sections with solo, tiles from the show's playbacks, Add page, drag, legend, kind, cap, the code, Try Easy) and the per-Mac *always start in Easy*. Needs EZB-03. | EZY-11, 14 | M | done (2026-12-14, #532) |
+| EZB-05 | The manual's *Easy mode*; `tests/manual/easy.md` on Art-Net, Claude driving; the optional Easy line in `tests/hardware/church.md`. Needs EZB-04. | EZY-18, 19 | S | done (2026-12-14, #532) |
 
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.

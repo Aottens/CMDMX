@@ -234,6 +234,7 @@ struct ConsoleCommands: Commands {
             }
             Divider()
             EasyModeItem(engine: engine, ui: ui, line: line)   // EZY-10
+            EasyEditItem(engine: engine, ui: ui)   // EZY-14
             EngineLogItem(engine: engine)   // REL-30
         }
     }
@@ -302,6 +303,16 @@ private struct EasyModeItem: View {
                 .keyboardShortcut("e", modifiers: .command)
                 .disabled(ui.easy || engine.locked || engine.connection != .online)
         }
+    }
+}
+
+/// EZY-14: always present, also without a view. A view of its own, as `EasyModeItem` (UI-70).
+private struct EasyEditItem: View {
+    @ObservedObject var engine: EngineClient
+    @ObservedObject var ui: UIState
+    var body: some View {
+        Button("Edit Easy View…") { ui.screen = .easy }
+            .disabled(ui.easy || engine.locked)
     }
 }
 
