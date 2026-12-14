@@ -94,7 +94,7 @@ its own.
     large type), scrolling only when they do not fit.
   Nothing else: no rail, windows, side column, attribute bar, command line, playback area, pages or softkeys. Colour
   means state as UI-03: a `look` tile is outlined green with a green strip while its playback is active, amber while
-  it fades or releases, grey when off; its halo colour and icon are the playback's (PBK-37). A `list` tile is wide:
+  it fades or releases (PBK-35 `fading` or `releasing`), grey when off; its halo colour and icon are the playback's (PBK-37). A `list` tile is wide:
   the list's legend, the current cue large and "Next: …" small and grey (CUE-42), a large **Go** and a **Back**, and
   CUE-42's amber "fader 40 %" when its level is below full. `fader` and `grand_master` tiles are level bars as UI-22
   and UI-24, dragged as UI-37, with the cap marked; the `blackout` tile is amber while on. Every press sends

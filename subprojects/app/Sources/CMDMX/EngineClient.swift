@@ -63,6 +63,8 @@ struct PlaybackLive: Decodable, Equatable {
     /// Held or latched.
     var flash = false
     var latched = false
+    /// PBK-35, EZY-09: active and its intensity is still fading in or out.
+    var fading = false
     /// Orders the active playbacks by when they fired; nil while off or releasing.
     var fired: Int?
     /// CUE-40, IPC-28: lists and chases only.
@@ -87,7 +89,7 @@ struct PlaybackLive: Decodable, Equatable {
         return copy
     }
 
-    private enum CodingKeys: String, CodingKey { case level, state, flash, latched, fired, cue, bpm, multiplier, holding, size }
+    private enum CodingKeys: String, CodingKey { case level, state, fading, flash, latched, fired, cue, bpm, multiplier, holding, size }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -95,6 +97,7 @@ struct PlaybackLive: Decodable, Equatable {
         state = (try? c.decode(String.self, forKey: .state)) ?? "off"
         flash = (try? c.decode(Bool.self, forKey: .flash)) ?? false
         latched = (try? c.decode(Bool.self, forKey: .latched)) ?? false
+        fading = (try? c.decode(Bool.self, forKey: .fading)) ?? false
         fired = try? c.decode(Int.self, forKey: .fired)
         cue = try? c.decode(CueLive.self, forKey: .cue)
         bpm = try? c.decode(Double.self, forKey: .bpm)
@@ -3704,7 +3707,7 @@ final class EngineClient: ObservableObject {
     /// the state is always shown as the engine reports it, so a mode-1 fade-out stays green.
     private func storeLive(id: Int, _ new: PlaybackLive) {
         var state = playbackLive[id] ?? PlaybackLive()
-        state.flash = new.flash; state.latched = new.latched; state.fired = new.fired
+        state.flash = new.flash; state.latched = new.latched; state.fading = new.fading; state.fired = new.fired
         state.state = new.state
         state.cue = new.cue; state.bpm = new.bpm; state.multiplier = new.multiplier; state.holding = new.holding; state.size = new.size
         if heldFaders[id] != nil {
