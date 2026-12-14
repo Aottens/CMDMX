@@ -10,8 +10,9 @@
 )]
 
 use cmdmx_scene::{
-    caption_at, inspector, label, label_lift, numbers_key, typed, Action, Deck, Inspector, Item,
-    Line, Part, Scene, Stage, ADDABLE, CAPTION, NOT_SHARED, ROW_SPACING, SIDEBAR, TOOLTIP_DELAY,
+    caption_at, fit, inspector, label, label_lift, numbers_key, scroll, typed, Action, Deck,
+    Inspector, Item, Line, Part, Scene, Stage, ADDABLE, CAPTION, LINE_CHARS, NOT_SHARED,
+    ROW_SPACING, SIDEBAR, TOOLTIP_DELAY,
 };
 use serde_json::{json, Value};
 use std::io::{Cursor, Read, Write};
@@ -360,7 +361,11 @@ fn vis_64_one_mover_shows_fixture_patch_place_optics_and_live() {
     assert_eq!(shown(line(f, "Model")), "Spot 300");
     assert_eq!(shown(line(f, "Mode")), "m");
     assert_eq!(shown(line(f, "Kind")), "Mover");
-    assert_eq!(shown(line(f, "Cells")), "0");
+    assert_eq!(
+        shown(line(f, "Cells")),
+        "—",
+        "FIX-88: no cells is nothing to count"
+    );
 
     let p = section(&i, "Patch");
     assert_eq!(shown(line(p, "Address")), "1.001", "universe.address");
@@ -431,6 +436,64 @@ fn vis_64_a_fixture_not_yet_decoded_shows_dashes_for_what_is_not_known() {
     assert_eq!(shown(line(l, "Intensity")), "0 %", "dark");
     assert_eq!(shown(line(l, "Pan")), "—", "no head decoded");
     assert_eq!(shown(line(l, "Strobe")), "—");
+}
+
+/// A dimmer only: no cells, no pan, no tilt.
+const PAR: &str = r#"{"manufacturer":"Acme","model":"Par 64","modes":[{"name":"m","footprint":1,
+    "attributes":[{"name":"Dimmer","group":"I","kind":"Htp","channel":1}]}]}"#;
+
+#[test]
+fn vis_64_a_par_shows_dashes_for_the_cells_pan_and_tilt_it_does_not_have() {
+    // FIX-88: "Cells 0" and "Pan 0 °" read as values; a par has neither.
+    let mut scene = Scene::new(Deck::default());
+    let place = Some(json!({"x": 2, "y": 1, "z": 4.5}));
+    let fixtures = vec![fixture(3, 103, "Par", "wash", "Acme/Par", 0, 20, place)];
+    scene.apply(&json!({"v": 1, "type": "snapshot", "fixtures": fixtures}).to_string());
+    assert_eq!(scene.apply(&profile_reply("Acme/Par", PAR)).faults, vec![]);
+    let mut dmx = vec![0u8; 512];
+    dmx[19] = 255;
+    scene.set_line(1, &dmx);
+    let i = inspector(Some(&scene), &Stage::new(), &[Item::Fixture(3)], "CMDMX");
+    assert_eq!(shown(line(section(&i, "Fixture"), "Cells")), "—");
+    let l = section(&i, "Live");
+    assert_eq!(shown(line(l, "Intensity")), "100 %", "decoded");
+    assert_eq!(shown(line(l, "Pan")), "—", "no Pan in its mode");
+    assert_eq!(shown(line(l, "Tilt")), "—", "no Tilt in its mode");
+}
+
+#[test]
+fn vis_64_a_long_value_is_cut_with_an_ellipsis_beside_its_label() {
+    // FIX-88: a long model name wrapped beside its label.
+    assert_eq!(fit("Model", "Spot 300"), "Spot 300", "short: as it is");
+    let long = "MegaPointe Ultra Long Edition 2000";
+    let cut = fit("Model", long);
+    assert!(cut.ends_with('…'), "{cut}");
+    assert!(long.starts_with(cut.trim_end_matches('…')), "{cut}");
+    assert_eq!(
+        "Model".chars().count() + cut.chars().count(),
+        LINE_CHARS,
+        "it fills the line"
+    );
+    let label = "x".repeat(LINE_CHARS + 5);
+    assert_eq!(fit(&label, long), "…", "no room: the ellipsis alone");
+}
+
+#[test]
+fn vis_64_the_inspector_scrolls_within_its_rows() {
+    // FIX-88: a long list ran off the window. `scroll(offset, by, content, shown)`.
+    assert_eq!(scroll(0.0, 40.0, 1000.0, 600.0), 40.0, "down the list");
+    assert_eq!(
+        scroll(380.0, 40.0, 1000.0, 600.0),
+        400.0,
+        "stops at its end"
+    );
+    assert_eq!(scroll(20.0, -40.0, 1000.0, 600.0), 0.0, "stops at its top");
+    assert_eq!(scroll(0.0, 40.0, 500.0, 600.0), 0.0, "all of it fits");
+    assert_eq!(
+        scroll(400.0, 0.0, 700.0, 600.0),
+        100.0,
+        "a shorter list pulls the offset back"
+    );
 }
 
 #[test]

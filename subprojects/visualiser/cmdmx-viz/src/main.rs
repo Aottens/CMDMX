@@ -518,6 +518,7 @@ fn main() {
         .insert_resource(edit::Port(ipc_port))
         .init_resource::<edit::Edit>()
         .init_resource::<ui::Over>()
+        .init_resource::<ui::InspectorScroll>()
         .init_resource::<ui::Typing>()
         .init_resource::<ui::Import>()
         .init_resource::<Current>()
@@ -540,6 +541,7 @@ fn main() {
             (
                 pull,
                 ui::over,
+                ui::scroll,
                 edit::run,
                 rig::rebuild.run_if(resource_changed::<Current>),
                 rig::pose.run_if(resource_changed::<Current>),

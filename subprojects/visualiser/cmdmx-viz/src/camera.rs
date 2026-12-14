@@ -206,6 +206,11 @@ pub fn drive(
         _ => Vec2::ZERO,
     };
     *last = cursor;
+    // VIS-64 (FIX-88): the wheel over the sidebar or inspector is theirs, not the view's.
+    if ui.now() {
+        wheel.clear();
+        pinch.clear();
+    }
     let (Some(rect), Some(ty)) = (split.rect(slot), split.ty(slot)) else {
         wheel.clear();
         pinch.clear();
