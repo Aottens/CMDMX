@@ -78,7 +78,7 @@ release ([spec](specs/modules/visualiser.md); next cells and split views, VZB-29
   `key lock` lock at once; only the Mac unlocks.
 - **Easy mode** for volunteers: a show with an Easy view opens in a screen of large tiles (looks on and off, one at a
   time in a solo section; a cue list's Go and Back, where a Go at fader 0 runs its first cue; capped faders and Grand
-  Master; blackout), chosen at launch, with **Easy**, ⌘E or `--easy`. Keys, menus and quitting do nothing there;
+  Master; blackout), chosen at launch, with **Easy**, ⌘E or `--easy`. Keys and quitting do nothing there and the menus are grey;
   **Leave Easy** takes the view's code or the master code. The engine decides what a tile does. The view is built in
   the **Easy** editor (sections, tiles from the playbacks, Add page, drag, caps, the code, Try Easy), and a volunteer's
   Mac can always start in Easy.
