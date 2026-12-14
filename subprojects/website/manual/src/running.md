@@ -186,7 +186,8 @@ tiles for its looks, a cue list's Go and Back, capped faders and blackout, for s
 They appear only when the show has an Easy view (the Demo show has one), and then the app asks at launch whether to start
 in **Easy** or **Regular**, with the last choice on Return. In Easy the keyboard and the menus do nothing and quitting
 refuses. **Leave Easy** asks the Easy code, if the view has one, or the master code `68340`; output and running
-playbacks never change by entering or leaving.
+playbacks never change by entering or leaving. Building the view, and starting a volunteer's Mac in Easy, are in
+[Easy mode](easy.md).
 
 ## Locking the console
 

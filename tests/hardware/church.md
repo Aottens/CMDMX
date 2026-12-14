@@ -145,6 +145,9 @@ Front fresnels (owner fills in once, then it is the same every week):
 - [ ] A change of steady look (if the theme asks for it) fades without a snap or flicker
 - [ ] No flicker or steps seen all service; no warning in the message line
 - [ ] If anything fails: fallback to Lightkey, and write down when and what: ________
+- [ ] Optional (EZY-19): a volunteer runs part of the service in Easy, from a view built in the Easy editor (the steady
+      looks in a solo section, *Front band* and *Front spreker* as looks, a capped Grand Master), with an Easy code;
+      the owner leaves Easy with the code afterwards. Which part, and what the volunteer missed or asked: ________
 
 ### Not a standard Sunday: a theatre piece
 - [ ] Single fresnels on their own: `401 Enter` (or another of 401..406), Dimmer up in the
