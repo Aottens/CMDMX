@@ -1,4 +1,4 @@
-# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52; V3d: VIS-53..58; V3e: VIS-59..62) — template
+# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52; V3d: VIS-53..58; V3e: VIS-59..62; V3h: VIS-80..85) — template
 
 VIS-14's hand run: the window, the bodies, the beams, the camera and the frame rate cannot be tested headless. Copy to
 `tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step; each step message shows done/total
@@ -168,6 +168,37 @@ off), a few lamps lit. This part counts its own steps: Stap 1/4 is Stap 47.
 - [ ] Stap 49: quit CMDMXVIZ and start it again: the level is 50 %.
 - [ ] Stap 50: **P** with *Kerk* all lit at 30 %: the frame rate holds (VIS-13). The manual's *What it shows* says how
       to set the house light.
+
+## V3h: the beam look (VIS-80..85)
+CMDMXVIZ on its own (`--show <copy> --artnet --deck 10x5 --deck-height 0.6`, a release build in a run-only `.app`), on
+a copy of a show with a deck and trusses (`--show-dir /tmp/…`, Art-Net to 127.0.0.1 only, sACN and serial off). The
+copy hangs six movers on the back truss and washes or pars on both trusses, all on one line no other program sends on.
+The looks come from a run-only script that sends ArtDmx to 127.0.0.1, or from a console. The window is 1440 × 900;
+**P** shows the frame rate and the quality ("60 fps · Full"). Read it several times per scene: a capture of the window
+can cost a frame, so a lone dip is noise, a level that stays low is not. This part counts its own steps: Stap 1/9 is
+Stap 51.
+
+Reference scenes, each at haze 0, 50 and 100 % (the − and + beside "Haze"), in *Full* and *Fast* (**B**), house 0 %:
+- **Fan:** the six movers in a fan towards the audience, open white, then a saturated colour (deep blue); front view (**F**).
+- **From below:** the same white fan, the camera low in front of the deck looking up into the beams.
+- **Warm:** the washes and pars in a warm amber, movers off.
+- **Effect:** one mover in a slow circle on pan and tilt, open white.
+
+The bench rig: `scripts/viz-bench.py make /tmp/cmdmx-viz-bench`, then CMDMXVIZ with
+`--show /tmp/cmdmx-viz-bench/Bench.cmdmx.json --artnet --deck 26x14` and `scripts/viz-bench.py send`: 200 movers on
+lines 11–14, all lit, half of them moving.
+
+- [ ] Stap 51: at haze 0 % no beam is drawn in any scene, only pools and lenses.
+- [ ] Stap 52: *Fan* white at 50 and 100 %: each beam brightest at the lens, soft at its edge, fading along its length;
+      no slices or bands. The deep blue stays blue in beam, pool and lens.
+- [ ] Stap 53: *From below*: the beams are drawn when seen from inside or below; brighter looking towards the lenses.
+- [ ] Stap 54: *Warm* at 50 %: the washes read as warm light in the haze, the room stays dark.
+- [ ] Stap 55: *Effect* at 100 %: the beam follows the movement without flicker or stepping.
+- [ ] Stap 56: *Full* and *Fast* look alike in every scene at every level; screenshots of each go in the run file.
+- [ ] Stap 57: frame rates at haze 100 %: each scene in *Full* (aim 60 fps) and *Fast*, and the bench rig in *Fast*
+      (holds 60). Write the numbers down.
+- [ ] Stap 58: quit CMDMXVIZ and start it again: it opens at the haze and quality it was left at.
+- [ ] Stap 59: the owner judges whether the beams are convincing; what is missing is written under *Open points*.
 
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,

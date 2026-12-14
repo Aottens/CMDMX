@@ -228,11 +228,17 @@ so, for example **line 2: no data for 5 s**.
   nothing but the house light, is no step for ⌘Z, and works when CMDMX is locked too. The level is kept with the stage,
   so a show opens as it was left; a new stage starts at 30 %.
 - **Haze**: how much haze hangs in the room. Beside the house light, "Haze 50 %" with its own **−** and **+**, in
-  steps of 10 %; so do **{** and **}** (⇧[ and ⇧]) when no number is being typed. At 0 % the room is clean: no beams,
-  only the pools and the lit lenses. 50 % is the usual look, and at 100 % every beam is twice as bright and the air
-  itself glows faintly, so the far side of the room fades a little. The haze takes the house light's colour, so with
-  the house light at 0 % the room stays dark. Like the house light it changes nothing in the show, is no step for
+  steps of 10 %; so do **{** and **}** (⇧[ and ⇧]) when no number is being typed. A beam is the light the haze
+  scatters towards you: brightest near the lens and on its axis, soft at its edge, fading along its length, and
+  brighter when you look towards the lens than from the side. Overlapping beams add up. At 0 % the room is clean: no
+  beams, only the pools and the lit lenses. 50 % is the usual look; at 100 % the beams are at their brightest and the
+  air itself glows faintly, so the far side of the room fades a little. The haze takes the house light's colour, so
+  with the house light at 0 % the room stays dark. Like the house light it changes nothing in the show, is no step for
   ⌘Z, works when CMDMX is locked, and is kept with the stage; a new stage starts at 50 %.
+- **Beam quality**: *Full* or *Fast*, shown with the frame rate (**P**, "60 fps · Full"). **B** switches between them
+  when no number is being typed. *Full* takes a few samples through each near or large beam; *Fast* works out every
+  beam in one go, for a slower Mac or a large rig. They look nearly alike; lenses, bloom and colour are the same in
+  both. The quality is kept with the stage, like the haze; a new stage starts at *Full*.
 
 ## Looking around
 
@@ -246,9 +252,10 @@ so, for example **line 2: no data for 5 s**.
 | ⇧-drag, or two fingers on the trackpad | Move the view sideways |
 | Scroll wheel, or pinch | Zoom in and out |
 | **F** | Back to the front view: from the audience, at eye height, 12 m from the stage |
-| **P** | Show or hide the frame rate in the corner |
+| **P** | Show or hide the frame rate and the beam quality in the corner |
 | **[** and **]** | House light down and up, 10 % a press |
 | **{** and **}** | Haze down and up, 10 % a press |
+| **B** | Beam quality: *Full* or *Fast* |
 | ⌘Z, ⇧⌘Z | Undo and redo a change to the stage |
 | **A** | Started on its own: allow the assistant to change the stage, or stop it |
 
@@ -261,6 +268,5 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
   other; a lamp that pans the other way shows mirrored.
 - **Turning by mouse.** Rotation, tilt and roll are typed in the panel; there is no handle to turn them yet.
 - **Shadows.** A part stops a beam, but casts no shadow on what lies behind it.
-- **Light in the haze.** A beam is a soft cone of a fixed look; it does not yet grow brighter when you look
-  towards the lens.
+- **Uneven haze.** The haze is the same everywhere; it does not drift through the beams.
 - **Selecting** a fixture in 3D, and screens and media.

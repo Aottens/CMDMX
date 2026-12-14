@@ -16,7 +16,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 5. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-6. CMDMXVIZ ships in the service candidate as a preview: next the beam shader (VZB-33 + VZB-32), then V3f; IDEA-78.
+6. CMDMXVIZ ships in the service candidate as a preview: next V3f, its sidebar (VZB-25) and cells (VZB-29); IDEA-78.
 7. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
 8. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
@@ -36,7 +36,6 @@ Runs only the owner can do (gate 3):
 - HWB-10 the screen flap (`tests/hardware/flap.md`): print it (`cad/klep/README.md`); the rest needs the screen.
 
 Programming and small checks:
-- Send three or four Capture screenshots, one per V3h reference scene (VIS-85), before VZB-32's run.
 - Program the service in *Kerk* at home on Art-Net as `tests/hardware/church.md` asks (steady looks, *Front band*,
   *Front spreker*), by asking the assistant, and say which fresnels are band and speaker.
 - With a Stream Deck or the BCF2000 on the desk, tick *Programming from a surface* and *Lock from a surface* in

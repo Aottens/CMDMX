@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-14 (VZB-31, VZB-34)_
+_Last updated: 2026-12-14 (VZB-33, VZB-32)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -184,11 +184,26 @@ V3h's first build, VZB-31 + VZB-34 (VIS-76..78, 81, 82):
   `lens_glow(i, facing)` (`cmdmx-scene/src/lib.rs`, with `LENS_GLOW`, `LENS_SIDE`, `BLOOM`) times its linear colour;
   `facing` is the beam's direction against the way to the window's camera. The bevy features add `bevy_post_process`,
   `tonemapping_luts` and `zstd_rust` (the LUTs are KTX2/zstd).
-- The look: `tests/manual/runs/2026-12-14-VZB-34.md`. Next: VZB-33, the beam shader, replaces the shells.
+- The look: `tests/manual/runs/2026-12-14-VZB-34.md`.
+
+V3h's second build, VZB-33 + VZB-32 (VIS-80, 83..85):
+- The shells and `BEAM_GAIN` are gone. `cmdmx-viz/src/beam.rs` holds `BeamMaterial` (a `Material` with
+  `AlphaMode::Add`, front faces culled, depth test off, the depth prepass read under `DEPTH_PREPASS`) and its uniform,
+  and `mesh()`, a capped frustum to the cut-off. `beam.wesl` finds the ray's stretch in the cone (`cone_span`), clipped
+  at the opaque depth, and sums falloff × fade × phase × scattering. Every function there has a Rust twin in
+  `cmdmx-scene/src/scatter.rs` (`cone_span`, `phase`, `beam_fade`, `scattering`, `march_steps`, `Quality`) and the
+  constants live only there (`SCATTER`, `SCATTER_G`, `FADE_POWER`, `MARCH_MIN`, `MARCH_MAX`, `MARCH_SIZE`).
+- *Full* marches 4–8 jittered steps for beams larger than `MARCH_SIZE` on screen; 8–24 fell to 30 fps with six large
+  beams on a Retina window (DECISIONS 2026-12-14). `Stage::quality` is kept in the stage file (`quality=`), **B**
+  switches it, the **P** text shows it.
+- `scripts/viz-bench.py` makes and drives the 200-beam bench rig. The run: `tests/manual/runs/2026-12-14-VZB-32.md`;
+  the owner found the beams convincing, with FIX-85 (warm washes merge into one haze) and FIX-86 (deep blue too dark)
+  left for the next look work.
 
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V3f next: the sidebar (VZB-25) and cells (VZB-29), drawn with the beam
+shader. V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
 VZE-11, both in the CMDMX session. FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
@@ -203,7 +218,7 @@ VZE-11, both in the CMDMX session. FIX-66 waits on the owner (VIS-56).
   terminal that started CMDMXVIZ) may control Finder.
 - Bevy is pinned to `=0.20.1` with `default-features = false`; add a feature only when the window uses it (VIS-01).
   `bevy_gltf` needs `reflect_auto_register`, or its world spawner panics on the first model.
-- The look constants (`BEAM_GAIN`, `POOL_LUMENS`, the greys) are in `rig.rs`, the house light's in `cmdmx-scene`; Bevy counts a spot light's
+- The look constants (`POOL_LUMENS`, the greys) are in `rig.rs`, the beam's in `cmdmx-scene/src/scatter.rs`, the house light's in `cmdmx-scene`; Bevy counts a spot light's
   lumens as if it shone all ways, so the pools need millions.
 - `visualiser (Rust)` also builds when `cmdmx-core`, `cmdmx-protocols` or `cmdmx-daemon` change (VIS-15).
 - Decoder choices the spec leaves open: a colour wheel's slot without a colour (Open) is warm white; a cell's
