@@ -1,8 +1,12 @@
 # app — State
 
-_Last updated: 2026-12-14 (EZB-04)_
+_Last updated: 2026-12-14 (FIX-81..83)_
 
 ## Current step
+FIX-81..83 (2026-12-14): the Easy look tile is amber while `live.fading` (EZY-09); Composer and Media get `UIState`,
+so `LockCover` no longer traps there on a lock (FIX-82, UI-38); `enterEasy(atLaunch:)` enters Easy under the lock at
+launch (FIX-83, EZY-10, 11, 15). Hand run: `tests/manual/runs/2026-12-14-FIX-81-83.md`.
+
 EZB-04 (2026-12-14, EZY-11, 14): `EasyEditor.swift`, the **Easy** screen (`UIState.Screen.easy`, rail after Show,
 Console › Edit Easy View… as `EasyEditItem`), there also without a view. Every edit builds the whole new section list
 from `engine.easy` and sends `easy.set` (`EngineClient.easySet`); `easyCode` sets or clears the code. Tiles drag with
