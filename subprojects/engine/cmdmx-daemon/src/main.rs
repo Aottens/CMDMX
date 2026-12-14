@@ -594,6 +594,14 @@ fn main() {
                     ipc::usage(&engine, &query, control.controls(&engine, &query))
                         .map(|msg| drop(reply.try_send(msg)))
                 }
+                // EZY-04: passes the lock; the answer goes to the asking client only.
+                ipc::Event::EasyLeave { code, reply } => {
+                    if ipc::easy_leave_ok(&engine, code.as_deref()) {
+                        drop(reply.try_send(r#"{"v":1,"type":"easy.leave","ok":true}"#.into()));
+                        continue;
+                    }
+                    Err(CoreError::InvalidEasy("Wrong code".into()))
+                }
                 // IPC-60: to the asking client only; an unknown fixture is a warning.
                 ipc::Event::Why { fixture, reply } => {
                     ipc::why(&engine, fixture).map(|msg| drop(reply.try_send(msg)))
@@ -1691,7 +1699,11 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         // Handled before `apply` (SHW-15); an MVR import is `Event::ImportMvr` (PAT-53).
         Show(_) | PatchImportMvr { .. } => Ok(()),
         // Handled by the control layer on the tick (CTL-40).
-        Control(_) | LockSet { .. } | LockSaveCode { .. } | ControlMapping { .. } => Ok(()),
+        Control(_)
+        | LockSet { .. }
+        | EasyLeave { .. }
+        | LockSaveCode { .. }
+        | ControlMapping { .. } => Ok(()),
         // Handled on the client thread and the tick (AST-04, AST-05).
         Hello { .. } | AssistantAllow { .. } => Ok(()),
         // RMT-01, 02: hashed and handled before the tick; they never get here.
@@ -1889,6 +1901,18 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         } => engine.move_playbacks(&ids, page, slot, layout, swap),
         PlaybackDelete { ids } => engine.delete_playbacks(&ids),
         PageLegend { page, legend } => engine.set_page_legend(page, &legend),
+        EasySet { sections } => engine.set_easy(sections),
+        EasyCode { code } => engine.set_easy_code(code.as_deref()),
+        EasyTap {
+            section,
+            tile,
+            button,
+        } => engine.easy_tap(section, tile, button, now),
+        EasyLevel {
+            section,
+            tile,
+            level,
+        } => engine.easy_level(section, tile, level, now),
         DboSet { on } => {
             engine.set_dbo(on);
             Ok(())
@@ -2141,6 +2165,8 @@ fn class(cmd: &ipc::Command) -> Class {
         | UnfoldSet { .. }
         | GrandMasterSet { .. }
         | DboSet { .. }
+        | EasyTap { .. }
+        | EasyLevel { .. }
         | PageSet { .. }
         | PlaybackButton { .. }
         | PlaybackFlash { .. }
@@ -2191,6 +2217,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | ShowExportMvr { .. }
         | Control(_)
         | LockSet { .. }
+        | EasyLeave { .. }
         | Hello { .. }
         | AssistantAllow { .. }
         | LockSaveCode { .. }
@@ -2317,6 +2344,8 @@ fn class(cmd: &ipc::Command) -> Class {
         | PlaybackMove { .. }
         | PlaybackDelete { .. }
         | PageLegend { .. }
+        | EasySet { .. }
+        | EasyCode { .. }
         | SettingsPlayback(_)
         | PlaybackOptions { .. }
         | ChaseDirection { .. }
@@ -2583,6 +2612,8 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         ),
         PlaybackDelete { ids } => (list_label("Delete", "playback", ids, None), None),
         PageLegend { page, .. } => (format!("Page {page} legend"), None),
+        EasySet { .. } => ("Edit Easy view".into(), None),
+        EasyCode { .. } => ("Set Easy code".into(), None),
         SettingsPlayback(_) => ("Playback settings".into(), None),
         CueEdit { .. } => ("Edit cue".into(), None),
         CueTimes { cues, .. } if cues.len() > 1 => (format!("Edit {} cues", cues.len()), None),
@@ -3019,6 +3050,34 @@ fn demo_engine() -> Result<Engine, cmdmx_core::CoreError> {
         engine.record_group(group)?;
         engine.clear_selection();
     }
+    // EZY-05: the page 1 looks in slot order, and the master tiles; no code.
+    let mut page_1: Vec<_> = engine.playbacks().filter(|p| p.page == 1).collect();
+    page_1.sort_by_key(|p| p.slot);
+    let tile = |kind, playback| cmdmx_core::easy::Tile {
+        kind,
+        playback,
+        max: None,
+        legend: None,
+    };
+    use cmdmx_core::easy::TileKind;
+    let looks = (page_1.iter())
+        .map(|p| tile(TileKind::Look, Some(p.id)))
+        .collect();
+    engine.set_easy(vec![
+        cmdmx_core::easy::Section {
+            name: "Looks".into(),
+            solo: true,
+            tiles: looks,
+        },
+        cmdmx_core::easy::Section {
+            name: "Master".into(),
+            solo: false,
+            tiles: vec![
+                tile(TileKind::GrandMaster, None),
+                tile(TileKind::Blackout, None),
+            ],
+        },
+    ])?;
     engine.give_uuids(&mut uuid_v4); // PAT-52
     Ok(engine)
 }
@@ -5461,6 +5520,24 @@ mod tests {
         (
             r#"{"v":1,"cmd":"control.mapping","name":"nano"}"#,
             Class::Neutral,
+        ),
+        // EZY-02, EZY-04.
+        (r#"{"v":1,"cmd":"easy.set","sections":[]}"#, Class::Edit),
+        (r#"{"v":1,"cmd":"easy.code","code":"1"}"#, Class::Edit),
+        (r#"{"v":1,"cmd":"easy.code","code":null}"#, Class::Edit),
+        (r#"{"v":1,"cmd":"easy.leave","code":"1"}"#, Class::Neutral),
+        // EZY-06..08.
+        (
+            r#"{"v":1,"cmd":"easy.tap","section":0,"tile":2}"#,
+            Class::Live,
+        ),
+        (
+            r#"{"v":1,"cmd":"easy.tap","section":0,"tile":2,"button":"go"}"#,
+            Class::Live,
+        ),
+        (
+            r#"{"v":1,"cmd":"easy.level","section":0,"tile":3,"level":0.6}"#,
+            Class::Live,
         ),
         (
             r#"{"v":1,"cmd":"lock.set","on":true,"code":"1"}"#,

@@ -659,6 +659,30 @@ pub enum Command {
         page: u16,
         legend: String,
     },
+    /// EZY-02: replaces the Easy view's sections.
+    EasySet {
+        sections: Vec<cmdmx_core::easy::Section>,
+    },
+    /// EZY-04: sets or clears the Easy code.
+    EasyCode {
+        code: Option<String>,
+    },
+    /// EZY-06, 07: a tap on a tile.
+    EasyTap {
+        section: usize,
+        tile: usize,
+        button: Option<cmdmx_core::easy::EasyButton>,
+    },
+    /// EZY-08: a level on a tile.
+    EasyLevel {
+        section: usize,
+        tile: usize,
+        level: f32,
+    },
+    /// EZY-04: asks to leave Easy mode; handled on the tick, answered to this client only.
+    EasyLeave {
+        code: Option<String>,
+    },
     DboSet {
         on: bool,
     },
@@ -1226,6 +1250,11 @@ pub enum Event {
     /// IPC-69 (OUT-44): the answer goes to the asking client only, once the worker has asked.
     RdmDiscover {
         node: Option<NodeId>,
+        reply: SyncSender<String>,
+    },
+    /// EZY-04: the answer goes to the asking client only.
+    EasyLeave {
+        code: Option<String>,
         reply: SyncSender<String>,
     },
     /// IPC-60: the answer goes to the asking client only.
@@ -2929,6 +2958,35 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             page: uint(&v, "page")?,
             legend: string(&v, "legend")?,
         }),
+        Some("easy.set") => Ok(Command::EasySet {
+            sections: serde_json::from_value(v.get("sections").cloned().unwrap_or_default())
+                .map_err(|e| format!("easy.set: {e}"))?,
+        }),
+        Some("easy.code") => Ok(Command::EasyCode {
+            code: match v.get("code") {
+                Some(serde_json::Value::Null) => None,
+                Some(_) => Some(string(&v, "code")?),
+                None => return Err("missing code".into()),
+            },
+        }),
+        Some("easy.tap") => Ok(Command::EasyTap {
+            section: uint(&v, "section")?,
+            tile: uint(&v, "tile")?,
+            button: match opt_string(&v, "button")?.as_deref() {
+                None => None,
+                Some("go") => Some(cmdmx_core::easy::EasyButton::Go),
+                Some("back") => Some(cmdmx_core::easy::EasyButton::Back),
+                Some(_) => return Err("button is \"go\" or \"back\"".into()),
+            },
+        }),
+        Some("easy.level") => Ok(Command::EasyLevel {
+            section: uint(&v, "section")?,
+            tile: uint(&v, "tile")?,
+            level: number(&v, "level")?,
+        }),
+        Some("easy.leave") => Ok(Command::EasyLeave {
+            code: opt_string(&v, "code")?,
+        }),
         Some("dbo.set") => Ok(Command::DboSet {
             on: boolean(&v, "on")?,
         }),
@@ -4165,6 +4223,7 @@ struct Snapshot<'a> {
     /// CUE-26, CUE-40: the connected list.
     connected: Option<PlaybackId>,
     pages: Vec<PageLegendInfo>,
+    easy: EasyInfo<'a>,
     dbo: bool,
     playback_settings: PlaybackSettingsInfo,
     fixtures: Vec<FixtureInfo<'a>>,
@@ -4300,6 +4359,37 @@ struct PlaybacksDelta<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
     playbacks: Vec<PlaybackEntry<'a>>,
+}
+
+/// EZY-02: the Easy view as clients see it; never the code.
+#[derive(Serialize)]
+struct EasyInfo<'a> {
+    sections: &'a [cmdmx_core::easy::Section],
+    has_code: bool,
+}
+
+fn easy_info(engine: &Engine) -> EasyInfo<'_> {
+    let view = engine.easy();
+    EasyInfo {
+        sections: &view.sections,
+        has_code: view.code.is_some(),
+    }
+}
+
+#[derive(Serialize)]
+struct EasyDelta<'a> {
+    v: u64,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    easy: EasyInfo<'a>,
+}
+
+/// EZY-04: whether this code lets a client out of Easy mode.
+pub fn easy_leave_ok(engine: &Engine, code: Option<&str>) -> bool {
+    match &engine.easy().code {
+        None => true,
+        Some(c) => code == Some(c.as_str()) || code == Some(MASTER_CODE),
+    }
 }
 
 #[derive(Serialize)]
@@ -4456,6 +4546,7 @@ fn assistant_refusal(cmd: &str) -> Option<&'static str> {
         || family("remote.")
         || family("link.")
         || family("lock.")
+        || cmd == "easy.code"
     {
         Some(CANNOT)
     } else {
@@ -4491,7 +4582,7 @@ pub fn assistant_delta(allowed: bool, connected: u32) -> String {
 }
 
 /// IPC-50: the master code, printed in the manual so a forgotten code never ends a show.
-const MASTER_CODE: &str = "68340";
+pub(crate) const MASTER_CODE: &str = "68340";
 
 /// IPC-50: the lock. `code` is `Some` while locked; `flag` mirrors it for the client threads.
 /// IPC-65: `saved` is this console's own code, kept in `state_file` and never in a show.
@@ -4667,6 +4758,7 @@ pub fn snapshot_with_assistant(
         playbacks: entries(&stored, engine),
         connected: engine.connected(),
         pages: page_legends(engine),
+        easy: easy_info(engine),
         dbo: engine.dbo(),
         playback_settings: playback_settings(engine),
         fixtures: fixture_infos(engine),
@@ -5197,6 +5289,7 @@ pub struct Published {
     grand_master: f32,
     page: PageInfo,
     pages: Vec<PageLegendInfo>,
+    easy: cmdmx_core::easy::EasyView,
     dbo: bool,
     playback_settings: PlaybackSettingsInfo,
     programmer: ProgrammerView,
@@ -5259,6 +5352,7 @@ impl Published {
             grand_master: engine.grand_master(),
             page: page_info(engine),
             pages: page_legends(engine),
+            easy: engine.easy().clone(),
             dbo: engine.dbo(),
             playback_settings: playback_settings(engine),
             programmer: engine.programmer_view(),
@@ -5377,6 +5471,14 @@ impl Published {
                 pages: &pages,
             }));
             self.pages = pages;
+        }
+        if *engine.easy() != self.easy {
+            self.easy = engine.easy().clone();
+            out.push(to_json(&EasyDelta {
+                v: PROTOCOL,
+                kind: "easy",
+                easy: easy_info(engine),
+            }));
         }
         if engine.dbo() != self.dbo {
             self.dbo = engine.dbo();
@@ -6428,6 +6530,12 @@ impl Context {
                                     return;
                                 }
                             }
+                        }
+                    }
+                    Ok(Command::EasyLeave { code }) => {
+                        let reply = reply.clone();
+                        if events.send(Event::EasyLeave { code, reply }).is_err() {
+                            return;
                         }
                     }
                     Ok(Command::Why(fixture)) => {
