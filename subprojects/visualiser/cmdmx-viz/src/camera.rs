@@ -159,10 +159,10 @@ pub fn setup(mut commands: Commands, deck: Res<ViewDeck>) {
         },
         TextColor(Color::srgb(0.6, 0.9, 0.6)),
         Node {
-            // Bottom left: the buttons hold the top left, the panel the right (VIS-40, 41).
+            // Bottom left, right of the sidebar (VIS-63).
             position_type: PositionType::Absolute,
             bottom: px(8),
-            left: px(8),
+            left: px(crate::ui::SIDEBAR_WIDTH + 8.0),
             ..default()
         },
         Visibility::Hidden,

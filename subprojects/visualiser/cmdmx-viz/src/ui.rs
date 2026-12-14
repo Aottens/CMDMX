@@ -1,7 +1,7 @@
-//! VIS-40, VIS-41 (V3b): the panel of the selection's numbers (click a field, type, Return sends,
-//! Esc cancels), the row of buttons that add a part or import a model, and ⌫ removing parts.
-//! Every decision is `cmdmx_scene`'s (`panel`, `typed`, `new_part`, `landing`); this draws it and
-//! keeps the 3D window from seeing a click that is meant for the panel.
+//! VIS-63, VIS-64 (V3f): the sidebar of icons and the inspector of the selection's numbers (click a
+//! field, type, Return sends, Esc cancels); VIS-41's parts and import by the sidebar, ⌫ removing parts.
+//! Every decision is `cmdmx_scene`'s (`SIDEBAR`, `inspector`, `typed`, `new_part`, `landing`); this
+//! draws it and keeps the 3D window from seeing a click that is meant for the UI.
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -14,7 +14,8 @@ use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use cmdmx_scene::{
-    handle, landing, new_part, panel, typed, Item, Panel, ADDABLE, NOT_SHARED, TURN_STEPS,
+    handle, inspector, landing, new_part, typed, Action, Inspector, Item, Quality, NOT_SHARED,
+    SIDEBAR, TOOLTIP_DELAY, TURN_STEPS,
 };
 
 use crate::camera::SnapCam;
@@ -22,8 +23,12 @@ use crate::edit::{self, note, Edit, Port};
 use crate::view::to_plan;
 use crate::{server, Current, Link};
 
-const PANEL_WIDTH: f32 = 260.0;
-const IMPORT: &str = "Import model…";
+pub const SIDEBAR_WIDTH: f32 = 48.0;
+const INSPECTOR_WIDTH: f32 = 300.0;
+/// VIS-64: the inspector is worked out this often (seconds); typing shows at once.
+const INSPECTOR_EVERY: f32 = 0.1;
+const ACCENT: Color = Color::srgb(1.0, 0.6, 0.15);
+const LIT: Color = Color::srgba(0.3, 0.3, 0.36, 0.9);
 const TEXT: Color = Color::srgb(0.85, 0.85, 0.88);
 const DIM: Color = Color::srgb(0.55, 0.55, 0.6);
 const BACK: Color = Color::srgba(0.05, 0.05, 0.07, 0.88);
@@ -33,31 +38,47 @@ const EDITING: Color = Color::srgb(0.25, 0.2, 0.08);
 /// What a click on a node does.
 #[derive(Component, Clone, Copy)]
 pub enum Click {
-    Add(&'static str),
-    Import,
+    /// VIS-63: entry `.0` of `SIDEBAR`.
+    Side(usize),
     Field(&'static str),
     /// VIS-50: the turn step, degrees.
     Step(f32),
-    /// VIS-60: the house light one step up (`true`) or down.
-    House(bool),
-    /// VIS-77: the haze one step up (`true`) or down.
-    Haze(bool),
 }
 
-/// VIS-60: the text showing the house light level.
-#[derive(Component)]
-pub struct HouseLabel;
+/// VIS-63: the icon font.
+#[derive(Resource)]
+pub struct IconFont(pub Handle<Font>);
 
-/// VIS-77: the text showing the haze level.
+/// VIS-64: where the light comes from, said in the inspector.
+#[derive(Resource)]
+pub struct LightFrom(pub String);
+
+/// VIS-63: the inspector shows (not saved; it starts shown).
+#[derive(Resource)]
+pub struct Inspect(bool);
+
+impl Default for Inspect {
+    fn default() -> Self {
+        Inspect(true)
+    }
+}
+
+/// The sidebar's entry `.0`: the node, its icon text, the small value text under the icon.
 #[derive(Component)]
-pub struct HazeLabel;
+pub struct Side(usize);
+#[derive(Component)]
+pub struct Icon(usize);
+#[derive(Component)]
+pub struct Value(usize);
+/// VIS-63: the tooltip, and the text in it.
+#[derive(Component)]
+pub struct Tip;
+#[derive(Component)]
+pub struct TipText;
 
 /// A node that belongs to the UI: a press that starts on it never reaches the 3D window.
 #[derive(Component)]
 pub struct Hot;
-
-#[derive(Component)]
-struct PanelRoot;
 
 /// Whether the pointer is over the UI now, and whether the left press under way started there.
 #[derive(Resource, Default)]
@@ -98,68 +119,166 @@ impl Default for Import {
     }
 }
 
-pub fn setup(mut commands: Commands) {
+pub fn setup(mut commands: Commands, font: Res<IconFont>) {
     commands
         .spawn((
             Hot,
             Node {
                 position_type: PositionType::Absolute,
-                top: px(34),
-                left: px(8),
-                column_gap: px(4),
+                top: px(0),
+                left: px(0),
+                height: percent(100),
+                width: px(SIDEBAR_WIDTH),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
                 ..default()
             },
+            BackgroundColor(BACK),
         ))
-        .with_children(|row| {
-            for label in ADDABLE.into_iter().chain([IMPORT]) {
-                let click = if label == IMPORT {
-                    Click::Import
-                } else {
-                    Click::Add(label)
-                };
-                row.spawn((
-                    click,
-                    Node {
-                        padding: UiRect::axes(px(8), px(4)),
-                        ..default()
-                    },
-                    BackgroundColor(BUTTON),
-                ))
-                .with_child(text(label, 14.0, TEXT));
-            }
-            for haze in [false, true] {
-                for (label, up) in [("-", false), ("+", true)] {
-                    let click = if haze {
-                        Click::Haze(up)
-                    } else {
-                        Click::House(up)
-                    };
-                    let node = (
-                        click,
+        .with_children(|bar| {
+            let mut group = 0;
+            for (i, e) in SIDEBAR.iter().enumerate() {
+                // A line between the groups; the inspector's group sits at the bottom.
+                if e.group != group {
+                    bar.spawn((
                         Node {
-                            padding: UiRect::axes(px(8), px(4)),
+                            width: px(32),
+                            height: px(1),
+                            margin: UiRect::vertical(px(4)),
                             ..default()
                         },
-                        BackgroundColor(BUTTON),
-                    );
-                    if up {
-                        let shown = (
-                            text(if haze { "Haze 50 %" } else { "House 30 %" }, 14.0, TEXT),
-                            Node {
-                                padding: UiRect::axes(px(4), px(4)),
-                                ..default()
-                            },
-                        );
-                        if haze {
-                            row.spawn((HazeLabel, shown));
-                        } else {
-                            row.spawn((HouseLabel, shown));
-                        }
+                        BackgroundColor(DIM),
+                    ));
+                    if e.action == Action::Inspector {
+                        bar.spawn(Node {
+                            flex_grow: 1.0,
+                            ..default()
+                        });
                     }
-                    row.spawn(node).with_child(text(label, 14.0, TEXT));
+                    group = e.group;
                 }
+                bar.spawn((
+                    Click::Side(i),
+                    Side(i),
+                    Node {
+                        width: px(SIDEBAR_WIDTH),
+                        height: px(SIDEBAR_WIDTH),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(Color::NONE),
+                ))
+                .with_children(|entry| {
+                    entry.spawn((
+                        Icon(i),
+                        Text::new(e.icon.to_string()),
+                        TextFont {
+                            font: font.0.clone().into(),
+                            font_size: FontSize::Px(22.0),
+                            ..default()
+                        },
+                        TextColor(TEXT),
+                    ));
+                    if matches!(e.action, Action::House | Action::Haze | Action::Quality) {
+                        entry.spawn((Value(i), text("", 11.0, DIM)));
+                    }
+                });
             }
         });
+    commands
+        .spawn((
+            Tip,
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(SIDEBAR_WIDTH + 4.0),
+                padding: UiRect::axes(px(8), px(4)),
+                ..default()
+            },
+            BackgroundColor(BACK),
+            GlobalZIndex(10),
+            Visibility::Hidden,
+        ))
+        .with_child((TipText, text("", 14.0, TEXT)));
+}
+
+/// VIS-63: the pointer over an entry lights it; after `TOOLTIP_DELAY` seconds its tooltip shows; a toggle
+/// that is on draws its icon in the accent colour; the levels show under their icons.
+pub fn sidebar(
+    cur: Res<Current>,
+    inspect: Res<Inspect>,
+    time: Res<Time>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut entries: Query<(
+        &Side,
+        &ComputedNode,
+        &UiGlobalTransform,
+        &mut BackgroundColor,
+    )>,
+    mut icons: Query<(&Icon, &mut TextColor)>,
+    mut values: Query<(&Value, &mut Text), Without<TipText>>,
+    mut tip: Single<(&mut Node, &mut Visibility), With<Tip>>,
+    mut tip_text: Single<&mut Text, With<TipText>>,
+    mut since: Local<(Option<usize>, f32)>,
+) {
+    let at = window.physical_cursor_position();
+    let mut hover = None;
+    for (Side(i), n, t, mut back) in &mut entries {
+        let over = at.is_some_and(|at| n.contains_point(*t, at));
+        let want = if over { LIT } else { Color::NONE };
+        if back.0 != want {
+            back.0 = want;
+        }
+        if over {
+            hover = Some((*i, t.translation.y * n.inverse_scale_factor()));
+        }
+    }
+    let now = time.elapsed_secs();
+    if since.0 != hover.map(|h| h.0) {
+        *since = (hover.map(|h| h.0), now);
+    }
+    let on = |a: Action| match a {
+        Action::Numbers => cur.stage.numbers(),
+        Action::Inspector => inspect.0,
+        _ => false,
+    };
+    for (Icon(i), mut c) in &mut icons {
+        let lit = SIDEBAR.get(*i).is_some_and(|e| on(e.action));
+        let want = TextColor(if lit { ACCENT } else { TEXT });
+        if *c != want {
+            *c = want;
+        }
+    }
+    for (Value(i), mut t) in &mut values {
+        let want = match SIDEBAR.get(*i).map(|e| e.action) {
+            Some(Action::House) => format!("{} %", cur.stage.house()),
+            Some(Action::Haze) => format!("{} %", cur.stage.haze()),
+            Some(Action::Quality) => match cur.stage.quality() {
+                Quality::Full => "Full".into(),
+                Quality::Fast => "Fast".into(),
+            },
+            _ => String::new(),
+        };
+        if t.0 != want {
+            t.0 = want;
+        }
+    }
+    let shown = hover.filter(|_| now - since.1 >= TOOLTIP_DELAY);
+    let (node, vis) = &mut *tip;
+    if let Some((i, y)) = shown {
+        if let Some(e) = SIDEBAR.get(i) {
+            if tip_text.0 != e.tooltip() {
+                tip_text.0 = e.tooltip();
+            }
+            node.top = px(y - 14.0);
+        }
+    }
+    vis.set_if_neq(if shown.is_some() {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    });
 }
 
 fn text(s: impl Into<String>, size: f32, colour: Color) -> impl Bundle {
@@ -173,15 +292,21 @@ fn text(s: impl Into<String>, size: f32, colour: Color) -> impl Bundle {
     )
 }
 
-/// The node under the physical point `at`.
+/// The node under the physical point `at`, and whether the point is in its upper half.
 fn under(
     nodes: &Query<(&ComputedNode, &UiGlobalTransform, &Click)>,
     at: Option<Vec2>,
-) -> Option<Click> {
+) -> Option<(Click, bool)> {
     let at = at?;
     (nodes.iter())
         .find(|(n, t, _)| n.contains_point(**t, at))
-        .map(|(_, _, c)| *c)
+        .map(|(_, t, c)| {
+            (
+                *c,
+                t.try_inverse()
+                    .is_some_and(|i| i.transform_point2(at).y < 0.0),
+            )
+        })
 }
 
 /// First of the frame, after `pull`: is the pointer over the panel or the buttons, and did the
@@ -207,6 +332,8 @@ pub fn click(
     mut typing: ResMut<Typing>,
     cur: Res<Current>,
     link: Res<Link>,
+    source: Res<LightFrom>,
+    mut inspect: ResMut<Inspect>,
     import: Res<Import>,
     mouse: Res<ButtonInput<MouseButton>>,
     window: Single<&Window, With<PrimaryWindow>>,
@@ -232,42 +359,54 @@ pub fn click(
             .map(|r| (to_plan(r.origin), to_plan(*r.direction)))?;
         Some(landing(&cur.stage, r.0, r.1))
     };
+    let Some((hit, upper)) = hit else { return };
     match hit {
-        Some(Click::Field(f)) => {
-            let shown = panel(cur.scene.as_ref(), &cur.stage, edit.selection.items())
-                .and_then(|p| p.rows.into_iter().find(|r| r.field == f))
-                .and_then(|r| r.value);
+        Click::Field(f) => {
+            let items = edit.selection.items();
+            let shown = inspector(cur.scene.as_ref(), &cur.stage, items, &source.0)
+                .sections
+                .into_iter()
+                .flat_map(|s| s.lines)
+                .find(|l| l.field == Some(f))
+                .and_then(|l| l.value);
             *typing = Typing {
                 field: Some(f),
                 text: shown.unwrap_or_default(),
             };
         }
-        Some(Click::Step(s)) => edit.turn_step = s,
-        Some(Click::House(up)) => server::house(&link.0, up),
-        Some(Click::Haze(up)) => server::haze(&link.0, up),
-        Some(Click::Add(label)) => {
-            let id = uuid::Uuid::new_v4().to_string();
-            let part = point().and_then(|p| new_part(label, id.clone(), p));
-            match part.map(|p| server::add(&link.0, p, None)) {
-                Some(Ok(())) => edit.selection.click(Some(Item::Part(id)), false),
-                Some(Err(e)) => note(&link.0, &e),
-                None => note(&link.0, &format!("Cannot add a {label} here")),
+        Click::Step(s) => edit.turn_step = s,
+        Click::Side(i) => match SIDEBAR.get(i).map(|e| e.action) {
+            Some(Action::House) => server::house(&link.0, upper),
+            Some(Action::Haze) => server::haze(&link.0, upper),
+            Some(Action::Quality) => server::quality(&link.0),
+            Some(Action::Numbers) => server::numbers(&link.0),
+            Some(Action::Inspector) => inspect.0 = !inspect.0,
+            Some(Action::Add(label)) => {
+                let id = uuid::Uuid::new_v4().to_string();
+                let part = point().and_then(|p| new_part(label, id.clone(), p));
+                match part.map(|p| server::add(&link.0, p, None)) {
+                    Some(Ok(())) => edit.selection.click(Some(Item::Part(id)), false),
+                    Some(Err(e)) => note(&link.0, &e),
+                    None => note(&link.0, &format!("Cannot add a {label} here")),
+                }
             }
-        }
-        Some(Click::Import) => {
-            let at = point().unwrap_or_default();
-            if !import.busy.swap(true, Ordering::SeqCst) {
-                let (shared, tx, busy) = (link.0.clone(), import.tx.clone(), import.busy.clone());
-                std::thread::spawn(move || {
-                    let done = catch_unwind(AssertUnwindSafe(|| import_model(&shared, &tx, at)));
-                    busy.store(false, Ordering::SeqCst);
-                    if done.is_err() {
-                        note(&shared, "Import failed");
-                    }
-                });
+            Some(Action::Import) => {
+                let at = point().unwrap_or_default();
+                if !import.busy.swap(true, Ordering::SeqCst) {
+                    let (shared, tx, busy) =
+                        (link.0.clone(), import.tx.clone(), import.busy.clone());
+                    std::thread::spawn(move || {
+                        let done =
+                            catch_unwind(AssertUnwindSafe(|| import_model(&shared, &tx, at)));
+                        busy.store(false, Ordering::SeqCst);
+                        if done.is_err() {
+                            note(&shared, "Import failed");
+                        }
+                    });
+                }
             }
-        }
-        None => {}
+            None => {}
+        },
     }
 }
 
@@ -416,32 +555,35 @@ pub fn typing_keys(
     }
 }
 
-/// VIS-60: the label follows the level.
-pub fn house_label(cur: Res<Current>, mut label: Single<&mut Text, With<HouseLabel>>) {
-    let want = format!("House {} %", cur.stage.house());
-    if label.0 != want {
-        label.0 = want;
-    }
-}
+/// What the inspector last showed: its entity, the rows, the field being typed in, the turn step.
+type Shown = Option<(
+    Entity,
+    Inspector,
+    Option<(&'static str, String)>,
+    Option<f32>,
+)>;
 
-/// VIS-77: the label follows the level.
-pub fn haze_label(cur: Res<Current>, mut label: Single<&mut Text, With<HazeLabel>>) {
-    let want = format!("Haze {} %", cur.stage.haze());
-    if label.0 != want {
-        label.0 = want;
-    }
-}
-
-/// The panel follows the selection and the data; it is built again whenever what it shows changes.
+/// VIS-64: the inspector follows the selection and the data; it is worked out ten times a second at most
+/// (typing shows at once) and built again whenever what it shows changes.
 pub fn sync(
     mut commands: Commands,
     edit: Res<Edit>,
     cur: Res<Current>,
     port: Res<Port>,
+    source: Res<LightFrom>,
+    inspect: Res<Inspect>,
+    time: Res<Time>,
     mut typing: ResMut<Typing>,
-    mut shown: Local<Option<(Entity, Panel, Option<(&'static str, String)>, Option<f32>)>>,
+    mut shown: Local<Shown>,
+    mut last: Local<f32>,
 ) {
-    let want = panel(cur.scene.as_ref(), &cur.stage, edit.selection.items());
+    if !inspect.0 {
+        typing.field = None;
+        if let Some((e, ..)) = shown.take() {
+            commands.entity(e).despawn();
+        }
+        return;
+    }
     // VIS-50: the turn step is shown while the selection has a handle.
     let step = handle(
         cur.scene.as_ref(),
@@ -451,31 +593,48 @@ pub fn sync(
     )
     .map(|_| edit.turn_step);
     let editing = typing.field.map(|f| (f, typing.text.clone()));
-    if want.is_none() {
-        typing.field = None;
+    let due = time.elapsed_secs() - *last >= INSPECTOR_EVERY;
+    let moved = shown
+        .as_ref()
+        .is_none_or(|(_, _, e, s)| *e != editing || *s != step);
+    if !due && !moved {
+        return;
     }
-    let same = match (&*shown, &want) {
-        (Some((_, p, e, s)), Some(w)) => p == w && *e == editing && *s == step,
-        (None, None) => true,
-        _ => false,
+    *last = time.elapsed_secs();
+    let want = inspector(
+        cur.scene.as_ref(),
+        &cur.stage,
+        edit.selection.items(),
+        &source.0,
+    );
+    // A field that is no longer in the rows ends typing.
+    let has = |f| {
+        want.sections
+            .iter()
+            .any(|s| s.lines.iter().any(|l| l.field == Some(f)))
     };
-    if same {
+    if typing.field.is_some_and(|f| !has(f)) {
+        typing.field = None;
+        return;
+    }
+    if shown
+        .as_ref()
+        .is_some_and(|(_, i, e, s)| *i == want && *e == editing && *s == step)
+    {
         return;
     }
     if let Some((e, ..)) = shown.take() {
         commands.entity(e).despawn();
     }
-    let Some(p) = want else { return };
     let root = commands
         .spawn((
-            PanelRoot,
             Hot,
             Node {
                 position_type: PositionType::Absolute,
                 top: px(0),
                 right: px(0),
                 height: percent(100),
-                width: px(PANEL_WIDTH),
+                width: px(INSPECTOR_WIDTH),
                 padding: UiRect::all(px(12)),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(2),
@@ -484,50 +643,127 @@ pub fn sync(
             BackgroundColor(BACK),
         ))
         .with_children(|root| {
-            root.spawn(text(p.title.clone(), 18.0, TEXT));
-            for r in &p.rows {
-                let mine = editing.as_ref().filter(|(f, _)| *f == r.field);
-                let value = match (mine, &r.value) {
-                    (Some((_, t)), _) => format!("{t}|"),
-                    (None, Some(v)) => v.clone(),
-                    (None, None) => NOT_SHARED.to_string(),
-                };
+            root.spawn(text(want.heading.clone(), 18.0, TEXT));
+            for section in &want.sections {
                 root.spawn((
-                    Click::Field(r.field),
+                    text(section.title, 12.0, DIM),
                     Node {
-                        justify_content: JustifyContent::SpaceBetween,
-                        padding: UiRect::axes(px(4), px(2)),
+                        margin: UiRect::top(px(10)),
                         ..default()
                     },
-                    BackgroundColor(if mine.is_some() { EDITING } else { Color::NONE }),
-                ))
-                .with_children(|line| {
-                    line.spawn(text(r.field, 14.0, DIM));
-                    line.spawn(text(value, 14.0, TEXT));
-                });
-            }
-            if let Some(now) = step {
-                root.spawn(Node {
-                    column_gap: px(4),
-                    padding: UiRect::axes(px(4), px(2)),
-                    ..default()
-                })
-                .with_children(|line| {
-                    line.spawn(text("turn step", 14.0, DIM));
-                    for s in TURN_STEPS {
-                        line.spawn((
-                            Click::Step(s),
-                            Node {
-                                padding: UiRect::axes(px(6), px(2)),
-                                ..default()
-                            },
-                            BackgroundColor(if s == now { EDITING } else { BUTTON }),
-                        ))
-                        .with_child(text(format!("{s}"), 14.0, TEXT));
+                ));
+                // VIS-64: a swatch per cell, drawn as small chips that wrap, so many cells fit.
+                let cell =
+                    |l: &&cmdmx_scene::Line| l.label.starts_with("Cell ") && l.swatch.is_some();
+                for l in section.lines.iter().filter(|l| !cell(l)) {
+                    let mine = (editing.as_ref()).filter(|(f, _)| l.field.is_some_and(|g| g == *f));
+                    let value = match (mine, &l.value) {
+                        (Some((_, t)), _) => format!("{t}|"),
+                        (None, Some(v)) if l.unit.is_empty() => v.clone(),
+                        (None, Some(v)) => format!("{v} {}", l.unit),
+                        (None, None) => NOT_SHARED.to_string(),
+                    };
+                    let mut line = root.spawn((
+                        Node {
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            padding: UiRect::axes(px(4), px(2)),
+                            ..default()
+                        },
+                        BackgroundColor(match (mine, l.field) {
+                            (Some(_), _) => EDITING,
+                            (None, Some(_)) => BUTTON,
+                            (None, None) => Color::NONE,
+                        }),
+                    ));
+                    if let Some(f) = l.field {
+                        line.insert(Click::Field(f));
                     }
-                });
+                    line.with_children(|line| {
+                        line.spawn(text(l.label.clone(), 14.0, DIM));
+                        line.spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: px(6),
+                            ..default()
+                        })
+                        .with_children(|v| {
+                            if let Some([r, g, b]) = l.swatch {
+                                v.spawn((
+                                    Node {
+                                        width: px(12),
+                                        height: px(12),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgb(r, g, b)),
+                                ));
+                            }
+                            v.spawn(text(value, 14.0, TEXT));
+                        });
+                    });
+                }
+                let cells: Vec<_> = section.lines.iter().filter(cell).collect();
+                if !cells.is_empty() {
+                    root.spawn(Node {
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: px(8),
+                        row_gap: px(4),
+                        padding: UiRect::axes(px(4), px(2)),
+                        ..default()
+                    })
+                    .with_children(|wrap| {
+                        for l in cells {
+                            let [r, g, b] = l.swatch.unwrap_or_default();
+                            let n = l.label.trim_start_matches("Cell ").to_string();
+                            wrap.spawn(Node {
+                                align_items: AlignItems::Center,
+                                column_gap: px(3),
+                                ..default()
+                            })
+                            .with_children(|chip| {
+                                chip.spawn((
+                                    Node {
+                                        width: px(12),
+                                        height: px(12),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgb(r, g, b)),
+                                ));
+                                chip.spawn(text(n, 12.0, DIM));
+                            });
+                        }
+                    });
+                }
+                // VIS-50: the turn step goes with the place, so a fixture with many cells cannot push it off.
+                if section.title == "Place" {
+                    if let Some(now) = step {
+                        root.spawn(Node {
+                            column_gap: px(4),
+                            padding: UiRect::axes(px(4), px(2)),
+                            margin: UiRect::top(px(10)),
+                            ..default()
+                        })
+                        .with_children(|line| {
+                            line.spawn(text("turn step", 14.0, DIM));
+                            for s in TURN_STEPS {
+                                line.spawn((
+                                    Click::Step(s),
+                                    Node {
+                                        padding: UiRect::axes(px(6), px(2)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(if s == now { EDITING } else { BUTTON }),
+                                ))
+                                .with_child(text(
+                                    format!("{s}"),
+                                    14.0,
+                                    TEXT,
+                                ));
+                            }
+                        });
+                    }
+                }
             }
         })
         .id();
-    *shown = Some((root, p, editing, step));
+    *shown = Some((root, want, editing, step));
 }

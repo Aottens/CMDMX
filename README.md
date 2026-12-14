@@ -43,7 +43,7 @@ plan, effect layers and pixel effects, zones with video and NDI in planes and vo
 programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), a volunteer
 perhaps in Easy mode; the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs
 (LNK-05). Beside it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next
-release ([spec](specs/modules/visualiser.md); next its sidebar and cells, VZB-25 and VZB-29). [`STATE.md`](STATE.md),
+release ([spec](specs/modules/visualiser.md); next cells and split views, VZB-29 and VZB-27). [`STATE.md`](STATE.md),
 [`BACKLOG.md`](BACKLOG.md); manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -393,8 +393,13 @@ drag onto a card.*
 **The visualiser**
 - CMDMXVIZ comes with the app: **Window › CMDMXVIZ** opens it on the open show and quitting CMDMX quits it too
   (`cmdmx-viz` from the source runs on its own). It shows the rig in 3D: a body per patched fixture by kind
-  (mover, wash, bar, dimmer, other) where the Plan places it, the unplaced ones in a row behind the stage (inside the
-  room when the stage has one).
+  (mover, wash, bar, dimmer, other) where the Plan places it, the unplaced ones in a row behind the stage under
+  *Not placed in CMDMX*, each with its number and name (inside the room when the stage has one); **N** shows the
+  number over every placed lamp too, kept in the stage file.
+- The window: a sidebar of icons down the left (the parts, Import model…, Numbers, house light, haze, beam quality,
+  Inspector), each with a tooltip of its name and key, and an inspector down the right that shows the stage with
+  nothing selected, or a lamp's fixture, patch, place, optics and live values (a swatch per cell), a part's kind,
+  sizes, place and colour, or what a selection shares.
 - The stage around the rig: room, decks, boxes, stairs, screens, LED walls, trusses with their diagonals, pipes and
   imported glTF models, kept as `<show>.mvr` next to the show (an MVR file other visualisers open); it follows a switch
   or rename of the show, and an unreadable file is kept aside. Without a file, a deck set by `--deck` and `--deck-height`.
@@ -403,9 +408,9 @@ drag onto a card.*
   meets or the floor, with a pool of light lying on that surface; cells light apart, and masters, the GM and DBO darken
   it as they darken the output. Beams are soft or hard by kind: brightest on the axis, fading to the edge and along
   their length, so a wash looks soft and wide and a mover a hard spot; a wider zoom spreads the pool thinner.
-- A house light lights the stage for placing: − and + at the end of the button row, or `[` and `]`, set it from 0 %
+- A house light lights the stage for placing: the sun in the sidebar (upper half up, lower half down), or `[` and `]`, set it from 0 %
   (only the lamps) to 100 % in steps of 10; it is kept in the stage file, and a new stage starts at 30 %.
-- Haze beside it: − and +, or `{` and `}`, from 0 % (no beams, only pools and lenses) to 100 % (the brightest beams
+- Haze under it, the cloud, or `{` and `}`, from 0 % (no beams, only pools and lenses) to 100 % (the brightest beams
   and a light fog in the air, in the house light's colour); kept in the stage file, a new stage starts at 50 %.
 - A beam is the light the haze scatters towards you, worked out per pixel by a shader: brightest at the lens and on its
   axis, soft at the edge, fading along its length, brighter looking into it; overlaps add up. **B** switches *Full*
@@ -426,12 +431,12 @@ drag onto a card.*
   the selection moves it on the show's plan grid (⌥ up and down, ⌘ freely), a lamp let go near a truss or pipe hangs
   under it (⌃ places it freely), and a drag is one undo step: lamps in CMDMX, where the Plan follows, parts in the
   window. A locked CMDMX refuses the move and says why; on its own CMDMXVIZ moves only the stage.
-- Numbers by hand: a panel beside the 3D view shows the selection's numbers (a lamp's place and turns, a part's sizes,
-  place, turns and colour, "—" where the selection differs); a number typed and Return moves every selected lamp in one
-  step in CMDMX, or the parts in one stage step. Buttons add a room, deck, box, stairs, screen, LED wall, truss or pipe
+- Numbers by hand: the inspector's fields take the selection's numbers (a lamp's place, turns and cell pitch, a part's
+  sizes, place, turns and colour, "—" where the selection differs); a number typed and Return moves every selected lamp
+  in one step in CMDMX, or the parts in one stage step. The sidebar adds a room, deck, box, stairs, screen, LED wall, truss or pipe
   at the middle of the view, **Import model…** a glTF file, and ⌫ removes the selected parts.
 - Handles: the selection gets arrows to move it along x, y or up (on the plan grid, up in 5 cm steps) and rings to
-  turn `rot`, `tilt` and `roll` by the turn step the panel sets (15°, 22.5°, 45° or 90°); ⌘ moves and turns freely,
+  turn `rot`, `tilt` and `roll` by the turn step the inspector sets (15°, 22.5°, 45° or 90°); ⌘ moves and turns freely,
   each lamp or part turns about its own place, and the move or turn shows beside the handle. One drag is one undo step.
 - On its own, without CMDMX: `cmdmx-viz --show <file> --artnet` or `--sacn` takes the patch and places from a show file,
   reads it again when it is saved, and says which line has gone quiet.

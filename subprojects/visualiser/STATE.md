@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-14 (VZB-33, VZB-32)_
+_Last updated: 2026-12-14 (VZB-25, VZB-26)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -200,10 +200,23 @@ V3h's second build, VZB-33 + VZB-32 (VIS-80, 83..85):
   the owner found the beams convincing, with FIX-85 (warm washes merge into one haze) and FIX-86 (deep blue too dark)
   left for the next look work.
 
+V3f's first build, VZB-25 + VZB-26 (VIS-63..66):
+- `cmdmx-scene/src/window.rs` (pure): `SIDEBAR` (one list: icon, name, key, action, group; `Entry` is exported as
+  `SidebarEntry`), `TOOLTIP_DELAY`, `numbers_key`, `label` and `caption_at` (VIS-65), and `inspector(scene, stage,
+  items, source)`, which arranges `panel()`'s typed rows into sections and adds the read-only ones (VIS-64).
+  `typed` takes `pitch` as PLN-27's `cell_pitch`. `Stage::numbers` is kept as `numbers="1"` (written only when on).
+- `cmdmx-viz/src/ui.rs`: the 48 px sidebar (icons from `fonts/Lucide.ttf`, a 17-glyph subset of Lucide 1.91.0, ISC;
+  the layout icons for VZB-27 are already in it), the tooltip, and the 300 px inspector, worked out at most every
+  0.1 s. `rig.rs` gives every body a `Label` whose text `labels` sets each frame, and spawns the `Caption`.
+- The run's fixes: the row's labels stand in three tiers (`label_lift`), *Live*'s intensity is the light that comes
+  out (i × the brightest of r, g, b, for virtual dimmers), the turn step sits under *Place* and cells are chips that
+  wrap. The run: `tests/manual/runs/2026-12-14-VZB-26.md` (FIX-87: *Full* at 30 fps with *Kerk* all lit, main too;
+  FIX-88: the inspector's small points). `[ ] { }`, ⌘-click and the Finder dialog need the window in front.
+
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V3f next: the sidebar (VZB-25) and cells (VZB-29), drawn with the beam
-shader. V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V3f next: cells (VZB-29 + VZB-30), drawn with the beam shader, then
+split views (VZB-27 + VZB-28) in the space between the sidebar and the inspector. V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
 VZE-11, both in the CMDMX session. FIX-66 waits on the owner (VIS-56).
 
 ## Good to know

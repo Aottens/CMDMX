@@ -23,6 +23,7 @@ mod panel;
 mod scatter;
 mod stage;
 mod stagefile;
+mod window;
 use cmdmx_core::profile::Profile;
 pub use edit::{
     drag_point, hang, pick, place_each, Drag, Item, Moves, Selection, HANG_REACH, OWN_GRID,
@@ -45,6 +46,10 @@ pub use stage::{
     HOUSE_STEP,
 };
 pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
+pub use window::{
+    caption_at, inspector, label, label_lift, numbers_key, Action, Entry as SidebarEntry,
+    Inspector, Line, Section, CAPTION, SIDEBAR, TOOLTIP_DELAY,
+};
 
 /// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white.
 pub const WARM_WHITE: [f32; 3] = [1.0, 0.72, 0.48];

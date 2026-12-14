@@ -66,9 +66,12 @@ pub struct Pool;
 /// VIS-56: a pool's power against a 25° beam's, written by `aim_beams` for `relight`.
 #[derive(Component, PartialEq)]
 pub struct PoolPower(f32);
-/// The point (Bevy axes) an unplaced fixture's number label hangs on.
+/// VIS-65: the label of body `.0`, hung on the point `.1` (Bevy axes); its text follows `label()`.
 #[derive(Component)]
-pub struct Label(Vec3);
+pub struct Label(u32, Vec3);
+/// VIS-65: "Not placed in CMDMX", ending at the point (Bevy axes) left of the unplaced row.
+#[derive(Component)]
+pub struct Caption(Vec3);
 #[derive(Component)]
 pub struct StatusBox;
 #[derive(Component)]
@@ -98,6 +101,7 @@ pub fn setup(mut commands: Commands, mut materials: ResMut<Assets<StandardMateri
                 position_type: PositionType::Absolute,
                 width: percent(100),
                 height: percent(100),
+                padding: UiRect::left(px(crate::ui::SIDEBAR_WIDTH)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
@@ -235,7 +239,27 @@ pub fn rebuild(
             scene.fixture3d(b.id),
             i,
             b,
+            cmdmx_scene::label_lift(scene, b.id),
         );
+    }
+    if let Some(at) = cmdmx_scene::caption_at(scene) {
+        commands.spawn((
+            Rig,
+            Caption(to_bevy(at) + Vec3::Y * 0.7),
+            Text::new(cmdmx_scene::CAPTION),
+            TextFont {
+                font_size: FontSize::Px(14.0),
+                ..default()
+            },
+            TextColor(Color::srgb(0.6, 0.6, 0.65)),
+            Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+            // Right-aligned: it ends at its point.
+            UiTransform::from_translation(Val2::new(percent(-100), px(0))),
+            Visibility::Hidden,
+        ));
     }
     *built = Some((scene.clone(), parts.to_vec()));
 }
@@ -398,6 +422,7 @@ fn spawn_body(
     gdtf: Option<&Fixture3d>,
     index: usize,
     b: &Body,
+    lift: f32,
 ) {
     let root = Transform {
         translation: to_bevy(b.at),
@@ -601,23 +626,22 @@ fn spawn_body(
             Visibility::Hidden,
         ));
     }
-    if !b.placed {
-        commands.spawn((
-            Rig,
-            Label(to_bevy(b.at) + Vec3::Y * 0.7),
-            Text::new(b.number.to_string()),
-            TextFont {
-                font_size: FontSize::Px(14.0),
-                ..default()
-            },
-            TextColor(Color::srgb(0.85, 0.85, 0.85)),
-            Node {
-                position_type: PositionType::Absolute,
-                ..default()
-            },
-            Visibility::Hidden,
-        ));
-    }
+    // VIS-65: every body has a label; `labels` fills its text and hides it when there is none.
+    commands.spawn((
+        Rig,
+        Label(b.id, to_bevy(b.at) + Vec3::Y * lift),
+        Text::new(""),
+        TextFont {
+            font_size: FontSize::Px(14.0),
+            ..default()
+        },
+        TextColor(Color::srgb(0.85, 0.85, 0.85)),
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
+        Visibility::Hidden,
+    ));
 }
 
 /// Where an emitter's beam starts (plan), where it points (plan, unit), its length, the normal of
@@ -895,23 +919,43 @@ pub fn relight(
     }
 }
 
-/// Unplaced fixtures' number labels follow their 3D point, hidden when it is behind the camera.
+/// VIS-65: the labels say what `label()` says and follow their 3D point, hidden when there is no text or
+/// the point is behind the camera; so does the caption.
 pub fn labels(
+    current: Res<Current>,
     camera: Single<(&Camera, &GlobalTransform), (With<Camera3d>, Without<crate::camera::SnapCam>)>,
-    mut labels: Query<(&Label, &mut Node, &mut Visibility)>,
+    mut labels: Query<(&Label, &mut Text, &mut Node, &mut Visibility), Without<Caption>>,
+    mut captions: Query<(&Caption, &mut Node, &mut Visibility), Without<Label>>,
 ) {
     let (camera, transform) = *camera;
-    for (l, mut node, mut v) in &mut labels {
-        match camera.world_to_viewport(transform, l.0) {
-            Ok(p) => {
-                node.left = px(p.x);
-                node.top = px(p.y);
-                v.set_if_neq(Visibility::Inherited);
-            }
-            Err(_) => {
-                v.set_if_neq(Visibility::Hidden);
+    let numbers = current.stage.numbers();
+    let put = |at: Vec3, node: &mut Node, v: &mut Visibility, on: bool| match camera
+        .world_to_viewport(transform, at)
+    {
+        Ok(p) if on => {
+            node.left = px(p.x);
+            node.top = px(p.y);
+            if *v != Visibility::Inherited {
+                *v = Visibility::Inherited;
             }
         }
+        _ => {
+            if *v != Visibility::Hidden {
+                *v = Visibility::Hidden;
+            }
+        }
+    };
+    for (l, mut text, mut node, mut v) in &mut labels {
+        let said = (current.scene.as_ref())
+            .and_then(|s| s.body(l.0))
+            .and_then(|b| cmdmx_scene::label(b, numbers));
+        if text.0 != said.as_deref().unwrap_or_default() {
+            text.0 = said.clone().unwrap_or_default();
+        }
+        put(l.1, &mut node, &mut v, said.is_some());
+    }
+    for (c, mut node, mut v) in &mut captions {
+        put(c.0, &mut node, &mut v, true);
     }
 }
 

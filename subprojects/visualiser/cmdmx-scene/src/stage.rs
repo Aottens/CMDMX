@@ -738,6 +738,8 @@ pub struct Stage {
     quality: Option<Quality>,
     /// VIS-59: the house light, a view setting (no undo step); `None` is `HOUSE_START`.
     house: Option<u8>,
+    /// VIS-65: the number over every placed fixture, a view setting (no undo step).
+    numbers: bool,
     parts: Vec<Part>,
     /// By the Mesh's `file`; kept for the stage's life so an undone removal has its model back.
     models: BTreeMap<String, Vec<u8>>,
@@ -768,6 +770,15 @@ impl Stage {
     /// VIS-76: set the level, clamped and rounded as the house light's.
     pub fn set_haze(&mut self, level: i32) {
         self.haze = Some(to_step(level, HAZE_START));
+    }
+
+    /// VIS-65: whether the numbers show over the placed fixtures.
+    pub fn numbers(&self) -> bool {
+        self.numbers
+    }
+
+    pub fn set_numbers(&mut self, on: bool) {
+        self.numbers = on;
     }
 
     /// VIS-83: the beam quality.
@@ -1066,7 +1077,7 @@ impl Stage {
         let xml = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n\
              <GeneralSceneDescription verMajor=\"1\" verMinor=\"6\" provider=\"CMDMXVIZ\" providerVersion=\"{}\">\n\
-             <UserData><Data provider=\"CMDMXVIZ\" ver=\"1\" house=\"{}\" haze=\"{}\" quality=\"{}\">\n{data}</Data></UserData>\n\
+             <UserData><Data provider=\"CMDMXVIZ\" ver=\"1\" house=\"{}\" haze=\"{}\" quality=\"{}\"{}>\n{data}</Data></UserData>\n\
              <Scene><Layers><Layer uuid=\"{LAYER}\" name=\"CMDMXVIZ stage\"><ChildList>\n{objects}</ChildList></Layer></Layers></Scene>\n\
              </GeneralSceneDescription>\n",
             env!("CARGO_PKG_VERSION"),
@@ -1075,7 +1086,8 @@ impl Stage {
             match self.quality() {
                 Quality::Full => "full",
                 Quality::Fast => "fast",
-            }
+            },
+            if self.numbers { " numbers=\"1\"" } else { "" }
         );
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         files.insert(0, (XML.to_string(), xml.into_bytes()));
@@ -1111,6 +1123,7 @@ impl Stage {
         let mut parts: Vec<Part> = Vec::new();
         let mut geometry: BTreeMap<String, String> = BTreeMap::new();
         let (mut house, mut haze, mut quality) = (None, None, Quality::Full);
+        let mut numbers = false;
         loop {
             match reader.read_event().map_err(bad)? {
                 Event::Eof => break,
@@ -1133,6 +1146,7 @@ impl Stage {
                         if name == "Data" && attr(&e, "provider").as_deref() == Some("CMDMXVIZ") {
                             house = attr(&e, "house").and_then(|h| h.trim().parse::<i32>().ok());
                             haze = attr(&e, "haze").and_then(|h| h.trim().parse::<i32>().ok());
+                            numbers = attr(&e, "numbers").as_deref() == Some("1");
                             quality = match attr(&e, "quality").as_deref() {
                                 Some("fast") => Quality::Fast,
                                 _ => Quality::Full,
@@ -1169,6 +1183,7 @@ impl Stage {
             stage.set_haze(h);
         }
         stage.set_quality(quality);
+        stage.set_numbers(numbers);
         for p in parts {
             let model = geometry.get(&p.id).and_then(|f| entry(f).ok());
             stage.add(p, model)?;

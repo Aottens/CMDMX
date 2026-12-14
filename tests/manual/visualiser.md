@@ -1,4 +1,4 @@
-# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52; V3d: VIS-53..58; V3e: VIS-59..62; V3h: VIS-80..85) — template
+# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52; V3d: VIS-53..58; V3e: VIS-59..62; V3h: VIS-80..85; V3f: VIS-63..66) — template
 
 VIS-14's hand run: the window, the bodies, the beams, the camera and the frame rate cannot be tested headless. Copy to
 `tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step; each step message shows done/total
@@ -199,6 +199,34 @@ lines 11–14, all lit, half of them moving.
       (holds 60). Write the numbers down.
 - [ ] Stap 58: quit CMDMXVIZ and start it again: it opens at the haze and quality it was left at.
 - [ ] Stap 59: the owner judges whether the beams are convincing; what is missing is written under *Open points*.
+
+## V3f: the window (VIS-63..66)
+CMDMXVIZ inside CMDMX (`--ipc-port <port>`, a release build in a run-only `.app`), on a copy of a show with movers,
+washes, a fixture with cells, a truss and a few fixtures not placed in CMDMX (`--show-dir /tmp/…`, its Art-Net node to
+127.0.0.1 on a line no other program sends on, sACN and serial off). The window is 1440 × 900. This part counts its own
+steps: Stap 1/9 is Stap 60.
+- [ ] Stap 60: the row of buttons at the top is gone; the sidebar runs down the left edge in groups (parts and import;
+      Numbers; house light, haze and beam quality; Inspector at the bottom). The pointer over each entry lights it, and
+      after half a second its tooltip gives its name and its key: "Numbers (N)", "House light ([ ])", "Haze ({ })",
+      "Beam quality (B)". A screenshot with a tooltip.
+- [ ] Stap 61: each part icon (Room, Deck, Box, Stairs, Screen, LED wall, Truss, Pipe) adds its part at the middle of
+      the view, selected; ⌫ removes it. **Import model…** opens the file dialog; cancel adds nothing.
+- [ ] Stap 62: the sun: a click on its upper half 30 → 40 %, on its lower half back to 30 %; **]** and **[** the same.
+      The cloud the same with **}** and **{**. The quality icon and **B** switch *Full* and *Fast*, the value under the
+      icon follows. **Inspector** hides the inspector and shows it again, its icon lit while shown.
+- [ ] Stap 63: nothing selected: the inspector shows the parts by kind, how many lamps are placed, the numbers of those
+      not placed in CMDMX, the house light and "Light from CMDMX".
+- [ ] Stap 64: the inspector for a mover with cells (*Fixture*, *Patch* with `u.aaa` and channels, *Place* with the
+      pitch, *Optics*, *Live* with a swatch per cell, lit in three colours), a par, a lamp in the row (*Not placed in
+      CMDMX*), a truss (*Part*, *Place*, *Look*) and a mixed selection ("3 fixtures, 1 part", "—" where they differ).
+      Screenshots of the mover and the mix.
+- [ ] Stap 65: a z typed for the par in the inspector, Return: the par moves and the daemon holds the value; a value
+      CMDMX refuses (z 900): the reason in the status line, the field shows the old value. The truss's length typed:
+      it grows.
+- [ ] Stap 66: the row stands under **Not placed in CMDMX**, each label "number name". **N** and the Numbers icon:
+      the number over every placed lamp, the icon lit; again: gone. A screenshot with Numbers on.
+- [ ] Stap 67: quit CMDMXVIZ with Numbers on and open it again: Numbers is still on.
+- [ ] Stap 68: **P** with every lamp lit: the frame rate holds (VIS-13). Write the numbers down.
 
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
