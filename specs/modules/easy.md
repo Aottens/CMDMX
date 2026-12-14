@@ -53,13 +53,15 @@ free canvas every one of them uses: sections of equal tiles are built in minutes
   (SHW-19, SHW-20) starts without one, as its playbacks start empty. Tests `ezy_03_…`.
 - **EZY-04** **On the wire.** The snapshot carries `easy` as stored, but `has_code: true|false` instead of the code;
   a change reaches every client as an `easy` delta. `easy.code {"code":"4711"}` sets the Easy code and `{"code":null}`
-  clears it (class edit, not undoable, so Undo never removes a code someone relies on). `easy.leave {"code":"4711"}`
+  clears it, one undo step "Set Easy code" (class edit; the code is in the show, so it is undone with the show as
+  UNDO-06 says); a code that is not 1–8 ASCII digits is refused with the `warning` "The Easy code is 1 to 8 digits"
+  and nothing changes. `easy.leave {"code":"4711"}`
   answers the asking client `{"type":"easy.leave","ok":true}` when the code is the Easy code or the master code
   `68340` (IPC-50), or when the view has no code; otherwise the `warning` "Wrong code"; class neutral, answered while
-  locked. `easy.tap {"section":0,"tile":2}` and `easy.level {"section":0,"tile":3,"level":0.6}` act as EZY-09..08 say
+  locked. `easy.tap {"section":0,"tile":2}` and `easy.level {"section":0,"tile":3,"level":0.6}` act as EZY-06..08 say
   (class live, refused while locked as IPC-50). An assistant client is refused `easy.code` as it is `lock.*` (amends
   AST-06); it may build the view with `easy.set`. New message types, so `v` stays 1 (IPC-41); IPC-77 points here.
-  Tests `ezy_04_…`.
+  Tests `ezy_04_…` (each code refusal: empty, a letter, nine digits; undo of a code).
 - **EZY-05** **The demo show has one.** The daemon's demo show (IPC-09, IPC-14) carries an Easy view: a section
   "Looks" with a `look` tile per demo playback on page 1, `solo` on, and a section "Master" with `grand_master` and
   `blackout`, no code. So `--demo` and `scripts/app-cpu.sh` can show Easy without building one. Test `ezy_05_…`.
@@ -74,8 +76,10 @@ its own.
   in Easy: a tap is a press. *Borrowed:* QLC+'s Solo Frame, set where the LD builds the view instead of in each
   playback's options. Tests `ezy_06_…` (on, off, solo, a fader moved elsewhere then tapped).
 - **EZY-07** **A list tile.** `easy.tap` with `"button":"go"` or `"back"` on a list tile runs `cuelist.go` or
-  `cuelist.back` on that list, whatever list is connected. When the list's fader is at 0, Go first sets it to full, so
-  a volunteer's Go is never dark; a fader between 0 and full stays as it is. Tests `ezy_07_…`.
+  `cuelist.back` on that list, whatever list is connected. When the list's fader is at 0, the engine runs `cuelist.go`
+  first and then sets the fader to full, so a volunteer's Go is never dark and the list, already active, does not
+  fire a second cue on the rising fader (CUE-16, `fire_first_cue`): the first Go on a list that is off runs its first
+  cue, not its second. A fader between 0 and full stays as it is. Tests `ezy_07_…` (Go at fader 0 on a list that is off runs Q1, with `fire_first_cue` on and off).
 - **EZY-08** **Fader, Grand Master and blackout.** `easy.level` on a `fader` tile sets that playback's or group
   master's level, on `grand_master` the Grand Master, both clamped to the tile's `max`; a level set elsewhere above
   `max` is not changed until the tile is moved. `easy.tap` on `blackout` toggles DBO (PBK-41). These are the only
