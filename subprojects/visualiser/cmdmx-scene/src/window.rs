@@ -101,6 +101,19 @@ pub fn caption_at(scene: &Scene) -> Option<[f32; 3]> {
     Some([x - ROW_SPACING, y, z])
 }
 
+/// VIS-65: how far above its point a body's label hangs (metres): the row's labels in three tiers
+/// left to right, so "120 Spot L" clears its neighbours 0.5 m apart; a placed number just above.
+pub fn label_lift(scene: &Scene, id: u32) -> f32 {
+    let Some(b) = scene.body(id) else { return 0.0 };
+    if b.placed {
+        return 0.3;
+    }
+    let left = (scene.bodies.iter())
+        .filter(|o| !o.placed && o.at[0] < b.at[0])
+        .count();
+    0.7 + 0.3 * (left % 3) as f32
+}
+
 /// VIS-64: one line of the inspector; `value` `None` is "not shared" or "not known".
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {
@@ -324,7 +337,11 @@ fn fixture_sections(scene: &Scene, b: &Body, mut place: Vec<Line>) -> Vec<Sectio
     let mut live = vec![
         read(
             "Intensity",
-            Some(format!("{}", (b.light.i * 100.0).round())),
+            // The light that comes out: a virtual dimmer gives i 1 and a dimmed colour.
+            Some(format!(
+                "{}",
+                (b.light.i * b.light.rgb.iter().fold(0.0, |m: f32, c| m.max(*c)) * 100.0).round()
+            )),
             "%",
         ),
         colour("Colour", b.light.rgb),

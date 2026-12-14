@@ -47,8 +47,8 @@ pub use stage::{
 };
 pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
 pub use window::{
-    caption_at, inspector, label, numbers_key, Action, Entry as SidebarEntry, Inspector, Line,
-    Section, CAPTION, SIDEBAR, TOOLTIP_DELAY,
+    caption_at, inspector, label, label_lift, numbers_key, Action, Entry as SidebarEntry,
+    Inspector, Line, Section, CAPTION, SIDEBAR, TOOLTIP_DELAY,
 };
 
 /// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white.

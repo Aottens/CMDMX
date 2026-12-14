@@ -652,7 +652,10 @@ pub fn sync(
                         ..default()
                     },
                 ));
-                for l in &section.lines {
+                // VIS-64: a swatch per cell, drawn as small chips that wrap, so many cells fit.
+                let cell =
+                    |l: &&cmdmx_scene::Line| l.label.starts_with("Cell ") && l.swatch.is_some();
+                for l in section.lines.iter().filter(|l| !cell(l)) {
                     let mine = (editing.as_ref()).filter(|(f, _)| l.field.is_some_and(|g| g == *f));
                     let value = match (mine, &l.value) {
                         (Some((_, t)), _) => format!("{t}|"),
@@ -698,28 +701,67 @@ pub fn sync(
                         });
                     });
                 }
-            }
-            if let Some(now) = step {
-                root.spawn(Node {
-                    column_gap: px(4),
-                    padding: UiRect::axes(px(4), px(2)),
-                    margin: UiRect::top(px(10)),
-                    ..default()
-                })
-                .with_children(|line| {
-                    line.spawn(text("turn step", 14.0, DIM));
-                    for s in TURN_STEPS {
-                        line.spawn((
-                            Click::Step(s),
-                            Node {
-                                padding: UiRect::axes(px(6), px(2)),
+                let cells: Vec<_> = section.lines.iter().filter(cell).collect();
+                if !cells.is_empty() {
+                    root.spawn(Node {
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: px(8),
+                        row_gap: px(4),
+                        padding: UiRect::axes(px(4), px(2)),
+                        ..default()
+                    })
+                    .with_children(|wrap| {
+                        for l in cells {
+                            let [r, g, b] = l.swatch.unwrap_or_default();
+                            let n = l.label.trim_start_matches("Cell ").to_string();
+                            wrap.spawn(Node {
+                                align_items: AlignItems::Center,
+                                column_gap: px(3),
                                 ..default()
-                            },
-                            BackgroundColor(if s == now { EDITING } else { BUTTON }),
-                        ))
-                        .with_child(text(format!("{s}"), 14.0, TEXT));
+                            })
+                            .with_children(|chip| {
+                                chip.spawn((
+                                    Node {
+                                        width: px(12),
+                                        height: px(12),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgb(r, g, b)),
+                                ));
+                                chip.spawn(text(n, 12.0, DIM));
+                            });
+                        }
+                    });
+                }
+                // VIS-50: the turn step goes with the place, so a fixture with many cells cannot push it off.
+                if section.title == "Place" {
+                    if let Some(now) = step {
+                        root.spawn(Node {
+                            column_gap: px(4),
+                            padding: UiRect::axes(px(4), px(2)),
+                            margin: UiRect::top(px(10)),
+                            ..default()
+                        })
+                        .with_children(|line| {
+                            line.spawn(text("turn step", 14.0, DIM));
+                            for s in TURN_STEPS {
+                                line.spawn((
+                                    Click::Step(s),
+                                    Node {
+                                        padding: UiRect::axes(px(6), px(2)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(if s == now { EDITING } else { BUTTON }),
+                                ))
+                                .with_child(text(
+                                    format!("{s}"),
+                                    14.0,
+                                    TEXT,
+                                ));
+                            }
+                        });
                     }
-                });
+                }
             }
         })
         .id();

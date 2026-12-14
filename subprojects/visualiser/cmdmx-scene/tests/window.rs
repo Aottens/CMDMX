@@ -10,8 +10,8 @@
 )]
 
 use cmdmx_scene::{
-    caption_at, inspector, label, numbers_key, typed, Action, Deck, Inspector, Item, Line, Part,
-    Scene, Stage, ADDABLE, CAPTION, NOT_SHARED, ROW_SPACING, SIDEBAR, TOOLTIP_DELAY,
+    caption_at, inspector, label, label_lift, numbers_key, typed, Action, Deck, Inspector, Item,
+    Line, Part, Scene, Stage, ADDABLE, CAPTION, NOT_SHARED, ROW_SPACING, SIDEBAR, TOOLTIP_DELAY,
 };
 use serde_json::{json, Value};
 use std::io::{Cursor, Read, Write};
@@ -686,4 +686,78 @@ fn rewrite_xml(bytes: &[u8], f: impl Fn(&str) -> String) -> Vec<u8> {
         w.write_all(&b).unwrap();
     }
     w.finish().unwrap().into_inner()
+}
+
+#[test]
+fn vis_65_the_rows_labels_stand_in_three_tiers_so_names_do_not_overlap() {
+    let fixtures: Vec<Value> = (1..=7)
+        .map(|n| fixture(n, 100 + n, "Spot L", "mover", "", 0, n as u16, None))
+        .collect();
+    let mut scene = Scene::new(Deck::default());
+    let placed = fixture(
+        8,
+        200,
+        "",
+        "wash",
+        "",
+        0,
+        9,
+        Some(json!({"x": 0, "y": 0, "z": 4})),
+    );
+    let mut all = fixtures;
+    all.push(placed);
+    scene.apply(&json!({"v": 1, "type": "snapshot", "fixtures": all}).to_string());
+    let mut row: Vec<_> = scene.bodies.iter().filter(|b| !b.placed).collect();
+    row.sort_by(|a, b| a.at[0].total_cmp(&b.at[0]));
+    let lifts: Vec<f32> = row.iter().map(|b| label_lift(&scene, b.id)).collect();
+    for (k, w) in lifts.windows(3).enumerate() {
+        assert!(
+            w[0] != w[1] && w[1] != w[2] && w[0] != w[2],
+            "three neighbours on three heights at {k}: {lifts:?}"
+        );
+    }
+    assert_eq!(lifts[0], lifts[3], "the tiers repeat");
+    assert!(lifts.iter().all(|l| *l >= 0.7), "above the bodies");
+    assert_eq!(
+        label_lift(&scene, 8),
+        0.3,
+        "a placed number just above its place"
+    );
+}
+
+/// A par with a virtual dimmer: red, green, blue on channels 1..3.
+const VPAR: &str = r#"{"manufacturer":"Acme","model":"Par","modes":[{"name":"m","footprint":3,"virtual_dimmer":true,
+    "colour":{"system":"RGB","components":[{"channel":1},{"channel":2},{"channel":3}]}}]}"#;
+
+#[test]
+fn vis_64_intensity_is_the_light_that_comes_out_also_with_a_virtual_dimmer() {
+    // Found in the VZB-26 run: a dark virtual-dimmer par read "Intensity 100 %" with colour #000000.
+    let mut scene = Scene::new(Deck::default());
+    let f = fixture(
+        1,
+        101,
+        "Par",
+        "wash",
+        "Acme/VPar",
+        0,
+        1,
+        Some(json!({"x": 0, "y": 0, "z": 4})),
+    );
+    scene.apply(&json!({"v": 1, "type": "snapshot", "fixtures": [f]}).to_string());
+    scene.apply(&profile_reply("Acme/VPar", VPAR));
+    let intensity = |scene: &Scene| {
+        let i = inspector(Some(scene), &Stage::new(), &[Item::Fixture(1)], "CMDMX");
+        shown(line(section(&i, "Live"), "Intensity"))
+    };
+    let mut dmx = vec![0u8; 512];
+    scene.set_line(1, &dmx);
+    assert_eq!(intensity(&scene), "0 %", "all colour channels at 0: dark");
+    dmx[0] = 255;
+    dmx[1] = 128;
+    scene.set_line(1, &dmx);
+    assert_eq!(intensity(&scene), "100 %", "red at full");
+    dmx[0] = 128;
+    dmx[1] = 64;
+    scene.set_line(1, &dmx);
+    assert_eq!(intensity(&scene), "50 %", "the brightest channel at half");
 }

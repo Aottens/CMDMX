@@ -239,6 +239,7 @@ pub fn rebuild(
             scene.fixture3d(b.id),
             i,
             b,
+            cmdmx_scene::label_lift(scene, b.id),
         );
     }
     if let Some(at) = cmdmx_scene::caption_at(scene) {
@@ -421,6 +422,7 @@ fn spawn_body(
     gdtf: Option<&Fixture3d>,
     index: usize,
     b: &Body,
+    lift: f32,
 ) {
     let root = Transform {
         translation: to_bevy(b.at),
@@ -625,7 +627,6 @@ fn spawn_body(
         ));
     }
     // VIS-65: every body has a label; `labels` fills its text and hides it when there is none.
-    let lift = if b.placed { 0.3 } else { 0.7 };
     commands.spawn((
         Rig,
         Label(b.id, to_bevy(b.at) + Vec3::Y * lift),
