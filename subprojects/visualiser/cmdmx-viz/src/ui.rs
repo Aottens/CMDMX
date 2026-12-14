@@ -10,12 +10,13 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use bevy::input::keyboard::KeyboardInput;
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use cmdmx_scene::{
-    handle, inspector, landing, new_part, typed, Action, Inspector, Item, Quality, NOT_SHARED,
-    SIDEBAR, TOOLTIP_DELAY, TURN_STEPS,
+    handle, inspector, landing, new_part, typed, Action, Inspector, Item, Quality, CAPTION,
+    NOT_SHARED, SIDEBAR, TOOLTIP_DELAY, TURN_STEPS,
 };
 
 use crate::camera::ViewDeck;
@@ -90,6 +91,60 @@ pub struct Hot;
 pub struct Over {
     now: bool,
     pub pressed: bool,
+}
+
+impl Over {
+    /// Whether the pointer is over the UI now.
+    pub fn now(&self) -> bool {
+        self.now
+    }
+}
+
+/// VIS-64 (FIX-88): the inspector's root node.
+#[derive(Component)]
+pub struct InspectorRoot;
+
+/// VIS-64 (FIX-88): the inspector's scroll offset (logical px), kept across its rebuilds and reset
+/// when the heading changes (another selection).
+#[derive(Resource, Default)]
+pub struct InspectorScroll {
+    heading: String,
+    y: f32,
+}
+
+/// Logical pixels one wheel line scrolls the inspector.
+const SCROLL_LINE: f32 = 20.0;
+
+/// VIS-64 (FIX-88): the wheel scrolls the inspector while the pointer is over it.
+pub fn scroll(
+    mut wheel: MessageReader<MouseWheel>,
+    mut at: ResMut<InspectorScroll>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut root: Query<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<InspectorRoot>>,
+) {
+    let by: f32 = wheel
+        .read()
+        .map(|w| {
+            -w.y * match w.unit {
+                MouseScrollUnit::Line => SCROLL_LINE,
+                MouseScrollUnit::Pixel => 1.0,
+            }
+        })
+        .sum();
+    let (Some(cursor), Ok((node, t, mut pos))) =
+        (window.physical_cursor_position(), root.single_mut())
+    else {
+        return;
+    };
+    if !node.contains_point(*t, cursor) {
+        return;
+    }
+    if by == 0.0 {
+        return;
+    }
+    let k = node.inverse_scale_factor();
+    at.y = cmdmx_scene::scroll(at.y, by, node.content_size().y * k, node.size().y * k);
+    pos.y = at.y;
 }
 
 /// The field being typed in; no other key shortcut fires meanwhile.
@@ -600,6 +655,7 @@ pub fn sync(
     inspect: Res<Inspect>,
     time: Res<Time>,
     mut typing: ResMut<Typing>,
+    mut scrolled: ResMut<InspectorScroll>,
     mut shown: Local<Shown>,
     mut last: Local<f32>,
 ) {
@@ -652,9 +708,16 @@ pub fn sync(
     if let Some((e, ..)) = shown.take() {
         commands.entity(e).despawn();
     }
+    if scrolled.heading != want.heading {
+        scrolled.heading = want.heading.clone();
+        scrolled.y = 0.0;
+    }
     let root = commands
         .spawn((
             Hot,
+            InspectorRoot,
+            GlobalZIndex(5),
+            ScrollPosition(Vec2::new(0.0, scrolled.y)),
             Node {
                 position_type: PositionType::Absolute,
                 top: px(0),
@@ -663,18 +726,26 @@ pub fn sync(
                 width: px(INSPECTOR_WIDTH),
                 padding: UiRect::all(px(12)),
                 flex_direction: FlexDirection::Column,
+                overflow: Overflow::scroll_y(),
                 row_gap: px(2),
                 ..default()
             },
             BackgroundColor(BACK),
         ))
         .with_children(|root| {
-            root.spawn(text(want.heading.clone(), 18.0, TEXT));
+            root.spawn((
+                text(want.heading.clone(), 18.0, TEXT),
+                Node {
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+            ));
             for section in &want.sections {
                 root.spawn((
                     text(section.title, 12.0, DIM),
                     Node {
                         margin: UiRect::top(px(10)),
+                        flex_shrink: 0.0,
                         ..default()
                     },
                 ));
@@ -683,16 +754,27 @@ pub fn sync(
                     |l: &&cmdmx_scene::Line| l.label.starts_with("Cell ") && l.swatch.is_some();
                 for l in section.lines.iter().filter(|l| !cell(l)) {
                     let mine = (editing.as_ref()).filter(|(f, _)| l.field.is_some_and(|g| g == *f));
+                    // FIX-88: a value is cut to its line, but the stage's unplaced list keeps its
+                    // numbers and wraps (VIS-64).
+                    let whole = l.label == CAPTION;
+                    let cut = |v: String| {
+                        if whole {
+                            v
+                        } else {
+                            cmdmx_scene::fit(&l.label, &v)
+                        }
+                    };
                     let value = match (mine, &l.value) {
                         (Some((_, t)), _) => format!("{t}|"),
-                        (None, Some(v)) if l.unit.is_empty() => v.clone(),
-                        (None, Some(v)) => format!("{v} {}", l.unit),
+                        (None, Some(v)) if l.unit.is_empty() => cut(v.clone()),
+                        (None, Some(v)) => cut(format!("{v} {}", l.unit)),
                         (None, None) => NOT_SHARED.to_string(),
                     };
                     let mut line = root.spawn((
                         Node {
                             justify_content: JustifyContent::SpaceBetween,
                             align_items: AlignItems::Center,
+                            flex_shrink: 0.0,
                             padding: UiRect::axes(px(4), px(2)),
                             ..default()
                         },
@@ -723,7 +805,10 @@ pub fn sync(
                                     BackgroundColor(Color::srgb(r, g, b)),
                                 ));
                             }
-                            v.spawn(text(value, 14.0, TEXT));
+                            let mut t = v.spawn(text(value, 14.0, TEXT));
+                            if !whole {
+                                t.insert(TextLayout::default().with_no_wrap());
+                            }
                         });
                     });
                 }
@@ -731,6 +816,7 @@ pub fn sync(
                 if !cells.is_empty() {
                     root.spawn(Node {
                         flex_wrap: FlexWrap::Wrap,
+                        flex_shrink: 0.0,
                         column_gap: px(8),
                         row_gap: px(4),
                         padding: UiRect::axes(px(4), px(2)),
@@ -764,6 +850,7 @@ pub fn sync(
                     if let Some(now) = step {
                         root.spawn(Node {
                             column_gap: px(4),
+                            flex_shrink: 0.0,
                             padding: UiRect::axes(px(4), px(2)),
                             margin: UiRect::top(px(10)),
                             ..default()

@@ -309,6 +309,24 @@ pub fn inspector(scene: Option<&Scene>, stage: &Stage, items: &[Item], source: &
     }
 }
 
+/// VIS-64 (FIX-88): the characters a line of the inspector holds, label and value together.
+pub const LINE_CHARS: usize = 30;
+
+/// VIS-64 (FIX-88): the value as it is, or cut with an ellipsis so label and value fit a line.
+pub fn fit(label: &str, value: &str) -> String {
+    let (l, v) = (label.chars().count(), value.chars().count());
+    if l + v <= LINE_CHARS {
+        return value.to_string();
+    }
+    let room = LINE_CHARS.saturating_sub(l + 1);
+    value.chars().take(room).chain(['…']).collect()
+}
+
+/// VIS-64 (FIX-88): the inspector's scroll offset after `by`, kept within its rows.
+pub fn scroll(offset: f32, by: f32, content: f32, shown: f32) -> f32 {
+    (offset + by).clamp(0.0, (content - shown).max(0.0))
+}
+
 fn fixture_sections(scene: &Scene, b: &Body, mut place: Vec<Line>) -> Vec<Section> {
     let section = |title, lines| Section { title, lines };
     let profile = scene.profiles.get(&b.profile);
@@ -319,7 +337,12 @@ fn fixture_sections(scene: &Scene, b: &Body, mut place: Vec<Line>) -> Vec<Sectio
         read("Model", text(profile.map(|p| &p.model)), ""),
         read("Mode", b.mode.clone(), ""),
         read("Kind", Some(kind_name(b.kind).into()), ""),
-        read("Cells", Some(b.cells.len().to_string()), ""),
+        // VIS-64 (FIX-88): no cells is nothing to count, not "0".
+        read(
+            "Cells",
+            (!b.cells.is_empty()).then(|| b.cells.len().to_string()),
+            "",
+        ),
     ];
     let patch = vec![
         read(
@@ -352,6 +375,8 @@ fn fixture_sections(scene: &Scene, b: &Body, mut place: Vec<Line>) -> Vec<Sectio
         read("From", Some(from.into()), ""),
     ];
     let head = |f: &dyn Fn(&crate::Head) -> f32| b.head.as_ref().map(|h| fmt(f(h)));
+    // VIS-64 (FIX-88): an axis the mode does not have is nothing, not "0 °".
+    let has = |name: &str| mode.is_none_or(|m| m.attributes.iter().any(|a| a.name == name));
     let strobe = b.head.map(|h| match h.shutter {
         Shutter::Open => ("open".to_string(), ""),
         Shutter::Closed => ("closed".to_string(), ""),
@@ -368,8 +393,8 @@ fn fixture_sections(scene: &Scene, b: &Body, mut place: Vec<Line>) -> Vec<Sectio
             "%",
         ),
         colour("Colour", b.light.rgb),
-        read("Pan", head(&|h| h.pan), "°"),
-        read("Tilt", head(&|h| h.tilt), "°"),
+        read("Pan", head(&|h| h.pan).filter(|_| has("Pan")), "°"),
+        read("Tilt", head(&|h| h.tilt).filter(|_| has("Tilt")), "°"),
         read("Zoom", head(&|h| h.zoom), "°"),
         match strobe {
             Some((v, u)) => read("Strobe", Some(v), u),
