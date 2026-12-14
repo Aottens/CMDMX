@@ -5,6 +5,24 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-14 — CMDMXVIZ never writes the MVR it runs on; an MVR group's move is not composed (VIS-44, VIS-45)
+
+**Decision:** `cmdmx-viz --mvr <file>` reads its stage from the MVR and never saves it: a change made in the window
+lasts until the file changes or the window closes. `--stage` is refused with `--mvr`. Other programs' objects inside a
+`Group` (or under another object) stand at their own matrix, not composed with the parent's, as the core's fixture
+reader already does (PAT-53); only an object's first `Geometry3D` is drawn, and an object drawn only through a
+`Symbol` is counted as skipped.
+
+**Alternatives considered:** saving the stage into the MVR (it would drop the file's fixtures, which CMDMXVIZ's stage
+file never holds); a second stage file beside the MVR (a file nobody asked for); composing group matrices in the
+visualiser only (fixtures and objects in one group would then part ways).
+
+**Reasoning:** VIS-45 is silent on saving; the MVR belongs to the program that wrote it. Group and symbol handling is
+the same ceiling as the core's, so the two can be lifted together.
+
+**Reversal trigger:** a real plot whose groups are moved, or whose objects are all symbols (Vectorworks can write
+both): then compose the parents' matrices and read `Symdef`s, in core and visualiser together.
+
 ## 2026-12-14 — CMDMXVIZ's views use FXAA, not 4× MSAA, and *Full* marches 4 steps (FIX-87, VIS-71, VIS-84)
 
 **Decision:** every view camera (and the snapshot's) uses FXAA with MSAA off, and *Full* marches a near or large beam

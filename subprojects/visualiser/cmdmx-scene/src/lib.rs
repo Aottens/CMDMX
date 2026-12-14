@@ -749,6 +749,44 @@ impl Scene {
         Ok(())
     }
 
+    /// VIS-45: the patch, places and profiles of an MVR (another program's, or CMDMX's export), as
+    /// `load_show` takes a show's. Returns one line for each fixture left out because it clashes
+    /// (an overlapping address, a number taken). VIS-46: the GDTF files in the MVR give the bodies.
+    /// A file that is no MVR is an error and nothing changes.
+    pub fn load_mvr(&mut self, bytes: &[u8]) -> Result<Vec<String>, String> {
+        use cmdmx_core::mvr::{self, Request};
+        let mvr = mvr::read(bytes).map_err(|e| e.to_string())?;
+        let mut req = Request::default();
+        let sources = mvr::sources(&mvr, &req, |_, _| None);
+        let mut engine = cmdmx_core::engine::Engine::new(cmdmx_core::engine::Settings::default());
+        let plan = (engine.import_mvr(&mvr, &sources, &req, true)).map_err(|e| e.to_string())?;
+        let mut left_out = Vec::new();
+        for f in plan.fixtures.iter().filter(|f| f.clash.is_some()) {
+            left_out.push(format!(
+                "{}: {}",
+                f.name,
+                f.clash.clone().unwrap_or_default()
+            ));
+            req.skip.insert(f.uuid.clone());
+        }
+        engine
+            .import_mvr(&mvr, &sources, &req, false)
+            .map_err(|e| e.to_string())?;
+        let meta = cmdmx_core::show::Meta {
+            name: String::new(),
+            created: String::new(),
+            modified: String::new(),
+            app_version: String::new(),
+        };
+        self.load_show(&engine.to_show(meta).to_json())?;
+        for (spec, source) in &sources {
+            if let (Ok(source), Some(file)) = (source, mvr.files.get(spec)) {
+                self.set_gdtf(&source.key, Ok(file.clone()));
+            }
+        }
+        Ok(left_out)
+    }
+
     /// Decodes the bodies on `only` (all when `None`) from the lines held, where their profile is in.
     fn redecode(&mut self, only: Option<u16>) {
         self.parse_gdtf();

@@ -1948,6 +1948,7 @@ dependencies = [
  "ttf-parser",
  "tungstenite",
  "uuid",
+ "zip",
 ]
 
 [[package]]
