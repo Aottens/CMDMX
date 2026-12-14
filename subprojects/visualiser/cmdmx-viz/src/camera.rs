@@ -123,6 +123,9 @@ const TONEMAP: Tonemapping = Tonemapping::TonyMcMapface;
 pub fn rig_camera(at: Transform) -> impl Bundle {
     (
         Camera3d::default(),
+        // FIX-87, VIS-71: FXAA, not 4x MSAA; MSAA cost each view a full-size multisampled target
+        // and depth copy, ~15 ms with four views.
+        (Msaa::Off, bevy::anti_alias::fxaa::Fxaa::default()),
         // VIS-81: HDR so a lens can shine past white, and the bloom that spreads it.
         bevy::camera::Hdr,
         Bloom {

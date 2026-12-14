@@ -192,10 +192,10 @@ V3h's second build, VZB-33 + VZB-32 (VIS-80, 83..85):
   and `mesh()`, a capped frustum to the cut-off. `beam.wesl` finds the ray's stretch in the cone (`cone_span`), clipped
   at the opaque depth, and sums falloff × fade × phase × scattering. Every function there has a Rust twin in
   `cmdmx-scene/src/scatter.rs` (`cone_span`, `phase`, `beam_fade`, `scattering`, `march_steps`, `Quality`) and the
-  constants live only there (`SCATTER`, `SCATTER_G`, `FADE_POWER`, `MARCH_MIN`, `MARCH_MAX`, `MARCH_SIZE`).
-- *Full* marches 4–8 jittered steps for beams larger than `MARCH_SIZE` on screen; 8–24 fell to 30 fps with six large
-  beams on a Retina window (DECISIONS 2026-12-14). `Stage::quality` is kept in the stage file (`quality=`), **B**
-  switches it, the **P** text shows it.
+  constants live only there (`SCATTER`, `SCATTER_G`, `FADE_POWER`, `MARCH_STEPS`, `MARCH_SIZE`).
+- *Full* marches 4 jittered steps for beams larger than `MARCH_SIZE` on screen, and the views use FXAA, not 4× MSAA
+  (FIX-87, DECISIONS 2026-12-14): MSAA cost each view a full-size target and depth copy. `Stage::quality` is kept
+  in the stage file (`quality=`), **B** switches it, the **P** text shows it.
 - `scripts/viz-bench.py` makes and drives the 200-beam bench rig. The run: `tests/manual/runs/2026-12-14-VZB-32.md`;
   the owner found the beams convincing, with FIX-85 (warm washes merge into one haze) and FIX-86 (deep blue too dark)
   left for the next look work.
@@ -233,14 +233,14 @@ V3f's split views, VZB-27 + VZB-28 (VIS-67..71):
   window coordinates (offset included). All cameras share one HDR texture: only the first visible view clears, the UI
   camera is HDR with no tonemapping, and a LineList grid cannot take a depth bias (wgpu), so it sits 1 cm forward.
   `beam.wesl` marches along the view direction in an orthographic view; `haze_fog` is off there.
-- The run: `tests/manual/runs/2026-12-14-VZB-28.md`. Four views at *Full* hold 20–21 fps with *Kerk* all lit, *Fast*
-  30–31; one view 60–61 in both (FIX-87).
+- The run: `tests/manual/runs/2026-12-14-VZB-28.md`. FIX-87's run (`2026-12-14-FIX-87.md`): with *Kerk* all lit
+  four views hold 32–58 fps at *Full*, one view 58–61; the Metal HUD (`MTL_HUD_ENABLED=1`) gives the GPU time.
 
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
 block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V3f is built. Next: VZB-16 (VIS-44, 45)
 after VZE-09 and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after VZE-11, and the beam look's FIX rows
-(FIX-85..88; four views at *Full* need FIX-87). FIX-66 waits on the owner (VIS-56).
+(FIX-85, 86, 88, 90). FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
 - The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in

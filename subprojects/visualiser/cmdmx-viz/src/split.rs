@@ -276,6 +276,8 @@ pub fn setup(mut commands: Commands, deck: Res<ViewDeck>) {
             ..default()
         },
         bevy::camera::Hdr,
+        // FIX-87: as the views (no MSAA), or it draws to a texture of its own.
+        Msaa::Off,
         bevy::render::view::Tonemapping::None,
         IsDefaultUiCamera,
     ));

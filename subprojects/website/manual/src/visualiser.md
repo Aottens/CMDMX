@@ -88,7 +88,8 @@ you had, with their cameras, and adds the rest; one view keeps the current view.
 
 The layout and each view's type are kept with the stage; a view's camera is not, so each view opens framed.
 
-Four views draw four pictures, so they cost more: with many beams lit, *Fast* (**B**) keeps them smooth.
+Four views draw four pictures, so they cost more: with a whole rig lit they hold at least 30 frames per second at
+*Full*, and *Fast* (**B**) keeps them near 60.
 
 ## The stage
 

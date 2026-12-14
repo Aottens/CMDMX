@@ -42,7 +42,7 @@ pub use net::Network;
 pub use panel::{landing, new_part, panel, typed, Panel, Row, Typed, ADDABLE, NOT_SHARED};
 pub use scatter::{
     beam_fade, cone_span, march_steps, phase, quality_key, scattering, Cone, Quality, FADE_POWER,
-    MARCH_MAX, MARCH_MIN, MARCH_SIZE, SCATTER, SCATTER_G,
+    MARCH_SIZE, MARCH_STEPS, SCATTER, SCATTER_G,
 };
 pub use stage::{
     haze_colour, haze_density, haze_key, haze_step, house_brightness, house_key, house_step, At,

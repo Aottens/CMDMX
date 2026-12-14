@@ -11,7 +11,7 @@
 
 use cmdmx_scene::{
     beam_fade, cone_span, haze_density, march_steps, phase, quality_key, scattering, Cone, Part,
-    Quality, Stage, FADE_POWER, MARCH_MAX, MARCH_MIN, SCATTER, SCATTER_G,
+    Quality, Stage, FADE_POWER, MARCH_STEPS, SCATTER, SCATTER_G,
 };
 use std::io::{Cursor, Read, Write};
 
@@ -268,6 +268,16 @@ fn vis_83_it_is_no_undo_step_and_changes_nothing_else() {
 }
 
 #[test]
+fn vis_84_full_marches_a_large_beam_in_four_jittered_steps() {
+    // FIX-87's run (2026-12-14, M4 Air, *Kerk* all lit, haze 50 %): 8 steps cost one view its 60 fps
+    // and four views their 30; 4 keep both. More than one, so *Full* still marches (VIS-80).
+    assert_eq!(MARCH_STEPS, 4);
+    for size in [0.15, 0.5, 1.0, 3.0] {
+        assert_eq!(march_steps(Quality::Full, size), 4, "size {size}");
+    }
+}
+
+#[test]
 fn vis_83_fast_solves_every_beam_in_one_step() {
     for size in [0.0, 0.01, 0.1, 0.5, 1.0, 3.0] {
         assert_eq!(march_steps(Quality::Fast, size), 1, "size {size}");
@@ -276,10 +286,6 @@ fn vis_83_fast_solves_every_beam_in_one_step() {
 
 #[test]
 fn vis_83_full_marches_near_and_large_beams_and_solves_far_and_small_ones_in_one() {
-    assert!(
-        MARCH_MIN >= 4 && MARCH_MIN < MARCH_MAX && MARCH_MAX <= 24,
-        "a few steps, at most 24"
-    );
     assert_eq!(
         march_steps(Quality::Full, 0.0),
         1,
@@ -288,13 +294,13 @@ fn vis_83_full_marches_near_and_large_beams_and_solves_far_and_small_ones_in_one
     assert_eq!(march_steps(Quality::Full, 0.01), 1, "far and small");
     assert_eq!(
         march_steps(Quality::Full, 3.0),
-        MARCH_MAX,
+        MARCH_STEPS,
         "filling the view"
     );
     let mut last = 0;
     for k in 0..=300 {
         let n = march_steps(Quality::Full, k as f32 / 100.0);
-        assert!(n == 1 || (MARCH_MIN..=MARCH_MAX).contains(&n), "{n}");
+        assert!(n == 1 || n == MARCH_STEPS, "{n}");
         assert!(n >= last, "more steps as a beam grows: {n} after {last}");
         last = n;
     }
