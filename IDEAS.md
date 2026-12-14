@@ -109,7 +109,7 @@ the backlog, not the whole idea.
 | IDEA-81 | CMDMXVIZ draws multi-cell fixtures as they are built: rings on a wash's or mover's lens, a grid, a line for a bar; cells from GDTF | specced: `visualiser.md` VIS-72..75 (VIZ-10) | CMDMXVIZ track, beside IDEA-79 (owner 2026-12-13) | VIS-08, 10, 46 (`rig.rs`, `gdtf.rs`) |
 | IDEA-82 | Haze in CMDMXVIZ as a level the operator sets: beams that show only in haze, the air hazy, kept with the stage | specced: `visualiser.md` VIS-76..79 (VIZ-11) | CMDMXVIZ track, before V3f's builds (owner 2026-12-13) | VIS-11, 55, 59..61, 63 (`rig.rs` `BEAM_GAIN`) |
 | IDEA-83 | Easy (volunteer) mode: a separate playback-only screen, on looks the LD defines, so non-experts can run the same show without being daunted | triaged | 2 (owner 2026-12-14); usable at the first service (VS4-03) | UI, `playbacks.md`, `cuelists.md`, `showfile.md` |
-| IDEA-84 | Before a spec is written, the harness judges whether field research is needed; if so, research agents report on how others solve it first | triaged | harness, now (owner, 2026-12-14) | the harness (`CLAUDE.md`), `docs/research/` |
+| IDEA-84 | Before a spec is written, the harness judges whether field research is needed; if so, research agents report on how others solve it first | specced: `research.md` RSC-01..09 (RSB-01 todo) | harness, now (owner, 2026-12-14) | RSC: the harness (`CLAUDE.md`), `docs/research/` |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1482,4 +1482,5 @@ Titan is already the named behavioural reference. First applied by hand to the I
 **Answered (owner, 2026-12-14):** the spec session decides whether research is needed, and every specs PR names its
 research file or says why none was needed, checked in CI. The fixed comparison set is Titan, grandMA3, ChamSys, Eos,
 Onyx, Lightkey and QLC+, extended per topic. Built now, in the harness, like auto-review.
-**Open questions:** the cost limit on agents per spec (proposed in the spec).
+**Specced (2026-12-14):** `specs/modules/research.md` RSC-01..09, build task RSB-01. The cost limit is proposed there
+(RSC-04) and approved with it.
