@@ -239,9 +239,17 @@ so, for example **line 2: no data for 5 s**.
   faces you and least seen from the side, and not at all when something stands in front of it. A lit fixture draws a beam that leaves the lens as wide as
   the lens and widens from there. It ends on the first part of the stage it meets (a wall, a screen, a deck, a truss),
   or on the floor, with a pool lying on that surface; overlapping beams add up. An imported model does not stop light
-  yet. A bar lights per cell. A fixture without colour shows
+  yet. A fixture without colour shows
   warm white. Master, grand master and blackout darken it as they darken the output. The light is what the lamp gets,
   so output curves, inverts and limits on a fixture show too.
+- **Cells**: a fixture with cells shows them on its lens as it is built, and its body keeps its kind's size (only a
+  bar grows with its cells). A bar has its cells in a line, and each cell throws its own beam. A mover or a wash has
+  them in rings: cell 1 a disc in the middle, each next cell a ring around it, each glowing in its own light; the
+  rings shine through one lens, so they throw one beam, its colour the rings' light mixed by how much of the lens each
+  takes. Every cell at full is the fixture at full. A dimmer or anything else has its cells in a grid on its lens,
+  cell 1 at the top left as the audience sees it, row by row, and each cell throws its own beam, as wide as the cell.
+  A fixture drawn from a GDTF file with as many beams as it has cells shows each cell on its own beam, with that
+  beam's size and angles; otherwise its cells lie on the file's first beam, laid out by kind.
 - **Movement**: a mover's yoke turns with pan and its head with tilt, and its beam goes where the head points. With pan
   and tilt at half their range the head points along its rest beam: straight down for a hung fixture.
 - **GDTF bodies**: inside CMDMX, a fixture whose profile was imported from a GDTF file is drawn from that file: its

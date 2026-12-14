@@ -16,7 +16,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 5. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-6. CMDMXVIZ ships in the service candidate as a preview, with sidebar and inspector; next cells (VZB-29 + VZB-30).
+6. CMDMXVIZ ships in the service candidate as a preview, with sidebar, inspector and cells; next split views (VZB-27).
 7. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
 8. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
@@ -51,6 +51,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- FIX-89: PLN-19 makes a fixture with cells a bar, so VIS-72's grid never shows (`profile.rs:387`): amend which?
 - FIX-84: EZY-12 greys menu items in Easy; #530 hides the menu bar (`ConsoleMode.swift:80`): grey them, or amend EZY-12?
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
