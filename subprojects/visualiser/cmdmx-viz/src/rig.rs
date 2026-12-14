@@ -906,9 +906,10 @@ pub fn labels(
     let put = |at: Vec3, node: &mut Node, v: &mut Visibility, on: bool| match camera
         .world_to_viewport(transform, at)
     {
-        Ok(p) if on && p.x >= 0.0 && p.y >= 0.0 && p.x < r.w && p.y < r.h => {
-            node.left = px(p.x + r.x);
-            node.top = px(p.y + r.y);
+        // Bevy's viewport positions are the window's, the viewport's offset included.
+        Ok(p) if on && p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h => {
+            node.left = px(p.x);
+            node.top = px(p.y);
             if *v != Visibility::Inherited {
                 *v = Visibility::Inherited;
             }

@@ -54,6 +54,16 @@ fn along(a: [f32; 3], x: f32, b: [f32; 3], y: f32) -> [f32; 3] {
 }
 
 impl ViewType {
+    /// VIS-70: the lowercase name the stage file keeps.
+    pub fn key(self) -> String {
+        self.name().to_lowercase()
+    }
+
+    /// VIS-70: the type a file's name says.
+    pub fn parse(s: &str) -> Option<ViewType> {
+        VIEW_TYPES.into_iter().find(|t| t.key() == s)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             ViewType::Perspective => "Perspective",
@@ -158,6 +168,21 @@ pub enum ViewLayout {
 }
 
 impl ViewLayout {
+    /// VIS-70: the name the stage file keeps.
+    pub fn key(self) -> &'static str {
+        match self {
+            ViewLayout::One => "one",
+            ViewLayout::Two => "two",
+            ViewLayout::Four => "four",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<ViewLayout> {
+        [ViewLayout::One, ViewLayout::Two, ViewLayout::Four]
+            .into_iter()
+            .find(|l| l.key() == s)
+    }
+
     pub fn count(self) -> usize {
         self.defaults().len()
     }
@@ -203,6 +228,19 @@ impl Default for Views {
 }
 
 impl Views {
+    /// VIS-70: the views a stage was left with: current 0, no solo; a wrong count is the default.
+    pub fn restore(layout: ViewLayout, types: &[ViewType]) -> Views {
+        if types.len() != layout.count() {
+            return Views::default();
+        }
+        Views {
+            layout,
+            types: types.to_vec(),
+            current: 0,
+            solo: None,
+        }
+    }
+
     pub fn layout(&self) -> ViewLayout {
         self.layout
     }

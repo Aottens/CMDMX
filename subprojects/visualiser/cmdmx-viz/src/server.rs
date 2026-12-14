@@ -5,7 +5,7 @@
 //! `scene.remove`, `scene.remove_each` (VIS-41: many parts, one undo step), `scene.undo`, `scene.redo`, `camera.view`, `scene.snapshot`.
 
 use base64::Engine;
-use cmdmx_scene::{Part, Shape};
+use cmdmx_scene::{Part, Shape, ViewLayout, ViewType};
 use serde_json::{json, Map, Value};
 use std::net::{TcpListener, TcpStream};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -76,6 +76,15 @@ pub fn numbers(shared: &Mutex<Shared>) {
     let next = !s.stage.numbers();
     Arc::make_mut(&mut s.stage).set_numbers(next);
     touch(&mut s);
+}
+
+/// VIS-70: the window's layout and view types are kept with the stage: no undo step.
+pub fn views(shared: &Mutex<Shared>, layout: ViewLayout, types: &[ViewType]) {
+    let mut s = lock(shared);
+    if s.stage.views() != (layout, types) {
+        Arc::make_mut(&mut s.stage).set_views(layout, types);
+        touch(&mut s);
+    }
 }
 
 /// VIS-77: the window's `{` / `}` and − / + buttons step the haze, as the house light: no undo step.

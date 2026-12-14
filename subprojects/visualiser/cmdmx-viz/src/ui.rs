@@ -371,7 +371,7 @@ pub fn click(
         let (cam, at) = cam(&cams, slot)?;
         let r = split.rect(slot)?;
         let r = cam
-            .viewport_to_world(at, Vec2::new(r.w, r.h) / 2.0)
+            .viewport_to_world(at, Vec2::new(r.x + r.w / 2.0, r.y + r.h / 2.0))
             .ok()
             .map(|r| (to_plan(r.origin), to_plan(*r.direction)))?;
         Some(landing(&cur.stage, r.0, r.1))
@@ -393,14 +393,20 @@ pub fn click(
         }
         Click::Step(s) => edit.turn_step = s,
         Click::Heading(slot) => split.heading_click(slot, time.elapsed_secs()),
-        Click::Type(slot, t) => split.set_type(slot, t, &deck.0, &points(&cur)),
+        Click::Type(slot, t) => {
+            split.set_type(slot, t, &deck.0, &points(&cur));
+            server::views(&link.0, split.views.layout(), split.views.types());
+        }
         Click::Side(i) => match SIDEBAR.get(i).map(|e| e.action) {
             Some(Action::House) => server::house(&link.0, upper),
             Some(Action::Haze) => server::haze(&link.0, upper),
             Some(Action::Quality) => server::quality(&link.0),
             Some(Action::Numbers) => server::numbers(&link.0),
             Some(Action::Inspector) => inspect.0 = !inspect.0,
-            Some(Action::Layout(l)) => split.set_layout(l, &deck.0, &points(&cur)),
+            Some(Action::Layout(l)) => {
+                split.set_layout(l, &deck.0, &points(&cur));
+                server::views(&link.0, split.views.layout(), split.views.types());
+            }
             Some(Action::Add(label)) => {
                 let id = uuid::Uuid::new_v4().to_string();
                 let part = point().and_then(|p| new_part(label, id.clone(), p));

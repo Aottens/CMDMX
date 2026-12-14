@@ -2,7 +2,7 @@
 //! Plan coordinates: x to the audience's right, y from the front edge to the back, z up, metres.
 
 use crate::head::{orient, rotate};
-use crate::{Deck, Quality};
+use crate::{Deck, Quality, ViewLayout, ViewType};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
@@ -740,6 +740,9 @@ pub struct Stage {
     house: Option<u8>,
     /// VIS-65: the number over every placed fixture, a view setting (no undo step).
     numbers: bool,
+    /// VIS-70: the layout and each view's type, a view setting (no undo step); `None` is one
+    /// Perspective view.
+    views: Option<(ViewLayout, Vec<ViewType>)>,
     parts: Vec<Part>,
     /// By the Mesh's `file`; kept for the stage's life so an undone removal has its model back.
     models: BTreeMap<String, Vec<u8>>,
@@ -779,6 +782,21 @@ impl Stage {
 
     pub fn set_numbers(&mut self, on: bool) {
         self.numbers = on;
+    }
+
+    /// VIS-70: the layout and the type of each view, in slot order.
+    pub fn views(&self) -> (ViewLayout, &[ViewType]) {
+        match &self.views {
+            Some((l, t)) => (*l, t),
+            None => (ViewLayout::One, ViewLayout::One.defaults()),
+        }
+    }
+
+    /// VIS-70: keep the views; a count of types that is not the layout's changes nothing.
+    pub fn set_views(&mut self, layout: ViewLayout, types: &[ViewType]) {
+        if types.len() == layout.count() {
+            self.views = Some((layout, types.to_vec()));
+        }
     }
 
     /// VIS-83: the beam quality.
@@ -1077,7 +1095,7 @@ impl Stage {
         let xml = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n\
              <GeneralSceneDescription verMajor=\"1\" verMinor=\"6\" provider=\"CMDMXVIZ\" providerVersion=\"{}\">\n\
-             <UserData><Data provider=\"CMDMXVIZ\" ver=\"1\" house=\"{}\" haze=\"{}\" quality=\"{}\"{}>\n{data}</Data></UserData>\n\
+             <UserData><Data provider=\"CMDMXVIZ\" ver=\"1\" house=\"{}\" haze=\"{}\" quality=\"{}\" layout=\"{}\" views=\"{}\"{}>\n{data}</Data></UserData>\n\
              <Scene><Layers><Layer uuid=\"{LAYER}\" name=\"CMDMXVIZ stage\"><ChildList>\n{objects}</ChildList></Layer></Layers></Scene>\n\
              </GeneralSceneDescription>\n",
             env!("CARGO_PKG_VERSION"),
@@ -1087,6 +1105,13 @@ impl Stage {
                 Quality::Full => "full",
                 Quality::Fast => "fast",
             },
+            self.views().0.key(),
+            self.views()
+                .1
+                .iter()
+                .map(|t| t.key())
+                .collect::<Vec<_>>()
+                .join(" "),
             if self.numbers { " numbers=\"1\"" } else { "" }
         );
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -1124,6 +1149,7 @@ impl Stage {
         let mut geometry: BTreeMap<String, String> = BTreeMap::new();
         let (mut house, mut haze, mut quality) = (None, None, Quality::Full);
         let mut numbers = false;
+        let mut views = None;
         loop {
             match reader.read_event().map_err(bad)? {
                 Event::Eof => break,
@@ -1147,6 +1173,14 @@ impl Stage {
                             house = attr(&e, "house").and_then(|h| h.trim().parse::<i32>().ok());
                             haze = attr(&e, "haze").and_then(|h| h.trim().parse::<i32>().ok());
                             numbers = attr(&e, "numbers").as_deref() == Some("1");
+                            // VIS-70: both must read and agree, else one Perspective view.
+                            views = attr(&e, "layout")
+                                .and_then(|l| ViewLayout::parse(l.trim()))
+                                .zip(attr(&e, "views").and_then(|v| {
+                                    v.split_whitespace()
+                                        .map(ViewType::parse)
+                                        .collect::<Option<Vec<_>>>()
+                                }));
                             quality = match attr(&e, "quality").as_deref() {
                                 Some("fast") => Quality::Fast,
                                 _ => Quality::Full,
@@ -1184,6 +1218,9 @@ impl Stage {
         }
         stage.set_quality(quality);
         stage.set_numbers(numbers);
+        if let Some((l, t)) = views {
+            stage.set_views(l, &t);
+        }
         for p in parts {
             let model = geometry.get(&p.id).and_then(|f| entry(f).ok());
             stage.add(p, model)?;

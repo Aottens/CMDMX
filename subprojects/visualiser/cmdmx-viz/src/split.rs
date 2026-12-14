@@ -162,7 +162,8 @@ impl Split {
         self.perspective().unwrap_or(self.views.current())
     }
 
-    /// The window's ray through `cursor` (window logical pixels) in view `slot`.
+    /// The window's ray through `cursor` (window logical pixels) in view `slot`, if the view shows.
+    /// Bevy's viewport positions are the window's, the viewport's offset included.
     pub fn ray(
         &self,
         slot: usize,
@@ -170,8 +171,8 @@ impl Split {
         at: &GlobalTransform,
         cursor: Vec2,
     ) -> Option<([f32; 3], [f32; 3])> {
-        let r = self.rect(slot)?;
-        crate::edit::ray(cam, at, cursor - Vec2::new(r.x, r.y))
+        self.rect(slot)?;
+        crate::edit::ray(cam, at, cursor)
     }
 
     /// VIS-68, VIS-69: view `slot` starts again, framed.
@@ -264,7 +265,9 @@ pub fn setup(mut commands: Commands, deck: Res<ViewDeck>) {
             RenderLayers::layer(0),
         ));
     }
-    // The UI lays out in the default UI camera's viewport: one over the whole window.
+    // The UI lays out in the default UI camera's viewport: one over the whole window. HDR as the
+    // views, so it draws on the texture they drew on (a plain one is its own, never cleared), and
+    // no tonemapping of its own: the views have tonemapped already.
     commands.spawn((
         Camera2d,
         Camera {
@@ -272,6 +275,8 @@ pub fn setup(mut commands: Commands, deck: Res<ViewDeck>) {
             clear_color: ClearColorConfig::None,
             ..default()
         },
+        bevy::camera::Hdr,
+        bevy::render::view::Tonemapping::None,
         IsDefaultUiCamera,
     ));
     let abs = || Node {
@@ -365,6 +370,31 @@ pub fn place(
     }
 }
 
+/// VIS-70: when a stage arrives (a file, a new show) the window takes its views and frames each.
+/// Only on a new generation: the window's own change reaches the stage before the next pull, so
+/// the stage already agrees then.
+pub fn restore(
+    mut split: ResMut<Split>,
+    cur: Res<Current>,
+    deck: Res<ViewDeck>,
+    mut seen: Local<Option<u64>>,
+) {
+    if *seen == Some(cur.generation) {
+        return;
+    }
+    *seen = Some(cur.generation);
+    let (layout, types) = cur.stage.views();
+    if (split.views.layout(), split.views.types()) == (layout, types) {
+        return;
+    }
+    split.views = Views::restore(layout, types);
+    split.menu = None;
+    let pts = points(&cur);
+    for slot in 0..MAX {
+        split.reframe(slot, &deck.0, &pts);
+    }
+}
+
 /// After the camera is driven: each visible view's viewport, pose, projection and layers; the
 /// others' cameras off. Each is written only when it differs.
 pub fn apply(
@@ -394,6 +424,20 @@ pub fn apply(
         };
         if !cam.is_active {
             cam.is_active = true;
+        }
+        // Every view draws on one texture and a clear wipes all of it: only the first view shown
+        // clears, the others draw over what it left.
+        let clear = if rects.first().is_some_and(|(k, _)| *k == slot) {
+            ClearColorConfig::Default
+        } else {
+            ClearColorConfig::None
+        };
+        if !matches!(
+            (&cam.clear_color, &clear),
+            (ClearColorConfig::Default, ClearColorConfig::Default)
+                | (ClearColorConfig::None, ClearColorConfig::None)
+        ) {
+            cam.clear_color = clear;
         }
         // Whole physical pixels, edge to edge, so neighbours neither overlap nor leave a gap.
         let from = (Vec2::new(r.x, r.y) * scale).round().as_uvec2().min(whole);
@@ -600,8 +644,6 @@ pub fn grids(
                 materials.add(StandardMaterial {
                     base_color: GRID,
                     unlit: true,
-                    // The Top view's plane is the deck's top: the lines must not fight it.
-                    depth_bias: 10.0,
                     ..default()
                 })
             })
@@ -610,6 +652,11 @@ pub fn grids(
             .spawn((
                 Mesh3d(meshes.add(mesh)),
                 MeshMaterial3d(mat),
+                // The Top view's plane is the deck's top: 1 cm toward the camera so the lines do
+                // not fight it (a line list takes no depth bias).
+                Transform::from_translation(
+                    t.look().map_or(Vec3::ZERO, |(d, _)| -to_bevy(d) * 0.01),
+                ),
                 RenderLayers::layer(1 + slot),
                 bevy::light::NotShadowCaster,
             ))

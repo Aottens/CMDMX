@@ -541,6 +541,7 @@ fn main() {
             Update,
             (
                 split::place.after(pull).before(ui::over),
+                split::restore.after(split::place).before(ui::over),
                 split::apply.after(camera::drive),
                 split::chrome,
                 split::menu,

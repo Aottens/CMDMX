@@ -43,7 +43,7 @@ plan, effect layers and pixel effects, zones with video and NDI in planes and vo
 programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), a volunteer
 perhaps in Easy mode; the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs
 (LNK-05). Beside it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next
-release ([spec](specs/modules/visualiser.md); next split views, VZB-27). [`STATE.md`](STATE.md),
+release ([spec](specs/modules/visualiser.md); next other programs' stage objects, VZB-16). [`STATE.md`](STATE.md),
 [`BACKLOG.md`](BACKLOG.md); manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -400,6 +400,10 @@ drag onto a card.*
   Inspector), each with a tooltip of its name and key, and an inspector down the right that shows the stage with
   nothing selected, or a lamp's fixture, patch, place, optics and live values (a swatch per cell), a part's kind,
   sizes, place and colour, or what a selection shares.
+- Split views: the sidebar splits the stage into one, two or four views, each its own type (Perspective, Top, Front,
+  Back, Left, Right) from its heading; a double-click on a heading fills the space with it. The view under the pointer
+  takes the input: an orthographic view pans and zooms toward the pointer, **F** frames that view, and a drag moves in
+  its plane. The layout and the types are kept in the stage file. Four views: 30 fps in *Fast* with a large rig lit.
 - The stage around the rig: room, decks, boxes, stairs, screens, LED walls, trusses with their diagonals, pipes and
   imported glTF models, kept as `<show>.mvr` next to the show (an MVR file other visualisers open); it follows a switch
   or rename of the show, and an unreadable file is kept aside. Without a file, a deck set by `--deck` and `--deck-height`.
