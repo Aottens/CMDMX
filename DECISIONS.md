@@ -23,6 +23,22 @@ steps and mostly at 30 at 24; at 8 it holds 60 in every reference scene, and 9 s
 
 ---
 
+## 2026-12-14 — In Easy the menu bar is hidden, not greyed (EZY-12, EZB-03)
+
+**Decision:** while in Easy the app's full-screen options hide the Dock and the menu bar entirely (`.hideDock`,
+`.hideMenuBar`, `.disableHideApplication`), and the key monitor swallows every key, menu key equivalents included,
+except ⌘Q (refused with "Leave Easy to quit.") and the code prompt's digits, Delete, Return and Esc. EZY-12's "every
+menu item disabled except About, Quit and Leave Easy" is met by there being no menu to reach; Leave Easy is the bar's
+button. The Regular tree is not built while in Easy, so leaving rebuilds it: workspace and screen come back as they
+were, a window's scroll position does not.
+
+**Alternatives considered:** greying every SwiftUI menu item one by one (each menu would observe Easy, against UI-70,
+and SwiftUI's own items such as Window and View cannot be reached); swapping `NSApp.mainMenu` (SwiftUI rebuilds it).
+
+**Reasoning:** a volunteer's screen with nothing to open is the point; hiding is one switch and cannot miss an item.
+
+**Reversal trigger:** an owner wants About or a menu visible in Easy.
+
 ## 2026-12-14 — An Easy look tile counts as on while fired with its fader up (EZY-06, EZB-02)
 
 **Decision:** for `easy.tap` a look's playback is active when it has fired and its fader is above 0; a tap then sets

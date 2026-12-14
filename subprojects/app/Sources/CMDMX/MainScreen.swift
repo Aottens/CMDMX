@@ -147,6 +147,38 @@ final class UIState: ObservableObject {
         if learnMode { setLearnMode(false, engine) }
         lockCode = ""; lockSave = false; lockPrompt = true
     }
+    /// EZY-09: the app is in Easy mode (a state of this app only; output and playbacks are never touched by it).
+    @Published var easy = false { didSet { AppDelegate.easyOn = easy } }
+    /// EZY-10: the launch chooser, and whether the launch choice was made (once, after the first snapshot).
+    @Published var easyChoose = false
+    var easyLaunchDone = false
+    /// EZY-13: the Leave Easy prompt and the digits typed into it.
+    @Published var easyLeaving = false
+    @Published var easyCode = ""
+    /// EZY-10: the choice kept per Mac for the chooser's default (Return).
+    static let easyChoiceKey = "easyChoice"
+    /// EZY-10, EZY-12: enters Easy; open modes end, nothing else (output and playbacks stay as they are).
+    func enterEasy(_ engine: EngineClient, line: TokenLine) {
+        guard engine.hasEasyView, !engine.locked, !easy else { return }
+        line.clear(); cancelModes(); messagesOpen = false; lockPrompt = false; lockCode = ""; engine.clearMessage()
+        if learnMode { setLearnMode(false, engine) }
+        easyChoose = false; easyLeaving = false; easyCode = ""; easy = true
+    }
+    /// EZY-10: the chooser's answer is kept per Mac as the next default.
+    func easyChosen(_ easy: Bool, _ engine: EngineClient, line: TokenLine) {
+        UserDefaults.standard.set(easy ? "easy" : "regular", forKey: Self.easyChoiceKey)
+        easyChoose = false
+        if easy { enterEasy(engine, line: line) }
+    }
+    /// EZY-13, EZY-15: Leave Easy opens the prompt; a show without a view leaves at once.
+    func leaveEasy(_ engine: EngineClient) {
+        if engine.hasEasyView { easyCode = ""; easyLeaving = true } else { easy = false }
+    }
+    /// EZY-13: Enter on the prompt; the engine judges the code and answers `easy.leave` when it is right.
+    func enterEasyCode(_ engine: EngineClient) {
+        engine.easyLeave(code: engine.easy.hasCode ? easyCode : nil)
+        easyCode = ""
+    }
     /// A full screen (Patch UI-10, Show SHW-17, Playback Options PBK-39) replaces the grid, side column and attribute bar;
     /// nil = the workspace windows. The screens exclude each other.
     /// UI-45: opening a screen disarms Record and every function, as hiding the keys must not leave one live.
@@ -527,11 +559,12 @@ final class UIState: ObservableObject {
 struct MainScreen: View {
     @AppStorage("dayTheme") private var day = false
     @AppStorage("consoleMode") private var console = true
+    @EnvironmentObject private var ui: UIState
     var body: some View {
         Frame()
             .environment(\.theme, day ? .day : .dark)
             .preferredColorScheme(day ? .light : .dark)   // native controls follow the app, not macOS
-            .background(WindowConfigurator(console: console))
+            .background(WindowConfigurator(console: console || ui.easy, easy: ui.easy))   // EZY-12: Easy is full screen whatever the toggle says
     }
 }
 
@@ -547,6 +580,10 @@ private struct Frame: View {
 
     var body: some View {
         GeometryReader { geo in
+            Group {
+            if ui.easy {
+                EasyScreen()   // EZY-09: fills the window; the Regular tree is not built, so it costs nothing (EZY-17)
+            } else {
             VStack(spacing: 0) {
                 StatusBar().frame(height: 26)
                     .allowsHitTesting(!engine.locked)   // UI-38: readable (`.disabled` would dim the dots), not clickable
@@ -597,16 +634,20 @@ private struct Frame: View {
                 .disabled(engine.locked)   // UI-38: workspaces and shortcuts stop under the cover
                 .accessibilityHidden(engine.locked)
             }
+            }
+            }
+            .disabled(ui.easyChoose).accessibilityHidden(ui.easyChoose)   // EZY-10: nothing under the chooser is pressed, not even by accessibility
             .overlay(alignment: .bottomLeading) { if ui.alignOpen { AlignPanel().padding(.leading, 86).padding(.bottom, 336) } }   // PRG-116: non-modal, above the attribute bar, clear of softkeys and Undo
             .overlay { if engine.blind { Rectangle().strokeBorder(t.violet, lineWidth: 3).allowsHitTesting(false) } }   // UI-90
-            .overlay { if engine.locked { LockCover().padding(.top, 27) } }   // status bar + hairline stay visible
+            .overlay { if ui.easyChoose { EasyChooser() } }   // EZY-10: under the lock cover
+            .overlay { if engine.locked { LockCover().padding(.top, ui.easy ? 0 : 27) } }   // status bar + hairline stay visible; EZY-15: Easy has no bar to keep
         }
         .background(t.bg)
         .foregroundStyle(t.fg)
         .onChange(of: ui.workspace) { _, _ in engine.endNotice() }   // UI-80
         .onChange(of: ui.screen) { _, _ in engine.endNotice() }
         // FX-17, FX-36: the effect wheels are on exactly while the Shapes workspace shows.
-        .onChange(of: ui.screen == nil && ui.workspace == Workspace.shapes) { _, on in
+        .onChange(of: ui.screen == nil && ui.workspace == Workspace.shapes && !ui.easy) { _, on in
             engine.setEffectWheels(on)
             if !on { ui.addLayer = false }   // FX-68
         }
@@ -690,9 +731,23 @@ private struct Frame: View {
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
+        .sheet(isPresented: $ui.easyLeaving, onDismiss: { ui.easyCode = "" }) {   // EZY-13
+            EasyLeavePrompt()
+                .environmentObject(engine).environmentObject(ui)
+                .environment(\.theme, t)
+                .preferredColorScheme(day ? .light : .dark)
+        }
+        .onReceive(engine.easyLeft) { ui.easyLeaving = false; ui.easyCode = ""; ui.easy = false }   // EZY-13: Regular returns as it was
+        // EZY-10: once, after the first snapshot (not on a reconnect or a show switch): `--easy` opens Easy, else the chooser asks.
+        .onChange(of: engine.connection, initial: true) { _, now in
+            guard now == .online, !ui.easyLaunchDone else { return }
+            ui.easyLaunchDone = true
+            guard engine.hasEasyView else { return }
+            if CommandLine.arguments.contains("--easy") { ui.enterEasy(engine, line: line) } else { ui.easyChoose = true }
+        }
         // UI-38: locking takes the console's open modes with it; Learn ends in the Lock softkey (the engine refuses commands while locked).
         .onChange(of: engine.locked) { _, on in
-            ui.lockPrompt = false; ui.lockCode = ""
+            ui.lockPrompt = false; ui.lockCode = ""; ui.easyLeaving = false; ui.easyCode = ""   // EZY-15
             guard on else { return }
             line.clear(); ui.cancelModes(); ui.messagesOpen = false; engine.clearMessage()
             if ui.learnMode { ui.setLearnMode(false, engine) }
@@ -764,7 +819,7 @@ private struct HoldingTag: View {
     }
 }
 
-private struct StatusBar: View {
+struct StatusBar: View {
     @Environment(\.theme) private var t
     @EnvironmentObject private var engine: EngineClient
     @AppStorage("dayTheme") private var day = false
@@ -772,32 +827,14 @@ private struct StatusBar: View {
     @AppStorage("keypadVisible") private var keypad = true
     @AppStorage("keysLive") private var keys = false
     @EnvironmentObject private var ui: UIState
+    @EnvironmentObject private var line: TokenLine
     @ObservedObject private var daemon = DaemonLauncher.shared
 
-    fileprivate static let clock: DateFormatter = {
+    static let clock: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
         return f
     }()
-
-    /// OUT-36: one dot per protocol, counting enabled nodes only, coloured by the worst node state.
-    private static let protocols = [("artnet", "Art-Net"), ("sacn", "sACN"), ("serial", "Serial")]
-
-    @ViewBuilder private func protocolDot(_ kind: String, _ name: String) -> some View {
-        let nodes = engine.outputs.filter { $0.kind == kind && $0.enabled }
-        if !nodes.isEmpty {
-            let rank: (OutputNode.State) -> Int = { [.ok: 0, .disabled: 1, .degraded: 2, .stopped: 3][$0] ?? 0 }
-            let worst = nodes.map(\.state).max { rank($0) < rank($1) } ?? .ok
-            let color = [OutputNode.State.ok: t.green, .disabled: t.fg3, .degraded: t.amber, .stopped: t.red][worst] ?? t.green
-            let issues = nodes.filter { $0.state != .ok }.map { n in
-                "\(n.label) universe \(n.line)" + (n.detail.map { ": \($0)" } ?? "")
-            }
-            // UI-40: a click opens the Output screen.
-            Button { ui.screen = .output } label: {
-                Dot(color: color, label: "\(name) \(nodes.count)", warn: worst == .degraded || worst == .stopped)
-            }.buttonStyle(.plain).help(issues.joined(separator: "\n"))
-        }
-    }
 
     /// CTL-43: one dot for the enabled control devices and OSC, coloured by the worst state.
     @ViewBuilder private var controlDot: some View {
@@ -831,7 +868,7 @@ private struct StatusBar: View {
             }
             if let note = daemon.note { Text(note).foregroundStyle(t.amber) }
 
-            ForEach(Self.protocols, id: \.0) { protocolDot($0.0, $0.1) }
+            ForEach(ProtocolDot.all, id: \.0) { ProtocolDot(kind: $0.0, name: $0.1) { ui.screen = .output } }   // UI-40: a click opens the Output screen
             controlDot
 
             if ui.learnMode {
@@ -864,6 +901,10 @@ private struct StatusBar: View {
             HoldingTag()
 
             Spacer(minLength: 0)
+            if engine.hasEasyView {   // EZY-10: absent, not disabled, without a view
+                BarToggle(title: "Easy", on: false, enabled: engine.connection == .online) { ui.enterEasy(engine, line: line) }
+                    .help("Easy mode: only the tiles of the Easy view · ⌘E")
+            }
             BarToggle(title: "Lock", on: false, enabled: engine.connection == .online) {
                 if !engine.locked { ui.openLockPrompt(engine) }   // UI-48: ⌘ chords pass the lock block
             }
@@ -889,6 +930,34 @@ private struct StatusBar: View {
     }
 }
 
+/// OUT-36: one dot per protocol, counting enabled nodes only, coloured by the worst node state. `open` nil = read only (Easy, EZY-09).
+struct ProtocolDot: View {
+    static let all = [("artnet", "Art-Net"), ("sacn", "sACN"), ("serial", "Serial")]
+    @Environment(\.theme) private var t
+    @EnvironmentObject private var engine: EngineClient
+    let kind: String
+    let name: String
+    var open: (() -> Void)?
+
+    var body: some View {
+        let nodes = engine.outputs.filter { $0.kind == kind && $0.enabled }
+        if !nodes.isEmpty {
+            let rank: (OutputNode.State) -> Int = { [.ok: 0, .disabled: 1, .degraded: 2, .stopped: 3][$0] ?? 0 }
+            let worst = nodes.map(\.state).max { rank($0) < rank($1) } ?? .ok
+            let color = [OutputNode.State.ok: t.green, .disabled: t.fg3, .degraded: t.amber, .stopped: t.red][worst] ?? t.green
+            let issues = nodes.filter { $0.state != .ok }.map { n in
+                "\(n.label) universe \(n.line)" + (n.detail.map { ": \($0)" } ?? "")
+            }
+            let dot = Dot(color: color, label: "\(name) \(nodes.count)", warn: worst == .degraded || worst == .stopped)
+            if let open {
+                Button(action: open) { dot }.buttonStyle(.plain).help(issues.joined(separator: "\n"))
+            } else {
+                dot.help(issues.joined(separator: "\n"))
+            }
+        }
+    }
+}
+
 /// SHW-16: show name and autosave age. Before the first snapshot and while offline the last known
 /// name stays, greyed, and the age is hidden (it would only count up on stale data).
 private struct ShowLabel: View {
@@ -908,7 +977,7 @@ private struct ShowLabel: View {
     }
 }
 
-private struct Dot: View {
+struct Dot: View {
     @Environment(\.theme) private var t
     let color: Color
     let label: String
@@ -921,7 +990,7 @@ private struct Dot: View {
     }
 }
 
-private struct BarToggle: View {
+struct BarToggle: View {
     @Environment(\.theme) private var t
     let title: String
     let on: Bool
@@ -1056,20 +1125,22 @@ private struct MessagesSheet: View {
 
 // MARK: - Lock (UI-38)
 
+/// The code keypad of the lock (UI-38) and of Leave Easy (EZY-13): `code` is what is typed, `enter` what Enter does.
 struct CodeKeypad: View {
     @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    let code: Binding<String>
+    let enter: () -> Void
 
     var body: some View {
-        let digit = { (d: String) in KeyButton(label: d, spec: "", style: .number, height: 52) { ui.lockCode += d; engine.clearMessage() } }
+        let digit = { (d: String) in KeyButton(label: d, spec: "", style: .number, height: 52) { code.wrappedValue += d; engine.clearMessage() } }
         Grid(horizontalSpacing: 6, verticalSpacing: 6) {
             GridRow { digit("7"); digit("8"); digit("9") }
             GridRow { digit("4"); digit("5"); digit("6") }
             GridRow { digit("1"); digit("2"); digit("3") }
             GridRow {
-                KeyButton(label: "Back", spec: "", height: 52) { _ = ui.lockCode.popLast() }
+                KeyButton(label: "Back", spec: "", height: 52) { _ = code.wrappedValue.popLast() }
                 digit("0")
-                KeyButton(label: "Enter", spec: "", style: .enter, height: 52) { ui.enterLockCode(engine) }
+                KeyButton(label: "Enter", spec: "", style: .enter, height: 52) { enter() }
             }
         }
         .frame(width: 3 * 64 + 12)
@@ -1101,7 +1172,7 @@ struct LockCover: View {
             LayerClock(text: { StatusBar.clock.string(from: $0) }, font: .monospacedSystemFont(ofSize: Typo.large, weight: .regular), color: NSColor(t.fg2))
             CodeBox(text: String(repeating: "•", count: ui.lockCode.count))
             Text(engine.lastMessage ?? "").font(Typo.ui()).foregroundStyle(t.amber).frame(height: 16)
-            CodeKeypad()
+            CodeKeypad(code: $ui.lockCode) { ui.enterLockCode(engine) }
         }
         .foregroundStyle(t.fg)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1162,7 +1233,7 @@ private struct LockPrompt: View {
             Text("Lock the console").font(.headline)
             Text("Enter a code, or nothing for no code. Unlocking needs the same code.").foregroundStyle(t.fg2)
             CodeBox(text: ui.lockCode)
-            CodeKeypad()
+            CodeKeypad(code: $ui.lockCode) { ui.enterLockCode(engine) }
             Toggle("Save as this console's code", isOn: $ui.lockSave)   // UI-85
             if engine.lockCodeSaved {
                 HStack {
@@ -1178,7 +1249,7 @@ private struct LockPrompt: View {
 }
 
 /// UI-71: a once-a-second label that sets its own string, so a tick costs no SwiftUI update.
-private struct LayerClock: NSViewRepresentable {
+struct LayerClock: NSViewRepresentable {
     let text: (Date) -> String
     let font: NSFont
     let color: NSColor

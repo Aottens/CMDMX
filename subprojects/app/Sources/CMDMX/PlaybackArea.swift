@@ -326,13 +326,7 @@ private struct StripLegend: View {
         .contentShape(Rectangle())
     }
 
-    @ViewBuilder private func icon(_ info: PlaybackInfo) -> some View {
-        if let id = info.stored.icon, let entry = PaletteIcons.entry(id) {
-            IconGlyph(entry: entry, size: 15).foregroundStyle(t.fg)
-        } else {
-            AutoIconView(icon: info.stored.autoIcon).clipped()
-        }
-    }
+    private func icon(_ info: PlaybackInfo) -> some View { PlaybackIcon(info: info) }
 
     /// "page 2" with a lock for Locked / TransparentLock away from the home page, else the home
     /// handle when a legend hides it.
@@ -358,6 +352,20 @@ private struct StripLegend: View {
             }
         }
         .font(Typo.mono(9)).foregroundStyle(t.fg2).lineLimit(1).minimumScaleFactor(0.75)
+    }
+}
+
+/// PBK-37: the playback's picked icon, else its automatic one (strips, Easy tiles).
+struct PlaybackIcon: View {
+    @Environment(\.theme) private var t
+    let info: PlaybackInfo
+
+    var body: some View {
+        if let id = info.stored.icon, let entry = PaletteIcons.entry(id) {
+            IconGlyph(entry: entry, size: 15).foregroundStyle(t.fg)
+        } else {
+            AutoIconView(icon: info.stored.autoIcon).clipped()
+        }
     }
 }
 
@@ -447,8 +455,8 @@ struct RightClickCatcher: NSViewRepresentable {
 
 /// Vertical level bar with a cap and the % in SF Mono, drawn by `LiveBar` outside SwiftUI (UI-71). A drag moves the level by the distance dragged from the level at the press; a press changes nothing (UI-37).
 /// The engine's delta stays authoritative.
-private struct LevelBar: View {
-    @Environment(\.theme) private var t
+struct LevelBar: View {
+    @Environment(\.theme) var t
     /// A playback's live level; nil for the Grand Master, which draws `level`.
     var tick: TickSubject?
     var level = 0.0
@@ -464,7 +472,7 @@ private struct LevelBar: View {
     var onTouch: (Bool) -> Void = { _ in }
     /// UI-22: scroll over the bar moves the level (whole steps, modifiers as for the wheels).
     var onScroll: ((Int, NSEvent.ModifierFlags) -> Void)?
-    @State private var pressLevel: Double?   // UI-37: the level at the press; nil = not touched
+    @State var pressLevel: Double?   // UI-37: the level at the press; nil = not touched
 
     /// The level now: the press reads it here, not from what the last redraw saw.
     private var now: Double { tick?.value.level ?? level }
