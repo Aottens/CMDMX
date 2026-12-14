@@ -1,4 +1,4 @@
-# How visualisers draw beams: research for V3h (IDEA-84)
+# How visualisers draw beams: research for V3h (IDEA-85)
 
 Status: research, 2026-12-14. It is not a spec: no criteria. It feeds `specs/modules/visualiser.md` V3h. The owner
 asked for it after stopping the haze build: "Je mag het gerust een stap groter trekken! … een onderzoekteam … die

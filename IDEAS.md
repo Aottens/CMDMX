@@ -107,8 +107,10 @@ the backlog, not the whole idea.
 | IDEA-79 | CMDMXVIZ's window: a sidebar of icons instead of the row of buttons, an inspector with a fixture's properties, numbers that say what they are | specced: `visualiser.md` VIS-63..66 (VIZ-10) | CMDMXVIZ track, next (owner 2026-12-13) | VIS-06, 40, 41, 60 (`ui.rs`) |
 | IDEA-80 | CMDMXVIZ in two or four views, each its own type (Perspective, Top, Front, Back, Left, Right), as 3ds Max | specced: `visualiser.md` VIS-67..71 (VIZ-10) | CMDMXVIZ track, after IDEA-79 (owner 2026-12-13) | VIS-12, 34, 37..39, 48..51 (`camera.rs`, `edit.rs`) |
 | IDEA-81 | CMDMXVIZ draws multi-cell fixtures as they are built: rings on a wash's or mover's lens, a grid, a line for a bar; cells from GDTF | specced: `visualiser.md` VIS-72..75 (VIZ-10) | CMDMXVIZ track, beside IDEA-79 (owner 2026-12-13) | VIS-08, 10, 46 (`rig.rs`, `gdtf.rs`) |
-| IDEA-82 | Haze in CMDMXVIZ as a level the operator sets: beams that show only in haze, the air hazy, kept with the stage | specced: `visualiser.md` VIS-76..79 (VIZ-11); its look goes on in IDEA-84 (V3h) | CMDMXVIZ track, before V3f's builds (owner 2026-12-13) | VIS-11, 55, 59..61, 63 (`rig.rs` `BEAM_GAIN`) |
-| IDEA-84 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md` | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
+| IDEA-82 | Haze in CMDMXVIZ as a level the operator sets: beams that show only in haze, the air hazy, kept with the stage | specced: `visualiser.md` VIS-76..79 (VIZ-11); its look goes on in IDEA-85 (V3h) | CMDMXVIZ track, before V3f's builds (owner 2026-12-13) | VIS-11, 55, 59..61, 63 (`rig.rs` `BEAM_GAIN`) |
+| IDEA-83 | Easy (volunteer) mode: a separate playback-only screen, on looks the LD defines, so non-experts can run the same show without being daunted | triaged | 2 (owner 2026-12-14); usable at the first service (VS4-03) | UI, `playbacks.md`, `cuelists.md`, `showfile.md` |
+| IDEA-84 | Before a spec is written, the harness judges whether field research is needed; if so, research agents report on how others solve it first | triaged | harness, now (owner, 2026-12-14) | the harness (`CLAUDE.md`), `docs/research/` |
+| IDEA-85 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md` | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1437,12 +1439,57 @@ first `Beam`). **Open:** a layout per profile (QLC+'s `Layout`) when a fixture i
 **Owner's intent:** "Eerst haze dacht ik?", then, on hearing the brief put it in V5: "Ja, ik wil hem wel eerst, want dan
 zien we ook beter in het vervolg wat de app doet." **Phase:** CMDMXVIZ track, before V3f's builds; spec V3g,
 `visualiser.md` VIS-76..79 (VIZ-11). **What it touches now:** `rig.rs` (`BEAM_GAIN`, one fixed cone brightness).
-**Open:** volumetric light (beams cut by trusses), a hazer's DMX driving the level. The look goes on in IDEA-84.
+**Open:** volumetric light (beams cut by trusses), a hazer's DMX driving the level. The look goes on in IDEA-85.
 
-### IDEA-84 — The beam look in CMDMXVIZ (2026-12-14)
+### IDEA-83 — Easy mode for volunteers (2026-12-14)
+**Owner's intent:** "Idee, vrijwilligersmode, we moeten iets zien te vinden om dik met lightkey te kunnen concurreren, dus
+ik dacht een soort vrijwilligersmodus die minder daunting is voor leken." Non-experts run a show without being daunted:
+compete with Lightkey on ease without giving up the console's power.
+**Shape, as decided by the owner:** "Het moet in eerste instantie in de app, in een los scherm, die makkelijk te vinden is,
+of tijdens het opstarten kan je kiezen, regular of basis ofzo? Je krijgt hetzelfde project, maar andere indeling, alleen
+playback geen programmer, gebasseerd op looks die vooraf gedefinieerd zijn. De easy mode is door de LD te bouwen en klaar
+te zetten, er komt dus ook geen optie easy mode als de view niet opgebouwd is!"
+- In the app first: a separate screen that is easy to find; it can also be chosen at launch (Regular or Easy).
+- The same show, a different layout: playback only, no programmer, based on looks the LD has defined in advance.
+- The LD builds and sets up the Easy view. A show without one offers no Easy option at all.
+**Triage:**
+- Phase: 2 (owner, 2026-12-14), and usable at the first service (VS4-03): "Fase 2 is goed, want ik wil dat het bij de
+  eerste kerk run (dat is nog wel steeds ons meetpunt) al gebruikt kan worden!" The phase groups the work, it is not
+  the order: it is planned now and lands before VS4-03.
+- Module: UI; playbacks and cue lists, and the show file (the view is stored in the show) as likely touch points.
+**What it touches now:** existing looks and playbacks; console mode (UI-26) and the lock with its lock code (UI-38,
+UI-85), the likely way out of Easy mode; the phone remote (IDEA-42, `remote.md` RMT) and the assistant as possible
+later extensions.
+**Open questions:** can a volunteer change anything beyond playback, such as intensity or colour within limits the LD
+sets; how the LD builds the view (picking looks, playbacks and cue lists onto a grid, or generated from the show's
+looks); how you leave Easy mode (a code, or the lock); whether it comes to the phone or iPad later; which Lightkey
+features it is measured against.
+
+### IDEA-84 — Field research before a spec (2026-12-14)
+**Owner's intent:** "idee voor het harnas. Als er een spec geschreven wordt, moet het harnas inschatten of veld research
+nodig is. Zo ja, dan moeten er research agents worden gestart die eerst met een resultaat terugkomen. Dit om te zorgen dat
+we competetief blijven in het werkveld, maar ook om te zorgen dat we het wiel niet opnieuw uitvinden, beter goed gejat dan
+slecht bedacht is een beetje het idee hierachter. Straigth up kopieren hoeft niet, maar inspiratie putten uit daarentegen..."
+- Before writing a spec, the harness judges whether field research is needed.
+- When it is, research agents study how other products solve it and report back first; the spec builds on that.
+- To stay competitive and not reinvent the wheel ("better well stolen than badly invented"): take inspiration, don't copy.
+**Triage:**
+- Phase: harness, now (owner, 2026-12-14).
+- Module: the harness, `CLAUDE.md` loop step 1, perhaps with a criterion module as `autoreview.md` has; findings in
+  `docs/research/`.
+**What it touches now:** `CLAUDE.md` step 1 *Spec first*; the existing `docs/research/` (for example `everyday-gaps.md`);
+Titan is already the named behavioural reference. First applied by hand to the IDEA-83 Easy mode spec
+(`docs/research/easy-mode.md`).
+**Answered (owner, 2026-12-14):** the spec session decides whether research is needed, and every specs PR names its
+research file or says why none was needed, checked in CI. The fixed comparison set is Titan, grandMA3, ChamSys, Eos,
+Onyx, Lightkey and QLC+, extended per topic. Built now, in the harness, like auto-review.
+**Open questions:** the cost limit on agents per spec (proposed in the spec).
+
+### IDEA-85 — The beam look in CMDMXVIZ (2026-12-14)
 **Owner's intent:** stopping the haze build in its run: "Heel eerlijk, ik vind de bundels niet overtuigend, vooral niet
 als ik het vergelijk met een capture sweden bijvoorbeeld"; "De bundel is alles! Daar valt of staat de hele viz tool
 mee!"; then "Je mag het gerust een stap groter trekken!", with a research team on how WYSIWYG, Capture and others do it,
-and whether Bevy is the right tool. **Phase:** CMDMXVIZ track, now; research `specs/visualiser-beams.md`, spec V3h,
-`visualiser.md` VIS-80..85 (VIZ-12). **What it touches now:** `rig.rs` (the shells, `BEAM_GAIN`), `camera.rs`
-(`AcesFitted`), the Bevy features. **Open:** gobos, prisms and frost in the beam; haze that moves; beams cut by trusses.
+and whether Bevy is the right tool. **Phase:** CMDMXVIZ track, now; research `specs/visualiser-beams.md` (the first
+use of IDEA-84's field research), spec V3h, `visualiser.md` VIS-80..85 (VIZ-12; approved by owner 2026-12-14).
+**What it touches now:** `rig.rs` (the shells, `BEAM_GAIN`), `camera.rs` (`AcesFitted`), the Bevy features.
+**Open:** gobos, prisms and frost in the beam; haze that moves; beams cut by trusses.
