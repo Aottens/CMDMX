@@ -12,15 +12,15 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use cmdmx_scene::gdtf::Model;
 use cmdmx_scene::{
-    aim, beam_edges, cut_off, march_steps, pool_angles, pool_power, Body, Deck, Fixture3d, Kind,
-    Light, Part, Scene, Shape, Stage, DEFAULT_PITCH,
+    beam_edges, cut_off, march_steps, pool_angles, pool_power, Body, Deck, Fixture3d, Kind,
+    LensShape, Light, Part, Scene, Shape, Source, Stage, DEFAULT_PITCH,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use crate::beam::{self, BeamMaterial, BeamUniform};
-use crate::view::{head_tilt, mover_lens, orientation, part, to_bevy, yoke, PIVOT};
+use crate::view::{head_tilt, orientation, part, to_bevy, yoke, PIVOT};
 use crate::Current;
 
 /// A pool's luminous power in lumens at full intensity (Bevy counts a spot light's lumens as if it
@@ -33,11 +33,11 @@ const DARK_LENS: Color = Color::srgb(0.02, 0.02, 0.02);
 /// Everything the rebuild spawns at top level, so one query removes it.
 #[derive(Component)]
 pub struct Rig;
-/// An emitter's place in the scene: the body's index, and the cell when it has cells.
+/// An emitter's place in the scene: the body's index and which of its lights it carries.
 #[derive(Component, Clone, Copy)]
 pub struct Emit {
     body: usize,
-    cell: Option<usize>,
+    source: Source,
 }
 /// A mover's yoke (the arms), turned by its body's pan; holds the body's index.
 #[derive(Component)]
@@ -236,7 +236,7 @@ pub fn rebuild(
             (&mut materials, &mut beams),
             &look,
             (&models.0, &assets),
-            scene.fixture3d(b.id),
+            scene,
             i,
             b,
             cmdmx_scene::label_lift(scene, b.id),
@@ -395,6 +395,31 @@ fn shape(b: &Body) -> Vec<(Mesh, Vec3)> {
     }
 }
 
+/// VIS-72: a cell's lens as a flat mesh in the lens plane and where it lies in it (Bevy axes: the
+/// plan's own (x, y) is (x, -z)).
+fn lens_mesh(shape: LensShape) -> (Mesh, Vec3) {
+    match shape {
+        LensShape::Slot { x, width } => (
+            Cuboid::new((width * 0.8).max(0.02), 0.01, 0.06).into(),
+            Vec3::new(x, 0.0, 0.0),
+        ),
+        LensShape::Square { at, side } => (
+            Cuboid::new(side * 0.9, 0.01, side * 0.9).into(),
+            Vec3::new(at[0], 0.0, -at[1]),
+        ),
+        LensShape::Disc { radius }
+        | LensShape::Ring {
+            inner: 0.0,
+            outer: radius,
+        } => (Cylinder::new(radius, 0.01).into(), Vec3::ZERO),
+        LensShape::Ring { inner, outer } => (
+            Mesh::from(Extrusion::new(Annulus::new(inner, outer), 0.01))
+                .rotated_by(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+            Vec3::ZERO,
+        ),
+    }
+}
+
 /// A dark lens (VIS-09), lit by `relight`.
 fn lens_of(
     emit: Emit,
@@ -419,64 +444,61 @@ fn spawn_body(
     (materials, beam_materials): (&mut Assets<StandardMaterial>, &mut Assets<BeamMaterial>),
     look: &Look,
     (models, assets): (&Dir, &AssetServer),
-    gdtf: Option<&Fixture3d>,
+    scene: &Scene,
     index: usize,
     b: &Body,
     lift: f32,
 ) {
+    let gdtf = scene.fixture3d(b.id);
     let root = Transform {
         translation: to_bevy(b.at),
         rotation: orientation(b.rot, b.tilt, b.roll),
         ..default()
     };
-    // (where the lens sits along the body's axis, the plan point it shines from, its lens)
-    let p = pitch(b);
-    let n = b.cells.len() as f32;
-    let emitters: Vec<(Emit, f32, [f32; 3], Mesh)> = if b.cells.is_empty() {
-        let lens = match b.kind {
-            Kind::Bar => Cuboid::new(0.9, 0.01, 0.06).into(),
-            k => Cylinder::new(k.lens() / 2.0, 0.01).into(),
+    // VIS-72..74: each lens as (its emitter, the GDTF part it lies on, its mesh, where in the part).
+    let draws: Vec<(Emit, Option<usize>, Mesh, Vec3)> = if b.cells.is_empty() {
+        let emit = Emit {
+            body: index,
+            source: Source::Body,
         };
-        vec![(
-            Emit {
-                body: index,
-                cell: None,
-            },
-            0.0,
-            b.at,
-            lens,
-        )]
+        match gdtf.and_then(|f| f.beam()) {
+            Some(g) => vec![(
+                emit,
+                Some(g.part),
+                Cylinder::new(g.lens() / 2.0, 0.01).into(),
+                Vec3::ZERO,
+            )],
+            None => {
+                let lens = match b.kind {
+                    Kind::Bar => Cuboid::new(0.9, 0.01, 0.06).into(),
+                    k => Cylinder::new(k.lens() / 2.0, 0.01).into(),
+                };
+                vec![(emit, None, lens, Vec3::ZERO)]
+            }
+        }
     } else {
-        (b.cells.iter().enumerate())
+        (scene.cell_lenses(index).into_iter().enumerate())
             .map(|(k, c)| {
-                // PLN-27: along the body's own axis, as the scene lays the cells out.
-                let dx = (k as f32 - (n - 1.0) / 2.0) * p;
-                let lens = Cuboid::new((p * 0.8).max(0.02), 0.01, 0.06).into();
-                (
-                    Emit {
-                        body: index,
-                        cell: Some(k),
-                    },
-                    dx,
-                    c.at,
-                    lens,
-                )
+                let (mesh, at) = lens_mesh(c.shape);
+                let emit = Emit {
+                    body: index,
+                    source: Source::Cell(k),
+                };
+                (emit, c.part, mesh, at)
             })
             .collect()
     };
-    let mut beams = Vec::new();
+    let beams: Vec<Emit> = (scene.sources(index).into_iter())
+        .map(|source| Emit {
+            body: index,
+            source,
+        })
+        .collect();
     let mut root = commands.spawn((Rig, root, Visibility::default()));
     root.with_children(|c| {
         if let Some(f) = gdtf {
             // VIS-46: the file's parts, each posed by `pose`; the lens disc sits on the beam part.
             let pose = f.pose(0.0, 0.0);
-            let beam = f.beam.as_ref().filter(|_| b.cells.is_empty());
-            let mut lenses = emitters
-                .into_iter()
-                .map(|(emit, ..)| emit)
-                .collect::<Vec<_>>();
-            // Each lens gets its cone and pool, as the kind's bodies do.
-            beams.extend(lenses.iter().copied());
             for (i, p) in f.parts.iter().enumerate() {
                 let at = pose.get(i).map_or(Transform::default(), |m| part(*m));
                 c.spawn((
@@ -504,26 +526,16 @@ fn spawn_body(
                         }
                         None => {}
                     }
-                    if let Some(beam) = beam.filter(|x| x.part == i) {
-                        for emit in lenses.drain(..) {
-                            g.spawn(lens_of(
-                                emit,
-                                meshes.add(Cylinder::new(beam.lens() / 2.0, 0.01)),
-                                materials,
-                            ));
-                        }
+                    for (emit, _, mesh, at) in draws.iter().filter(|d| d.1 == Some(i)) {
+                        g.spawn(lens_of(*emit, meshes.add(mesh.clone()), materials))
+                            .insert(Transform::from_translation(*at));
                     }
                 });
             }
-            // Cells, or no beam in the file: the lenses as the kind has them.
-            for emit in lenses {
-                let mesh: Mesh = match emit.cell {
-                    None => Cylinder::new(b.kind.lens() / 2.0, 0.01).into(),
-                    Some(_) => Cuboid::new((p * 0.8).max(0.02), 0.01, 0.06).into(),
-                };
-                let dx = emit.cell.map_or(0.0, |k| (k as f32 - (n - 1.0) / 2.0) * p);
-                c.spawn(lens_of(emit, meshes.add(mesh), materials))
-                    .insert(Transform::from_translation(Vec3::new(dx, 0.0, 0.0)));
+            // No beam in the file: the lenses as the kind has them.
+            for (emit, _, mesh, at) in draws.iter().filter(|d| d.1.is_none()) {
+                c.spawn(lens_of(*emit, meshes.add(mesh.clone()), materials))
+                    .insert(Transform::from_translation(*at));
             }
             return;
         }
@@ -541,7 +553,7 @@ fn spawn_body(
                 ));
             }
             let mut lenses = Vec::new();
-            for (emit, dx, _, lens) in emitters {
+            for (emit, _, lens, at) in draws {
                 lenses.push((
                     Lens,
                     emit,
@@ -551,9 +563,8 @@ fn spawn_body(
                         unlit: true,
                         ..default()
                     })),
-                    Transform::from_translation(Vec3::new(dx, 0.0, 0.0)),
+                    Transform::from_translation(at),
                 ));
-                beams.push(emit);
             }
             if b.kind != Kind::Mover {
                 for l in lenses {
@@ -658,65 +669,20 @@ struct Beam {
 }
 
 fn light_of(scene: &Scene, e: &Emit, t: f64) -> Light {
-    let body = scene.bodies.get(e.body);
-    match e.cell {
-        None => body.map(|b| b.light_at(t)),
-        Some(k) => body.and_then(|b| b.cells.get(k)).map(|c| c.light_at(t)),
-    }
-    .unwrap_or(Light::DARK)
+    scene.light(e.body, e.source, t)
 }
 
 fn beam_of(scene: &Scene, stage: &Stage, e: &Emit) -> Option<Beam> {
-    let b = scene.bodies.get(e.body)?;
-    // FIX-68: the lens as drawn, below the place for a kind body, on it for a GDTF body.
-    let from = scene.lens_of(e.body, e.cell)?;
-    let (head, kind, lens) = match e.cell {
-        None => (b.head, b.kind, b.kind.lens()),
-        // The cells of any body shine as a bar's do.
-        Some(k) => {
-            let c = b.cells.get(k)?;
-            (c.head, Kind::Bar, b.cell_lens())
-        }
-    };
-    let gdtf = (e.cell.is_none())
-        .then(|| scene.fixture3d(b.id))
-        .flatten()
-        .and_then(|f| Some((f, f.beam.as_ref()?)));
-    let rest = gdtf.map_or(kind.beam_angle(), |(_, g)| g.beam_angle);
-    let (pan, tilt, zoom) = head.map_or((0.0, 0.0, rest), |h| (h.pan, h.tilt, h.zoom));
-    if let Some((f, g)) = gdtf {
-        // VIS-46: the beam leaves the file's Beam geometry, with its radius and softness.
-        let (off, dir) = f.aim(b.rot, b.tilt, b.roll, pan, tilt)?;
-        let from = [from[0] + off[0], from[1] + off[1], from[2] + off[2]];
-        let (len, normal) = stage.end(from, dir);
-        return Some(Beam {
-            from,
-            dir,
-            len,
-            normal,
-            angle: zoom,
-            field: g.field_at(zoom, kind),
-            lens: g.lens(),
-        });
-    }
-    let dir = aim(b.rot, b.tilt, b.roll, pan, tilt);
-    // A kind mover's lens turns with its head, away from the body's point; a GDTF body without a
-    // Beam draws its lens fixed on its place (FIX-68).
-    let from = match (e.cell, kind) {
-        (None, Kind::Mover) if scene.fixture3d(b.id).is_none() => {
-            mover_lens(from, b.rot, b.tilt, b.roll, pan, tilt)
-        }
-        _ => from,
-    };
-    let (len, normal) = stage.end(from, dir);
+    let r = scene.ray(e.body, e.source)?;
+    let (len, normal) = stage.end(r.from, r.dir);
     Some(Beam {
-        from,
-        dir,
+        from: r.from,
+        dir: r.dir,
         len,
         normal,
-        angle: zoom,
-        field: kind.field_angle(zoom),
-        lens,
+        angle: r.angle,
+        field: r.field,
+        lens: r.lens,
     })
 }
 

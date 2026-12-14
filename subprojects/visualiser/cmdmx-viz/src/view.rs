@@ -53,21 +53,7 @@ pub fn part(m: [[f32; 4]; 4]) -> Transform {
     Transform::from_matrix(c * Mat4::from_cols_array_2d(&m).transpose() * c.inverse())
 }
 
-/// How far a mover's tilt pivot sits above its lens plane (and its lens below the pivot), in metres.
-pub const PIVOT: f32 = 0.26;
-
-/// VIS-23: where a mover's lens is, in plan: the head turns about the pivot, so the lens sits
-/// PIVOT along the aim from a point PIVOT above the body's point.
-pub fn mover_lens(at: [f32; 3], rot: f32, tilt: f32, roll: f32, pan: f32, head: f32) -> [f32; 3] {
-    let up = cmdmx_scene::orient(rot, tilt, roll, [0.0, 0.0, PIVOT]);
-    let d = cmdmx_scene::aim(rot, tilt, roll, pan, head);
-    let [x, y, z] = at;
-    [
-        x + up[0] + PIVOT * d[0],
-        y + up[1] + PIVOT * d[1],
-        z + up[2] + PIVOT * d[2],
-    ]
-}
+pub use cmdmx_scene::PIVOT;
 
 /// VIS-12: (eye, target) of the front view: from the audience on the room floor, 12 m from the
 /// front edge, 1.7 m up, looking at the deck's centre.
@@ -83,7 +69,7 @@ pub fn front_view(deck: &Deck) -> (Vec3, Vec3) {
 mod tests {
     use super::*;
     use bevy::math::{Mat4, Quat, Vec3, Vec4Swizzles};
-    use cmdmx_scene::Deck;
+    use cmdmx_scene::{mover_lens, Deck};
 
     fn close(a: Vec3, b: Vec3) -> bool {
         (a - b).length() < 1e-4
@@ -207,13 +193,13 @@ mod tests {
             ],
             pan: Some(1),
             tilt: Some(2),
-            beam: Some(Beam {
+            beams: vec![Beam {
                 part: 3,
                 beam_angle: 20.0,
                 field_angle: 30.0,
                 radius: 0.07,
                 beam_type: BeamType::Spot,
-            }),
+            }],
         }
     }
 

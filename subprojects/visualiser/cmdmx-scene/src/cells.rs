@@ -1,0 +1,259 @@
+//! VIS-72..74 (V3f): a fixture's cells as it is built: where each lies on the lens, which beam it
+//! throws and in which light it glows. Pure; the viewer draws what this says.
+
+use crate::gdtf::Beam;
+use crate::head::{aim, mover_lens, orient};
+use crate::{Kind, Light, Scene};
+
+/// How a kind lays its cells on the lens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layout {
+    Line,
+    Rings,
+    Grid,
+}
+
+impl Kind {
+    /// VIS-72: a bar's cells stand in a line, a mover's and wash's are rings, the rest a grid.
+    pub fn layout(&self) -> Layout {
+        match self {
+            Kind::Bar => Layout::Line,
+            Kind::Mover | Kind::Wash => Layout::Rings,
+            Kind::Dimmer | Kind::Other => Layout::Grid,
+        }
+    }
+}
+
+/// A cell's part of the lens, in the lens's own plane (x the body's +x, y its +y; the top as the
+/// audience sees it is -y). Metres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LensShape {
+    Slot { x: f32, width: f32 },
+    Ring { inner: f32, outer: f32 },
+    Square { at: [f32; 2], side: f32 },
+    Disc { radius: f32 },
+}
+
+/// A cell's lens: the GDTF part it lies on (`None`: the kind's lens, drawn on its place).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CellLens {
+    pub part: Option<usize>,
+    pub shape: LensShape,
+}
+
+/// Which light a beam or lens carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    Body,
+    Cell(usize),
+    Rings,
+}
+
+/// A beam before it meets a surface (plan coordinates, `dir` unit, angles in degrees, `lens` m).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ray {
+    pub from: [f32; 3],
+    pub dir: [f32; 3],
+    pub angle: f32,
+    pub field: f32,
+    pub lens: f32,
+}
+
+/// VIS-72: `n` cells on a lens `lens` wide; `pitch` is a line's cell width.
+pub fn lay_cells(layout: Layout, n: usize, lens: f32, pitch: f32) -> Vec<LensShape> {
+    let nf = n as f32;
+    match layout {
+        Layout::Line => (0..n)
+            .map(|k| LensShape::Slot {
+                x: (k as f32 - (nf - 1.0) / 2.0) * pitch,
+                width: pitch,
+            })
+            .collect(),
+        Layout::Rings => {
+            let w = lens / 2.0 / nf;
+            (0..n)
+                .map(|k| LensShape::Ring {
+                    inner: k as f32 * w,
+                    outer: (k + 1) as f32 * w,
+                })
+                .collect()
+        }
+        Layout::Grid => {
+            let cols = (nf.sqrt().ceil() as usize).max(1);
+            let rows = n.div_ceil(cols);
+            let side = lens / cols as f32;
+            (0..n)
+                .map(|k| LensShape::Square {
+                    at: [
+                        ((k % cols) as f32 - (cols as f32 - 1.0) / 2.0) * side,
+                        ((k / cols) as f32 - (rows as f32 - 1.0) / 2.0) * side,
+                    ],
+                    side,
+                })
+                .collect()
+        }
+    }
+}
+
+/// VIS-73: the light of rings as one: cell `k` of `n` holds `(2k+1)/n²` of the lens.
+pub fn mix(lights: &[Light]) -> Light {
+    let n2 = (lights.len() * lights.len()) as f32;
+    let (mut i, mut c) = (0.0, [0.0; 3]);
+    for (k, l) in lights.iter().enumerate() {
+        let s = (2 * k + 1) as f32 / n2 * l.i;
+        i += s;
+        for (a, b) in c.iter_mut().zip(l.rgb) {
+            *a += s * b;
+        }
+    }
+    if i > 0.0 {
+        Light {
+            i,
+            rgb: c.map(|v| v / i),
+        }
+    } else {
+        Light::DARK
+    }
+}
+
+fn along(o: [f32; 3], d: [f32; 3], t: f32) -> [f32; 3] {
+    [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]]
+}
+
+impl Scene {
+    fn beams_of(&self, index: usize) -> &[Beam] {
+        let f = self.bodies.get(index).and_then(|b| self.fixture3d(b.id));
+        f.map_or(&[], |f| &f.beams)
+    }
+
+    /// VIS-72..74: the lights a body throws: one, one per cell, or one for its rings.
+    pub fn sources(&self, index: usize) -> Vec<Source> {
+        let Some(b) = self.bodies.get(index) else {
+            return Vec::new();
+        };
+        let n = b.cells.len();
+        if n == 0 {
+            vec![Source::Body]
+        } else if self.beams_of(index).len() == n || b.kind.layout() != Layout::Rings {
+            (0..n).map(Source::Cell).collect()
+        } else {
+            vec![Source::Rings]
+        }
+    }
+
+    /// VIS-72, VIS-74: each cell's lens; empty without cells.
+    pub fn cell_lenses(&self, index: usize) -> Vec<CellLens> {
+        let Some(b) = self.bodies.get(index) else {
+            return Vec::new();
+        };
+        let (n, beams) = (b.cells.len(), self.beams_of(index));
+        if n == 0 {
+            return Vec::new();
+        }
+        if beams.len() == n {
+            return (beams.iter())
+                .map(|g| CellLens {
+                    part: Some(g.part),
+                    shape: LensShape::Disc { radius: g.radius },
+                })
+                .collect();
+        }
+        let (part, lens) = beams
+            .first()
+            .map_or((None, b.kind.lens()), |g| (Some(g.part), g.lens()));
+        lay_cells(b.kind.layout(), n, lens, b.cell_lens())
+            .into_iter()
+            .map(|shape| CellLens { part, shape })
+            .collect()
+    }
+
+    /// VIS-72..74: the beam of `source` of body `index`, before it meets a surface.
+    pub fn ray(&self, index: usize, source: Source) -> Option<Ray> {
+        let b = self.bodies.get(index)?;
+        let n = b.cells.len();
+        let f = self.fixture3d(b.id);
+        let beams = self.beams_of(index);
+        let layout = b.kind.layout();
+        let own = n > 0 && beams.len() == n; // each cell on its own Beam
+        let k = match source {
+            Source::Body if n == 0 => None,
+            Source::Cell(k) if k < n => Some(k),
+            Source::Rings if n > 0 && layout == Layout::Rings => None,
+            _ => return None,
+        };
+        // Rings share the body's head; other cells have their own.
+        let head = match k {
+            Some(k) if own || layout != Layout::Rings => b.cells.get(k)?.head,
+            _ => b.head,
+        };
+        let rest = beams.first().map_or(b.kind.beam_angle(), |g| g.beam_angle);
+        let (pan, tilt, zoom) = head.map_or((0.0, 0.0, rest), |h| (h.pan, h.tilt, h.zoom));
+        let beam = match k {
+            Some(k) if own => beams.get(k),
+            _ => beams.first(),
+        };
+        let (angle, field) = match beam {
+            Some(g) => {
+                let a = if rest > 0.0 {
+                    zoom * g.beam_angle / rest
+                } else {
+                    zoom
+                };
+                (a, g.field_at(a, b.kind))
+            }
+            None => (zoom, b.kind.field_angle(zoom)),
+        };
+        let place = self.lens_of(index, None)?;
+        let (rot, t, roll) = (b.rot, b.tilt, b.roll);
+        let (origin, dir, ex, ey, full) = match (f, beam) {
+            (Some(f), Some(g)) => {
+                let [o, d, ex, ey] = f.axes_part(g.part, rot, t, roll, pan, tilt)?;
+                (along(place, o, 1.0), d, ex, ey, g.lens())
+            }
+            _ => {
+                // A kind mover's lens turns with its head; a GDTF body without a Beam keeps it
+                // on its place (FIX-68).
+                let o = if b.kind == Kind::Mover && f.is_none() {
+                    mover_lens(place, rot, t, roll, pan, tilt)
+                } else {
+                    place
+                };
+                let (ex, ey) = (
+                    orient(rot, t, roll, [1.0, 0.0, 0.0]),
+                    orient(rot, t, roll, [0.0, 1.0, 0.0]),
+                );
+                (o, aim(rot, t, roll, pan, tilt), ex, ey, b.kind.lens())
+            }
+        };
+        let shape = k.and_then(|k| self.cell_lenses(index).get(k).map(|c| c.shape));
+        let (from, lens) = match shape {
+            Some(LensShape::Slot { width, .. }) if beam.is_none() => {
+                (self.lens_of(index, k)?, width)
+            }
+            Some(LensShape::Slot { x, width }) => (along(origin, ex, x), width),
+            Some(LensShape::Square { at, side }) => {
+                (along(along(origin, ex, at[0]), ey, at[1]), side)
+            }
+            _ => (origin, full),
+        };
+        Some(Ray {
+            from,
+            dir,
+            angle,
+            field,
+            lens,
+        })
+    }
+
+    /// VIS-73: the light `source` of body `index` shows at time `t`.
+    pub fn light(&self, index: usize, source: Source, t: f64) -> Light {
+        let Some(b) = self.bodies.get(index) else {
+            return Light::DARK;
+        };
+        match source {
+            Source::Body => b.light_at(t),
+            Source::Cell(k) => b.cells.get(k).map_or(Light::DARK, |c| c.light_at(t)),
+            Source::Rings => mix(&(b.cells.iter().map(|c| c.light_at(t))).collect::<Vec<_>>()),
+        }
+    }
+}

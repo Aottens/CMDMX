@@ -83,7 +83,7 @@ fn vis_46_pan_and_tilt_turn_the_geometries_their_channels_name() {
 #[test]
 fn vis_46_the_beam_leaves_the_beam_geometry_with_its_angle_and_radius() {
     let f = read(&mover(MOVER), Some("Standard")).unwrap();
-    let beam = f.beam.as_ref().unwrap();
+    let beam = f.beam().unwrap();
     assert_eq!(beam.part, 3);
     assert_eq!(beam.beam_angle, 20.0);
     assert_eq!(beam.field_angle, 30.0);
@@ -318,11 +318,11 @@ fn vis_46_a_gdtf_bodys_beams_start_at_the_lenses_drawn() {
     };
     // A Beam geometry: the beam leaves it, `Fixture3d::aim`'s offset from the place.
     let s = with(0, MOVER);
-    assert!(s.fixture3d(1).unwrap().beam.is_some());
+    assert!(s.fixture3d(1).unwrap().beam().is_some());
     assert_eq!(s.lens_of(0, None), Some(s.bodies[0].at));
     // No Beam geometry: the lens on the place.
     let s = with(0, &no_beam);
-    assert!(s.fixture3d(1).unwrap().beam.is_none());
+    assert!(s.fixture3d(1).unwrap().beam().is_none());
     assert_eq!(s.lens_of(0, None), Some(s.bodies[0].at));
     // Cells: each lens on its cell.
     let s = with(3, MOVER);
@@ -344,7 +344,7 @@ fn beam(angle: &str, field: &str, kind: &str) -> cmdmx_scene::gdtf::Beam {
         &format!(r#"BeamAngle="{angle}" FieldAngle="{field}" BeamRadius="0.07" BeamType="{kind}""#),
     );
     assert_ne!(xml, MOVER);
-    read(&mover(&xml), None).unwrap().beam.unwrap()
+    read(&mover(&xml), None).unwrap().beam().cloned().unwrap()
 }
 
 #[test]
