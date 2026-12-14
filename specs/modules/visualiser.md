@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** **VIS-86..91 (V3i, IDEA-86) approved by owner 2026-12-14 (VIZ-13, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -1074,6 +1074,114 @@ There is no CMDMX task.
   - VZB-32: the manual and the run against Capture (VIS-85).
   - Needs VZB-34, and the owner's Capture pictures before the run.
 - VZB-25 and VZB-29 wait for VZB-33.
+
+## V3i: tools and placing (VIZ-13, IDEA-86; approved by owner 2026-12-14, every recommendation accepted)
+IDEA-86 (owner, 2026-12-14). Its intent, in the owner's words: "ik vind de bar waar je dingen kan plaatsen vaag. Want
+ineens plaats je iets! Je zou eigenlijk verwachten dat je daar eerst modifiers hebt, als zoomen, pannen etc. en dan een
+knop plaatsen en dat je dan dingen kan plaatsen". V3b chose no edit mode (its question 1). That still holds for
+selecting and moving, but a part that appears at the middle of the view on one click surprises.
+
+The research is in `docs/research/visualiser-tools.md`. In short:
+- **Placing is armed almost everywhere:** you say where before a part appears. WYSIWYG, Vectorworks, Vision, SketchUp
+  and Blender do it as a tool and then a click in the view. Capture, Depence and Lightkey do it by dragging from a
+  library. Only the consoles' own visualisers (grandMA3, MagicQ, Titan) add at a default spot, as CMDMXVIZ does today.
+- **Navigation stays on mouse and gestures, with tools as a second route.** grandMA3, Vision, Fusion and Blender show
+  orbit, pan and zoom as tools or buttons. A held Space pans in Vision, Vectorworks, Lightkey and Figma.
+- **A mode shows itself at least twice** (NN/g): a lit tool and a changed pointer. WYSIWYG adds a prompt line that names
+  the next step, and grandMA3 names the mode in the title bar.
+- **Esc cancels everywhere.** Figma goes back to selecting after one placement; WYSIWYG keeps placing until told
+  otherwise.
+
+The criteria (VIS-86..91):
+- **VIS-86** **Tools at the top of the sidebar** (amends VIS-63's groups). The sidebar's first group holds the tools,
+  one of them on at a time, lit in the accent colour:
+  - **Select** (**V**), on at start and after Esc. It works as today: a click selects, a drag on the selection moves
+    it, a drag elsewhere orbits, ⇧-drag or two fingers pan, scroll or pinch zoom (VIS-12, VIS-37, VIS-38).
+  - **Orbit** (**O**), **Pan** (**H**) and **Zoom** (**Z**). A drag only does that: orbit, pan, or zoom with a drag up
+    to come closer. They select nothing and move nothing. In an orthographic view **Orbit** pans, as such a view never
+    orbits (VIS-69). Gestures, scroll and pinch keep working in every tool.
+  - **Frame** (**F**), a button and not a tool: it frames the deck as **F** does now (VIS-12, VIS-69).
+  - Space held lends **Pan** while it is held, then the tool before comes back. Space reaches the view, never a
+    sidebar button.
+  The pointer shows the tool: an arrow for Select, an open hand for Pan that closes while dragging, and a crosshair
+  while placing (VIS-88). Tools, keys and tooltips come from VIS-63's one list. The tool state lies in `cmdmx-scene`.
+  Tests `vis_86_…` (each key picks its tool, Esc picks Select, Space lends Pan and gives it back, Orbit pans in an
+  orthographic view).
+- **VIS-87** **One button to add** (amends VIS-41 and VIS-63). The parts' icons leave the sidebar. In the second group,
+  **Add** (**+**, a plus) opens a list beside the sidebar: each kind of VIS-41 with its icon *and* its name, then
+  **Import model…**. Picking a kind starts placing it (VIS-88), and Esc or a click elsewhere closes the list. **Import
+  model…** opens the file dialog first, then places the model the same way. A part may also be dragged from the list
+  into a view, with the same ghost and the same drop. Tests `vis_87_…` (every addable kind in the list with a name,
+  a pick starts placing that kind).
+- **VIS-88** **Placing with a ghost.** While placing, a see-through body of the part at its VIS-41 size follows the
+  pointer:
+  - It stands on the surface under the pointer: the top of a deck, a box or stairs, else the room's floor, else the
+    floor plane. Its anchor is the middle of its base, so it stands under the pointer and not beside it.
+  - A Truss or Pipe hangs at its VIS-41 height above that spot, with a thin line down to a mark on the surface.
+  - The spot snaps as a move does (VIS-38: the `plan_grid`, or 0.1 m), and ⌘ places freely.
+  - In an orthographic view the pointer gives the two axes of the view. The part lands on the first surface along
+    the view's direction, else on the floor at the deck's middle.
+  - Where the part cannot go (beyond VIS-26's or PLN-01's range), the ghost turns red and a click places nothing.
+  A click places it with the part's command of VIS-41, one undo step. The part is selected, and the tool goes back
+  to Select. ⇧-click places it and keeps placing for the next one. Esc, a right-click or a click on another tool stops
+  with nothing placed. Return places the part at the middle of the view, as VIS-41 does today, for the keyboard. The
+  spot, the snap and the surface are computed in `cmdmx-scene`. Tests `vis_88_…`:
+  - on a deck, on the floor and outside everything;
+  - a truss's height;
+  - the snap and ⌘;
+  - an orthographic view;
+  - a red spot that places nothing;
+  - one command for a click;
+  - Select after a click, placing still on after ⇧-click.
+- **VIS-89** **A hint at the bottom.** Under the current view, one quiet line says what a click does now and how to
+  stop, for every tool but Select. Examples:
+  - "Click to place a Deck · ⇧-click to place more · Esc to stop";
+  - "On Deck 2", or "On the floor", added while placing;
+  - "Drag to orbit · Esc for Select".
+  With Select there is no line, so the screen stays clean for those who know it. The texts come from `cmdmx-scene`.
+  Tests `vis_89_…` (a text per tool, none for Select, the surface's name).
+- **VIS-90** **The manual's *The window*** gets the tools, **Add** and the hint, and the keys in its key table.
+- **VIS-91** **A hand run**, `tests/manual/visualiser.md` extended. Claude drives it on a copy of *Kerk*:
+  - every tool by button and by key;
+  - Space held while in Select;
+  - a deck placed on the floor and a box on the deck;
+  - two trusses with ⇧-click;
+  - a part placed in Top and in Front;
+  - a red ghost outside the range;
+  - Esc mid-placing;
+  - a part dragged from the list;
+  - **Import model…**;
+  - undo after each.
+  Screenshots of the list, a ghost and the hint go in the run file.
+
+### Out of scope (V3i)
+- Turning a part while placing it. The ring handles (VIS-50) turn it after.
+- A truss that snaps end to end onto another, as WYSIWYG does, and placing a fixture by hand: fixtures stay
+  CMDMX's (VIS-41).
+- A menu bar with an **Insert** menu: the window has none yet.
+- Labels under the sidebar's icons. The list of **Add** carries names, the tools carry tooltips.
+
+### Questions for the owner (V3i)
+Each comes with a recommendation.
+1. **Navigation tools beside the gestures, not instead of them** (VIS-86). *Recommended:* Select keeps today's
+   drag-to-orbit, so nobody loses speed. Orbit, Pan and Zoom are there for whoever looks for them, and for a mouse
+   without a wheel, as grandMA3 and Vision do.
+2. **One Add button with a named list** (VIS-87). *Recommended:* it is the "button to place" you asked for, and the
+   names say what each icon is. The alternative is to keep the eight icons in the sidebar, each starting placing:
+   one click less, but icons without names.
+3. **After one placement, back to Select; ⇧-click places more** (VIS-88). *Recommended:* the way Figma works. A
+   placing tool that stays on leaves extra decks behind by accident; ⇧ makes "more" a choice.
+4. **No hint line with Select** (VIS-89). *Recommended:* a line always on is noise for a regular user. It shows while
+   a tool or placing is on, when it says something new.
+5. **Keys V, O, H, Z, F, + and Space** (VIS-86, 87). *Recommended:* the common keys in SketchUp, Figma and Vision.
+   **A**, **B**, **N** and **P** keep what they do now.
+
+### Builds (V3i)
+There is no CMDMX task.
+- **VZB-35 + VZB-36**, one build, VZB-35 the one M:
+  - VZB-35: the tools, **Add** and its list, placing with the ghost, the hint (VIS-86..89).
+  - VZB-36: the manual and the run (VIS-90, 91).
+  - Needs VIZ-13.
 
 ## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
 V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any

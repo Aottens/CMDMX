@@ -820,6 +820,8 @@ V3h spec `visualiser.md` VIS-80..85, the beam look (VIZ-12, IDEA-85; research `s
 takes over V3g's builds. Builds: VZB-31 + VZB-34 (haze from the branch, then HDR, bloom, lenses and colour; both S);
 VZB-33 + VZB-32 (the beam shader, quality and bench, then the manual and the run against Capture; VZB-33 is the one
 M; needs VZB-34). VZB-25 and VZB-29 wait for VZB-33. No CMDMX task.
+V3i spec `visualiser.md` VIS-86..91, tools and placing (VIZ-13, IDEA-86; research `docs/research/visualiser-tools.md`).
+Builds: VZB-35 + VZB-36 (the tools, Add and placing, then the manual and the run; VZB-35 is the one M). No CMDMX task.
 V4 spec `visualiser.md` VIS-44..47 with LIB-44, 45, IPC-76, PAT-53, SHW-49 (VIZ-06). Builds: VZE-07 alone (S, first);
 VZE-08 alone (M); VZE-09 alone (M); VZE-10 + VZE-11 (export, then the app's Import and Export; VZE-10 is the one M) for
 the CMDMX session; VZB-17 alone (M, needs VZE-07); VZB-16 + VZB-18 (stage objects and `--mvr`, then the run; VZB-16
@@ -885,6 +887,9 @@ is the one M).
 | VIZ-12 | Write the module spec for IDEA-85, the beam look in CMDMXVIZ (light scattered in the haze by a shader per beam, HDR, bloom, glowing lenses, colours that hold, two qualities, measured against Capture), with the research and the `Builds:` line; the owner approves. | IDEA-85 | S | done (2026-12-14, #527) |
 | VZB-33 | `cmdmx-scene` and `cmdmx-viz`: the beam shader on a cone (the ray's stretch, falloff, fade, forward scattering, haze level), *Full* and *Fast* on **B** kept in the stage file, the bench rig; tests `vis_80_…`, `vis_83_…`. Needs VZB-34. | VIS-80, 83, 84 | M | done (2026-12-14, #531) |
 | VZB-34 | `cmdmx-scene` and `cmdmx-viz`: HDR with bloom, lenses that glow by intensity and angle, AgX or TonyMcMapface instead of `AcesFitted`; tests `vis_81_…`. Needs VZB-31. | VIS-81, 82 | S | done (2026-12-14, #529) |
+| VIZ-13 | Write the module spec for IDEA-86, tools and placing in CMDMXVIZ (navigation tools, one Add button with a named list, placing with a ghost on the surface under the pointer, a hint line), with the research and the `Builds:` line; the owner approves. | IDEA-86 | S | done (2026-12-14, #540) |
+| VZB-35 | `cmdmx-scene` and `cmdmx-viz`: the tools (Select, Orbit, Pan, Zoom, Frame, Space to pan), **Add** with its named list and drag, placing with the ghost, snap, red spot, ⇧-click and Esc, the hint line; tests `vis_86_…` to `vis_89_…`. Needs VIZ-13. | VIS-86..89 | M | todo |
+| VZB-36 | The manual's tools and placing in *The window*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-35. | VIS-90, 91 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
