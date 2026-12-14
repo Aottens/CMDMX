@@ -1456,7 +1456,8 @@ te zetten, er komt dus ook geen optie easy mode als de view niet opgebouwd is!"
   the order: it is planned now and lands before VS4-03.
 - Module: UI; playbacks and cue lists, and the show file (the view is stored in the show) as likely touch points.
 **What it touches now:** existing looks and playbacks; console mode (UI-26) and the lock with its lock code (UI-38,
-UI-85), the likely way out of Easy mode; the phone remote (TRB) and the assistant as possible later extensions.
+UI-85), the likely way out of Easy mode; the phone remote (IDEA-42, `remote.md` RMT) and the assistant as possible
+later extensions.
 **Open questions:** can a volunteer change anything beyond playback, such as intensity or colour within limits the LD
 sets; how the LD builds the view (picking looks, playbacks and cue lists onto a grid, or generated from the show's
 looks); how you leave Easy mode (a code, or the lock); whether it comes to the phone or iPad later; which Lightkey
