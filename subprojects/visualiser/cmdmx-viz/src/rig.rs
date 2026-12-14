@@ -855,6 +855,7 @@ pub fn relight(
     current: Res<Current>,
     time: Res<Time>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    camera: Query<&GlobalTransform, (With<Camera3d>, Without<crate::camera::SnapCam>)>,
     lenses: Query<(&Emit, &MeshMaterial3d<StandardMaterial>), With<Lens>>,
     mut cones: Query<
         (
@@ -889,17 +890,24 @@ pub fn relight(
             }
         }
     };
+    let eye = camera.iter().next().map(|g| g.translation());
     for (e, m) in &lenses {
         let l = light_of(scene, e, t);
-        paint(
-            &m.0,
-            if l.is_lit() {
-                let [r, g, b] = l.beam().map(|c| c * dim);
-                Color::srgb(r, g, b)
-            } else {
-                DARK_LENS
-            },
-        );
+        // VIS-81: a lit lens shines past white in its colour, most when seen along its beam.
+        let color = if l.is_lit() {
+            let facing = match (eye, beam_of(scene, &current.stage, e)) {
+                (Some(eye), Some(b)) => {
+                    to_bevy(b.dir).dot((eye - to_bevy(b.from)).normalize_or_zero())
+                }
+                _ => 1.0,
+            };
+            let k = cmdmx_scene::lens_glow(l.i, facing) * dim;
+            let c = Color::srgb(l.rgb[0], l.rgb[1], l.rgb[2]).to_linear();
+            Color::linear_rgb(c.red * k, c.green * k, c.blue * k)
+        } else {
+            DARK_LENS
+        };
+        paint(&m.0, color);
     }
     for (e, m, shape, mut v) in &mut cones {
         let l = light_of(scene, e, t);

@@ -43,7 +43,7 @@ rig plan, effect layers and pixel effects, zones with video and NDI in planes an
 programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), with an Easy
 mode for volunteers (EZB-01); the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs
 (LNK-05). Beside it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next
-release ([spec](specs/modules/visualiser.md); next VZB-31 and VZB-34, the beam look). [`STATE.md`](STATE.md),
+release ([spec](specs/modules/visualiser.md); next VZB-33, the beam shader). [`STATE.md`](STATE.md),
 [`BACKLOG.md`](BACKLOG.md); manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -392,12 +392,15 @@ drag onto a card.*
 - The stage around the rig: room, decks, boxes, stairs, screens, LED walls, trusses with their diagonals, pipes and
   imported glTF models, kept as `<show>.mvr` next to the show (an MVR file other visualisers open); it follows a switch
   or rename of the show, and an unreadable file is kept aside. Without a file, a deck set by `--deck` and `--deck-height`.
-- A lit fixture glows in its colour and level and draws a see-through beam, as wide as its lens, to the first part it
+- A lit fixture's lens glows in its colour, brighter than white at full so it blooms (most when it faces the camera,
+  not when hidden), and the picture keeps saturated colours; it draws a see-through beam, as wide as its lens, to the first part it
   meets or the floor, with a pool of light lying on that surface; cells light apart, and masters, the GM and DBO darken
   it as they darken the output. Beams are soft or hard by kind: brightest on the axis, fading to the edge and along
   their length, so a wash looks soft and wide and a mover a hard spot; a wider zoom spreads the pool thinner.
 - A house light lights the stage for placing: − and + at the end of the button row, or `[` and `]`, set it from 0 %
   (only the lamps) to 100 % in steps of 10; it is kept in the stage file, and a new stage starts at 30 %.
+- Haze beside it: − and +, or `{` and `}`, from 0 % (no beams, only pools and lenses) to 100 % (beams twice as bright
+  and a light fog in the air, in the house light's colour); kept in the stage file, a new stage starts at 50 %.
 - Every change to the stage is one undo step: ⌘Z and ⇧⌘Z in the window, the last 100; a change is written at once
   when CMDMXVIZ quits.
 - Drag orbits, ⇧-drag or two fingers pan, scroll or pinch zoom, **F** is the front view and **P** the frame rate: 60 fps

@@ -198,7 +198,9 @@ so, for example **line 2: no data for 5 s**.
   as base, yoke and head, a wash as a can, a bar as long as its cells, a dimmer as a fresnel, anything else as a box.
   A parked fixture has none. Fixtures not yet placed stand in a row on the floor behind the stage, with their numbers; when the stage has
   a room, the row stands 1 m in front of its back wall, inside the room.
-- **Light**: the lens glows in the fixture's colour and level. A lit fixture draws a beam that leaves the lens as wide as
+- **Light**: a lit lens glows in the fixture's colour, brighter with its level. At full it shines brighter than white
+  and blooms over its surroundings, as a camera sees a lamp; at a low level it only glows. It blooms most when it
+  faces you and least seen from the side, and not at all when something stands in front of it. A lit fixture draws a beam that leaves the lens as wide as
   the lens and widens from there. It ends on the first part of the stage it meets (a wall, a screen, a deck, a truss),
   or on the floor, with a pool lying on that surface; overlapping beams add up. An imported model does not stop light
   yet. A bar lights per cell. A fixture without colour shows
@@ -225,6 +227,12 @@ so, for example **line 2: no data for 5 s**.
   the lamps light the stage) to 100 %; so do the keys **[** and **]** when no number is being typed. It changes
   nothing but the house light, is no step for ⌘Z, and works when CMDMX is locked too. The level is kept with the stage,
   so a show opens as it was left; a new stage starts at 30 %.
+- **Haze**: how much haze hangs in the room. Beside the house light, "Haze 50 %" with its own **−** and **+**, in
+  steps of 10 %; so do **{** and **}** (⇧[ and ⇧]) when no number is being typed. At 0 % the room is clean: no beams,
+  only the pools and the lit lenses. 50 % is the usual look, and at 100 % every beam is twice as bright and the air
+  itself glows faintly, so the far side of the room fades a little. The haze takes the house light's colour, so with
+  the house light at 0 % the room stays dark. Like the house light it changes nothing in the show, is no step for
+  ⌘Z, works when CMDMX is locked, and is kept with the stage; a new stage starts at 50 %.
 
 ## Looking around
 
@@ -240,6 +248,7 @@ so, for example **line 2: no data for 5 s**.
 | **F** | Back to the front view: from the audience, at eye height, 12 m from the stage |
 | **P** | Show or hide the frame rate in the corner |
 | **[** and **]** | House light down and up, 10 % a press |
+| **{** and **}** | Haze down and up, 10 % a press |
 | ⌘Z, ⇧⌘Z | Undo and redo a change to the stage |
 | **A** | Started on its own: allow the assistant to change the stage, or stop it |
 
@@ -252,5 +261,6 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
   other; a lamp that pans the other way shows mirrored.
 - **Turning by mouse.** Rotation, tilt and roll are typed in the panel; there is no handle to turn them yet.
 - **Shadows.** A part stops a beam, but casts no shadow on what lies behind it.
-- **Haze.** The cones stand in for it.
+- **Light in the haze.** A beam is a soft cone of a fixed look; it does not yet grow brighter when you look
+  towards the lens.
 - **Selecting** a fixture in 3D, and screens and media.

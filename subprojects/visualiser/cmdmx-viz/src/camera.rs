@@ -6,6 +6,7 @@ use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::input::gestures::PinchGesture;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::pbr::{DistanceFog, FogFalloff};
+use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::render::view::Tonemapping;
 use bevy::window::PrimaryWindow;
@@ -114,12 +115,20 @@ impl Orbit {
 #[derive(Component)]
 pub struct FpsText;
 
+/// VIS-82: the tonemapper; keeps saturated colours. AgX is the alternative compared in the run: swap here.
+const TONEMAP: Tonemapping = Tonemapping::TonyMcMapface;
+
 /// The window's camera, and a snapshot's: one look.
 pub fn rig_camera(at: Transform) -> impl Bundle {
     (
         Camera3d::default(),
-        // The default tonemapper needs LUT textures (more features); this one needs none.
-        Tonemapping::AcesFitted,
+        // VIS-81: HDR so a lens can shine past white, and the bloom that spreads it.
+        bevy::camera::Hdr,
+        Bloom {
+            intensity: cmdmx_scene::BLOOM,
+            ..Bloom::NATURAL
+        },
+        TONEMAP,
         Projection::Perspective(PerspectiveProjection {
             fov: FOV_Y,
             ..default()
