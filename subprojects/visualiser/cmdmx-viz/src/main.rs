@@ -16,6 +16,7 @@ mod net;
 mod place;
 mod rig;
 mod server;
+mod split;
 mod stagefile;
 mod ui;
 mod view;
@@ -504,6 +505,7 @@ fn main() {
             (
                 rig::setup,
                 camera::setup,
+                split::setup,
                 banner,
                 edit::gizmos_on_top,
                 ui::setup,
@@ -534,6 +536,17 @@ fn main() {
                 ui::sync,
             )
                 .chain(),
+        )
+        .add_systems(
+            Update,
+            (
+                split::place.after(pull).before(ui::over),
+                split::restore.after(split::place).before(ui::over),
+                split::apply.after(camera::drive),
+                split::chrome,
+                split::menu,
+                split::grids,
+            ),
         )
         .add_systems(
             Update,
@@ -663,11 +676,17 @@ fn house_light(cur: Res<Current>, mut ambient: ResMut<GlobalAmbientLight>) {
 }
 
 /// VIS-76: the fog follows the stage's haze and house level (every camera, a snapshot's too).
-fn haze_fog(cur: Res<Current>, mut fogs: Query<&mut DistanceFog>) {
-    let density = haze_density(cur.stage.haze());
+fn haze_fog(cur: Res<Current>, mut fogs: Query<(&mut DistanceFog, &Projection)>) {
+    let haze = haze_density(cur.stage.haze());
     let [r, g, b] = haze_colour(cur.stage.house());
     let colour = Color::linear_rgb(r, g, b);
-    for mut f in &mut fogs {
+    for (mut f, proj) in &mut fogs {
+        // VIS-68: an orthographic camera stands 100 m back; fog would grey the picture out.
+        let density = if matches!(proj, Projection::Orthographic(_)) {
+            0.0
+        } else {
+            haze
+        };
         let same = matches!(f.falloff, FogFalloff::Exponential { density: d } if d == density);
         if !same || f.color != colour {
             f.falloff = FogFalloff::Exponential { density };
@@ -706,20 +725,31 @@ fn snapshot(
     mut snaps: ResMut<Snaps>,
     mut images: ResMut<Assets<Image>>,
     deck: Res<camera::ViewDeck>,
-    main: Single<&Transform, (With<Camera3d>, Without<camera::SnapCam>)>,
+    split: Res<split::Split>,
+    main: Query<(
+        &split::ViewCam,
+        &Transform,
+        &Projection,
+        &bevy::camera::visibility::RenderLayers,
+    )>,
 ) {
     let snaps = &mut *snaps;
     for (view, tx) in snaps.asked.drain(..) {
-        let at = camera::Orbit::of(view, &deck.0).map_or(**main, |o| o.pose());
+        // VIS-34, VIS-69: `current` is the current view, as it looks, orthographic included.
+        let current = main.iter().find(|m| m.0 .0 == split.views.current());
+        let orbit = camera::Orbit::of(view, &deck.0);
+        let at = orbit.map_or(current.map_or(Transform::IDENTITY, |m| *m.1), |o| o.pose());
         let target = Image::new_target_texture(SNAP.0, SNAP.1, TextureFormat::Rgba8UnormSrgb, None);
         let handle = images.add(target);
-        let cam = commands
-            .spawn((
-                camera::SnapCam,
-                camera::rig_camera(at),
-                RenderTarget::Image(handle.clone().into()),
-            ))
-            .id();
+        let mut cam = commands.spawn((
+            camera::SnapCam,
+            camera::rig_camera(at),
+            RenderTarget::Image(handle.clone().into()),
+        ));
+        if let (None, Some(m)) = (orbit, current) {
+            cam.insert((m.2.clone(), m.3.clone()));
+        }
+        let cam = cam.id();
         snaps.live.push((cam, handle, SNAP_WAIT, tx));
     }
     let mut waiting = Vec::new();

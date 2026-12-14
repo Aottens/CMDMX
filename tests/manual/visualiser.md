@@ -245,6 +245,29 @@ macOS). This part counts its own steps: Stap 1/5 is Stap 69.
 - [ ] Stap 73: **P** with every lamp lit, haze 50 %: the frame rate in *Full* and *Fast*, with the cells' fixtures lit
       and with them dark (VIS-13). Write the numbers down.
 
+## V3f: split views (VIS-67..71)
+CMDMXVIZ inside CMDMX as for the window above, on the same copy, every lamp of the rig placed and lit on a line no
+other program sends on. The window is 1440 × 900 and **in front** (a window in the background may be held at 30 fps by
+macOS). This part counts its own steps: Stap 1/8 is Stap 74.
+- [ ] Stap 74: the sidebar's three layouts: two views give Perspective on the left (the camera as it was) and Front on
+      the right; four give Top, Front, Left and Perspective; one gives the current view alone. A 1 px line between the
+      views, the layout's icon lit. Screenshots of two and four views.
+- [ ] Stap 75: each view's heading ("Front ▾"): a click lists the six types and a choice changes that view only; each
+      orthographic type looks along its axis, shows the deck whole and a faint 1 m grid on its plane. A double-click on
+      a heading makes it the only view; again, back to four.
+- [ ] Stap 76: a click in a view makes it current, with a lit border. Perspective orbits, pans and zooms as before; in
+      an orthographic view a drag on nothing pans, ⇧-drag and two fingers pan, the wheel and a pinch zoom toward the
+      pointer, nothing orbits. **F** frames the deck in the view under the pointer only.
+- [ ] Stap 77: a truss dragged in Front moves sideways and up, on the grid and the height step; a lamp dragged in Left
+      moves in depth and height and CMDMX holds its place; both show in every view as they move. A handle's arrow drags
+      in an orthographic view too.
+- [ ] Stap 78: `scene.snapshot {"view": "current"}` with an orthographic view current: the picture is that view.
+- [ ] Stap 79: quit CMDMXVIZ with four views (one of them retyped) and open it again: the same layout and types; each
+      view framed afresh (a view's camera is not kept). A stage file without them opens in one Perspective view.
+- [ ] Stap 80: **P**, haze 50 %, every lamp lit: one view and four views, *Full* and *Fast* (VIS-71: one view 60, four
+      at least 30). Write the numbers down.
+- [ ] Stap 81: the manual's *Split views* matches what the window does.
+
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
       the test bundle, its UserDefaults and the temp folder removed.

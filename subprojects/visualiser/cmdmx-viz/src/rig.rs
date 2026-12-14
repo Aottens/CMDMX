@@ -802,7 +802,8 @@ pub fn relight(
     time: Res<Time>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut beams: ResMut<Assets<BeamMaterial>>,
-    camera: Query<&GlobalTransform, (With<Camera3d>, Without<crate::camera::SnapCam>)>,
+    split: Res<crate::split::Split>,
+    cams: crate::split::Cams,
     lenses: Query<(&Emit, &MeshMaterial3d<StandardMaterial>), With<Lens>>,
     mut cones: Query<
         (
@@ -837,7 +838,8 @@ pub fn relight(
             }
         }
     };
-    let eye = camera.iter().next().map(|g| g.translation());
+    // VIS-69: the first Perspective view's eye, else the current view's.
+    let eye = crate::split::cam(&cams, split.eye_slot()).map(|(_, g)| g.translation());
     for (e, m) in &lenses {
         let l = light_of(scene, e, t);
         // VIS-81: a lit lens shines past white in its colour, most when seen along its beam.
@@ -889,16 +891,23 @@ pub fn relight(
 /// the point is behind the camera; so does the caption.
 pub fn labels(
     current: Res<Current>,
-    camera: Single<(&Camera, &GlobalTransform), (With<Camera3d>, Without<crate::camera::SnapCam>)>,
+    split: Res<crate::split::Split>,
+    cams: crate::split::Cams,
     mut labels: Query<(&Label, &mut Text, &mut Node, &mut Visibility), Without<Caption>>,
     mut captions: Query<(&Caption, &mut Node, &mut Visibility), Without<Label>>,
 ) {
-    let (camera, transform) = *camera;
+    // VIS-69: the labels follow the current view.
+    let slot = split.views.current();
+    let (Some((camera, transform)), Some(r)) = (crate::split::cam(&cams, slot), split.rect(slot))
+    else {
+        return;
+    };
     let numbers = current.stage.numbers();
     let put = |at: Vec3, node: &mut Node, v: &mut Visibility, on: bool| match camera
         .world_to_viewport(transform, at)
     {
-        Ok(p) if on => {
+        // Bevy's viewport positions are the window's, the viewport's offset included.
+        Ok(p) if on && p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h => {
             node.left = px(p.x);
             node.top = px(p.y);
             if *v != Visibility::Inherited {

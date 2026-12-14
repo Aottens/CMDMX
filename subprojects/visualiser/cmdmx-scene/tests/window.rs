@@ -205,8 +205,8 @@ fn vis_63_every_addable_kind_and_every_action_has_one_entry() {
     }
     assert_eq!(
         SIDEBAR.len(),
-        ADDABLE.len() + 6,
-        "nothing else (the layouts come with VIS-67)"
+        ADDABLE.len() + 9,
+        "nothing else (the three layouts of VIS-67 included)"
     );
 }
 

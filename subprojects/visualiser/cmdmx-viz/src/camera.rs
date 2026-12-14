@@ -12,6 +12,7 @@ use bevy::render::view::Tonemapping;
 use bevy::window::PrimaryWindow;
 use cmdmx_scene::{Deck, Quality};
 
+use crate::split::Split;
 use crate::view::{front_view, FOV_Y};
 
 /// Radians of orbit per pixel of drag.
@@ -58,7 +59,7 @@ pub struct PendingView(pub Option<View>);
 pub struct SnapCam;
 
 /// The camera as a point and a spherical offset from it.
-#[derive(Resource)]
+#[derive(Clone, Copy, Debug)]
 pub struct Orbit {
     target: Vec3,
     yaw: f32,
@@ -67,7 +68,7 @@ pub struct Orbit {
 }
 
 impl Orbit {
-    fn front(deck: &Deck) -> Orbit {
+    pub fn front(deck: &Deck) -> Orbit {
         let (eye, target) = front_view(deck);
         let d = eye - target;
         let dist = d.length().max(DISTANCE.0);
@@ -101,13 +102,13 @@ impl Orbit {
         Transform::from_translation(self.eye()).looking_at(self.target, Vec3::Y)
     }
 
-    fn eye(&self) -> Vec3 {
+    pub fn eye(&self) -> Vec3 {
         let (sp, cp) = self.pitch.sin_cos();
         let (sy, cy) = self.yaw.sin_cos();
         self.target + self.dist * Vec3::new(cp * sy, sp, cp * cy)
     }
 
-    fn zoom(&mut self, factor: f32) {
+    pub fn zoom(&mut self, factor: f32) {
         self.dist = (self.dist * factor).clamp(DISTANCE.0, DISTANCE.1);
     }
 }
@@ -146,10 +147,7 @@ pub fn rig_camera(at: Transform) -> impl Bundle {
     )
 }
 
-pub fn setup(mut commands: Commands, deck: Res<ViewDeck>) {
-    let orbit = Orbit::front(&deck.0);
-    commands.spawn(rig_camera(orbit.pose()));
-    commands.insert_resource(orbit);
+pub fn setup(mut commands: Commands) {
     commands.spawn((
         FpsText,
         Text::new(""),
@@ -169,10 +167,13 @@ pub fn setup(mut commands: Commands, deck: Res<ViewDeck>) {
     ));
 }
 
-/// Orbit (drag), pan (⇧-drag, trackpad scroll), zoom (wheel, pinch) and **F**.
+/// VIS-12, VIS-69: in the view under the pointer: orbit (drag), pan (⇧-drag, trackpad scroll), zoom
+/// (wheel, pinch) and **F**. An orthographic view never orbits: a drag on nothing pans, and a zoom
+/// keeps the point under the pointer.
 pub fn drive(
-    mut orbit: ResMut<Orbit>,
+    mut split: ResMut<Split>,
     deck: Res<ViewDeck>,
+    cur: Res<crate::Current>,
     mut pending: ResMut<PendingView>,
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -183,19 +184,17 @@ pub fn drive(
     mut wheel: MessageReader<MouseWheel>,
     mut pinch: MessageReader<PinchGesture>,
     window: Single<&Window, With<PrimaryWindow>>,
-    mut camera: Single<&mut Transform, (With<Camera3d>, Without<SnapCam>)>,
 ) {
+    let slot = split.active();
     if keys.just_pressed(KeyCode::KeyF) && !typing.active() {
-        *orbit = Orbit::front(&deck.0);
+        split.reframe(slot, &deck.0, &crate::split::points(&cur));
     }
-    // VIS-32: a `camera.view`, once.
+    // VIS-32: a `camera.view`, once, in the first Perspective view.
     if let Some(o) = pending.0.take().and_then(|v| Orbit::of(v, &deck.0)) {
-        *orbit = o;
+        if let Some(s) = split.perspective().and_then(|s| split.state_mut(s)) {
+            s.orbit = o;
+        }
     }
-    // World metres per screen pixel at the target's distance.
-    let per_px = 2.0 * orbit.dist * (FOV_Y / 2.0).tan() / window.height().max(1.0);
-    let (right, up) = (camera.right(), camera.up());
-    let mut pan = Vec2::ZERO;
     // The pointer's move in the window since the last frame (not raw device motion, so a tablet or
     // remote input drives it too).
     let cursor = window.cursor_position();
@@ -204,28 +203,50 @@ pub fn drive(
         _ => Vec2::ZERO,
     };
     *last = cursor;
+    let (Some(rect), Some(ty)) = (split.rect(slot), split.ty(slot)) else {
+        wheel.clear();
+        pinch.clear();
+        return;
+    };
+    let mut pan = Vec2::ZERO;
+    let mut zoom = 1.0;
+    let mut turn = Vec2::ZERO;
     // VIS-38: a drag that moves the selection does not move the camera.
     if mouse.pressed(MouseButton::Left) && !edit.grabbing() && !ui.pressed {
-        if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+        if ty.ortho() || keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
             pan += delta;
         } else {
-            orbit.yaw -= delta.x * ORBIT_SPEED;
-            orbit.pitch = (orbit.pitch + delta.y * ORBIT_SPEED).clamp(-MAX_PITCH, MAX_PITCH);
+            turn = delta;
         }
     }
     for w in wheel.read() {
         match w.unit {
             // A real mouse wheel zooms, a trackpad's two-finger drag pans.
-            MouseScrollUnit::Line => orbit.zoom(LINE_ZOOM.powf(w.y)),
+            MouseScrollUnit::Line => zoom *= LINE_ZOOM.powf(w.y),
             MouseScrollUnit::Pixel => pan += Vec2::new(w.x, w.y),
         }
     }
     for p in pinch.read() {
-        orbit.zoom((-p.0).exp());
+        zoom *= (-p.0).exp();
     }
-    orbit.target += pan_target(pan, *right, *up, per_px);
-    camera.translation = orbit.eye();
-    camera.look_at(orbit.target, Vec3::Y);
+    let Some(s) = split.state_mut(slot) else {
+        return;
+    };
+    if ty.ortho() {
+        let from_centre = cursor.map_or(Vec2::ZERO, |c| {
+            c - Vec2::new(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)
+        });
+        s.ortho.nav(ty, rect.h, pan, zoom, from_centre);
+        return;
+    }
+    let orbit = &mut s.orbit;
+    // World metres per screen pixel at the target's distance.
+    let per_px = 2.0 * orbit.dist * (FOV_Y / 2.0).tan() / rect.h.max(1.0);
+    let at = orbit.pose();
+    orbit.yaw -= turn.x * ORBIT_SPEED;
+    orbit.pitch = (orbit.pitch + turn.y * ORBIT_SPEED).clamp(-MAX_PITCH, MAX_PITCH);
+    orbit.zoom(zoom);
+    orbit.target += pan_target(pan, *at.right(), *at.up(), per_px);
 }
 
 /// How far the target moves for a pan of `px` window pixels (x right, y down, as the cursor

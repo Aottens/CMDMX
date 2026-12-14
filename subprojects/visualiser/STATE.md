@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-14 (VZB-29, VZB-30)_
+_Last updated: 2026-12-14 (VZB-27, VZB-28)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -223,11 +223,24 @@ V3f's cells, VZB-29 + VZB-30 (VIS-72..75):
 - The run: `tests/manual/runs/2026-12-14-VZB-30.md`. PLN-19 makes every fixture with cells and no pan and tilt a bar,
   so it draws in a line; VIS-72 amended to that (FIX-89, owner): a grid or rings come from GDTF beams. Cells cost no visible frame rate.
 
+V3f's split views, VZB-27 + VZB-28 (VIS-67..71):
+- `cmdmx-scene/src/views.rs` (pure): `ViewType` (six, `look()` the axis and up, `grid`, `frame`), `ViewLayout` (one,
+  two, four and their defaults) and `Views` (layout, types, current, solo: `rects` with a 1 px line, `at`, `click`,
+  `double_click`, `set_layout` keeps the current view first, `restore`). `edit.rs`: `Drag::on` and `plane_point`
+  move in an orthographic view's plane. `Stage::views` / `set_views` keep `layout=` and `views=` (no undo step).
+- `cmdmx-viz/src/split.rs`: four `ViewCam`s, each a `Viewport`; the input view is frozen while a button is held;
+  `Ortho` pans and zooms toward the pointer; headings, menus and grids per view. Bevy's viewport conversions take
+  window coordinates (offset included). All cameras share one HDR texture: only the first visible view clears, the UI
+  camera is HDR with no tonemapping, and a LineList grid cannot take a depth bias (wgpu), so it sits 1 cm forward.
+  `beam.wesl` marches along the view direction in an orthographic view; `haze_fog` is off there.
+- The run: `tests/manual/runs/2026-12-14-VZB-28.md`. Four views at *Full* hold 20–21 fps with *Kerk* all lit, *Fast*
+  30–31; one view 60–61 in both (FIX-87).
+
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V3f next:
-split views (VZB-27 + VZB-28) in the space between the sidebar and the inspector. V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
-VZE-11, both in the CMDMX session. FIX-66 waits on the owner (VIS-56).
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V3f is built. Next: VZB-16 (VIS-44, 45)
+after VZE-09 and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after VZE-11, and the beam look's FIX rows
+(FIX-85..88; four views at *Full* need FIX-87). FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
 - The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in

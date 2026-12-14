@@ -65,6 +65,31 @@ Lamps not yet placed in CMDMX stand in a row behind the stage, under the caption
 number and name ("120 Spot L"). **Numbers** shows the number over every placed lamp as well; it starts off and is
 kept with the stage.
 
+### Split views
+
+The three layout icons in the sidebar split the stage into one, two or four views, as in 3ds Max. Two views are
+Perspective on the left and Front on the right; four are Top, Front, Left and Perspective. A layout keeps the views
+you had, with their cameras, and adds the rest; one view keeps the current view.
+
+![Four views: Top, Front, Left and Perspective](images/visualiser-four-views.png)
+
+- **A view's type:** each view names its type in its top-left corner, "Front ▾". Click it for the list of six:
+  Perspective, Top, Front, Back, Left and Right. A choice changes that view only, and a type may show in more than one.
+  Front looks from the audience, Left from the audience's left; an orthographic view (all but Perspective) shows the
+  deck whole and a faint 1 m grid on its plane through the origin.
+- **One view for a moment:** double-click a view's heading and it fills the space; double-click again for the layout.
+- **The current view:** the view you clicked last has a lit border. The view under the pointer takes the mouse, the
+  trackpad and the keys: **F** frames the deck in that view only. A snapshot of the current view
+  (`scene.snapshot`) draws it.
+- **Moving around:** Perspective orbits, pans and zooms as in [Looking around](#looking-around). An orthographic view
+  never orbits: a drag on nothing, ⇧-drag or two fingers pan, and the wheel or a pinch zooms toward the pointer.
+- **Placing:** select, drag, hang and use the handles in any view; every view shows the move. A drag in Front or Back
+  moves sideways and up, in Left or Right in depth and up, in Top over the plan, on the grid and the height step.
+
+The layout and each view's type are kept with the stage; a view's camera is not, so each view opens framed.
+
+Four views draw four pictures, so they cost more: with many beams lit, *Fast* (**B**) keeps them smooth.
+
 ## The stage
 
 Around the rig stands the show's stage: a room, decks, set pieces, stairs, projection screens, LED walls, trusses,
@@ -295,7 +320,7 @@ so, for example **line 2: no data for 5 s**.
 | ⌫ | Remove the selected parts |
 | ⇧-drag, or two fingers on the trackpad | Move the view sideways |
 | Scroll wheel, or pinch | Zoom in and out |
-| **F** | Back to the front view: from the audience, at eye height, 12 m from the stage |
+| **F** | Back to the front view: from the audience, at eye height, 12 m from the stage; in a Top, Front, Back, Left or Right view, the deck framed |
 | **P** | Show or hide the frame rate and the beam quality in the corner |
 | **[** and **]** | House light down and up, 10 % a press |
 | **{** and **}** | Haze down and up, 10 % a press |
