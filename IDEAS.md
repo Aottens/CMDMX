@@ -107,7 +107,8 @@ the backlog, not the whole idea.
 | IDEA-79 | CMDMXVIZ's window: a sidebar of icons instead of the row of buttons, an inspector with a fixture's properties, numbers that say what they are | specced: `visualiser.md` VIS-63..66 (VIZ-10) | CMDMXVIZ track, next (owner 2026-12-13) | VIS-06, 40, 41, 60 (`ui.rs`) |
 | IDEA-80 | CMDMXVIZ in two or four views, each its own type (Perspective, Top, Front, Back, Left, Right), as 3ds Max | specced: `visualiser.md` VIS-67..71 (VIZ-10) | CMDMXVIZ track, after IDEA-79 (owner 2026-12-13) | VIS-12, 34, 37..39, 48..51 (`camera.rs`, `edit.rs`) |
 | IDEA-81 | CMDMXVIZ draws multi-cell fixtures as they are built: rings on a wash's or mover's lens, a grid, a line for a bar; cells from GDTF | specced: `visualiser.md` VIS-72..75 (VIZ-10) | CMDMXVIZ track, beside IDEA-79 (owner 2026-12-13) | VIS-08, 10, 46 (`rig.rs`, `gdtf.rs`) |
-| IDEA-82 | Haze in CMDMXVIZ as a level the operator sets: beams that show only in haze, the air hazy, kept with the stage | specced: `visualiser.md` VIS-76..79 (VIZ-11) | CMDMXVIZ track, before V3f's builds (owner 2026-12-13) | VIS-11, 55, 59..61, 63 (`rig.rs` `BEAM_GAIN`) |
+| IDEA-82 | Haze in CMDMXVIZ as a level the operator sets: beams that show only in haze, the air hazy, kept with the stage | specced: `visualiser.md` VIS-76..79 (VIZ-11); its look goes on in IDEA-84 (V3h) | CMDMXVIZ track, before V3f's builds (owner 2026-12-13) | VIS-11, 55, 59..61, 63 (`rig.rs` `BEAM_GAIN`) |
+| IDEA-84 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md` | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1436,4 +1437,12 @@ first `Beam`). **Open:** a layout per profile (QLC+'s `Layout`) when a fixture i
 **Owner's intent:** "Eerst haze dacht ik?", then, on hearing the brief put it in V5: "Ja, ik wil hem wel eerst, want dan
 zien we ook beter in het vervolg wat de app doet." **Phase:** CMDMXVIZ track, before V3f's builds; spec V3g,
 `visualiser.md` VIS-76..79 (VIZ-11). **What it touches now:** `rig.rs` (`BEAM_GAIN`, one fixed cone brightness).
-**Open:** volumetric light (beams cut by trusses), a hazer's DMX driving the level.
+**Open:** volumetric light (beams cut by trusses), a hazer's DMX driving the level. The look goes on in IDEA-84.
+
+### IDEA-84 — The beam look in CMDMXVIZ (2026-12-14)
+**Owner's intent:** stopping the haze build in its run: "Heel eerlijk, ik vind de bundels niet overtuigend, vooral niet
+als ik het vergelijk met een capture sweden bijvoorbeeld"; "De bundel is alles! Daar valt of staat de hele viz tool
+mee!"; then "Je mag het gerust een stap groter trekken!", with a research team on how WYSIWYG, Capture and others do it,
+and whether Bevy is the right tool. **Phase:** CMDMXVIZ track, now; research `specs/visualiser-beams.md`, spec V3h,
+`visualiser.md` VIS-80..85 (VIZ-12). **What it touches now:** `rig.rs` (the shells, `BEAM_GAIN`), `camera.rs`
+(`AcesFitted`), the Bevy features. **Open:** gobos, prisms and frost in the beam; haze that moves; beams cut by trusses.

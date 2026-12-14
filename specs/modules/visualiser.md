@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-84) draft, waiting for the owner (VIZ-12).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -933,6 +933,144 @@ Each with a recommendation.
 No CMDMX task.
 - **VZB-31 + VZB-32**, one build (both S): the level, its buttons and keys, the fog and the stage file (VIS-76..78);
   then the manual and the run (VIS-79). Needs VIZ-11. VZB-25 and VZB-29 wait for VZB-31.
+
+## V3h: the beam look (VIZ-12, IDEA-84; draft, waiting for the owner)
+IDEA-84 (owner, 2026-12-14). The haze build (VZB-31 + VZB-32) stopped in its hand run. The owner's words: "Heel
+eerlijk, ik vind de bundels niet overtuigend, vooral niet als ik het vergelijk met een capture sweden bijvoorbeeld", and
+"De bundel is alles! Daar valt of staat de hele viz tool mee!" Then: "Je mag het gerust een stap groter trekken!",
+with a research team to look at how the big tools do it, and whether Bevy is the right tool.
+
+The research is in `specs/visualiser-beams.md`. In short:
+- **The products** (Capture, WYSIWYG, Depence, grandMA3, Vision, L8) all draw light scattered in the haze. That light
+  is brightest on the axis and near the lens, and brighter when you look towards the lens. All of them use HDR with
+  tone mapping, and glow at the lens.
+- **The technique** that gives this at our scale is a shader per beam on a cone. It solves the scattering per pixel,
+  with a short march for near beams. A fog grid blurs thin moving beams. Bevy's own volumetric fog costs every light
+  in every pixel, and it has no forward scattering and no gobos.
+- **The engine:** stay on Bevy. The shader is a custom `Material` there, and bloom and better tone mapping are Bevy
+  features we left off. Unreal and Unity fail the open-source licence. Godot draws a fog grid and its Metal driver is
+  experimental.
+
+Today a beam is a set of shells added onto the picture at one low brightness (`rig.rs`, `BEAM_GAIN` 0.05). It has no
+HDR, no bloom and no forward scattering, and its tone mapping (`AcesFitted`) shifts saturated colours. V3h replaces
+the shells with light in the haze, and adds HDR, tone mapping that keeps colours, glowing lenses and a beam quality.
+The order is the owner's: **first judge the look, then measure the cost.** V3h builds on VIS-11, 13, 53..56 and 59..61,
+and on V3g's VIS-76..78. It replaces VIS-79 and needs no CMDMX change.
+
+### Definitions (V3h)
+- **Scattered light:** the light a beam sends towards the camera from the haze along the view ray, summed where the
+  ray crosses the beam. It is what you see of a beam.
+- **Forward scattering:** haze sends light mostly onwards. A beam is brighter when you look towards its lens than from
+  the side. One constant *g* (Henyey–Greenstein) sets how much.
+- **HDR and bloom:** the picture is computed brighter than white, and bright parts glow over their surroundings, as a
+  camera sees a lamp.
+- **Beam quality:** *Full* or *Fast* (VIS-83).
+- **Reference scenes:** the scenes the run puts next to Capture pictures (VIS-85).
+
+### Criteria
+- **VIS-80** **A beam is light in the haze.** This amends VIS-11, 55 and 76, and the shells go. Each beam is drawn by
+  one shader on a cone that reaches to its cut-off. The cones are added together in HDR, so overlaps add up and nothing
+  is sorted. For each pixel the shader finds where the view ray enters and leaves the cone. It cuts that stretch off at
+  whatever is in front (the deck, the floor, a body), and sums the light scattered along it:
+  - **Across** the beam, VIS-54's falloff, so the soft edge comes from the beam's own two angles.
+  - **Along** the beam, the light fades with distance from the lens (a tempered inverse square, so the beam is
+    brightest at the lens) and with the haze's extinction.
+  - **Towards the camera**, forward scattering with *g*.
+  - **With the haze level**, scattering grows with the level (VIS-76). At 0 % there is no beam, only pools and lenses.
+  - **Looking from inside**, a beam seen from inside its cone, such as looking up from the deck, is drawn as well.
+  - **Without artefacts**, there are no visible slices or bands in the reference scenes. Steps are jittered when the
+    shader marches.
+
+  The numbers live in `cmdmx-scene`, with the same maths as the shader: the ray's stretch inside a cone, the phase,
+  the fade along the beam and the scattering at a level. Constants are in one place and tuned in the run.
+  Tests `vis_80_…`:
+  - the stretch for a ray through the cone, a ray that misses it, a ray from inside it, and one cut off by the deck;
+  - the phase towards the lens and from the side;
+  - the fade at the lens, 5 m and 10 m;
+  - the scattering at 0, 50 and 100 %.
+- **VIS-81** **Lenses that glow**, amending VIS-10.
+  - The picture is HDR with bloom. A lit lens shines brighter than white, in its light's colour and growing with its
+    intensity, so a lens at full blooms and one at 10 % only glows.
+  - A lens facing the camera blooms most and one seen from the side least, with one constant for how much. A lens
+    hidden behind something does not bloom.
+  - Pools and bodies are lit as today. The bloom strength is a constant tuned in the run.
+  - The lens's brightness is computed in `cmdmx-scene`. Tests `vis_81_…`: at full and at 10 %, on the axis and 90° off
+    it, and dark when unlit.
+- **VIS-82** **Colours that hold.** A saturated colour (a deep blue, a congo, a primary red) stays saturated in the
+  beam, the pool and the lens, with no shift in hue. White at full is white, not grey. Colours that overlap mix
+  towards white.
+  - The tone mapping is AgX or TonyMcMapface, not `AcesFitted`; the two are compared in the run.
+  - A beam's body stays below white, so only the core and the lens go past it.
+  - Checked in the run (VIS-85).
+- **VIS-83** **Beam quality**, amending VIS-60 and VIS-63.
+  - *Full* marches near and large beams and solves far and small ones in one step.
+  - *Fast* solves every beam in one step.
+  - Bloom, glowing lenses and colour are the same in both.
+  - **B** switches between them while no field is being typed in, and a new stage starts at *Full*.
+  - It is a view setting, as the house light and the haze are. It is kept in the stage file's CMDMXVIZ user data
+    (VIS-61), and a file without it opens at *Full*. In the sidebar (VIS-63) it sits under the haze.
+  - Tests `vis_83_…`: the switch, a round trip, a file without it, and the key ignored while typing.
+- **VIS-84** **Fast enough, measured**, amending VIS-13. The frame rate is measured with **P** in a 1440 × 900 window on
+  the owner's MacBook Air (M4) at haze 100 %, in *Full* and in *Fast*, with:
+  - each reference scene;
+  - a bench rig of 200 beams, all lit and half of them moving (`tests/manual/visualiser.md` says how it is made).
+
+  *Full* aims at 60 frames per second in the reference scenes, and *Fast* holds 60 with the bench rig. When *Full*
+  falls short, the build lowers what costs, each as a constant: steps, the size at which a beam is marched, and the
+  resolution the beams are drawn at. The numbers go in the run file, and the owner decides the default.
+- **VIS-85** **The run against Capture**, replacing VIS-79. `tests/manual/visualiser.md` is extended. Claude drives on
+  a copy of a show (`--show-dir /tmp/…`, Art-Net to 127.0.0.1), with the owner watching.
+  - Four reference scenes:
+    - six movers in a fan, white and then a saturated colour, seen from the audience;
+    - the same fan seen from the deck, looking up into the beams;
+    - washes and pars in a warm look at haze 50 %, room dark;
+    - one mover in a position effect at haze 100 %.
+  - For each scene, screenshots in *Full* and *Fast* at haze 0, 50 and 100 %, next to the owner's Capture pictures of
+    the same kind of scene. The constants are tuned live with the owner.
+  - The frame rates of VIS-84, quit and open again at the same haze and quality, and the haze keys (VIS-77).
+  - The owner judges whether it is convincing. If not, the run stops with what is missing, and that goes into the
+    next spec rather than into more tuning.
+  - Screenshots and numbers go in the run file. Capture's pictures stay out of the repository. The manual's *What it
+    shows* says how to set the haze and the quality.
+
+### Out of scope for V3h (the research's next steps, in its order)
+- Haze that is not even: noise that moves through the beam (rank 4).
+- Gobos, prisms, iris and frost in the beam and on surfaces (rank 5). This needs a fixture's wheels, the gobo channels
+  decoded, and a check that Bevy's light textures work on Metal.
+- Beams cut by trusses and set pieces (rank 6): a small shadow map per fixture.
+- A hazer's DMX driving the level; a haze level or quality per view.
+
+### Questions for the owner (V3h)
+Each comes with a recommendation.
+1. **Stay on Bevy, with our own beam shader** (VIS-80). *Recommended:* the research found no engine with better beams
+   that also fits an open-source Mac app. The look comes from the technique, and the technique is a shader we write
+   in any engine. If V3h's run still falls short, the next spec changes the shader, not the engine.
+2. **Capture pictures for the comparison** (VIS-85). *Recommended:* send three or four screenshots of Capture: your
+   own, or from Capture's site or videos, one per kind of scene. They are used in the run only and stay out of the
+   public repository. Which do you have?
+3. **Light in the haze, HDR and colour first; gobos, moving haze and trusses after** (out of scope). *Recommended:*
+   ranks 1–3 and 7 of the research are what every tool has and what we lack most. Each later rank is a spec of its
+   own (V3i, gobos first), written once V3h's run is in.
+4. **Two qualities, *Full* and *Fast*, on **B**** (VIS-83). *Recommended:* the way grandMA3 and WYSIWYG keep large
+   rigs smooth. *Fast* is the answer on a slower Mac, kept with the stage like the haze.
+5. **The haze work that is done comes along** (VIS-76..78). *Recommended:* the branch `claude/vzb-31-32-haze` already
+   holds the level, the − and + buttons, ⇧[ ⇧], the distance fog for the air and the stage file, tested. It merges
+   first, and the beam shader then replaces its cone factor.
+6. **Order** (owner). *Recommended:* V3h before V3f's builds, as haze was. The sidebar (VZB-25) gets the haze and
+   quality entries, and cells (VZB-29) draw their beams with the new shader.
+
+### Builds (V3h)
+There is no CMDMX task.
+- **VZB-31 + VZB-34**, one build, both S:
+  - VZB-31: the haze level, its buttons and keys, the air's fog and the stage file (VIS-76..78), from the branch.
+  - VZB-34: HDR, bloom, glowing lenses and the tone mapping (VIS-81, 82).
+  - The build checks it with a short look and screenshots; the full run is VIS-85.
+  - Needs VIZ-12.
+- **VZB-33 + VZB-32**, one build, VZB-33 the one M:
+  - VZB-33: the beam shader, the quality and the bench rig (VIS-80, 83, 84).
+  - VZB-32: the manual and the run against Capture (VIS-85).
+  - Needs VZB-34, and the owner's Capture pictures before the run.
+- VZB-25 and VZB-29 wait for VZB-33.
 
 ## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
 V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any
