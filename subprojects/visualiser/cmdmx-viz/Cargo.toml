@@ -36,6 +36,8 @@ objc2-foundation = { version = "0.2.2", default-features = false, features = ["N
 # FIX-60: reads the window's font in a test; the same ttf-parser Bevy's stack already builds.
 [dev-dependencies]
 ttf-parser = "0.25"
+# VIS-44/45: test MVRs; the version cmdmx-scene already builds.
+zip = { version = "8.6", default-features = false }
 
 [lints]
 workspace = true

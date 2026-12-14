@@ -1,9 +1,9 @@
-//! VIS-22: the network source. Reads a CMDMX show file (read only) for patch, places and profiles,
+//! VIS-22: the network source. Reads a CMDMX show file or (VIS-45) an MVR, read only, for patch, places and profiles,
 //! listens for ArtDmx and sACN, and reports the scene and the silent lines.
 
 use std::collections::{BTreeSet, HashSet};
 use std::net::{Ipv4Addr, UdpSocket};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Sender};
 use std::time::{Duration, Instant};
 
@@ -46,6 +46,7 @@ fn listen(what: &str, port: u16, tx: Sender<Vec<u8>>) -> Option<UdpSocket> {
 /// Never returns: keeps `scene` from the show file and the frames heard, reports to `on`.
 pub fn follow(
     show: &str,
+    mvr: bool,
     artnet: bool,
     sacn: bool,
     deck: Deck,
@@ -86,10 +87,17 @@ pub fn follow(
         let m = std::fs::metadata(show).and_then(|m| m.modified()).ok();
         if modified != Some(m) {
             modified = Some(m);
-            problem = match read(show, &mut scene) {
-                Ok(()) => {
+            problem = match read(show, mvr, &mut scene) {
+                Ok(left_out) => {
                     on(Event::Scene(&scene));
-                    None
+                    if mvr {
+                        on(Event::Stage(PathBuf::from(show)));
+                    }
+                    // VIS-45: one short line: how many fixtures were left out, and the first why.
+                    left_out.first().map(|first| match left_out.len() {
+                        1 => format!("1 fixture skipped: {first}"),
+                        n => format!("{n} fixtures skipped: {first}"),
+                    })
                 }
                 Err(e) => {
                     if warned.insert(e.clone()) {
@@ -121,7 +129,11 @@ pub fn follow(
     }
 }
 
-fn read(show: &str, scene: &mut Scene) -> Result<(), String> {
+/// The fixtures left out of an MVR (one line each); a show file leaves none out.
+fn read(show: &str, mvr: bool, scene: &mut Scene) -> Result<Vec<String>, String> {
+    if mvr {
+        return scene.load_mvr(&std::fs::read(show).map_err(|e| e.to_string())?);
+    }
     let text = std::fs::read_to_string(Path::new(show)).map_err(|e| e.to_string())?;
-    scene.load_show(&text)
+    scene.load_show(&text).map(|()| Vec::new())
 }

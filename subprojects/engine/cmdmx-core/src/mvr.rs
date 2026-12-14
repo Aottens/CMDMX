@@ -219,7 +219,8 @@ fn address(text: &str) -> Option<(u16, u16)> {
 /// `{u}{v}{w}{o}`: the images of the fixture's own x, y and z axes, then the offset in mm. PLN-33's
 /// turns are R = Rz(-rot)·Rx(tilt)·Ry(-roll), so v = (cos t sin rot, cos t cos rot, sin t),
 /// u.z = sin roll cos t and w.z = cos roll cos t. Missing or unreadable: identity at the origin.
-fn place(matrix: &str) -> Place {
+/// Public because the visualiser places other programs' stage objects with it (VIS-44).
+pub fn place(matrix: &str) -> Place {
     let rows: Vec<[f32; 3]> = matrix
         .split('}')
         .filter_map(|r| {

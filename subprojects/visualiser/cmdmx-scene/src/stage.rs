@@ -748,9 +748,34 @@ pub struct Stage {
     models: BTreeMap<String, Vec<u8>>,
     undo: VecDeque<Vec<Part>>,
     redo: Vec<Vec<Part>>,
+    /// VIS-44: the other programs' objects the last `from_mvr` could not use (not saved, no undo).
+    skipped: usize,
+}
+
+/// VIS-44: the MVR elements that are stage objects; `Fixture` is the patch's, never a part.
+const FOREIGN: [&str; 5] = [
+    "SceneObject",
+    "Truss",
+    "Support",
+    "VideoScreen",
+    "Projector",
+];
+
+/// VIS-44: an object another program wrote, as read from the XML.
+#[derive(Default)]
+struct Foreign {
+    uuid: String,
+    name: String,
+    matrix: String,
+    file: Option<String>,
 }
 
 impl Stage {
+    /// VIS-44: how many objects of another program the file's reading left out (3DS, no file).
+    pub fn skipped(&self) -> usize {
+        self.skipped
+    }
+
     pub fn new() -> Stage {
         Stage::default()
     }
@@ -1145,6 +1170,11 @@ impl Stage {
         let bad = |e: quick_xml::Error| format!("{XML}: {e}");
         let mut reader = quick_xml::Reader::from_str(&xml);
         let (mut depth, mut root, mut object) = (0, false, None);
+        // VIS-44: inside a Fixture (its depth), and the other programs' objects open (each with its
+        // depth; a nested one is read on its own).
+        let (mut fixture, mut in_matrix) = (0u32, false);
+        let mut open: Vec<(Foreign, i32)> = Vec::new();
+        let mut foreigns: Vec<Foreign> = Vec::new();
         let mut parts: Vec<Part> = Vec::new();
         let mut geometry: BTreeMap<String, String> = BTreeMap::new();
         let (mut house, mut haze, mut quality) = (None, None, Quality::Full);
@@ -1191,18 +1221,56 @@ impl Stage {
                         } else if let ("Geometry3D", Some(id), Some(f)) =
                             (name, &object, attr(&e, "fileName"))
                         {
-                            geometry.insert(id.clone(), f);
+                            // The object's own geometry: a later object's never overwrites it.
+                            geometry.entry(id.clone()).or_insert(f);
+                        }
+                        if fixture > 0 {
+                            fixture += 1;
+                        } else if name == "Fixture" {
+                            fixture = 1;
+                        } else if FOREIGN.contains(&name) {
+                            open.push((Foreign::start(&e, &attr), depth));
+                        } else if let Some((o, at)) = open.last_mut() {
+                            // Only the object's own Matrix, not a geometry's or a child's.
+                            in_matrix = name == "Matrix" && depth == *at + 1;
+                            // ponytail: only the first Geometry3D; Symbol references are not read
+                            // (counted as skipped). Upgrade: follow the Symbol's geometry.
+                            if name == "Geometry3D" && o.file.is_none() {
+                                o.file = attr(&e, "fileName");
+                            }
                         }
                     }
                 },
                 Event::Empty(e) => {
+                    let name = e.name();
                     if let ("Geometry3D", Some(id), Some(f)) =
-                        (e.name().as_ref(), &object, attr(&e, "fileName"))
+                        (name.as_ref(), &object, attr(&e, "fileName"))
                     {
-                        geometry.insert(id.clone(), f);
+                        geometry.entry(id.clone()).or_insert(f);
+                    }
+                    if fixture == 0 {
+                        if FOREIGN.contains(&name.as_ref()) {
+                            foreigns.push(Foreign::start(&e, &attr));
+                        } else if let Some((o, _)) = open.last_mut() {
+                            if name.as_ref() == "Geometry3D" && o.file.is_none() {
+                                o.file = attr(&e, "fileName");
+                            }
+                        }
                     }
                 }
-                Event::End(_) => depth -= 1,
+                Event::Text(t) if in_matrix => {
+                    if let Some((o, _)) = open.last_mut() {
+                        o.matrix = t.xml10_content().trim().to_string();
+                    }
+                }
+                Event::End(_) => {
+                    if open.last().is_some_and(|(_, at)| *at == depth) {
+                        foreigns.extend(open.pop().map(|(o, _)| o));
+                    }
+                    in_matrix = false;
+                    fixture = fixture.saturating_sub(1);
+                    depth -= 1;
+                }
                 _ => {}
             }
         }
@@ -1221,11 +1289,63 @@ impl Stage {
         if let Some((l, t)) = views {
             stage.set_views(l, &t);
         }
+        let own: Vec<String> = parts.iter().map(|p| p.id.to_lowercase()).collect();
         for p in parts {
             let model = geometry.get(&p.id).and_then(|f| entry(f).ok());
             stage.add(p, model)?;
         }
+        // VIS-44: the other programs' objects, after CMDMXVIZ's own (which are read as Parts).
+        // ponytail: a parent Group's matrix is not composed (as the core's fixture reader), so a
+        // transformed group's content lands at its local position; upgrade: compose the parents'
+        // matrices, here and in the core's fixture reader together.
+        for o in foreigns {
+            let id = o.uuid.to_lowercase();
+            if own.contains(&id) {
+                continue;
+            }
+            let model = (o.file.as_deref())
+                .filter(|f| {
+                    let f = f.to_lowercase();
+                    f.ends_with(".glb") || f.ends_with(".gltf")
+                })
+                .and_then(|f| Some((f, entry(f).ok()?)));
+            let p = cmdmx_core::mvr::place(&o.matrix);
+            let added = model.and_then(|(f, bytes)| {
+                let part = Part {
+                    id,
+                    name: o.name,
+                    at: At {
+                        x: p.x,
+                        y: p.y,
+                        z: p.z,
+                    },
+                    rot: p.rot,
+                    tilt: p.tilt,
+                    roll: p.roll,
+                    colour: None,
+                    shape: Shape::Mesh {
+                        file: f.to_string(),
+                        scale: 1.0,
+                    },
+                };
+                stage.add(part, Some(bytes)).ok()
+            });
+            stage.skipped += usize::from(added.is_none());
+        }
         stage.undo.clear();
         Ok(stage)
+    }
+}
+
+impl Foreign {
+    fn start(
+        e: &quick_xml::events::BytesStart,
+        attr: &dyn Fn(&quick_xml::events::BytesStart, &str) -> Option<String>,
+    ) -> Foreign {
+        Foreign {
+            uuid: attr(e, "uuid").unwrap_or_default(),
+            name: attr(e, "name").unwrap_or_default(),
+            ..Foreign::default()
+        }
     }
 }

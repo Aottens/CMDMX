@@ -1,7 +1,8 @@
 //! CMDMXVIZ, the 3D visualiser of CMDMX (VIS-03, 04, 10..13). A Bevy window by default; with
 //! `--headless` it prints one line per event instead: `scene <json>` per change,
 //! `CMDMX is not running` once per outage, `disconnected` on a drop and `status <text>` when the
-//! network source's status line changes (VIS-22).
+//! network source's status line changes (VIS-22). `--mvr <file>` takes patch, places, profiles and
+//! stage from an MVR instead of a show file (VIS-45).
 #![deny(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -64,15 +65,17 @@ pub enum Source {
         stage: PathBuf,
         artnet: bool,
         sacn: bool,
+        /// VIS-45: `show` is an MVR (also the `stage`, read and never written).
+        mvr: bool,
     },
 }
 
 /// `--ipc-port <n>`, `--scene-port <n>`, `--deck <w>x<d>`, `--deck-height <m>`, `--headless`, `--show <file>`,
-/// `--stage <file.mvr>`, `--artnet`, `--sacn`; an error names the flag.
+/// `--mvr <file>`, `--stage <file.mvr>`, `--artnet`, `--sacn`; an error names the flag.
 fn args() -> Result<(Source, Deck, bool, u16), String> {
     let (mut port, mut scene_port, mut deck, mut height, mut headless) =
         (7319, 7321, None, None, false);
-    let (mut show, mut stage, mut artnet, mut sacn) = (None, None, None, None);
+    let (mut show, mut mvr, mut stage, mut artnet, mut sacn) = (None, None, None, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -108,20 +111,31 @@ fn args() -> Result<(Source, Deck, bool, u16), String> {
             "--deck" => deck = Some(value?),
             "--deck-height" => height = Some(value?),
             "--show" => show = Some(value?),
+            "--mvr" => mvr = Some(value?),
             "--stage" => stage = Some(value?),
             _ => return Err(format!("{flag}: unknown flag")),
         }
     }
     let deck = Deck::from_flags(deck.as_deref(), height.as_deref())?;
-    let source = match show {
-        Some(show) => Source::Net {
+    let source = match (show, mvr) {
+        (Some(_), Some(_)) => return Err("--mvr: not with --show".into()),
+        (None, Some(_)) if stage.is_some() => return Err("--stage: not with --mvr".into()),
+        (None, Some(file)) => Source::Net {
+            stage: PathBuf::from(&file),
+            show: file,
+            artnet: artnet.is_some(),
+            sacn: sacn.is_some(),
+            mvr: true,
+        },
+        (Some(show), None) => Source::Net {
             stage: stage.map_or_else(|| stage_for_show(Path::new(&show)), PathBuf::from),
             show,
             artnet: artnet.is_some(),
             sacn: sacn.is_some(),
+            mvr: false,
         },
-        None => match stage.map(|_| "--stage".to_string()).or(artnet).or(sacn) {
-            Some(flag) => return Err(format!("{flag}: needs --show <file>")),
+        (None, None) => match stage.map(|_| "--stage".to_string()).or(artnet).or(sacn) {
+            Some(flag) => return Err(format!("{flag}: needs --show <file> or --mvr <file>")),
             None => Source::Ipc(port),
         },
     };
@@ -140,6 +154,8 @@ enum Event<'a> {
     Status(&'a str),
     /// VIS-31: the stage file to open, or to follow a renamed show.
     Show(Move),
+    /// VIS-45: the MVR was read: open it as the stage, read only.
+    Stage(PathBuf),
     /// VIS-33: the daemon says whether the assistant may change the stage.
     Assistant(bool),
 }
@@ -271,6 +287,10 @@ fn spawn_source(shared: Arc<Mutex<Shared>>, run: impl Fn(&mut dyn FnMut(Event)) 
                     s.stage_note = note;
                 }
                 Event::Show(Move::Rename(p)) => s.file.rename(p),
+                Event::Stage(p) => {
+                    let note = s.file.open_read_only(Arc::make_mut(&mut s.stage), p, &s.v1);
+                    s.stage_note = note;
+                }
                 Event::Down | Event::Disconnected => {
                     s.connected = false;
                     s.allowed = false;
@@ -419,9 +439,12 @@ fn main() {
             stage,
             artnet,
             sacn,
+            mvr,
         } => {
-            on(Event::Show(Move::Open(stage.clone())));
-            net::follow(show, *artnet, *sacn, deck, on)
+            if !mvr {
+                on(Event::Show(Move::Open(stage.clone())));
+            }
+            net::follow(show, *mvr, *artnet, *sacn, deck, on)
         }
     };
     if headless {
@@ -429,7 +452,7 @@ fn main() {
             Event::Down => say("CMDMX is not running"),
             Event::Disconnected => say("disconnected"),
             Event::Status(text) => say(&format!("status {text}")),
-            Event::Show(_) | Event::Assistant(_) => {}
+            Event::Show(_) | Event::Stage(_) | Event::Assistant(_) => {}
             Event::Scene(scene) => {
                 if let Ok(json) = serde_json::to_string(scene) {
                     say(&format!("scene {json}"));

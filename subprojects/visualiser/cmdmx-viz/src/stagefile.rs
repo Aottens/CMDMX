@@ -14,6 +14,8 @@ pub struct StageFile {
     /// The file exists but could not be read: it is moved aside before the first save.
     unreadable: bool,
     due: Option<Instant>,
+    /// VIS-45: the stage is an MVR of another program: never saved.
+    read_only: bool,
 }
 
 impl StageFile {
@@ -31,6 +33,7 @@ impl StageFile {
         }
         self.due = None;
         self.unreadable = false;
+        self.read_only = false;
         let mut note = String::new();
         *stage = match path.as_deref().map(|p| (p, std::fs::read(p))) {
             None => Stage::v1(v1),
@@ -55,6 +58,28 @@ impl StageFile {
             },
         };
         self.path = path;
+        if stage.skipped() > 0 {
+            let skipped = format!(
+                "{} stage objects skipped (3DS or missing file)",
+                stage.skipped()
+            );
+            note = if note.is_empty() {
+                skipped
+            } else {
+                format!("{note}; {skipped}")
+            };
+        }
+        note
+    }
+
+    /// VIS-45: reads `path` like `open`, but it is another program's file: no path is kept to save
+    /// to, so nothing is ever written or renamed.
+    pub fn open_read_only(&mut self, stage: &mut Stage, path: PathBuf, v1: &Deck) -> String {
+        let note = self.open(stage, Some(path), v1);
+        self.path = None;
+        self.read_only = true;
+        self.unreadable = false;
+        self.due = None;
         note
     }
 
@@ -64,6 +89,9 @@ impl StageFile {
     }
 
     pub fn changed(&mut self, now: Instant) {
+        if self.read_only {
+            return;
+        }
         self.due.get_or_insert(now + SAVE_AFTER);
     }
 
@@ -257,5 +285,66 @@ mod tests {
         file.changed(Instant::now());
         file.save(&stage).unwrap();
         assert_eq!(names(&dir).len(), 4);
+    }
+
+    /// Another program's MVR with a glTF truss and two objects CMDMXVIZ cannot draw.
+    fn foreign() -> Vec<u8> {
+        use std::io::Write;
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<GeneralSceneDescription verMajor="1" verMinor="6" provider="Vectorworks"><Scene><Layers>
+<Layer name="Rigging" uuid="C0000000-0000-4000-8000-000000000001"><ChildList>
+<Truss name="Truss" uuid="B0000000-0000-4000-8000-000000000001"><Matrix>{1,0,0}{0,1,0}{0,0,1}{0,0,4500}</Matrix>
+<Geometries><Geometry3D fileName="truss.glb"/></Geometries></Truss>
+<SceneObject name="Chair" uuid="B0000000-0000-4000-8000-000000000002"><Geometries><Geometry3D fileName="chair.3ds"/></Geometries></SceneObject>
+<SceneObject name="Gone" uuid="B0000000-0000-4000-8000-000000000003"><Geometries><Geometry3D fileName="gone.glb"/></Geometries></SceneObject>
+</ChildList></Layer></Layers></Scene></GeneralSceneDescription>"#;
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for (name, bytes) in [
+            ("GeneralSceneDescription.xml", xml.as_bytes()),
+            (
+                "truss.glb",
+                b"glTF\x02\x00\x00\x00\x0c\x00\x00\x00".as_slice(),
+            ),
+            ("chair.3ds", b"3DS".as_slice()),
+        ] {
+            zip.start_file(name, stored).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn vis_44_the_status_line_says_how_many_objects_were_skipped() {
+        let dir = folder("skipped");
+        let path = dir.join("Kerk.mvr");
+        std::fs::write(&path, foreign()).unwrap();
+        let (mut file, mut stage) = (StageFile::default(), Stage::new());
+        let note = file.open(&mut stage, Some(path), &Deck::default());
+        assert_eq!(stage.parts().len(), 1, "the truss");
+        assert!(note.contains('2') && note.contains("skipped"), "{note}");
+    }
+
+    #[test]
+    fn vis_45_the_mvr_is_read_and_never_written() {
+        let dir = folder("mvr");
+        let path = dir.join("Plot.mvr");
+        let bytes = foreign();
+        std::fs::write(&path, &bytes).unwrap();
+        let (mut file, mut stage) = (StageFile::default(), Stage::new());
+        let note = file.open_read_only(&mut stage, path.clone(), &Deck::default());
+        assert!(note.contains("skipped"), "{note}");
+        assert_eq!(stage.parts().len(), 1, "the stage comes from the MVR");
+        stage.add(truss(1), None).unwrap();
+        file.changed(Instant::now());
+        file.save(&stage).unwrap();
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            bytes,
+            "the MVR is another program's file"
+        );
+        assert_eq!(names(&dir), vec!["Plot.mvr"]);
+        assert!(!file.pending(), "nothing waits to be written");
     }
 }
