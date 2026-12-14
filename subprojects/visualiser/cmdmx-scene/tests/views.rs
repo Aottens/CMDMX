@@ -199,7 +199,7 @@ fn vis_67_the_sidebar_has_the_three_layouts() {
         assert_eq!(e.len(), 1, "{l:?} has one entry");
     }
     let group = |a: Action| SIDEBAR.iter().find(|e| e.action == a).unwrap().group;
-    assert!(group(Action::Import) < group(Action::Layout(ViewLayout::One)));
+    assert!(group(Action::AddList) < group(Action::Layout(ViewLayout::One)));
     assert_eq!(
         group(Action::Layout(ViewLayout::One)),
         group(Action::Layout(ViewLayout::Four))

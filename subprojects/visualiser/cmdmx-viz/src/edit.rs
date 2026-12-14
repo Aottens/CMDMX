@@ -308,12 +308,15 @@ pub fn run(
     port: Res<Port>,
     ui: Res<Over>,
     typing: Res<Typing>,
+    tools: Res<crate::tools::Tools>,
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
     window: Single<&Window, With<PrimaryWindow>>,
     split: Res<Split>,
     cams: Cams,
 ) {
+    // VIS-86: only Select selects, grabs or holds a handle.
+    let selecting = tools.tool() == cmdmx_scene::Tool::Select;
     // VIS-69: the view under the pointer (the one the press began in, while it is held).
     let slot = split.active();
     let ty = split.ty(slot);
@@ -346,7 +349,7 @@ pub fn run(
     }
 
     // Press: what is under it.
-    if mouse.just_pressed(MouseButton::Left) && !ui.pressed {
+    if mouse.just_pressed(MouseButton::Left) && !ui.pressed && selecting {
         if !c.edit_note.is_empty() {
             c.edit_note.clear();
             note(&link.0, "");

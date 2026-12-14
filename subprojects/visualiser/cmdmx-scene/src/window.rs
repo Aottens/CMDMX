@@ -3,11 +3,18 @@
 //! Plan coordinates: x to the audience's right, y from the front edge to the back, z up, metres.
 
 use crate::panel::{fmt, panel, Row};
-use crate::{Body, Item, Kind, Scene, Shutter, Stage, ViewLayout, ADDABLE, ROW_SPACING};
+use crate::{Body, Item, Kind, Scene, Shutter, Stage, Tool, ViewLayout, ADDABLE, ROW_SPACING};
 
 /// VIS-63: what an entry of the sidebar does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
+    /// VIS-86: a tool of the first group.
+    Tool(Tool),
+    /// VIS-86: **F**, framing the deck in the current view; a button, not a tool.
+    Frame,
+    /// VIS-87: **Add** opens its list (`ADD_LIST`).
+    AddList,
+    /// VIS-87: a kind of Add's list; picking it starts placing it.
     Add(&'static str),
     Import,
     /// VIS-67: one, two or four views.
@@ -56,8 +63,51 @@ const fn e(
     }
 }
 
-/// VIS-63: the sidebar, top to bottom (the layouts of VIS-67 in a group of their own).
-pub const SIDEBAR: [Entry; 17] = [
+/// VIS-63: the sidebar, top to bottom: the tools (VIS-86), Add (VIS-87), the layouts of VIS-67, ...
+pub const SIDEBAR: [Entry; 14] = [
+    e(
+        '\u{e1c3}',
+        "Select",
+        Some("V"),
+        Action::Tool(Tool::Select),
+        0,
+    ),
+    e('\u{e2ea}', "Orbit", Some("O"), Action::Tool(Tool::Orbit), 0),
+    e('\u{e1d7}', "Pan", Some("H"), Action::Tool(Tool::Pan), 0),
+    e('\u{e1b6}', "Zoom", Some("Z"), Action::Tool(Tool::Zoom), 0),
+    e('\u{e257}', "Frame", Some("F"), Action::Frame, 0),
+    e('\u{e13d}', "Add", Some("+"), Action::AddList, 1),
+    e(
+        '\u{e167}',
+        "One view",
+        None,
+        Action::Layout(ViewLayout::One),
+        2,
+    ),
+    e(
+        '\u{e098}',
+        "Two views",
+        None,
+        Action::Layout(ViewLayout::Two),
+        2,
+    ),
+    e(
+        '\u{e0ff}',
+        "Four views",
+        None,
+        Action::Layout(ViewLayout::Four),
+        2,
+    ),
+    e('\u{e0ef}', "Numbers", Some("N"), Action::Numbers, 3),
+    e('\u{e178}', "House light", Some("[ ]"), Action::House, 4),
+    e('\u{e0f0}', "Haze", Some("{ }"), Action::Haze, 4),
+    e('\u{e412}', "Beam quality", Some("B"), Action::Quality, 4),
+    e('\u{e431}', "Inspector", None, Action::Inspector, 5),
+];
+
+/// VIS-87: Add's list, beside the sidebar: each kind of VIS-41 with its icon and its name, then
+/// **Import model…**.
+pub const ADD_LIST: [Entry; 9] = [
     e('\u{e0f5}', "Room", None, Action::Add("Room"), 0),
     e('\u{e376}', "Deck", None, Action::Add("Deck"), 0),
     e('\u{e061}', "Box", None, Action::Add("Box"), 0),
@@ -67,32 +117,6 @@ pub const SIDEBAR: [Entry; 17] = [
     e('\u{e582}', "Truss", None, Action::Add("Truss"), 0),
     e('\u{e525}', "Pipe", None, Action::Add("Pipe"), 0),
     e('\u{e22f}', "Import model…", None, Action::Import, 0),
-    e(
-        '\u{e167}',
-        "One view",
-        None,
-        Action::Layout(ViewLayout::One),
-        1,
-    ),
-    e(
-        '\u{e098}',
-        "Two views",
-        None,
-        Action::Layout(ViewLayout::Two),
-        1,
-    ),
-    e(
-        '\u{e0ff}',
-        "Four views",
-        None,
-        Action::Layout(ViewLayout::Four),
-        1,
-    ),
-    e('\u{e0ef}', "Numbers", Some("N"), Action::Numbers, 2),
-    e('\u{e178}', "House light", Some("[ ]"), Action::House, 3),
-    e('\u{e0f0}', "Haze", Some("{ }"), Action::Haze, 3),
-    e('\u{e412}', "Beam quality", Some("B"), Action::Quality, 3),
-    e('\u{e431}', "Inspector", None, Action::Inspector, 4),
 ];
 
 /// VIS-63: seconds of hovering before a tooltip shows.
