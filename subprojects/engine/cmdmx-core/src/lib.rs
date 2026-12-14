@@ -27,6 +27,7 @@ pub mod attribute;
 pub mod colour;
 pub mod command;
 mod cuelist;
+pub mod easy;
 pub mod effect;
 pub mod engine;
 pub mod gel;
@@ -307,6 +308,9 @@ pub enum CoreError {
     InvalidOption(String),
     #[error("invalid command: {0}")]
     InvalidCommand(String),
+    /// EZY-02, EZY-04: an Easy view or code that is refused, with the reason as plain text.
+    #[error("{0}")]
+    InvalidEasy(String),
     /// OUT-28: an output node edit that is refused, with the reason as plain text.
     #[error("{0}")]
     InvalidOutput(String),

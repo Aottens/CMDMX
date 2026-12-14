@@ -5,6 +5,23 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-14 — An Easy look tile counts as on while fired with its fader up (EZY-06, EZB-02)
+
+**Decision:** for `easy.tap` a look's playback is active when it has fired and its fader is above 0; a tap then sets
+the fader to 0, otherwise to full. The Easy view, its code included, lives in `cmdmx_core::easy` and in the show
+(schema 32, SHW-50); the wire carries `has_code`, never the code. `easy.leave` reaches the tick as an event with a
+reply, so its answer goes to the asking client only. Easy's Go keeps the Go guard (CUE-68), so a double tap is one Go.
+
+**Alternatives considered:** active = fired (a look fading out at fader 0 would need two taps to come back); active
+= fader above 0 (a look its group killed with the fader up would read as on).
+
+**Reasoning:** a volunteer's tap on a look that is going dark, or that another look's group took out, should bring
+it on.
+
+**Reversal trigger:** the EZB-05 run shows a tap that does the opposite of what a volunteer expects.
+
+---
+
 ## 2026-12-14 — CMDMXVIZ tone maps with TonyMcMapface, and the cones take no fog (VZB-34, VIS-82, VIS-76)
 
 **Decision:** the visualiser renders in HDR with bloom and tone maps with TonyMcMapface (`camera.rs`, `TONEMAP`). The

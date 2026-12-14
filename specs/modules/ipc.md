@@ -556,6 +556,12 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
 ### Easy mode (P2-18, IDEA-83)
 - **IPC-77** **The Easy view on the wire.** `easy` in the snapshot and its delta, `easy.set`, `easy.code`, `easy.leave`,
   `easy.tap` and `easy.level`, as `easy.md` EZY-02, EZY-04 and EZY-06..08 say. Tests `ezy_04_…`.
+  Wire details (EZB-01, EZB-02, within the approved criterion): the snapshot key and the delta
+  `{"v":1,"type":"easy","easy":{"sections":[…],"has_code":false}}` are always sent, `sections` as stored (an empty list
+  when there is no view). `easy.tap {section, tile, button?: "go"|"back"}` and `easy.level {section, tile, level}`
+  count sections and tiles from 0; a tile that does not exist, or an action its kind does not take (a level on a look,
+  a tap on a level bar, a list tile without a button), is a `warning`. `easy.leave` answers the asker only; "Wrong
+  code" is a `warning`. A malformed `easy.set` body (not a list of sections) is an `error` (IPC-06).
 
 ## Owner decision (P1-26, 2026-11-02: the recommendation accepted)
 1. **IPC-53, a Flash or Swop held when the lock comes:** it stays, and letting go ends it. The stage does not change by
