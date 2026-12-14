@@ -29,6 +29,42 @@ cd subprojects/visualiser && cargo run --release -p cmdmx-viz
 
 It finds the console on its own (port 7319). One started this way is left open when CMDMX quits.
 
+## The window
+
+A sidebar of icons runs down the window's left edge and the inspector down its right edge; the stage fills the space
+between them. Hold the pointer over an icon for half a second and a tooltip gives its name and its key.
+
+![CMDMXVIZ's window: the sidebar on the left, a mover with its properties in the inspector on the right](images/visualiser-window.png)
+
+The sidebar, from the top:
+
+| Icon | What it does | Key |
+| --- | --- | --- |
+| Room, Deck, Box, Stairs, Screen, LED wall, Truss, Pipe | Adds that part ([Placing by hand](#placing-by-hand)) | |
+| Import model… | Adds a glTF model | |
+| Numbers | Shows each lamp's number over it too; lit while on | **N** |
+| House light, a sun | Its level under it, "30 %": click the upper half of the icon for 10 % more, the lower half for less | **[** **]** |
+| Haze, a cloud | The same, for the haze | **{** **}** |
+| Beam quality | *Full* or *Fast* under it; a click switches | **B** |
+| Inspector | Shows or hides the inspector; lit while shown | |
+
+The inspector shows what is selected, in sections. A value with a light field behind it can be typed: click it, type,
+and press Return (*Placing by hand*). The rest only shows.
+
+- **Nothing selected:** the stage: how many parts of each kind, how many lamps are placed and which are not placed in
+  CMDMX, the house light, and where the light comes from (CMDMX, Art-Net, sACN or a file).
+- **One lamp:** its number and name, then *Fixture* (make, model, mode, kind, cells), *Patch* (the address as
+  universe.address, `1.001`, and the channels), *Place* (x, y, z, rot, tilt, roll and, with cells, the cell pitch),
+  *Optics* (beam and field angle, and whether they come from the GDTF file or the lamp's kind) and *Live* (intensity,
+  the colour as a swatch with its hex value, pan, tilt, zoom and strobe, and a swatch per cell). A lamp in the row has
+  *Not placed in CMDMX* in place of its place: give it one in the Plan.
+- **One part:** its name, then *Part* (kind, name and sizes), *Place* and *Look* (its colour).
+- **More than one:** "3 fixtures, 1 part" and the values they share; "—" where they differ.
+
+Lamps not yet placed in CMDMX stand in a row behind the stage, under the caption **Not placed in CMDMX**, each with its
+number and name ("120 Spot L"). **Numbers** shows the number over every placed lamp as well; it starts off and is
+kept with the stage.
+
 ## The stage
 
 Around the rig stands the show's stage: a room, decks, set pieces, stairs, projection screens, LED walls, trusses,
@@ -114,16 +150,16 @@ colour.
 You can also hang the lamps and build the stage in the CMDMXVIZ window itself, by mouse and by typed numbers. The
 lamps' places stay CMDMX's: a lamp you move in 3D moves in the Plan too, and the other way round.
 
-- **Select** a lamp or a part with a click: it gets an outline and the panel on the right shows it. ⌘-click adds or
+- **Select** a lamp or a part with a click: it gets an outline and the inspector on the right shows it. ⌘-click adds or
   removes one; a click on nothing or Esc clears.
 - **Move** the selection by dragging it: it snaps to the show's plan grid. ⌥-drag moves it up and down in 5 cm steps,
   and holding ⌘ while you drag moves it freely. A lamp let go within 30 cm of a truss or pipe hangs under it; hold ⌃ as you let go to
   place it freely instead.
-- **Type numbers** in the panel. For a lamp: x, y, z (its height), rot, tilt and roll. For a part: its name, its sizes,
+- **Type numbers** in the inspector. For a lamp: x, y, z (its height), rot, tilt, roll and, with cells, the pitch. For a part: its name, its sizes,
   x, y, z, the turns and a colour (`#rrggbb`, empty for its own). Click a field, type, and press Return; Esc leaves it
   as it was. With more than one item selected, a field they do not share shows "—", and a typed value goes to every
   selected item. A value that is refused leaves the field as it was, and the top of the window says why.
-- **Add a part** with the buttons along the top: Room, Deck, Box, Stairs, Screen, LED wall, Truss and Pipe. It lands
+- **Add a part** with the icons at the top of the sidebar: Room, Deck, Box, Stairs, Screen, LED wall, Truss and Pipe. It lands
   in the middle of the view, on the deck or the floor (a truss or pipe hangs at 4 m), already selected, so you can
   drag it or type its sizes straight away. The sizes it starts with:
 
@@ -159,10 +195,10 @@ and a press on it wins over the lamp or part behind it.
   freely. The distance shows next to the pointer while you drag, for example **x +1.50 m**. An arrow never hangs a
   lamp on a bar: that is the plain drag's job.
 - **Rings** turn the selection: the blue ring turns its rotation (`rot`), the red one its tilt and the green one its
-  roll, one value each, the same values the panel shows. Each lamp or part turns about its own place; four pars on a
+  roll, one value each, the same values the inspector shows. Each lamp or part turns about its own place; four pars on a
   truss turned by 90° all aim the other way and stay where they hang. With several selected, the rings follow the
   first one you selected.
-- **The turn step.** A ring snaps by the step chosen in the panel: 15°, 22.5°, 45° or 90°, 45° when the window opens.
+- **The turn step.** A ring snaps by the step chosen in the inspector: 15°, 22.5°, 45° or 90°, 45° when the window opens.
   One item turned lands on a round value (from 10°, a 45° step gives 45°, then 90°); several turn by whole steps and
   keep their differences. Hold ⌘ to turn freely, by whole degrees. The new value shows next to the pointer, for
   example **tilt 45°**.
@@ -196,7 +232,7 @@ so, for example **line 2: no data for 5 s**.
 
 - **A body per fixture**, at its place in the Plan and its height (the place's z), turned as the Plan turns it: a mover
   as base, yoke and head, a wash as a can, a bar as long as its cells, a dimmer as a fresnel, anything else as a box.
-  A parked fixture has none. Fixtures not yet placed stand in a row on the floor behind the stage, with their numbers; when the stage has
+  A parked fixture has none. Fixtures not yet placed stand in a row on the floor behind the stage, under **Not placed in CMDMX**, with their numbers and names; when the stage has
   a room, the row stands 1 m in front of its back wall, inside the room.
 - **Light**: a lit lens glows in the fixture's colour, brighter with its level. At full it shines brighter than white
   and blooms over its surroundings, as a camera sees a lamp; at a low level it only glows. It blooms most when it
@@ -222,21 +258,21 @@ so, for example **line 2: no data for 5 s**.
 - **Zoom and strobe**: the beam widens and narrows with Zoom over the profile's zoom range; a strobe flashes, from
   1 to 20 flashes a second over its range; a closed shutter is dark. A profile that calls its strobe channel Shutter
   (the Phantom 25, the beamZ Fuze) flashes the same. Values show as they arrive, without smoothing.
-- **House light**: the stage is lit by a house light as well as the lamps, so it can be seen while placing. The end of
-  the row of buttons at the top shows its level, "House 30 %": **−** and **+** move it in steps of 10 %, from 0 % (only
+- **House light**: the stage is lit by a house light as well as the lamps, so it can be seen while placing. The sun in
+  the sidebar shows its level, "30 %": a click on its upper half or lower half moves it in steps of 10 %, from 0 % (only
   the lamps light the stage) to 100 %; so do the keys **[** and **]** when no number is being typed. It changes
   nothing but the house light, is no step for ⌘Z, and works when CMDMX is locked too. The level is kept with the stage,
   so a show opens as it was left; a new stage starts at 30 %.
-- **Haze**: how much haze hangs in the room. Beside the house light, "Haze 50 %" with its own **−** and **+**, in
-  steps of 10 %; so do **{** and **}** (⇧[ and ⇧]) when no number is being typed. A beam is the light the haze
+- **Haze**: how much haze hangs in the room. The cloud under the sun shows its level, "50 %", and a click on its
+  upper or lower half moves it in steps of 10 %; so do **{** and **}** (⇧[ and ⇧]) when no number is being typed. A beam is the light the haze
   scatters towards you: brightest near the lens and on its axis, soft at its edge, fading along its length, and
   brighter when you look towards the lens than from the side. Overlapping beams add up. At 0 % the room is clean: no
   beams, only the pools and the lit lenses. 50 % is the usual look; at 100 % the beams are at their brightest and the
   air itself glows faintly, so the far side of the room fades a little. The haze takes the house light's colour, so
   with the house light at 0 % the room stays dark. Like the house light it changes nothing in the show, is no step for
   ⌘Z, works when CMDMX is locked, and is kept with the stage; a new stage starts at 50 %.
-- **Beam quality**: *Full* or *Fast*, shown with the frame rate (**P**, "60 fps · Full"). **B** switches between them
-  when no number is being typed. *Full* takes a few samples through each near or large beam; *Fast* works out every
+- **Beam quality**: *Full* or *Fast*, shown with the frame rate (**P**, "60 fps · Full"). **B** or the sidebar's icon under the
+  cloud switches between them when no number is being typed. *Full* takes a few samples through each near or large beam; *Fast* works out every
   beam in one go, for a slower Mac or a large rig. They look nearly alike; lenses, bloom and colour are the same in
   both. The quality is kept with the stage, like the haze; a new stage starts at *Full*.
 
@@ -256,6 +292,7 @@ so, for example **line 2: no data for 5 s**.
 | **[** and **]** | House light down and up, 10 % a press |
 | **{** and **}** | Haze down and up, 10 % a press |
 | **B** | Beam quality: *Full* or *Fast* |
+| **N** | Numbers over every lamp, or only over the row |
 | ⌘Z, ⇧⌘Z | Undo and redo a change to the stage |
 | **A** | Started on its own: allow the assistant to change the stage, or stop it |
 
@@ -266,7 +303,6 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
 - **Focus, gobos, prisms, iris and frost.** A pool has a soft edge whatever the lamp is set to.
 - **Each type's own pan and tilt without a GDTF file.** A fixture with no GDTF file turns the same way round as every
   other; a lamp that pans the other way shows mirrored.
-- **Turning by mouse.** Rotation, tilt and roll are typed in the panel; there is no handle to turn them yet.
 - **Shadows.** A part stops a beam, but casts no shadow on what lies behind it.
 - **Uneven haze.** The haze is the same everywhere; it does not drift through the beams.
 - **Selecting** a fixture in 3D, and screens and media.
