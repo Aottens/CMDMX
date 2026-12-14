@@ -9,11 +9,9 @@ pub const SCATTER: f32 = 2.5;
 pub const SCATTER_G: f32 = 0.6;
 /// VIS-80: the fade along a beam is `(lens / width)^FADE_POWER`, a tempered inverse square.
 pub const FADE_POWER: f32 = 1.5;
-/// VIS-83: the fewest and most steps of a marched beam.
-/// 4 to 8, not 8 to 24: at 16 *Full* fell to 30 fps with six large beams on a Retina window,
-/// and 9 steps looked the same as 16 (VIS-84 run, 2026-12-14).
-pub const MARCH_MIN: u32 = 4;
-pub const MARCH_MAX: u32 = 8;
+/// VIS-83, VIS-84: the steps *Full* marches a near or large beam in; 4, not 4 to 8: FIX-87's run
+/// (2026-12-14) found 8 cost one view its 60 fps and four views their 30 on the M4 Air.
+pub const MARCH_STEPS: u32 = 4;
 /// VIS-83: the apparent size (radians) below which *Full* solves a beam in one step.
 pub const MARCH_SIZE: f32 = 0.15;
 
@@ -139,10 +137,11 @@ pub fn quality_key(key: char, typing: bool) -> bool {
     matches!(key, 'b' | 'B') && !typing
 }
 
-/// VIS-83: the steps a beam of apparent size `size` (radians from the eye) is solved in.
+/// VIS-83, VIS-84: the steps a beam of apparent size `size` (radians from the eye) is solved in:
+/// one when *Fast* or far, else `MARCH_STEPS`.
 pub fn march_steps(q: Quality, size: f32) -> u32 {
     if q == Quality::Fast || size < MARCH_SIZE {
         return 1;
     }
-    ((MARCH_MAX as f32 * size).round() as u32).clamp(MARCH_MIN, MARCH_MAX)
+    MARCH_STEPS
 }
