@@ -365,6 +365,41 @@ fn vis_69_the_view_under_a_point() {
 }
 
 #[test]
+fn vis_69_a_label_shows_only_when_all_of_it_fits_in_its_view() {
+    // FIX-90: only the anchor was tested, so a label ran over the sidebar or into the next view.
+    // `holds(left, top, width, height)`, logical pixels, y down.
+    let r = Rect {
+        x: 100.0,
+        y: 0.0,
+        w: 400.0,
+        h: 300.0,
+    };
+    assert!(r.holds(110.0, 10.0, 50.0, 17.0), "inside");
+    assert!(r.holds(100.0, 0.0, 400.0, 300.0), "the view exactly");
+    assert!(
+        !r.holds(480.0, 10.0, 50.0, 17.0),
+        "runs past the right edge"
+    );
+    assert!(!r.holds(90.0, 10.0, 50.0, 17.0), "starts over the sidebar");
+    assert!(!r.holds(110.0, 290.0, 50.0, 17.0), "runs past the bottom");
+    assert!(!r.holds(110.0, -5.0, 50.0, 17.0), "starts above the top");
+}
+
+#[test]
+fn vis_65_the_caption_ends_at_its_point_and_must_fit_to_the_left() {
+    // FIX-90: the caption is right-aligned on its point, so its box lies left of it.
+    let r = Rect {
+        x: 100.0,
+        y: 0.0,
+        w: 400.0,
+        h: 300.0,
+    };
+    let caption = |end: f32| r.holds(end - 140.0, 50.0, 140.0, 17.0);
+    assert!(caption(300.0));
+    assert!(!caption(200.0), "its start would lie over the sidebar");
+}
+
+#[test]
 fn vis_69_the_last_view_clicked_is_the_current_one() {
     let mut v = Views::default();
     v.set_layout(ViewLayout::Four);

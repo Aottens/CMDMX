@@ -887,14 +887,18 @@ pub fn relight(
     }
 }
 
-/// VIS-65: the labels say what `label()` says and follow their 3D point, hidden when there is no text or
-/// the point is behind the camera; so does the caption.
+/// VIS-65, VIS-69: the labels say what `label()` says and follow their 3D point; one shows only when
+/// all of it fits in the current view (FIX-90), so none is hidden by the sidebar or runs into the next
+/// view. It is hidden when there is no text or the point is behind the camera; so is the caption.
 pub fn labels(
     current: Res<Current>,
     split: Res<crate::split::Split>,
     cams: crate::split::Cams,
-    mut labels: Query<(&Label, &mut Text, &mut Node, &mut Visibility), Without<Caption>>,
-    mut captions: Query<(&Caption, &mut Node, &mut Visibility), Without<Label>>,
+    mut labels: Query<
+        (&Label, &mut Text, &mut Node, &mut Visibility, &ComputedNode),
+        Without<Caption>,
+    >,
+    mut captions: Query<(&Caption, &mut Node, &mut Visibility, &ComputedNode), Without<Label>>,
 ) {
     // VIS-69: the labels follow the current view.
     let slot = split.views.current();
@@ -903,34 +907,41 @@ pub fn labels(
         return;
     };
     let numbers = current.stage.numbers();
-    let put = |at: Vec3, node: &mut Node, v: &mut Visibility, on: bool| match camera
-        .world_to_viewport(transform, at)
-    {
+    // `right`: the box ends at the point (the caption) instead of starting there.
+    let put = |at: Vec3, node: &mut Node, v: &mut Visibility, on: bool, size: Vec2, right: bool| {
         // Bevy's viewport positions are the window's, the viewport's offset included.
-        Ok(p) if on && p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h => {
-            node.left = px(p.x);
-            node.top = px(p.y);
-            if *v != Visibility::Inherited {
-                *v = Visibility::Inherited;
+        let fits = match camera.world_to_viewport(transform, at) {
+            // Zero size: the text is not laid out yet, so stay hidden for this frame.
+            Ok(p) if on && size.x > 0.0 && size.y > 0.0 => {
+                let left = if right { p.x - size.x } else { p.x };
+                node.left = px(p.x);
+                node.top = px(p.y);
+                r.holds(left, p.y, size.x, size.y)
             }
-        }
-        _ => {
-            if *v != Visibility::Hidden {
-                *v = Visibility::Hidden;
-            }
+            _ => false,
+        };
+        let want = if fits {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *v != want {
+            *v = want;
         }
     };
-    for (l, mut text, mut node, mut v) in &mut labels {
+    for (l, mut text, mut node, mut v, cn) in &mut labels {
         let said = (current.scene.as_ref())
             .and_then(|s| s.body(l.0))
             .and_then(|b| cmdmx_scene::label(b, numbers));
         if text.0 != said.as_deref().unwrap_or_default() {
             text.0 = said.clone().unwrap_or_default();
         }
-        put(l.1, &mut node, &mut v, said.is_some());
+        let size = cn.size() * cn.inverse_scale_factor();
+        put(l.1, &mut node, &mut v, said.is_some(), size, false);
     }
-    for (c, mut node, mut v) in &mut captions {
-        put(c.0, &mut node, &mut v, true);
+    for (c, mut node, mut v, cn) in &mut captions {
+        let size = cn.size() * cn.inverse_scale_factor();
+        put(c.0, &mut node, &mut v, true, size, true);
     }
 }
 
