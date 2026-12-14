@@ -1463,7 +1463,8 @@ later extensions.
 sets; how the LD builds the view (picking looks, playbacks and cue lists onto a grid, or generated from the show's
 looks); how you leave Easy mode (a code, or the lock); whether it comes to the phone or iPad later; which Lightkey
 features it is measured against.
-**Spec:** `easy.md` EZY-01..19 (P2-18), with a recommendation for each open question; builds EZB-01..04 in `BACKLOG.md`.
+**Spec:** `easy.md` EZY-01..19 (P2-18), with a recommendation for each open question; builds EZB-01..05 in `BACKLOG.md`;
+field research in `docs/research/easy-mode.md`.
 
 ### IDEA-84 — Field research before a spec (2026-12-14)
 **Owner's intent:** "idee voor het harnas. Als er een spec geschreven wordt, moet het harnas inschatten of veld research
