@@ -218,19 +218,47 @@ enum MacKeys {
         return event.characters.flatMap { token(for: $0.lowercased(), numeric: event.modifierFlags.contains(.numericPad)) } != nil
     }
 
+    private static func isQuit(_ event: NSEvent) -> Bool {
+        event.modifierFlags.intersection([.command, .shift, .control, .option]) == .command && event.charactersIgnoringModifiers?.lowercased() == "q"
+    }
+
     @MainActor
     static func handle(_ event: NSEvent, ui: UIState, line: TokenLine, engine: EngineClient) -> Bool {
         ui.fieldEscaped = false   // UI-44: any key clears it
         let chord = event.modifierFlags.intersection([.command, .shift, .control, .option])
         // UI-38: the prompt and the cover take digits, Delete and Return, whatever the Keys toggle says; nothing else reaches the console. ⌘ shortcuts go on to the menu, so ⌘Q reaches the refusal.
         if engine.locked || ui.lockPrompt {
-            guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return false }
+            guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return ui.easy && !isQuit(event) }   // EZY-12: Easy under the lock keeps its shortcuts out of the menu too
             switch event.keyCode {
             case 36, 76: ui.enterLockCode(engine)
             case 51: _ = ui.lockCode.popLast()
             case 53: if ui.lockPrompt { ui.lockPrompt = false; ui.lockCode = "" }
             default:
                 if let c = event.characters, c.count == 1, "0"..."9" ~= c { ui.lockCode += c; engine.clearMessage() }
+            }
+            return true
+        }
+        // EZY-12: in Easy every key is swallowed, ⌘ shortcuts included (they would reach the menu's key equivalents), except ⌘Q,
+        // which reaches the refusal; the Leave Easy prompt takes digits, Delete, Return and Esc; the chooser takes Return.
+        if ui.easy || ui.easyChoose {
+            if isQuit(event) || NSApp.modalWindow != nil { return false }   // a modal alert (UI-36) takes its own keys
+            let plain = event.modifierFlags.isDisjoint(with: [.command, .control, .option])
+            if ui.easyChoose {
+                if plain, event.keyCode == 36 || event.keyCode == 76 { ui.easyChosen(UserDefaults.standard.string(forKey: UIState.easyChoiceKey) == "easy", engine, line: line) }
+                return true
+            }
+            if ui.easyLeaving, plain {
+                if engine.easy.hasCode {   // EZY-13
+                    switch event.keyCode {
+                    case 36, 76: ui.enterEasyCode(engine)
+                    case 51: _ = ui.easyCode.popLast()
+                    case 53: ui.easyLeaving = false
+                    default:
+                        if let c = event.characters, c.count == 1, "0"..."9" ~= c { ui.easyCode += c; engine.clearMessage() }
+                    }
+                    return true
+                }
+                if [36, 76, 53].contains(event.keyCode) { return false }   // "Leave Easy?": Return is Cancel, Esc cancels, in the sheet itself
             }
             return true
         }

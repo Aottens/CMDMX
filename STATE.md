@@ -12,7 +12,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Easy mode for volunteers (IDEA-83), usable at VS4-03 (owner): the engine has it; next the Easy screen (EZB-03).
+2. Easy mode for volunteers (IDEA-83), usable at VS4-03 (owner): the Easy screen is built; next its editor (EZB-04).
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 5. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
@@ -52,6 +52,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- FIX-84: EZY-12 greys menu items in Easy; #530 hides the menu bar (`ConsoleMode.swift:80`): grey them, or amend EZY-12?
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
@@ -62,9 +63,8 @@ Programming and small checks:
 
 ## Good to know
 - *Kerk* (owner, 2026-12-11): deck 10 × 5 × 0.6 m (height assumed), trusses on both edges 4.5 m up, room ~16 × 20 × 4.5.
-- Never run the Demo show on the real rig: its demo fixtures on 9–150 light real lamps.
 - On the desk: Eurolite USB-DMX512 PRO MK2 (`--serial <path>`) with six dimmers (185–190) and an RGBL par (361–364);
   Stream Deck Original (15 keys); the BCF2000 over DIN MIDI (H4MIDI-WC; its USB out is dead on this Mac).
-- Manual runs use `--show-dir /tmp/…`, so real shows stay untouched. The owner is walked through them step by step.
+- Manual runs use `--show-dir /tmp/…`; never run the Demo show on the real rig (its fixtures on 9–150 light lamps).
 - The app has a CPU budget (UI-70): `scripts/app-cpu.sh` in every app PR; live values go on layers, not SwiftUI (UI-71).
 - CI runs a newer Rust than the Mac: check PR CI. Disk is nearly full: `cargo clean` after a task.

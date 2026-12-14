@@ -3,7 +3,9 @@
 # beside a live app) and the release app in console mode, waits 12 s, then averages the app's %cpu over 20 s, for two
 # loads: idle (budget 5 %) and --demo (budget 15 %). Exit 1 if either is over budget. Opens the app window for ~70 s
 # and uses the owner's UserDefaults (no isolation).
-# Usage: scripts/app-cpu.sh [--no-build] [--views intensity|grid|dmx | --plan | --plan-window | --composer | --media]
+# --easy (EZY-17): the app starts in Easy (`--easy`) on the daemon's demo show, whose Easy view has the Looks section with
+# page 1's playbacks and the Master section (Grand Master, Blackout); idle and --demo both measure the Easy screen.
+# Usage: scripts/app-cpu.sh [--no-build] [--views intensity|grid|dmx | --plan | --plan-window | --composer | --media | --easy]
 # --views X starts the app with the Views screen open on tab X (`-screen views -viewsTab X`) and measures that.
 # --plan places the Demo rig in a grid (`patch.arrange` over IPC) and starts the app on the Fixtures + Groups workspace
 # with its Fixtures window on Plan (PLN-11), as launch arguments, so the owner's remembered switch stays as it is.
@@ -18,7 +20,7 @@ cd "$(dirname "$0")/.."
 ROOT=$PWD
 PORT=${APP_CPU_PORT:-7319}
 
-BUILD=1; VIEWS=""; PLAN=0; PLANWIN=0; COMPOSER=0; MEDIA=0; TAG="app-cpu"; APPARGS=()
+BUILD=1; VIEWS=""; PLAN=0; PLANWIN=0; COMPOSER=0; MEDIA=0; EASY=0; TAG="app-cpu"; APPARGS=()
 while [[ $# -gt 0 ]]; do
   case $1 in
     --no-build) BUILD=0 ;;
@@ -27,7 +29,8 @@ while [[ $# -gt 0 ]]; do
     --plan-window) PLAN=1; PLANWIN=1 ;;
     --composer) PLAN=1; PLANWIN=1; COMPOSER=1 ;;
     --media) PLAN=1; PLANWIN=1; COMPOSER=1; MEDIA=1 ;;
-    *) echo "usage: scripts/app-cpu.sh [--no-build] [--views intensity|grid|dmx | --plan | --plan-window | --composer | --media]" >&2; exit 2 ;;
+    --easy) EASY=1 ;;
+    *) echo "usage: scripts/app-cpu.sh [--no-build] [--views intensity|grid|dmx | --plan | --plan-window | --composer | --media | --easy]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -36,6 +39,7 @@ if [[ $PLAN == 1 ]]; then TAG="app-cpu (plan)"; APPARGS=(-workspace 1 "-fixtures
 if [[ $PLANWIN == 1 ]]; then TAG="app-cpu (plan window)"; APPARGS=(-workspace 1 -planWindowOpen YES); fi
 if [[ $COMPOSER == 1 ]]; then TAG="app-cpu (composer)"; APPARGS=(-workspace 1 -planWindowOpen YES -composerWindowOpen YES); fi
 if [[ $MEDIA == 1 ]]; then TAG="app-cpu (media)"; APPARGS+=(-mediaWindowOpen YES); fi
+if [[ $EASY == 1 ]]; then TAG="app-cpu (easy)"; APPARGS=(--easy); fi
 
 if [[ $BUILD == 1 ]]; then
   (cd subprojects/engine && cargo build --release -p cmdmx-daemon --quiet)

@@ -112,7 +112,7 @@ enum ConsoleKey: Hashable {
     /// The one entry for the keyboard and the menu: nothing under a sheet or the lock, nothing the screen would not offer.
     @MainActor
     func fire(ui: UIState, line: TokenLine, engine: EngineClient) {
-        guard !engine.locked, !ui.lockPrompt, NSApp.mainWindow?.attachedSheet == nil, enabled(ui) else { return }
+        guard !engine.locked, !ui.lockPrompt, !ui.easy, NSApp.mainWindow?.attachedSheet == nil, enabled(ui) else { return }   // EZY-12: Easy has no keys
         perform(ui: ui, line: line, engine: engine)
     }
 
@@ -233,6 +233,7 @@ struct ConsoleCommands: Commands {
                 }
             }
             Divider()
+            EasyModeItem(engine: engine, ui: ui, line: line)   // EZY-10
             EngineLogItem(engine: engine)   // REL-30
         }
     }
@@ -266,7 +267,7 @@ enum SurfaceKeys {
 
     @MainActor
     static func handle(_ e: EngineClient.SurfaceEvent, ui: UIState, line: TokenLine, engine: EngineClient) {
-        guard !engine.locked, !ui.lockPrompt, NSApp.mainWindow?.attachedSheet == nil else { return }
+        guard !engine.locked, !ui.lockPrompt, !ui.easy, NSApp.mainWindow?.attachedSheet == nil else { return }   // EZY-12: a surface's faders and playback buttons go through the engine, its programmer keys do not
         if let token = e.keypad {
             // Like the Mac keys: the line is on the workspace screens; Exit always clears and disarms.
             guard ui.screen == nil || token == "Exit" else { return }
@@ -286,6 +287,20 @@ enum SurfaceKeys {
         } else if let n = e.group ?? e.palette {
             guard ui.recordArmed || ui.function != nil else { return }
             _ = TokenLine.armedTap(e.group != nil ? "Group" : "Palette", n, engine: engine, ui: ui)
+        }
+    }
+}
+
+/// EZY-10: ⌘E, only with an Easy view (absent, not disabled, without one). A view of its own, so the menu body does not observe the engine (UI-70).
+private struct EasyModeItem: View {
+    @ObservedObject var engine: EngineClient
+    @ObservedObject var ui: UIState
+    let line: TokenLine
+    var body: some View {
+        if engine.hasEasyView {
+            Button("Easy Mode") { ui.enterEasy(engine, line: line) }
+                .keyboardShortcut("e", modifiers: .command)
+                .disabled(ui.easy || engine.locked || engine.connection != .online)
         }
     }
 }

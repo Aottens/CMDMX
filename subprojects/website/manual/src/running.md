@@ -181,6 +181,13 @@ laptop screen, there is no room for both: the keypad then takes the place of the
 
 **Console** in the status bar puts the app full screen with the Dock and menu bar hidden.
 
+**Easy** in the status bar, ⌘E or **Console › Easy Mode** shows the show's Easy view instead of the console: a few large
+tiles for its looks, a cue list's Go and Back, capped faders and blackout, for someone who is not a lighting operator.
+They appear only when the show has an Easy view (the Demo show has one), and then the app asks at launch whether to start
+in **Easy** or **Regular**, with the last choice on Return. In Easy the keyboard and the menus do nothing and quitting
+refuses. **Leave Easy** asks the Easy code, if the view has one, or the master code `68340`; output and running
+playbacks never change by entering or leaving.
+
 ## Locking the console
 
 **Lock** in the status bar, ⌘L, or **Lock** on the softkeys of the Main context (nothing selected) keeps fingers off the console while the show runs
