@@ -12,7 +12,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Easy mode (IDEA-83) is built; at VS4-03 a volunteer may run part of it. Next: FIX-84, greyed menu items.
+2. Easy mode (IDEA-83) is built; at VS4-03 a volunteer may run part of it.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 5. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.

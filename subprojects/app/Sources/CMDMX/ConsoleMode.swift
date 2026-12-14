@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     nonisolated(unsafe) static var easyOn = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        MainActor.assumeIsolated { EasyMenus.observe() }   // EZY-12
         MainActor.assumeIsolated { if EngineClient.shared.linkConsole == nil { DaemonLauncher.shared.start() } }   // LNK-14: a remote app starts and adopts no engine
     }
 
@@ -76,9 +77,46 @@ private final class ConsoleWindowDelegate: NSObject, NSWindowDelegate {
     }
 }
 
-/// UI-26: console mode hides the Dock and menu bar until the pointer asks; EZY-12: Easy hides them entirely and no menu is reachable.
+/// UI-26: console mode hides the Dock and menu bar until the pointer asks; EZY-12: Easy hides the Dock for good, the menu
+/// bar still drops down on the pointer, with every item greyed but About, Quit and Leave Easy (`EasyMenus`).
 private func fullScreenOptions(easy: Bool) -> NSApplication.PresentationOptions {
-    easy ? [.fullScreen, .hideDock, .hideMenuBar, .disableHideApplication] : [.fullScreen, .autoHideDock, .autoHideMenuBar]
+    easy ? [.fullScreen, .hideDock, .autoHideMenuBar, .disableHideApplication] : [.fullScreen, .autoHideDock, .autoHideMenuBar]
+}
+
+/// EZY-12: in Easy every menu item is disabled except About, Quit and Leave Easy; applied to SwiftUI's own menus too.
+@MainActor enum EasyMenus {
+    static let leaveEasyTitle = "Leave Easy…"
+    private static var disabled = NSHashTable<NSMenuItem>.weakObjects()
+
+    /// Re-walk on Easy changes and whenever a menu opens or gains items (SwiftUI rebuilds them on state changes).
+    static func observe() {
+        for name in [NSMenu.didBeginTrackingNotification, NSMenu.didAddItemNotification, NSMenu.didChangeItemNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { if AppDelegate.easyOn { apply() } }
+            }
+        }
+    }
+
+    static func apply() {
+        guard let main = NSApp.mainMenu else { return }
+        walk(main, top: true)
+    }
+
+    private static func walk(_ menu: NSMenu, top: Bool) {
+        let easy = AppDelegate.easyOn
+        if menu.autoenablesItems == easy { menu.autoenablesItems = !easy }
+        for item in menu.items {
+            if let sub = item.submenu { walk(sub, top: false) }
+            if top { continue }   // the bar's own titles stay clickable
+            let keep = item.title.hasPrefix("About") || item.title == leaveEasyTitle
+                || item.action == #selector(NSApplication.terminate(_:))
+            if easy {
+                if !keep, item.isEnabled { item.isEnabled = false; disabled.add(item) }
+            } else if disabled.contains(item) {
+                item.isEnabled = true; disabled.remove(item)
+            }
+        }
+    }
 }
 
 /// Invisible view that finds the main window and makes it follow the console flag.
@@ -131,6 +169,7 @@ struct WindowConfigurator: NSViewRepresentable {
                 displayActivity = nil
             }
             if easyChanged {
+                EasyMenus.apply()   // EZY-12
                 if easy {
                     hidden = NSApp.windows.filter { $0 !== window && $0.isVisible && $0.canBecomeMain }
                     hidden.forEach { $0.orderOut(nil) }

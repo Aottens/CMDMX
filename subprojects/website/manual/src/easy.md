@@ -79,8 +79,8 @@ is live), the clock and **Leave Easy**. Below it the sections, with their tiles:
 - A **fader** or the **Grand Master** is a level bar to drag, with its max marked.
 - **Blackout** is amber while it is on.
 
-That is all they can do. The Mac keyboard does nothing, there is no menu bar, the window stays full screen with the
-display awake, and quitting refuses with "Leave Easy to quit.". Control surfaces keep working as you set them up, so
+That is all they can do. The Mac keyboard does nothing; the menu bar drops down when the pointer goes to the top, but
+every item in it is grey except About, Quit and **Leave Easy…**; the window stays full screen with the display awake, and quitting refuses with "Leave Easy to quit.". Control surfaces keep working as you set them up, so
 you can give a volunteer real faders, or fire playbacks from presentation software over MIDI. Entering or leaving Easy
 never changes the output or the running playbacks.
 
@@ -89,5 +89,5 @@ The [console lock](running.md#locking-the-console) covers the Easy screen as it 
 
 ## Leaving
 
-**Leave Easy** asks for the Easy code on a keypad (or "Leave Easy?" without one, with Cancel the default). A wrong code
+**Leave Easy**, on the Easy screen's bar or in the app menu, asks for the Easy code on a keypad (or "Leave Easy?" without one, with Cancel the default). A wrong code
 says "Wrong code" and stays. The right code, or the master code, opens the console as it was.
