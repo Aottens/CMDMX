@@ -23,6 +23,19 @@ steps and mostly at 30 at 24; at 8 it holds 60 in every reference scene, and 9 s
 
 ---
 
+## 2026-12-14 — In Easy the menu items are greyed and there is a Leave Easy item: EZY-12 stands (FIX-84, owner)
+
+**Decision:** the owner keeps EZY-12 as written: in Easy every menu item is disabled except About, Quit and Leave Easy,
+and the menu has a Leave Easy item. Hiding the menu bar (the entry below) is not enough on its own; FIX-84 builds it
+in the next fix block.
+
+**Alternatives considered:** amending EZY-12 to count "no menu to reach" as meeting it.
+
+**Reasoning:** the owner's choice ("Grijze menu-items"): the criterion says what a volunteer may reach, whatever the
+menu bar's visibility.
+
+**Reversal trigger:** greying proves impossible for SwiftUI's own items (Window, View) without breaking UI-70.
+
 ## 2026-12-14 — In Easy the menu bar is hidden, not greyed (EZY-12, EZB-03)
 
 **Decision:** while in Easy the app's full-screen options hide the Dock and the menu bar entirely (`.hideDock`,

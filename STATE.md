@@ -12,7 +12,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Easy mode for volunteers (IDEA-83) is built, editor and manual included; at VS4-03 a volunteer may run part of it.
+2. Easy mode (IDEA-83) is built; at VS4-03 a volunteer may run part of it. Next: FIX-84, greyed menu items.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 5. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
@@ -52,7 +52,6 @@ Programming and small checks:
 
 ## Owner to decide
 - FIX-89: PLN-19 makes a fixture with cells a bar, so VIS-72's grid never shows (`profile.rs:387`): amend which?
-- FIX-84: EZY-12 greys menu items in Easy; #530 hides the menu bar (`ConsoleMode.swift:80`): grey them, or amend EZY-12?
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.

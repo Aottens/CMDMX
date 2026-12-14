@@ -232,8 +232,10 @@ playback unless it says "per cue".
   `times {delay, fade_in, fade_out, overlap}` (of the first cue), `groups` (the attribute groups
   its first cue holds, in I P C G B E S FX order, as PAL-25) and `fired` (a number that orders the
   active playbacks by when they fired, `null` while off; added 2026-10-18 for PBK-40, VS2-22);
+  `fading` (true while the playback is active and its intensity master is still on its way to the fader level:
+  fading in after a fire, PBK-15, or in mode 1 falling, PBK-16; added 2026-12-14 for EZY-09, FIX-81);
   `halo` and `auto_icon` colours
-  use the encoding of PAL-25. Live changes (level, state, Flash, Latch) send the small `playback`
+  use the encoding of PAL-25. Live changes (level, state, fading, Flash, Latch) send the small `playback`
   delta (IPC-05) `{"id","level","state","flash","latched","fired"}`; any stored change (record, copy,
   move, delete, options, times, legend, or a new automatic icon or halo) sends one
   `{"type":"playbacks","playbacks":[…]}` delta with the whole list, so a deleted playback

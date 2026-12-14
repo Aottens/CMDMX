@@ -84,6 +84,7 @@ struct CMDMXApp: App {
         Window("Composer", id: "composer") {
             ComposerScreen()
                 .environmentObject(engine)
+                .environmentObject(ui)   // FIX-82: LockCover reads ui (UI-38, EZY-15)
                 .frame(minWidth: 900, minHeight: 600)
         }
         .defaultSize(width: 1100, height: 700)
@@ -93,6 +94,7 @@ struct CMDMXApp: App {
         Window("Media", id: "media") {
             MediaScreen()
                 .environmentObject(engine)
+                .environmentObject(ui)
                 .frame(minWidth: 760, minHeight: 440)
         }
         .defaultSize(width: 1000, height: 640)

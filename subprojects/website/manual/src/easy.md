@@ -61,7 +61,8 @@ When the show has an Easy view, the app asks at launch: **Easy** or **Regular**.
 the default, so after a restart one press of Return goes back to where you were.
 
 On a volunteer's Mac, tick **On this Mac, always start in Easy** in the editor. The app then skips the question and
-opens in Easy, so a crash or restart never hands a volunteer the full console. The box belongs to this Mac, not to the
+opens in Easy, so a crash or restart never hands a volunteer the full console. When the console is locked at that
+moment, the app opens Easy under the lock, so after the unlock the volunteer is in Easy. The box belongs to this Mac, not to the
 show. **Try Easy** in the editor opens the Easy screen now, to see what a volunteer will see.
 
 You can also enter Easy from Regular with **Easy** in the status bar, ⌘E or **Console › Easy Mode**.
@@ -71,7 +72,8 @@ You can also enter Easy from Regular with **Easy** in the status bar, ⌘E or **
 The Easy screen fills the display. A thin bar on top shows the show name, the output dots (so they can see the console
 is live), the clock and **Leave Easy**. Below it the sections, with their tiles:
 
-- A **look** is outlined green with a green strip while it is on and grey when it is off. A tap turns it on or off.
+- A **look** is outlined green with a green strip while it is on, amber while it fades in or out, and grey when it
+  is off. A tap turns it on or off.
 - A **list** shows its legend, the current cue in large type and the next one below it, a large **Go** and a **Back**.
   When its fader is below full it says so in amber.
 - A **fader** or the **Grand Master** is a level bar to drag, with its max marked.
