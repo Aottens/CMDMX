@@ -1,8 +1,14 @@
 # app — State
 
-_Last updated: 2026-12-14 (EZB-03)_
+_Last updated: 2026-12-14 (EZB-04)_
 
 ## Current step
+EZB-04 (2026-12-14, EZY-11, 14): `EasyEditor.swift`, the **Easy** screen (`UIState.Screen.easy`, rail after Show,
+Console › Edit Easy View… as `EasyEditItem`), there also without a view. Every edit builds the whole new section list
+from `engine.easy` and sends `easy.set` (`EngineClient.easySet`); `easyCode` sets or clears the code. Tiles drag with
+`.draggable("s:t")`. `easyAlwaysStart` (UserDefaults, per Mac) skips the chooser in the launch block like `--easy`.
+Hand run (with EZB-05): `tests/manual/runs/2026-12-14-EZB-04-05.md`.
+
 EZB-03 (2026-12-14, EZY-09, 10, 12, 13, 15, 17): `EasyScreen.swift` draws `EngineClient.easy` (`EasyState`, from the
 snapshot and the `easy` delta; `hasEasyView` = any tile) instead of the whole Regular tree when `UIState.easy`; tiles send
 `easy.tap` / `easy.level` and `easy.leave` answers through `easyLeft`. `EasyChooser` after the first snapshot only
