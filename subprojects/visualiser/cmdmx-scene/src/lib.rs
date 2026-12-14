@@ -24,11 +24,13 @@ mod panel;
 mod scatter;
 mod stage;
 mod stagefile;
+mod views;
 mod window;
 pub use cells::{lay_cells, mix, CellLens, Layout, LensShape, Ray, Source};
 use cmdmx_core::profile::Profile;
 pub use edit::{
-    drag_point, hang, pick, place_each, Drag, Item, Moves, Selection, HANG_REACH, OWN_GRID,
+    drag_point, hang, pick, place_each, plane_point, Drag, Item, Moves, Selection, HANG_REACH,
+    OWN_GRID,
 };
 pub use gdtf::Fixture3d;
 pub use handle::{
@@ -48,6 +50,7 @@ pub use stage::{
     HOUSE_STEP,
 };
 pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
+pub use views::{Frame, Rect, ViewLayout, ViewType, Views, VIEW_TYPES};
 pub use window::{
     caption_at, inspector, label, label_lift, numbers_key, Action, Entry as SidebarEntry,
     Inspector, Line, Section, CAPTION, SIDEBAR, TOOLTIP_DELAY,

@@ -11,12 +11,12 @@ use std::time::{Duration, Instant};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use cmdmx_scene::{
-    axis_point, drag_point, grab, handle, move_label, place_each, ring_angle, target, turn_each,
-    turn_label, Drag, Grip, Handle, Item, Moves, Ring, Scene, Selection, Stage, Target, Turning,
-    OWN_GRID, RING, TURN_STEP,
+    axis_point, drag_point, grab, handle, move_label, place_each, plane_point, ring_angle, target,
+    turn_each, turn_label, Drag, Grip, Handle, Item, Moves, Ring, Scene, Selection, Stage, Target,
+    Turning, ViewType, OWN_GRID, RING, TURN_STEP,
 };
 
-use crate::camera::SnapCam;
+use crate::split::{cam, Cams, Split};
 use crate::ui::{Over, Typing};
 use crate::view::{orientation, to_bevy, to_plan};
 use crate::{lock, place, server, Current, Link, Shared};
@@ -47,6 +47,8 @@ struct Active {
     drag: Drag,
     anchor: [f32; 3],
     vertical: bool,
+    /// VIS-69: the normal of the plane an orthographic view's drag moves on.
+    normal: Option<[f32; 3]>,
     start: [f32; 3],
     scene: Scene,
     stage: Arc<Stage>,
@@ -120,10 +122,20 @@ impl Edit {
     }
 }
 
-/// VIS-48: the handle of the selection and its size in metres: the same on screen at any zoom.
-fn handle_now(c: &Current, sel: &Selection, port: Option<u16>, eye: Vec3) -> Option<(Handle, f32)> {
+/// VIS-48: the handle of the selection and its size in metres: the same on screen at any zoom. An
+/// orthographic view (`ortho`: its height in metres) sizes it by that, its eye being far off.
+fn handle_now(
+    c: &Current,
+    sel: &Selection,
+    port: Option<u16>,
+    eye: Vec3,
+    ortho: Option<f32>,
+) -> Option<(Handle, f32)> {
     let h = handle(c.scene.as_ref(), &c.stage, sel.items(), port.is_some())?;
-    let size = (to_bevy(h.centre) - eye).length() * 0.15;
+    let size = match ortho {
+        Some(height) => height * 0.08,
+        None => (to_bevy(h.centre) - eye).length() * 0.15,
+    };
     Some((h, size))
 }
 
@@ -162,6 +174,7 @@ fn grip_drag(
         drag,
         anchor,
         vertical: false,
+        normal: None,
         start: anchor,
         scene,
         stage,
@@ -246,6 +259,7 @@ fn start(
     link: &Link,
     port: Option<u16>,
     ray: ([f32; 3], [f32; 3]),
+    ty: Option<ViewType>,
 ) -> Option<Active> {
     let mut items = sel.items().to_vec();
     if port.is_none() && items.iter().any(|i| matches!(i, Item::Fixture(_))) {
@@ -255,11 +269,27 @@ fn start(
     let scene = (c.scene.clone()).unwrap_or_else(|| Scene::new(c.stage.deck()));
     let grabbed = (p.hit.as_ref().filter(|h| items.contains(h))).or(items.first())?;
     let anchor = place_of(&scene, &c.stage, grabbed)?;
-    let start = drag_point(ray.0, ray.1, anchor, p.alt)?;
+    // VIS-69: an orthographic view moves in its own plane, Perspective as VIS-38.
+    let plane = ty.and_then(|t| Some((t.drag_axes()?, t.look()?.0)));
+    let (drag, start, vertical, normal) = match plane {
+        Some((axes, look)) => (
+            Drag::on(items, anchor, axes),
+            plane_point(ray.0, ray.1, anchor, look)?,
+            false,
+            Some(look),
+        ),
+        None => (
+            Drag::new(items, anchor, p.alt),
+            drag_point(ray.0, ray.1, anchor, p.alt)?,
+            p.alt,
+            None,
+        ),
+    };
     Some(Active {
-        drag: Drag::new(items, anchor, p.alt),
+        drag,
         anchor,
-        vertical: p.alt,
+        vertical,
+        normal,
         start,
         scene,
         stage: c.stage.clone(),
@@ -281,8 +311,15 @@ pub fn run(
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
     window: Single<&Window, With<PrimaryWindow>>,
-    camera: Single<(&Camera, &GlobalTransform), (With<Camera3d>, Without<SnapCam>)>,
+    split: Res<Split>,
+    cams: Cams,
 ) {
+    // VIS-69: the view under the pointer (the one the press began in, while it is held).
+    let slot = split.active();
+    let ty = split.ty(slot);
+    let Some((cam, cam_at)) = cam(&cams, slot) else {
+        return;
+    };
     // Only a real change wakes the systems that watch `Current`.
     let mut changed = false;
     let c = cur.bypass_change_detection();
@@ -301,8 +338,8 @@ pub fn run(
     let cmd = held([KeyCode::SuperLeft, KeyCode::SuperRight]);
     let ctrl = held([KeyCode::ControlLeft, KeyCode::ControlRight]);
     let cursor = window.cursor_position();
-    let (cam, cam_at) = *camera;
-    let cursor_ray = cursor.and_then(|at| ray(cam, cam_at, at));
+    let cursor_ray = cursor.and_then(|at| split.ray(slot, cam, cam_at, at));
+    let ortho = split.ortho_height(slot);
 
     if keys.just_pressed(KeyCode::Escape) && !typing.active() {
         selection.clear();
@@ -324,7 +361,7 @@ pub fn run(
                     &empty
                 }
             };
-            let hd = handle_now(c, selection, port.0, cam_at.translation());
+            let hd = handle_now(c, selection, port.0, cam_at.translation(), ortho);
             let found = cursor_ray.and_then(|r| {
                 let (h, size) = hd.as_ref().map_or((None, 0.0), |(h, s)| (Some(h), *s));
                 target(scene, &c.stage, h, r.0, r.1, size)
@@ -356,7 +393,7 @@ pub fn run(
     if let (Some(p), Some(at)) = (press.as_mut(), cursor) {
         p.last = at;
         if p.grab && !p.dead && drag.is_none() && at.distance(p.at) > CLICK {
-            *drag = cursor_ray.and_then(|r| start(p, selection, c, &link, port.0, r));
+            *drag = cursor_ray.and_then(|r| start(p, selection, c, &link, port.0, r, ty));
             p.dead = drag.is_none();
         }
     }
@@ -392,7 +429,10 @@ pub fn run(
                 }
                 _ => {}
             }
-        } else if let Some(pt) = drag_point(o, d, a.anchor, a.vertical) {
+        } else if let Some(pt) = match a.normal {
+            Some(n) => plane_point(o, d, a.anchor, n),
+            None => drag_point(o, d, a.anchor, a.vertical),
+        } {
             let raw = (Vec3::from(pt) - Vec3::from(a.start)).to_array();
             let moved = a.drag.to(raw, grid);
             if a.key != Some((moved, ctrl)) {
@@ -516,17 +556,23 @@ pub fn outline(
     port: Res<Port>,
     mouse: Res<ButtonInput<MouseButton>>,
     window: Single<&Window, With<PrimaryWindow>>,
-    camera: Single<(&Camera, &GlobalTransform), (With<Camera3d>, Without<SnapCam>)>,
+    split: Res<Split>,
+    cams: Cams,
     mut gizmos: Gizmos,
 ) {
-    let (cam, cam_at) = *camera;
+    let slot = split.active();
+    let Some((_, cam_at)) = cam(&cams, slot) else {
+        return;
+    };
     // VIS-48: the handle, the grip under the pointer or held in a light colour.
-    if let Some((h, size)) = handle_now(&cur, &edit.selection, port.0, cam_at.translation()) {
+    let ortho = split.ortho_height(slot);
+    if let Some((h, size)) = handle_now(&cur, &edit.selection, port.0, cam_at.translation(), ortho)
+    {
         let held = (edit.drag.as_ref()).and_then(|a| a.held.as_ref().map(|h| h.grip));
         let hover = held.or_else(|| {
             let (o, d) = window
                 .cursor_position()
-                .and_then(|at| ray(cam, cam_at, at))
+                .and_then(|at| cam(&cams, slot).and_then(|(c, g)| split.ray(slot, c, g, at)))
                 .filter(|_| !mouse.pressed(MouseButton::Left))?;
             grab(&h, o, d, size)
         });

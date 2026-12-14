@@ -179,15 +179,21 @@ fn jitter(frag: vec2<f32>) -> f32 {
 
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
-    let eye = view.world_position;
-    let ray = normalize(in.world_position.xyz - eye);
+    // VIS-68: an orthographic view (clip_from_view[3][3] is 1) has one ray for every pixel, the
+    // view's forward, from the point of the camera's plane that lies in line with the fragment.
+    let forward = -view.world_from_view[2].xyz;
+    var eye = view.world_position;
+    var ray = normalize(in.world_position.xyz - eye);
+    if view.clip_from_view[3][3] == 1.0 {
+        ray = forward;
+        eye = in.world_position.xyz - forward * dot(in.world_position.xyz - view.world_position, forward);
+    }
     // What is in front: the opaque depth as a distance along the ray (view z over the ray's cosine
     // with the view's forward). MSAA: sample 0, not the fragment's own, so no sample shading.
     var far = INF;
     @if(DEPTH_PREPASS) {
         let d = prepass_depth(in.position, 0u);
         if d > 0.0 {
-            let forward = -view.world_from_view[2].xyz;
             far = -depth_ndc_to_view_z(d) / dot(ray, forward);
         }
     }

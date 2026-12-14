@@ -3,13 +3,15 @@
 //! Plan coordinates: x to the audience's right, y from the front edge to the back, z up, metres.
 
 use crate::panel::{fmt, panel, Row};
-use crate::{Body, Item, Kind, Scene, Shutter, Stage, ADDABLE, ROW_SPACING};
+use crate::{Body, Item, Kind, Scene, Shutter, Stage, ViewLayout, ADDABLE, ROW_SPACING};
 
 /// VIS-63: what an entry of the sidebar does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Add(&'static str),
     Import,
+    /// VIS-67: one, two or four views.
+    Layout(ViewLayout),
     Numbers,
     House,
     Haze,
@@ -54,8 +56,8 @@ const fn e(
     }
 }
 
-/// VIS-63: the sidebar, top to bottom (the layouts of VIS-67 come later).
-pub const SIDEBAR: [Entry; 14] = [
+/// VIS-63: the sidebar, top to bottom (the layouts of VIS-67 in a group of their own).
+pub const SIDEBAR: [Entry; 17] = [
     e('\u{e0f5}', "Room", None, Action::Add("Room"), 0),
     e('\u{e376}', "Deck", None, Action::Add("Deck"), 0),
     e('\u{e061}', "Box", None, Action::Add("Box"), 0),
@@ -65,11 +67,32 @@ pub const SIDEBAR: [Entry; 14] = [
     e('\u{e582}', "Truss", None, Action::Add("Truss"), 0),
     e('\u{e525}', "Pipe", None, Action::Add("Pipe"), 0),
     e('\u{e22f}', "Import model…", None, Action::Import, 0),
-    e('\u{e0ef}', "Numbers", Some("N"), Action::Numbers, 1),
-    e('\u{e178}', "House light", Some("[ ]"), Action::House, 2),
-    e('\u{e0f0}', "Haze", Some("{ }"), Action::Haze, 2),
-    e('\u{e412}', "Beam quality", Some("B"), Action::Quality, 2),
-    e('\u{e431}', "Inspector", None, Action::Inspector, 3),
+    e(
+        '\u{e167}',
+        "One view",
+        None,
+        Action::Layout(ViewLayout::One),
+        1,
+    ),
+    e(
+        '\u{e098}',
+        "Two views",
+        None,
+        Action::Layout(ViewLayout::Two),
+        1,
+    ),
+    e(
+        '\u{e0ff}',
+        "Four views",
+        None,
+        Action::Layout(ViewLayout::Four),
+        1,
+    ),
+    e('\u{e0ef}', "Numbers", Some("N"), Action::Numbers, 2),
+    e('\u{e178}', "House light", Some("[ ]"), Action::House, 3),
+    e('\u{e0f0}', "Haze", Some("{ }"), Action::Haze, 3),
+    e('\u{e412}', "Beam quality", Some("B"), Action::Quality, 3),
+    e('\u{e431}', "Inspector", None, Action::Inspector, 4),
 ];
 
 /// VIS-63: seconds of hovering before a tooltip shows.

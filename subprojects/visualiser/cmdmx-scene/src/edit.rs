@@ -177,6 +177,8 @@ enum Mode {
     Vertical,
     /// VIS-49: along one plan axis (an arrow).
     Along(usize),
+    /// VIS-69: in an orthographic view's plane, on these plan axes; it may hang on a bar.
+    Plane([bool; 3]),
 }
 
 impl Drag {
@@ -190,6 +192,14 @@ impl Drag {
                 Mode::Level
             },
             moved: [0.0; 3],
+        }
+    }
+
+    /// VIS-69: a drag on the plan axes `axes` (an orthographic view's plane).
+    pub fn on(items: Vec<Item>, anchor: [f32; 3], axes: [bool; 3]) -> Drag {
+        Drag {
+            mode: Mode::Plane(axes),
+            ..Drag::new(items, anchor, false)
         }
     }
 
@@ -215,6 +225,14 @@ impl Drag {
         self.moved = match self.mode {
             Mode::Vertical => [0.0, 0.0, snap(2, rz, az)],
             Mode::Level => [snap(0, rx, ax), snap(1, ry, ay), 0.0],
+            Mode::Plane(m) => {
+                let on = |k: usize| m.get(k).copied().unwrap_or(false);
+                [
+                    if on(0) { snap(0, rx, ax) } else { 0.0 },
+                    if on(1) { snap(1, ry, ay) } else { 0.0 },
+                    if on(2) { snap(2, rz, az) } else { 0.0 },
+                ]
+            }
             Mode::Along(k) => [
                 if k == 0 { snap(0, rx, ax) } else { 0.0 },
                 if k == 1 { snap(1, ry, ay) } else { 0.0 },
@@ -316,6 +334,34 @@ pub fn drag_point(
     };
     let ([a, b, c], [x, y, z]) = (from, dir);
     (t > 0.0).then_some([a + t * x, b + t * y, c + t * z])
+}
+
+/// VIS-69: where the pointer's ray (from `from` along `dir`) meets the plane through `anchor` with
+/// `normal`. `None` when it runs along the plane or the plane lies behind.
+pub fn plane_point(
+    from: [f32; 3],
+    dir: [f32; 3],
+    anchor: [f32; 3],
+    normal: [f32; 3],
+) -> Option<[f32; 3]> {
+    let d = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let den = d(dir, normal);
+    if den.abs() < 1e-9 {
+        return None;
+    }
+    let t = d(
+        [
+            anchor[0] - from[0],
+            anchor[1] - from[1],
+            anchor[2] - from[2],
+        ],
+        normal,
+    ) / den;
+    (t > 0.0).then_some([
+        from[0] + t * dir[0],
+        from[1] + t * dir[1],
+        from[2] + t * dir[2],
+    ])
 }
 
 /// VIS-38: the daemon's `patch.place_each` for these places; `None` when there are none.

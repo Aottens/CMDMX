@@ -18,8 +18,9 @@ use cmdmx_scene::{
     SIDEBAR, TOOLTIP_DELAY, TURN_STEPS,
 };
 
-use crate::camera::SnapCam;
+use crate::camera::ViewDeck;
 use crate::edit::{self, note, Edit, Port};
+use crate::split::{cam, points, Cams, Split};
 use crate::view::to_plan;
 use crate::{server, Current, Link};
 
@@ -27,12 +28,12 @@ pub const SIDEBAR_WIDTH: f32 = 48.0;
 const INSPECTOR_WIDTH: f32 = 300.0;
 /// VIS-64: the inspector is worked out this often (seconds); typing shows at once.
 const INSPECTOR_EVERY: f32 = 0.1;
-const ACCENT: Color = Color::srgb(1.0, 0.6, 0.15);
+pub(crate) const ACCENT: Color = Color::srgb(1.0, 0.6, 0.15);
 const LIT: Color = Color::srgba(0.3, 0.3, 0.36, 0.9);
-const TEXT: Color = Color::srgb(0.85, 0.85, 0.88);
-const DIM: Color = Color::srgb(0.55, 0.55, 0.6);
-const BACK: Color = Color::srgba(0.05, 0.05, 0.07, 0.88);
-const BUTTON: Color = Color::srgba(0.18, 0.18, 0.22, 0.9);
+pub(crate) const TEXT: Color = Color::srgb(0.85, 0.85, 0.88);
+pub(crate) const DIM: Color = Color::srgb(0.55, 0.55, 0.6);
+pub(crate) const BACK: Color = Color::srgba(0.05, 0.05, 0.07, 0.88);
+pub(crate) const BUTTON: Color = Color::srgba(0.18, 0.18, 0.22, 0.9);
 const EDITING: Color = Color::srgb(0.25, 0.2, 0.08);
 
 /// What a click on a node does.
@@ -43,6 +44,10 @@ pub enum Click {
     Field(&'static str),
     /// VIS-50: the turn step, degrees.
     Step(f32),
+    /// VIS-68: the heading of view `.0`.
+    Heading(usize),
+    /// VIS-68: the list's choice of type `.1` for view `.0`.
+    Type(usize, cmdmx_scene::ViewType),
 }
 
 /// VIS-63: the icon font.
@@ -55,7 +60,7 @@ pub struct LightFrom(pub String);
 
 /// VIS-63: the inspector shows (not saved; it starts shown).
 #[derive(Resource)]
-pub struct Inspect(bool);
+pub struct Inspect(pub bool);
 
 impl Default for Inspect {
     fn default() -> Self {
@@ -208,6 +213,7 @@ pub fn setup(mut commands: Commands, font: Res<IconFont>) {
 pub fn sidebar(
     cur: Res<Current>,
     inspect: Res<Inspect>,
+    split: Res<Split>,
     time: Res<Time>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut entries: Query<(
@@ -241,6 +247,7 @@ pub fn sidebar(
     let on = |a: Action| match a {
         Action::Numbers => cur.stage.numbers(),
         Action::Inspector => inspect.0,
+        Action::Layout(l) => split.views.layout() == l,
         _ => false,
     };
     for (Icon(i), mut c) in &mut icons {
@@ -336,8 +343,11 @@ pub fn click(
     mut inspect: ResMut<Inspect>,
     import: Res<Import>,
     mouse: Res<ButtonInput<MouseButton>>,
+    time: Res<Time>,
+    deck: Res<ViewDeck>,
+    mut split: ResMut<Split>,
+    cams: Cams,
     window: Single<&Window, With<PrimaryWindow>>,
-    camera: Single<(&Camera, &GlobalTransform), (With<Camera3d>, Without<SnapCam>)>,
     nodes: Query<(&ComputedNode, &UiGlobalTransform, &Click)>,
 ) {
     if let Ok(rx) = import.rx.try_lock() {
@@ -350,16 +360,23 @@ pub fn click(
     }
     let hit = under(&nodes, window.physical_cursor_position());
     typing.field = None;
-    // Where the middle of the view lands.
-    let (cam, at) = *camera;
-    let point = || {
+    // A press anywhere but on a heading or its list closes the list.
+    if !matches!(hit, Some((Click::Heading(_) | Click::Type(..), _))) {
+        split.menu = None;
+    }
+    let Some((hit, upper)) = hit else { return };
+    // Where the middle of the current view lands.
+    let slot = split.views.current();
+    let mid = (|| {
+        let (cam, at) = cam(&cams, slot)?;
+        let r = split.rect(slot)?;
         let r = cam
-            .viewport_to_world(at, window.size() / 2.0)
+            .viewport_to_world(at, Vec2::new(r.w, r.h) / 2.0)
             .ok()
             .map(|r| (to_plan(r.origin), to_plan(*r.direction)))?;
         Some(landing(&cur.stage, r.0, r.1))
-    };
-    let Some((hit, upper)) = hit else { return };
+    })();
+    let point = || mid;
     match hit {
         Click::Field(f) => {
             let items = edit.selection.items();
@@ -375,12 +392,15 @@ pub fn click(
             };
         }
         Click::Step(s) => edit.turn_step = s,
+        Click::Heading(slot) => split.heading_click(slot, time.elapsed_secs()),
+        Click::Type(slot, t) => split.set_type(slot, t, &deck.0, &points(&cur)),
         Click::Side(i) => match SIDEBAR.get(i).map(|e| e.action) {
             Some(Action::House) => server::house(&link.0, upper),
             Some(Action::Haze) => server::haze(&link.0, upper),
             Some(Action::Quality) => server::quality(&link.0),
             Some(Action::Numbers) => server::numbers(&link.0),
             Some(Action::Inspector) => inspect.0 = !inspect.0,
+            Some(Action::Layout(l)) => split.set_layout(l, &deck.0, &points(&cur)),
             Some(Action::Add(label)) => {
                 let id = uuid::Uuid::new_v4().to_string();
                 let part = point().and_then(|p| new_part(label, id.clone(), p));
