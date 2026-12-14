@@ -311,6 +311,10 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   export holds each fixture once; a profile re-imported with other modes after it was patched exports a generated
   GDTF with the show's modes.
 
+- **SHW-50** **The next schema: the Easy view** (SHW-04 migration; P2-18, IDEA-83). The show may carry `easy`, as
+  `easy.md` EZY-01 says; an older show loads with none. The build that merges first takes the lower number. Tests
+  `shw_50_…`.
+
 ## Schema sketch (v1)
 
 ```json

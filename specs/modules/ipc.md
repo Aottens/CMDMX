@@ -553,6 +553,10 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
   `library.*`, and class neutral, so it is answered while locked (IPC-50). Tests `ipc_76_…` (a match, no file, a
   profile not in the show, a mismatch after a re-import).
 
+### Easy mode (P2-18, IDEA-83)
+- **IPC-77** **The Easy view on the wire.** `easy` in the snapshot and its delta, `easy.set`, `easy.code`, `easy.leave`,
+  `easy.tap` and `easy.level`, as `easy.md` EZY-02, EZY-04 and EZY-06..08 say. Tests `ezy_04_…`.
+
 ## Owner decision (P1-26, 2026-11-02: the recommendation accepted)
 1. **IPC-53, a Flash or Swop held when the lock comes:** it stays, and letting go ends it. The stage does not change by
    locking, and nothing can stick. Not chosen: the lock ends every hold (the stage jumps at the moment of locking), or

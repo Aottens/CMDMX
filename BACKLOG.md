@@ -547,6 +547,13 @@ TRB-05 alone (a checker fix).
 | TRB-04 | `check-tracking.py` sees a BACKLOG id inside a file name, so `STATE.md` naming a run file such as `tests/manual/runs/<date>-P1-38.md` of a done task fails CI (found in the review of #330); `trk_02_done_task_in_path_fails`. | TRK-02 | S | done (2026-11-16, #331) |
 | TRB-05 | `check-tracking.py` skips the title's task ids for a `specs:` title, and CLAUDE.md step 5 runs the check with the planned `PR_TITLE` and `PR_BODY` before the PR opens (#499 went red on LNK-03 in its title); `trk_10_…`. Owner, 2026-12-13. | TRK-10 | S | done (2026-12-13, #500) |
 
+### Field research before a spec (spec `research.md`, IDEA-84)
+Builds: RSB-01 alone (a checker rule, its tests and one line in `CLAUDE.md`, S).
+
+| Id | Task (one sentence, verifiable) | Spec | Size | Status |
+|---|---|---|---|---|
+| RSB-01 | `check-tracking.py` fails a `specs:` PR without a `## Research` section that names an existing research file or says `none needed: <why>`; `rsc_09_…` tests in `scripts/test_tracking.py`, the two `trk_10_specs_…` tests follow; `CLAUDE.md` loop step 1 gets the sentence of `research.md`. | RSC-08, RSC-09 | S | todo |
+
 ### Auto-review: the harness merges what is safe (spec `autoreview.md`, IDEA-57; approved by the owner 2026-11-13)
 Builds: ARB-01 + ARB-02 (one behaviour, review then gate: the gate reads the review's findings); ARB-03 alone (it changes
 gate 2, may have to be reverted alone, and waits for five PRs in shadow);
@@ -999,6 +1006,23 @@ manual and the run; LNK-03 is the one M). The second build needs the first's wir
 | LNK-03 | App: File › Connect to a Mac… with Bonjour and a typed address, the Keychain, `--connect`, no own engine and no REL-31 while remote, offline and retry, Use this Mac's engine, Quit that leaves Mac 1 running, the status bar line; `scripts/app-cpu.sh` line. Needs LNK-02. | LNK-08, 09, 13, 14, 15 | M | done (2026-12-13, #501) |
 | LNK-04 | App: Settings › Network on Mac 1, the remote app's Show screen line, GDTF import sent as `data`, the disabled buttons of what waits for Mac 1. Needs LNK-03. | LNK-10, 11, 12, 16 | S | done (2026-12-13, #503) |
 | LNK-05 | The manual's *Operating from a second Mac*; `tests/manual/two-macs.md` part A on one Mac and part B (`tests/hardware/two-macs.md`) on the owner's Mac and the church Mac on Art-Net. Needs LNK-04. | LNK-17, 18 | S | gate3: `tests/hardware/two-macs.md` |
+
+### Easy mode for volunteers (IDEA-83; spec P2-18)
+The owner wants a volunteer to run a show from a playback-only screen the LD prepares, to compete with Lightkey on
+ease; phase 2, usable at the first service (VS4-03) (owner, 2026-12-14). Spec `easy.md` EZY-01..19, SHW-50, IPC-77,
+after field research (`docs/research/easy-mode.md`); approved by the owner 2026-12-14, every recommendation accepted.
+Builds: EZB-01 + EZB-02 (the view and what a tap does, in core and daemon; one behaviour, EZB-01 is the one M);
+EZB-03 alone (M; the Easy screen, shown on the demo show's view, EZY-05); EZB-04 + EZB-05 (the editor, then the manual
+and the run on the finished feature; EZB-04 is the one M). About two days, before VS4-03.
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| P2-18 | Spec Easy mode (IDEA-83, owner 2026-12-14) after field research (`docs/research/easy-mode.md`): `easy.md` EZY-01..19, SHW-50, IPC-77, AST-06 amended, build rows EZB-01..05; owner approves. | EZY, SHW, IPC, AST | S | done (2026-12-14, #526; every recommendation accepted) |
+| EZB-01 | Core and daemon: `easy` in the show under the next schema, `easy.set` with its refusals and undo step, tiles leaving with their playback, no view after a merge or a new show, `easy` with `has_code` in the snapshot and delta, `easy.code`, `easy.leave` with the master code, the assistant's refusal, the demo show's view; tests `ezy_01_…` to `ezy_05_…`, `shw_50_…`. Needs P2-18. | EZY-01..05, SHW-50, IPC-77 | M | todo |
+| EZB-02 | Core and daemon: `easy.tap` and `easy.level`: a look on and off through its fader, `solo` sections, Go and Back with Go raising a fader at 0, caps, blackout, refused while locked; tests `ezy_06_…` to `ezy_08_…`. Needs EZB-01. | EZY-04, 06..08 | S | todo |
+| EZB-03 | App: the Easy screen with its tiles sending `easy.tap` and `easy.level`, the chooser at launch, the Easy button and ⌘E, `--easy`, keys and menus off, quit refused, Leave Easy with the code, the lock, Mac 2 and a show switch; the `scripts/app-cpu.sh --easy` line. Needs EZB-02. | EZY-09, 10, 12, 13, 15..17 | M | todo |
+| EZB-04 | App: the Easy editor (sections with solo, tiles from the show's playbacks, Add page, drag, legend, kind, cap, the code, Try Easy) and the per-Mac *always start in Easy*. Needs EZB-03. | EZY-11, 14 | M | todo |
+| EZB-05 | The manual's *Easy mode*; `tests/manual/easy.md` on Art-Net, Claude driving; the optional Easy line in `tests/hardware/church.md`. Needs EZB-04. | EZY-18, 19 | S | todo |
 
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.

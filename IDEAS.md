@@ -108,8 +108,8 @@ the backlog, not the whole idea.
 | IDEA-80 | CMDMXVIZ in two or four views, each its own type (Perspective, Top, Front, Back, Left, Right), as 3ds Max | specced: `visualiser.md` VIS-67..71 (VIZ-10) | CMDMXVIZ track, after IDEA-79 (owner 2026-12-13) | VIS-12, 34, 37..39, 48..51 (`camera.rs`, `edit.rs`) |
 | IDEA-81 | CMDMXVIZ draws multi-cell fixtures as they are built: rings on a wash's or mover's lens, a grid, a line for a bar; cells from GDTF | specced: `visualiser.md` VIS-72..75 (VIZ-10) | CMDMXVIZ track, beside IDEA-79 (owner 2026-12-13) | VIS-08, 10, 46 (`rig.rs`, `gdtf.rs`) |
 | IDEA-82 | Haze in CMDMXVIZ as a level the operator sets: beams that show only in haze, the air hazy, kept with the stage | specced: `visualiser.md` VIS-76..79 (VIZ-11); its look goes on in IDEA-85 (V3h) | CMDMXVIZ track, before V3f's builds (owner 2026-12-13) | VIS-11, 55, 59..61, 63 (`rig.rs` `BEAM_GAIN`) |
-| IDEA-83 | Easy (volunteer) mode: a separate playback-only screen, on looks the LD defines, so non-experts can run the same show without being daunted | triaged | 2 (owner 2026-12-14); usable at the first service (VS4-03) | UI, `playbacks.md`, `cuelists.md`, `showfile.md` |
-| IDEA-84 | Before a spec is written, the harness judges whether field research is needed; if so, research agents report on how others solve it first | triaged | harness, now (owner, 2026-12-14) | the harness (`CLAUDE.md`), `docs/research/` |
+| IDEA-83 | Easy (volunteer) mode: a separate playback-only screen, on looks the LD defines, so non-experts can run the same show without being daunted | specced: `easy.md` EZY-01..19 (P2-18, #526; approved 2026-12-14) | 2 (owner 2026-12-14); usable at the first service (VS4-03) | UI, `playbacks.md`, `cuelists.md`, `showfile.md` |
+| IDEA-84 | Before a spec is written, the harness judges whether field research is needed; if so, research agents report on how others solve it first | specced: `research.md` RSC-01..09 (RSB-01 todo) | harness, now (owner, 2026-12-14) | RSC: the harness (`CLAUDE.md`), `docs/research/` |
 | IDEA-85 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md` | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
@@ -1464,6 +1464,9 @@ later extensions.
 sets; how the LD builds the view (picking looks, playbacks and cue lists onto a grid, or generated from the show's
 looks); how you leave Easy mode (a code, or the lock); whether it comes to the phone or iPad later; which Lightkey
 features it is measured against.
+**Spec:** `easy.md` EZY-01..19 (P2-18), with a recommendation for each open question; builds EZB-01..05 in `BACKLOG.md`;
+field research in `docs/research/easy-mode.md`.
+**Answered:** the owner accepted every recommendation of P2-18 (2026-12-14, "Akkoord, alles").
 
 ### IDEA-84 — Field research before a spec (2026-12-14)
 **Owner's intent:** "idee voor het harnas. Als er een spec geschreven wordt, moet het harnas inschatten of veld research
@@ -1483,7 +1486,8 @@ Titan is already the named behavioural reference. First applied by hand to the I
 **Answered (owner, 2026-12-14):** the spec session decides whether research is needed, and every specs PR names its
 research file or says why none was needed, checked in CI. The fixed comparison set is Titan, grandMA3, ChamSys, Eos,
 Onyx, Lightkey and QLC+, extended per topic. Built now, in the harness, like auto-review.
-**Open questions:** the cost limit on agents per spec (proposed in the spec).
+**Specced (2026-12-14):** `specs/modules/research.md` RSC-01..09, build task RSB-01. The cost limit is proposed there
+(RSC-04) and approved with it.
 
 ### IDEA-85 — The beam look in CMDMXVIZ (2026-12-14)
 **Owner's intent:** stopping the haze build in its run: "Heel eerlijk, ik vind de bundels niet overtuigend, vooral niet
