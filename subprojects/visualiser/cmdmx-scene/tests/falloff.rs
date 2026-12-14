@@ -1,7 +1,7 @@
 //! Beam falloff: `specs/modules/visualiser.md` V3d, VIS-53..56.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use cmdmx_scene::{cut_off, falloff, length_fade, pool_angles, pool_power, pool_radius, Kind};
+use cmdmx_scene::{cut_off, falloff, pool_angles, pool_power, pool_radius, Kind};
 
 fn close(a: f32, b: f32) -> bool {
     (a - b).abs() < 1e-3
@@ -148,39 +148,6 @@ fn vis_55_the_cone_widens_at_its_cut_off() {
     assert!(close(r, 0.06 + 5.0 * (11.7_f32).to_radians().tan()), "{r}");
     // Its rim is where the light is gone.
     assert_eq!(falloff(cut / 2.0, 15.0, 19.5), 0.0);
-}
-
-#[test]
-fn vis_55_the_fade_along_the_length() {
-    // (lens width / beam width there)^0.5, beam width = lens + 2 d tan(beam / 2).
-    let fade = |lens: f32, beam: f32, d: f32| {
-        let w = lens + 2.0 * d * (beam.to_radians() / 2.0).tan();
-        (lens / w).sqrt()
-    };
-    // At the lens: as bright as today.
-    assert!(close(length_fade(0.12, 15.0, 0.0), 1.0));
-    assert!(close(length_fade(0.20, 25.0, 0.0), 1.0));
-    // At 5 m.
-    assert!(close(length_fade(0.12, 15.0, 5.0), fade(0.12, 15.0, 5.0)));
-    assert!(close(length_fade(0.20, 25.0, 5.0), fade(0.20, 25.0, 5.0)));
-    assert!(
-        length_fade(0.12, 15.0, 5.0) < 0.3,
-        "it fades: {}",
-        length_fade(0.12, 15.0, 5.0)
-    );
-    // On the floor of a front truss 5.6 m below: still above the floor of 20 %.
-    let f = length_fade(0.12, 15.0, 5.6);
-    assert!(close(f, fade(0.12, 15.0, 5.6)) && f > 0.2, "{f}");
-    // A long, wide throw never drops below 20 %.
-    assert!(close(length_fade(0.20, 25.0, 20.0), 0.2));
-    assert!(close(length_fade(0.15, 75.0, 30.0), 0.2));
-    // Never rises along the length.
-    let mut last = 1.0;
-    for i in 0..300 {
-        let now = length_fade(0.15, 30.0, i as f32 * 0.1);
-        assert!(now <= last + 1e-6 && now >= 0.2 - 1e-6, "{i}: {now}");
-        last = now;
-    }
 }
 
 // VIS-56: a pool with a soft edge.

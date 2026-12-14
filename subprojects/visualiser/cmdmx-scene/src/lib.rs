@@ -20,6 +20,7 @@ mod handle;
 mod head;
 mod net;
 mod panel;
+mod scatter;
 mod stage;
 mod stagefile;
 use cmdmx_core::profile::Profile;
@@ -34,10 +35,14 @@ pub use handle::{
 pub use head::{aim, decode, decode_at, orient, Decoded, Head, Shutter};
 pub use net::Network;
 pub use panel::{landing, new_part, panel, typed, Panel, Row, Typed, ADDABLE, NOT_SHARED};
+pub use scatter::{
+    beam_fade, cone_span, march_steps, phase, quality_key, scattering, Cone, Quality, FADE_POWER,
+    MARCH_MAX, MARCH_MIN, MARCH_SIZE, SCATTER, SCATTER_G,
+};
 pub use stage::{
-    haze_colour, haze_density, haze_gain, haze_key, haze_step, house_brightness, house_key,
-    house_step, At, Hit, Part, Shape, Stage, HAZE_SHADE, HAZE_START, HAZE_WALL, HOUSE_FULL,
-    HOUSE_START, HOUSE_STEP,
+    haze_colour, haze_density, haze_key, haze_step, house_brightness, house_key, house_step, At,
+    Hit, Part, Shape, Stage, HAZE_SHADE, HAZE_START, HAZE_WALL, HOUSE_FULL, HOUSE_START,
+    HOUSE_STEP,
 };
 pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
 
@@ -213,9 +218,6 @@ const MAX_CUT_OFF: f32 = 170.0;
 /// VIS-54: the light at the beam angle and at the field angle (relative to the axis).
 const AT_BEAM: f32 = 0.5;
 const AT_FIELD: f32 = 0.1;
-/// VIS-55: the fade along a beam's length is `(lens / width)^FADE_EXPONENT`, never below `FADE_FLOOR`.
-const FADE_EXPONENT: f32 = 0.5;
-const FADE_FLOOR: f32 = 0.2;
 /// VIS-56: the beam angle whose pool keeps the pool's old power.
 const POOL_REF_DEG: f32 = 25.0;
 
@@ -224,10 +226,10 @@ pub fn cut_off(field_deg: f32) -> f32 {
     (field_deg * CUT_OFF_FACTOR).min(MAX_CUT_OFF)
 }
 
-/// VIS-54: the light (1 on the axis) at `off_deg` off the axis: a half at half the beam angle, a
-/// tenth at half the field angle, none from half the cut-off on. A monotone cubic Hermite curve
-/// (Fritsch-Butland slopes, flat at both ends) through those four points: smooth, never rising.
-pub fn falloff(off_deg: f32, beam_deg: f32, field_deg: f32) -> f32 {
+/// VIS-54: the four knots `(x, y, slope)` of the falloff curve, `x` in degrees off the axis: 1 on
+/// the axis, a half at half the beam angle, a tenth at half the field angle, none at half the
+/// cut-off. Fritsch-Butland slopes, flat at both ends. The beam shader gets them in its uniform.
+pub fn falloff_knots(beam_deg: f32, field_deg: f32) -> [[f32; 3]; 4] {
     // The field is held where its cut-off reaches `MAX_CUT_OFF`, so the curve is gone exactly where
     // `cut_off` ends the cone and the pool (review of #489).
     let widest = MAX_CUT_OFF / CUT_OFF_FACTOR;
@@ -238,28 +240,33 @@ pub fn falloff(off_deg: f32, beam_deg: f32, field_deg: f32) -> f32 {
         [0.0, b / 2.0, f / 2.0, c / 2.0],
         [1.0, AT_BEAM, AT_FIELD, 0.0],
     );
-    let off = off_deg.abs();
-    if off >= c / 2.0 {
-        return 0.0;
-    }
     let slope = |a: usize, b: usize| {
         let at = |v: [f32; 4], i: usize| v.get(i).copied().unwrap_or(0.0);
         (at(y, b) - at(y, a)) / (at(x, b) - at(x, a))
     };
     let harmonic = |p: f32, q: f32| 2.0 * p * q / (p + q);
     let (d0, d1, d2) = (slope(0, 1), slope(1, 2), slope(2, 3));
-    let knots = [
-        (x[0], y[0], 0.0),
-        (x[1], y[1], harmonic(d0, d1)),
-        (x[2], y[2], harmonic(d1, d2)),
-        (x[3], y[3], 0.0),
-    ];
-    let Some(((x0, y0, m0), (x1, y1, m1))) = knots.windows(2).find_map(|w| match w {
-        [p, q] if off < q.0 => Some((*p, *q)),
+    [
+        [x[0], y[0], 0.0],
+        [x[1], y[1], harmonic(d0, d1)],
+        [x[2], y[2], harmonic(d1, d2)],
+        [x[3], y[3], 0.0],
+    ]
+}
+
+/// VIS-54: the light (1 on the axis) at `off_deg` off the axis: a half at half the beam angle, a
+/// tenth at half the field angle, none from half the cut-off on. A monotone cubic Hermite curve
+/// through `falloff_knots`: smooth, never rising.
+pub fn falloff(off_deg: f32, beam_deg: f32, field_deg: f32) -> f32 {
+    let knots = falloff_knots(beam_deg, field_deg);
+    let off = off_deg.abs();
+    let Some([p, q]) = knots.windows(2).find_map(|w| match w {
+        [p, q] if off < q[0] => Some([*p, *q]),
         _ => None,
     }) else {
         return 0.0;
     };
+    let ([x0, y0, m0], [x1, y1, m1]) = (p, q);
     let h = x1 - x0;
     let t = ((off - x0) / h).clamp(0.0, 1.0);
     let (t2, t3) = (t * t, t * t * t);
@@ -268,14 +275,6 @@ pub fn falloff(off_deg: f32, beam_deg: f32, field_deg: f32) -> f32 {
         + (-2.0 * t3 + 3.0 * t2) * y1
         + (t3 - t2) * h * m1)
         .clamp(0.0, 1.0)
-}
-
-/// VIS-55: how much of its brightness a beam keeps at distance `d` along it: the lens width over
-/// the beam's width there, to the power 0.5, never below 0.2 (1 at the lens).
-pub fn length_fade(lens: f32, beam_deg: f32, d: f32) -> f32 {
-    let d = d.max(0.0);
-    let width = lens + 2.0 * d * (beam_deg.clamp(0.5, 170.0).to_radians() / 2.0).tan();
-    (lens / width).powf(FADE_EXPONENT).clamp(FADE_FLOOR, 1.0)
 }
 
 /// VIS-56: Bevy's inner and outer cone angles (radians) for a pool at distance `d`. The outer one

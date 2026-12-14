@@ -10,7 +10,7 @@ use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::render::view::Tonemapping;
 use bevy::window::PrimaryWindow;
-use cmdmx_scene::Deck;
+use cmdmx_scene::{Deck, Quality};
 
 use crate::view::{front_view, FOV_Y};
 
@@ -129,6 +129,8 @@ pub fn rig_camera(at: Transform) -> impl Bundle {
             ..Bloom::NATURAL
         },
         TONEMAP,
+        // VIS-80: the beam shader clips each ray by what is in front of it, so it reads the depth.
+        bevy::core_pipeline::prepass::DepthPrepass,
         Projection::Perspective(PerspectiveProjection {
             fov: FOV_Y,
             ..default()
@@ -236,6 +238,7 @@ fn pan_target(px: Vec2, right: Vec3, up: Vec3, per_px: f32) -> Vec3 {
 pub fn keys(
     keys: Res<ButtonInput<KeyCode>>,
     typing: Res<crate::ui::Typing>,
+    cur: Res<crate::Current>,
     diagnostics: Res<DiagnosticsStore>,
     mut fps: Single<(&mut Text, &mut Visibility), With<FpsText>>,
 ) {
@@ -251,7 +254,12 @@ pub fn keys(
             .get(&FrameTimeDiagnosticsPlugin::FPS)
             .and_then(|d| d.smoothed())
         {
-            text.0 = format!("{v:.0} fps");
+            // VIS-83: the beam quality beside the frame rate.
+            let q = match cur.stage.quality() {
+                Quality::Full => "Full",
+                Quality::Fast => "Fast",
+            };
+            text.0 = format!("{v:.0} fps · {q}");
         }
     }
 }

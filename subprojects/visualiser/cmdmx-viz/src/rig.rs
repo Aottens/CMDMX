@@ -12,18 +12,17 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use cmdmx_scene::gdtf::Model;
 use cmdmx_scene::{
-    aim, beam_edges, cut_off, falloff, length_fade, pool_angles, pool_power, Body, Deck, Fixture3d,
-    Kind, Light, Part, Scene, Shape, Stage, DEFAULT_PITCH,
+    aim, beam_edges, cut_off, march_steps, pool_angles, pool_power, Body, Deck, Fixture3d, Kind,
+    Light, Part, Scene, Shape, Stage, DEFAULT_PITCH,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
+use crate::beam::{self, BeamMaterial, BeamUniform};
 use crate::view::{head_tilt, mover_lens, orientation, part, to_bevy, yoke, PIVOT};
 use crate::Current;
 
-/// A beam cone's brightness at full intensity (additive, so overlaps add up); tuned in the run.
-const BEAM_GAIN: f32 = 0.05;
 /// A pool's luminous power in lumens at full intensity (Bevy counts a spot light's lumens as if it
 /// shone all ways, so this is high); tuned in the run.
 const POOL_LUMENS: f32 = 10_000_000.0;
@@ -62,11 +61,6 @@ pub struct BeamShape {
     key: Option<[f32; 13]>,
     len: f32,
 }
-/// VIS-55: a cone is `SHELLS` nested frustums, each `SEGMENTS` rings long and `SIDES` around; the
-/// shells' vertex colours add up to the falloff and the length fade. Tuned in the run.
-const SHELLS: usize = 6;
-const SEGMENTS: usize = 8;
-const SIDES: usize = 24;
 #[derive(Component)]
 pub struct Pool;
 /// VIS-56: a pool's power against a 25° beam's, written by `aim_beams` for `relight`.
@@ -206,6 +200,7 @@ pub fn rebuild(
     old: Query<Entity, With<Rig>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut beams: ResMut<Assets<BeamMaterial>>,
 ) {
     let Some(scene) = &current.scene else { return };
     let parts = current.stage.parts();
@@ -234,7 +229,7 @@ pub fn rebuild(
         spawn_body(
             &mut commands,
             &mut meshes,
-            &mut materials,
+            (&mut materials, &mut beams),
             &look,
             (&models.0, &assets),
             scene.fixture3d(b.id),
@@ -397,7 +392,7 @@ fn lens_of(
 fn spawn_body(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
+    (materials, beam_materials): (&mut Assets<StandardMaterial>, &mut Assets<BeamMaterial>),
     look: &Look,
     (models, assets): (&Dir, &AssetServer),
     gdtf: Option<&Fixture3d>,
@@ -443,11 +438,6 @@ fn spawn_body(
                 )
             })
             .collect()
-    };
-    let beam = |g: f32| StandardMaterial {
-        base_color: Color::linear_rgb(g, g, g),
-        unlit: true,
-        ..default()
     };
     let mut beams = Vec::new();
     let mut root = commands.spawn((Rig, root, Visibility::default()));
@@ -592,15 +582,8 @@ fn spawn_body(
             NotShadowCaster,
             BeamShape::default(),
             NoFrustumCulling,
-            Mesh3d(meshes.add(frustum())),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                alpha_mode: AlphaMode::Add,
-                double_sided: true,
-                cull_mode: None,
-                // VIS-76: the cone is the haze; the air's fog on each added shell would sum to grey.
-                fog_enabled: false,
-                ..beam(0.0)
-            })),
+            Mesh3d(meshes.add(beam::mesh())),
+            MeshMaterial3d(beam_materials.add(BeamMaterial::default())),
             Transform::default(),
             Visibility::Hidden,
         ));
@@ -635,62 +618,6 @@ fn spawn_body(
             Visibility::Hidden,
         ));
     }
-}
-
-/// VIS-55: a cone's mesh, its points and colours written by `aim_beams`. Vertex
-/// `(shell * (SEGMENTS + 1) + ring) * SIDES + side`, so `SHELLS * (SEGMENTS + 1) * SIDES` of them.
-fn frustum() -> Mesh {
-    let (n, rings) = (SIDES as u32, SEGMENTS as u32 + 1);
-    let idx = (0..SHELLS as u32).flat_map(|k| {
-        (0..SEGMENTS as u32).flat_map(move |r| {
-            (0..n).flat_map(move |i| {
-                let at = |r, i| (k * rings + r) * n + i % n;
-                let (a, b, c, d) = (at(r, i), at(r + 1, i), at(r + 1, i + 1), at(r, i + 1));
-                [a, b, c, a, c, d]
-            })
-        })
-    });
-    let count = SHELLS * (SEGMENTS + 1) * SIDES;
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0_f32; 3]; count])
-    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[0.0_f32; 4]; count])
-    .with_inserted_indices(Indices::U32(idx.collect()))
-}
-
-/// VIS-55: the points and colours of a cone's shells. Shell `k` has the half angle `k / SHELLS` of
-/// the cut-off's and the weight of the falloff it adds, so the weights sum to 1: along the axis the
-/// cone is as bright as one shell, off it only the outer shells show. The length fade darkens
-/// each point by its distance along the axis.
-fn cone(b: &Beam) -> (Vec<Vec3>, Vec<[f32; 4]>) {
-    let half = cut_off(b.field) / 2.0;
-    let theta = |k: usize| k as f32 / SHELLS as f32 * half;
-    let (mut pos, mut col) = (Vec::new(), Vec::new());
-    for k in 1..=SHELLS {
-        let w = falloff(theta(k - 1), b.angle, b.field) - falloff(theta(k), b.angle, b.field);
-        let edges = beam_edges(
-            b.from,
-            b.dir,
-            b.lens,
-            2.0 * theta(k),
-            b.len,
-            b.normal,
-            SIDES,
-        );
-        for r in 0..=SEGMENTS {
-            let s = r as f32 / SEGMENTS as f32;
-            for (a, z) in &edges {
-                let p = Vec3::from(*a).lerp(Vec3::from(*z), s);
-                let along = (p - Vec3::from(b.from)).dot(Vec3::from(b.dir));
-                let c = w * length_fade(b.lens, b.angle, along);
-                pos.push(to_bevy(p.into()));
-                col.push([c, c, c, 1.0]);
-            }
-        }
-    }
-    (pos, col)
 }
 
 /// Where an emitter's beam starts (plan), where it points (plan, unit), its length, the normal of
@@ -805,14 +732,23 @@ pub fn pose(
 pub fn aim_beams(
     current: Res<Current>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut cones: Query<(&Emit, &mut BeamShape, &Mesh3d), (With<BeamCone>, Without<Pool>)>,
+    mut beams: ResMut<Assets<BeamMaterial>>,
+    mut cones: Query<
+        (
+            &Emit,
+            &mut BeamShape,
+            &Mesh3d,
+            &MeshMaterial3d<BeamMaterial>,
+        ),
+        (With<BeamCone>, Without<Pool>),
+    >,
     mut pools: Query<
         (&Emit, &mut Transform, &mut SpotLight, &mut PoolPower),
         (With<Pool>, Without<BeamCone>),
     >,
 ) {
     let Some(scene) = &current.scene else { return };
-    for (e, mut shape, mesh) in &mut cones {
+    for (e, mut shape, mesh, material) in &mut cones {
         let Some(b) = beam_of(scene, &current.stage, e) else {
             continue;
         };
@@ -823,10 +759,30 @@ pub fn aim_beams(
             fx, fy, fz, dx, dy, dz, b.len, b.angle, b.field, b.lens, nx, ny, nz,
         ];
         if shape.key != Some(key) {
-            let (pos, col) = cone(&b);
+            // VIS-80: the cone reaches the farthest the cut-off's edge rays go, so the surface
+            // (through the depth) clips it and not the cone's own end.
+            let reach = beam_edges(b.from, b.dir, b.lens, cut_off(b.field), b.len, b.normal, 8)
+                .iter()
+                .map(|(_, end)| (Vec3::from(*end) - Vec3::from(b.from)).dot(Vec3::from(b.dir)))
+                .fold(b.len, f32::max);
+            let u = BeamUniform::new(
+                to_bevy(b.from),
+                to_bevy(b.dir),
+                reach,
+                b.lens,
+                b.angle,
+                b.field,
+            );
             if let Some(mut m) = meshes.get_mut(&mesh.0) {
-                m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
-                m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
+                m.insert_attribute(Mesh::ATTRIBUTE_POSITION, u.points());
+            }
+            if let Some(mut m) = beams.get_mut(&material.0) {
+                // The light's own fields stay (`relight` writes them).
+                m.beam = BeamUniform {
+                    colour: m.beam.colour,
+                    shape: u.shape.with_z(m.beam.shape.z).with_w(m.beam.shape.w),
+                    ..u
+                };
             }
             shape.key = Some(key);
             shape.len = b.len;
@@ -855,12 +811,13 @@ pub fn relight(
     current: Res<Current>,
     time: Res<Time>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut beams: ResMut<Assets<BeamMaterial>>,
     camera: Query<&GlobalTransform, (With<Camera3d>, Without<crate::camera::SnapCam>)>,
     lenses: Query<(&Emit, &MeshMaterial3d<StandardMaterial>), With<Lens>>,
     mut cones: Query<
         (
             &Emit,
-            &MeshMaterial3d<StandardMaterial>,
+            &MeshMaterial3d<BeamMaterial>,
             &BeamShape,
             &mut Visibility,
         ),
@@ -874,8 +831,8 @@ pub fn relight(
     let Some(scene) = &current.scene else { return };
     let t = time.elapsed_secs_f64();
     let dim = if current.connected { 1.0 } else { DIMMED };
-    // VIS-76: the haze scales the cones; at 0 % none are drawn.
-    let haze = cmdmx_scene::haze_gain(current.stage.haze());
+    // VIS-76: the haze is the beams' scattering; at 0 % none are drawn.
+    let haze = current.stage.haze();
     let shown = |on: bool| {
         if on {
             Visibility::Inherited
@@ -911,9 +868,18 @@ pub fn relight(
     }
     for (e, m, shape, mut v) in &mut cones {
         let l = light_of(scene, e, t);
-        let [r, g, b] = l.beam().map(|c| c * dim * BEAM_GAIN * haze);
-        paint(&m.0, Color::linear_rgb(r, g, b));
-        v.set_if_neq(shown(haze > 0.0 && l.is_lit() && shape.len > 0.0));
+        // VIS-80, VIS-83: the light of the moment, and how many steps the eye's distance asks for.
+        let Some(now) = beams.get(&m.0).map(|m| m.beam) else {
+            continue;
+        };
+        let steps = march_steps(current.stage.quality(), now.size(eye.unwrap_or(Vec3::ZERO)));
+        let want = now.lit(l.beam().map(|c| c * dim), haze, steps);
+        if want != now {
+            if let Some(mut m) = beams.get_mut(&m.0) {
+                m.beam = want;
+            }
+        }
+        v.set_if_neq(shown(haze > 0 && l.is_lit() && shape.len > 0.0));
     }
     for (e, mut s, mut v, power) in &mut pools {
         let l = light_of(scene, e, t);

@@ -62,6 +62,14 @@ pub fn house(shared: &Mutex<Shared>, up: bool) {
     }
 }
 
+/// VIS-83: the window's **B** switches the beam quality: no undo step, kept with the stage.
+pub fn quality(shared: &Mutex<Shared>) {
+    let mut s = lock(shared);
+    let next = s.stage.quality().other();
+    Arc::make_mut(&mut s.stage).set_quality(next);
+    touch(&mut s);
+}
+
 /// VIS-77: the window's `{` / `}` and − / + buttons step the haze, as the house light: no undo step.
 pub fn haze(shared: &Mutex<Shared>, up: bool) {
     let mut s = lock(shared);

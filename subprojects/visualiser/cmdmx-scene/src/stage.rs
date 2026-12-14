@@ -2,7 +2,7 @@
 //! Plan coordinates: x to the audience's right, y from the front edge to the back, z up, metres.
 
 use crate::head::{orient, rotate};
-use crate::Deck;
+use crate::{Deck, Quality};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
@@ -698,11 +698,6 @@ pub const HAZE_WALL: f32 = 20.0;
 /// VIS-76: the fog's linear grey at house light 100 %.
 pub const HAZE_SHADE: f32 = 0.05;
 
-/// VIS-76: the cones' brightness factor of a level: 50 % is as before, 0 % draws none.
-pub fn haze_gain(level: u8) -> f32 {
-    f32::from(level.min(100)) / 50.0
-}
-
 /// VIS-76: Bevy's exponential fog density of a level (what shows of a point at d is exp(-density d)).
 pub fn haze_density(level: u8) -> f32 {
     std::f32::consts::LN_2 / HAZE_WALL * f32::from(level.min(100)) / 100.0
@@ -739,6 +734,8 @@ fn to_step(level: i32, fallback: u8) -> u8 {
 pub struct Stage {
     /// VIS-76: the haze, a view setting (no undo step); `None` is `HAZE_START`.
     haze: Option<u8>,
+    /// VIS-83: the beam quality, a view setting (no undo step); `None` is `Full`.
+    quality: Option<Quality>,
     /// VIS-59: the house light, a view setting (no undo step); `None` is `HOUSE_START`.
     house: Option<u8>,
     parts: Vec<Part>,
@@ -771,6 +768,16 @@ impl Stage {
     /// VIS-76: set the level, clamped and rounded as the house light's.
     pub fn set_haze(&mut self, level: i32) {
         self.haze = Some(to_step(level, HAZE_START));
+    }
+
+    /// VIS-83: the beam quality.
+    pub fn quality(&self) -> Quality {
+        self.quality.unwrap_or_default()
+    }
+
+    /// VIS-83: set the beam quality.
+    pub fn set_quality(&mut self, q: Quality) {
+        self.quality = Some(q);
     }
 
     /// VIS-31: without a stage file, V1's deck as the one part.
@@ -1059,12 +1066,16 @@ impl Stage {
         let xml = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n\
              <GeneralSceneDescription verMajor=\"1\" verMinor=\"6\" provider=\"CMDMXVIZ\" providerVersion=\"{}\">\n\
-             <UserData><Data provider=\"CMDMXVIZ\" ver=\"1\" house=\"{}\" haze=\"{}\">\n{data}</Data></UserData>\n\
+             <UserData><Data provider=\"CMDMXVIZ\" ver=\"1\" house=\"{}\" haze=\"{}\" quality=\"{}\">\n{data}</Data></UserData>\n\
              <Scene><Layers><Layer uuid=\"{LAYER}\" name=\"CMDMXVIZ stage\"><ChildList>\n{objects}</ChildList></Layer></Layers></Scene>\n\
              </GeneralSceneDescription>\n",
             env!("CARGO_PKG_VERSION"),
             self.house(),
-            self.haze()
+            self.haze(),
+            match self.quality() {
+                Quality::Full => "full",
+                Quality::Fast => "fast",
+            }
         );
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         files.insert(0, (XML.to_string(), xml.into_bytes()));
@@ -1099,7 +1110,7 @@ impl Stage {
         let (mut depth, mut root, mut object) = (0, false, None);
         let mut parts: Vec<Part> = Vec::new();
         let mut geometry: BTreeMap<String, String> = BTreeMap::new();
-        let (mut house, mut haze) = (None, None);
+        let (mut house, mut haze, mut quality) = (None, None, Quality::Full);
         loop {
             match reader.read_event().map_err(bad)? {
                 Event::Eof => break,
@@ -1122,6 +1133,10 @@ impl Stage {
                         if name == "Data" && attr(&e, "provider").as_deref() == Some("CMDMXVIZ") {
                             house = attr(&e, "house").and_then(|h| h.trim().parse::<i32>().ok());
                             haze = attr(&e, "haze").and_then(|h| h.trim().parse::<i32>().ok());
+                            quality = match attr(&e, "quality").as_deref() {
+                                Some("fast") => Quality::Fast,
+                                _ => Quality::Full,
+                            };
                         }
                         if name == "SceneObject" {
                             object = attr(&e, "uuid");
@@ -1153,6 +1168,7 @@ impl Stage {
         if let Some(h) = haze {
             stage.set_haze(h);
         }
+        stage.set_quality(quality);
         for p in parts {
             let model = geometry.get(&p.id).and_then(|f| entry(f).ok());
             stage.add(p, model)?;

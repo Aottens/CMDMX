@@ -8,8 +8,7 @@
 )]
 
 use cmdmx_scene::{
-    haze_colour, haze_density, haze_gain, haze_key, haze_step, house_key, Part, Stage, HAZE_START,
-    HAZE_WALL,
+    haze_colour, haze_density, haze_key, haze_step, house_key, Part, Stage, HAZE_START, HAZE_WALL,
 };
 use std::io::{Cursor, Read, Write};
 
@@ -25,15 +24,6 @@ fn truss() -> Part {
 }
 
 // VIS-76: a haze level.
-
-#[test]
-fn vis_76_the_cones_factor_is_the_level_over_50() {
-    assert!(close(haze_gain(0), 0.0), "0 % draws no cones");
-    assert!(close(haze_gain(50), 1.0), "50 % looks as before V3g");
-    assert!(close(haze_gain(100), 2.0), "100 % twice as bright");
-    assert!(close(haze_gain(30), 0.6));
-    assert!(close(haze_gain(250), 2.0), "above 100 is clamped");
-}
 
 #[test]
 fn vis_76_the_fog_is_none_at_0_and_hides_half_of_a_wall_20_m_away_at_100() {

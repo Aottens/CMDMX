@@ -9,6 +9,7 @@
     clippy::indexing_slicing
 )]
 
+mod beam;
 mod camera;
 mod edit;
 mod net;
@@ -37,8 +38,8 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use camera::View;
 use cmdmx_scene::{
-    haze_colour, haze_density, haze_key, house_brightness, house_key, stage_for_show, Deck, Follow,
-    Move, Scene, Stage, HOUSE_START,
+    haze_colour, haze_density, haze_key, house_brightness, house_key, quality_key, stage_for_show,
+    Deck, Follow, Move, Scene, Stage, HOUSE_START,
 };
 use stagefile::StageFile;
 use tungstenite::Message;
@@ -467,6 +468,7 @@ fn main() {
                 ..default()
             }),
             FrameTimeDiagnosticsPlugin::default(),
+            beam::BeamPlugin,
         ))
         .insert_resource(ClearColor(Color::srgb(0.01, 0.01, 0.015)))
         .insert_resource(GlobalAmbientLight {
@@ -593,6 +595,10 @@ fn operator(
         let mut s = lock(&link.0);
         s.allowed = !s.allowed;
         s.generation += 1;
+    }
+    // VIS-83: **B** switches the beam quality.
+    if keys.just_pressed(KeyCode::KeyB) && quality_key('b', typing.active()) {
+        server::quality(&link.0);
     }
     let held = |k: [KeyCode; 2]| keys.any_pressed(k);
     // VIS-77: `{` and `}` are ⇧`[` and ⇧`]`: with Shift the haze, without it the house light.
