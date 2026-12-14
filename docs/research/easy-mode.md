@@ -1,6 +1,7 @@
 # Research: a volunteer screen in other consoles (2026-12-14, P2-18)
 
-Input for IDEA-83, Easy mode (`specs/modules/easy.md`). Four research agents read the vendors' online manuals,
+Input for IDEA-83, Easy mode (`specs/modules/easy.md`). Four research agents (run before `research.md` RSC-04 set
+the limit at three) read the vendors' online manuals,
 workbooks and release notes on 2026-12-14. Where a page could not be read (404, 403, a PDF that did not extract) the
 finding comes from a search summary and says so; what no source says is marked *not documented*. The question for
 every product: what the feature is, how the LD builds it, what a volunteer sees and does, how you get in and out, and
