@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-13 (VZB-23, VZB-24)_
+_Last updated: 2026-12-14 (VZB-31, VZB-34)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -173,6 +173,18 @@ VZB-23 is V3e, the house light (VIS-59..61):
   takes `[` and `]`; `house_light` sets `GlobalAmbientLight` when `Current` changes. `rig.rs`'s `AMBIENT` is gone.
 
 The run: `tests/manual/runs/2026-12-13-VZB-24.md` (all four steps; 60–63 fps with *Kerk* all lit at 30 %).
+
+
+V3h's first build, VZB-31 + VZB-34 (VIS-76..78, 81, 82):
+- The haze level from branch `claude/vzb-31-32-haze`: `Stage::haze`, `haze_gain`, `haze_density`, `haze_colour`,
+  `haze_step`, `haze_key` in `cmdmx-scene/src/stage.rs` (constants `HAZE_START`, `HAZE_WALL`, `HAZE_SHADE`); the −/+
+  buttons and ⇧[ ⇧] in the window; `DistanceFog` on `rig_camera`, set by `haze_fog`. The cones take no fog
+  (`fog_enabled: false`): fog mixed into each additive shell summed to grey.
+- HDR, `Bloom` and `TONEMAP` (TonyMcMapface) on `rig_camera`, so the snapshot gets the same look. A lit lens paints
+  `lens_glow(i, facing)` (`cmdmx-scene/src/lib.rs`, with `LENS_GLOW`, `LENS_SIDE`, `BLOOM`) times its linear colour;
+  `facing` is the beam's direction against the way to the window's camera. The bevy features add `bevy_post_process`,
+  `tonemapping_luts` and `zstd_rust` (the LUTs are KTX2/zstd).
+- The look: `tests/manual/runs/2026-12-14-VZB-34.md`. Next: VZB-33, the beam shader, replaces the shells.
 
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ

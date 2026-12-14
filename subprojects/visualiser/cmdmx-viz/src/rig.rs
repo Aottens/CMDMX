@@ -597,6 +597,8 @@ fn spawn_body(
                 alpha_mode: AlphaMode::Add,
                 double_sided: true,
                 cull_mode: None,
+                // VIS-76: the cone is the haze; the air's fog on each added shell would sum to grey.
+                fog_enabled: false,
                 ..beam(0.0)
             })),
             Transform::default(),
@@ -853,6 +855,7 @@ pub fn relight(
     current: Res<Current>,
     time: Res<Time>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    camera: Query<&GlobalTransform, (With<Camera3d>, Without<crate::camera::SnapCam>)>,
     lenses: Query<(&Emit, &MeshMaterial3d<StandardMaterial>), With<Lens>>,
     mut cones: Query<
         (
@@ -871,6 +874,8 @@ pub fn relight(
     let Some(scene) = &current.scene else { return };
     let t = time.elapsed_secs_f64();
     let dim = if current.connected { 1.0 } else { DIMMED };
+    // VIS-76: the haze scales the cones; at 0 % none are drawn.
+    let haze = cmdmx_scene::haze_gain(current.stage.haze());
     let shown = |on: bool| {
         if on {
             Visibility::Inherited
@@ -885,23 +890,30 @@ pub fn relight(
             }
         }
     };
+    let eye = camera.iter().next().map(|g| g.translation());
     for (e, m) in &lenses {
         let l = light_of(scene, e, t);
-        paint(
-            &m.0,
-            if l.is_lit() {
-                let [r, g, b] = l.beam().map(|c| c * dim);
-                Color::srgb(r, g, b)
-            } else {
-                DARK_LENS
-            },
-        );
+        // VIS-81: a lit lens shines past white in its colour, most when seen along its beam.
+        let color = if l.is_lit() {
+            let facing = match (eye, beam_of(scene, &current.stage, e)) {
+                (Some(eye), Some(b)) => {
+                    to_bevy(b.dir).dot((eye - to_bevy(b.from)).normalize_or_zero())
+                }
+                _ => 1.0,
+            };
+            let k = cmdmx_scene::lens_glow(l.i, facing) * dim;
+            let c = Color::srgb(l.rgb[0], l.rgb[1], l.rgb[2]).to_linear();
+            Color::linear_rgb(c.red * k, c.green * k, c.blue * k)
+        } else {
+            DARK_LENS
+        };
+        paint(&m.0, color);
     }
     for (e, m, shape, mut v) in &mut cones {
         let l = light_of(scene, e, t);
-        let [r, g, b] = l.beam().map(|c| c * dim * BEAM_GAIN);
+        let [r, g, b] = l.beam().map(|c| c * dim * BEAM_GAIN * haze);
         paint(&m.0, Color::linear_rgb(r, g, b));
-        v.set_if_neq(shown(l.is_lit() && shape.len > 0.0));
+        v.set_if_neq(shown(haze > 0.0 && l.is_lit() && shape.len > 0.0));
     }
     for (e, mut s, mut v, power) in &mut pools {
         let l = light_of(scene, e, t);

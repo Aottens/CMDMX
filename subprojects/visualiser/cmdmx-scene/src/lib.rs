@@ -35,8 +35,9 @@ pub use head::{aim, decode, decode_at, orient, Decoded, Head, Shutter};
 pub use net::Network;
 pub use panel::{landing, new_part, panel, typed, Panel, Row, Typed, ADDABLE, NOT_SHARED};
 pub use stage::{
-    house_brightness, house_key, house_step, At, Hit, Part, Shape, Stage, HOUSE_FULL, HOUSE_START,
-    HOUSE_STEP,
+    haze_colour, haze_density, haze_gain, haze_key, haze_step, house_brightness, house_key,
+    house_step, At, Hit, Part, Shape, Stage, HAZE_SHADE, HAZE_START, HAZE_WALL, HOUSE_FULL,
+    HOUSE_START, HOUSE_STEP,
 };
 pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
 
@@ -346,6 +347,25 @@ pub fn beam_edges(
             (start, mad(start, d, ray))
         })
         .collect()
+}
+
+/// VIS-81: a lit lens's brightness on axis at full, as a linear factor on its light's colour; past 1 it
+/// shines past white so it blooms. Tuned in the run.
+pub const LENS_GLOW: f32 = 6.0;
+/// VIS-81: the share of the glow left seen from the side (90° off the axis); one constant for how much
+/// facing matters. Tuned in the run.
+pub const LENS_SIDE: f32 = 0.15;
+/// VIS-81: the camera's bloom intensity. Tuned in the run.
+pub const BLOOM: f32 = 0.15;
+
+/// VIS-81: a lens's linear brightness factor on its light's colour. `i` is the intensity 0..1 (at or
+/// below 0 is unlit); `facing` the cosine between the lens's beam and the way to the camera, clamped to
+/// 0..1 (from behind counts as the side).
+pub fn lens_glow(i: f32, facing: f32) -> f32 {
+    if i <= 0.0 {
+        return 0.0;
+    }
+    i * LENS_GLOW * (LENS_SIDE + (1.0 - LENS_SIDE) * facing.clamp(0.0, 1.0))
 }
 
 /// VIS-09: a body's or cell's light state from IPC-58.

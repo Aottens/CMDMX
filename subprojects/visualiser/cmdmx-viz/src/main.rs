@@ -37,7 +37,8 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use camera::View;
 use cmdmx_scene::{
-    house_brightness, house_key, stage_for_show, Deck, Follow, Move, Scene, Stage, HOUSE_START,
+    haze_colour, haze_density, haze_key, house_brightness, house_key, stage_for_show, Deck, Follow,
+    Move, Scene, Stage, HOUSE_START,
 };
 use stagefile::StageFile;
 use tungstenite::Message;
@@ -523,6 +524,8 @@ fn main() {
             Update,
             (
                 ui::house_label,
+                ui::haze_label,
+                haze_fog,
                 house_light.run_if(resource_changed::<Current>),
             )
                 .after(pull),
@@ -591,12 +594,24 @@ fn operator(
         s.allowed = !s.allowed;
         s.generation += 1;
     }
-    for (code, key) in [(KeyCode::BracketLeft, '['), (KeyCode::BracketRight, ']')] {
-        if let (true, Some(up)) = (keys.just_pressed(code), house_key(key, typing.active())) {
+    let held = |k: [KeyCode; 2]| keys.any_pressed(k);
+    // VIS-77: `{` and `}` are ⇧`[` and ⇧`]`: with Shift the haze, without it the house light.
+    let shifted = held([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    for (code, plain, brace) in [
+        (KeyCode::BracketLeft, '[', '{'),
+        (KeyCode::BracketRight, ']', '}'),
+    ] {
+        if !keys.just_pressed(code) {
+            continue;
+        }
+        if shifted {
+            if let Some(up) = haze_key(brace, typing.active()) {
+                server::haze(&link.0, up);
+            }
+        } else if let Some(up) = house_key(plain, typing.active()) {
             server::house(&link.0, up);
         }
     }
-    let held = |k: [KeyCode; 2]| keys.any_pressed(k);
     let command = held([KeyCode::SuperLeft, KeyCode::SuperRight])
         || held([KeyCode::ControlLeft, KeyCode::ControlRight]);
     if command && keys.just_pressed(KeyCode::KeyZ) && !typing.active() {
@@ -618,6 +633,20 @@ fn house_light(cur: Res<Current>, mut ambient: ResMut<GlobalAmbientLight>) {
     let want = house_brightness(cur.stage.house());
     if ambient.brightness != want {
         ambient.brightness = want;
+    }
+}
+
+/// VIS-76: the fog follows the stage's haze and house level (every camera, a snapshot's too).
+fn haze_fog(cur: Res<Current>, mut fogs: Query<&mut DistanceFog>) {
+    let density = haze_density(cur.stage.haze());
+    let [r, g, b] = haze_colour(cur.stage.house());
+    let colour = Color::linear_rgb(r, g, b);
+    for mut f in &mut fogs {
+        let same = matches!(f.falloff, FogFalloff::Exponential { density: d } if d == density);
+        if !same || f.color != colour {
+            f.falloff = FogFalloff::Exponential { density };
+            f.color = colour;
+        }
     }
 }
 

@@ -22,6 +22,22 @@ it on.
 
 ---
 
+## 2026-12-14 — CMDMXVIZ tone maps with TonyMcMapface, and the cones take no fog (VZB-34, VIS-82, VIS-76)
+
+**Decision:** the visualiser renders in HDR with bloom and tone maps with TonyMcMapface (`camera.rs`, `TONEMAP`). The
+haze's distance fog no longer applies to the beam cones (`fog_enabled: false`); it still applies to the room.
+
+**Alternatives considered:** AgX, compared in the build's look (`tests/manual/runs/2026-12-14-VZB-34.md`); keeping the
+fog on the cones as VZB-31's branch had it.
+
+**Reasoning:** with AgX a deep blue and a red pool turned pastel (lavender, pink); TonyMcMapface kept them deep and
+white at full still white. The fog was mixed into each additive shell, so a coloured cone summed to grey at haze 50
+and white at 100: the cone is itself the haze.
+
+**Reversal trigger:** VIS-85's run against Capture shows AgX holds colour better in the beam shader (VZB-33).
+
+---
+
 ## 2026-12-14 — Field research before a spec (RSC-01..09, IDEA-84, owner)
 
 **Decision:** the spec session judges whether field research is needed; when it is, parallel agents report on Titan,

@@ -691,9 +691,54 @@ pub fn house_key(key: char, typing: bool) -> Option<bool> {
     }
 }
 
+/// VIS-76: the haze level of a new stage, in percent.
+pub const HAZE_START: u8 = 50;
+/// VIS-76: at 100 % a wall this far away (metres) is half hidden by the fog.
+pub const HAZE_WALL: f32 = 20.0;
+/// VIS-76: the fog's linear grey at house light 100 %.
+pub const HAZE_SHADE: f32 = 0.05;
+
+/// VIS-76: the cones' brightness factor of a level: 50 % is as before, 0 % draws none.
+pub fn haze_gain(level: u8) -> f32 {
+    f32::from(level.min(100)) / 50.0
+}
+
+/// VIS-76: Bevy's exponential fog density of a level (what shows of a point at d is exp(-density d)).
+pub fn haze_density(level: u8) -> f32 {
+    std::f32::consts::LN_2 / HAZE_WALL * f32::from(level.min(100)) / 100.0
+}
+
+/// VIS-76: the fog's linear grey, the house light's level scaled down.
+pub fn haze_colour(house: u8) -> [f32; 3] {
+    [f32::from(house.min(100)) / 100.0 * HAZE_SHADE; 3]
+}
+
+/// VIS-77: the level one step up or down, as the house light's.
+pub fn haze_step(level: u8, up: bool) -> u8 {
+    house_step(level, up)
+}
+
+/// VIS-77: `}` steps up, `{` down; nothing while a field is typed in.
+pub fn haze_key(key: char, typing: bool) -> Option<bool> {
+    match (key, typing) {
+        ('}', false) => Some(true),
+        ('{', false) => Some(false),
+        _ => None,
+    }
+}
+
+/// The nearest step of a level, clamped to 0..=100 (a half up).
+fn to_step(level: i32, fallback: u8) -> u8 {
+    let step = i32::from(HOUSE_STEP);
+    let l = (level.clamp(0, 100) + step / 2) / step * step;
+    u8::try_from(l.min(100)).unwrap_or(fallback)
+}
+
 /// VIS-26..29: the parts, the models of the Meshes among them, and the undo steps.
 #[derive(Debug, Clone, Default)]
 pub struct Stage {
+    /// VIS-76: the haze, a view setting (no undo step); `None` is `HAZE_START`.
+    haze: Option<u8>,
     /// VIS-59: the house light, a view setting (no undo step); `None` is `HOUSE_START`.
     house: Option<u8>,
     parts: Vec<Part>,
@@ -715,9 +760,17 @@ impl Stage {
 
     /// VIS-59: set the level, clamped to 0..=100 and rounded to the nearest step (a half up).
     pub fn set_house(&mut self, level: i32) {
-        let step = i32::from(HOUSE_STEP);
-        let l = (level.clamp(0, 100) + step / 2) / step * step;
-        self.house = Some(u8::try_from(l.min(100)).unwrap_or(HOUSE_START));
+        self.house = Some(to_step(level, HOUSE_START));
+    }
+
+    /// VIS-76: the haze level, 0..=100 in steps of 10.
+    pub fn haze(&self) -> u8 {
+        self.haze.unwrap_or(HAZE_START)
+    }
+
+    /// VIS-76: set the level, clamped and rounded as the house light's.
+    pub fn set_haze(&mut self, level: i32) {
+        self.haze = Some(to_step(level, HAZE_START));
     }
 
     /// VIS-31: without a stage file, V1's deck as the one part.
@@ -1006,11 +1059,12 @@ impl Stage {
         let xml = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n\
              <GeneralSceneDescription verMajor=\"1\" verMinor=\"6\" provider=\"CMDMXVIZ\" providerVersion=\"{}\">\n\
-             <UserData><Data provider=\"CMDMXVIZ\" ver=\"1\" house=\"{}\">\n{data}</Data></UserData>\n\
+             <UserData><Data provider=\"CMDMXVIZ\" ver=\"1\" house=\"{}\" haze=\"{}\">\n{data}</Data></UserData>\n\
              <Scene><Layers><Layer uuid=\"{LAYER}\" name=\"CMDMXVIZ stage\"><ChildList>\n{objects}</ChildList></Layer></Layers></Scene>\n\
              </GeneralSceneDescription>\n",
             env!("CARGO_PKG_VERSION"),
-            self.house()
+            self.house(),
+            self.haze()
         );
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         files.insert(0, (XML.to_string(), xml.into_bytes()));
@@ -1045,7 +1099,7 @@ impl Stage {
         let (mut depth, mut root, mut object) = (0, false, None);
         let mut parts: Vec<Part> = Vec::new();
         let mut geometry: BTreeMap<String, String> = BTreeMap::new();
-        let mut house = None;
+        let (mut house, mut haze) = (None, None);
         loop {
             match reader.read_event().map_err(bad)? {
                 Event::Eof => break,
@@ -1067,6 +1121,7 @@ impl Stage {
                         root |= name == "GeneralSceneDescription";
                         if name == "Data" && attr(&e, "provider").as_deref() == Some("CMDMXVIZ") {
                             house = attr(&e, "house").and_then(|h| h.trim().parse::<i32>().ok());
+                            haze = attr(&e, "haze").and_then(|h| h.trim().parse::<i32>().ok());
                         }
                         if name == "SceneObject" {
                             object = attr(&e, "uuid");
@@ -1094,6 +1149,9 @@ impl Stage {
         let mut stage = Stage::new();
         if let Some(h) = house {
             stage.set_house(h);
+        }
+        if let Some(h) = haze {
+            stage.set_haze(h);
         }
         for p in parts {
             let model = geometry.get(&p.id).and_then(|f| entry(f).ok());
