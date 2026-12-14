@@ -108,7 +108,7 @@ the backlog, not the whole idea.
 | IDEA-80 | CMDMXVIZ in two or four views, each its own type (Perspective, Top, Front, Back, Left, Right), as 3ds Max | specced: `visualiser.md` VIS-67..71 (VIZ-10) | CMDMXVIZ track, after IDEA-79 (owner 2026-12-13) | VIS-12, 34, 37..39, 48..51 (`camera.rs`, `edit.rs`) |
 | IDEA-81 | CMDMXVIZ draws multi-cell fixtures as they are built: rings on a wash's or mover's lens, a grid, a line for a bar; cells from GDTF | specced: `visualiser.md` VIS-72..75 (VIZ-10) | CMDMXVIZ track, beside IDEA-79 (owner 2026-12-13) | VIS-08, 10, 46 (`rig.rs`, `gdtf.rs`) |
 | IDEA-82 | Haze in CMDMXVIZ as a level the operator sets: beams that show only in haze, the air hazy, kept with the stage | specced: `visualiser.md` VIS-76..79 (VIZ-11) | CMDMXVIZ track, before V3f's builds (owner 2026-12-13) | VIS-11, 55, 59..61, 63 (`rig.rs` `BEAM_GAIN`) |
-| IDEA-83 | Easy (volunteer) mode: a separate playback-only screen, on looks the LD defines, so non-experts can run the same show without being daunted | triaged | proposed 2 (after the first service); owner to confirm | UI, `playbacks.md`, `cuelists.md`, `showfile.md` |
+| IDEA-83 | Easy (volunteer) mode: a separate playback-only screen, on looks the LD defines, so non-experts can run the same show without being daunted | triaged | 2 (owner 2026-12-14); usable at the first service (VS4-03) | UI, `playbacks.md`, `cuelists.md`, `showfile.md` |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1451,7 +1451,9 @@ te zetten, er komt dus ook geen optie easy mode als de view niet opgebouwd is!"
 - The same show, a different layout: playback only, no programmer, based on looks the LD has defined in advance.
 - The LD builds and sets up the Easy view. A show without one offers no Easy option at all.
 **Triage:**
-- Phase: proposed 2 (after the first service); owner to confirm.
+- Phase: 2 (owner, 2026-12-14), and usable at the first service (VS4-03): "Fase 2 is goed, want ik wil dat het bij de
+  eerste kerk run (dat is nog wel steeds ons meetpunt) al gebruikt kan worden!" The phase groups the work, it is not
+  the order: it is planned now and lands before VS4-03.
 - Module: UI; playbacks and cue lists, and the show file (the view is stored in the show) as likely touch points.
 **What it touches now:** existing looks and playbacks; console mode (UI-26) and the lock with its lock code (UI-38,
 UI-85), the likely way out of Easy mode; the phone remote (TRB) and the assistant as possible later extensions.

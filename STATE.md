@@ -12,12 +12,13 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 
 ## Next
 1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
-3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
-4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ ships in the service candidate as a preview: next haze (VZB-31), then V3f, VZB-16; IDEA-78.
-6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
-7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
+2. Easy mode for volunteers (IDEA-83) is specced before VS4-03, to be usable at that service (owner).
+3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
+4. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
+5. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
+6. CMDMXVIZ ships in the service candidate as a preview: next haze (VZB-31), then V3f, VZB-16; IDEA-78.
+7. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
+8. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):
@@ -56,7 +57,7 @@ Programming and small checks:
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
 - Apple Developer Program: when, and as Colourmotion or as an individual; unlocks VS8-08 and VS8-10.
 - The dashboard's port: it shares 7320 with the phone remote's default (TRB-03). The website's domain name. Find the
-  Colourmotion logo (VS8-02). Phases of IDEA-10, 29, 30, 47, 49, 83. Licence (`BACKLOG.md`, open questions; IDEA-21).
+  Colourmotion logo (VS8-02). Phases of IDEA-10, 29, 30, 47, 49. Licence (`BACKLOG.md`, open questions; IDEA-21).
 
 ## Good to know
 - *Kerk* (owner, 2026-12-11): deck 10 × 5 × 0.6 m (height assumed), trusses on both edges 4.5 m up, room ~16 × 20 × 4.5.
