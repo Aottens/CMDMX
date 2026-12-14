@@ -54,6 +54,8 @@ struct CMDMXApp: App {
                     NSApplication.shared.orderFrontStandardAboutPanel(options: [.credits: credits])
                 }
             }
+            // EZY-12: the one way out of Easy from the menu; asks the code as the on-screen button does.
+            CommandGroup(after: .appInfo) { LeaveEasyItem(ui: ui, engine: engine) }
             // UI-100: CMDMXVIZ from the Window menu, beside Plan, Composer and Media; works locked, no shortcut.
             CommandGroup(after: .windowList) {
                 VizItem(engine: engine)   // LNK-12
@@ -141,5 +143,19 @@ private struct VizItem: View {
         // LNK-12 (FIX-77): a menu shows no help, so the label says it
         Button(engine.mac1.map { "CMDMXVIZ — do this on \($0)" } ?? "CMDMXVIZ") { VizLauncher.shared.open() }
             .disabled(engine.mac1 != nil)
+    }
+}
+
+/// EZY-12: Leave Easy in the app menu, only while Easy is on; observes `ui` only (UI-70).
+private struct LeaveEasyItem: View {
+    @ObservedObject var ui: UIState
+    let engine: EngineClient
+    var body: some View {
+        if ui.easy {
+            Button(EasyMenus.leaveEasyTitle) {
+                guard !engine.locked else { return }
+                ui.leaveEasy(engine)
+            }
+        }
     }
 }

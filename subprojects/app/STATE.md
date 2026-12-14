@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-14 (FIX-81..83)_
+_Last updated: 2026-12-14 (FIX-84)_
 
 ## Current step
+FIX-84 (2026-12-14, EZY-12, 13): in Easy the menu bar auto-hides instead of hiding (`fullScreenOptions`); `EasyMenus`
+(`ConsoleMode.swift`) greys every item but About, Quit and **Leave Easy…** (app menu, `LeaveEasyItem` in `CMDMXApp.swift`,
+calls `ui.leaveEasy`), re-walking on Easy changes and on `NSMenu` tracking, add-item and change-item notifications.
+Hand run: `tests/manual/runs/2026-12-14-FIX-84.md`.
+
 FIX-81..83 (2026-12-14): the Easy look tile is amber while `live.fading` (EZY-09); Composer and Media get `UIState`,
 so `LockCover` no longer traps there on a lock (FIX-82, UI-38); `enterEasy(atLaunch:)` enters Easy under the lock at
 launch (FIX-83, EZY-10, 11, 15). Hand run: `tests/manual/runs/2026-12-14-FIX-81-83.md`.
