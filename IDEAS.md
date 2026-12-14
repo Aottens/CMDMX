@@ -111,7 +111,7 @@ the backlog, not the whole idea.
 | IDEA-83 | Easy (volunteer) mode: a separate playback-only screen, on looks the LD defines, so non-experts can run the same show without being daunted | specced: `easy.md` EZY-01..19 (P2-18, #526; approved 2026-12-14) | 2 (owner 2026-12-14); usable at the first service (VS4-03) | UI, `playbacks.md`, `cuelists.md`, `showfile.md` |
 | IDEA-84 | Before a spec is written, the harness judges whether field research is needed; if so, research agents report on how others solve it first | specced: `research.md` RSC-01..09 (RSB-01 todo) | harness, now (owner, 2026-12-14) | RSC: the harness (`CLAUDE.md`), `docs/research/` |
 | IDEA-85 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md` | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
-| IDEA-86 | Placing parts in CMDMXVIZ feels vague (a click adds at once): navigation tools first, then a place button and a ghost to place with | specced: `visualiser.md` VIS-86..91 (VIZ-13, draft); research `docs/research/visualiser-tools.md` | CMDMXVIZ track, now (owner 2026-12-14) | VIS-12, 37, 38, 41, 63, 69 (`ui.rs`, `window.rs`) |
+| IDEA-86 | Placing parts in CMDMXVIZ feels vague (a click adds at once): navigation tools first, then a place button and a ghost to place with | specced: `visualiser.md` VIS-86..91 (VIZ-13; approved 2026-12-14); research `docs/research/visualiser-tools.md` | CMDMXVIZ track, now (owner 2026-12-14) | VIS-12, 37, 38, 41, 63, 69 (`ui.rs`, `window.rs`) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1503,7 +1503,7 @@ use of IDEA-84's field research), spec V3h, `visualiser.md` VIS-80..85 (VIZ-12; 
 **Owner's intent:** "ik vind de bar waar je dingen kan plaatsen vaag. Want ineens plaats je iets! Je zou eigenlijk
 verwachten dat je daar eerst modifiers hebt, als zoomen, pannen etc. en dan een knop plaatsen en dat je dan dingen kan
 plaatsen ofzo. Kan je nog ui/ux onderzoek doen hoe dit te verbeteren en intuitief te maken?" **Phase:** CMDMXVIZ track,
-now; research `docs/research/visualiser-tools.md`, spec V3i, `visualiser.md` VIS-86..91 (VIZ-13).
+now; research `docs/research/visualiser-tools.md`, spec V3i, `visualiser.md` VIS-86..91 (VIZ-13; approved by owner 2026-12-14).
 **What it touches now:** VIS-41 (a click adds at the middle of the view), VIS-63 (the sidebar's groups), VIS-12 and 69
 (navigation), V3b's question 1 (no edit mode).
 **Open:** a truss snapping end to end; turning while placing; a menu bar with Insert.

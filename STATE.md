@@ -17,7 +17,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 4. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 5. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 6. CMDMXVIZ ships in the service candidate as a preview; V4 is built (MVR in and out, GDTF bodies, `--mvr` on its
-   own). Next the beam look's FIX rows (FIX-85, 86, 88, 90); a UX spec for placing parts is being researched.
+   own). Next tools and placing (VZB-35 + VZB-36, V3i), FIX-88 and FIX-90; then the beam look (FIX-85, 86).
 7. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
 8. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
