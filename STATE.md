@@ -51,7 +51,6 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- FIX-89: PLN-19 makes a fixture with cells a bar, so VIS-72's grid never shows (`profile.rs:387`): amend which?
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.

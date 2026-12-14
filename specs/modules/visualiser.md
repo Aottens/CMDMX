@@ -824,6 +824,9 @@ fixture is built. Builds on VIS-06, 08, 10..12, 37..41, 46, 48..51, 59..61. Need
   and an other's in a **grid** on the lens, ⌈√n⌉ columns, cell 1 at the top left as the audience sees it, row by row.
   The body keeps its kind's size (only a bar grows with its cells), and each cell's part of the lens glows in its own
   light (VIS-09). Computed in `cmdmx-scene`. Tests `vis_72_…` (three rings, a 2 × 2 and a 3 × 3 grid, a bar unchanged).
+  From CMDMX a fixture with cells and no Pan and Tilt is a `bar` (PLN-19), so its cells draw in a line. A matrix's
+  grid or a fixed ring wash's rings come from its GDTF file's `Beam` geometries (VIS-74). The grid and rings by kind
+  stay for kinds a later PLN-19 may give (amended 2026-12-14, FIX-89, owner).
 - **VIS-73** **Their beams.** A line's and a grid's cells each throw their own beam, from where they sit, as wide as
   the cell, with the kind's beam and field angle (a bar's 10° stays). Rings throw one beam from the whole lens with the
   kind's angles and zoom; its colour and brightness are the cells' light added, each weighted by its share of the

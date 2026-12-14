@@ -238,8 +238,10 @@ macOS). This part counts its own steps: Stap 1/5 is Stap 69.
       (the outer ring most). Every cell white at full: the beam is the fixture at full. A screenshot.
 - [ ] Stap 70: pan and tilt moved: the rings turn with the head and the one beam follows it.
 - [ ] Stap 71: the bar: its cells in a line as before, each cell its own beam.
-- [ ] Stap 72: the four-cell dimmer: a 2 × 2 grid on its lens, cell 1 at the top left as the audience sees it, row by
-      row; each lit cell throws its own narrow beam from where it sits. A screenshot.
+- [ ] Stap 72: the four-cell dimmer, a static fixture with cells: CMDMX makes it a bar (PLN-19), so its cells stand in
+      a line, cell 1 on the left as the audience sees it, each lit cell its own narrow beam (VIS-72 as amended). A grid
+      or a fixed wash's rings come only from a GDTF file's `Beam` geometries (VIS-74; `vis_74_…` checks the test file
+      `tests/fixtures/gdtf/viz-cells`). A screenshot.
 - [ ] Stap 73: **P** with every lamp lit, haze 50 %: the frame rate in *Full* and *Fast*, with the cells' fixtures lit
       and with them dark (VIS-13). Write the numbers down.
 

@@ -5,6 +5,19 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-14 — A static fixture with cells draws its cells in a line; grids and rings come from GDTF (FIX-89, VIS-72, owner)
+
+**Decision:** VIS-72 is amended, PLN-19 stays: from CMDMX a fixture with cells and no Pan and Tilt is a `bar`, so
+CMDMXVIZ draws its cells in a line. A matrix's grid or a fixed ring wash's rings come from its GDTF file's `Beam`
+geometries (VIS-74). The grid and rings by kind stay in the code for kinds a later PLN-19 may give.
+
+**Alternatives considered:** amend PLN-19 so a dimmer or wash keeps its kind when it has cells.
+
+**Reasoning:** the kind drives more than the visualiser (the patch, the inspector); a GDTF file says exactly how the
+cells sit, where a guess by kind would often be wrong.
+
+**Reversal trigger:** common fixtures without a GDTF file that look wrong as a line.
+
 ## 2026-12-14 — CMDMXVIZ's *Full* marches 4 to 8 steps, and its look is judged by eye (VZB-33, VZB-32, VIS-84, VIS-85)
 
 **Decision:** *Full* marches a near or large beam in 4 to 8 jittered steps (`MARCH_MIN`, `MARCH_MAX` in

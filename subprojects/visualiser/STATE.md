@@ -221,7 +221,7 @@ V3f's cells, VZB-29 + VZB-30 (VIS-72..75):
   `axes_part`; when the beams match the cells, cell k shines from the k-th (VIS-74). `PIVOT` and `mover_lens` moved
   to `head.rs`. `rig.rs` spawns one cone and pool per source and the lens parts (a ring is an `Annulus` extrusion).
 - The run: `tests/manual/runs/2026-12-14-VZB-30.md`. PLN-19 makes every fixture with cells and no pan and tilt a bar,
-  so the grid and a wash's rings are not reached from CMDMX (FIX-89, for the owner). Cells cost no visible frame rate.
+  so it draws in a line; VIS-72 amended to that (FIX-89, owner): a grid or rings come from GDTF beams. Cells cost no visible frame rate.
 
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
