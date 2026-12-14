@@ -31,6 +31,7 @@ use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
 use crate::colour::{self, ColourModel, CtStep, TargetColour};
 use crate::command::{self, Cells, Kind};
 use crate::cuelist::{Ctx, Env, ListRun};
+use crate::easy::{EasyView, Section, TileKind};
 use crate::effect::{self, Beats, Clock, EffectApply, EffectSet, EntryId, StepsOp};
 use crate::gel::{GelRef, GelTable};
 use crate::image::{self, Image, ImageId};
@@ -371,6 +372,8 @@ pub struct Engine {
     still_epoch: u64,
     /// MED-01: above every media id ever used, so ids are never reused (UNDO-11); 0: none yet.
     media_next_id: MediaId,
+    /// EZY-01: the Easy view; in the show and in undo, not carried by a merge or a new show.
+    easy: EasyView,
     /// MED-04: counts the edits (undo steps, undo, redo); live, so the daemon works out the
     /// media users only when one happened.
     edits: u64,
@@ -856,6 +859,7 @@ pub struct EditState {
     palettes: BTreeMap<PaletteId, Palette>,
     zones: Vec<Zone>,
     media: Vec<Media>,
+    easy: EasyView,
     nodes: BTreeMap<NodeId, Node>,
     programmer: EditPart,
 }
@@ -1037,6 +1041,7 @@ impl Engine {
             still_copies: BTreeMap::new(),
             still_epoch: 0,
             media_next_id: 0,
+            easy: EasyView::default(),
             edits: 0,
             zones: Vec::new(),
             zone_next_id: 1,
@@ -3243,6 +3248,7 @@ impl Engine {
             palettes: self.palettes.clone(),
             zones: self.zones.clone(),
             media: self.media.clone(),
+            easy: self.easy.clone(),
             nodes: self.nodes.clone(),
             // PAL-36: while editing, the programmer set aside is the operator's.
             programmer: match &self.editing {
@@ -3291,6 +3297,7 @@ impl Engine {
         self.palettes = s.palettes;
         self.zones = s.zones;
         self.media = s.media;
+        self.easy = s.easy;
         self.media_refresh();
         self.nodes = s.nodes;
         let old_fixtures = std::mem::replace(&mut self.fixtures, s.fixtures);
@@ -3504,6 +3511,7 @@ impl Engine {
             zones: self.zones.clone(),
             media: self.media.clone(),
             media_next_id: self.media_next_id,
+            easy: self.easy.clone(),
         }
     }
 
@@ -3541,6 +3549,7 @@ impl Engine {
             palettes,
             pages: blank.pages,
             playbacks: blank.playbacks,
+            easy: EasyView::default(),
             ..mine
         };
         Engine::from_show(&show)
@@ -3756,6 +3765,25 @@ impl Engine {
             }
         }
         engine.playback_next_id = engine.playback_next_id.max(show.playbacks.next_id);
+        // EZY-01: a tile whose playback the file lacks is left out, with one warning.
+        engine.easy = show.easy.clone();
+        let mut dropped = 0;
+        for section in &mut engine.easy.sections {
+            let before = section.tiles.len();
+            section.tiles.retain(|t| match t.kind {
+                TileKind::Unknown => false,
+                TileKind::GrandMaster | TileKind::Blackout => true,
+                _ => t
+                    .playback
+                    .is_some_and(|id| engine.playbacks.contains_key(&id)),
+            });
+            dropped += before - section.tiles.len();
+        }
+        if dropped > 0 {
+            warnings.push(format!(
+                "Easy view: {dropped} tile(s) left out, playback missing"
+            ));
+        }
         engine.parking_changed();
         engine.notice_holding_masters();
         (engine, warnings)
@@ -6621,6 +6649,70 @@ impl Engine {
         if self.unfold.is_some_and(|(list, _)| list == id) {
             self.leave_unfold(); // CUE-73
         }
+        // EZY-03: its tiles go, the sections stay.
+        for section in &mut self.easy.sections {
+            section.tiles.retain(|t| t.playback != Some(id));
+        }
+        Ok(())
+    }
+
+    /// EZY-01.
+    pub fn easy(&self) -> &EasyView {
+        &self.easy
+    }
+
+    /// EZY-02: replace the sections, keep the code. Checks everything first; a refusal changes
+    /// nothing.
+    pub fn set_easy(&mut self, sections: Vec<Section>) -> Result<(), CoreError> {
+        let bad = |m: &str| Err(CoreError::InvalidEasy(m.to_string()));
+        if sections.len() > 8 {
+            return bad("An Easy view has at most 8 sections");
+        }
+        if sections.iter().map(|s| s.tiles.len()).sum::<usize>() > 48 {
+            return bad("An Easy view has at most 48 tiles");
+        }
+        for section in &sections {
+            if !(1..=32).contains(&section.name.chars().count()) {
+                return bad("A section name is 1 to 32 characters");
+            }
+            if section.tiles.len() > 24 {
+                return bad("A section has at most 24 tiles");
+            }
+            for tile in &section.tiles {
+                if tile.legend.as_ref().is_some_and(|l| l.chars().count() > 24) {
+                    return bad("A tile legend is at most 24 characters");
+                }
+                if tile.max.is_some_and(|m| !(1.0..=100.0).contains(&m)) {
+                    return bad("A tile max is 1 to 100 percent");
+                }
+                match tile.kind {
+                    TileKind::Unknown => return bad("Unknown tile kind"),
+                    TileKind::GrandMaster | TileKind::Blackout => {}
+                    kind => {
+                        let Some(p) = tile.playback.and_then(|id| self.playbacks.get(&id)) else {
+                            return bad("A tile needs a playback that exists");
+                        };
+                        if kind == TileKind::List && !is_list(p) {
+                            return bad("A list tile needs a cue list or a chase");
+                        }
+                    }
+                }
+            }
+        }
+        self.easy.sections = sections;
+        Ok(())
+    }
+
+    /// EZY-04: `None` clears the code.
+    pub fn set_easy_code(&mut self, code: Option<&str>) -> Result<(), CoreError> {
+        if code
+            .is_some_and(|c| !(1..=8).contains(&c.len()) || !c.chars().all(|c| c.is_ascii_digit()))
+        {
+            return Err(CoreError::InvalidEasy(
+                "The Easy code is 1 to 8 digits".to_string(),
+            ));
+        }
+        self.easy.code = code.map(str::to_string);
         Ok(())
     }
 
