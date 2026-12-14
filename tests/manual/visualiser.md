@@ -1,4 +1,4 @@
-# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52; V3d: VIS-53..58; V3e: VIS-59..62) — template
+# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52; V3d: VIS-53..58; V3e: VIS-59..62; V3g: VIS-76..79) — template
 
 VIS-14's hand run: the window, the bodies, the beams, the camera and the frame rate cannot be tested headless. Copy to
 `tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step; each step message shows done/total
@@ -168,6 +168,19 @@ off), a few lamps lit. This part counts its own steps: Stap 1/4 is Stap 47.
 - [ ] Stap 49: quit CMDMXVIZ and start it again: the level is 50 %.
 - [ ] Stap 50: **P** with *Kerk* all lit at 30 %: the frame rate holds (VIS-13). The manual's *What it shows* says how
       to set the house light.
+
+## V3g: haze (VIS-76..79)
+Setup as V3e, on a copy of a show with movers and washes and its stage (`--show-dir /tmp/…`, Art-Net to 127.0.0.1
+only, sACN and serial off), the washes and a few movers lit. This part counts its own steps: Stap 1/5 is Stap 51.
+- [ ] Stap 51: the show opens at "Haze 50 %" beside the house light: the cones look as before V3g. A screenshot at 50 %.
+- [ ] Stap 52: `{` down to 0 %, one step a press, stopping at 0: no cones, only the pools and lenses. Then `}` up to
+      100 %, stopping at 100, and the − and + buttons one step each way. A screenshot at 0 %.
+- [ ] Stap 53: at 100 % a mover in a position effect: its beam is plain to follow; the far wall fades into the haze.
+      The house light at 0 % and at 50 % under full haze: at 0 % the room stays dark. A screenshot at 100 %.
+- [ ] Stap 54: with a field being typed in, `}` changes nothing; quit CMDMXVIZ and start it again: the level is the
+      one left.
+- [ ] Stap 55: **P** with the show all lit at 100 % haze: the frame rate holds (VIS-13). The manual's *What it shows*
+      says how to set the haze.
 
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,

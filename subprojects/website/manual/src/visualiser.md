@@ -225,6 +225,12 @@ so, for example **line 2: no data for 5 s**.
   the lamps light the stage) to 100 %; so do the keys **[** and **]** when no number is being typed. It changes
   nothing but the house light, is no step for ⌘Z, and works when CMDMX is locked too. The level is kept with the stage,
   so a show opens as it was left; a new stage starts at 30 %.
+- **Haze**: how much haze hangs in the room. Beside the house light, "Haze 50 %" with its own **−** and **+**, in
+  steps of 10 %; so do **{** and **}** (⇧[ and ⇧]) when no number is being typed. At 0 % the room is clean: no beams,
+  only the pools on the floor and the lit lenses. 50 % is the usual look, and at 100 % every beam is twice as bright and
+  the air itself glows faintly, so the far side of the room fades a little. The haze takes the house light's colour, so
+  with the house light at 0 % the room stays dark. Like the house light it changes nothing in the show, is no step for
+  ⌘Z, works when CMDMX is locked, and is kept with the stage; a new stage starts at 50 %.
 
 ## Looking around
 
@@ -240,6 +246,7 @@ so, for example **line 2: no data for 5 s**.
 | **F** | Back to the front view: from the audience, at eye height, 12 m from the stage |
 | **P** | Show or hide the frame rate in the corner |
 | **[** and **]** | House light down and up, 10 % a press |
+| **{** and **}** | Haze down and up, 10 % a press |
 | ⌘Z, ⇧⌘Z | Undo and redo a change to the stage |
 | **A** | Started on its own: allow the assistant to change the stage, or stop it |
 
