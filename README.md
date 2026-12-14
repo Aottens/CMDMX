@@ -43,7 +43,7 @@ rig plan, effect layers and pixel effects, zones with video and NDI in planes an
 programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), with an Easy
 mode for volunteers (EZB-01); the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs
 (LNK-05). Beside it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next
-release ([spec](specs/modules/visualiser.md); next VZB-31, haze, then VZB-25 and VZB-29). [`STATE.md`](STATE.md),
+release ([spec](specs/modules/visualiser.md); next VZB-31 and VZB-34, the beam look). [`STATE.md`](STATE.md),
 [`BACKLOG.md`](BACKLOG.md); manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today

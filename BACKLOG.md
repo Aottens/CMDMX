@@ -805,6 +805,10 @@ them, the frame rate, manual and run; VZB-27 is the one M; needs VZB-25); VZB-29
 run; VZB-29 is the one M; beside VZB-25). No CMDMX task.
 V3g spec `visualiser.md` VIS-76..79, haze (VIZ-11, IDEA-82). Builds: VZB-31 + VZB-32 (the level, keys, fog and stage
 file, then the manual and run; both S), before VZB-25 and VZB-29 (owner, 2026-12-13). No CMDMX task.
+V3h spec `visualiser.md` VIS-80..85, the beam look (VIZ-12, IDEA-85; research `specs/visualiser-beams.md`); it
+takes over V3g's builds. Builds: VZB-31 + VZB-34 (haze from the branch, then HDR, bloom, lenses and colour; both S);
+VZB-33 + VZB-32 (the beam shader, quality and bench, then the manual and the run against Capture; VZB-33 is the one
+M; needs VZB-34). VZB-25 and VZB-29 wait for VZB-33. No CMDMX task.
 V4 spec `visualiser.md` VIS-44..47 with LIB-44, 45, IPC-76, PAT-53, SHW-49 (VIZ-06). Builds: VZE-07 alone (S, first);
 VZE-08 alone (M); VZE-09 alone (M); VZE-10 + VZE-11 (export, then the app's Import and Export; VZE-10 is the one M) for
 the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07); VZB-18 alone (S, the run).
@@ -857,15 +861,18 @@ the CMDMX session; VZB-16 alone (M, needs VZE-09); VZB-17 alone (M, needs VZE-07
 | VZB-24 | The manual's house light under *What it shows*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-23. | VIS-62 | S | done (2026-12-13, #495) |
 | VZE-12 | CMDMX website: write a `website.md` criterion (amends WEB-10) for a CMDMXVIZ block on the landing page (one sentence, a screenshot from `docs/screenshots/`, marked as a preview, a link to the manual's *The visualiser*) and build it; the owner approves the criterion. Before the 0.12.0 tag (owner, 2026-12-13); that tag is out, so it goes live with the next site deploy. For the CMDMX session. | WEB-10, WEB-38 | S | done (2026-12-13, #515) |
 | VIZ-10 | Write the module spec for IDEA-79..81 in CMDMXVIZ (a sidebar of icons, an inspector, numbers that say what they are, two or four views of any type, cells laid out as the fixture is built and from GDTF) with the `Builds:` line; the owner approves. | IDEA-79, 80, 81 | S | done (2026-12-13, #516) |
-| VZB-25 | `cmdmx-scene` and `cmdmx-viz`: the sidebar of icons with tooltips, the inspector's sections and rows, the unplaced row's caption and **Numbers**; tests `vis_63_…` to `vis_65_…`. Needs VIZ-10, VZB-31. | VIS-63..65 | M | todo |
+| VZB-25 | `cmdmx-scene` and `cmdmx-viz`: the sidebar of icons with tooltips, the inspector's sections and rows, the unplaced row's caption and **Numbers**; tests `vis_63_…` to `vis_65_…`. Needs VIZ-10, VZB-33. | VIS-63..65 | M | todo |
 | VZB-26 | The manual's *The window* with the sidebar and inspector, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-25. | VIS-66 | S | todo |
 | VZB-27 | `cmdmx-scene` and `cmdmx-viz`: one, two or four views, each its own type, input and editing per view, the current view; tests `vis_67_…` to `vis_69_…`. Needs VZB-25. | VIS-67..69 | M | todo |
 | VZB-28 | The layout and view types kept in the stage file, the frame rate with four views, the manual's *Split views* and the run; tests `vis_70_…`. Needs VZB-27. | VIS-70, 71 | S | todo |
-| VZB-29 | `cmdmx-scene` and `cmdmx-viz`: cells in a line, rings or a grid by kind, their beams, and cells from a GDTF file's `Beam` geometries; tests `vis_72_…` to `vis_74_…`. Needs VIZ-10, VZB-31. | VIS-72..74 | M | todo |
+| VZB-29 | `cmdmx-scene` and `cmdmx-viz`: cells in a line, rings or a grid by kind, their beams, and cells from a GDTF file's `Beam` geometries; tests `vis_72_…` to `vis_74_…`. Needs VIZ-10, VZB-33. | VIS-72..74 | M | todo |
 | VZB-30 | The manual's cells under *What it shows*, `tests/manual/visualiser.md` extended, the run with a moving wash with ring cells. Needs VZB-29. | VIS-75 | S | todo |
 | VIZ-11 | Write the module spec for IDEA-82, haze in CMDMXVIZ (a level that scales the cones and hazes the air, buttons and keys, kept in the stage file) with the `Builds:` line; the owner approves. Before V3f's builds (owner, 2026-12-13). | IDEA-82 | S | done (2026-12-13, #521) |
-| VZB-31 | `cmdmx-scene` and `cmdmx-viz`: the haze level, the cones' factor and the distance fog, its − and + buttons and `{` `}` keys, kept in the stage file's user data; tests `vis_76_…` to `vis_78_…`. Needs VIZ-11. | VIS-76..78 | S | todo |
-| VZB-32 | The manual's haze under *What it shows*, `tests/manual/visualiser.md` extended, the run with screenshots. Needs VZB-31. | VIS-79 | S | todo |
+| VZB-31 | `cmdmx-scene` and `cmdmx-viz`: the haze level, the cones' factor and the distance fog, its − and + buttons and `{` `}` keys, kept in the stage file's user data, from branch `claude/vzb-31-32-haze`; tests `vis_76_…` to `vis_78_…`. Needs VIZ-12. | VIS-76..78 | S | todo |
+| VZB-32 | The manual's haze and beam quality under *What it shows*, `tests/manual/visualiser.md` extended with the bench rig and the reference scenes, the run against Capture with screenshots and frame rates. Needs VZB-33 and the owner's Capture pictures. | VIS-85 | S | todo |
+| VIZ-12 | Write the module spec for IDEA-85, the beam look in CMDMXVIZ (light scattered in the haze by a shader per beam, HDR, bloom, glowing lenses, colours that hold, two qualities, measured against Capture), with the research and the `Builds:` line; the owner approves. | IDEA-85 | S | done (2026-12-14, #527) |
+| VZB-33 | `cmdmx-scene` and `cmdmx-viz`: the beam shader on a cone (the ray's stretch, falloff, fade, forward scattering, haze level), *Full* and *Fast* on **B** kept in the stage file, the bench rig; tests `vis_80_…`, `vis_83_…`. Needs VZB-34. | VIS-80, 83, 84 | M | todo |
+| VZB-34 | `cmdmx-scene` and `cmdmx-viz`: HDR with bloom, lenses that glow by intensity and angle, AgX or TonyMcMapface instead of `AcesFitted`; tests `vis_81_…`. Needs VZB-31. | VIS-81, 82 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
