@@ -5,6 +5,20 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-14 — Field research before a spec (RSC-01..09, IDEA-84, owner)
+
+**Decision:** the spec session judges whether field research is needed; when it is, parallel agents report on Titan,
+grandMA3, ChamSys, Eos, Onyx, Lightkey and QLC+ before criteria are written, and every `specs:` PR names its research
+file or says why none was needed, checked in CI.
+
+**Alternatives considered:** a fixed checklist instead of the session's judgement; research without a CI check.
+
+**Reasoning:** stay competitive and not reinvent what others solved; inspiration, not copying.
+
+**Reversal trigger:** the research costs more than it changes in the specs.
+
+---
+
 ## 2026-12-13 — Release notes are written for any user, not the church (WEB-37, owner)
 
 **Decision:** WEB-37 gets a line: release notes are written for any user and any venue, with no church, *Kerk* or
