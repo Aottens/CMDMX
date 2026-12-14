@@ -14,6 +14,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+mod cells;
 mod edit;
 pub mod gdtf;
 mod handle;
@@ -24,6 +25,7 @@ mod scatter;
 mod stage;
 mod stagefile;
 mod window;
+pub use cells::{lay_cells, mix, CellLens, Layout, LensShape, Ray, Source};
 use cmdmx_core::profile::Profile;
 pub use edit::{
     drag_point, hang, pick, place_each, Drag, Item, Moves, Selection, HANG_REACH, OWN_GRID,
@@ -33,7 +35,7 @@ pub use handle::{
     axis_point, grab, handle, move_label, ring_angle, target, turn_each, turn_label, Grip, Handle,
     Ring, Target, Turning, EDGE, HEIGHT_STEP, REACH, RING, TURN_STEP, TURN_STEPS,
 };
-pub use head::{aim, decode, decode_at, orient, Decoded, Head, Shutter};
+pub use head::{aim, decode, decode_at, mover_lens, orient, Decoded, Head, Shutter, PIVOT};
 pub use net::Network;
 pub use panel::{landing, new_part, panel, typed, Panel, Row, Typed, ADDABLE, NOT_SHARED};
 pub use scatter::{
@@ -703,9 +705,7 @@ impl Scene {
     pub fn decode(&self, id: u32, line: &[u8]) -> Option<Decoded> {
         let b = self.body(id)?;
         let mode = self.profiles.get(&b.profile)?.mode(b.mode.as_deref())?;
-        let rest = self
-            .fixture3d(id)
-            .and_then(|f| Some(f.beam.as_ref()?.beam_angle));
+        let rest = self.fixture3d(id).and_then(|f| Some(f.beam()?.beam_angle));
         Some(head::decode_at(mode, b.address, line, rest))
     }
 

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Written for CMDMXVIZ tests (VZB-29, visualiser.md VIS-74). Not a real fixture.
+     A hung moving wash, beam down (-z): Base, Yoke (Pan), Head (Tilt) and, in the head, three
+     GeometryReferences to the top-level Beam "Cell" at x = -0.1, 0 and 0.1, one per cell. -->
+<GDTF DataVersion="1.2">
+  <FixtureType Name="VizCells" ShortName="VizCells" LongName="Viz Test Cells" Manufacturer="Colourmotion Test" Description="Moving wash with three cells" FixtureTypeID="0F6B6A57-7C3B-4E8B-9C1E-2D7B1A000074" RefFT="" Thumbnail="" CanHaveChildren="Yes">
+    <AttributeDefinitions>
+      <ActivationGroups>
+        <ActivationGroup Name="PanTilt"/>
+      </ActivationGroups>
+      <FeatureGroups>
+        <FeatureGroup Name="Dimmer" Pretty="Dimmer"><Feature Name="Dimmer"/></FeatureGroup>
+        <FeatureGroup Name="Position" Pretty="Position"><Feature Name="PanTilt"/></FeatureGroup>
+        <FeatureGroup Name="Color" Pretty="Color"><Feature Name="RGB"/></FeatureGroup>
+      </FeatureGroups>
+      <Attributes>
+        <Attribute Name="Pan" Pretty="P" ActivationGroup="PanTilt" Feature="Position.PanTilt" PhysicalUnit="Angle"/>
+        <Attribute Name="Tilt" Pretty="T" ActivationGroup="PanTilt" Feature="Position.PanTilt" PhysicalUnit="Angle"/>
+        <Attribute Name="Dimmer" Pretty="Dim" Feature="Dimmer.Dimmer" PhysicalUnit="LuminousIntensity"/>
+        <Attribute Name="ColorRGB_Red" Pretty="R" Feature="Color.RGB" PhysicalUnit="ColorComponent"/>
+        <Attribute Name="ColorRGB_Green" Pretty="G" Feature="Color.RGB" PhysicalUnit="ColorComponent"/>
+        <Attribute Name="ColorRGB_Blue" Pretty="B" Feature="Color.RGB" PhysicalUnit="ColorComponent"/>
+      </Attributes>
+    </AttributeDefinitions>
+    <Wheels/>
+    <PhysicalDescriptions>
+      <Emitters/>
+      <Filters/>
+      <ColorSpace Mode="sRGB"/>
+      <DMXProfiles/>
+      <CRIs/>
+    </PhysicalDescriptions>
+    <Models>
+      <Model Name="Base" Length="0.4" Width="0.3" Height="0.12" PrimitiveType="Base"/>
+      <Model Name="Yoke" Length="0.36" Width="0.1" Height="0.3" PrimitiveType="Cube"/>
+      <Model Name="Head" Length="0.34" Width="0.24" Height="0.3" PrimitiveType="Cylinder"/>
+    </Models>
+    <Geometries>
+      <Geometry Name="Base" Model="Base" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
+        <Axis Name="Yoke" Model="Yoke" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.1}{0,0,0,1}">
+          <Axis Name="Head" Model="Head" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.2}{0,0,0,1}">
+            <GeometryReference Name="Cell1" Geometry="Cell" Position="{1,0,0,-0.1}{0,1,0,0}{0,0,1,-0.15}{0,0,0,1}"><Break DMXOffset="6" DMXBreak="1"/></GeometryReference>
+            <GeometryReference Name="Cell2" Geometry="Cell" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.15}{0,0,0,1}"><Break DMXOffset="9" DMXBreak="1"/></GeometryReference>
+            <GeometryReference Name="Cell3" Geometry="Cell" Position="{1,0,0,0.1}{0,1,0,0}{0,0,1,-0.15}{0,0,0,1}"><Break DMXOffset="12" DMXBreak="1"/></GeometryReference>
+          </Axis>
+        </Axis>
+      </Geometry>
+      <Beam Name="Cell" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamAngle="12" FieldAngle="20" BeamRadius="0.03" BeamType="Wash"/>
+    </Geometries>
+    <DMXModes>
+      <DMXMode Name="Standard" Geometry="Base">
+        <DMXChannels>
+          <DMXChannel DMXBreak="1" Offset="1,2" InitialFunction="Yoke_Pan.Pan.Pan 1" Highlight="None" Geometry="Yoke">
+            <LogicalChannel Attribute="Pan" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">
+              <ChannelFunction Name="Pan 1" Attribute="Pan" OriginalAttribute="" DMXFrom="0/2" Default="32768/2" PhysicalFrom="-270" PhysicalTo="270" RealFade="0" RealAcceleration="0"/>
+            </LogicalChannel>
+          </DMXChannel>
+          <DMXChannel DMXBreak="1" Offset="3,4" InitialFunction="Head_Tilt.Tilt.Tilt 1" Highlight="None" Geometry="Head">
+            <LogicalChannel Attribute="Tilt" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">
+              <ChannelFunction Name="Tilt 1" Attribute="Tilt" OriginalAttribute="" DMXFrom="0/2" Default="32768/2" PhysicalFrom="-135" PhysicalTo="135" RealFade="0" RealAcceleration="0"/>
+            </LogicalChannel>
+          </DMXChannel>
+          <DMXChannel DMXBreak="1" Offset="5" InitialFunction="Base_Dimmer.Dimmer.Dimmer 1" Highlight="255/1" Geometry="Base">
+            <LogicalChannel Attribute="Dimmer" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">
+              <ChannelFunction Name="Dimmer 1" Attribute="Dimmer" OriginalAttribute="" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" RealFade="0" RealAcceleration="0"/>
+            </LogicalChannel>
+          </DMXChannel>
+          <DMXChannel DMXBreak="Overwrite" Offset="1" InitialFunction="Cell_ColorRGB_Red.ColorRGB_Red.ColorRGB_Red 1" Highlight="255/1" Geometry="Cell">
+            <LogicalChannel Attribute="ColorRGB_Red" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">
+              <ChannelFunction Name="ColorRGB_Red 1" Attribute="ColorRGB_Red" OriginalAttribute="" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" RealFade="0" RealAcceleration="0"/>
+            </LogicalChannel>
+          </DMXChannel>
+          <DMXChannel DMXBreak="Overwrite" Offset="2" InitialFunction="Cell_ColorRGB_Green.ColorRGB_Green.ColorRGB_Green 1" Highlight="255/1" Geometry="Cell">
+            <LogicalChannel Attribute="ColorRGB_Green" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">
+              <ChannelFunction Name="ColorRGB_Green 1" Attribute="ColorRGB_Green" OriginalAttribute="" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" RealFade="0" RealAcceleration="0"/>
+            </LogicalChannel>
+          </DMXChannel>
+          <DMXChannel DMXBreak="Overwrite" Offset="3" InitialFunction="Cell_ColorRGB_Blue.ColorRGB_Blue.ColorRGB_Blue 1" Highlight="255/1" Geometry="Cell">
+            <LogicalChannel Attribute="ColorRGB_Blue" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">
+              <ChannelFunction Name="ColorRGB_Blue 1" Attribute="ColorRGB_Blue" OriginalAttribute="" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" RealFade="0" RealAcceleration="0"/>
+            </LogicalChannel>
+          </DMXChannel>
+        </DMXChannels>
+        <Relations/>
+        <FTMacros/>
+      </DMXMode>
+    </DMXModes>
+    <Revisions/>
+    <FTPresets/>
+    <Protocols/>
+  </FixtureType>
+</GDTF>

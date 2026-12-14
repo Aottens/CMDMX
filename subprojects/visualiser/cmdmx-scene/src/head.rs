@@ -241,3 +241,19 @@ pub fn aim(rot: f32, tilt: f32, roll: f32, pan: f32, head_tilt: f32) -> [f32; 3]
     let own = rotate(2, -pan, rotate(0, head_tilt, [0.0, 0.0, -1.0]));
     orient(rot, tilt, roll, own)
 }
+
+/// How far a mover's tilt pivot sits above its lens plane (and its lens below the pivot), in metres.
+pub const PIVOT: f32 = 0.26;
+
+/// VIS-23: where a mover's lens is, in plan: the head turns about the pivot, so the lens sits
+/// PIVOT along the aim from a point PIVOT above the body's point.
+pub fn mover_lens(at: [f32; 3], rot: f32, tilt: f32, roll: f32, pan: f32, head: f32) -> [f32; 3] {
+    let up = orient(rot, tilt, roll, [0.0, 0.0, PIVOT]);
+    let d = aim(rot, tilt, roll, pan, head);
+    let [x, y, z] = at;
+    [
+        x + up[0] + PIVOT * d[0],
+        y + up[1] + PIVOT * d[1],
+        z + up[2] + PIVOT * d[2],
+    ]
+}

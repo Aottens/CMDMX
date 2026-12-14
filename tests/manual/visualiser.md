@@ -228,6 +228,23 @@ steps: Stap 1/9 is Stap 60.
 - [ ] Stap 67: quit CMDMXVIZ with Numbers on and open it again: Numbers is still on.
 - [ ] Stap 68: **P** with every lamp lit: the frame rate holds (VIS-13). Write the numbers down.
 
+## V3f: cells (VIS-72..75)
+CMDMXVIZ inside CMDMX as for the window above, on the same copy: a moving wash (or mover) with three cells, and from
+the library a bar with cells and a dimmer with four cells patched into the copy and placed, all on a line no other
+program sends on. The window is 1440 × 900 and **in front** (a window in the background may be held at 30 fps by
+macOS). This part counts its own steps: Stap 1/5 is Stap 69.
+- [ ] Stap 69: the moving wash's three cells in red, green and blue: on its lens a disc in the middle and two rings
+      around it, each in its own colour; one beam, its colour the three mixed by how much of the lens each takes
+      (the outer ring most). Every cell white at full: the beam is the fixture at full. A screenshot.
+- [ ] Stap 70: pan and tilt moved: the rings turn with the head and the one beam follows it.
+- [ ] Stap 71: the bar: its cells in a line as before, each cell its own beam.
+- [ ] Stap 72: the four-cell dimmer, a static fixture with cells: CMDMX makes it a bar (PLN-19), so its cells stand in
+      a line, cell 1 on the left as the audience sees it, each lit cell its own narrow beam (VIS-72 as amended). A grid
+      or a fixed wash's rings come only from a GDTF file's `Beam` geometries (VIS-74; `vis_74_…` checks the test file
+      `tests/fixtures/gdtf/viz-cells`). A screenshot.
+- [ ] Stap 73: **P** with every lamp lit, haze 50 %: the frame rate in *Full* and *Fast*, with the cells' fixtures lit
+      and with them dark (VIS-13). Write the numbers down.
+
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
       the test bundle, its UserDefaults and the temp folder removed.

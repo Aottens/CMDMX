@@ -80,7 +80,8 @@ pub struct Fixture3d {
     pub pan: Option<usize>,
     /// The part the Tilt channel turns, about its own +x.
     pub tilt: Option<usize>,
-    pub beam: Option<Beam>,
+    /// Every Beam in tree order, a reference to a Beam (or to a geometry holding one) included.
+    pub beams: Vec<Beam>,
 }
 
 fn mul(a: &Mat, b: &Mat) -> Mat {
@@ -133,7 +134,12 @@ impl Fixture3d {
         world
     }
 
-    /// Where the beam leaves (offset from the body point) and its unit direction, in the plan.
+    /// The first Beam.
+    pub fn beam(&self) -> Option<&Beam> {
+        self.beams.first()
+    }
+
+    /// Where the first beam leaves (offset from the body point) and its unit direction, in the plan.
     pub fn aim(
         &self,
         rot: f32,
@@ -142,16 +148,47 @@ impl Fixture3d {
         pan: f32,
         head_tilt: f32,
     ) -> Option<([f32; 3], [f32; 3])> {
-        let m = *self.pose(pan, head_tilt).get(self.beam.as_ref()?.part)?;
+        self.aim_part(self.beam()?.part, rot, tilt, roll, pan, head_tilt)
+    }
+
+    /// As [`Fixture3d::aim`] for any part.
+    pub fn aim_part(
+        &self,
+        part: usize,
+        rot: f32,
+        tilt: f32,
+        roll: f32,
+        pan: f32,
+        head_tilt: f32,
+    ) -> Option<([f32; 3], [f32; 3])> {
+        let [o, d, ..] = self.axes_part(part, rot, tilt, roll, pan, head_tilt)?;
+        Some((o, d))
+    }
+
+    /// A part's frame in the plan: [offset, beam direction (-z), unit x, unit y].
+    pub fn axes_part(
+        &self,
+        part: usize,
+        rot: f32,
+        tilt: f32,
+        roll: f32,
+        pan: f32,
+        head_tilt: f32,
+    ) -> Option<[[f32; 3]; 4]> {
+        let m = *self.pose(pan, head_tilt).get(part)?;
         let at = |r: usize, c: usize| m.get(r).and_then(|v| v.get(c)).copied().unwrap_or(0.0);
         let col = |c: usize| [at(0, c), at(1, c), at(2, c)];
-        let [x, y, z] = col(2);
-        let len = (x * x + y * y + z * z).sqrt().max(1e-6);
-        let dir = [-x / len, -y / len, -z / len];
-        Some((
-            orient(rot, tilt, roll, col(3)),
-            orient(rot, tilt, roll, dir),
-        ))
+        let unit = |[x, y, z]: [f32; 3], s: f32| {
+            let len = (x * x + y * y + z * z).sqrt().max(1e-6);
+            [s * x / len, s * y / len, s * z / len]
+        };
+        let o = |v| orient(rot, tilt, roll, v);
+        Some([
+            o(col(3)),
+            o(unit(col(2), -1.0)),
+            o(unit(col(0), 1.0)),
+            o(unit(col(1), 1.0)),
+        ])
     }
 }
 
@@ -180,7 +217,8 @@ struct Reader<'a> {
     ft: &'a ::gdtf::fixture_type::FixtureType,
     files: ::gdtf::ResourceMap,
     parts: Vec<Part>,
-    beam: Option<Beam>,
+    beams: Vec<Beam>,
+    depth: usize,
 }
 
 impl Reader<'_> {
@@ -214,6 +252,17 @@ impl Reader<'_> {
     fn walk(&mut self, g: &Geometry, parent: Option<usize>) -> Result<(), String> {
         let name = g.name().map(|n| n.to_string()).unwrap_or_default();
         let matrix = position(g).ok_or_else(|| format!("geometry {name}: no readable Position"))?;
+        // VIS-74: a reference stands for its target, placed at the reference's own Position.
+        let target = match g {
+            Geometry::Reference(r) => {
+                (r.geometry.as_deref()).and_then(|t| self.ft.nested_geometry(t))
+            }
+            _ => None,
+        };
+        let src = target.unwrap_or(g);
+        if self.depth > 64 {
+            return Err(format!("geometry {name}: references go too deep"));
+        }
         let model = self.model(g);
         let at = self.parts.len();
         self.parts.push(Part {
@@ -222,8 +271,8 @@ impl Reader<'_> {
             matrix,
             model,
         });
-        if let (Geometry::Beam(b), None) = (g, &self.beam) {
-            self.beam = Some(Beam {
+        if let Geometry::Beam(b) = src {
+            self.beams.push(Beam {
                 part: at,
                 beam_angle: b.beam_angle as f32,
                 field_angle: b.field_angle as f32,
@@ -237,11 +286,11 @@ impl Reader<'_> {
                 },
             });
         }
-        if !matches!(g, Geometry::Reference(_)) {
-            for c in g.children() {
-                self.walk(c, Some(at))?;
-            }
+        self.depth += 1;
+        for c in src.children() {
+            self.walk(c, Some(at))?;
         }
+        self.depth -= 1;
         Ok(())
     }
 }
@@ -271,7 +320,8 @@ fn read_inner(bytes: &[u8], mode: Option<&str>) -> Result<Fixture3d, String> {
         ft,
         files: resources,
         parts: Vec::new(),
-        beam: None,
+        beams: Vec::new(),
+        depth: 0,
     };
     r.walk(root, None)?;
     let named = |attribute: &str| {
@@ -285,6 +335,6 @@ fn read_inner(bytes: &[u8], mode: Option<&str>) -> Result<Fixture3d, String> {
         pan: named("Pan"),
         tilt: named("Tilt"),
         parts: std::mem::take(&mut r.parts),
-        beam: r.beam.take(),
+        beams: std::mem::take(&mut r.beams),
     })
 }

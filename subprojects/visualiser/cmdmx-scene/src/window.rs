@@ -315,7 +315,7 @@ fn fixture_sections(scene: &Scene, b: &Body, mut place: Vec<Line>) -> Vec<Sectio
         };
         place.push(typed_line(&pitch));
     }
-    let (beam, field, from) = match scene.fixture3d(b.id).and_then(|f| f.beam.as_ref()) {
+    let (beam, field, from) = match scene.fixture3d(b.id).and_then(|f| f.beam()) {
         Some(g) => (g.beam_angle, g.field_angle, "GDTF file"),
         None => (
             b.kind.beam_angle(),

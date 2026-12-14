@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-14 (VZB-25, VZB-26)_
+_Last updated: 2026-12-14 (VZB-29, VZB-30)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -213,9 +213,19 @@ V3f's first build, VZB-25 + VZB-26 (VIS-63..66):
   wrap. The run: `tests/manual/runs/2026-12-14-VZB-26.md` (FIX-87: *Full* at 30 fps with *Kerk* all lit, main too;
   FIX-88: the inspector's small points). `[ ] { }`, ⌘-click and the Finder dialog need the window in front.
 
+V3f's cells, VZB-29 + VZB-30 (VIS-72..75):
+- `cmdmx-scene/src/cells.rs` (pure): `Kind::layout()` (line, rings, grid), `lay_cells`, and on `Scene` `sources`
+  (one beam per cell, or one for the rings), `cell_lenses` (each cell's part of the lens), `ray` (where a beam starts,
+  its direction, angles and lens, a mover's turned with the head) and `light` (rings mixed by their share, `mix`).
+- `gdtf.rs` keeps every `Beam` (`beams`, `beam()` the first), follows `GeometryReference`s to their target and gives
+  `axes_part`; when the beams match the cells, cell k shines from the k-th (VIS-74). `PIVOT` and `mover_lens` moved
+  to `head.rs`. `rig.rs` spawns one cone and pool per source and the lens parts (a ring is an `Annulus` extrusion).
+- The run: `tests/manual/runs/2026-12-14-VZB-30.md`. PLN-19 makes every fixture with cells and no pan and tilt a bar,
+  so it draws in a line; VIS-72 amended to that (FIX-89, owner): a grid or rings come from GDTF beams. Cells cost no visible frame rate.
+
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V3f next: cells (VZB-29 + VZB-30), drawn with the beam shader, then
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V3f next:
 split views (VZB-27 + VZB-28) in the space between the sidebar and the inspector. V4's rest: VZB-16 (VIS-44, 45) after VZE-09, and VZB-18 (VIS-47, the run with GDTF bodies and a test MVR) after
 VZE-11, both in the CMDMX session. FIX-66 waits on the owner (VIS-56).
 
