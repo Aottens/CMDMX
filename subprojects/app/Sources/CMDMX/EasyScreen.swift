@@ -153,7 +153,8 @@ private struct EasyTileView: View {
     /// EZY-09: green while active, amber while it fades or releases, grey when off.
     private var look: some View {
         let state = info?.live.state
-        let color = state == "active" ? t.green : state == "releasing" ? t.amber : t.fg3
+        let fading = state == "releasing" || (state == "active" && info?.live.fading == true)
+        let color = fading ? t.amber : state == "active" ? t.green : t.fg3
         return Button { engine.easyTap(section: section, tile: index) } label: {
             frame(color: color, filled: state == "active" || state == "releasing", strip: state == "active" || state == "releasing") {
                 HStack(alignment: .top, spacing: 6) {

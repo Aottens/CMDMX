@@ -1,8 +1,11 @@
 # engine — State
 
-_Last updated: 2026-12-14 (EZB-01, EZB-02)_
+_Last updated: 2026-12-14 (FIX-81)_
 
 ## Current step
+FIX-81 (2026-12-14, EZY-09, PBK-35): `PlaybackState::is_fading` (active, and the intensity master still below the
+effective level or a mode-1 fall running); the `playback` live entry carries `fading`. Test `ezy_09_…` in `ipc.rs`.
+
 EZB-01 + EZB-02 (2026-12-14, EZY-01..08, SHW-50, IPC-77): `cmdmx_core::easy` (`EasyView`, `Section`, `Tile`,
 `TileKind` with a serde `Unknown`, `EasyButton`); `Show::easy`, schema 32; `Engine::set_easy` (checks every EZY-02
 limit first, keeps the code), `set_easy_code`, `easy_tap`, `easy_level`; the view is in `EditState`, leaves with a

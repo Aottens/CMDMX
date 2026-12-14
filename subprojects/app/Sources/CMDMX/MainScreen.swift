@@ -158,8 +158,10 @@ final class UIState: ObservableObject {
     /// EZY-10: the choice kept per Mac for the chooser's default (Return).
     static let easyChoiceKey = "easyChoice"
     /// EZY-10, EZY-12: enters Easy; open modes end, nothing else (output and playbacks stay as they are).
-    func enterEasy(_ engine: EngineClient, line: TokenLine) {
-        guard engine.hasEasyView, !engine.locked, !easy else { return }
+    /// FIX-83: only the launch (`atLaunch`, EZY-10/EZY-11) may enter while the engine is locked; the lock cover then covers
+    /// Easy (EZY-15), so a crash or restart never leaves the volunteer the full console after the unlock. Every other caller is refused while locked.
+    func enterEasy(_ engine: EngineClient, line: TokenLine, atLaunch: Bool = false) {
+        guard engine.hasEasyView, atLaunch || !engine.locked, !easy else { return }
         line.clear(); cancelModes(); messagesOpen = false; lockPrompt = false; lockCode = ""; engine.clearMessage()
         if learnMode { setLearnMode(false, engine) }
         easyChoose = false; easyLeaving = false; easyCode = ""; easy = true
@@ -745,7 +747,7 @@ private struct Frame: View {
             ui.easyLaunchDone = true
             guard engine.hasEasyView else { return }
             // EZY-11: "always start in Easy" on this Mac skips the chooser like --easy.
-            if CommandLine.arguments.contains("--easy") || UserDefaults.standard.bool(forKey: "easyAlwaysStart") { ui.enterEasy(engine, line: line) } else { ui.easyChoose = true }
+            if CommandLine.arguments.contains("--easy") || UserDefaults.standard.bool(forKey: "easyAlwaysStart") { ui.enterEasy(engine, line: line, atLaunch: true) } else { ui.easyChoose = true }
         }
         // UI-38: locking takes the console's open modes with it; Learn ends in the Lock softkey (the engine refuses commands while locked).
         .onChange(of: engine.locked) { _, on in

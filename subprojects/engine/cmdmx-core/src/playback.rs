@@ -1512,6 +1512,12 @@ impl PlaybackState {
         self.release.is_some() || !self.falls.is_empty()
     }
 
+    /// PBK-15, 16, 35: active and its intensity master is still on its way to the fader level
+    /// (fading in after a fire, delay included, or a mode-1 fall in progress).
+    pub fn is_fading(&self) -> bool {
+        self.activated.is_some() && (self.fall.is_some() || self.master < self.effective_level())
+    }
+
     /// PBK, Definitions: the fader level, or 1.0 while Flash or Swop is held or Flash is latched.
     pub fn effective_level(&self) -> f32 {
         if self.flash || self.swop || self.latched {

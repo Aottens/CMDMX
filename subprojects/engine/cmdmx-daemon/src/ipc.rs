@@ -3455,6 +3455,8 @@ struct LiveInfo {
     level: f32,
     /// `off`, `active` or `releasing`.
     state: &'static str,
+    /// PBK-35, EZY-09: active and its intensity is still fading in or out.
+    fading: bool,
     /// Held or latched.
     flash: bool,
     latched: bool,
@@ -3688,6 +3690,7 @@ fn live_info(engine: &Engine, id: PlaybackId) -> LiveInfo {
         return LiveInfo {
             level: 0.0,
             state: "off",
+            fading: false,
             flash: false,
             latched: false,
             fired: None,
@@ -3707,6 +3710,7 @@ fn live_info(engine: &Engine, id: PlaybackId) -> LiveInfo {
         } else {
             "off"
         },
+        fading: s.is_fading(),
         flash: s.flash || s.latched,
         latched: s.latched,
         fired: s.activated,
@@ -9836,7 +9840,7 @@ mod tests {
         v.as_object_mut().unwrap().remove("fired");
         assert_eq!(
             v,
-            json!({"v":1,"type":"playback","id":1,"level":0.5,"state":"active",
+            json!({"v":1,"type":"playback","id":1,"level":0.5,"state":"active","fading":false,
                    "flash":false,"latched":false,"cue":null,"bpm":null,"multiplier":null})
         );
         e.tick(0.05);
@@ -10864,7 +10868,7 @@ mod tests {
     fn playback_entry() -> Value {
         json!({"id":1,"page":1,"slot":1,"legend":"","icon":null,
                "auto_icon":{"value":{"attribute":"Dimmer","value":1.0}},"halo":null,
-               "level":0.0,"state":"off","flash":false,"latched":false,"fired":null,
+               "level":0.0,"state":"off","fading":false,"flash":false,"latched":false,"fired":null,
                "groups":["I"],
                "options":{"priority":"Normal","fader_mode":0,"kill_point":"FadeOutComplete","shape_size":"Fader",
                           "shape_speed_source":"Entry","shape_size_source":"Entry","shape_speed":"Fixed","mask_shapes":[],"shape_behaviour":"Overlay",
@@ -10961,7 +10965,7 @@ mod tests {
         v.as_object_mut().unwrap().remove("fired");
         assert_eq!(
             v,
-            json!({"v":1,"type":"playback","id":1,"level":0.0,"state":"active",
+            json!({"v":1,"type":"playback","id":1,"level":0.0,"state":"active","fading":false,
                    "flash":true,"latched":false,"cue":null,"bpm":null,"multiplier":null})
         );
         e.set_flash(1, false, 0.025).unwrap();
@@ -10972,7 +10976,7 @@ mod tests {
         v.as_object_mut().unwrap().remove("fired");
         assert_eq!(
             v,
-            json!({"v":1,"type":"playback","id":1,"level":0.0,"state":"active",
+            json!({"v":1,"type":"playback","id":1,"level":0.0,"state":"active","fading":false,
                    "flash":true,"latched":true,"cue":null,"bpm":null,"multiplier":null}),
             "flash means held or latched"
         );
@@ -11020,6 +11024,47 @@ mod tests {
             false,
         ));
         assert!(v["playbacks"][0]["fired"].is_null(), "off again");
+    }
+
+    #[test]
+    fn ezy_09_a_playback_says_while_its_intensity_fades() {
+        // FIX-81: a look tile is amber while its look fades in or out, so the engine says so.
+        let mut e = engine();
+        let Some(pb) = e.playback(1).cloned() else {
+            panic!("playback 1")
+        };
+        let mut pb = pb;
+        pb.fader_mode = FaderMode::Mode1;
+        if let Some(cue) = pb.cues.first_mut() {
+            cue.fade_in = 2.0;
+            cue.fade_out = Some(2.0);
+        }
+        e.add_playback(pb);
+        e.tick(0.0);
+        let mut published = Published::new(&e, &[], &show_state());
+        let fading = |d: &[String]| d.iter().map(|m| parse(m)).find(|v| v["id"] == 1);
+        e.set_fader(1, 1.0, 0.0).unwrap();
+        e.tick(0.025);
+        let v = fading(&published.diff(&e, &[], &show_state())).unwrap();
+        assert_eq!(v["state"], "active");
+        assert_eq!(v["fading"], true, "fading in: {v}");
+        e.tick(1.0);
+        assert!(
+            fading(&published.diff(&e, &[], &show_state())).is_none(),
+            "no message mid-fade"
+        );
+        e.tick(2.5);
+        let v = fading(&published.diff(&e, &[], &show_state())).unwrap();
+        assert_eq!(v["fading"], false, "faded in: {v}");
+        e.set_fader(1, 0.0, 3.0).unwrap();
+        e.tick(3.0);
+        let v = fading(&published.diff(&e, &[], &show_state())).unwrap();
+        assert_eq!(v["state"], "active", "mode 1 fades out at fader 0");
+        assert_eq!(v["fading"], true, "fading out: {v}");
+        e.tick(5.5);
+        let v = fading(&published.diff(&e, &[], &show_state())).unwrap();
+        assert_eq!(v["state"], "off");
+        assert_eq!(v["fading"], false);
     }
 
     #[test]
