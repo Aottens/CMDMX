@@ -5,6 +5,24 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-14 — CMDMXVIZ's *Full* marches 4 to 8 steps, and its look is judged by eye (VZB-33, VZB-32, VIS-84, VIS-85)
+
+**Decision:** *Full* marches a near or large beam in 4 to 8 jittered steps (`MARCH_MIN`, `MARCH_MAX` in
+`cmdmx-scene/src/scatter.rs`), not 8 to 24, and the shader works out each beam's fixed values once per pixel. A new
+stage still starts at *Full*. VIS-85's comparison was made by the owner's eye against real beams in haze: the owner
+has no Capture, and Capture's site shows few beams in haze.
+
+**Alternatives considered:** keeping 16 or 24 steps and drawing the beams at half resolution (VIS-84's third lever);
+*Fast* as the default.
+
+**Reasoning:** with six large white beams on a Retina window (2880 × 1650 px) *Full* sat on the 60/30 fps edge at 16
+steps and mostly at 30 at 24; at 8 it holds 60 in every reference scene, and 9 steps looked the same as 16
+(`tests/manual/runs/2026-12-14-VZB-32.md`). Half resolution needs an extra pass and an upsample; not needed now.
+
+**Reversal trigger:** banding or grain in a beam at 8 steps, or a later look (gobos, uneven haze) that needs more.
+
+---
+
 ## 2026-12-14 — In Easy the menu bar is hidden, not greyed (EZY-12, EZB-03)
 
 **Decision:** while in Easy the app's full-screen options hide the Dock and the menu bar entirely (`.hideDock`,

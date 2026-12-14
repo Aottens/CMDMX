@@ -43,7 +43,7 @@ plan, effect layers and pixel effects, zones with video and NDI in planes and vo
 programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), with the Easy
 editor (EZB-04); the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs
 (LNK-05). Beside it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next
-release ([spec](specs/modules/visualiser.md); next VZB-33, the beam shader). [`STATE.md`](STATE.md),
+release ([spec](specs/modules/visualiser.md); next its sidebar and cells, VZB-25 and VZB-29). [`STATE.md`](STATE.md),
 [`BACKLOG.md`](BACKLOG.md); manual at [aottens.github.io/CMDMX](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -403,8 +403,12 @@ drag onto a card.*
   their length, so a wash looks soft and wide and a mover a hard spot; a wider zoom spreads the pool thinner.
 - A house light lights the stage for placing: − and + at the end of the button row, or `[` and `]`, set it from 0 %
   (only the lamps) to 100 % in steps of 10; it is kept in the stage file, and a new stage starts at 30 %.
-- Haze beside it: − and +, or `{` and `}`, from 0 % (no beams, only pools and lenses) to 100 % (beams twice as bright
+- Haze beside it: − and +, or `{` and `}`, from 0 % (no beams, only pools and lenses) to 100 % (the brightest beams
   and a light fog in the air, in the house light's colour); kept in the stage file, a new stage starts at 50 %.
+- A beam is the light the haze scatters towards you, worked out per pixel by a shader: brightest at the lens and on its
+  axis, soft at the edge, fading along its length, brighter looking into it; overlaps add up. **B** switches *Full*
+  (a few samples through near beams, 60 fps with a small rig on a MacBook Air) and *Fast* (one per beam: 60 fps with
+  200 beams).
 - Every change to the stage is one undo step: ⌘Z and ⇧⌘Z in the window, the last 100; a change is written at once
   when CMDMXVIZ quits.
 - Drag orbits, ⇧-drag or two fingers pan, scroll or pinch zoom, **F** is the front view and **P** the frame rate: 60 fps
