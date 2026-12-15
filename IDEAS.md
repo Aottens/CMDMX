@@ -110,7 +110,7 @@ the backlog, not the whole idea.
 | IDEA-82 | Haze in CMDMXVIZ as a level the operator sets: beams that show only in haze, the air hazy, kept with the stage | specced: `visualiser.md` VIS-76..79 (VIZ-11); its look goes on in IDEA-85 (V3h) | CMDMXVIZ track, before V3f's builds (owner 2026-12-13) | VIS-11, 55, 59..61, 63 (`rig.rs` `BEAM_GAIN`) |
 | IDEA-83 | Easy (volunteer) mode: a separate playback-only screen, on looks the LD defines, so non-experts can run the same show without being daunted | specced: `easy.md` EZY-01..19 (P2-18, #526; approved 2026-12-14) | 2 (owner 2026-12-14); usable at the first service (VS4-03) | UI, `playbacks.md`, `cuelists.md`, `showfile.md` |
 | IDEA-84 | Before a spec is written, the harness judges whether field research is needed; if so, research agents report on how others solve it first | specced: `research.md` RSC-01..09 (RSB-01 todo) | harness, now (owner, 2026-12-14) | RSC: the harness (`CLAUDE.md`), `docs/research/` |
-| IDEA-85 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md`; V3j VIS-92..96 (VIZ-14), research `docs/research/beam-look.md`; V3k VIS-97..102, gobos, built (VIZ-15), research `docs/research/beam-gobos.md`; next a trial and a spec for beams cut by trusses | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
+| IDEA-85 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md`; V3j VIS-92..96 (VIZ-14), research `docs/research/beam-look.md`; V3k VIS-97..102, gobos, built (VIZ-15), research `docs/research/beam-gobos.md`; V3l VIS-103..108, beams cut by trusses, tried and specced, waits for the owner (VIZ-16), research `docs/research/beam-trusses.md` | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
 | IDEA-86 | Placing parts in CMDMXVIZ feels vague (a click adds at once): navigation tools first, then a place button and a ghost to place with | specced: `visualiser.md` VIS-86..91 (VIZ-13; approved 2026-12-14); research `docs/research/visualiser-tools.md` | CMDMXVIZ track, now (owner 2026-12-14) | VIS-12, 37, 38, 41, 63, 69 (`ui.rs`, `window.rs`) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
@@ -1497,7 +1497,7 @@ mee!"; then "Je mag het gerust een stap groter trekken!", with a research team o
 and whether Bevy is the right tool. **Phase:** CMDMXVIZ track, now; research `specs/visualiser-beams.md` (the first
 use of IDEA-84's field research), spec V3h, `visualiser.md` VIS-80..85 (VIZ-12; approved by owner 2026-12-14).
 **What it touches now:** `rig.rs` (the shells, `BEAM_GAIN`), `camera.rs` (`AcesFitted`), the Bevy features.
-**Open:** beams cut by trusses (next; findings in `docs/research/beam-gobos.md`); focus, two gobos at once, prisms, iris
+**Open:** beams cut by trusses (V3l, waits for the owner; `docs/research/beam-trusses.md`); focus, two gobos at once, prisms, iris
 and frost.
 
 ### IDEA-86 — Tools and placing in CMDMXVIZ (2026-12-14)

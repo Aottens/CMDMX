@@ -11,14 +11,13 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
-1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Easy mode (IDEA-83) is built; at VS4-03 a volunteer may run part of it.
-3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
-4. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
-5. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-6. CMDMXVIZ ships in the service candidate as a preview, gobos included; next a trial for beams cut by trusses.
-7. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
-8. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
+1. The first service (VS4-07, VS4-03 below), a volunteer perhaps in Easy mode (IDEA-83); 1.0 if it goes well (REL-26).
+2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
+3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
+4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
+5. CMDMXVIZ ships in the service candidate as a preview, gobos included; next beams cut by trusses (VZB-43..45), tried.
+6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
+7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):
@@ -35,7 +34,8 @@ Runs only the owner can do (gate 3):
 - HWB-01 the USB-MIDI box (`tests/hardware/hw-box.md`): the parts are in; wire it as its Wiring section shows.
 - HWB-10 the screen flap (`tests/hardware/flap.md`): print it (`cad/klep/README.md`); the rest needs the screen.
 
-Programming and small checks:
+Approvals, programming and small checks:
+- Approve V3l, beams cut by trusses (`visualiser.md`, five questions; `docs/screenshots/visualiser-v3l-proposal.jpg`).
 - Program the service in *Kerk* at home on Art-Net as `tests/hardware/church.md` asks (steady looks, *Front band*,
   *Front spreker*), by asking the assistant, and say which fresnels are band and speaker.
 - With a Stream Deck or the BCF2000 on the desk, tick *Programming from a surface* and *Lock from a surface* in
