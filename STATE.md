@@ -44,9 +44,9 @@ Programming and small checks:
   ⌥-pan, accessibility) and, with a second screen, Stap 6 of `tests/manual/plan-window.md`; the next *Import GDTF*
   run in `tests/manual/app-patch.md` also checks the sheet fixes.
 - In CMDMXVIZ, Stap 90, 93, 94, 96, 97 and 99 of `tests/manual/visualiser.md`: Space, ⇧, ⌘, right-click, Import.
-- HWB-11 the top plate (`tests/hardware/top-plate.md`): it is the 1.5 mm engraving plate (owner, 2026-11-23).
-  Laserlokaal cut the first strip with the acrylic's key windows and sends a recut. The stiffness and fader steps can
-  run now on the first strip; the key steps wait for the recut: say which backing is stiff enough, which MX hole clips.
+- HWB-11 the top plate (`tests/hardware/top-plate.md`), the 1.5 mm engraving plate (owner, 2026-11-23): the stiffness
+  and fader steps can run now on the first strip: which backing is stiff enough? The key steps wait for Laserlokaal's
+  recut (the first strip has the acrylic's key windows): which MX hole clips?
 
 ## Blocked
 - Nothing.
@@ -54,7 +54,7 @@ Programming and small checks:
 ## Owner to decide
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - VIS-88: a truss hangs 4 m above the deck's top, or above the spot (`cmdmx-scene/src/tools.rs:287`, #542, plausible)?
-- VIS-97: read *Pattern*, *Rot Wheel* and "Cycle gobos" as gobos too (`cmdmx-scene/src/gobo.rs:12`)?
+- VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
