@@ -155,6 +155,156 @@ fn vis_16_a_colour_wheel_shows_its_slot_colour_and_open_is_warm_white() {
     assert_close3(d.head.rgb, WARM_WHITE, "open");
 }
 
+/// An attribute of group `group` on `channel` with an open slot (0..9) and a red one (10..255).
+fn red_slots(name: &str, group: &str, channel: u16) -> String {
+    format!(
+        r#"{{"name":"{name}","group":"{group}","kind":"Ltp","channel":{channel},"slots":[
+            {{"name":"Open","from":0,"to":9}},
+            {{"name":"Red","from":10,"to":255,"colour":{{"r":1.0,"g":0.0,"b":0.0}}}}]}}"#
+    )
+}
+
+const RED: [f32; 3] = [1.0, 0.0, 0.0];
+
+#[test]
+fn vis_16_a_colour_wheel_is_known_by_every_spelling() {
+    // FIX-97: QLC+'s spellings, GDTF's (LIB-29) and what a channel list or the editor may hold.
+    for name in [
+        "Colour Wheel",
+        "Colour Wheel 2",
+        "Color Wheel",
+        "Color Wheel 1",
+        "Color wheel",
+        "color",
+        "Color",
+        "Colour",
+        "Colors",
+        "Colours 1",
+        "Color 2",
+        "Color1",
+        "Colour-wheel",
+        "Colourwheel",
+        "Virtual Color Wheel",
+        "Left head colour wheel",
+    ] {
+        let m = mode_with(2, &format!("{DIMMER},{}", red_slots(name, "C", 2)), "");
+        let d = at(1, &m, &[(1, 255), (2, 15)]);
+        assert_close3(d.head.rgb, RED, name);
+        let d = at(1, &m, &[(1, 255), (2, 5)]);
+        assert_close3(d.head.rgb, WARM_WHITE, name);
+    }
+}
+
+#[test]
+fn vis_16_what_is_not_a_colour_wheel_does_not_colour_the_beam() {
+    // FIX-97: coloured slots alone do not make a wheel.
+    for (name, group) in [
+        ("Color Macro", "C"),
+        ("Colour Macros", "C"),
+        ("Colours Macros-CMY and Colour Wheel", "C"),
+        ("Color Temperature", "C"),
+        ("Color Presets", "C"),
+        ("Color Wheel Speed", "S"),
+        ("Gobo Wheel", "G"),
+        ("Color / Gobo Wheel", "G"),
+    ] {
+        let m = mode_with(2, &format!("{DIMMER},{}", red_slots(name, group, 2)), "");
+        let d = at(1, &m, &[(1, 255), (2, 15)]);
+        assert_close3(d.head.rgb, WARM_WHITE, name);
+    }
+    // Colour mixing goes before a wheel (RGB_2 is on 2..4).
+    let m = mode_with(
+        5,
+        &format!("{DIMMER},{}", red_slots("Color Wheel", "C", 5)),
+        RGB_2,
+    );
+    let d = at(1, &m, &[(1, 255), (4, 255), (5, 15)]);
+    assert_close3(d.head.rgb, [0.0, 0.0, 1.0], "the mixed blue");
+}
+
+#[test]
+fn vis_16_the_wheel_with_colours_goes_before_its_fine_and_rotation_channels() {
+    let m = mode_with(
+        4,
+        &format!(
+            r#"{DIMMER},{{"name":"Color Wheel Rotation","group":"C","kind":"Ltp","channel":2}},
+               {{"name":"Color Wheel Fine","group":"C","kind":"Ltp","channel":3}},{}"#,
+            red_slots("Color Wheel", "C", 4)
+        ),
+        "",
+    );
+    let d = at(1, &m, &[(1, 255), (4, 15)]);
+    assert_close3(d.head.rgb, RED, "the wheel itself");
+}
+
+#[test]
+fn vis_16_a_wheel_lights_only_a_fixture_without_any_intensity() {
+    let wheel = red_slots("Color", "C", 1);
+    let i = |m: &Mode| at(1, m, &[(1, 15)]).head.i;
+    assert_eq!(i(&mode_with(1, &wheel, "")), 1.0, "colour only");
+    let with = |name: &str| {
+        mode_with(
+            2,
+            &format!(r#"{wheel},{{"name":"{name}","group":"I","kind":"Htp","channel":2}}"#),
+            "",
+        )
+    };
+    for shutter in ["Shutter", "Strobe", "Shutter, strobe"] {
+        assert_eq!(i(&with(shutter)), 1.0, "{shutter} is no intensity");
+    }
+    // A dimmer the decoder does not read must not leave the lamp burning at full.
+    for dimmer in ["Master dimmer", "Dimmer/Strobe", "LED Intensity"] {
+        assert_eq!(i(&with(dimmer)), 0.0, "{dimmer}");
+    }
+}
+
+#[test]
+fn vis_16_cells_take_their_own_wheel_else_the_fixtures() {
+    let cell = |dimmer: u16, atts: &str| {
+        format!(
+            r#"{{"attributes":[{{"name":"Dimmer","group":"I","kind":"Htp","channel":{dimmer}}}{atts}]}}"#
+        )
+    };
+    let m = mode_with(
+        4,
+        &red_slots("Color Wheel", "C", 1),
+        &format!(
+            r#""cells":[{},{}]"#,
+            cell(2, ""),
+            cell(
+                4,
+                &format!(",{}", red_slots("Right head colour wheel", "C", 3))
+            )
+        ),
+    );
+    let rgb =
+        |set: &[(u16, u8)]| -> Vec<_> { at(1, &m, set).cells.iter().map(|c| c.rgb).collect() };
+    let d = rgb(&[(1, 15), (2, 255)]);
+    assert_close3(d[0], RED, "the fixture's wheel");
+    assert_close3(d[1], WARM_WHITE, "its own wheel, open");
+    let d = rgb(&[(2, 255), (3, 15)]);
+    assert_close3(d[0], WARM_WHITE, "the fixture's wheel, open");
+    assert_close3(d[1], RED, "its own wheel");
+}
+
+#[test]
+fn vis_16_a_qlcplus_file_with_a_color_wheel_colours_the_beam() {
+    let xml = r##"<FixtureDefinition><Manufacturer>T</Manufacturer><Model>Spot</Model><Type>Moving Head</Type>
+        <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+        <Channel Name="Color Wheel 1"><Group Byte="0">Colour</Group>
+            <Capability Min="0" Max="9">Open</Capability>
+            <Capability Min="10" Max="255" Preset="ColorMacro" Res1="#ff0000">Red</Capability></Channel>
+        <Mode Name="m"><Channel Number="0">Dimmer</Channel><Channel Number="1">Color Wheel 1</Channel></Mode>
+        </FixtureDefinition>"##;
+    let m = cmdmx_core::library::qlcplus::import(xml, "test:t")
+        .unwrap()
+        .profile
+        .modes
+        .remove(0);
+    let d = at(1, &m, &[(1, 255), (2, 15)]);
+    assert_close3(d.head.rgb, RED, "red");
+}
+
 #[test]
 fn vis_16_cells_decode_per_cell_under_the_fixtures_dimmer() {
     // A master Dimmer on 1; cell 1 RGB on 2..4 without a dimmer; cell 2 RGB on 5..7 with its own Dimmer on 8.
