@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-15 (FIX-93, FIX-94)_
+_Last updated: 2026-12-15 (VZB-40, VZB-41, VZB-42)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -284,13 +284,27 @@ V3j's beams, VZB-37 + VZB-38 + VZB-39 (VIS-92..96):
   so Bevy's wrapped clock never jumps. `UNEVEN` 0 turns it off.
 - The run: `tests/manual/runs/2026-12-15-VZB-37-39.md`; the owner is content with washes, blue and uneven haze.
 
+V3k's gobos, VZB-40 + VZB-41 + VZB-42 (VIS-97..102):
+- `cmdmx-scene/src/gobo.rs`: `slot_does(name, picture)` reads a slot's name by the word lists at the top (a word is one
+  edit); `read` gives the one gobo in the light (the turning wheel's, else the first's) with its shake, turn, run and
+  index; `Gobo::angle(t)`. A wheel is any group G attribute with *gobo* in its name that is no turner (`turner`).
+- Pictures: `Scene::gobo(body, t)` says which, from the GDTF file's wheel, else the QLC+ set, else `stand_in`.
+  `cmdmx-viz/src/pictures.rs` reads the QLC+ SVGs on the source's thread, only when `Scene::art_is_new`; `picture.rs`
+  makes a PNG or SVG (`resvg`) a 256² grey picture with its mips. LIB-46 gives a fresh import its `picture`; the set is
+  the engine's `vendor/qlcplus/gobos/` or `CMDMX.app/Contents/Resources/qlcplus/gobos/`, or `--qlcplus-dir`'s.
+- Beam: `gobo_light` is `beam.wesl`'s twin: the ray inside the cone in four pieces (*Full*), two (*Fast*) or one (far),
+  each one anisotropic `textureSampleGrad`, so no jitter and no grain. A beam without a gobo takes the old path.
+- Pool: Bevy's `SpotLightTexture`, the light turned by the gobo's angle; `gobo_pool_reach` carries it over a slanted pool.
+- Limits: an angle is speed × time, so a change of speed jumps; the read pictures are never dropped; a Mac whose GPU
+  lacks tier 2 argument buffers takes eight light textures.
+- The run: `tests/manual/runs/2026-12-15-VZB-40-42.md`. A window's frame rate says little on macOS (60 or 30, less when
+  covered): compare builds by drawing off the screen and waiting for the GPU.
+
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4, V3i and V3j are built. Next: V3k,
-gobos in the beam and on the floor (VIS-97..102): VZB-40 + VZB-41 + VZB-42. LIB-46 gives a
-freshly imported QLC+ slot its `picture` (`Slot`'s equality ignores it); the pictures are in the engine's
-`vendor/qlcplus/gobos/` and in `CMDMX.app/Contents/Resources/qlcplus/gobos/`. After it beams cut by trusses, with a
-trial first (`docs/research/beam-gobos.md`). FIX-66 waits on the owner (VIS-56).
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i to V3k are built. Next: beams cut
+by trusses, with a trial first (`docs/research/beam-gobos.md`), then its spec. FIX-97 (QLC+'s "Color Wheel") is small.
+FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
 - The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in

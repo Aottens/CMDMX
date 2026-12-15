@@ -1278,7 +1278,7 @@ There is no CMDMX task.
   - VZB-39: the manual and the run (VIS-96).
   - Needs VIZ-14.
 
-## V3k: gobos in the beam and on the floor (VIZ-15, IDEA-85; approved by owner 2026-12-15, every recommendation accepted)
+## V3k: gobos in the beam and on the floor (VIZ-15, IDEA-85; approved by owner 2026-12-15, every recommendation accepted; VIS-97's names widened by the owner in the run, 2026-12-15)
 A spot with a gobo in draws a plain cone today. V3k shows the gobo: shafts in the haze and the picture on the deck, the
 floor and whatever else the beam hits. It is rank 5 of `specs/visualiser-beams.md`; V3h and V3j left it out.
 
@@ -1294,7 +1294,11 @@ above). In short:
 It builds on VIS-16, 20, 46, 80, 83, 92 and 93. It needs one CMDMX change, LIB-46 (`fixture-library.md`).
 
 ### Definitions (V3k)
-- **Gobo channel:** an attribute of group G whose name starts with *Gobo* and that has slots (LIB-15).
+- **Gobo channel:** an attribute of group G with *Gobo* in its name and with slots (LIB-15), that is no turner.
+- **Turner:** an attribute with *index*, *indexing*, *rotation* or *rotate* after *Gobo* in its name ("Gobo
+  Rotation", "Gobo Wheel 1 Rotation", "Rotating gobo index"); "Rotation Gobo" and "Rotating Gobo Wheel" are gobo
+  channels, and so is one with a gobo picture among its slots; a *fine* one is neither. One with *index* and no word
+  for rotation sets the angle, any other turns.
 - **Gobo picture:** a square grey picture: white lets the light through, black does not, black outside the circle.
 - **Stand-in:** one of twelve patterns drawn by our own code, used when a gobo has no picture.
 
@@ -1304,15 +1308,16 @@ It builds on VIS-16, 20, 46, 80, 83, 92 and 93. It needs one CMDMX change, LIB-4
   in this order, capitals ignored:
   - *shake* (and *shaking*, *bounce*): the gobo of the number in the name, shaking;
   - *gobo* with a number: that gobo, also when the name says it rotates ("Rotating Gobo 1");
+  - *stop*, *no rotation*, *no spin*, *rotation off*: nothing moves; on a gobo channel, no gobo;
   - *rotate*, *rotation*, *spin*, *scroll*, *cw*, *ccw*, *clockwise*: the wheel runs: its gobos come by one after the
-    other, *ccw* or *counter* backwards;
+    other, backwards with *ccw*, *counter*, *anti*, *reverse*, *backward*, *opposite* or *negative*;
   - *open*, *no gobo*, *no function*, or a name without any of these words and no picture: no gobo;
   - any other slot with a picture: that gobo.
 
-  Two more attributes turn the gobo that is in: *Gobo Index* (0 to 360° over the channel) and *Gobo Rotation* (its
-  slots' names as above, with *stop*; without slots, still at the middle and faster to either side). With *slow* and
-  *fast* in a name, their order is the speed's direction over the range. CMDMX's profiles hold no speeds, so a turn runs
-  from 5 to 180° a second and a shake from 1 to 5 times a second by 5° to each side; constants. Movement follows the
+  A turner turns the gobo that is in: an index by 0 to 360° over the channel, a rotation by its slots' names as above
+  (without slots, still at the middle and faster to either side); one with a number turns that wheel only. With *slow*
+  and *fast* in a name, their order is the speed's direction over the range. CMDMX's profiles hold no speeds, so a turn
+  runs from 5 to 180° a second and a shake from 1 to 5 times a second by 5° to each side; constants. Movement follows the
   time passed in, as strobe does (VIS-20). A gobo channel without slots shows no gobo. Tests `vis_97_…`: the church
   show's Phantom 25 slots by name, shake, both directions, *Rotating Gobo 1*, open, an index of 90°, no slots, and a
   table of names from the QLC+ library with what each does.

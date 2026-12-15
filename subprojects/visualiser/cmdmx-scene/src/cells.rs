@@ -2,7 +2,7 @@
 //! throws and in which light it glows. Pure; the viewer draws what this says.
 
 use crate::gdtf::Beam;
-use crate::head::{aim, mover_lens, orient};
+use crate::head::{aim, head_turn, mover_lens, orient};
 use crate::{Kind, Light, Scene};
 
 /// How a kind lays its cells on the lens.
@@ -57,6 +57,10 @@ pub struct Ray {
     pub angle: f32,
     pub field: f32,
     pub lens: f32,
+    /// VIS-100: the beam's own frame (unit, plan): the picture's right and top. It turns with the
+    /// head; `dir x up = right`.
+    pub right: [f32; 3],
+    pub up: [f32; 3],
 }
 
 /// VIS-72: `n` cells on a lens `lens` wide; `pitch` is a line's cell width.
@@ -220,10 +224,10 @@ impl Scene {
         };
         let place = self.lens_of(index, None)?;
         let (rot, t, roll) = (b.rot, b.tilt, b.roll);
-        let (origin, dir, ex, ey, full) = match (f, beam) {
+        let (origin, dir, ex, ey, right, up, full) = match (f, beam) {
             (Some(f), Some(g)) => {
                 let [o, d, ex, ey] = f.axes_part(g.part, rot, t, roll, pan, tilt)?;
-                (along(place, o, 1.0), d, ex, ey, g.lens())
+                (along(place, o, 1.0), d, ex, ey, ex, ey, g.lens())
             }
             _ => {
                 // A kind mover's lens turns with its head; a GDTF body without a Beam keeps it
@@ -237,7 +241,17 @@ impl Scene {
                     orient(rot, t, roll, [1.0, 0.0, 0.0]),
                     orient(rot, t, roll, [0.0, 1.0, 0.0]),
                 );
-                (o, aim(rot, t, roll, pan, tilt), ex, ey, b.kind.lens())
+                let own = |v| head_turn(rot, t, roll, pan, tilt, v);
+                let (right, up) = (own([1.0, 0.0, 0.0]), own([0.0, 1.0, 0.0]));
+                (
+                    o,
+                    aim(rot, t, roll, pan, tilt),
+                    ex,
+                    ey,
+                    right,
+                    up,
+                    b.kind.lens(),
+                )
             }
         };
         let shape = k.and_then(|k| self.cell_lenses(index).get(k).map(|c| c.shape));
@@ -257,6 +271,8 @@ impl Scene {
             angle,
             field,
             lens,
+            right,
+            up,
         })
     }
 

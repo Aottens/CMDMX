@@ -12,8 +12,8 @@ use bevy::render::render_resource::{
 };
 use bevy::shader::ShaderRef;
 use cmdmx_scene::{
-    falloff_knots, haze_density, haze_noise, scattering, HAZE_DRIFT, HAZE_TEXELS, HAZE_TILE,
-    REF_LENS, SCATTER_G,
+    falloff_knots, haze_density, haze_noise, held_field, scattering, GOBO_BLUR, HAZE_DRIFT,
+    HAZE_TEXELS, HAZE_TILE, REF_LENS, SCATTER_G,
 };
 
 /// The cone's sides.
@@ -30,7 +30,7 @@ pub struct BeamUniform {
     pub colour: Vec4,
     /// The cut-off half angle (radians), the beam angle (degrees), the extinction and the steps.
     pub shape: Vec4,
-    /// `SCATTER_G`, `REF_LENS` and one over `HAZE_TILE`.
+    /// `SCATTER_G`, `REF_LENS`, one over `HAZE_TILE` and VIS-99's `GOBO_BLUR`.
     pub consts: Vec4,
     /// The falloff's knots (degrees off the axis, the light, the slope).
     pub xs: Vec4,
@@ -38,6 +38,10 @@ pub struct BeamUniform {
     pub slopes: Vec4,
     /// VIS-95: xyz the haze's drift in tiles per second (plan axes), w the unevenness.
     pub haze: Vec4,
+    /// VIS-99: xyz the picture's right (Bevy's axes), w the tangent of half the field angle.
+    pub gobo_x: Vec4,
+    /// VIS-99: xyz the picture's top; w is 1 with a gobo, 0 without.
+    pub gobo_y: Vec4,
 }
 
 impl BeamUniform {
@@ -50,7 +54,7 @@ impl BeamUniform {
             lens_at: from.extend(lens),
             axis: dir.extend(len),
             shape: Vec4::new((knots[3][0]).to_radians(), angle, 0.0, 1.0),
-            consts: Vec4::new(SCATTER_G, REF_LENS, 1.0 / HAZE_TILE, 0.0),
+            consts: Vec4::new(SCATTER_G, REF_LENS, 1.0 / HAZE_TILE, GOBO_BLUR),
             haze: (Vec3::from(HAZE_DRIFT) / HAZE_TILE).extend(0.0),
             xs: col(0),
             ys: col(1),
@@ -66,6 +70,17 @@ impl BeamUniform {
             haze: self.haze.with_w(uneven),
             colour: Vec3::from(colour).extend(scattering(level)),
             shape: self.shape.with_z(haze_density(level)).with_w(steps as f32),
+            ..self
+        }
+    }
+
+    /// VIS-99: the picture of a gobo in the beam (`None`: no gobo), for a beam of field angle `field`.
+    pub fn gobo(self, axes: Option<(Vec3, Vec3)>, field: f32) -> BeamUniform {
+        let (right, up) = axes.unwrap_or_default();
+        let tan = (held_field(field).to_radians() / 2.0).tan();
+        BeamUniform {
+            gobo_x: right.extend(tan),
+            gobo_y: up.extend(f32::from(u8::from(axes.is_some()))),
             ..self
         }
     }
@@ -108,6 +123,10 @@ pub struct BeamMaterial {
     #[texture(1, dimension = "3d")]
     #[sampler(2)]
     pub noise: Option<Handle<Image>>,
+    /// VIS-99: the gobo's picture (`None` reads as a white one; the uniform says whether it counts).
+    #[texture(3)]
+    #[sampler(4)]
+    pub gobo: Option<Handle<Image>>,
 }
 
 /// VIS-95: the handle of the haze's noise, made once.

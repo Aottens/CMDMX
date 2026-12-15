@@ -14,19 +14,24 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+mod art;
 mod cells;
 mod edit;
 pub mod gdtf;
+mod gobo;
+mod gobo_beam;
 mod handle;
 mod head;
 mod net;
 mod panel;
+mod picture;
 mod scatter;
 mod stage;
 mod stagefile;
 mod tools;
 mod views;
 mod window;
+pub use art::{GoboArt, GoboNow};
 pub use cells::{lay_cells, mix, CellLens, Layout, LensShape, Ray, Source};
 use cmdmx_core::profile::Profile;
 pub use edit::{
@@ -34,6 +39,14 @@ pub use edit::{
     OWN_GRID,
 };
 pub use gdtf::Fixture3d;
+pub use gobo::{
+    gobo_number, gobo_slot, slot_does, stand_in, Gobo, Picture, SlotDoes, GOBO_MARGIN, GOBO_TEXELS,
+    SHAKE_DEGREES, SHAKE_FAST, SHAKE_SLOW, STAND_INS, TURN_FAST, TURN_SLOW,
+};
+pub use gobo_beam::{
+    gobo_light, gobo_place, gobo_pool_angles, gobo_pool_reach, gobo_steps, held_field, turned,
+    GoboView, GOBO_BLUR,
+};
 pub use handle::{
     axis_point, grab, handle, move_label, ring_angle, target, turn_each, turn_label, Grip, Handle,
     Ring, Target, Turning, EDGE, HEIGHT_STEP, REACH, RING, TURN_STEP, TURN_STEPS,
@@ -301,9 +314,18 @@ pub fn falloff(off_deg: f32, beam_deg: f32, field_deg: f32) -> f32 {
 /// its inner angle is 0, the softest pool Bevy can draw.
 pub fn pool_angles(lens: f32, beam_deg: f32, field_deg: f32, d: f32) -> (f32, f32) {
     let outer = pool_half_angle(lens, cut_off(field_deg), d);
+    (pool_inner(lens, beam_deg, d, outer), outer)
+}
+
+/// VIS-36, VIS-100: the inner angle for a pool with outer angle `outer`.
+pub(crate) fn pool_inner(lens: f32, beam_deg: f32, d: f32, outer: f32) -> f32 {
     let (cos_o, cos_phi) = (outer.cos(), pool_half_angle(lens, beam_deg, d).cos());
     let cos_i = cos_o + (cos_phi - cos_o) / AT_BEAM.sqrt();
-    (if cos_i >= 1.0 { 0.0 } else { cos_i.acos() }, outer)
+    if cos_i >= 1.0 {
+        0.0
+    } else {
+        cos_i.acos()
+    }
 }
 
 /// VIS-56: a pool's power against a 25° beam's: the solid angle of that cone over its own, so
@@ -511,6 +533,9 @@ pub struct Applied {
     pub faults: Vec<Fault>,
 }
 
+/// VIS-98: a GDTF mode's wheel pictures: (channel, from byte, picture file).
+type GdtfSets = Vec<(u16, u8, String)>;
+
 /// The stage and one body per patched, unparked fixture, in number order.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Scene {
@@ -539,6 +564,24 @@ pub struct Scene {
     gdtf_files: BTreeMap<String, Result<Arc<[u8]>, String>>,
     #[serde(skip)]
     gdtf_bodies: BTreeMap<(String, Option<String>), Result<Arc<Fixture3d>, String>>,
+    /// VIS-98: what each profile and mode's GDTF wheels name: (channel, from byte, picture file).
+    #[serde(skip)]
+    gdtf_gobos: BTreeMap<(String, Option<String>), GdtfSets>,
+    /// VIS-98: the QLC+ file of each profile, read as a profile (an error is a note), and the keys
+    /// handed out to be read.
+    #[serde(skip)]
+    qlc_files: BTreeMap<String, Result<Arc<Profile>, String>>,
+    #[serde(skip)]
+    qlc_handed: BTreeSet<String>,
+    /// VIS-98: every gobo picture read by name (the QLC+ set's, a GDTF file's as `gdtf:<profile>:<file>`),
+    /// and the QLC+ names handed out to be read.
+    #[serde(skip)]
+    pictures: BTreeMap<String, Result<Arc<Picture>, String>>,
+    #[serde(skip)]
+    pictures_handed: BTreeSet<String>,
+    /// VIS-98: a profile or a file came in since [`Scene::art_is_new`] was last asked.
+    #[serde(skip)]
+    art_new: bool,
 }
 
 impl Scene {
@@ -555,6 +598,12 @@ impl Scene {
             gdtf_handed: BTreeSet::new(),
             gdtf_files: BTreeMap::new(),
             gdtf_bodies: BTreeMap::new(),
+            gdtf_gobos: BTreeMap::new(),
+            qlc_files: BTreeMap::new(),
+            qlc_handed: BTreeSet::new(),
+            pictures: BTreeMap::new(),
+            pictures_handed: BTreeSet::new(),
+            art_new: false,
         }
     }
 
@@ -674,8 +723,8 @@ impl Scene {
     pub fn set_gdtf(&mut self, profile: &str, bytes: Result<Vec<u8>, String>) {
         self.gdtf_files
             .insert(profile.to_string(), bytes.map(Arc::from));
-        self.gdtf_bodies.retain(|(k, _), _| k != profile);
-        self.redecode(None);
+        self.drop_gdtf(profile);
+        self.art_changed();
     }
 
     /// VIS-46: the GDTF body of body `id`, for its profile and mode, once the file is read.
@@ -700,8 +749,9 @@ impl Scene {
             if self.gdtf_bodies.contains_key(&key) {
                 continue;
             }
-            if let Some(Ok(bytes)) = self.gdtf_files.get(&key.0) {
-                let body = gdtf::read(bytes, key.1.as_deref()).map(Arc::new);
+            if let Some(Ok(bytes)) = self.gdtf_files.get(&key.0).cloned() {
+                let body = gdtf::read(&bytes, key.1.as_deref()).map(Arc::new);
+                self.read_gobos(&key, &bytes);
                 self.gdtf_bodies.insert(key, body);
             }
         }
@@ -720,9 +770,11 @@ impl Scene {
                 bad.insert(k, e);
             }
         }
-        bad.iter()
+        let mut out: Vec<String> = (bad.iter())
             .map(|(k, e)| format!("GDTF of {k} unreadable ({e}): drawn by kind"))
-            .collect()
+            .collect();
+        out.extend(self.art_notes());
+        out
     }
 
     /// VIS-16: the head state of body `id` on `line`; `None` until its profile is in.
@@ -858,6 +910,8 @@ impl Scene {
                     self.asked.clear();
                     self.gdtf_asked.clear();
                     self.profiles.clear();
+                    self.qlc_files.clear();
+                    self.qlc_handed.clear();
                     self.grid = (msg.get("plan_settings"))
                         .and_then(|p| p.get("plan_grid")?.as_f64())
                         .map(|g| g as f32)
@@ -873,7 +927,7 @@ impl Scene {
                     }
                 }
                 out.changed = true;
-                self.redecode(None);
+                self.art_changed();
                 if let (true, Some(v)) = (kind == "snapshot", msg.get("output")) {
                     self.set_output(v, &mut out);
                 }
@@ -910,7 +964,9 @@ impl Scene {
                 match (key, profile) {
                     (Some(k), Some(p)) => {
                         self.profiles.insert(k.to_string(), p);
-                        self.redecode(None);
+                        self.qlc_files.remove(k);
+                        self.qlc_handed.remove(k);
+                        self.art_changed();
                         out.changed = true;
                     }
                     _ => out.faults.push(Fault::WrongType),
@@ -928,9 +984,9 @@ impl Scene {
                         // Each answer counts: what was read before goes, a path is read anew.
                         self.gdtf_handed.remove(k);
                         self.gdtf_files.remove(k);
-                        self.gdtf_bodies.retain(|(key, _), _| key != k);
+                        self.drop_gdtf(k);
                         self.gdtf_paths.insert(k.to_string(), p);
-                        self.redecode(None);
+                        self.art_changed();
                         out.changed = true;
                     }
                     _ => out.faults.push(Fault::WrongType),

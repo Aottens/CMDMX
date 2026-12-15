@@ -13,7 +13,9 @@
 mod beam;
 mod camera;
 mod edit;
+mod gobo;
 mod net;
+mod pictures;
 mod place;
 mod rig;
 mod server;
@@ -72,11 +74,13 @@ pub enum Source {
 }
 
 /// `--ipc-port <n>`, `--scene-port <n>`, `--deck <w>x<d>`, `--deck-height <m>`, `--headless`, `--show <file>`,
-/// `--mvr <file>`, `--stage <file.mvr>`, `--artnet`, `--sacn`; an error names the flag.
-fn args() -> Result<(Source, Deck, bool, u16), String> {
+/// `--mvr <file>`, `--stage <file.mvr>`, `--artnet`, `--sacn`, `--qlcplus-dir <fixtures folder>` (VIS-98);
+/// an error names the flag. The last of the result is the QLC+ `fixtures` folder.
+fn args() -> Result<(Source, Deck, bool, u16, PathBuf), String> {
     let (mut port, mut scene_port, mut deck, mut height, mut headless) =
         (7319, 7321, None, None, false);
     let (mut show, mut mvr, mut stage, mut artnet, mut sacn) = (None, None, None, None, None);
+    let mut qlcplus = None;
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -114,6 +118,7 @@ fn args() -> Result<(Source, Deck, bool, u16), String> {
             "--show" => show = Some(value?),
             "--mvr" => mvr = Some(value?),
             "--stage" => stage = Some(value?),
+            "--qlcplus-dir" => qlcplus = Some(PathBuf::from(value?)),
             _ => return Err(format!("{flag}: unknown flag")),
         }
     }
@@ -140,7 +145,11 @@ fn args() -> Result<(Source, Deck, bool, u16), String> {
             None => Source::Ipc(port),
         },
     };
-    Ok((source, deck, headless, scene_port))
+    let qlcplus = qlcplus.unwrap_or_else(|| {
+        let exe = std::env::current_exe().unwrap_or_default();
+        pictures::default_dir(&exe, Path::is_dir)
+    });
+    Ok((source, deck, headless, scene_port, qlcplus))
 }
 
 /// What `follow` reports.
@@ -172,9 +181,9 @@ fn read_gdtf(path: &str) -> Result<Vec<u8>, String> {
 
 /// VIS-03, 04: connects to the daemon (read only), keeps `scene` and reports to `on`; retries
 /// once a second. Bad input is skipped and logged once per kind. Never returns.
-fn follow(port: u16, deck: Deck, on: &mut (impl FnMut(Event) + ?Sized)) {
+fn follow(port: u16, deck: Deck, qlcplus: &Path, on: &mut (impl FnMut(Event) + ?Sized)) {
     let mut scene = Scene::new(deck);
-    let mut seen = HashSet::new();
+    let (mut seen, mut logged) = (HashSet::new(), HashSet::new());
     let mut said_down = false;
     let mut stage = Follow::default();
     loop {
@@ -207,7 +216,9 @@ fn follow(port: u16, deck: Deck, on: &mut (impl FnMut(Event) + ?Sized)) {
                     for (key, path) in files {
                         scene.set_gdtf(&key, read_gdtf(&path));
                     }
+                    // VIS-98: the QLC+ files and gobo pictures, read here, before the window sees the scene.
                     if changed {
+                        pictures::fill(&mut scene, qlcplus, &mut logged);
                         on(Event::Scene(&scene));
                     }
                     // VIS-15: queries only, never a change.
@@ -410,7 +421,7 @@ fn name_the_process() {}
 
 fn main() {
     name_the_process();
-    let (source, deck, headless, scene_port) = match args() {
+    let (source, deck, headless, scene_port, qlcplus) = match args() {
         Ok(a) => a,
         Err(e) => {
             warn(&e);
@@ -434,7 +445,7 @@ fn main() {
         Source::Net { .. } => None,
     };
     let run = move |on: &mut dyn FnMut(Event)| match &source {
-        Source::Ipc(port) => follow(*port, deck, on),
+        Source::Ipc(port) => follow(*port, deck, &qlcplus, on),
         Source::Net {
             show,
             stage,
@@ -445,7 +456,7 @@ fn main() {
             if !mvr {
                 on(Event::Show(Move::Open(stage.clone())));
             }
-            net::follow(show, *mvr, *artnet, *sacn, deck, on)
+            net::follow(show, *mvr, *artnet, *sacn, deck, &qlcplus, on)
         }
     };
     if headless {
@@ -527,6 +538,11 @@ fn main() {
         .init_resource::<Current>()
         .init_resource::<camera::PendingView>()
         .init_resource::<Snaps>()
+        .add_systems(PreStartup, gobo::setup)
+        .add_systems(
+            Update,
+            gobo::dress.after(rig::aim_beams).before(rig::relight),
+        )
         .add_systems(
             Startup,
             (

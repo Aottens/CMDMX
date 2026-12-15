@@ -3,6 +3,7 @@
 //! Plan coordinates: x to the audience's right, y from the front edge to the back, z up, metres.
 
 use crate::panel::{fmt, panel, Row};
+use crate::{gobo, head};
 use crate::{Body, Item, Kind, Scene, Shutter, Stage, Tool, ViewLayout, ADDABLE, ROW_SPACING};
 
 /// VIS-63: what an entry of the sidebar does.
@@ -433,7 +434,24 @@ pub fn inspector(scene: Option<&Scene>, stage: &Stage, items: &[Item], source: &
     let sections = if let Some((Some(scene), b)) = one_fixture {
         fixture_sections(scene, b, of(&in_place))
     } else if (items.iter()).any(|i| matches!(i, Item::Fixture(_))) {
-        vec![section("Place", of(&in_place))]
+        let mut sections = vec![section("Place", of(&in_place))];
+        // VIS-101: one *Gobo* row when any fixture has a gobo channel; "—" where they differ.
+        let texts: Vec<_> = (items.iter())
+            .filter_map(|i| match (scene, i) {
+                (Some(s), Item::Fixture(id)) => s.body(*id),
+                _ => None,
+            })
+            .map(|b| scene.and_then(|s| gobo_text(s, b)))
+            .collect();
+        if texts.iter().any(Option::is_some) {
+            let first = texts.first().cloned().flatten().flatten();
+            let same = texts.iter().all(|t| t.as_ref() == Some(&first));
+            sections.push(section(
+                "Live",
+                vec![read("Gobo", first.filter(|_| same), "")],
+            ));
+        }
+        sections
     } else {
         let mut part = of(&|f| !in_place(f) && f != "colour");
         if let [Item::Part(_)] = items {
@@ -472,6 +490,38 @@ pub fn fit(label: &str, value: &str) -> String {
 /// VIS-64 (FIX-88): the inspector's scroll offset after `by`, kept within its rows.
 pub fn scroll(offset: f32, by: f32, content: f32, shown: f32) -> f32 {
     (offset + by).clamp(0.0, (content - shown).max(0.0))
+}
+
+/// VIS-101: the *Gobo* row of body `b`: outer `None` for no row (no profile or no gobo channel),
+/// inner `None` for a value not known.
+fn gobo_text(scene: &Scene, b: &Body) -> Option<Option<String>> {
+    let mode = scene.profiles.get(&b.profile)?.mode(b.mode.as_deref())?;
+    let wheels = gobo::wheels(mode);
+    let gobo = b.head.and_then(|h| h.gobo);
+    let drawn = gobo.and_then(|g| wheels.iter().find(|w| w.channel == g.channel));
+    let a = drawn.or(wheels.first())?;
+    if a.slots.is_empty() {
+        return Some(Some("no slots".into()));
+    }
+    let line = scene.lines.get(&b.universe).filter(|_| b.head.is_some());
+    let base = usize::from(b.address).saturating_sub(1);
+    let slot = line.and_then(|l| {
+        let v = head::byte(l, base, a.channel);
+        a.slots.iter().find(|s| (s.from..=s.to).contains(&v))
+    });
+    let Some(slot) = slot else { return Some(None) };
+    // A running wheel is a stand-in when any of its gobos is; a gobo when its own slot is.
+    let stand_in = gobo.is_some_and(|g| {
+        let missing = |i: usize| a.slots.get(i).is_some_and(|s| scene.stand_in(b, s));
+        if g.run == 0.0 {
+            missing(g.slot)
+        } else {
+            gobo::still_gobos(&a.slots).any(missing)
+        }
+    });
+    let suffix = if stand_in { " (stand-in)" } else { "" };
+    let name = fit(&format!("Gobo{suffix}"), &slot.name);
+    Some(Some(format!("{name}{suffix}")))
 }
 
 fn fixture_sections(scene: &Scene, b: &Body, mut place: Vec<Line>) -> Vec<Section> {
@@ -548,6 +598,9 @@ fn fixture_sections(scene: &Scene, b: &Body, mut place: Vec<Line>) -> Vec<Sectio
             None => read("Strobe", None, ""),
         },
     ];
+    if let Some(text) = gobo_text(scene, b) {
+        live.push(read("Gobo", text, ""));
+    }
     for (k, c) in b.cells.iter().enumerate() {
         live.push(colour(&format!("Cell {}", k + 1), c.light.rgb));
     }

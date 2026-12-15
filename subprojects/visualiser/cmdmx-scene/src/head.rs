@@ -1,6 +1,7 @@
 //! VIS-16..20: a fixture's mode, address and DMX line → its head state, and where it aims.
 //! Plan coordinates as the crate root: x to the audience's right, y front to back, z up.
 
+use crate::gobo::{self, Gobo};
 use crate::{Kind, WARM_WHITE};
 use cmdmx_core::attribute::AttributeDef;
 use cmdmx_core::colour::rgb_equivalent;
@@ -36,6 +37,8 @@ pub struct Head {
     pub tilt: f32,
     pub zoom: f32,
     pub shutter: Shutter,
+    /// VIS-97: the gobo in the light; every cell has the fixture's own.
+    pub gobo: Option<Gobo>,
 }
 
 impl Head {
@@ -56,13 +59,13 @@ pub struct Decoded {
 }
 
 /// The byte of 1-based channel `ch` of a footprint that starts at `base`; 0 past the line's end.
-fn byte(dmx: &[u8], base: usize, ch: u16) -> u8 {
+pub(crate) fn byte(dmx: &[u8], base: usize, ch: u16) -> u8 {
     let at = base.saturating_add(usize::from(ch).saturating_sub(1));
     dmx.get(at).copied().unwrap_or(0)
 }
 
 /// 0..1 of a coarse channel, with its fine channel when it has one.
-fn level(dmx: &[u8], base: usize, ch: u16, fine: Option<u16>) -> f32 {
+pub(crate) fn level(dmx: &[u8], base: usize, ch: u16, fine: Option<u16>) -> f32 {
     let coarse = byte(dmx, base, ch);
     match fine {
         Some(f) => (u16::from(coarse) << 8 | u16::from(byte(dmx, base, f))) as f32 / 65535.0,
@@ -196,6 +199,7 @@ pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> De
         tilt: m.tilt.unwrap_or(0.0),
         zoom: m.zoom.unwrap_or(rest.unwrap_or(kind.beam_angle())),
         shutter: m.shutter.unwrap_or(Shutter::Open),
+        gobo: gobo::read(mode, dmx, base),
     };
     let cells = mode
         .cells
@@ -213,6 +217,7 @@ pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> De
                 tilt: cm.tilt.unwrap_or(head.tilt),
                 zoom: cm.zoom.unwrap_or(head.zoom),
                 shutter: cm.shutter.unwrap_or(head.shutter),
+                gobo: head.gobo,
             }
         })
         .collect();
@@ -238,8 +243,20 @@ pub fn orient(rot: f32, tilt: f32, roll: f32, v: [f32; 3]) -> [f32; 3] {
 
 /// VIS-17: where a head at `pan` and `head_tilt` degrees aims, in the plan's frame.
 pub fn aim(rot: f32, tilt: f32, roll: f32, pan: f32, head_tilt: f32) -> [f32; 3] {
-    let own = rotate(2, -pan, rotate(0, head_tilt, [0.0, 0.0, -1.0]));
-    orient(rot, tilt, roll, own)
+    head_turn(rot, tilt, roll, pan, head_tilt, [0.0, 0.0, -1.0])
+}
+
+/// VIS-100: a vector of the head's own frame (beam (0,0,-1), x, y) in the plan's frame: the head's
+/// tilt, then the pan, then the body's place; `aim` is this for the beam.
+pub(crate) fn head_turn(
+    rot: f32,
+    tilt: f32,
+    roll: f32,
+    pan: f32,
+    head_tilt: f32,
+    v: [f32; 3],
+) -> [f32; 3] {
+    orient(rot, tilt, roll, rotate(2, -pan, rotate(0, head_tilt, v)))
 }
 
 /// How far a mover's tilt pivot sits above its lens plane (and its lens below the pivot), in metres.

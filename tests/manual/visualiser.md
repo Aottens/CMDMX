@@ -349,6 +349,25 @@ CMDMXVIZ on its own on a copy of a show with washes, movers, a zooming fixture a
       *Full*, four at least 30). Write the numbers down.
 - [ ] Stap 107: the owner judges the washes, the blue and the haze; the manual's *What it shows* matches.
 
+## V3k: gobos (VIS-97..102)
+CMDMXVIZ on its own, the light from a script that sends ArtDmx to 127.0.0.1 only (`--show /tmp/<run>/….cmdmx.json
+--artnet --deck 10x5 --deck-height 0.6`): a fan of eight spots from the QLC+ set (it needs `scripts/fetch-qlcplus.sh`),
+four spots with a profile typed from a channel list, so with stand-ins, and an MVR with a spot whose GDTF file holds
+pictures (`--mvr`). The house light at 0 % for the pictures. This part counts its own steps: Stap 1/8 is Stap 110.
+- [ ] Stap 110: the fan at haze 50 and 100 %, from the front, from below and in Top: shafts in the air, each ending on
+      its own spot of the pool; the picture on the floor is the picture of the gobo, not mirrored. Screenshots.
+- [ ] Stap 111: the spots with stand-ins, and the spot with GDTF pictures: each its own pattern; the inspector's *Gobo*
+      row says the slot's name, "(stand-in)" only for the first. Screenshots.
+- [ ] Stap 112: a gobo shaking, the wheel running both ways, a gobo turning slowly and fast, filmed: no jitter, no
+      grain, beam and pool turn together.
+- [ ] Stap 113: zoom from wide to narrow with a gobo in: the picture grows and shrinks with the beam and stays sharp.
+- [ ] Stap 114: *Full* against *Fast* with gobos: the pool as sharp, the shafts a little coarser. Screenshots.
+- [ ] Stap 115: no gobo, this build against the one before V3k: the same picture. Screenshots.
+- [ ] Stap 116: **P**, the window in front, every spot's gobo in: one view (60 in *Full*), four views (at least 30), and
+      the bench rig with gobos in *Fast*. Write the numbers down.
+- [ ] Stap 117: the owner judges the shafts, the floor, the stand-ins and the movement; the manual's *What it shows*
+      matches.
+
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
       the test bundle, its UserDefaults and the temp folder removed.
