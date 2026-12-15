@@ -1,4 +1,4 @@
-# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52; V3d: VIS-53..58; V3e: VIS-59..62; V3h: VIS-80..85; V3f: VIS-63..66; V4: VIS-44..47) — template
+# CMDMXVIZ checklist (V1: VIS-10..14; V2: VIS-23..25; V3: VIS-26..36; V3b: VIS-37..43; V3c: VIS-48..52; V3d: VIS-53..58; V3e: VIS-59..62; V3h: VIS-80..85; V3f: VIS-63..66; V4: VIS-44..47; V3i: VIS-86..91) — template
 
 VIS-14's hand run: the window, the bodies, the beams, the camera and the frame rate cannot be tested headless. Copy to
 `tests/manual/runs/<date>-<build>.md` and tick it there. Claude drives every step; each step message shows done/total
@@ -205,12 +205,13 @@ CMDMXVIZ inside CMDMX (`--ipc-port <port>`, a release build in a run-only `.app`
 washes, a fixture with cells, a truss and a few fixtures not placed in CMDMX (`--show-dir /tmp/…`, its Art-Net node to
 127.0.0.1 on a line no other program sends on, sACN and serial off). The window is 1440 × 900. This part counts its own
 steps: Stap 1/9 is Stap 60.
-- [ ] Stap 60: the row of buttons at the top is gone; the sidebar runs down the left edge in groups (parts and import;
-      Numbers; house light, haze and beam quality; Inspector at the bottom). The pointer over each entry lights it, and
-      after half a second its tooltip gives its name and its key: "Numbers (N)", "House light ([ ])", "Haze ({ })",
-      "Beam quality (B)". A screenshot with a tooltip.
-- [ ] Stap 61: each part icon (Room, Deck, Box, Stairs, Screen, LED wall, Truss, Pipe) adds its part at the middle of
-      the view, selected; ⌫ removes it. **Import model…** opens the file dialog; cancel adds nothing.
+- [ ] Stap 60: the row of buttons at the top is gone; the sidebar runs down the left edge in groups (since V3i: the
+      tools, then Add; Numbers; house light, haze and beam quality; Inspector at the bottom). The pointer over each
+      entry lights it, and after half a second its tooltip gives its name and its key: "Numbers (N)",
+      "House light ([ ])", "Haze ({ })", "Beam quality (B)". A screenshot with a tooltip.
+- [ ] Stap 61: each part of **Add**'s list (Room, Deck, Box, Stairs, Screen, LED wall, Truss, Pipe), placed with Return,
+      lands at the middle of the view, selected; ⌫ removes it. **Import model…** opens the file dialog; cancel adds
+      nothing. (Since V3i; placing by pointer is Stap 88 on.)
 - [ ] Stap 62: the sun: a click on its upper half 30 → 40 %, on its lower half back to 30 %; **]** and **[** the same.
       The cloud the same with **}** and **{**. The quality icon and **B** switch *Full* and *Fast*, the value under the
       icon follows. **Inspector** hides the inspector and shows it again, its icon lit while shown.
@@ -295,6 +296,37 @@ first. This part counts its own steps: Stap 1/6 is Stap 82.
       fixture is patched with a profile from its generated GDTF (LIB-45), at its address and place.
 - [ ] Stap 87: the manual's *GDTF bodies* and *On Art-Net or sACN* (`--mvr`) in the visualiser chapter, and *MVR in
       and out* in *Patching*, match what CMDMX and CMDMXVIZ do.
+
+## V3i: tools and placing (VIS-86..91)
+CMDMXVIZ inside CMDMX as for the window above, on a copy of *Kerk* (`--show-dir /tmp/…`, Art-Net off with
+`--no-artnet` until every node in the copy is set, sACN and serial off). The window is 1440 × 900 and in front. Undo
+(⌘Z) after each step that adds a part leaves the stage as it was. This part counts its own steps: Stap 1/12 is
+Stap 88.
+- [ ] Stap 88: the sidebar's first group holds Select, Orbit, Pan, Zoom and Frame, the second **Add**; no part's icon is
+      left in the sidebar. Select is lit at start. Tooltips "Select (V)", "Orbit (O)", "Pan (H)", "Zoom (Z)",
+      "Frame (F)", "Add (+)".
+- [ ] Stap 89: each tool by its button and by its key: lit, the pointer an arrow (Select, Orbit, Zoom) or an open hand
+      (Pan, closed while dragging); with Orbit a drag only orbits and a click selects nothing, with Pan it pans, with
+      Zoom a drag up comes closer; the wheel and a pinch zoom in every tool. Orbit in Front pans. **F** and Frame frame
+      the deck. Esc goes back to Select. A screenshot with the hint line.
+- [ ] Stap 90: Space held while in Select: Pan lit, the hand; let go: Select again. Space never presses a sidebar
+      button. **A**, **B**, **N** and **P** still do what they did.
+- [ ] Stap 91: **+** and the Add button open the list beside the sidebar, each part with its icon and name, then
+      **Import model…**; Esc and a click elsewhere close it. A screenshot of the list.
+- [ ] Stap 92: a Deck from the list: its ghost follows the pointer, standing on the floor, the crosshair, the hint
+      "Click to place a Deck · Shift-click to place more · Esc to stop · On the floor"; a click places it, selected,
+      and Select is back. A Box then placed on that deck: the hint says "On Deck", the box stands on it. A screenshot
+      of a ghost.
+- [ ] Stap 93: a Truss: it hangs at 4 m with a line down to its mark; Shift-click twice places two trusses and keeps
+      placing; Esc stops; ⌘Z twice takes them away one by one.
+- [ ] Stap 94: the ghost snaps to the plan grid; with ⌘ held it follows the pointer freely.
+- [ ] Stap 95: a part placed in Top and one in Front (it stands on the deck in its middle, or on the floor beside it).
+- [ ] Stap 96: the pointer just under the horizon: the ghost is red and a click places nothing.
+- [ ] Stap 97: Esc mid-placing and a right-click mid-placing: nothing placed, Select back. Return while placing: the
+      part at the middle of the view.
+- [ ] Stap 98: a part dragged from the list into a view and let go: placed there.
+- [ ] Stap 99: **Import model…**: the file dialog, then a box-shaped ghost of the model; a click places it. The
+      manual's *Tools* and *Placing by hand* match what the window does.
 
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
