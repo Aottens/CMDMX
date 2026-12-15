@@ -43,7 +43,7 @@ plan, effect layers and pixel effects, zones with video and NDI in planes and vo
 programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), a volunteer
 perhaps in Easy mode; the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs
 (LNK-05). Beside it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next
-release that opens MVR plots too ([spec](specs/modules/visualiser.md); next small fixes, FIX-93).
+release that opens MVR plots too ([spec](specs/modules/visualiser.md); next gobos and beams cut by trusses).
 [`STATE.md`](STATE.md), [`BACKLOG.md`](BACKLOG.md), [manual](https://aottens.github.io/CMDMX/).
 
 ## What works today
