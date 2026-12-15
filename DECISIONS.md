@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-15 — Gobos in CMDMXVIZ: QLC+'s pictures ship, a stand-in where there is none (VIS-97..102, LIB-46)
+
+**Decision:** CMDMXVIZ draws a fixture's gobo in the haze and on what it hits. The picture comes from the GDTF file, else
+the one the QLC+ library names, else one of twelve patterns of our own, which the inspector calls a stand-in. The 584
+pictures the QLC+ fixtures name ship with them (5.3 MB, Apache-2.0). A gobo is always sharp, one at a time (owner,
+2026-12-15).
+
+**Alternatives considered:** a plain beam when there is no picture; stand-ins only; focus from the DMX channel; two
+gobos at once; shadow maps for beams cut by trusses in the same step (the bench rig fell from 106 to 4 frames a second).
+
+**Reasoning:** a trial on the owner's M4 ran at 180 frames a second against 236 without gobos. A stand-in shows that a
+gobo is in. CMDMX does not know at what distance a focus value is sharp, and an untouched channel would blur every gobo.
+
+**Reversal trigger:** profiles get real focus distances, or the run shows the frame rates of VIS-102 do not hold.
+
 ## 2026-12-15 — CMDMXVIZ takes CMDMX's colours as linear light; every fixture gives the same light (VIS-92, VIS-93)
 
 **Decision:** lens, beam and pool use a sent colour as it is, times the intensity, with no sRGB curve over it, and warm
