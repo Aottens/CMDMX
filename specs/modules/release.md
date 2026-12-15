@@ -59,8 +59,8 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
 - **REL-04** (amended by BRD-04) The release bundle `CMDMX.app` contains:
   - `Contents/MacOS/CMDMX` — the app (release build);
   - `Contents/MacOS/cmdmx-daemon` — the daemon (release build);
-  - `Contents/Resources/qlcplus/` — the QLC+ fixture files from `scripts/fetch-qlcplus.sh`
-    (`fixtures/`, `LICENSE`, `NOTICE`, `COMMIT`), Apache-2.0 notice kept;
+  - `Contents/Resources/qlcplus/` — the QLC+ fixture files and the gobo pictures they name, from
+    `scripts/fetch-qlcplus.sh` (`fixtures/`, `gobos/` (LIB-46), `LICENSE`, `NOTICE`, `COMMIT`), Apache-2.0 notice kept;
   - `Contents/MacOS/cmdmx-mcp` — the MCP server (`assistant.md` AST-01, amends this list 2026-12-09), universal too;
   - `Contents/Info.plist` as REL-02.
   Both binaries are universal (arm64 and x86_64), so the DMG runs on any Mac with macOS 14 or
@@ -79,7 +79,8 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   (`lipo -archs` lists `arm64` and `x86_64`); `codesign --verify --deep --strict` passes; and the
   bundled daemon, started as the app starts it (REL-10) with a temporary `--show-dir` and a free
   `--ipc-port`, runs `--ticks 20` and exits 0; and `Contents/Resources/qlcplus/fixtures` holds
-  `.qxf` files; with `--notarised`, also the checks of REL-21. It unmounts in every case.
+  `.qxf` files and `qlcplus/gobos` pictures (LIB-46); with `--notarised`, also the
+  checks of REL-21. It unmounts in every case.
 
 ### Release job
 - **REL-09** (amended by BRD-04, REL-20) `.github/workflows/release.yml` runs on `push: tags: ['v*']` on `macos-15` (Swift

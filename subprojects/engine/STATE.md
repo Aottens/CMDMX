@@ -1,8 +1,14 @@
 # engine — State
 
-_Last updated: 2026-12-14 (FIX-81)_
+_Last updated: 2026-12-15 (VZE-13)_
 
 ## Current step
+VZE-13 (2026-12-15, LIB-46): `Slot::picture: Option<String>`, the path in the QLC+ set's `gobos` folder, filled by
+`qlcplus::import` only (a relative `Res1` ending in .svg or .png). `#[serde(skip)]`, and `Slot`'s own `PartialEq` leaves
+it out, so PAT-42's "already up to date" and LIB-44's match see no difference with the show's copy; compare the field
+itself to see one. `fetch-qlcplus.sh` fills `vendor/qlcplus/gobos/` (re-run it once on an older checkout) and the DMG
+carries it in `Contents/Resources/qlcplus/gobos/`. QLC+'s older `Res` attribute (32 files) is not read, as before.
+
 FIX-81 (2026-12-14, EZY-09, PBK-35): `PlaybackState::is_fading` (active, and the intensity master still below the
 effective level or a mode-1 fall running); the `playback` live entry carries `fading`. Test `ezy_09_…` in `ipc.rs`.
 

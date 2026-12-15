@@ -172,7 +172,7 @@ impl<'a> LogicalAttribute<'a> {
 }
 
 /// A named DMX value range of an attribute (a wheel slot or a macro).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Slot {
     pub name: String,
     /// Raw DMX range, inclusive.
@@ -186,6 +186,32 @@ pub struct Slot {
     /// LIB-43: seconds the value must be held for the fixture to act.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<f32>,
+    /// LIB-46: the gobo's picture, a path inside the QLC+ set's `gobos` folder; made by the
+    /// QLC+ importer only, never written.
+    #[serde(skip)]
+    pub picture: Option<String>,
+}
+
+/// LIB-46: equality ignores `picture`, so a fresh import equals the show's copy (PAT-42, LIB-44).
+/// Every field is named, so a new one is a compile error here.
+impl PartialEq for Slot {
+    fn eq(&self, other: &Self) -> bool {
+        let Slot {
+            name,
+            from,
+            to,
+            colour,
+            r#macro,
+            hold,
+            picture: _,
+        } = self;
+        *name == other.name
+            && *from == other.from
+            && *to == other.to
+            && *colour == other.colour
+            && *r#macro == other.r#macro
+            && *hold == other.hold
+    }
 }
 
 /// LIB-43, PAT-50: what a macro slot does to a lamp.

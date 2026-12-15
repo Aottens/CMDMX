@@ -688,3 +688,112 @@ fn lib_43_a_profile_without_macro_presets_imports_as_before() {
         assert!(!any, "{file}");
     }
 }
+
+// ---- LIB-46: a slot's gobo picture ------------------------------------------------------------
+
+/// The pictures of a gobo wheel whose ranges have these `Res1` values, ten DMX values each.
+fn pictures(res1: &[&str]) -> Vec<Option<String>> {
+    let caps: String = (res1.iter().enumerate())
+        .map(|(i, r)| {
+            let (min, max) = (i * 10, i * 10 + 9);
+            format!(r#"<Capability Min="{min}" Max="{max}" Preset="GoboMacro" Res1="{r}">Gobo {i}</Capability>"#)
+        })
+        .collect();
+    let xml = qxf(
+        &format!(r#"<Channel Name="Gobos" Preset="GoboWheel">{caps}</Channel>"#),
+        &mode(&["Gobos"]),
+    );
+    let i = ok(&xml);
+    (attr(only_mode(&i), "Gobo").slots.iter())
+        .map(|s| s.picture.clone())
+        .collect()
+}
+
+const GOBO_AND_COLOUR: &str = r##"<Channel Name="Colour" Preset="ColorWheel">
+      <Capability Min="0" Max="99" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+      <Capability Min="100" Max="199" Preset="ColorDoubleMacro" Res1="#ff0000" Res2="#0000ff">Red/Blue</Capability>
+      <Capability Min="200" Max="255">Rotation</Capability>
+    </Channel>
+    <Channel Name="Gobos" Preset="GoboWheel">
+      <Capability Min="0" Max="99" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+      <Capability Min="100" Max="199" Preset="GoboShakeMacro" Res1="SGM-Color/gobo00542.png">Gobo 1 shake</Capability>
+      <Capability Min="200" Max="255">Rotation</Capability>
+    </Channel>
+    <Channel Name="Strobe" Preset="ShutterStrobeSlowFast">
+      <Capability Min="0" Max="99" Preset="StrobeFrequency" Res1="10">10 Hz</Capability>
+      <Capability Min="100" Max="255" Preset="StrobeFreqRange" Res1="0.5" Res2="25">Slow to fast</Capability>
+    </Channel>"##;
+
+fn gobo_and_colour() -> Import {
+    ok(&qxf(GOBO_AND_COLOUR, &mode(&["Colour", "Gobos", "Strobe"])))
+}
+
+#[test]
+fn lib_46_a_gobo_range_names_its_picture_and_other_ranges_name_none() {
+    let i = gobo_and_colour();
+    let m = only_mode(&i);
+    let of = |name: &str| -> Vec<Option<&str>> {
+        (attr(m, name).slots.iter())
+            .map(|s| s.picture.as_deref())
+            .collect()
+    };
+    assert_eq!(
+        of("Gobo"),
+        [
+            Some("Others/open.svg"),
+            Some("SGM-Color/gobo00542.png"),
+            None
+        ]
+    );
+    assert_eq!(of("Colour Wheel"), [None, None, None]);
+    let others = (m.attributes.iter()).filter(|a| a.name != "Gobo");
+    assert!(others.flat_map(|a| &a.slots).all(|s| s.picture.is_none()));
+}
+
+#[test]
+fn lib_46_only_a_picture_inside_the_gobos_folder_counts() {
+    let refused = [
+        "#ff0000",
+        "/etc/gobo.svg",
+        "../gobo.svg",
+        "Others/../../gobo.svg",
+        "Others/..",
+        "Others//gobo.svg",
+        "./gobo.svg",
+        r"C:\gobos\gobo.svg",
+        "",
+        "Others",
+        "10",
+        "0.5",
+        ".svg",
+        "é",
+    ];
+    for (r, got) in refused.iter().zip(pictures(&refused)) {
+        assert_eq!(got, None, "{r}");
+    }
+    let fine = ["gobo.svg", "A & B/gobo..1.PNG"];
+    assert_eq!(
+        pictures(&["gobo.svg", "A &amp; B/gobo..1.PNG"]),
+        fine.map(|p| Some(p.to_string()))
+    );
+}
+
+#[test]
+fn lib_46_a_profile_file_never_holds_the_picture() {
+    let fresh = gobo_and_colour().profile;
+    let json = fresh.to_json();
+    assert!(
+        !json.contains("picture") && !json.contains("Others"),
+        "{json}"
+    );
+    let read = Profile::from_json(&json).unwrap();
+    let none = (read.modes.iter())
+        .flat_map(|m| &m.attributes)
+        .flat_map(|a| &a.slots)
+        .all(|s| s.picture.is_none());
+    assert!(none);
+    assert_eq!(read.to_json(), json);
+    // A picture is no difference between profiles: PAT-42 and LIB-44 compare a fresh import
+    // with the show's copy.
+    assert_eq!(read, fresh);
+}

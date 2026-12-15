@@ -525,6 +525,7 @@ fn slots_of(ft: &FixtureType, lc: &LogicalChannel, wheel: bool) -> Vec<Slot> {
                 to: to.max(from),
                 colour,
                 r#macro,
+                picture: None,
             }
         })
         .collect()

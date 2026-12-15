@@ -287,8 +287,10 @@ V3j's beams, VZB-37 + VZB-38 + VZB-39 (VIS-92..96):
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
 block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4, V3i and V3j are built. Next: V3k,
-gobos in the beam and on the floor (VIS-97..102): VZE-13 in the CMDMX session, then VZB-40 + VZB-41 + VZB-42. After it
-beams cut by trusses, with a trial first (`docs/research/beam-gobos.md`). FIX-66 waits on the owner (VIS-56).
+gobos in the beam and on the floor (VIS-97..102): VZB-40 + VZB-41 + VZB-42. LIB-46 gives a
+freshly imported QLC+ slot its `picture` (`Slot`'s equality ignores it); the pictures are in the engine's
+`vendor/qlcplus/gobos/` and in `CMDMX.app/Contents/Resources/qlcplus/gobos/`. After it beams cut by trusses, with a
+trial first (`docs/research/beam-gobos.md`). FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
 - The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in

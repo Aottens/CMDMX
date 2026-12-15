@@ -382,6 +382,7 @@ fn maintenance() -> Profile {
         colour: None,
         r#macro: m,
         hold: m.map(|_| hold_of(name)),
+        picture: None,
     };
     let mut p = Profile::from_json(RGBW_PAR).unwrap();
     let mut control = p.modes[0].attributes[0].clone();
