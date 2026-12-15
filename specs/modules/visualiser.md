@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** **VIS-86..91 (V3i, IDEA-86) approved by owner 2026-12-14 (VIZ-13, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** **VIS-86..91 (V3i, IDEA-86) approved by owner 2026-12-14 (VIZ-13, every recommendation accepted).** VIS-92..96 (V3j, IDEA-85) wait for the owner (VIZ-14). Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -1182,6 +1182,95 @@ There is no CMDMX task.
   - VZB-35: the tools, **Add** and its list, placing with the ghost, the hint (VIS-86..89).
   - VZB-36: the manual and the run (VIS-90, 91).
   - Needs VIZ-13.
+
+## V3j: beams that stay beams, blue that reads (VIZ-14, IDEA-85; waits for the owner)
+The owner's findings on V3h's beams (2026-12-14): warm washes are "a bit too much wash" and turn into haze where they
+stack (FIX-85), and a deep blue beam is too dark next to white (FIX-86). White convinces, so the technique of VIS-80
+stays; what goes into it changes.
+
+The research is in `docs/research/beam-look.md`, with a picture of today against this spec from an offline model:
+`docs/screenshots/visualiser-v3j-proposal.jpg` (top today, middle VIS-92..94, bottom with VIS-95). In short:
+- **A defect:** the beam takes the fixture's screen colour as if it were light. The pool and the lens convert it, so a
+  warm beam is beige above an orange pool.
+- **Washes are too bright in the air:** the light fades too slowly along the beam, and a large lens counts as more light.
+- **Blue:** the eye sees saturated light brighter than a meter does, and the picture follows the meter.
+
+V3j builds on VIS-54, 56, 73, 80, 82 and 83. It needs no CMDMX change and adds no button.
+
+### Criteria
+- **VIS-92** **One colour from lens to floor** (amends VIS-80 and VIS-82). A beam's colour is the fixture's colour
+  turned into linear light, as the lens and the pool do, then multiplied by the intensity. One function in
+  `cmdmx-scene` does it for all three. Tests `vis_92_…`: warm white and a deep blue give the same colour for lens, beam
+  and pool; half intensity is half the light; white stays white.
+- **VIS-93** **Every fixture sends out the same light** (amends VIS-80's fade; FIX-85). At full, each fixture has one
+  amount of light, whatever its lens or angle, as its pool has (VIS-56):
+  - The light in the beam falls with the square of the beam's width, instead of the power 1.5. The haze's extinction
+    stays.
+  - It is measured against one reference width, a mover's lens, and no longer against the fixture's own lens. A wide
+    beam is thus dimmer in the air than a narrow one, and zooming in makes a beam brighter.
+  - A fixture with a beam per cell (VIS-73) shares its light evenly over them.
+  - The scattering constant is set again in the run, so a white mover at haze 50 % looks about as bright as today.
+
+  Tests `vis_93_…`:
+  - twice the width is a quarter of the light;
+  - two lenses of different size give the same light where their beams are equally wide;
+  - 25° against 15° at 5 m;
+  - eight cells together give one fixture's light.
+- **VIS-94** **Saturated colours read as bright as the eye sees them** (amends VIS-82; FIX-86). The light of a beam
+  and its pool is multiplied by a lift that depends on the colour only: the colour's largest channel over its
+  luminance, to the power 0.35 (a constant, tuned in the run). White gets 1, a pure green about 1.1, a pure red about
+  1.7, the deep blue of FIX-86 about 2.3. The hue does not change. The lens keeps VIS-81's brightness. Tests
+  `vis_94_…`: those four values, the same lift at half intensity, and no lift for black.
+- **VIS-95** **Haze that is not even** (amends VIS-80 and VIS-83). In *Full* the haze is a little thicker in one place
+  than in the next, in soft patches of about 1.5 m that drift slowly, so a wash has depth:
+  - The average stays 1, so the beams are as bright as without it. The unevenness is one constant (0.35), tuned in the
+    run; at 0 the haze is even.
+  - The patches have their place in the room. Two beams through one patch both show it, and it stays put when the
+    camera turns.
+  - It fades in with a beam's apparent size from where *Full* starts to march it (VIS-83), so nothing jumps while
+    zooming. Beams solved in one step, and *Fast*, have even haze.
+  - No grain, stains or repeating pattern shows in the reference scenes.
+  - The drift follows the time passed in, never a clock in `cmdmx-scene`.
+
+  Tests `vis_95_…`: the average over the room, the same value at the same place and time, the fade with the size,
+  none in *Fast*, none at 0.
+- **VIS-96** **The run: before and after.** `tests/manual/visualiser.md` is extended. Claude drives on a copy of a
+  show, as in VIS-85, with the owner watching. The scenes are the four columns of the proposal picture and VIS-85's view
+  from below, each from the same camera with the build before V3j and with this one:
+  - The owner judges the washes, the blue, and the haze even against uneven. The constants are tuned live. If the
+    uneven haze does not convince, it is set to 0.
+  - *Full* and *Fast*. The frame rates hold: one view 60 per second in *Full* (VIS-84), four views at least 30 (VIS-71).
+    If VIS-95 breaks that, it goes to 0 and the numbers go to the owner.
+  - A bar with lit cells, a mover zoomed from wide to narrow, and a red and a magenta beam next to white.
+  - Screenshots in the run file. The manual's *What it shows* says a wide beam is dimmer in haze than a narrow one,
+    and that *Full* has uneven haze.
+
+### Out of scope (V3j)
+- **The real output of a fixture** (GDTF's `LuminousFlux`), with a setting to soften it as grandMA3's *Luminous
+  Spread*. CMDMX's profiles hold no output today.
+- **New controls:** exposure, a brightness for beams alone, the haze's unevenness. The haze level does most of it.
+- Gobos, prisms, iris and frost, and beams cut by trusses: the next ranks of `specs/visualiser-beams.md`.
+- Another tone mapping, or a contrast curve before it: it changed little in the model.
+
+### Questions for the owner (V3j)
+Each comes with a recommendation.
+1. **Every fixture equally strong** (VIS-93). *Recommended:* the pools already work that way, and CMDMX does not know a
+   fixture's output. A par and a big mover then differ by their angle only. Real output can follow later from GDTF.
+2. **Lift saturated colours in beam and pool** (VIS-94). *Recommended:* it is what your eye does in the room. Red and
+   magenta come up a little too, not only blue.
+3. **Uneven haze, in *Full* only** (VIS-95). *Recommended:* try it in this build and judge it in the run. It is its own
+   commit and one constant, so it can go without touching the rest. In the model it helped the washes a little and
+   the fans hardly.
+4. **No new buttons** (out of scope). *Recommended:* first get the look right by itself; a setting should not be
+   needed to make it good.
+
+### Builds (V3j)
+There is no CMDMX task.
+- **VZB-37 + VZB-38 + VZB-39**, one build, VZB-38 the one M:
+  - VZB-37: colour, output and the lift (VIS-92..94). It closes FIX-85 and FIX-86 when the owner is content in the run.
+  - VZB-38: uneven haze (VIS-95).
+  - VZB-39: the manual and the run (VIS-96).
+  - Needs VIZ-14.
 
 ## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
 V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any
