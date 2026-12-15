@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-14 (FIX-88, FIX-90)_
+_Last updated: 2026-12-15 (VZB-35, VZB-36)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -205,7 +205,7 @@ V3f's first build, VZB-25 + VZB-26 (VIS-63..66):
   `SidebarEntry`), `TOOLTIP_DELAY`, `numbers_key`, `label` and `caption_at` (VIS-65), and `inspector(scene, stage,
   items, source)`, which arranges `panel()`'s typed rows into sections and adds the read-only ones (VIS-64).
   `typed` takes `pitch` as PLN-27's `cell_pitch`. `Stage::numbers` is kept as `numbers="1"` (written only when on).
-- `cmdmx-viz/src/ui.rs`: the 48 px sidebar (icons from `fonts/Lucide.ttf`, a 17-glyph subset of Lucide 1.91.0, ISC;
+- `cmdmx-viz/src/ui.rs`: the 48 px sidebar (icons from `fonts/Lucide.ttf`, a 23-glyph subset of Lucide 1.91.0, ISC;
   the layout icons for VZB-27 are already in it), the tooltip, and the 300 px inspector, worked out at most every
   0.1 s. `rig.rs` gives every body a `Label` whose text `labels` sets each frame, and spawns the `Caption`.
 - The run's fixes: the row's labels stand in three tiers (`label_lift`), *Live*'s intensity is the light that comes
@@ -252,10 +252,23 @@ V4's MVR side, VZB-16 + VZB-18 (VIS-44, 45, 47):
   shown, never written). The status line names skipped fixtures and stage objects.
 - The run: `tests/manual/runs/2026-12-14-VZB-18.md` (`tests/fixtures/mvr/make-viz-plot.py`'s MVR in and out).
 
+V3i's tools and placing, VZB-35 + VZB-36 (VIS-86..91):
+- `cmdmx-scene/src/tools.rs` (pure): `Tool` (Select, Orbit, Pan, Zoom, Place), `Tool::nav` (what a drag does; Select
+  and Orbit pan in an orthographic view), `pointer`, `tool_key`, `drag_zoom`, and `Tools` (the pick, Space lending
+  Pan, Add's list, `placed(more)`). `spot(stage, from, dir, view, grid)` gives where a part's base centre lands: the
+  highest up-facing deck, box or stairs under it or the floor, snapped to the plan grid (none with ⌘), `ok` within
+  PLN-01's ±500 m; `place` is `new_part` only when ok, `drop_line` a truss's or pipe's line down, `hint` the line.
+  `window.rs`: `SIDEBAR` holds the tools and **Add**; `ADD_LIST` the parts and *Import model…*. `Stage::hits`.
+- `cmdmx-viz/src/tools.rs`: the keys, `aim` (the spot under the pointer in the view it is over), `commit` (a click or
+  Return; one `server::add`), the ghost (unlit, red when not ok; a model as its bounds), the drop line, the pointer's
+  look and the hint bar. `ui.rs` draws the list (no tooltip while it is open); `edit.rs` presses only in Select.
+- The run: `tests/manual/runs/2026-12-15-VZB-35-36.md`, in the background: Space, ⇧, ⌘, the right-click, ⌘Z and
+  *Import model…* (Finder's dialog) stay for a run at the keyboard.
+
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 is built. Next: the beam look's FIX rows
-(FIX-85, 86, 88, 90). FIX-66 waits on the owner (VIS-56).
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i are built. Next: the beam
+look's FIX rows (FIX-85, 86) and FIX-91. FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
 - The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in

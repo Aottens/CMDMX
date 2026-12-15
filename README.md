@@ -43,7 +43,7 @@ plan, effect layers and pixel effects, zones with video and NDI in planes and vo
 programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), a volunteer
 perhaps in Easy mode; the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs
 (LNK-05). Beside it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next
-release that opens MVR plots too ([spec](specs/modules/visualiser.md); next tools and placing, VZB-35).
+release that opens MVR plots too ([spec](specs/modules/visualiser.md); next its beam look, FIX-85).
 [`STATE.md`](STATE.md), [`BACKLOG.md`](BACKLOG.md), [manual](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -396,7 +396,7 @@ drag onto a card.*
   (mover, wash, bar, dimmer, other) where the Plan places it, the unplaced ones in a row behind the stage under
   *Not placed in CMDMX*, each with its number and name (inside the room when the stage has one); **N** shows the
   number over every placed lamp too, kept in the stage file.
-- The window: a sidebar of icons down the left (the parts, Import model…, Numbers, house light, haze, beam quality,
+- The window: a sidebar of icons down the left (the tools, Add, the layouts, Numbers, house light, haze, beam quality,
   Inspector), each with a tooltip of its name and key, and an inspector down the right that shows the stage with
   nothing selected, or a lamp's fixture, patch, place, optics and live values (a swatch per cell), a part's kind,
   sizes, place and colour, or what a selection shares.
@@ -422,6 +422,12 @@ drag onto a card.*
   200 beams).
 - Every change to the stage is one undo step: ⌘Z and ⇧⌘Z in the window, the last 100; a change is written at once
   when CMDMXVIZ quits.
+- Tools: Select (**V**), Orbit (**O**), Pan (**H**, or Space held), Zoom (**Z**) and Frame (**F**), each with its
+  pointer and a hint line under the view saying what a drag does; Esc goes back to Select.
+- Placing by hand: **Add** (**+**) opens a list of the parts and *Import model…*; a part's ghost follows the pointer,
+  standing on the deck, box or stairs under it or the floor (a truss or pipe hangs at 4 m with a line down), on the
+  plan grid (⌘ freely), red where it cannot go; a click places it in one undo step, ⇧-click places more, Esc stops,
+  Return places it at the middle of the view, and a part dragged from the list lands where it is let go.
 - Drag orbits, ⇧-drag or two fingers pan, scroll or pinch zoom, **F** is the front view and **P** the frame rate: 60 fps
   with a 56-fixture rig and the Demo rig all lit on a MacBook Air. Without CMDMX it says so and waits; a drop keeps the
   last picture, dimmed, until CMDMX is back.
@@ -437,8 +443,7 @@ drag onto a card.*
   window. A locked CMDMX refuses the move and says why; on its own CMDMXVIZ moves only the stage.
 - Numbers by hand: the inspector's fields take the selection's numbers (a lamp's place, turns and cell pitch, a part's
   sizes, place, turns and colour, "—" where the selection differs); a number typed and Return moves every selected lamp
-  in one step in CMDMX, or the parts in one stage step. The sidebar adds a room, deck, box, stairs, screen, LED wall, truss or pipe
-  at the middle of the view, **Import model…** a glTF file, and ⌫ removes the selected parts.
+  in one step in CMDMX, or the parts in one stage step; ⌫ removes the selected parts.
 - Handles: the selection gets arrows to move it along x, y or up (on the plan grid, up in 5 cm steps) and rings to
   turn `rot`, `tilt` and `roll` by the turn step the inspector sets (15°, 22.5°, 45° or 90°); ⌘ moves and turns freely,
   each lamp or part turns about its own place, and the move or turn shows beside the handle. One drag is one undo step.
