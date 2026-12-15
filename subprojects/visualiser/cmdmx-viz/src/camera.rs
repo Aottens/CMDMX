@@ -10,7 +10,7 @@ use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::render::view::Tonemapping;
 use bevy::window::PrimaryWindow;
-use cmdmx_scene::{Deck, Quality};
+use cmdmx_scene::{drag_zoom, Deck, Nav, Quality};
 
 use crate::split::Split;
 use crate::view::{front_view, FOV_Y};
@@ -183,6 +183,7 @@ pub fn drive(
     edit: Res<crate::edit::Edit>,
     ui: Res<crate::ui::Over>,
     typing: Res<crate::ui::Typing>,
+    tools: Res<crate::tools::Tools>,
     mut last: Local<Option<Vec2>>,
     mut wheel: MessageReader<MouseWheel>,
     mut pinch: MessageReader<PinchGesture>,
@@ -221,10 +222,13 @@ pub fn drive(
     let mut turn = Vec2::ZERO;
     // VIS-38: a drag that moves the selection does not move the camera.
     if mouse.pressed(MouseButton::Left) && !edit.grabbing() && !ui.pressed {
-        if ty.ortho() || keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
-            pan += delta;
-        } else {
-            turn = delta;
+        // VIS-86: what the tool at work does with a drag.
+        let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+        match tools.tool().nav(ty.ortho(), shift) {
+            Some(Nav::Orbit) => turn = delta,
+            Some(Nav::Pan) => pan += delta,
+            Some(Nav::Zoom) => zoom *= drag_zoom(delta.y),
+            None => {}
         }
     }
     for w in wheel.read() {

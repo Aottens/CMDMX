@@ -1,7 +1,7 @@
 //! VIS-63, VIS-64 (V3f): the sidebar of icons and the inspector of the selection's numbers (click a
-//! field, type, Return sends, Esc cancels); VIS-41's parts and import by the sidebar, ⌫ removing parts.
-//! Every decision is `cmdmx_scene`'s (`SIDEBAR`, `inspector`, `typed`, `new_part`, `landing`); this
-//! draws it and keeps the 3D window from seeing a click that is meant for the UI.
+//! field, type, Return sends, Esc cancels); VIS-86, VIS-87: the tools and Add's list in the sidebar,
+//! ⌫ removing parts. Every decision is `cmdmx_scene`'s (`SIDEBAR`, `ADD_LIST`, `inspector`, `typed`);
+//! this draws it and keeps the 3D window from seeing a click that is meant for the UI.
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -15,14 +15,14 @@ use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use cmdmx_scene::{
-    handle, inspector, landing, new_part, typed, Action, Inspector, Item, Quality, CAPTION,
+    handle, inspector, placing, typed, Action, Inspector, Item, Quality, Tool, ADD_LIST, CAPTION,
     NOT_SHARED, SIDEBAR, TOOLTIP_DELAY, TURN_STEPS,
 };
 
 use crate::camera::ViewDeck;
 use crate::edit::{self, note, Edit, Port};
-use crate::split::{cam, points, Cams, Split};
-use crate::view::to_plan;
+use crate::split::{points, Split};
+use crate::tools::Tools;
 use crate::{server, Current, Link};
 
 pub const SIDEBAR_WIDTH: f32 = 48.0;
@@ -45,6 +45,8 @@ pub enum Click {
     Field(&'static str),
     /// VIS-50: the turn step, degrees.
     Step(f32),
+    /// VIS-87: row `.0` of `ADD_LIST`.
+    List(usize),
     /// VIS-68: the heading of view `.0`.
     Heading(usize),
     /// VIS-68: the list's choice of type `.1` for view `.0`.
@@ -76,6 +78,11 @@ pub struct Side(usize);
 pub struct Icon(usize);
 #[derive(Component)]
 pub struct Value(usize);
+/// VIS-87: Add's list, and a row of it.
+#[derive(Component)]
+pub struct ListRoot;
+#[derive(Component)]
+pub struct Row;
 /// VIS-63: the tooltip, and the text in it.
 #[derive(Component)]
 pub struct Tip;
@@ -160,12 +167,21 @@ impl Typing {
     }
 }
 
-/// The import dialog runs on a thread of its own and answers the id of the part it added.
+/// VIS-87: a model the import dialog read, to be placed.
+pub struct Model {
+    pub name: String,
+    pub file: String,
+    pub bytes: Vec<u8>,
+}
+
+/// The import dialog runs on a thread of its own and answers the model it read; `pending` is the
+/// model being placed.
 #[derive(Resource)]
 pub struct Import {
-    tx: Sender<String>,
-    rx: Mutex<Receiver<String>>,
+    tx: Sender<Model>,
+    rx: Mutex<Receiver<Model>>,
     busy: Arc<AtomicBool>,
+    pub pending: Option<Model>,
 }
 
 impl Default for Import {
@@ -175,6 +191,7 @@ impl Default for Import {
             tx,
             rx: Mutex::new(rx),
             busy: Arc::default(),
+            pending: None,
         }
     }
 }
@@ -247,6 +264,50 @@ pub fn setup(mut commands: Commands, font: Res<IconFont>) {
                 });
             }
         });
+    // VIS-87: Add's list, beside the sidebar; its top follows the Add entry.
+    commands
+        .spawn((
+            ListRoot,
+            Hot,
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(SIDEBAR_WIDTH),
+                display: Display::None,
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            BackgroundColor(BACK),
+            GlobalZIndex(5),
+        ))
+        .with_children(|list| {
+            for (i, e) in ADD_LIST.iter().enumerate() {
+                list.spawn((
+                    Click::List(i),
+                    Row,
+                    Node {
+                        width: px(170),
+                        height: px(32),
+                        align_items: AlignItems::Center,
+                        column_gap: px(10),
+                        padding: UiRect::horizontal(px(12)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::NONE),
+                ))
+                .with_children(|row| {
+                    row.spawn((
+                        Text::new(e.icon.to_string()),
+                        TextFont {
+                            font: font.0.clone().into(),
+                            font_size: FontSize::Px(18.0),
+                            ..default()
+                        },
+                        TextColor(TEXT),
+                    ));
+                    row.spawn(text(e.name, 14.0, TEXT));
+                });
+            }
+        });
     commands
         .spawn((
             Tip,
@@ -269,22 +330,32 @@ pub fn sidebar(
     cur: Res<Current>,
     inspect: Res<Inspect>,
     split: Res<Split>,
+    tools: Res<Tools>,
     time: Res<Time>,
     window: Single<&Window, With<PrimaryWindow>>,
-    mut entries: Query<(
-        &Side,
-        &ComputedNode,
-        &UiGlobalTransform,
-        &mut BackgroundColor,
-    )>,
+    mut entries: Query<
+        (
+            &Side,
+            &ComputedNode,
+            &UiGlobalTransform,
+            &mut BackgroundColor,
+        ),
+        Without<Row>,
+    >,
+    mut rows: Query<
+        (&ComputedNode, &UiGlobalTransform, &mut BackgroundColor),
+        (With<Row>, Without<Side>),
+    >,
+    mut list: Single<&mut Node, (With<ListRoot>, Without<Tip>)>,
     mut icons: Query<(&Icon, &mut TextColor)>,
     mut values: Query<(&Value, &mut Text), Without<TipText>>,
-    mut tip: Single<(&mut Node, &mut Visibility), With<Tip>>,
+    mut tip: Single<(&mut Node, &mut Visibility), (With<Tip>, Without<ListRoot>)>,
     mut tip_text: Single<&mut Text, With<TipText>>,
     mut since: Local<(Option<usize>, f32)>,
 ) {
     let at = window.physical_cursor_position();
     let mut hover = None;
+    let mut add_y = None;
     for (Side(i), n, t, mut back) in &mut entries {
         let over = at.is_some_and(|at| n.contains_point(*t, at));
         let want = if over { LIT } else { Color::NONE };
@@ -293,6 +364,34 @@ pub fn sidebar(
         }
         if over {
             hover = Some((*i, t.translation.y * n.inverse_scale_factor()));
+        }
+        if SIDEBAR.get(*i).is_some_and(|e| e.action == Action::AddList) {
+            add_y = Some(t.translation.y * n.inverse_scale_factor());
+        }
+    }
+    // VIS-87: the list shows beside the Add entry while it is open; a row lights under the pointer.
+    let (display, top) = (
+        if tools.list_open() {
+            Display::Flex
+        } else {
+            Display::None
+        },
+        px(add_y.unwrap_or(0.0) - SIDEBAR_WIDTH / 2.0),
+    );
+    if list.display != display {
+        list.display = display;
+    }
+    if list.top != top {
+        list.top = top;
+    }
+    for (n, t, mut back) in &mut rows {
+        let want = if at.is_some_and(|at| n.contains_point(*t, at)) {
+            LIT
+        } else {
+            Color::NONE
+        };
+        if back.0 != want {
+            back.0 = want;
         }
     }
     let now = time.elapsed_secs();
@@ -303,6 +402,8 @@ pub fn sidebar(
         Action::Numbers => cur.stage.numbers(),
         Action::Inspector => inspect.0,
         Action::Layout(l) => split.views.layout() == l,
+        Action::Tool(t) => tools.tool() == t,
+        Action::AddList => tools.list_open() || matches!(tools.tool(), Tool::Place(_)),
         _ => false,
     };
     for (Icon(i), mut c) in &mut icons {
@@ -326,7 +427,8 @@ pub fn sidebar(
             t.0 = want;
         }
     }
-    let shown = hover.filter(|_| now - since.1 >= TOOLTIP_DELAY);
+    // VIS-87: no tooltip over Add's open list.
+    let shown = hover.filter(|_| now - since.1 >= TOOLTIP_DELAY && !tools.list_open());
     let (node, vis) = &mut *tip;
     if let Some((i, y)) = shown {
         if let Some(e) = SIDEBAR.get(i) {
@@ -396,19 +498,28 @@ pub fn click(
     link: Res<Link>,
     source: Res<LightFrom>,
     mut inspect: ResMut<Inspect>,
-    import: Res<Import>,
+    mut import: ResMut<Import>,
+    mut tools: ResMut<Tools>,
     mouse: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
     deck: Res<ViewDeck>,
     mut split: ResMut<Split>,
-    cams: Cams,
     window: Single<&Window, With<PrimaryWindow>>,
     nodes: Query<(&ComputedNode, &UiGlobalTransform, &Click)>,
+    mut closing: Local<bool>,
 ) {
-    if let Ok(rx) = import.rx.try_lock() {
-        while let Ok(id) = rx.try_recv() {
-            edit.selection.click(Some(Item::Part(id)), false);
-        }
+    let read: Option<Model> = import
+        .rx
+        .try_lock()
+        .ok()
+        .and_then(|rx| rx.try_iter().last());
+    if let Some(m) = read {
+        import.pending = Some(m);
+        tools.pick(Tool::Place(cmdmx_scene::Placing::Model));
+    }
+    // VIS-87: a pick closes the list when the button is let go, so a part can be dragged out of it.
+    if mouse.just_released(MouseButton::Left) && std::mem::take(&mut *closing) {
+        tools.close_list();
     }
     if !mouse.just_pressed(MouseButton::Left) {
         return;
@@ -419,19 +530,16 @@ pub fn click(
     if !matches!(hit, Some((Click::Heading(_) | Click::Type(..), _))) {
         split.menu = None;
     }
+    // VIS-87: a press anywhere but on Add or its list closes Add's list.
+    let on_add = |c: &Click| match c {
+        Click::List(_) => true,
+        Click::Side(i) => SIDEBAR.get(*i).is_some_and(|e| e.action == Action::AddList),
+        _ => false,
+    };
+    if !hit.as_ref().is_some_and(|(c, _)| on_add(c)) {
+        tools.close_list();
+    }
     let Some((hit, upper)) = hit else { return };
-    // Where the middle of the current view lands.
-    let slot = split.views.current();
-    let mid = (|| {
-        let (cam, at) = cam(&cams, slot)?;
-        let r = split.rect(slot)?;
-        let r = cam
-            .viewport_to_world(at, Vec2::new(r.x + r.w / 2.0, r.y + r.h / 2.0))
-            .ok()
-            .map(|r| (to_plan(r.origin), to_plan(*r.direction)))?;
-        Some(landing(&cur.stage, r.0, r.1))
-    })();
-    let point = || mid;
     match hit {
         Click::Field(f) => {
             let items = edit.selection.items();
@@ -452,6 +560,29 @@ pub fn click(
             split.set_type(slot, t, &deck.0, &points(&cur));
             server::views(&link.0, split.views.layout(), split.views.types());
         }
+        Click::List(i) => match ADD_LIST.get(i).map(|e| e.action) {
+            Some(Action::Import) => {
+                *closing = true;
+                if !import.busy.swap(true, Ordering::SeqCst) {
+                    let (shared, tx, busy) =
+                        (link.0.clone(), import.tx.clone(), import.busy.clone());
+                    std::thread::spawn(move || {
+                        let done = catch_unwind(AssertUnwindSafe(|| import_model(&shared, &tx)));
+                        busy.store(false, Ordering::SeqCst);
+                        if done.is_err() {
+                            note(&shared, "Import failed");
+                        }
+                    });
+                }
+            }
+            Some(a) => {
+                if let Some(t) = placing(a) {
+                    *closing = true;
+                    tools.pick(t);
+                }
+            }
+            None => {}
+        },
         Click::Side(i) => match SIDEBAR.get(i).map(|e| e.action) {
             Some(Action::House) => server::house(&link.0, upper),
             Some(Action::Haze) => server::haze(&link.0, upper),
@@ -462,39 +593,22 @@ pub fn click(
                 split.set_layout(l, &deck.0, &points(&cur));
                 server::views(&link.0, split.views.layout(), split.views.types());
             }
-            Some(Action::Add(label)) => {
-                let id = uuid::Uuid::new_v4().to_string();
-                let part = point().and_then(|p| new_part(label, id.clone(), p));
-                match part.map(|p| server::add(&link.0, p, None)) {
-                    Some(Ok(())) => edit.selection.click(Some(Item::Part(id)), false),
-                    Some(Err(e)) => note(&link.0, &e),
-                    None => note(&link.0, &format!("Cannot add a {label} here")),
-                }
+            Some(Action::Tool(t)) => tools.pick(t),
+            // VIS-86: as **F** does.
+            Some(Action::Frame) => {
+                let slot = split.views.current();
+                split.reframe(slot, &deck.0, &points(&cur));
             }
-            Some(Action::Import) => {
-                let at = point().unwrap_or_default();
-                if !import.busy.swap(true, Ordering::SeqCst) {
-                    let (shared, tx, busy) =
-                        (link.0.clone(), import.tx.clone(), import.busy.clone());
-                    std::thread::spawn(move || {
-                        let done =
-                            catch_unwind(AssertUnwindSafe(|| import_model(&shared, &tx, at)));
-                        busy.store(false, Ordering::SeqCst);
-                        if done.is_err() {
-                            note(&shared, "Import failed");
-                        }
-                    });
-                }
-            }
-            None => {}
+            Some(Action::AddList) => tools.toggle_list(),
+            Some(Action::Add(_) | Action::Import) | None => {}
         },
     }
 }
 
-/// VIS-41: asks for a glTF file, adds it as a Mesh standing at `at` and answers its id.
+/// VIS-41, VIS-87: asks for a glTF file, reads it and answers its name, path and bytes; the model is
+/// placed with a click (VIS-88).
 #[cfg(target_os = "macos")]
-fn import_model(shared: &Mutex<crate::Shared>, tx: &Sender<String>, at: [f32; 3]) {
-    use cmdmx_scene::{Part, Shape};
+fn import_model(shared: &Mutex<crate::Shared>, tx: &Sender<Model>) {
     use std::path::PathBuf;
     // FIX-62: osascript cannot take the keyboard, so its own dialog opened behind the window's focus. Finder shows
     // it in front instead; hiding Finder afterwards gives the keyboard back to this window (and hides Finder's
@@ -525,37 +639,15 @@ fn import_model(shared: &Mutex<crate::Shared>, tx: &Sender<String>, at: [f32; 3]
     let Ok(bytes) = std::fs::read(&path) else {
         return note(shared, &format!("Cannot read {}", path.display()));
     };
-    let id = uuid::Uuid::new_v4().to_string();
     let name = path
         .file_stem()
         .map_or(String::new(), |n| n.to_string_lossy().into_owned());
-    let part = Part {
-        id: id.clone(),
-        name,
-        at: cmdmx_scene::At {
-            x: at[0],
-            y: at[1],
-            z: at[2],
-        },
-        rot: 0.0,
-        tilt: 0.0,
-        roll: 0.0,
-        colour: None,
-        shape: Shape::Mesh {
-            file: path.to_string_lossy().into_owned(),
-            scale: 1.0,
-        },
-    };
-    match server::add(shared, part, Some(bytes)) {
-        Ok(()) => {
-            let _ = tx.send(id);
-        }
-        Err(e) => note(shared, &e),
-    }
+    let file = path.to_string_lossy().into_owned();
+    let _ = tx.send(Model { name, file, bytes });
 }
 
 #[cfg(not(target_os = "macos"))]
-fn import_model(shared: &Mutex<crate::Shared>, _: &Sender<String>, _: [f32; 3]) {
+fn import_model(shared: &Mutex<crate::Shared>, _: &Sender<Model>) {
     note(shared, "Import needs macOS");
 }
 

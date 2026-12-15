@@ -274,7 +274,7 @@ impl Part {
     }
 
     /// The corners of the part's box, turned, relative to `at`; none for a Mesh.
-    fn corners(&self) -> Vec<[f32; 3]> {
+    pub(crate) fn corners(&self) -> Vec<[f32; 3]> {
         let Some((lo, hi)) = self.extent() else {
             return Vec::new();
         };
@@ -330,7 +330,7 @@ pub(crate) fn unturn(rot: f32, tilt: f32, roll: f32, v: [f32; 3]) -> [f32; 3] {
 /// y up turned to the plan's z up, times `scale`. `None` when the model cannot be read.
 // ponytail: node transforms are ignored; a model whose nodes move or scale its mesh is picked by
 // the mesh as stored. Walk the node tree if a model turns up that is picked wrongly.
-fn mesh_bounds(model: &[u8], scale: f32) -> Option<([f32; 3], [f32; 3])> {
+pub fn mesh_bounds(model: &[u8], scale: f32) -> Option<([f32; 3], [f32; 3])> {
     let json: Value = if model.starts_with(b"glTF") {
         let len = u32::from_le_bytes(model.get(12..16)?.try_into().ok()?) as usize;
         serde_json::from_slice(model.get(20..20usize.checked_add(len)?)?).ok()?
@@ -1023,22 +1023,32 @@ impl Stage {
 
     /// VIS-29: the nearest part surface a beam from `from` along the unit `dir` meets.
     pub fn hit(&self, from: [f32; 3], dir: [f32; 3]) -> Option<Hit> {
-        (self.parts.iter())
-            .filter_map(|p| {
-                let rel = [from[0] - p.at.x, from[1] - p.at.y, from[2] - p.at.z];
-                let (t, n) = p.hit_local(p.unturn(rel), p.unturn(dir))?;
-                Some(Hit {
-                    id: p.id.clone(),
-                    t,
-                    at: [
-                        from[0] + t * dir[0],
-                        from[1] + t * dir[1],
-                        from[2] + t * dir[2],
-                    ],
-                    normal: orient(p.rot, p.tilt, p.roll, n),
-                })
-            })
+        (self.hits(from, dir))
+            .map(|(_, h)| h)
             .min_by(|a, b| a.t.total_cmp(&b.t))
+    }
+
+    /// VIS-29, VIS-88: every part's first surface the ray meets.
+    pub(crate) fn hits(
+        &self,
+        from: [f32; 3],
+        dir: [f32; 3],
+    ) -> impl Iterator<Item = (&Part, Hit)> + '_ {
+        self.parts.iter().filter_map(move |p| {
+            let rel = [from[0] - p.at.x, from[1] - p.at.y, from[2] - p.at.z];
+            let (t, n) = p.hit_local(p.unturn(rel), p.unturn(dir))?;
+            let hit = Hit {
+                id: p.id.clone(),
+                t,
+                at: [
+                    from[0] + t * dir[0],
+                    from[1] + t * dir[1],
+                    from[2] + t * dir[2],
+                ],
+                normal: orient(p.rot, p.tilt, p.roll, n),
+            };
+            Some((p, hit))
+        })
     }
 
     /// VIS-37: the nearest part a click ray meets and its distance: a part by its surface, a Mesh

@@ -16,8 +16,8 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 5. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-6. CMDMXVIZ ships in the service candidate as a preview; V4 is built (MVR in and out, GDTF bodies, `--mvr` on its
-   own). Next tools and placing (VZB-35 + VZB-36, V3i); then the beam look (FIX-85, 86) and FIX-91.
+6. CMDMXVIZ ships in the service candidate as a preview; V4 and V3i are built (MVR in and out, GDTF bodies, tools and
+   placing with a ghost). Next the beam look (FIX-85, 86) and FIX-91.
 7. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
 8. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
@@ -44,6 +44,7 @@ Programming and small checks:
 - Tick the open lines of `tests/manual/selection-orders.md`, Stap 2 and 10 of `tests/manual/plan.md` (⌘-drop,
   ⌥-pan, accessibility) and, with a second screen, Stap 6 of `tests/manual/plan-window.md`; the next *Import GDTF*
   run in `tests/manual/app-patch.md` also checks the sheet fixes.
+- In CMDMXVIZ, Stap 90, 93, 94, 96, 97 and 99 of `tests/manual/visualiser.md`: Space, ⇧, ⌘, right-click, Import.
 - HWB-11 the top plate (`tests/hardware/top-plate.md`): it is the 1.5 mm engraving plate (owner, 2026-11-23).
   Laserlokaal cut the first strip with the acrylic's key windows and sends a recut. The stiffness and fader steps can
   run now on the first strip; the key steps wait for the recut: say which backing is stiff enough, which MX hole clips.

@@ -40,13 +40,34 @@ The sidebar, from the top:
 
 | Icon | What it does | Key |
 | --- | --- | --- |
-| Room, Deck, Box, Stairs, Screen, LED wall, Truss, Pipe | Adds that part ([Placing by hand](#placing-by-hand)) | |
-| Import model… | Adds a glTF model | |
+| Select, an arrow | Click to select, drag the selection to move it, drag on nothing to orbit; on when the window opens | **V** |
+| Orbit | A drag only orbits; in an orthographic view it pans | **O** |
+| Pan, a hand | A drag only moves the view sideways | **H** |
+| Zoom | A drag up comes closer, a drag down goes away | **Z** |
+| Frame | Frames the deck in the current view | **F** |
+| Add, a plus | Opens the list of parts to place ([Placing by hand](#placing-by-hand)) | **+** |
 | Numbers | Shows each lamp's number over it too; lit while on | **N** |
 | House light, a sun | Its level under it, "30 %": click the upper half of the icon for 10 % more, the lower half for less | **[** **]** |
 | Haze, a cloud | The same, for the haze | **{** **}** |
 | Beam quality | *Full* or *Fast* under it; a click switches | **B** |
 | Inspector | Shows or hides the inspector; lit while shown | |
+
+### Tools
+
+One tool is on at a time, lit in orange; the pointer shows which. **Select** works as the window always did, so you can
+leave it on: click to select, drag the selection to move it, drag on nothing to orbit, ⇧-drag or two fingers to pan,
+the wheel or a pinch to zoom. **Orbit**, **Pan** and **Zoom** are for a mouse without a wheel, or for whoever looks
+for them: a drag then only does that, and selects or moves nothing. The wheel, a pinch and two fingers keep working
+whatever tool is on.
+
+- **Space** held lends **Pan** for as long as you hold it; let go and the tool before is back.
+- **Esc** goes back to **Select** from any tool.
+- The pointer is an arrow with **Select**, an open hand with **Pan** that closes while you drag, and a crosshair while
+  you place a part.
+
+While a tool other than **Select** is on, a quiet line at the bottom of the current view says what a click or drag does
+and how to stop, for example "Drag to orbit · Esc for Select", or "Click to place a Deck · Shift-click to place more ·
+Esc to stop · On the floor". With **Select** the line is gone, so the stage stays clean.
 
 The inspector shows what is selected, in sections. A value with a light field behind it can be typed: click it, type,
 and press Return (*Placing by hand*). The rest only shows. A long list scrolls with the wheel or two fingers over the
@@ -192,9 +213,24 @@ lamps' places stay CMDMX's: a lamp you move in 3D moves in the Plan too, and the
   x, y, z, the turns and a colour (`#rrggbb`, empty for its own). Click a field, type, and press Return; Esc leaves it
   as it was. With more than one item selected, a field they do not share shows "—", and a typed value goes to every
   selected item. A value that is refused leaves the field as it was, and the top of the window says why.
-- **Add a part** with the icons at the top of the sidebar: Room, Deck, Box, Stairs, Screen, LED wall, Truss and Pipe. It lands
-  in the middle of the view, on the deck or the floor (a truss or pipe hangs at 4 m), already selected, so you can
-  drag it or type its sizes straight away. The sizes it starts with:
+- **Add a part** with **Add** (the plus in the sidebar, or **+**): a list opens beside the sidebar with each part's
+  icon and name. Pick one and a see-through ghost of it follows the pointer, standing on what is under the pointer:
+  the top of a deck, a box or stairs, else the floor. A truss or pipe hangs at 4 m, with a thin line down to a mark on
+  the floor or deck below it. The ghost snaps to the plan grid as a move does; hold ⌘ to place it freely. The line at
+  the bottom of the view says what it stands on.
+  - **Click** to place it: it is added as one step, selected, and the tool goes back to **Select**, so you can drag it
+    or type its sizes straight away.
+  - **Shift-click** places it and keeps placing, for a row of trusses or decks.
+  - **Esc**, a right-click or another tool stops placing with nothing added.
+  - **Return** places it in the middle of the view, for the keyboard.
+  - **Drag** a part from the list into a view to place it there in one move.
+  - Where a part cannot go, more than 500 m away (aiming just under the horizon, say), the ghost turns red and a
+    click places nothing.
+  - In a Top view the ghost stands on what you point at from above. In Front, Back, Left or Right the pointer gives
+    the two directions you see; the part stands on the first deck, box or stairs behind the pointer, in its middle,
+    else on the deck's middle or the floor beside it.
+
+  The sizes it starts with:
 
   | Part | Size |
   | --- | --- |
@@ -207,8 +243,8 @@ lamps' places stay CMDMX's: a lamp you move in 3D moves in the Plan too, and the
   | Truss | 3 m |
   | Pipe | 3 m |
 
-- **Import model…** opens a file dialog for a glTF model (`.glb` or `.gltf`); it lands in the middle of the view.
-  Finder shows the dialog, so you can type in it at once (⇧⌘G for a path); Finder is hidden again afterwards. The
+- **Import model…**, at the bottom of **Add**'s list, opens a file dialog for a glTF model (`.glb` or `.gltf`); then
+  you place it as any part, its ghost a box of its size. Finder shows the dialog, so you can type in it at once (⇧⌘G for a path); Finder is hidden again afterwards. The
   first time, macOS may ask whether CMDMX may control Finder: allow it.
 - **⌫** removes the selected parts in one step. Lamps are never added or removed here: patch them in CMDMX.
 - **Undo.** ⌘Z in CMDMXVIZ undoes the stage. A lamp's move is a change to the show: undo it in CMDMX, where each drag
@@ -333,11 +369,15 @@ so, for example **line 2: no data for 5 s**.
 
 | Do | To |
 | --- | --- |
-| Drag on nothing, or on something not selected | Orbit around the stage |
+| **V**, **O**, **H**, **Z** | Pick Select, Orbit, Pan or Zoom ([Tools](#tools)); Esc goes back to Select |
+| Space, held | Pan for as long as it is held |
+| **+** | Open or close **Add**'s list |
+| Drag on nothing, or on something not selected | Orbit around the stage (with Select or Orbit) |
 | Click a lamp or a part | Select it (an outline); ⌘-click adds or removes one; a click on nothing or Esc clears |
 | Drag the selection | Move it on the plan grid (0.1 m on its own); ⌥-drag up and down, ⌘ while dragging moves freely |
 | Let go of a lamp near a truss or pipe | It hangs under it; hold ⌃ to place it freely |
 | ⌫ | Remove the selected parts |
+| Click, Shift-click, Return | While placing: place the part; place it and keep placing; place it in the middle of the view |
 | ⇧-drag, or two fingers on the trackpad | Move the view sideways |
 | Scroll wheel, or pinch | Zoom in and out |
 | **F** | Back to the front view: from the audience, at eye height, 12 m from the stage; in a Top, Front, Back, Left or Right view, the deck framed |

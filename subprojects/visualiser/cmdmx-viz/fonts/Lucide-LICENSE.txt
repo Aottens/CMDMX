@@ -1,6 +1,7 @@
 Lucide.ttf is Lucide 1.91.0 (npm lucide-static, font/lucide.ttf), subset to the glyphs CMDMXVIZ uses
 (house, rectangle-horizontal, box, stairs-arrow-up-right, presentation, grid-3x3, fence, cylinder, import,
-hash, sun, haze, sparkles, panel-right, square, columns-2, layout-grid). https://lucide.dev
+hash, sun, haze, sparkles, panel-right, square, columns-2, layout-grid, mouse-pointer-2, rotate-3d, hand, zoom-in,
+scan, plus). https://lucide.dev
 
 ISC License
 

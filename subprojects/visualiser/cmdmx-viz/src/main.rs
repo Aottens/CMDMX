@@ -19,6 +19,7 @@ mod rig;
 mod server;
 mod split;
 mod stagefile;
+mod tools;
 mod ui;
 mod view;
 
@@ -521,6 +522,8 @@ fn main() {
         .init_resource::<ui::InspectorScroll>()
         .init_resource::<ui::Typing>()
         .init_resource::<ui::Import>()
+        .init_resource::<tools::Tools>()
+        .init_resource::<tools::Aim>()
         .init_resource::<Current>()
         .init_resource::<camera::PendingView>()
         .init_resource::<Snaps>()
@@ -534,6 +537,7 @@ fn main() {
                 edit::gizmos_on_top,
                 ui::setup,
                 edit::readout_setup,
+                tools::setup,
             ),
         )
         .add_systems(
@@ -571,6 +575,16 @@ fn main() {
                 split::chrome,
                 split::menu,
                 split::grids,
+            ),
+        )
+        .add_systems(
+            Update,
+            (
+                (tools::keys, tools::aim, tools::commit)
+                    .chain()
+                    .after(ui::scroll)
+                    .before(edit::run),
+                (tools::ghost, tools::pointer, tools::hint).after(tools::aim),
             ),
         )
         .add_systems(

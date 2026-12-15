@@ -24,6 +24,7 @@ mod panel;
 mod scatter;
 mod stage;
 mod stagefile;
+mod tools;
 mod views;
 mod window;
 pub use cells::{lay_cells, mix, CellLens, Layout, LensShape, Ray, Source};
@@ -45,15 +46,20 @@ pub use scatter::{
     MARCH_SIZE, MARCH_STEPS, SCATTER, SCATTER_G,
 };
 pub use stage::{
-    haze_colour, haze_density, haze_key, haze_step, house_brightness, house_key, house_step, At,
-    Hit, Part, Shape, Stage, HAZE_SHADE, HAZE_START, HAZE_WALL, HOUSE_FULL, HOUSE_START,
-    HOUSE_STEP,
+    haze_colour, haze_density, haze_key, haze_step, house_brightness, house_key, house_step,
+    mesh_bounds, At, Hit, Part, Shape, Stage, HAZE_SHADE, HAZE_START, HAZE_WALL, HOUSE_FULL,
+    HOUSE_START, HOUSE_STEP,
 };
 pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
+pub use tools::{
+    drag_zoom, drop_line, hint, place, placing, spot, tool_key, Nav, Placing, Pointer, Spot, Tool,
+    ToolKey, Tools, PLACE_RANGE,
+};
 pub use views::{Frame, Rect, ViewLayout, ViewType, Views, VIEW_TYPES};
 pub use window::{
     caption_at, fit, inspector, label, label_lift, numbers_key, scroll, Action,
-    Entry as SidebarEntry, Inspector, Line, Section, CAPTION, LINE_CHARS, SIDEBAR, TOOLTIP_DELAY,
+    Entry as SidebarEntry, Inspector, Line, Section, ADD_LIST, CAPTION, LINE_CHARS, SIDEBAR,
+    TOOLTIP_DELAY,
 };
 
 /// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white.

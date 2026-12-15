@@ -11,8 +11,8 @@
 
 use cmdmx_scene::{
     caption_at, fit, inspector, label, label_lift, numbers_key, scroll, typed, Action, Deck,
-    Inspector, Item, Line, Part, Scene, Stage, ADDABLE, CAPTION, LINE_CHARS, NOT_SHARED,
-    ROW_SPACING, SIDEBAR, TOOLTIP_DELAY,
+    Inspector, Item, Line, Part, Scene, Stage, Tool, ADDABLE, ADD_LIST, CAPTION, LINE_CHARS,
+    NOT_SHARED, ROW_SPACING, SIDEBAR, TOOLTIP_DELAY,
 };
 use serde_json::{json, Value};
 use std::io::{Cursor, Read, Write};
@@ -186,15 +186,26 @@ fn close3(a: [f32; 3], b: [f32; 3]) -> bool {
 
 #[test]
 fn vis_63_every_addable_kind_and_every_action_has_one_entry() {
+    // VIS-87: the parts and Import model… moved to Add's list.
     for kind in ADDABLE {
-        let n = SIDEBAR
+        let n = ADD_LIST
             .iter()
             .filter(|e| e.action == Action::Add(kind))
             .count();
         assert_eq!(n, 1, "{kind} has one entry");
     }
+    let n = ADD_LIST
+        .iter()
+        .filter(|e| e.action == Action::Import)
+        .count();
+    assert_eq!(n, 1, "Import model… has one entry");
     for action in [
-        Action::Import,
+        Action::Tool(Tool::Select),
+        Action::Tool(Tool::Orbit),
+        Action::Tool(Tool::Pan),
+        Action::Tool(Tool::Zoom),
+        Action::Frame,
+        Action::AddList,
         Action::Numbers,
         Action::House,
         Action::Haze,
@@ -206,7 +217,7 @@ fn vis_63_every_addable_kind_and_every_action_has_one_entry() {
     }
     assert_eq!(
         SIDEBAR.len(),
-        ADDABLE.len() + 9,
+        14,
         "nothing else (the three layouts of VIS-67 included)"
     );
 }
@@ -231,9 +242,11 @@ fn vis_63_every_entry_has_a_name_and_its_own_icon_from_the_font() {
 #[test]
 fn vis_63_a_tooltip_gives_the_name_and_the_key_if_there_is_one() {
     let tip = |a: Action| (SIDEBAR.iter().find(|e| e.action == a)).unwrap().tooltip();
-    assert_eq!(tip(Action::Add("Truss")), "Truss");
-    assert_eq!(tip(Action::Add("LED wall")), "LED wall");
-    assert_eq!(tip(Action::Import), "Import model…");
+    let listed = |a: Action| (ADD_LIST.iter().find(|e| e.action == a)).unwrap().tooltip();
+    assert_eq!(listed(Action::Add("Truss")), "Truss");
+    assert_eq!(listed(Action::Add("LED wall")), "LED wall");
+    assert_eq!(listed(Action::Import), "Import model…");
+    assert_eq!(tip(Action::AddList), "Add (+)");
     assert_eq!(tip(Action::Numbers), "Numbers (N)");
     assert_eq!(tip(Action::House), "House light ([ ])");
     assert_eq!(tip(Action::Haze), "Haze ({ })");
@@ -250,12 +263,14 @@ fn vis_63_the_groups_run_in_the_spec_order_with_the_inspector_last() {
         groups.windows(2).all(|w| w[0] <= w[1]),
         "a group's entries stand together: {groups:?}"
     );
+    // VIS-86, VIS-87: the tools first, then Add.
     assert_eq!(
-        group(Action::Add("Room")),
-        group(Action::Import),
-        "parts and import"
+        group(Action::Tool(Tool::Select)),
+        group(Action::Frame),
+        "the tools and Frame"
     );
-    assert!(group(Action::Import) < group(Action::Numbers));
+    assert!(group(Action::Frame) < group(Action::AddList));
+    assert!(group(Action::AddList) < group(Action::Numbers));
     assert!(group(Action::Numbers) < group(Action::House));
     assert_eq!(group(Action::House), group(Action::Haze));
     assert_eq!(group(Action::Haze), group(Action::Quality));
@@ -275,7 +290,7 @@ fn vis_63_the_groups_run_in_the_spec_order_with_the_inspector_last() {
         Some(&Action::Inspector),
         "Inspector at the bottom"
     );
-    let adds: Vec<&str> = (order.iter())
+    let adds: Vec<&str> = (ADD_LIST.iter().map(|e| &e.action))
         .filter_map(|a| match a {
             Action::Add(k) => Some(*k),
             _ => None,
