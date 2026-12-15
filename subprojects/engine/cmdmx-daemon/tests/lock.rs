@@ -11,6 +11,8 @@
     clippy::indexing_slicing
 )]
 
+mod common;
+
 use std::net::{TcpStream, UdpSocket};
 use std::os::fd::FromRawFd;
 use std::path::{Path, PathBuf};
@@ -19,6 +21,7 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
 use cmdmx_control::osc::{encode, OscArg, OscMessage};
+use common::library_loaded;
 use serde_json::{json, Value};
 use tungstenite::{Message, WebSocket};
 
@@ -782,6 +785,7 @@ fn ipc_76_library_gdtf_answers_the_sender_only_and_while_locked() {
     let mut other = connect(port);
     recv(&mut app);
     recv(&mut other);
+    library_loaded(&mut app);
     let file = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../tests/fixtures/gdtf/Generic@RGBW8@test.gdtf");
     send(

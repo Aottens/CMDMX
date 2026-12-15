@@ -11,6 +11,8 @@
     clippy::indexing_slicing
 )]
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::io::{Cursor, Write};
 use std::net::TcpStream;
@@ -19,6 +21,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
+use common::library_loaded;
 use serde_json::{json, Value};
 use tungstenite::{Message, WebSocket};
 
@@ -244,6 +247,7 @@ fn start(test: &str) -> Rig {
     );
     let mut app = connect(port);
     recv(&mut app); // the Demo's snapshot
+    library_loaded(&mut app);
     send(&mut app, json!({"cmd": "show.new", "name": "Plot"}));
     until(&mut app, "the empty show", |m| {
         m["type"] == "snapshot" && m["show"]["name"] == "Plot"
