@@ -86,6 +86,7 @@ fn turn_head(s: &mut Scene, pan: f32, tilt: f32, zoom: f32) {
         tilt,
         zoom,
         shutter: Shutter::Open,
+        gobo: None,
     };
     let b = &mut s.bodies[0];
     b.head = Some(head);
