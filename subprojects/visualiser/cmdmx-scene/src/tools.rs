@@ -288,6 +288,15 @@ pub fn place(label: &str, spot: &Spot, id: String) -> Option<Part> {
     new_part(label, id, spot.at).filter(|_| spot.ok)
 }
 
+/// VIS-88 (FIX-92): where a model's origin goes so the middle of its base stands at `at`: minus the
+/// middle of the bounds in x and y, minus the lowest z.
+pub fn model_at(at: [f32; 3], (lo, hi): ([f32; 3], [f32; 3])) -> [f32; 3] {
+    let [x, y, z] = at;
+    let [x0, y0, z0] = lo;
+    let [x1, y1, _] = hi;
+    [x - (x0 + x1) / 2.0, y - (y0 + y1) / 2.0, z - z0]
+}
+
 /// VIS-88: a Truss's or Pipe's thin line from its axis down to the mark on the surface; `None` for
 /// every other kind.
 pub fn drop_line(part: &Part, spot: &Spot) -> Option<([f32; 3], [f32; 3])> {

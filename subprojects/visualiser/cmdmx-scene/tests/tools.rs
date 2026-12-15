@@ -4,8 +4,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use cmdmx_scene::{
-    drag_zoom, drop_line, hint, place, placing, spot, tool_key, Action, Nav, Part, Placing,
-    Pointer, Spot, Stage, Tool, ToolKey, Tools, ViewType, ADDABLE, ADD_LIST, PLACE_RANGE, SIDEBAR,
+    drag_zoom, drop_line, hint, mesh_bounds, model_at, place, placing, spot, tool_key, Action, Nav,
+    Part, Placing, Pointer, Spot, Stage, Tool, ToolKey, Tools, ViewType, ADDABLE, ADD_LIST,
+    PLACE_RANGE, SIDEBAR,
 };
 
 // ---- helpers -------------------------------------------------------------------------------
@@ -463,4 +464,87 @@ fn vis_89_placing_names_the_part_and_the_surface_under_it() {
     assert!(stairs.starts_with("Click to place Stairs · "), "{stairs}");
     let model = hint(Tool::Place(Placing::Model), false, None).unwrap();
     assert!(model.starts_with("Click to place the model · "), "{model}");
+}
+
+// ---- FIX-92: a model stands on the middle of its base ------------------------------------------
+
+/// A glTF whose one mesh spans `lo` … `hi` (glTF axes, y up), with `rest` (its scenes and nodes).
+fn gltf(lo: [f32; 3], hi: [f32; 3], rest: &str) -> Vec<u8> {
+    format!(
+        r#"{{"asset":{{"version":"2.0"}},"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}}}}]}}],
+        "accessors":[{{"componentType":5126,"count":3,"type":"VEC3","min":{lo:?},"max":{hi:?}}}]{rest}}}"#
+    )
+    .into_bytes()
+}
+
+/// Where the model's box stands on the stage when it is placed at `at`: its base's middle.
+fn base(model: &[u8], at: [f32; 3]) -> [f32; 3] {
+    let bounds = mesh_bounds(model, 1.0).unwrap();
+    let (lo, hi) = bounds;
+    let o = model_at(at, bounds);
+    [
+        o[0] + (lo[0] + hi[0]) / 2.0,
+        o[1] + (lo[1] + hi[1]) / 2.0,
+        o[2] + lo[2],
+    ]
+}
+
+fn stands(a: [f32; 3], b: [f32; 3]) {
+    assert!(
+        a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-4),
+        "{a:?}, want {b:?}"
+    );
+}
+
+const AT: [f32; 3] = [1.5, 2.0, 0.6];
+
+#[test]
+fn vis_88_a_model_with_its_origin_at_its_centre_stands_on_the_spot() {
+    // 1 wide, 2 high, 3 deep: it sank 1 m into the deck.
+    let m = gltf([-0.5, -1.0, -1.5], [0.5, 1.0, 1.5], "");
+    stands(model_at(AT, mesh_bounds(&m, 1.0).unwrap()), [1.5, 2.0, 1.6]);
+    stands(base(&m, AT), AT);
+}
+
+#[test]
+fn vis_88_a_model_with_its_origin_at_a_corner_stands_under_the_pointer() {
+    // glTF x 0 … 1, up 0 … 2, z 0 … 3: on the stage x 0 … 1, y −3 … 0, z 0 … 2.
+    let m = gltf([0.0, 0.0, 0.0], [1.0, 2.0, 3.0], "");
+    stands(model_at(AT, mesh_bounds(&m, 1.0).unwrap()), [1.0, 3.5, 0.6]);
+    stands(base(&m, AT), AT);
+}
+
+#[test]
+fn vis_88_a_model_with_its_origin_at_its_bases_middle_is_not_moved() {
+    let m = gltf([-0.5, 0.0, -1.5], [0.5, 2.0, 1.5], "");
+    stands(model_at(AT, mesh_bounds(&m, 1.0).unwrap()), AT);
+}
+
+#[test]
+fn vis_88_a_models_nodes_count_in_its_bounds() {
+    // The mesh is centred, but its node lifts it 1 m: it already stands on its base.
+    let mesh = |nodes: &str| {
+        gltf(
+            [-0.5, -1.0, -1.5],
+            [0.5, 1.0, 1.5],
+            &format!(r#","scenes":[{{"nodes":[0]}}],"nodes":{nodes}"#),
+        )
+    };
+    let lifted = mesh(r#"[{"mesh":0,"translation":[0,1,0]}]"#);
+    stands(model_at(AT, mesh_bounds(&lifted, 1.0).unwrap()), AT);
+    // A parent that scales by 2 and moves 4 along x, its child turned a quarter about glTF's y
+    // (3 m wide, 1 m deep) : x 1 … 7, y −1 … 1, z −2 … 2.
+    let turned = r#"[{"children":[1],"matrix":[2,0,0,0, 0,2,0,0, 0,0,2,0, 4,0,0,1]},
+        {"mesh":0,"rotation":[0,0.70710678,0,0.70710678]}]"#;
+    let (lo, hi) = mesh_bounds(&mesh(turned), 1.0).unwrap();
+    stands(lo, [1.0, -1.0, -2.0]);
+    stands(hi, [7.0, 1.0, 2.0]);
+    // A node's own scale, with its translation and the part's scale: z (1 ± 3) × 0.5.
+    let scaled = mesh(r#"[{"mesh":0,"translation":[0,1,0],"scale":[1,3,1]}]"#);
+    let (lo, hi) = mesh_bounds(&scaled, 0.5).unwrap();
+    stands(lo, [-0.25, -0.75, -1.0]);
+    stands(hi, [0.25, 0.75, 2.0]);
+    // A damaged file whose nodes hold each other ends.
+    let ring = mesh(r#"[{"mesh":0,"children":[1]},{"children":[0]}]"#);
+    assert!(mesh_bounds(&ring, 1.0).is_some());
 }

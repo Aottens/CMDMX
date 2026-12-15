@@ -1,6 +1,7 @@
 //! VIS-26..29 (V3): the stage as parts by numbers, its MVR file, undo and where a beam meets a part.
 //! Plan coordinates: x to the audience's right, y from the front edge to the back, z up, metres.
 
+use crate::gdtf::{mul, Mat};
 use crate::head::{orient, rotate};
 use crate::{Deck, Quality, ViewLayout, ViewType};
 use serde::{Deserialize, Serialize};
@@ -327,9 +328,8 @@ pub(crate) fn unturn(rot: f32, tilt: f32, roll: f32, v: [f32; 3]) -> [f32; 3] {
 }
 
 /// VIS-37: a Mesh's box in its own frame, from the glTF's `POSITION` accessors (`min` and `max`),
-/// y up turned to the plan's z up, times `scale`. `None` when the model cannot be read.
-// ponytail: node transforms are ignored; a model whose nodes move or scale its mesh is picked by
-// the mesh as stored. Walk the node tree if a model turns up that is picked wrongly.
+/// y up turned to the plan's z up, times `scale`. The meshes sit where Scene(0)'s nodes put them
+/// (without scenes, as stored). `None` when the model cannot be read.
 pub fn mesh_bounds(model: &[u8], scale: f32) -> Option<([f32; 3], [f32; 3])> {
     let json: Value = if model.starts_with(b"glTF") {
         let len = u32::from_le_bytes(model.get(12..16)?.try_into().ok()?) as usize;
@@ -337,33 +337,69 @@ pub fn mesh_bounds(model: &[u8], scale: f32) -> Option<([f32; 3], [f32; 3])> {
     } else {
         serde_json::from_slice(model).ok()?
     };
-    let vec3 = |v: Option<&Value>| -> Option<[f32; 3]> {
-        let [x, y, z] = v?.as_array()?.as_slice() else {
-            return None;
-        };
-        Some([x.as_f64()? as f32, y.as_f64()? as f32, z.as_f64()? as f32])
-    };
     let accessors = json.get("accessors")?.as_array()?;
+    let meshes = json.get("meshes")?.as_array()?;
+    let one: Mat = std::array::from_fn(|r| std::array::from_fn(|c| f32::from(u8::from(r == c))));
+    // Every mesh with the matrix that carries it, each node at most once.
+    let mut uses: Vec<(&Value, Mat)> = Vec::new();
+    match json.pointer("/scenes/0/nodes").and_then(Value::as_array) {
+        None => uses.extend(meshes.iter().map(|m| (m, one))),
+        Some(roots) => {
+            let nodes = json.get("nodes").and_then(Value::as_array);
+            let index = |v: &Value| usize::try_from(v.as_u64()?).ok();
+            let mut stack: Vec<(usize, Mat)> =
+                roots.iter().filter_map(index).map(|i| (i, one)).collect();
+            let mut seen = std::collections::HashSet::new();
+            while let Some((i, parent)) = stack.pop() {
+                let Some(node) = nodes.and_then(|n| n.get(i)) else {
+                    continue;
+                };
+                if !seen.insert(i) {
+                    continue;
+                }
+                let world = mul(&parent, &node_matrix(node));
+                if let Some(m) = node.get("mesh").and_then(index).and_then(|m| meshes.get(m)) {
+                    uses.push((m, world));
+                }
+                let kids = node.get("children").and_then(Value::as_array);
+                stack.extend(
+                    kids.into_iter()
+                        .flatten()
+                        .filter_map(index)
+                        .map(|k| (k, world)),
+                );
+            }
+        }
+    }
     let (mut lo, mut hi, mut any) = ([f32::MAX; 3], [f32::MIN; 3], false);
-    for prim in (json.get("meshes")?.as_array()?.iter())
-        .filter_map(|m| m.get("primitives")?.as_array())
-        .flatten()
+    for (prim, world) in uses
+        .into_iter()
+        .filter_map(|(m, w)| Some((m.get("primitives")?.as_array()?, w)))
+        .flat_map(|(ps, w)| ps.iter().map(move |p| (p, w)))
     {
         let Some(a) = (prim.pointer("/attributes/POSITION").and_then(Value::as_u64))
             .and_then(|i| accessors.get(usize::try_from(i).ok()?))
         else {
             continue;
         };
-        let (Some(min), Some(max)) = (vec3(a.get("min")), vec3(a.get("max"))) else {
+        let (Some(min), Some(max)) = (floats::<3>(a.get("min")), floats::<3>(a.get("max"))) else {
             continue;
         };
         any = true;
-        for ((l, h), (a, b)) in lo
-            .iter_mut()
-            .zip(hi.iter_mut())
-            .zip(min.into_iter().zip(max))
-        {
-            (*l, *h) = (l.min(a), h.max(b));
+        for corner in 0..8 {
+            let [x, y, z] = std::array::from_fn(|k| {
+                if corner >> k & 1 == 0 {
+                    min.get(k)
+                } else {
+                    max.get(k)
+                }
+                .copied()
+                .unwrap_or(0.0)
+            });
+            let p = apply(&world, [x, y, z]);
+            for ((l, h), v) in lo.iter_mut().zip(hi.iter_mut()).zip(p) {
+                (*l, *h) = (l.min(v), h.max(v));
+            }
         }
     }
     let ([x0, y0, z0], [x1, y1, z1]) = (lo, hi);
@@ -374,6 +410,57 @@ pub fn mesh_bounds(model: &[u8], scale: f32) -> Option<([f32; 3], [f32; 3])> {
             [x1, -z0, y1].map(|v| v * scale),
         )
     })
+}
+
+/// `v` as exactly `N` numbers.
+fn floats<const N: usize>(v: Option<&Value>) -> Option<[f32; N]> {
+    let a = v?.as_array()?;
+    (a.len() == N).then_some(())?;
+    let mut o = [0.0; N];
+    for (o, x) in o.iter_mut().zip(a) {
+        *o = x.as_f64()? as f32;
+    }
+    Some(o)
+}
+
+/// A glTF node's own matrix, row-major: its column-major `matrix`, else translation, rotation
+/// (quaternion x, y, z, w) and scale.
+fn node_matrix(node: &Value) -> Mat {
+    if let Some(m) = floats::<16>(node.get("matrix")) {
+        return std::array::from_fn(|r| {
+            std::array::from_fn(|c| m.get(c * 4 + r).copied().unwrap_or(0.0))
+        });
+    }
+    let [tx, ty, tz] = floats(node.get("translation")).unwrap_or([0.0; 3]);
+    let [x, y, z, w] = floats(node.get("rotation")).unwrap_or([0.0, 0.0, 0.0, 1.0]);
+    let [sx, sy, sz] = floats(node.get("scale")).unwrap_or([1.0; 3]);
+    [
+        [
+            (1.0 - 2.0 * (y * y + z * z)) * sx,
+            2.0 * (x * y - z * w) * sy,
+            2.0 * (x * z + y * w) * sz,
+            tx,
+        ],
+        [
+            2.0 * (x * y + z * w) * sx,
+            (1.0 - 2.0 * (x * x + z * z)) * sy,
+            2.0 * (y * z - x * w) * sz,
+            ty,
+        ],
+        [
+            2.0 * (x * z - y * w) * sx,
+            2.0 * (y * z + x * w) * sy,
+            (1.0 - 2.0 * (x * x + y * y)) * sz,
+            tz,
+        ],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+/// The point `p` through `m`.
+fn apply(m: &Mat, [x, y, z]: [f32; 3]) -> [f32; 3] {
+    let [r0, r1, r2, _] = *m;
+    [r0, r1, r2].map(|[a, b, c, d]| a * x + b * y + c * z + d)
 }
 
 /// A solid box met from outside: the distance to the entry face and its normal.

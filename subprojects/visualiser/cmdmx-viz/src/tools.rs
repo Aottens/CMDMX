@@ -11,8 +11,8 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::window::{CursorIcon, PrimaryWindow, SystemCursorIcon};
 use cmdmx_scene::{
-    drop_line, hint as hint_text, mesh_bounds, new_part, place, spot, tool_key, At, Item, Part,
-    Placing, Pointer, Scene, Shape, Spot, Tool, ToolKey, OWN_GRID,
+    drop_line, hint as hint_text, mesh_bounds, model_at, new_part, place, spot, tool_key, At, Item,
+    Part, Placing, Pointer, Scene, Shape, Spot, Tool, ToolKey, OWN_GRID,
 };
 
 use crate::edit::{note, Edit};
@@ -154,13 +154,14 @@ pub fn commit(
     let made = match what {
         Placing::Kind(label) => place(label, &at, id.clone()).map(|p| (p, None)),
         Placing::Model => import.pending.as_ref().filter(|_| at.ok).map(|m| {
+            let o = (mesh_bounds(&m.bytes, 1.0)).map_or(at.at, |b| model_at(at.at, b));
             let part = Part {
                 id: id.clone(),
                 name: m.name.clone(),
                 at: At {
-                    x: at.at[0],
-                    y: at.at[1],
-                    z: at.at[2],
+                    x: o[0],
+                    y: o[1],
+                    z: o[2],
                 },
                 rot: 0.0,
                 tilt: 0.0,
@@ -317,7 +318,7 @@ pub fn ghost(
                 vis.set_if_neq(Visibility::Hidden);
                 return;
             };
-            let mut mid = spot.at;
+            let mut mid = model_at(spot.at, (lo, hi));
             let mut size = [0.0; 3];
             for ((m, s), (l, h)) in mid.iter_mut().zip(&mut size).zip(lo.iter().zip(&hi)) {
                 *m += (l + h) / 2.0;

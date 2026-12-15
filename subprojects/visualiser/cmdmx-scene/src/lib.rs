@@ -52,8 +52,8 @@ pub use stage::{
 };
 pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
 pub use tools::{
-    drag_zoom, drop_line, hint, place, placing, spot, tool_key, Nav, Placing, Pointer, Spot, Tool,
-    ToolKey, Tools, PLACE_RANGE,
+    drag_zoom, drop_line, hint, model_at, place, placing, spot, tool_key, Nav, Placing, Pointer,
+    Spot, Tool, ToolKey, Tools, PLACE_RANGE,
 };
 pub use views::{Frame, Rect, ViewLayout, ViewType, Views, VIEW_TYPES};
 pub use window::{
