@@ -272,7 +272,7 @@ V3i's tools and placing, VZB-35 + VZB-36 (VIS-86..91):
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
 block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i are built. Next: the beam
-look's FIX rows (FIX-85, 86), its spec being written; then FIX-93 (the unplaced row's names in a small view) and FIX-94
+look (FIX-85, 86; V3j's spec, VIZ-14, waits for the owner); then FIX-93 (the unplaced row's names in a small view) and FIX-94
 (a flaky test). FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
