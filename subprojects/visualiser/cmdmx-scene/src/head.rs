@@ -3,7 +3,7 @@
 
 use crate::gobo::{self, Gobo};
 use crate::{Kind, WARM_WHITE};
-use cmdmx_core::attribute::AttributeDef;
+use cmdmx_core::attribute::{AttributeDef, AttributeGroup};
 use cmdmx_core::colour::rgb_equivalent;
 use cmdmx_core::profile::{ColourMixing, ColourSystem, FixtureKind, Mode};
 use serde::Serialize;
@@ -100,8 +100,23 @@ fn mix(dmx: &[u8], base: usize, mixing: &ColourMixing, atts: &[AttributeDef]) ->
     rgb.map(|c| c.clamp(0.0, 1.0))
 }
 
+/// VIS-16 / FIX-97: a colour wheel, whatever the spelling ("Color Wheel 1", "Colour", "Colors 2").
+fn colour_wheel(a: &AttributeDef) -> bool {
+    let n = a.name.to_lowercase().replace("colour", "color");
+    let bare = n.trim_end_matches(|c: char| c.is_ascii_digit() || c.is_whitespace());
+    a.group == AttributeGroup::C
+        && !a.emitter
+        && !n.contains("macro")
+        && ((n.contains("color") && n.contains("wheel")) || bare == "color" || bare == "colors")
+}
+
+/// VIS-16: the colour in the light of the first wheel with coloured slots (a fine or a rotation
+/// channel has none), else of the first wheel.
 fn wheel(dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Option<[f32; 3]> {
-    let a = atts.iter().find(|a| a.name.starts_with("Colour Wheel"))?;
+    let wheels = || atts.iter().filter(|a| colour_wheel(a));
+    let a = wheels()
+        .find(|a| a.slots.iter().any(|s| s.colour.is_some()))
+        .or_else(|| wheels().next())?;
     let b = byte(dmx, base, a.channel);
     let slot = a.slots.iter().find(|s| (s.from..=s.to).contains(&b));
     Some(
@@ -183,7 +198,15 @@ pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> De
         Some(m) => mix(dmx, base, m, &mode.attributes),
         None => wheel_rgb.unwrap_or(WARM_WHITE),
     };
-    let lit = mode.virtual_dimmer || mode.has_colour() || wheel_rgb.is_some();
+    // VIS-16: "no intensity at all but colour": a dimmer by another name ("Master dimmer",
+    // "Dimmer/Strobe") is an intensity we do not read, so a wheel does not light that lamp.
+    let other_dimmer = || {
+        mode.attributes.iter().any(|a| {
+            let n = a.name.to_lowercase();
+            a.group == AttributeGroup::I && ["dim", "intensity"].iter().any(|w| n.contains(w))
+        })
+    };
+    let lit = mode.virtual_dimmer || mode.has_colour() || (wheel_rgb.is_some() && !other_dimmer());
     let m = motion(mode, dmx, base, &mode.attributes);
     let kind = match mode.kind() {
         FixtureKind::Mover => Kind::Mover,
@@ -209,10 +232,14 @@ pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> De
             let cm = motion(mode, dmx, base, &c.attributes);
             Head {
                 i: own * dimmer.unwrap_or(1.0),
-                rgb: c
-                    .colour
-                    .as_ref()
-                    .map_or(WARM_WHITE, |m| mix(dmx, base, m, &c.attributes)),
+                rgb: c.colour.as_ref().map_or_else(
+                    || {
+                        wheel(dmx, base, &c.attributes)
+                            .or(wheel_rgb)
+                            .unwrap_or(WARM_WHITE)
+                    },
+                    |m| mix(dmx, base, m, &c.attributes),
+                ),
                 pan: cm.pan.unwrap_or(head.pan),
                 tilt: cm.tilt.unwrap_or(head.tilt),
                 zoom: cm.zoom.unwrap_or(head.zoom),
