@@ -325,7 +325,8 @@ Stap 88.
 - [ ] Stap 97: Esc mid-placing and a right-click mid-placing: nothing placed, Select back. Return while placing: the
       part at the middle of the view.
 - [ ] Stap 98: a part dragged from the list into a view and let go: placed there.
-- [ ] Stap 99: **Import model…**: the file dialog, then a box-shaped ghost of the model; a click places it. The
+- [ ] Stap 99: **Import model…**: the file dialog, then a box-shaped ghost of the model standing on the surface,
+      the middle of its base under the pointer; a click places it there (FIX-92). The
       manual's *Tools* and *Placing by hand* match what the window does.
 
 ## After
