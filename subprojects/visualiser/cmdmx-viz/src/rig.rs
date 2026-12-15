@@ -12,8 +12,9 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use cmdmx_scene::gdtf::Model;
 use cmdmx_scene::{
-    beam_edges, cut_off, march_steps, pool_angles, pool_power, unevenness, Body, Deck, Fixture3d,
-    Kind, LensShape, Light, Part, Scene, Shape, Source, Stage, DEFAULT_PITCH,
+    beam_edges, cut_off, gobo_pool_angles, gobo_steps, march_steps, pool_angles, pool_power,
+    unevenness, Body, Deck, Fixture3d, Kind, LensShape, Light, Part, Scene, Shape, Source, Stage,
+    DEFAULT_PITCH,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -36,8 +37,8 @@ pub struct Rig;
 /// An emitter's place in the scene: the body's index and which of its lights it carries.
 #[derive(Component, Clone, Copy)]
 pub struct Emit {
-    body: usize,
-    source: Source,
+    pub(crate) body: usize,
+    pub(crate) source: Source,
 }
 /// A mover's yoke (the arms), turned by its body's pan; holds the body's index.
 #[derive(Component)]
@@ -65,7 +66,7 @@ pub struct BeamShape {
 pub struct Pool;
 /// VIS-56: a pool's power against a 25° beam's, written by `aim_beams` for `relight`.
 #[derive(Component, PartialEq)]
-pub struct PoolPower(f32);
+pub struct PoolPower(pub(crate) f32);
 /// VIS-65: the label of body `body`, hung on `at` (Bevy axes); its text follows `label()`. An unplaced
 /// body's has a `rank` in the row, `low` is the point of the row's lowest tier, and a second label
 /// with `number` set holds the number alone (FIX-93), so both boxes are always laid out.
@@ -752,6 +753,7 @@ pub fn pose(
 /// or the floor. A cone's mesh is written only when its beam changed; length 0 hides it.
 pub fn aim_beams(
     current: Res<Current>,
+    time: Res<Time>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut beams: ResMut<Assets<BeamMaterial>>,
     mut cones: Query<
@@ -801,6 +803,8 @@ pub fn aim_beams(
                 // The light's own fields stay (`relight` writes them).
                 m.beam = BeamUniform {
                     colour: m.beam.colour,
+                    gobo_x: m.beam.gobo_x,
+                    gobo_y: m.beam.gobo_y,
                     shape: u.shape.with_z(m.beam.shape.z).with_w(m.beam.shape.w),
                     ..u
                 };
@@ -809,16 +813,20 @@ pub fn aim_beams(
             shape.len = b.len;
         }
     }
+    let now = time.elapsed_secs_f64();
     for (e, mut t, mut s, mut power) in &mut pools {
         let Some(b) = beam_of(scene, &current.stage, e) else {
             continue;
         };
-        let d = to_bevy(b.dir);
-        let up = if d.y.abs() > 0.99 { Vec3::X } else { Vec3::Y };
         // The light sits at the lens (nothing behind it is lit); its cone gives the pool's width
-        // where the beam ends.
-        *t = Transform::from_translation(to_bevy(b.from)).looking_to(d, up);
-        let (inner, outer) = pool_angles(b.lens, b.angle, b.field, b.len);
+        // where the beam ends. Its turn is `gobo::dress`'s (every frame, the gobo turns).
+        t.translation = to_bevy(b.from);
+        // VIS-100: with a gobo the light texture lies exactly as the beam's picture.
+        let (inner, outer) = if scene.gobo(e.body, now).is_some() {
+            gobo_pool_angles(b.lens, b.angle, b.field, b.len)
+        } else {
+            pool_angles(b.lens, b.angle, b.field, b.len)
+        };
         s.range = b.len + 1.0;
         s.outer_angle = outer;
         s.inner_angle = inner;
@@ -888,7 +896,13 @@ pub fn relight(
         let Some(now) = beams.get(&m.0).map(|m| m.beam) else {
             continue;
         };
-        let steps = march_steps(current.stage.quality(), now.size(eye.unwrap_or(Vec3::ZERO)));
+        let size = now.size(eye.unwrap_or(Vec3::ZERO));
+        // VIS-99: a beam with a gobo is solved in its own pieces.
+        let steps = if now.gobo_y.w > 0.0 {
+            gobo_steps(current.stage.quality(), size)
+        } else {
+            march_steps(current.stage.quality(), size)
+        };
         // VIS-92..94: the linear light, lifted, over the fixture's beams.
         let c = l.beam();
         let k = cmdmx_scene::lift(c) * scene.share(e.body) * dim;

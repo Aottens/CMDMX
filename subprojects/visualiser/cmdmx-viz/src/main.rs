@@ -13,6 +13,7 @@
 mod beam;
 mod camera;
 mod edit;
+mod gobo;
 mod net;
 mod pictures;
 mod place;
@@ -537,6 +538,11 @@ fn main() {
         .init_resource::<Current>()
         .init_resource::<camera::PendingView>()
         .init_resource::<Snaps>()
+        .add_systems(PreStartup, gobo::setup)
+        .add_systems(
+            Update,
+            gobo::dress.after(rig::aim_beams).before(rig::relight),
+        )
         .add_systems(
             Startup,
             (

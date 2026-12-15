@@ -243,8 +243,20 @@ pub fn orient(rot: f32, tilt: f32, roll: f32, v: [f32; 3]) -> [f32; 3] {
 
 /// VIS-17: where a head at `pan` and `head_tilt` degrees aims, in the plan's frame.
 pub fn aim(rot: f32, tilt: f32, roll: f32, pan: f32, head_tilt: f32) -> [f32; 3] {
-    let own = rotate(2, -pan, rotate(0, head_tilt, [0.0, 0.0, -1.0]));
-    orient(rot, tilt, roll, own)
+    head_turn(rot, tilt, roll, pan, head_tilt, [0.0, 0.0, -1.0])
+}
+
+/// VIS-100: a vector of the head's own frame (beam (0,0,-1), x, y) in the plan's frame: the head's
+/// tilt, then the pan, then the body's place; `aim` is this for the beam.
+pub(crate) fn head_turn(
+    rot: f32,
+    tilt: f32,
+    roll: f32,
+    pan: f32,
+    head_tilt: f32,
+    v: [f32; 3],
+) -> [f32; 3] {
+    orient(rot, tilt, roll, rotate(2, -pan, rotate(0, head_tilt, v)))
 }
 
 /// How far a mover's tilt pivot sits above its lens plane (and its lens below the pivot), in metres.

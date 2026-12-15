@@ -19,6 +19,7 @@ mod cells;
 mod edit;
 pub mod gdtf;
 mod gobo;
+mod gobo_beam;
 mod handle;
 mod head;
 mod net;
@@ -41,6 +42,9 @@ pub use gdtf::Fixture3d;
 pub use gobo::{
     gobo_number, gobo_slot, slot_does, stand_in, Gobo, Picture, SlotDoes, GOBO_MARGIN, GOBO_TEXELS,
     SHAKE_DEGREES, SHAKE_FAST, SHAKE_SLOW, STAND_INS, TURN_FAST, TURN_SLOW,
+};
+pub use gobo_beam::{
+    gobo_light, gobo_place, gobo_pool_angles, gobo_steps, held_field, turned, GoboView, GOBO_BLUR,
 };
 pub use handle::{
     axis_point, grab, handle, move_label, ring_angle, target, turn_each, turn_label, Grip, Handle,
@@ -309,9 +313,18 @@ pub fn falloff(off_deg: f32, beam_deg: f32, field_deg: f32) -> f32 {
 /// its inner angle is 0, the softest pool Bevy can draw.
 pub fn pool_angles(lens: f32, beam_deg: f32, field_deg: f32, d: f32) -> (f32, f32) {
     let outer = pool_half_angle(lens, cut_off(field_deg), d);
+    (pool_inner(lens, beam_deg, d, outer), outer)
+}
+
+/// VIS-36, VIS-100: the inner angle for a pool with outer angle `outer`.
+pub(crate) fn pool_inner(lens: f32, beam_deg: f32, d: f32, outer: f32) -> f32 {
     let (cos_o, cos_phi) = (outer.cos(), pool_half_angle(lens, beam_deg, d).cos());
     let cos_i = cos_o + (cos_phi - cos_o) / AT_BEAM.sqrt();
-    (if cos_i >= 1.0 { 0.0 } else { cos_i.acos() }, outer)
+    if cos_i >= 1.0 {
+        0.0
+    } else {
+        cos_i.acos()
+    }
 }
 
 /// VIS-56: a pool's power against a 25° beam's: the solid angle of that cone over its own, so

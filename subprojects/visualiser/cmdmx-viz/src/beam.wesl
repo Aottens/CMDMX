@@ -17,7 +17,7 @@ struct Beam {
     colour: vec4<f32>,
     // x: the cut-off half angle (radians), y: the beam angle (degrees), z: the extinction, w: steps.
     shape: vec4<f32>,
-    // x: g, y: the reference lens (m), z: one over the haze tile (1 / m).
+    // x: g, y: the reference lens (m), z: one over the haze tile (1 / m), w: the gobo's blur (VIS-99).
     consts: vec4<f32>,
     // The falloff's four knots: degrees off the axis, the light, the slope.
     xs: vec4<f32>,
@@ -25,6 +25,10 @@ struct Beam {
     slopes: vec4<f32>,
     // VIS-95: xyz: the haze's drift (tiles per second, plan axes), w: the unevenness (0 is an even haze).
     haze: vec4<f32>,
+    // VIS-99: xyz: the gobo picture's right (world), w: tan of half the field angle.
+    gobo_x: vec4<f32>,
+    // VIS-99: xyz: the picture's top, w: 1 with a gobo, 0 without.
+    gobo_y: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> beam: Beam;
@@ -32,7 +36,13 @@ struct Beam {
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var haze_noise: texture_3d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var haze_sampler: sampler;
 
+// VIS-99: the gobo's texture and its sampler (mips, anisotropic, clamped).
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var gobo_picture: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var gobo_sampler: sampler;
+
 const INF: f32 = 1.0e30;
+// VIS-99: Rust `GOBO_MARGIN` (`gobo.rs`): the picture's circle is this much smaller than its texture.
+const GOBO_MARGIN: f32 = 1.2;
 
 // Rust `falloff` (`lib.rs`): the cubic Hermite curve through the knots; none from the last knot on.
 fn falloff(off_deg: f32) -> f32 {
@@ -190,6 +200,49 @@ fn jitter(frag: vec2<f32>) -> f32 {
     return fract(52.9829189 * fract(dot(frag, vec2<f32>(0.06711056, 0.00583715))));
 }
 
+// The stretch `a..b` of the ray solved in one: the midpoint for the fade and the phase, the profile
+// at the rms radius along the chord, `sqrt(b^2 + h^2 / 3)`, so a side view is not as bright as the
+// axis. Times the stretch's length.
+fn solve(eye: vec3<f32>, ray: vec3<f32>, a: f32, b: f32, f: Fixed) -> f32 {
+    let tm = 0.5 * (a + b);
+    let p = eye + ray * tm;
+    let rel = p - beam.lens_at.xyz;
+    let along = dot(rel, beam.axis.xyz);
+    let m = length(rel - beam.axis.xyz * along);
+    let c = dot(ray, beam.axis.xyz);
+    let h = 0.5 * (b - a) * sqrt(max(1.0 - c * c, 0.0));
+    return scatter_at(p, ray, along, sqrt(m * m + h * h / 3.0), f) * (b - a);
+}
+
+// Rust `gobo_place` (`gobo_beam.rs`): where `p` lies in the picture: x right, y up, 1 at the field's
+// edge across the beam at the point's distance along it.
+fn gobo_place(p: vec3<f32>) -> vec2<f32> {
+    let rel = p - beam.lens_at.xyz;
+    let r = max(beam.lens_at.w * 0.5 + dot(rel, beam.axis.xyz) * beam.gobo_x.w, 1.0e-4);
+    return vec2<f32>(dot(rel, beam.gobo_x.xyz), dot(rel, beam.gobo_y.xyz)) / r;
+}
+
+// Rust `gobo_light`'s one piece (`gobo_beam.rs`): the picture's mean along the line between two
+// places, as one anisotropic sample: at their middle, as long as their difference along the line
+// (at least the blur) and the blur across it.
+fn gobo_sample(a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let to_uv = vec2<f32>(0.5 / GOBO_MARGIN, -0.5 / GOBO_MARGIN);
+    let d = (b - a) * to_uv;
+    let len = length(d);
+    var dir = vec2<f32>(1.0, 0.0);
+    if len > 1.0e-6 {
+        dir = d / len;
+    }
+    let uv = 0.5 + 0.5 * (a + b) * to_uv;
+    return textureSampleGrad(
+        gobo_picture,
+        gobo_sampler,
+        uv,
+        dir * max(len, beam.consts.w),
+        vec2<f32>(-dir.y, dir.x) * beam.consts.w,
+    ).r;
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // VIS-68: an orthographic view (clip_from_view[3][3] is 1) has one ray for every pixel, the
@@ -218,7 +271,23 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let f = fixed();
     let steps = u32(beam.shape.w);
     var sum = 0.0;
-    if steps > 1u {
+    if beam.gobo_y.w > 0.0 {
+        // VIS-99: a gobo: `steps` equal pieces, each solved in one and lit by one sample of the
+        // picture along its line; no jitter, so no grain.
+        let dt = (span.y - span.x) / f32(max(steps, 1u));
+        var p0 = gobo_place(eye + ray * span.x);
+        for (var i = 0u; i < max(steps, 1u); i++) {
+            let a = span.x + f32(i) * dt;
+            let b = a + dt;
+            let p1 = gobo_place(eye + ray * b);
+            var s = solve(eye, ray, a, b, f);
+            if beam.haze.w > 0.0 {
+                s *= haze_at(eye + ray * (0.5 * (a + b)));
+            }
+            sum += s * gobo_sample(p0, p1);
+            p0 = p1;
+        }
+    } else if steps > 1u {
         // Marched: `steps` equal pieces, each sampled at a jittered place.
         let dt = (span.y - span.x) / f32(steps);
         let j = jitter(in.position.xy);
@@ -234,16 +303,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             sum += s * dt;
         }
     } else {
-        // Solved in one: the midpoint for the fade and the phase, the profile at the rms radius
-        // along the chord, `sqrt(b^2 + h^2 / 3)`, so a side view is not as bright as the axis.
-        let tm = 0.5 * (span.x + span.y);
-        let p = eye + ray * tm;
-        let rel = p - beam.lens_at.xyz;
-        let along = dot(rel, axis);
-        let b = length(rel - axis * along);
-        let c = dot(ray, axis);
-        let h = 0.5 * (span.y - span.x) * sqrt(max(1.0 - c * c, 0.0));
-        sum = scatter_at(p, ray, along, sqrt(b * b + h * h / 3.0), f) * (span.y - span.x);
+        sum = solve(eye, ray, span.x, span.y, f);
     }
     // Alpha 0: Bevy's `Add` is premultiplied blending (src + dst * (1 - alpha)), so 0 adds only.
     return vec4<f32>(beam.colour.rgb * beam.colour.w * sum, 0.0);
