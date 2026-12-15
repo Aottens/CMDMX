@@ -105,6 +105,12 @@ mod tests {
         let home = std::env::temp_dir().join(format!("cmdmx-viz-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(&home).unwrap();
+        // macOS sets close-on-exec after the socket exists: no other test's child may start while
+        // the listener is open, nor this one before it is closed.
+        static SPAWN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = SPAWN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let port = TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
