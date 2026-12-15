@@ -17,6 +17,7 @@ use std::sync::Arc;
 mod cells;
 mod edit;
 pub mod gdtf;
+mod gobo;
 mod handle;
 mod head;
 mod net;
@@ -34,6 +35,10 @@ pub use edit::{
     OWN_GRID,
 };
 pub use gdtf::Fixture3d;
+pub use gobo::{
+    gobo_number, gobo_slot, slot_does, stand_in, Gobo, Picture, SlotDoes, GOBO_MARGIN, GOBO_TEXELS,
+    SHAKE_DEGREES, SHAKE_FAST, SHAKE_SLOW, STAND_INS, TURN_FAST, TURN_SLOW,
+};
 pub use handle::{
     axis_point, grab, handle, move_label, ring_angle, target, turn_each, turn_label, Grip, Handle,
     Ring, Target, Turning, EDGE, HEIGHT_STEP, REACH, RING, TURN_STEP, TURN_STEPS,

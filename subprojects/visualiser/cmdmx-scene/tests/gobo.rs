@@ -149,7 +149,11 @@ fn vis_97_the_wheel_runs_and_ccw_runs_backwards() {
 
 #[test]
 fn vis_97_a_wheel_without_gobos_has_none_to_run() {
-    let m = mode(&[wheel("Gobo", 1, &[("Open", 0, 99), ("Rotate CW", 100, 255)])]);
+    let m = mode(&[wheel(
+        "Gobo",
+        1,
+        &[("Open", 0, 99), ("Rotate CW", 100, 255)],
+    )]);
     assert_eq!(gobo(&m, &[200]), None);
 }
 
@@ -350,7 +354,11 @@ fn vis_97_names_of_the_qlc_library_and_what_each_does() {
         ("Star", false, SlotDoes::Open),
     ];
     for (name, picture, want) in table {
-        assert_eq!(slot_does(name, picture), want, "{name:?}, picture {picture}");
+        assert_eq!(
+            slot_does(name, picture),
+            want,
+            "{name:?}, picture {picture}"
+        );
     }
 }
 
@@ -413,7 +421,12 @@ fn vis_98_the_twelve_stand_ins_all_differ() {
                 let (x, y) = ((k % 100) as f32 / 50.0 - 1.0, (k / 100) as f32 / 50.0 - 1.0);
                 apart += (a.light(x, y) - b.light(x, y)).abs() / 10_000.0;
             }
-            assert!(apart > 0.05, "{} and {}: {apart}", STAND_INS[i], STAND_INS[j]);
+            assert!(
+                apart > 0.05,
+                "{} and {}: {apart}",
+                STAND_INS[i],
+                STAND_INS[j]
+            );
         }
     }
 }
@@ -430,7 +443,12 @@ fn vis_98_a_stand_in_is_black_outside_its_circle() {
         let p = stand_in(n);
         for k in 0..72 {
             let (s, c) = (k as f32 * 5.0).to_radians().sin_cos();
-            assert_eq!(p.light(1.03 * c, 1.03 * s), 0.0, "{}", STAND_INS[n as usize - 1]);
+            assert_eq!(
+                p.light(1.03 * c, 1.03 * s),
+                0.0,
+                "{}",
+                STAND_INS[n as usize - 1]
+            );
         }
     }
 }
@@ -498,7 +516,10 @@ fn vis_101_the_row_names_the_slot_and_says_stand_in() {
 #[test]
 fn vis_101_a_long_name_is_cut_and_keeps_stand_in() {
     let got = row(&rig([128, 0]), &[1]).unwrap();
-    assert!(got.starts_with("Rotate CW") && got.ends_with("… (stand-in)"), "{got}");
+    assert!(
+        got.starts_with("Rotate CW") && got.ends_with("… (stand-in)"),
+        "{got}"
+    );
     assert!("Gobo".len() + got.chars().count() <= cmdmx_scene::LINE_CHARS);
 }
 
@@ -509,7 +530,15 @@ fn vis_101_the_row_stands_under_the_light() {
     let labels: Vec<&str> = live.lines.iter().map(|l| l.label.as_str()).collect();
     assert_eq!(
         labels,
-        ["Intensity", "Colour", "Pan", "Tilt", "Zoom", "Strobe", "Gobo"]
+        [
+            "Intensity",
+            "Colour",
+            "Pan",
+            "Tilt",
+            "Zoom",
+            "Strobe",
+            "Gobo"
+        ]
     );
 }
 
