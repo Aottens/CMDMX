@@ -44,7 +44,8 @@ pub use gobo::{
     SHAKE_DEGREES, SHAKE_FAST, SHAKE_SLOW, STAND_INS, TURN_FAST, TURN_SLOW,
 };
 pub use gobo_beam::{
-    gobo_light, gobo_place, gobo_pool_angles, gobo_steps, held_field, turned, GoboView, GOBO_BLUR,
+    gobo_light, gobo_place, gobo_pool_angles, gobo_pool_reach, gobo_steps, held_field, turned,
+    GoboView, GOBO_BLUR,
 };
 pub use handle::{
     axis_point, grab, handle, move_label, ring_angle, target, turn_each, turn_label, Grip, Handle,
