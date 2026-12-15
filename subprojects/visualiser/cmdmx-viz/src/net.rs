@@ -50,6 +50,7 @@ pub fn follow(
     artnet: bool,
     sacn: bool,
     deck: Deck,
+    qlcplus: &Path,
     on: &mut (impl FnMut(Event) + ?Sized),
 ) {
     let (tx, rx) = channel();
@@ -67,7 +68,7 @@ pub fn follow(
     let mut net = Network::new(0.0);
     let mut scene = Scene::new(deck);
     let (mut modified, mut next_tick) = (None, start);
-    let (mut joined, mut warned) = (HashSet::new(), HashSet::new());
+    let (mut joined, mut warned, mut logged) = (HashSet::new(), HashSet::new(), HashSet::new());
     let mut status = String::new();
     // The show file's last read error, said until a read succeeds.
     let mut problem: Option<String> = None;
@@ -89,6 +90,8 @@ pub fn follow(
             modified = Some(m);
             problem = match read(show, mvr, &mut scene) {
                 Ok(left_out) => {
+                    // VIS-98: the QLC+ files and gobo pictures, read here, before the window sees the scene.
+                    crate::pictures::fill(&mut scene, qlcplus, &mut logged);
                     on(Event::Scene(&scene));
                     if mvr {
                         on(Event::Stage(PathBuf::from(show)));

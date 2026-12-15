@@ -410,7 +410,7 @@ fn tile(v: f32, s: f32) -> f32 {
 fn star(x: f32, y: f32) -> bool {
     let (outer, inner, half) = (0.95_f32, 0.4_f32, PI / 5.0);
     let sector = 2.0 * half;
-    let (r, a) = (x.hypot(y), y.atan2(x) - PI / 2.0);
+    let (r, a) = (x.hypot(y), y.atan2(x) - PI / 2.0 + half);
     // Fold the angle onto the half sector of one point, then which side of its edge.
     let f = (a.rem_euclid(sector) - half).abs();
     let (px, py) = (r * f.cos(), r * f.sin());

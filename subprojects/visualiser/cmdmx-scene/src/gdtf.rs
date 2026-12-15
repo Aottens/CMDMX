@@ -3,8 +3,11 @@
 //! (0,0,-1), axis +x, front +y), in metres, so nothing is converted.
 
 use crate::{head::orient, Kind, SOFT_FRESNEL, SOFT_PC, SOFT_SPOT, SOFT_WASH};
+use ::gdtf::dmx_mode::DmxMode;
+use ::gdtf::fixture_type::FixtureType;
 use ::gdtf::geometry::{AnyGeometry, BeamType as GdtfBeamType, Geometry};
 use ::gdtf::{GdtfFile, Model3Detail, Model3Format};
+use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
 
 pub type Mat = [[f32; 4]; 4];
@@ -309,9 +312,7 @@ fn read_inner(bytes: &[u8], mode: Option<&str>) -> Result<Fixture3d, String> {
         resources,
     } = file;
     let ft = (description.fixture_types.first()).ok_or("the file has no fixture type")?;
-    let dmx = mode
-        .and_then(|m| ft.dmx_modes.iter().find(|d| d.name.as_deref() == Some(m)))
-        .or(ft.dmx_modes.first());
+    let dmx = dmx_mode(ft, mode);
     let root = dmx
         .and_then(|d| ft.root_geometry(d.geometry.as_deref()?))
         .or(ft.geometries.first())
@@ -337,4 +338,92 @@ fn read_inner(bytes: &[u8], mode: Option<&str>) -> Result<Fixture3d, String> {
         parts: std::mem::take(&mut r.parts),
         beams: std::mem::take(&mut r.beams),
     })
+}
+
+/// The named DMX mode, else the first.
+fn dmx_mode<'a>(ft: &'a FixtureType, mode: Option<&str>) -> Option<&'a DmxMode> {
+    mode.and_then(|m| ft.dmx_modes.iter().find(|d| d.name.as_deref() == Some(m)))
+        .or(ft.dmx_modes.first())
+}
+
+/// The most a gobo picture in a GDTF file may be, in bytes.
+const MAX_MEDIA: u64 = 20 * 1024 * 1024;
+
+/// VIS-98: the gobo pictures a GDTF file's wheels name.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Gobos {
+    /// For each channel set on a wheel slot with a picture: the DMX channel (1-based, its first
+    /// byte), the set's `from` byte (as the engine's slot has it), and the picture's name.
+    pub sets: Vec<(u16, u8, String)>,
+    /// Each named picture's bytes, read once, or why they could not be.
+    pub media: BTreeMap<String, Result<Vec<u8>, String>>,
+}
+
+/// VIS-98: the gobo pictures of the first fixture type's DMX mode (as [`read`] chooses it). A
+/// parser that panics is an error too.
+pub fn gobos(bytes: &[u8], mode: Option<&str>) -> Result<Gobos, String> {
+    std::panic::catch_unwind(|| gobos_inner(bytes, mode))
+        .unwrap_or_else(|_| Err("the GDTF parser failed".into()))
+}
+
+fn gobos_inner(bytes: &[u8], mode: Option<&str>) -> Result<Gobos, String> {
+    let file = GdtfFile::new(Cursor::new(bytes.to_vec())).map_err(|e| e.to_string())?;
+    let GdtfFile {
+        description,
+        mut resources,
+    } = file;
+    let ft = (description.fixture_types.first()).ok_or("the file has no fixture type")?;
+    let mut out = Gobos::default();
+    // ponytail: a channel a geometry reference repeats (DMXBreak Overwrite) is taken once, at its own offset.
+    for c in dmx_mode(ft, mode).iter().flat_map(|m| &m.dmx_channels) {
+        let first = (c.offset.as_ref()).and_then(|o| u16::try_from(*o.first()?).ok());
+        // The logical channel the engine's importer takes the slots from.
+        let initial = (c.initial_function.as_ref()).and_then(|n| n.last());
+        let lc = initial
+            .and_then(|w| {
+                (c.logical_channels.iter()).find(|lc| {
+                    (lc.channel_functions.iter()).any(|f| f.name.as_deref() == Some(&**w))
+                })
+            })
+            .or(c.logical_channels.first());
+        let (Some(channel), Some(lc)) = (first.filter(|o| *o > 0), lc) else {
+            continue;
+        };
+        for f in &lc.channel_functions {
+            let Some(wheel) = f.wheel(ft) else { continue };
+            for s in &f.channel_sets {
+                let media = s.wheel_slot(wheel).and_then(|w| w.media_name.clone());
+                if let Some(media) = media {
+                    out.sets.push((channel, coarse(s.dmx_from), media));
+                }
+            }
+        }
+    }
+    for (_, _, name) in &out.sets {
+        if out.media.contains_key(name) {
+            continue;
+        }
+        let mut data = Vec::new();
+        let read = resources
+            .read_wheel_media(name)
+            .map_err(|e| e.to_string())
+            .and_then(|r| {
+                (r.take(MAX_MEDIA + 1).read_to_end(&mut data)).map_err(|e| e.to_string())
+            });
+        let result = match read {
+            Ok(_) if data.len() as u64 > MAX_MEDIA => Err("the picture is over 20 MB".into()),
+            Ok(_) => Ok(data),
+            Err(e) => Err(e),
+        };
+        out.media.insert(name.clone(), result);
+    }
+    Ok(out)
+}
+
+/// The coarse byte of a value, as the engine's importer takes it for slot ranges.
+fn coarse(v: ::gdtf::values::DmxValue) -> u8 {
+    if v.bytes().get() > 8 {
+        return 0;
+    }
+    v.to_u8()
 }

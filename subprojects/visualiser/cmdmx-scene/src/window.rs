@@ -512,7 +512,7 @@ fn gobo_text(scene: &Scene, b: &Body) -> Option<Option<String>> {
     let Some(slot) = slot else { return Some(None) };
     // A running wheel is a stand-in when any of its gobos is; a gobo when its own slot is.
     let stand_in = gobo.is_some_and(|g| {
-        let missing = |i: usize| a.slots.get(i).is_some_and(|s| s.picture.is_none());
+        let missing = |i: usize| a.slots.get(i).is_some_and(|s| scene.stand_in(b, s));
         if g.run == 0.0 {
             missing(g.slot)
         } else {

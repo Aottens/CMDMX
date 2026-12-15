@@ -460,6 +460,13 @@ fn vis_98_a_triangle_points_up() {
     assert!(p.light(0.0, 0.5) > 0.9 && p.light(0.35, 0.5) < 0.1 && p.light(0.35, -0.2) > 0.9);
 }
 
+#[test]
+fn vis_98_a_star_points_up() {
+    let p = stand_in(6);
+    assert_eq!(STAND_INS[5], "star");
+    assert!(p.light(0.0, 0.8) > 0.9 && p.light(0.0, -0.8) < 0.1);
+}
+
 // ---- VIS-101: the inspector names it --------------------------------------------------------
 
 /// Fixtures 1 and 2 with the Phantom's wheel, 3 with a gobo channel without slots, 4 without one.

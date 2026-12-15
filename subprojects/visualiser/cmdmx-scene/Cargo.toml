@@ -14,6 +14,8 @@ serde_json = { workspace = true }
 quick-xml = "0.42"
 gdtf = "0.3"
 zip = { version = "8.6", default-features = false }
+# VIS-98: reads the gobo pictures, SVG and PNG; no text, no raster images inside an SVG (DECISIONS 2026-12-15).
+resvg = { version = "0.51", default-features = false }
 
 [lints]
 workspace = true
