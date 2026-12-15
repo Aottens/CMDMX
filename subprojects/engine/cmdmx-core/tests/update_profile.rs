@@ -13,6 +13,7 @@
 use cmdmx_core::engine::{Engine, Settings};
 use cmdmx_core::patch::PatchAdd;
 use cmdmx_core::profile::Profile;
+use cmdmx_core::show::{Meta, Show};
 use cmdmx_core::undo::History;
 use cmdmx_core::value::Value;
 use cmdmx_core::CoreError;
@@ -162,4 +163,41 @@ fn pat_42_a_profile_the_show_does_not_carry_is_refused() {
         Err(CoreError::UnknownProfile("T/Other".into()))
     );
     assert!(!e.has_profile("T/Other"));
+}
+
+/// LIB-46: only a fresh import knows the gobo pictures; the show's copy, read from its file, is
+/// still up to date, and the show's file stays as it was.
+#[test]
+fn lib_46_a_show_from_its_file_is_up_to_date_with_a_fresh_import() {
+    let qxf = r#"<FixtureDefinition><Manufacturer>T</Manufacturer><Model>Spot</Model>
+      <Channel Name="Gobos" Preset="GoboWheel">
+        <Capability Min="0" Max="99" Preset="GoboMacro" Res1="Others/open.svg">Open</Capability>
+        <Capability Min="100" Max="255" Preset="GoboMacro" Res1="Others/gobo00001.svg">Dots</Capability>
+      </Channel>
+      <Mode Name="Std"><Channel Number="0">Gobos</Channel></Mode></FixtureDefinition>"#;
+    let fresh = cmdmx_core::library::qlcplus::import(qxf, "qlcplus:T/Spot.qxf")
+        .unwrap()
+        .profile;
+    let meta = Meta {
+        name: "S".into(),
+        created: String::new(),
+        modified: String::new(),
+        app_version: String::new(),
+    };
+    let mut e = Engine::new(Settings::default());
+    e.add_profile(KEY, fresh.clone()).unwrap();
+    let json = e.to_show(meta.clone()).to_json();
+    assert!(!json.contains("picture") && !json.contains("gobo00001"));
+
+    let (mut e, warnings) = Engine::from_show(&Show::from_json(&json).unwrap().0);
+    assert_eq!(warnings, Vec::<String>::new());
+    let mut h = History::default();
+    h.edit(&mut e, "Update profile Spot", None, |e| {
+        e.update_profile(KEY, fresh)
+    })
+    .unwrap();
+    assert_eq!(h.len(), 0);
+    let notices = e.drain_notices();
+    assert!(notices[0].contains("already up to date"), "{notices:?}");
+    assert_eq!(e.to_show(meta.clone()).to_json(), json);
 }
