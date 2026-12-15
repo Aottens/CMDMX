@@ -777,9 +777,11 @@ fixture is built. Builds on VIS-06, 08, 10..12, 37..41, 46, 48..51, 59..61. Need
   them. Tests `vis_64_…` (the rows, units and "—" for nothing, a fixture with cells, an unplaced fixture, a part and a
   mixed selection).
 - **VIS-65** **Numbers that say what they are** (amends VIS-06). The unplaced row carries a caption at its left end,
-  "Not placed in CMDMX", and each of its labels reads the number and the name ("120 Spot L"). **Numbers** in the sidebar
-  (key **N**) shows the number over every placed fixture too; it starts off and is kept with the stage (VIS-61). Tests
-  `vis_65_…` (the caption's place, the labels with Numbers on and off).
+  "Not placed in CMDMX", and each of its labels reads the number and the name ("120 Spot L"). Where labels of the row
+  would overlap, or a name does not fit in its view, a label shows its number alone, and nothing when that does not fit
+  either; the caption gives way to no label (FIX-93; owner, 2026-12-15). **Numbers** in the sidebar (key **N**) shows the
+  number over every placed fixture too; it starts off and is kept with the stage (VIS-61). Tests `vis_65_…` (the
+  caption's place, the labels with Numbers on and off, the row with and without room).
 - **VIS-66** **A hand run**, `tests/manual/visualiser.md` extended, Claude drives on a copy of a show with movers,
   washes, a cell fixture, a truss and a few unplaced fixtures (`--show-dir /tmp/…`, Art-Net to 127.0.0.1): every
   sidebar entry by click and by key; the inspector with nothing, a mover with cells, a par, an unplaced fixture, a

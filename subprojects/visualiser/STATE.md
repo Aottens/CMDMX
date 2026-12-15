@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-15 (VZB-37..39)_
+_Last updated: 2026-12-15 (FIX-93, FIX-94)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -267,7 +267,11 @@ V3i's tools and placing, VZB-35 + VZB-36 (VIS-86..91):
 - FIX-92 + FIX-91 (`tests/manual/runs/2026-12-15-FIX-92-91.md`): `model_at(spot, bounds)` puts the middle of an imported
   model's base on the spot, for the part and its ghost; `mesh_bounds` walks Scene(0)'s nodes, so picking follows them too.
   `numbers_shown(row, numbers)` in `window.rs` keeps the nearest number of those that overlap on screen (`DIGITS` of a
-  line's height, `NUMBER_GAP` sideways); the row's names and the caption always show and hide a number under them.
+  line's height, `NUMBER_GAP` sideways); what the row shows and the caption hide a number under them.
+- FIX-93 + FIX-94 (`tests/manual/runs/2026-12-15-FIX-93-94.md`): `row_top` keeps the row's tiers apart on screen and
+  `row_shown` gives each of its labels its name, its number or nothing, in the row's order (`window.rs`); an unplaced
+  fixture has two `Label`s in `rig.rs`, the second with the number alone. In a test that starts children, take ports and
+  start children under one lock (`SPAWN` in `tests/vis_03_client.rs`): on macOS a child inherits an open listener.
 
 V3j's beams, VZB-37 + VZB-38 + VZB-39 (VIS-92..96):
 - `Light::beam` is the light of lens, beam and pool: CMDMX's `rgb` is linear already, so no curve goes over it
@@ -282,8 +286,8 @@ V3j's beams, VZB-37 + VZB-38 + VZB-39 (VIS-92..96):
 
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4, V3i and V3j are built. Next: FIX-93
-(the unplaced row's names in a small view) and FIX-94 (a flaky test). FIX-66 waits on the owner (VIS-56).
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4, V3i and V3j are built. Next: the look
+spec for gobos and beams cut by trusses, not yet written. FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
 - The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in

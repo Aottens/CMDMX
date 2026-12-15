@@ -46,9 +46,25 @@ fn daemon_binary() -> PathBuf {
     path
 }
 
+/// macOS sets close-on-exec after the socket exists: a child started while `free_port` holds its
+/// listener would inherit it. So no child starts while a listener is open (FIX-94).
+static SPAWN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn free_port() -> u16 {
+    let _guard = SPAWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.local_addr().unwrap().port()
+    // `listener` drops before `_guard` (reverse declaration order).
+}
+
+/// Starts a child process.
+fn spawn(cmd: &mut Command) -> Child {
+    let _guard = SPAWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    cmd.spawn().unwrap()
 }
 
 fn temp_home(name: &str) -> PathBuf {
@@ -59,7 +75,7 @@ fn temp_home(name: &str) -> PathBuf {
 }
 
 fn daemon(home: &Path, port: u16) -> Kill {
-    Kill(
+    Kill(spawn(
         Command::new(daemon_binary())
             .env("HOME", home)
             .args(["--no-artnet", "--no-sacn", "--no-serial"])
@@ -68,22 +84,20 @@ fn daemon(home: &Path, port: u16) -> Kill {
             .arg(home.join("Shows"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap(),
-    )
+            .stderr(Stdio::null()),
+    ))
 }
 
 /// `cmdmx-viz` with `args`, and its stdout as a channel of lines.
 fn viz(args: &[&str]) -> (Kill, Receiver<String>) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_cmdmx-viz"))
-        .arg("--headless")
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+    let mut child = spawn(
+        Command::new(env!("CARGO_BIN_EXE_cmdmx-viz"))
+            .arg("--headless")
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null()),
+    );
     let stdout = child.stdout.take().unwrap();
     let (tx, rx) = channel();
     std::thread::spawn(move || {
@@ -205,10 +219,14 @@ fn vis_07_a_bad_deck_is_refused_at_start() {
         &["--ipc-port", "x"],
         &["--deck"],
     ] {
-        let out = Command::new(env!("CARGO_BIN_EXE_cmdmx-viz"))
-            .args(args)
-            .output()
-            .unwrap();
+        let out = spawn(
+            Command::new(env!("CARGO_BIN_EXE_cmdmx-viz"))
+                .args(args)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped()),
+        )
+        .wait_with_output()
+        .unwrap();
         assert!(!out.status.success(), "{args:?} was accepted");
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(err.contains(args[0]), "{args:?}: {err}");
@@ -303,9 +321,13 @@ impl Client {
             std::thread::sleep(Duration::from_millis(50));
         };
         stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        // FIX-94: long for the handshake (a daemon can answer late), short after it for `settle`.
+        let (mut ws, _) = tungstenite::client(format!("ws://127.0.0.1:{port}/"), stream).unwrap();
+        ws.get_mut()
             .set_read_timeout(Some(Duration::from_millis(400)))
             .unwrap();
-        let (ws, _) = tungstenite::client(format!("ws://127.0.0.1:{port}/"), stream).unwrap();
         Client {
             ws,
             scene: cmdmx_scene::Scene::new(cmdmx_scene::Deck::default()),
@@ -381,7 +403,8 @@ impl Client {
 
     fn profiles_in(&self) -> bool {
         let line = vec![0u8; 512];
-        (self.scene.bodies.iter()).all(|b| self.scene.decode(b.id, &line).is_some())
+        !self.scene.bodies.is_empty()
+            && (self.scene.bodies.iter()).all(|b| self.scene.decode(b.id, &line).is_some())
     }
 
     /// VIS-16: every fixture without output behaviour (PAT-45) shows IPC-58's `i` × `rgb`.
@@ -406,6 +429,51 @@ impl Client {
         }
         compared
     }
+}
+
+/// FIX-94: a daemon that is slow to answer the handshake, as when several start at once.
+#[test]
+fn vis_03_the_test_client_waits_for_a_daemon_that_answers_late() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let late = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        std::thread::sleep(Duration::from_millis(900));
+        tungstenite::accept(stream).is_ok()
+    });
+    let mut c = Client::connect(port);
+    assert!(late.join().unwrap(), "the handshake was made");
+    // `settle` still sees a pause of 400 ms.
+    let limit = c.ws.get_mut().read_timeout().unwrap();
+    assert_eq!(limit, Some(Duration::from_millis(400)));
+    // Nor is it done waiting while the snapshot is still to come.
+    assert!(!c.profiles_in(), "no fixtures yet, so no profiles either");
+}
+
+/// FIX-94: a free port is free: no child started at that moment keeps its listener open.
+#[test]
+fn vis_03_a_free_port_does_not_leak_into_a_child_that_starts_at_that_moment() {
+    let spawner = std::thread::spawn(|| {
+        // The last 20 stay alive: long enough to hold what they were given.
+        let mut alive = std::collections::VecDeque::new();
+        for _ in 0..1500 {
+            alive.push_back(Kill(spawn(Command::new("sleep").arg("20"))));
+            if alive.len() > 20 {
+                alive.pop_front();
+            }
+        }
+    });
+    let mut leaked = 0;
+    while !spawner.is_finished() {
+        let port = free_port();
+        // A connection to itself (the system may pick the same port) is no listener.
+        leaked += usize::from(
+            TcpStream::connect(("127.0.0.1", port))
+                .is_ok_and(|s| s.local_addr().ok() != s.peer_addr().ok()),
+        );
+    }
+    spawner.join().unwrap();
+    assert_eq!(leaked, 0, "ports still open in a child");
 }
 
 #[test]

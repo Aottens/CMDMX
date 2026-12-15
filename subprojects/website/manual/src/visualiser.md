@@ -88,6 +88,8 @@ number and name ("120 Spot L"). **Numbers** shows the number over every placed l
 kept with the stage. Where two numbers would overlap, only the one of the lamp nearer the camera shows; zoom in to see the
 others. A label shows only when all of it fits in its view, so with two or four views none runs over the
 sidebar or into the next view.
+In a small view a label of the row that has no room for its name shows its number alone, or nothing when even that does
+not fit; zoom in and the names come back.
 
 ### Split views
 

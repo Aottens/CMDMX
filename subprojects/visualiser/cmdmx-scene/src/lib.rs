@@ -58,9 +58,9 @@ pub use tools::{
 };
 pub use views::{Frame, Rect, ViewLayout, ViewType, Views, VIEW_TYPES};
 pub use window::{
-    caption_at, fit, inspector, label, label_lift, numbers_key, numbers_shown, scroll, Action,
-    Entry as SidebarEntry, Inspector, Line, Section, ADD_LIST, CAPTION, LINE_CHARS, SIDEBAR,
-    TOOLTIP_DELAY,
+    caption_at, fit, inspector, label, label_lift, numbers_key, numbers_shown, row_rank, row_shown,
+    row_top, scroll, Action, Entry as SidebarEntry, Inspector, Line, RowLabel, RowShow, Section,
+    ADD_LIST, CAPTION, LINE_CHARS, SIDEBAR, TOOLTIP_DELAY,
 };
 
 /// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white (`#ffb87a`) as linear light.

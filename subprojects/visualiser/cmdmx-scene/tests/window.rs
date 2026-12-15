@@ -10,9 +10,10 @@
 )]
 
 use cmdmx_scene::{
-    caption_at, fit, inspector, label, label_lift, numbers_key, numbers_shown, scroll, typed,
-    Action, Deck, Inspector, Item, Line, Part, Rect, Scene, Stage, Tool, ADDABLE, ADD_LIST,
-    CAPTION, LINE_CHARS, NOT_SHARED, ROW_SPACING, SIDEBAR, TOOLTIP_DELAY,
+    caption_at, fit, inspector, label, label_lift, numbers_key, numbers_shown, row_rank, row_shown,
+    row_top, scroll, typed, Action, Deck, Inspector, Item, Line, Part, Rect, RowLabel, RowShow,
+    Scene, Stage, Tool, ADDABLE, ADD_LIST, CAPTION, LINE_CHARS, NOT_SHARED, ROW_SPACING, SIDEBAR,
+    TOOLTIP_DELAY,
 };
 use serde_json::{json, Value};
 use std::io::{Cursor, Read, Write};
@@ -911,6 +912,155 @@ fn vis_65_a_number_gives_way_to_the_unplaced_row() {
     assert_eq!(
         numbers_shown(&row, &[(num(110.0, 55.0), 1.0), (num(200.0, 50.0), 9.0)]),
         [false, true]
+    );
+}
+
+// ---- FIX-93: the unplaced row's names in a small view -------------------------------------------
+
+/// A view of 600 × 400 px and the row's label `k` in it: its point `step` px right of the one before,
+/// its three tiers `tier` px apart as the camera sees them; the name is 70 px wide, the number 24.
+const VIEW: Rect = Rect {
+    x: 0.0,
+    y: 0.0,
+    w: 600.0,
+    h: 400.0,
+};
+
+fn row_label(k: usize, step: f32, tier: f32) -> RowLabel {
+    let (base, h) = (300.0, 17.0);
+    let y = row_top(k, base, base - tier * (k % 3) as f32, h);
+    let at = |w| Rect {
+        x: 100.0 + step * k as f32,
+        y,
+        w,
+        h,
+    };
+    RowLabel {
+        name: at(70.0),
+        number: at(24.0),
+    }
+}
+
+fn row_of(n: usize, step: f32, tier: f32) -> Vec<RowLabel> {
+    (0..n).map(|k| row_label(k, step, tier)).collect()
+}
+
+#[test]
+fn vis_65_with_enough_room_the_row_keeps_its_places_and_names() {
+    for (k, own) in [(0, 300.0), (1, 280.0), (2, 260.0), (3, 300.0)] {
+        assert_eq!(row_top(k, 300.0, own, 17.0), own, "label {k} as projected");
+    }
+    let row = row_of(9, 30.0, 20.0);
+    assert_eq!(row_shown(&VIEW, None, &row), [RowShow::Name; 9]);
+    assert!(row_shown(&VIEW, None, &[]).is_empty());
+}
+
+#[test]
+fn vis_65_in_a_small_view_the_tiers_stay_apart() {
+    // The tiers project 4 px apart, or (from above) on one line: three neighbours still read.
+    for tier in [4.0, 0.0] {
+        let row = row_of(3, 12.0, tier);
+        assert!(row[0].name.y > row[1].name.y && row[1].name.y > row[2].name.y);
+        assert_eq!(row[0].name.y, 300.0, "the lowest tier stays at its point");
+        assert_eq!(row_shown(&VIEW, None, &row), [RowShow::Name; 3], "{tier}");
+    }
+}
+
+#[test]
+fn vis_65_a_name_that_overlaps_another_label_falls_back_to_its_number() {
+    // Labels of one tier stand 45 px apart: too close for a 70 px name, wide enough for a number.
+    use RowShow::{Name, Number};
+    assert_eq!(
+        row_shown(&VIEW, None, &row_of(7, 15.0, 4.0)),
+        [Number, Number, Number, Number, Name, Name, Name]
+    );
+}
+
+#[test]
+fn vis_65_a_name_and_the_number_after_it_do_not_read_as_one() {
+    // Found in the run: "120 Spot L" with "203" a space's width further read "120 Spot L 203".
+    use RowShow::{Name, Number};
+    let pair = |gap: f32| {
+        [
+            row_label(0, 0.0, 4.0),
+            row_label(3, (70.0 + gap) / 3.0, 4.0),
+        ]
+    };
+    assert_eq!(row_shown(&VIEW, None, &pair(4.0)), [Number, Name]);
+    assert_eq!(row_shown(&VIEW, None, &pair(8.0)), [Name, Name]);
+}
+
+#[test]
+fn vis_65_a_number_that_still_overlaps_is_hidden() {
+    // One tier, 15 px apart: 24 px numbers fit only every other one.
+    use RowShow::{Hidden, Name, Number};
+    let row: Vec<RowLabel> = (row_of(9, 5.0, 4.0).into_iter()).step_by(3).collect();
+    assert_eq!(row_shown(&VIEW, None, &row), [Number, Hidden, Name]);
+    // From the side every label has the same point: one per tier is left, the leftmost of the row.
+    let shown = row_shown(&VIEW, None, &row_of(9, 0.0, 4.0));
+    assert_eq!(shown[..3], [Name; 3]);
+    assert_eq!(shown[3..], [Hidden; 6]);
+}
+
+#[test]
+fn vis_65_the_caption_always_stays_and_the_row_gives_way_to_it() {
+    use RowShow::{Hidden, Name, Number};
+    let row = row_of(1, 0.0, 4.0);
+    let caption = |x: f32| {
+        Some(Rect {
+            x,
+            y: 300.0,
+            w: 140.0,
+            h: 17.0,
+        })
+    };
+    assert_eq!(row_shown(&VIEW, caption(-60.0), &row), [Name], "beside it");
+    assert_eq!(row_shown(&VIEW, caption(130.0), &row), [Number]);
+    assert_eq!(row_shown(&VIEW, caption(50.0), &row), [Hidden]);
+}
+
+#[test]
+fn vis_65_a_row_label_never_runs_out_of_its_view() {
+    use RowShow::{Hidden, Name, Number};
+    let view = |w: f32| Rect { w, ..VIEW };
+    let row = row_of(1, 0.0, 4.0);
+    assert_eq!(row_shown(&view(170.0), None, &row), [Name]);
+    assert_eq!(row_shown(&view(169.0), None, &row), [Number]);
+    assert_eq!(row_shown(&view(123.0), None, &row), [Hidden]);
+    // A label outside the view takes no room from one inside it.
+    let left = Rect { x: 110.0, ..VIEW };
+    let row = [row_label(0, 0.0, 4.0), row_label(3, 5.0, 4.0)];
+    assert_eq!(row_shown(&left, None, &row), [Hidden, Name]);
+}
+
+#[test]
+fn vis_65_the_row_is_taken_left_to_right_whatever_its_side_to_the_camera() {
+    // Seen from behind, the row runs right to left on screen: the same labels win, so none swaps.
+    use RowShow::{Hidden, Name};
+    let row = [0.0, -15.0].map(|dx| {
+        let l = row_label(0, 0.0, 4.0);
+        let moved = |r: Rect| Rect { x: r.x + dx, ..r };
+        RowLabel {
+            name: moved(l.name),
+            number: moved(l.number),
+        }
+    });
+    assert_eq!(row_shown(&VIEW, None, &row), [Name, Hidden]);
+}
+
+#[test]
+fn vis_65_a_row_label_knows_its_place_in_the_row() {
+    let place = Some(json!({"x": 0, "y": 0, "z": 4}));
+    let fixtures = [
+        fixture(1, 103, "", "mover", "", 0, 1, None),
+        fixture(2, 101, "", "mover", "", 0, 2, None),
+        fixture(3, 102, "", "mover", "", 0, 3, place),
+    ];
+    let mut scene = Scene::new(Deck::default());
+    scene.apply(&json!({"v": 1, "type": "snapshot", "fixtures": fixtures}).to_string());
+    assert_eq!(
+        [1, 2, 3, 9].map(|id| row_rank(&scene, id)),
+        [Some(1), Some(0), None, None]
     );
 }
 
