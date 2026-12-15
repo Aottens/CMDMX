@@ -57,7 +57,7 @@ pub use tools::{
 };
 pub use views::{Frame, Rect, ViewLayout, ViewType, Views, VIEW_TYPES};
 pub use window::{
-    caption_at, fit, inspector, label, label_lift, numbers_key, scroll, Action,
+    caption_at, fit, inspector, label, label_lift, numbers_key, numbers_shown, scroll, Action,
     Entry as SidebarEntry, Inspector, Line, Section, ADD_LIST, CAPTION, LINE_CHARS, SIDEBAR,
     TOOLTIP_DELAY,
 };
