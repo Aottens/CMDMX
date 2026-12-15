@@ -427,7 +427,8 @@ pub fn sidebar(
             t.0 = want;
         }
     }
-    let shown = hover.filter(|_| now - since.1 >= TOOLTIP_DELAY);
+    // VIS-87: no tooltip over Add's open list.
+    let shown = hover.filter(|_| now - since.1 >= TOOLTIP_DELAY && !tools.list_open());
     let (node, vis) = &mut *tip;
     if let Some((i, y)) = shown {
         if let Some(e) = SIDEBAR.get(i) {
