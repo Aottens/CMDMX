@@ -828,6 +828,9 @@ Builds: VZB-35 + VZB-36 (the tools, Add and placing, then the manual and the run
 V3j spec `visualiser.md` VIS-92..96, beams that stay beams (VIZ-14, IDEA-85; research `docs/research/beam-look.md`).
 Builds: VZB-37 + VZB-38 + VZB-39 (colour, output and lift, then uneven haze, then the manual and the run; VZB-38 is the
 one M). No CMDMX task.
+V3k spec `visualiser.md` VIS-97..102, gobos in the beam and on the floor, with LIB-46 (VIZ-15, IDEA-85; research
+`docs/research/beam-gobos.md`). Builds: VZE-13 alone (S, first, the CMDMX session); VZB-40 + VZB-41 + VZB-42 (the
+decoder and stand-ins, then pictures, shader and pool, then the manual and the run; VZB-41 is the one M; needs VZE-13).
 V4 spec `visualiser.md` VIS-44..47 with LIB-44, 45, IPC-76, PAT-53, SHW-49 (VIZ-06). Builds: VZE-07 alone (S, first);
 VZE-08 alone (M); VZE-09 alone (M); VZE-10 + VZE-11 (export, then the app's Import and Export; VZE-10 is the one M) for
 the CMDMX session; VZB-17 alone (M, needs VZE-07); VZB-16 + VZB-18 (stage objects and `--mvr`, then the run; VZB-16
@@ -900,6 +903,11 @@ is the one M).
 | VZB-37 | `cmdmx-scene` and `cmdmx-viz`: one colour for lens, beam and pool, the same light per fixture fading with the width squared, the lift for saturated colours; tests `vis_92_…` to `vis_94_…`. Closes FIX-85 and FIX-86. Needs VIZ-14. | VIS-92..94 | S | done (2026-12-15, #546) |
 | VZB-38 | The uneven, drifting haze in *Full*; tests `vis_95_…`. Needs VZB-37. | VIS-95 | M | done (2026-12-15, #546) |
 | VZB-39 | The manual's *What it shows*, `tests/manual/visualiser.md` extended, the run before and after with the owner. Needs VZB-38. | VIS-96 | S | done (2026-12-15, #546) |
+| VIZ-15 | Write the module spec for gobos in CMDMXVIZ's beams and pools (`docs/research/beam-gobos.md` with a trial build measured on the owner's Mac), with LIB-46 and the `Builds:` line; the owner approves. | IDEA-85 | S | done (2026-12-15, #PR) |
+| VZE-13 | CMDMX core and release: the QLC+ importer gives a gobo slot its `picture`, `fetch-qlcplus.sh` fetches the pictures the fixtures name, the DMG carries them; tests `lib_46_…`. For the CMDMX session, before VZB-40. Needs VIZ-15. | LIB-46 | S | todo |
+| VZB-40 | `cmdmx-scene`: the gobo, shake, wheel and turn from the DMX line, the twelve stand-ins, and the inspector's *Gobo* row; tests `vis_97_…`, `vis_101_…`. Needs VZE-13. | VIS-97, 101 | S | todo |
+| VZB-41 | `cmdmx-scene` and `cmdmx-viz`: the pictures from GDTF, the QLC+ set or a stand-in, averaged along the ray in the beam shader, and on the pool through the light's texture; tests `vis_98_…` to `vis_100_…`. Needs VZB-40. | VIS-98..100 | M | todo |
+| VZB-42 | The manual's gobos under *What it shows*, `tests/manual/visualiser.md` extended, the run with the owner and the frame rates. Needs VZB-41. | VIS-102 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)
 The owner picked these three as the next phase-2 batch (2026-12-06). Spec `programmer.md` PRG-111..116 (Align),
