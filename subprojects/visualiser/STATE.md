@@ -267,8 +267,8 @@ V3i's tools and placing, VZB-35 + VZB-36 (VIS-86..91):
 
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i are built. Next: the beam
-look's FIX rows (FIX-85, 86) and FIX-91. FIX-66 waits on the owner (VIS-56).
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i are built. Next: FIX-92
+(a placed model stands on its origin, not its base), the beam look's FIX rows (FIX-85, 86) and FIX-91. FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
 - The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in
