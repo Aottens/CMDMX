@@ -75,7 +75,7 @@ A throwaway build of CMDMXVIZ (release), its pictures and times from the real re
 **The look, and what could break:**
 | Case | What it does |
 |---|---|
-| A beam sweeping past a truss, frame by frame | Smooth. The change per frame rises and falls evenly (at most 0.9 of 255); today one frame jumps by 10 |
+| A beam sweeping past a truss, frame by frame | Smooth over the whole picture (one ray can still jump, see below). The change per frame rises and falls evenly (at most 0.9 of 255); today one frame jumps by 10 |
 | A beam along a truss | Right: two long lines and the diagonals on the floor |
 | A truss close to the lens | A soft dimming, no hard bar |
 | A lamp aimed up through its own truss | Dimmed, never gone; a tube that reaches the middle of the lens is left out |
@@ -86,6 +86,20 @@ A throwaway build of CMDMXVIZ (release), its pictures and times from the real re
 
 **How many tubes in the air.** With 4, 8 and 16 per beam the pictures are nearly the same; 16 adds a few fine rays just
 under the truss. On the floor all of them count, up to 64, for the diagonals make the picture there.
+
+**Tubes must fade at that limit** (calculated after the trial, when the review of the spec asked). A tube that simply
+drops out when a stronger one comes in makes the light along a single view ray jump, which the mean over the picture
+hides. A head swept past one and two trusses, 0.1° a step, beams of 8, 16 and 25°; the largest change in a step, of full
+light:
+
+| | All tubes | 8 tubes (*Full*) | 4 tubes (*Fast*) |
+|---|---|---|---|
+| The trial's pick: the strongest, in or out | 0.02 | 0.08 | 0.26 |
+| Strength from 0 at the beam's rim, and full shade only at twice the strongest tube left out | 0.03 | 0.05 | 0.05 |
+
+The first row is for the beams of 16 and 25° only; the second row's largest are the beam of 8°, where all tubes
+together give 0.03 as well. With this, a beam through two trusses has fainter rays in *Fast*. The times below are of the
+trial's pick; the fade is one more multiplication per tube and was not timed.
 
 **The times.** One frame in milliseconds, 2880 × 1800, the next one waiting for the graphics chip (so a little high, as
 in `tests/manual/runs/2026-12-15-VZB-40-42.md`), haze 50 %, heads sweeping, M4 on battery, no other session compiling.

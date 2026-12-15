@@ -1420,19 +1420,25 @@ It amends VIS-29 and builds on VIS-36, 80, 83, 99 and 100. It needs no CMDMX cha
   tube and the point:
   - only points behind the tube, seen from the lens, are shaded, so a truss never darkens its own front;
   - the shadow has a soft edge as wide as the lens makes it, along its sides and at the tube's ends;
-  - the shades of several tubes multiply: two that each let half through let a quarter through;
+  - what several tubes let through multiplies, so their shade together is 1 − the product of (1 − shade): two that each
+    let half through let a quarter through, a shade of 0.75;
   - a tube that reaches the middle of the lens has no shade, so a lamp in or against its own truss is never put out.
 
   Tests `vis_104_…`: against a count over 400 points of the lens, at most 0.1 off, for a thin tube near and far and a tube
   thicker than the lens; in front of the tube 0; past its end 0; two tubes; a lens inside a tube.
 - **VIS-105** **Dark rays in the haze** (amends VIS-80, VIS-83, VIS-99). The light of a beam is lowered by the shade of
   its tubes, worked out along each view ray in one go, so without steps or grain. Per beam the tubes with the strongest
-  shade count: eight in *Full*, four in *Fast*, each a constant. With a gobo in, both show. Tests `vis_105_…` on the
-  shader's twin in `cmdmx-scene`: along a ray the same as the mean of VIS-104 over 1000 points of it, at most 0.02 off;
-  the strongest tubes are picked; a tube outside the beam is not.
+  shade count: eight in *Full*, four in *Fast*, each a constant. With a gobo in, both show.
+  - A tube's strength, by which it is picked, starts at 0 at the beam's rim and grows as the tube comes further in.
+  - A picked tube fades in and out at that limit: it has its full shade when it is twice as strong as the strongest tube
+    left out, none when it is just as strong, and evenly in between. With no tube left out all have their full shade.
+
+  Tests `vis_105_…` on the shader's twin in `cmdmx-scene`: along a ray the same as the mean of VIS-104 over 1000 points
+  of it, at most 0.02 off; the strongest tubes are picked; a tube outside the beam is not; a tube as strong as the
+  strongest left out, one and a half times and twice as strong.
 - **VIS-106** **The truss's pattern on the stage** (amends VIS-100). The floor and every part the visualiser draws itself
   (VIS-30), trusses too, lose a lamp's light by the shade of its tubes at that point; another lamp's light there stays.
-  At most 64 tubes per beam count, the strongest first, in *Full* and *Fast* alike. Bodies of fixtures and imported
+  At most 64 tubes per beam count, picked and faded as in VIS-105, in *Full* and *Fast* alike. Bodies of fixtures and imported
   models are not shaded. Tests `vis_106_…`: the shadow on the deck lies in line with lens and tube, at two heights; a
   point lit by two lamps loses only one; more than 64 tubes keep the strongest.
 - **VIS-107** **No jumps, and no cost without trusses.**
@@ -1441,8 +1447,10 @@ It amends VIS-29 and builds on VIS-36, 80, 83, 99 and 100. It needs no CMDMX cha
   - Picking the tubes takes at most 2 ms a frame with the bench rig. When the list is full, the last beams go uncut; it
     never fails.
 
-  Tests `vis_107_…`: a sweep in steps of 0.1° past a truss, where the light at a point of the deck changes by at most 0.05
-  a step; no tubes without trusses; a full list.
+  Tests `vis_107_…`: a head sweeps in steps of 0.1° past one truss and past two, with a field of 8° and of 25°, and the
+  light changes by at most 0.05 of full light a step, at points of the deck and, on VIS-105's twin, along view rays
+  through the beam, in *Full* and in *Fast*, with more tubes in the beam than either limit; no tubes without trusses; a
+  full list.
 - **VIS-108** **The run.** `tests/manual/visualiser.md` is extended; Claude drives as in VIS-102, with the owner judging:
   - a fan of movers behind a truss, 36 spots on three trusses with and without gobos, at haze 50 and 100 %, from the front,
     from below and in Top; a pipe; a lamp aimed up through its own truss; a beam along a truss;
