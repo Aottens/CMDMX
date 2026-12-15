@@ -10,7 +10,7 @@ use bevy::render::render_resource::{
     SpecializedMeshPipelineError,
 };
 use bevy::shader::ShaderRef;
-use cmdmx_scene::{falloff_knots, haze_density, scattering, FADE_POWER, SCATTER_G};
+use cmdmx_scene::{falloff_knots, haze_density, scattering, REF_LENS, SCATTER_G};
 
 /// The cone's sides.
 const SIDES: usize = 24;
@@ -26,7 +26,7 @@ pub struct BeamUniform {
     pub colour: Vec4,
     /// The cut-off half angle (radians), the beam angle (degrees), the extinction and the steps.
     pub shape: Vec4,
-    /// `SCATTER_G` and `FADE_POWER`.
+    /// `SCATTER_G` and `REF_LENS`.
     pub consts: Vec4,
     /// The falloff's knots (degrees off the axis, the light, the slope).
     pub xs: Vec4,
@@ -44,7 +44,7 @@ impl BeamUniform {
             lens_at: from.extend(lens),
             axis: dir.extend(len),
             shape: Vec4::new((knots[3][0]).to_radians(), angle, 0.0, 1.0),
-            consts: Vec4::new(SCATTER_G, FADE_POWER, 0.0, 0.0),
+            consts: Vec4::new(SCATTER_G, REF_LENS, 0.0, 0.0),
             xs: col(0),
             ys: col(1),
             slopes: col(2),

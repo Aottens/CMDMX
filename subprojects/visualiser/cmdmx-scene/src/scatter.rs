@@ -4,11 +4,11 @@
 use crate::haze_density;
 
 /// VIS-80: the scattering coefficient at haze 100 % (per metre; a brightness scale in HDR). Tuned in the run.
-pub const SCATTER: f32 = 2.5;
+pub const SCATTER: f32 = 7.5;
 /// VIS-80: Henyey-Greenstein's g; above 0 the light goes mostly onwards.
 pub const SCATTER_G: f32 = 0.6;
-/// VIS-80: the fade along a beam is `(lens / width)^FADE_POWER`, a tempered inverse square.
-pub const FADE_POWER: f32 = 1.5;
+/// VIS-93: a mover's lens (m): the width every fade is measured against, so every fixture sends out the same light.
+pub const REF_LENS: f32 = 0.12;
 /// VIS-83, VIS-84: the steps *Full* marches a near or large beam in; 4, not 4 to 8: FIX-87's run
 /// (2026-12-14) found 8 cost one view its 60 fps and four views their 30 on the M4 Air.
 pub const MARCH_STEPS: u32 = 4;
@@ -101,12 +101,13 @@ pub fn phase(cos: f32, g: f32) -> f32 {
     (1.0 - g * g) / (1.0 + g * g - 2.0 * g * cos).powf(1.5)
 }
 
-/// VIS-80: how much of its light a beam keeps at distance `d` from the lens: the lens width over
-/// the beam's width there to `FADE_POWER`, and the air's extinction (VIS-76). 1 at the lens.
+/// VIS-80: how much of its light a beam keeps at distance `d` from the lens: `(REF_LENS / width)^2`
+/// (VIS-93: the light spread over the beam's width there) times the air's extinction (VIS-76). 1 at a
+/// mover's lens.
 pub fn beam_fade(lens: f32, beam_deg: f32, d: f32, level: u8) -> f32 {
     let d = d.max(0.0);
     let width = lens + 2.0 * d * (beam_deg.clamp(0.5, 170.0).to_radians() / 2.0).tan();
-    (lens / width).powf(FADE_POWER) * (-haze_density(level) * d).exp()
+    (REF_LENS / width).powi(2) * (-haze_density(level) * d).exp()
 }
 
 /// VIS-80: the scattering coefficient at a haze level; none at 0 %.

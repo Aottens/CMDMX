@@ -17,7 +17,7 @@ struct Beam {
     colour: vec4<f32>,
     // x: the cut-off half angle (radians), y: the beam angle (degrees), z: the extinction, w: steps.
     shape: vec4<f32>,
-    // x: g, y: the fade power.
+    // x: g, y: the reference lens (m).
     consts: vec4<f32>,
     // The falloff's four knots: degrees off the axis, the light, the slope.
     xs: vec4<f32>,
@@ -66,13 +66,12 @@ fn phase(cos_theta: f32, g: f32) -> f32 {
     return (1.0 - g * g) * r * r * r;
 }
 
-// Rust `beam_fade` (`scatter.rs`): the lens over the beam's width at `d`, tempered, and the extinction.
+// Rust `beam_fade` (`scatter.rs`): the reference lens over the beam's width at `d`, squared, and the extinction.
 // `spread` is `2 tan(beam / 2)`, worked out once per fragment.
 fn beam_fade(d: f32, spread: f32) -> f32 {
-    let lens = beam.lens_at.w;
-    let width = lens + d * spread;
-    // pow(lens / width, p) * exp(-z d) as one exp2.
-    return exp2(beam.consts.y * log2(lens / width) - beam.shape.z * d * 1.442695);
+    let width = beam.lens_at.w + d * spread;
+    let r = beam.consts.y / width;
+    return r * r * exp(-beam.shape.z * d);
 }
 
 // Rust `cone_span` (`scatter.rs`): where the ray is inside the capped cone, clipped to [0, far];

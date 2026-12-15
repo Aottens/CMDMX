@@ -238,7 +238,19 @@ fn hex(rgb: [f32; 3]) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
-fn colour(label: &str, rgb: [f32; 3]) -> Line {
+/// VIS-92: a linear colour as the screen shows it (the sRGB curve).
+fn on_screen(linear: [f32; 3]) -> [f32; 3] {
+    linear.map(|c| {
+        if c <= 0.003_130_8 {
+            c * 12.92
+        } else {
+            1.055 * c.powf(1.0 / 2.4) - 0.055
+        }
+    })
+}
+
+fn colour(label: &str, linear: [f32; 3]) -> Line {
+    let rgb = on_screen(linear);
     Line {
         swatch: Some(rgb),
         ..read(label, Some(hex(rgb)), "")

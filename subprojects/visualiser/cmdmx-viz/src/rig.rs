@@ -843,9 +843,9 @@ pub fn relight(
                 }
                 _ => 1.0,
             };
-            let k = cmdmx_scene::lens_glow(l.i, facing) * dim;
-            let c = Color::srgb(l.rgb[0], l.rgb[1], l.rgb[2]).to_linear();
-            Color::linear_rgb(c.red * k, c.green * k, c.blue * k)
+            let k = cmdmx_scene::lens_glow(1.0, facing) * dim;
+            let [r, g, b] = l.beam().map(|c| c * k);
+            Color::linear_rgb(r, g, b)
         } else {
             DARK_LENS
         };
@@ -858,7 +858,10 @@ pub fn relight(
             continue;
         };
         let steps = march_steps(current.stage.quality(), now.size(eye.unwrap_or(Vec3::ZERO)));
-        let want = now.lit(l.beam().map(|c| c * dim), haze, steps);
+        // VIS-92..94: the linear light, lifted, over the fixture's beams.
+        let c = l.beam();
+        let k = cmdmx_scene::lift(c) * scene.share(e.body) * dim;
+        let want = now.lit(c.map(|c| c * k), haze, steps);
         if want != now {
             if let Some(mut m) = beams.get_mut(&m.0) {
                 m.beam = want;
@@ -868,8 +871,10 @@ pub fn relight(
     }
     for (e, mut s, mut v, power) in &mut pools {
         let l = light_of(scene, e, t);
-        let [r, g, b] = l.rgb;
-        let (color, intensity) = (Color::srgb(r, g, b), POOL_LUMENS * power.0 * l.i * dim);
+        let c = l.beam();
+        let [r, g, b] = c;
+        let k = cmdmx_scene::lift(c) * scene.share(e.body) * dim;
+        let (color, intensity) = (Color::linear_rgb(r, g, b), POOL_LUMENS * power.0 * k);
         if s.color != color {
             s.color = color;
         }
@@ -964,13 +969,12 @@ pub fn labels(
 }
 
 #[cfg(test)]
-#[allow(clippy::indexing_slicing)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn vis_06_a_renumber_rebuilds_the_unplaced_label() {
-        let body = Body {
+    fn body() -> Body {
+        Body {
             id: 7,
             number: 3,
             name: String::new(),
@@ -987,15 +991,120 @@ mod tests {
             light: Light::DARK,
             head: None,
             cells: Vec::new(),
-        };
+        }
+    }
+
+    #[test]
+    fn vis_06_a_renumber_rebuilds_the_unplaced_label() {
         let mut a = Scene::new(Deck::default());
-        a.bodies.push(body);
+        a.bodies.push(body());
         let mut b = a.clone();
         b.bodies[0].number = 12;
         assert!(!same_structure(&a, &b), "a new number needs a new label");
         b.bodies[0].number = 3;
         b.bodies[0].light.i = 1.0;
         assert!(same_structure(&a, &b), "only the light changed");
+    }
+
+    /// VIS-92..94: what `relight` writes for one lit fixture: the lens's colour, the beam's, the
+    /// pool's (linear, its intensity included).
+    fn relit(rgb: [f32; 3], i: f32) -> [[f32; 3]; 3] {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut s = Scene::new(Deck::default());
+        s.bodies.push(Body {
+            placed: true,
+            at: [0.0, 2.0, 4.0],
+            light: Light { i, rgb },
+            ..body()
+        });
+        let mut w = World::new();
+        w.insert_resource(Current {
+            scene: Some(s),
+            connected: true,
+            ..default()
+        });
+        w.init_resource::<Time>();
+        w.insert_resource(crate::split::Split::new(&Deck::default()));
+        let mut lenses = Assets::<StandardMaterial>::default();
+        let mut beams = Assets::<BeamMaterial>::default();
+        let (lens, beam) = (
+            lenses.add(StandardMaterial::default()),
+            beams.add(BeamMaterial::default()),
+        );
+        w.insert_resource(lenses);
+        w.insert_resource(beams);
+        let emit = Emit {
+            body: 0,
+            source: Source::Body,
+        };
+        w.spawn((Lens, emit, MeshMaterial3d(lens.clone())));
+        let shape = BeamShape {
+            key: None,
+            len: 4.0,
+        };
+        let cone = MeshMaterial3d(beam.clone());
+        w.spawn((BeamCone, emit, cone, shape, Visibility::Hidden));
+        let pool = (
+            Pool,
+            emit,
+            SpotLight::default(),
+            PoolPower(1.0),
+            Visibility::Hidden,
+        );
+        let pool = w.spawn(pool).id();
+        w.run_system_once(relight).unwrap();
+        let lens = w.resource::<Assets<StandardMaterial>>().get(&lens).unwrap();
+        let beam = w.resource::<Assets<BeamMaterial>>().get(&beam).unwrap();
+        let spot = w.get::<SpotLight>(pool).unwrap();
+        let rgb = |c: Color| c.to_linear().to_vec3();
+        [
+            rgb(lens.base_color).to_array(),
+            beam.beam.colour.truncate().to_array(),
+            (rgb(spot.color) * spot.intensity / POOL_LUMENS).to_array(),
+        ]
+    }
+
+    fn near(a: [f32; 3], b: [f32; 3]) -> bool {
+        a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3)
+    }
+
+    #[test]
+    fn vis_92_lens_beam_and_pool_have_one_colour() {
+        // Warm white and FIX-86's deep blue, each over its largest channel.
+        for rgb in [cmdmx_scene::WARM_WHITE, [0.0, 0.02, 0.58]] {
+            let want = Light { i: 1.0, rgb }.beam();
+            let hue = |c: [f32; 3]| c.map(|v| v / c.iter().fold(0.0, |a: f32, &b| a.max(b)));
+            for (what, got) in ["lens", "beam", "pool"].iter().zip(relit(rgb, 1.0)) {
+                assert!(near(hue(got), hue(want)), "{what}: {got:?}, want {want:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn vis_92_half_intensity_is_half_the_light_in_lens_beam_and_pool() {
+        let (full, half) = (
+            relit(cmdmx_scene::WARM_WHITE, 1.0),
+            relit(cmdmx_scene::WARM_WHITE, 0.5),
+        );
+        for (f, h) in full.into_iter().zip(half) {
+            assert!(near(f.map(|c| c / 2.0), h), "{f:?} {h:?}");
+        }
+        let white = relit([1.0; 3], 1.0);
+        assert!(near(white[1], [1.0; 3]) && near(white[2], [1.0; 3]));
+    }
+
+    #[test]
+    fn vis_94_the_beam_and_its_pool_are_lifted_and_the_lens_is_not() {
+        let blue = [0.0, 0.02, 0.58];
+        let linear = Light { i: 1.0, rgb: blue }.beam();
+        let k = cmdmx_scene::lift(linear);
+        let [lens, beam, pool] = relit(blue, 1.0);
+        assert!(near(beam, linear.map(|c| c * k)), "{beam:?}");
+        assert!(near(pool, linear.map(|c| c * k)), "{pool:?}");
+        assert!(near(
+            lens,
+            linear.map(|c| c * cmdmx_scene::lens_glow(1.0, 1.0))
+        ));
     }
 
     #[test]

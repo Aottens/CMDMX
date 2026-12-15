@@ -126,19 +126,34 @@ impl Scene {
         f.map_or(&[], |f| &f.beams)
     }
 
+    /// VIS-72..74: how many cell beams a body throws: its cells, or 0 for one beam (none, or the rings).
+    fn cell_beams(&self, index: usize) -> usize {
+        let Some(b) = self.bodies.get(index) else {
+            return 0;
+        };
+        let n = b.cells.len();
+        if self.beams_of(index).len() == n || b.kind.layout() != Layout::Rings {
+            n
+        } else {
+            0
+        }
+    }
+
     /// VIS-72..74: the lights a body throws: one, one per cell, or one for its rings.
     pub fn sources(&self, index: usize) -> Vec<Source> {
         let Some(b) = self.bodies.get(index) else {
             return Vec::new();
         };
-        let n = b.cells.len();
-        if n == 0 {
-            vec![Source::Body]
-        } else if self.beams_of(index).len() == n || b.kind.layout() != Layout::Rings {
-            (0..n).map(Source::Cell).collect()
-        } else {
-            vec![Source::Rings]
+        match self.cell_beams(index) {
+            0 if b.cells.is_empty() => vec![Source::Body],
+            0 => vec![Source::Rings],
+            n => (0..n).map(Source::Cell).collect(),
         }
+    }
+
+    /// VIS-93: each beam's part of its fixture's light: one over the beams the body throws.
+    pub fn share(&self, index: usize) -> f32 {
+        1.0 / self.cell_beams(index).max(1) as f32
     }
 
     /// VIS-72, VIS-74: each cell's lens; empty without cells.

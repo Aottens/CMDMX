@@ -11,7 +11,7 @@
 
 use cmdmx_scene::{
     beam_fade, cone_span, haze_density, march_steps, phase, quality_key, scattering, Cone, Part,
-    Quality, Stage, FADE_POWER, MARCH_STEPS, SCATTER, SCATTER_G,
+    Quality, Stage, MARCH_STEPS, REF_LENS, SCATTER, SCATTER_G,
 };
 use std::io::{Cursor, Read, Write};
 
@@ -163,11 +163,11 @@ fn vis_80_the_phase_spreads_the_light_and_adds_none() {
     assert!((mean - 1.0).abs() < 0.01, "{mean}");
 }
 
-// VIS-80: the fade along the beam.
+// VIS-80: the fade along the beam (as VIS-93 amends it: the square, against a mover's lens).
 
 #[test]
-fn vis_80_the_fade_is_1_at_the_lens_and_falls_at_5_and_10_m() {
-    let (lens, beam) = (0.15, 15.0);
+fn vis_80_the_fade_is_1_at_a_movers_lens_and_falls_at_5_and_10_m() {
+    let (lens, beam) = (REF_LENS, 15.0);
     assert!(close(beam_fade(lens, beam, 0.0, 0), 1.0), "at the lens");
     assert!(
         close(beam_fade(lens, beam, 0.0, 100), 1.0),
@@ -175,29 +175,15 @@ fn vis_80_the_fade_is_1_at_the_lens_and_falls_at_5_and_10_m() {
     );
     let width = |d: f32| lens + 2.0 * d * 7.5f32.to_radians().tan();
     for d in [5.0, 10.0] {
-        let want = (lens / width(d)).powf(FADE_POWER);
-        assert!(close(beam_fade(lens, beam, d, 0), want), "{d} m");
+        let want = (lens / width(d)).powi(2);
+        let got = beam_fade(lens, beam, d, 0);
+        assert!((got / want - 1.0).abs() < 1e-3, "{d} m: {got}, want {want}");
     }
     let (five, ten) = (
         beam_fade(lens, beam, 5.0, 0),
         beam_fade(lens, beam, 10.0, 0),
     );
     assert!(ten < five && five < 1.0 && ten > 0.0);
-}
-
-#[test]
-fn vis_80_the_fade_is_a_tempered_inverse_square() {
-    assert!(
-        FADE_POWER > 0.0 && FADE_POWER < 2.0,
-        "softer than the light's own: {FADE_POWER}"
-    );
-    let (lens, beam) = (0.15, 15.0);
-    let width = 0.15 + 20.0 * 7.5f32.to_radians().tan();
-    assert!(beam_fade(lens, beam, 10.0, 0) > (lens / width).powi(2));
-    assert!(
-        beam_fade(lens, 40.0, 5.0, 0) < beam_fade(lens, beam, 5.0, 0),
-        "a wider beam spreads its light thinner"
-    );
 }
 
 #[test]
