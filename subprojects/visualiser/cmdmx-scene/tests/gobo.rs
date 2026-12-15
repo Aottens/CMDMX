@@ -254,6 +254,60 @@ fn vis_97_only_group_g_is_a_gobo_channel() {
 }
 
 #[test]
+fn vis_97_a_wheel_by_any_name_with_gobo_in_it() {
+    for name in [
+        "Rotating Gobo Wheel",
+        "Static Gobo 2",
+        "Fixed Gobos",
+        "Rotation Gobo",
+        "Rotate Gobo 1",
+        "Pattern Gobo",
+    ] {
+        let m = mode(&[wheel(name, 1, &[("Gobo 1", 0, 255)])]);
+        assert!(gobo(&m, &[0]).is_some(), "{name}");
+    }
+}
+
+#[test]
+fn vis_97_a_turner_by_any_name_turns_and_is_no_wheel() {
+    let turner = |name: &str| json!({"name": name, "group": "G", "kind": "Ltp", "channel": 2});
+    let of = |name: &str| {
+        let m = mode(&[
+            wheel("Rotating Gobo Wheel", 1, &[("Gobo 1", 0, 255)]),
+            turner(name),
+        ]);
+        let g = gobo(&m, &[0, 255]).unwrap();
+        (g.channel, g.turn > 0.0, g.index > 0.0)
+    };
+    for name in [
+        "Gobo Rotation",
+        "Gobo Wheel 1 Rotation",
+        "Gobo Wheel 1 Rotate",
+        "Rotating gobo index, rotation",
+    ] {
+        assert_eq!(of(name), (1, true, false), "{name}");
+    }
+    for name in ["Gobo Index", "Gobo indexing", "Rotating gobo index"] {
+        assert_eq!(of(name), (1, false, true), "{name}");
+    }
+    for name in ["Gobo Rotation Fine", "Gobo Time", "Gobo Wheel 2 Rotation"] {
+        assert_eq!(of(name), (1, false, false), "{name}");
+    }
+}
+
+#[test]
+fn vis_97_gobo_pictures_make_a_channel_a_wheel_whatever_it_is_called() {
+    let mut m = mode(&[wheel(
+        "Rotating Gobos, Continuous Rotation",
+        1,
+        &[("Gobo 1", 0, 255)],
+    )]);
+    assert!(gobo(&m, &[0]).is_none(), "a turner by its name");
+    m.attributes[0].slots[0].picture = Some("a.svg".into());
+    assert!(gobo(&m, &[0]).is_some());
+}
+
+#[test]
 fn vis_97_of_two_wheels_the_turning_ones_gobo_is_drawn_else_the_first_ones() {
     let list = [("Open", 0, 99), ("Gobo 1", 100, 255)];
     let m = mode(&[
@@ -335,6 +389,14 @@ fn vis_97_names_of_the_qlc_library_and_what_each_does() {
         ("Counter-clockwise rotation, slow to fast", false, back),
         ("Gobo Wheel Rotation, Fast -> Slow, CCW", false, back),
         ("Spin CW", false, run),
+        ("No Rotation", false, SlotDoes::Open),
+        ("No Spin", true, SlotDoes::Open),
+        ("Gobo rotation off", false, SlotDoes::Open),
+        ("Reverse gobo wheel rotation", false, back),
+        ("Rotation backwards", false, back),
+        ("Anti-clockwise rotation", false, back),
+        ("Rotation, opposite direction", false, back),
+        ("Negative rotation", false, back),
         (
             "Star",
             true,

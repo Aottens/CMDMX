@@ -9,7 +9,7 @@ use std::f32::consts::{PI, TAU};
 
 // VIS-97: the words a slot's name is read by; a word is one edit here.
 const SHAKE_WORDS: [&str; 3] = ["shake", "shaking", "bounce"];
-const STOP_WORDS: [&str; 1] = ["stop"];
+const STOP_WORDS: [&str; 4] = ["stop", "no rotation", "no spin", "rotation off"];
 const RUN_WORDS: [&str; 7] = [
     "rotate",
     "rotation",
@@ -19,7 +19,9 @@ const RUN_WORDS: [&str; 7] = [
     "ccw",
     "clockwise",
 ];
-const BACK_WORDS: [&str; 2] = ["ccw", "counter"];
+const BACK_WORDS: [&str; 7] = [
+    "ccw", "counter", "anti", "reverse", "backward", "opposite", "negative",
+];
 const OPEN_WORDS: [&str; 3] = ["open", "no gobo", "no function"];
 
 /// VIS-97: a turn or a running wheel, degrees a second, slow to fast over a slot's range.
@@ -173,27 +175,25 @@ pub fn gobo_number(slots: &[Slot], i: usize) -> u32 {
     still_gobos(slots).take_while(|&k| k < i).count() as u32 + 1
 }
 
-/// A turner: "Gobo Index" or "Gobo Rotation", capitals ignored, with a number anywhere. Gives
-/// whether it is the index, and its number.
+/// A turner: an index or rotation word after "gobo" ("Gobo Wheel 1 Rotation"; not "Rotation Gobo"),
+/// capitals ignored, and no gobo picture among its slots. Gives whether it is the index, and its number.
 fn turner(a: &AttributeDef) -> Option<(bool, Option<u32>)> {
     let n = a.name.to_lowercase();
-    let plain: Vec<&str> = n
-        .split(|c: char| c.is_whitespace() || c.is_ascii_digit())
-        .filter(|w| !w.is_empty())
-        .collect();
-    match plain.as_slice() {
-        ["gobo", "index"] => Some((true, first_number(&n))),
-        ["gobo", "rotation"] => Some((false, first_number(&n))),
-        _ => None,
+    let after = n.get(n.find("gobo")?..)?;
+    let turns = after.contains("rotation") || after.contains("rotate");
+    let pictures = a.slots.iter().any(|s| s.picture.is_some());
+    if pictures || n.contains("fine") || !(turns || after.contains("index")) {
+        return None;
     }
+    Some((!turns, first_number(&n)))
 }
 
 fn gobo_group(a: &AttributeDef) -> bool {
-    a.group == AttributeGroup::G && a.name.to_lowercase().starts_with("gobo")
+    a.group == AttributeGroup::G && a.name.to_lowercase().contains("gobo")
 }
 
-/// VIS-97: the mode's gobo channels, its cells' too: the group G attributes called *Gobo …* that
-/// are not turners.
+/// VIS-97: the mode's gobo channels, its cells' too: the group G attributes with *gobo* in
+/// their name that are not turners.
 pub(crate) fn wheels(mode: &Mode) -> Vec<&AttributeDef> {
     all(mode)
         .filter(|a| gobo_group(a) && turner(a).is_none())
