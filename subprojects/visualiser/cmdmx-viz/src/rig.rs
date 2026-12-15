@@ -12,8 +12,8 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use cmdmx_scene::gdtf::Model;
 use cmdmx_scene::{
-    beam_edges, cut_off, march_steps, pool_angles, pool_power, Body, Deck, Fixture3d, Kind,
-    LensShape, Light, Part, Scene, Shape, Source, Stage, DEFAULT_PITCH,
+    beam_edges, cut_off, march_steps, pool_angles, pool_power, unevenness, Body, Deck, Fixture3d,
+    Kind, LensShape, Light, Part, Scene, Shape, Source, Stage, DEFAULT_PITCH,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -205,6 +205,7 @@ pub fn rebuild(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut beams: ResMut<Assets<BeamMaterial>>,
+    noise: Res<beam::HazeNoise>,
 ) {
     let Some(scene) = &current.scene else { return };
     let parts = current.stage.parts();
@@ -233,7 +234,7 @@ pub fn rebuild(
         spawn_body(
             &mut commands,
             &mut meshes,
-            (&mut materials, &mut beams),
+            (&mut materials, &mut beams, &noise.0),
             &look,
             (&models.0, &assets),
             scene,
@@ -441,7 +442,11 @@ fn lens_of(
 fn spawn_body(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    (materials, beam_materials): (&mut Assets<StandardMaterial>, &mut Assets<BeamMaterial>),
+    (materials, beam_materials, noise): (
+        &mut Assets<StandardMaterial>,
+        &mut Assets<BeamMaterial>,
+        &Handle<Image>,
+    ),
     look: &Look,
     (models, assets): (&Dir, &AssetServer),
     scene: &Scene,
@@ -619,7 +624,10 @@ fn spawn_body(
             BeamShape::default(),
             NoFrustumCulling,
             Mesh3d(meshes.add(beam::mesh())),
-            MeshMaterial3d(beam_materials.add(BeamMaterial::default())),
+            MeshMaterial3d(beam_materials.add(BeamMaterial {
+                noise: Some(noise.clone()),
+                ..default()
+            })),
             Transform::default(),
             Visibility::Hidden,
         ));
@@ -861,7 +869,8 @@ pub fn relight(
         // VIS-92..94: the linear light, lifted, over the fixture's beams.
         let c = l.beam();
         let k = cmdmx_scene::lift(c) * scene.share(e.body) * dim;
-        let want = now.lit(c.map(|c| c * k), haze, steps);
+        let uneven = unevenness(current.stage.quality(), now.size(eye.unwrap_or(Vec3::ZERO)));
+        let want = now.lit(c.map(|c| c * k), haze, steps, uneven);
         if want != now {
             if let Some(mut m) = beams.get_mut(&m.0) {
                 m.beam = want;

@@ -3,7 +3,7 @@
 // `cmdmx-scene/src/scatter.rs` and `lib.rs` (`falloff`); the constants come in the uniform.
 import bevy_pbr::render::{
     forward_io::VertexOutput,
-    mesh_view_bindings::view,
+    mesh_view_bindings::{globals, view},
     view_transformations::depth_ndc_to_view_z,
 };
 @if(DEPTH_PREPASS) import bevy_pbr::prepass::utils::prepass_depth;
@@ -17,15 +17,20 @@ struct Beam {
     colour: vec4<f32>,
     // x: the cut-off half angle (radians), y: the beam angle (degrees), z: the extinction, w: steps.
     shape: vec4<f32>,
-    // x: g, y: the reference lens (m).
+    // x: g, y: the reference lens (m), z: one over the haze tile (1 / m).
     consts: vec4<f32>,
     // The falloff's four knots: degrees off the axis, the light, the slope.
     xs: vec4<f32>,
     ys: vec4<f32>,
     slopes: vec4<f32>,
+    // VIS-95: xyz: the haze's drift (tiles per second, plan axes), w: the unevenness (0 is an even haze).
+    haze: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> beam: Beam;
+// VIS-95: the haze's noise (one byte per texel, 127.5 is average) and its linear, repeating sampler.
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var haze_noise: texture_3d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var haze_sampler: sampler;
 
 const INF: f32 = 1.0e30;
 
@@ -159,6 +164,15 @@ fn fixed() -> Fixed {
     return Fixed(k, apex, spread);
 }
 
+// Rust `haze_at` (`scatter.rs`): how thick the haze is at `p` against the average. The place goes to
+// plan axes (x, -z, y) so it is the same noise as Rust's; the drift comes from Bevy's wrapped
+// clock, so the material does not change every frame.
+fn haze_at(p: vec3<f32>) -> f32 {
+    let plan = vec3<f32>(p.x, -p.z, p.y);
+    let n = textureSampleLevel(haze_noise, haze_sampler, plan * beam.consts.z - beam.haze.xyz * globals.time, 0.0).r;
+    return 1.0 + beam.haze.w * (2.0 * n - 1.0);
+}
+
 // One point of the stretch: the light scattered towards the eye, per metre, without colour.
 // `radial` is the distance to the axis the profile is taken at.
 fn scatter_at(p: vec3<f32>, ray: vec3<f32>, along: f32, radial: f32, f: Fixed) -> f32 {
@@ -212,7 +226,12 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             let p = eye + ray * (span.x + (f32(i) + j) * dt);
             let rel = p - beam.lens_at.xyz;
             let along = dot(rel, axis);
-            sum += scatter_at(p, ray, along, length(rel - axis * along), f) * dt;
+            var s = scatter_at(p, ray, along, length(rel - axis * along), f);
+            // VIS-95: only the scattering is uneven, not the extinction; none at 0, none in one step.
+            if beam.haze.w > 0.0 {
+                s *= haze_at(p);
+            }
+            sum += s * dt;
         }
     } else {
         // Solved in one: the midpoint for the fade and the phase, the profile at the rms radius

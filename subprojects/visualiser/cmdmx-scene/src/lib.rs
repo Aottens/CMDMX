@@ -42,8 +42,9 @@ pub use head::{aim, decode, decode_at, mover_lens, orient, Decoded, Head, Shutte
 pub use net::Network;
 pub use panel::{landing, new_part, panel, typed, Panel, Row, Typed, ADDABLE, NOT_SHARED};
 pub use scatter::{
-    beam_fade, cone_span, march_steps, phase, quality_key, scattering, Cone, Quality, MARCH_SIZE,
-    MARCH_STEPS, REF_LENS, SCATTER, SCATTER_G,
+    beam_fade, cone_span, haze_at, haze_noise, march_steps, phase, quality_key, scattering,
+    unevenness, Cone, Quality, HAZE_DRIFT, HAZE_TEXELS, HAZE_TILE, HAZE_WRAP, MARCH_SIZE,
+    MARCH_STEPS, REF_LENS, SCATTER, SCATTER_G, UNEVEN,
 };
 pub use stage::{
     haze_colour, haze_density, haze_key, haze_step, house_brightness, house_key, house_step,

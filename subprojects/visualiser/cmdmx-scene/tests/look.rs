@@ -5,10 +5,14 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::indexing_slicing,
-    clippy::panic
+    clippy::panic,
+    clippy::assertions_on_constants
 )]
 
-use cmdmx_scene::{beam_fade, lift, Deck, Kind, Light, Scene, REF_LENS, WARM_WHITE};
+use cmdmx_scene::{
+    beam_fade, haze_at, haze_noise, lift, unevenness, Deck, Kind, Light, Quality, Scene,
+    HAZE_DRIFT, HAZE_TEXELS, HAZE_TILE, HAZE_WRAP, MARCH_SIZE, REF_LENS, UNEVEN, WARM_WHITE,
+};
 use serde_json::json;
 
 const WHITE: [f32; 3] = [1.0, 1.0, 1.0];
@@ -168,4 +172,118 @@ fn vis_94_the_same_lift_at_half_intensity() {
 #[test]
 fn vis_94_no_lift_for_black() {
     assert_eq!(lift([0.0; 3]), 1.0);
+}
+
+// VIS-95: haze that is not even.
+
+/// Every point of a 16 x 20 x 4.5 m room, half a metre apart.
+fn room() -> impl Iterator<Item = [f32; 3]> {
+    let line = |from: f32, n: usize| (0..n).map(move |k| from + k as f32 * 0.5);
+    line(-8.0, 33)
+        .flat_map(move |x| line(-10.0, 41).flat_map(move |y| line(0.0, 10).map(move |z| [x, y, z])))
+}
+
+fn moved(p: [f32; 3], t: f32) -> [f32; 3] {
+    [0, 1, 2].map(|k| p[k] + HAZE_DRIFT[k] * t)
+}
+
+#[test]
+fn vis_95_the_average_over_the_room_stays_1() {
+    let noise = haze_noise();
+    assert_eq!(noise.len(), HAZE_TEXELS.pow(3));
+    let all = noise.iter().map(|&n| f64::from(n)).sum::<f64>() / noise.len() as f64;
+    assert!((all / 127.5 - 1.0).abs() < 0.005, "over the tile: {all}");
+    for t in [0.0, 100.0, 1800.0] {
+        let n = room().count() as f32;
+        let mean = room().map(|p| haze_at(&noise, p, t, 0.35)).sum::<f32>() / n;
+        assert!(near(mean, 1.0, 0.03), "at {t} s: {mean}");
+    }
+}
+
+#[test]
+fn vis_95_soft_patches_within_the_amount() {
+    let noise = haze_noise();
+    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+    for p in room() {
+        let h = haze_at(&noise, p, 0.0, 0.35);
+        (lo, hi) = (lo.min(h), hi.max(h));
+        let beside = haze_at(&noise, [p[0] + 0.05, p[1], p[2]], 0.0, 0.35);
+        assert!((h - beside).abs() < 0.06, "soft: {h} beside {beside}");
+    }
+    assert!(lo >= 0.649 && hi <= 1.351, "within the amount: {lo} {hi}");
+    assert!(lo < 0.8 && hi > 1.2, "and uneven: {lo} {hi}");
+}
+
+#[test]
+fn vis_95_patches_of_about_a_metre_and_a_half() {
+    // Half a metre on the haze is much the same, a metre and a half on it is another patch.
+    let noise = haze_noise();
+    let off = |d: f32| {
+        let pairs = room().map(|p| {
+            let at = |x: f32| haze_at(&noise, [x, p[1], p[2]], 0.0, 1.0) - 1.0;
+            (at(p[0]) * at(p[0] + d), at(p[0]).powi(2))
+        });
+        let (ab, aa) = pairs.fold((0.0, 0.0), |s, p| (s.0 + p.0, s.1 + p.1));
+        ab / aa
+    };
+    let (half, patch) = (off(0.4), off(1.5));
+    assert!(half > 0.5, "0.4 m on: {half}");
+    assert!(patch < 0.2, "1.5 m on: {patch}");
+    assert!(HAZE_TILE >= 10.0, "no repeat within a deck's width");
+}
+
+#[test]
+fn vis_95_the_same_value_at_the_same_place_and_time() {
+    let (a, b) = (haze_noise(), haze_noise());
+    assert_eq!(a, b, "the same noise on every start");
+    for p in room().step_by(97) {
+        assert_eq!(haze_at(&a, p, 12.5, 0.35), haze_at(&b, p, 12.5, 0.35));
+    }
+}
+
+#[test]
+fn vis_95_it_drifts_slowly_with_the_time_passed_in() {
+    let noise = haze_noise();
+    let speed = HAZE_DRIFT.iter().map(|v| v * v).sum::<f32>().sqrt();
+    assert!((0.02..=0.2).contains(&speed), "{speed} m/s");
+    for p in room().step_by(97) {
+        let (now, later) = (
+            haze_at(&noise, p, 0.0, 0.35),
+            haze_at(&noise, moved(p, 60.0), 60.0, 0.35),
+        );
+        assert!(
+            near(now, later, 0.01),
+            "the patch moved along: {now} {later}"
+        );
+        // The window's clock starts again every `HAZE_WRAP` seconds; the haze does not jump.
+        let wrapped = haze_at(&noise, p, HAZE_WRAP, 0.35);
+        assert!(near(now, wrapped, 0.01), "{now} {wrapped}");
+    }
+}
+
+#[test]
+fn vis_95_it_fades_in_with_a_beams_size() {
+    let full = |s: f32| unevenness(Quality::Full, s);
+    assert_eq!(full(0.0), 0.0);
+    assert_eq!(full(MARCH_SIZE), 0.0, "none where the march starts");
+    assert!(near(full(1.5), UNEVEN, 1e-6), "all of it up close");
+    let sizes: Vec<f32> = (0..=300).map(|k| full(k as f32 / 200.0)).collect();
+    for w in sizes.windows(2) {
+        assert!(w[1] >= w[0] && w[1] - w[0] < 0.03, "no jump: {w:?}");
+    }
+}
+
+#[test]
+fn vis_95_none_in_fast() {
+    for size in [0.0, 0.2, 1.0, 3.0] {
+        assert_eq!(unevenness(Quality::Fast, size), 0.0);
+    }
+}
+
+#[test]
+fn vis_95_none_at_0() {
+    let noise = haze_noise();
+    for p in room().step_by(31) {
+        assert_eq!(haze_at(&noise, p, 5.0, 0.0), 1.0);
+    }
 }

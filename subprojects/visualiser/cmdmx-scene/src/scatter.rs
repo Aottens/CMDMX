@@ -15,6 +15,22 @@ pub const MARCH_STEPS: u32 = 4;
 /// VIS-83: the apparent size (radians) below which *Full* solves a beam in one step.
 pub const MARCH_SIZE: f32 = 0.15;
 
+/// VIS-95: how uneven *Full* makes the haze up close: 0.35 is up to 35 % thicker or thinner in a patch.
+pub const UNEVEN: f32 = 0.35;
+/// VIS-95: the metres after which the haze noise repeats.
+pub const HAZE_TILE: f32 = 12.0;
+/// VIS-95: the noise texture's texels along each side.
+pub const HAZE_TEXELS: usize = 64;
+/// VIS-95: the seconds after which Bevy's wrapped clock starts again.
+pub const HAZE_WRAP: f32 = 3600.0;
+/// VIS-95: how the patches drift (m/s, plan axes): slowly, mostly sideways. Whole tiles per
+/// `HAZE_WRAP`, so the clock's wrap does not make the haze jump.
+pub const HAZE_DRIFT: [f32; 3] = [
+    12.0 * HAZE_TILE / HAZE_WRAP,
+    6.0 * HAZE_TILE / HAZE_WRAP,
+    HAZE_TILE / HAZE_WRAP,
+];
+
 /// VIS-80: a beam's cut-off cone: the lens centre, the unit axis, the lens diameter, the cut-off
 /// half angle (radians) and the axial length from the lens where it is capped. Its virtual apex sits
 /// `lens / 2 / tan(half)` behind the lens.
@@ -145,4 +161,123 @@ pub fn march_steps(q: Quality, size: f32) -> u32 {
         return 1;
     }
     MARCH_STEPS
+}
+
+/// VIS-95: gradient noise on a lattice of `cells` per tile that repeats after the tile, at `p` in
+/// tile units. The gradients come from a small integer hash: the same on every start.
+fn perlin(cells: i64, p: [f32; 3]) -> f32 {
+    const GRADS: [[f32; 3]; 12] = [
+        [1.0, 1.0, 0.0],
+        [-1.0, 1.0, 0.0],
+        [1.0, -1.0, 0.0],
+        [-1.0, -1.0, 0.0],
+        [1.0, 0.0, 1.0],
+        [-1.0, 0.0, 1.0],
+        [1.0, 0.0, -1.0],
+        [-1.0, 0.0, -1.0],
+        [0.0, 1.0, 1.0],
+        [0.0, -1.0, 1.0],
+        [0.0, 1.0, -1.0],
+        [0.0, -1.0, -1.0],
+    ];
+    let q = p.map(|c| c * cells as f32);
+    let base = q.map(|c| c.floor());
+    let f =
+        [0, 1, 2].map(|k| q.get(k).copied().unwrap_or(0.0) - base.get(k).copied().unwrap_or(0.0));
+    let fade = f.map(|t| t * t * t * (t * (t * 6.0 - 15.0) + 10.0));
+    let mut sum = 0.0;
+    for corner in 0..8_i64 {
+        let off = [corner & 1, (corner >> 1) & 1, (corner >> 2) & 1];
+        let cell = [0, 1, 2].map(|k| {
+            (base.get(k).copied().unwrap_or(0.0) as i64 + off.get(k).copied().unwrap_or(0))
+                .rem_euclid(cells) as u64
+        });
+        let mut h = cell.iter().fold(cells as u64, |h, &c| {
+            (h ^ c).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29)
+        });
+        h ^= h >> 32;
+        let g = GRADS.get((h % 12) as usize).copied().unwrap_or([0.0; 3]);
+        let mut dot = 0.0;
+        let mut w = 1.0;
+        for k in 0..3 {
+            let (fk, ok) = (
+                f.get(k).copied().unwrap_or(0.0),
+                off.get(k).copied().unwrap_or(0),
+            );
+            dot += g.get(k).copied().unwrap_or(0.0) * (fk - ok as f32);
+            let t = fade.get(k).copied().unwrap_or(0.0);
+            w *= if ok == 1 { t } else { 1.0 - t };
+        }
+        sum += w * dot;
+    }
+    sum
+}
+
+/// VIS-95: the haze's noise as the shader reads it: `HAZE_TEXELS` cubed bytes, x fastest, then y,
+/// then z; two octaves (8 and 16 cells per tile) of repeating gradient noise, centred and spread
+/// so that 127.5 is "as thick as average" and the mean over the tile is that.
+pub fn haze_noise() -> Vec<u8> {
+    let n = HAZE_TEXELS;
+    let raw: Vec<f32> = (0..n * n * n)
+        .map(|i| {
+            let p = [i % n, (i / n) % n, i / (n * n)].map(|c| (c as f32 + 0.5) / n as f32);
+            perlin(8, p) + 0.5 * perlin(16, p)
+        })
+        .collect();
+    let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len() as f32;
+    let m = mean(&raw);
+    let sd = (raw.iter().map(|v| (v - m).powi(2)).sum::<f32>() / raw.len() as f32).sqrt();
+    let mut v: Vec<f32> = raw
+        .iter()
+        .map(|r| ((r - m) / (2.2 * sd)).clamp(-1.0, 1.0))
+        .collect();
+    let m = mean(&v);
+    v.iter_mut().for_each(|x| *x = (*x - m).clamp(-1.0, 1.0));
+    v.iter()
+        .map(|x| (127.5 + 127.5 * x).round() as u8)
+        .collect()
+}
+
+/// VIS-95: how thick the haze is at `p` (m) at time `t` (s) against the average: `1 + amount * (2 n - 1)`,
+/// `n` the repeating trilinear sample of the noise where the drift has brought it, as the GPU's
+/// linear sampler reads it (texel centres at half texels). `beam.wesl` mirrors it.
+pub fn haze_at(noise: &[u8], p: [f32; 3], t: f32, amount: f32) -> f32 {
+    let n = HAZE_TEXELS as i64;
+    let at = [0, 1, 2].map(|k| {
+        let moved =
+            p.get(k).copied().unwrap_or(0.0) - HAZE_DRIFT.get(k).copied().unwrap_or(0.0) * t;
+        moved / HAZE_TILE * n as f32 - 0.5
+    });
+    let base = at.map(f32::floor);
+    let mut sum = 0.0;
+    for corner in 0..8_i64 {
+        let off = [corner & 1, (corner >> 1) & 1, (corner >> 2) & 1];
+        let mut w = 1.0;
+        let mut idx = [0_i64; 3];
+        for k in 0..3 {
+            let (a, b) = (
+                at.get(k).copied().unwrap_or(0.0),
+                base.get(k).copied().unwrap_or(0.0),
+            );
+            let o = off.get(k).copied().unwrap_or(0);
+            w *= if o == 1 { a - b } else { 1.0 - (a - b) };
+            if let Some(i) = idx.get_mut(k) {
+                *i = (b as i64 + o).rem_euclid(n);
+            }
+        }
+        let texel = idx[0] + n * (idx[1] + n * idx[2]);
+        let byte = noise.get(texel as usize).copied().unwrap_or(128);
+        sum += w * f32::from(byte) / 255.0;
+    }
+    1.0 + amount * (2.0 * sum - 1.0)
+}
+
+/// VIS-95: the unevenness of the haze a beam of apparent size `size` gets: none in *Fast* and up to
+/// `MARCH_SIZE`, where it is solved in one step, then eased in to `UNEVEN` at twice that.
+pub fn unevenness(q: Quality, size: f32) -> f32 {
+    if q == Quality::Fast {
+        return 0.0;
+    }
+    let t = ((size - MARCH_SIZE) / MARCH_SIZE).clamp(0.0, 1.0);
+    UNEVEN * t * t * (3.0 - 2.0 * t)
 }

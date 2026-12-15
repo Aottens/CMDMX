@@ -2,15 +2,19 @@
 //! which sums the light scattered along each view ray; the cones add up in HDR. This file is the
 //! material, its uniform and the cone's mesh; the numbers are `cmdmx-scene`'s.
 use bevy::asset::{embedded_asset, RenderAssetUsages};
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    AsBindGroup, CompareFunction, Face, RenderPipelineDescriptor, ShaderType,
-    SpecializedMeshPipelineError,
+    AsBindGroup, CompareFunction, Extent3d, Face, RenderPipelineDescriptor, ShaderType,
+    SpecializedMeshPipelineError, TextureDimension, TextureFormat,
 };
 use bevy::shader::ShaderRef;
-use cmdmx_scene::{falloff_knots, haze_density, scattering, REF_LENS, SCATTER_G};
+use cmdmx_scene::{
+    falloff_knots, haze_density, haze_noise, scattering, HAZE_DRIFT, HAZE_TEXELS, HAZE_TILE,
+    REF_LENS, SCATTER_G,
+};
 
 /// The cone's sides.
 const SIDES: usize = 24;
@@ -26,12 +30,14 @@ pub struct BeamUniform {
     pub colour: Vec4,
     /// The cut-off half angle (radians), the beam angle (degrees), the extinction and the steps.
     pub shape: Vec4,
-    /// `SCATTER_G` and `REF_LENS`.
+    /// `SCATTER_G`, `REF_LENS` and one over `HAZE_TILE`.
     pub consts: Vec4,
     /// The falloff's knots (degrees off the axis, the light, the slope).
     pub xs: Vec4,
     pub ys: Vec4,
     pub slopes: Vec4,
+    /// VIS-95: xyz the haze's drift in tiles per second (plan axes), w the unevenness.
+    pub haze: Vec4,
 }
 
 impl BeamUniform {
@@ -44,7 +50,8 @@ impl BeamUniform {
             lens_at: from.extend(lens),
             axis: dir.extend(len),
             shape: Vec4::new((knots[3][0]).to_radians(), angle, 0.0, 1.0),
-            consts: Vec4::new(SCATTER_G, REF_LENS, 0.0, 0.0),
+            consts: Vec4::new(SCATTER_G, REF_LENS, 1.0 / HAZE_TILE, 0.0),
+            haze: (Vec3::from(HAZE_DRIFT) / HAZE_TILE).extend(0.0),
             xs: col(0),
             ys: col(1),
             slopes: col(2),
@@ -53,9 +60,10 @@ impl BeamUniform {
     }
 
     /// VIS-80, VIS-83: the light of the moment: the linear colour at its intensity, the haze level's
-    /// scattering and extinction, and the steps.
-    pub fn lit(self, colour: [f32; 3], level: u8, steps: u32) -> BeamUniform {
+    /// scattering and extinction, the steps, and VIS-95's unevenness of the haze.
+    pub fn lit(self, colour: [f32; 3], level: u8, steps: u32, uneven: f32) -> BeamUniform {
         BeamUniform {
+            haze: self.haze.with_w(uneven),
             colour: Vec3::from(colour).extend(scattering(level)),
             shape: self.shape.with_z(haze_density(level)).with_w(steps as f32),
             ..self
@@ -96,6 +104,39 @@ impl BeamUniform {
 pub struct BeamMaterial {
     #[uniform(0)]
     pub beam: BeamUniform,
+    /// VIS-95: the haze's noise, one image for every beam (`None` reads as a flat fallback).
+    #[texture(1, dimension = "3d")]
+    #[sampler(2)]
+    pub noise: Option<Handle<Image>>,
+}
+
+/// VIS-95: the handle of the haze's noise, made once.
+#[derive(Resource)]
+pub struct HazeNoise(pub Handle<Image>);
+
+fn haze_image(mut images: ResMut<Assets<Image>>, mut commands: Commands) {
+    let n = HAZE_TEXELS as u32;
+    let mut image = Image::new(
+        Extent3d {
+            width: n,
+            height: n,
+            depth_or_array_layers: n,
+        },
+        TextureDimension::D3,
+        haze_noise(),
+        TextureFormat::R8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    let repeat = ImageAddressMode::Repeat;
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: repeat,
+        address_mode_v: repeat,
+        address_mode_w: repeat,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    commands.insert_resource(HazeNoise(images.add(image)));
 }
 
 impl Material for BeamMaterial {
@@ -133,7 +174,8 @@ pub struct BeamPlugin;
 impl Plugin for BeamPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "beam.wesl");
-        app.add_plugins(MaterialPlugin::<BeamMaterial>::default());
+        app.add_plugins(MaterialPlugin::<BeamMaterial>::default())
+            .add_systems(PreStartup, haze_image);
     }
 }
 
