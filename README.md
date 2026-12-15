@@ -43,7 +43,7 @@ plan, effect layers and pixel effects, zones with video and NDI in planes and vo
 programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), a volunteer
 perhaps in Easy mode; the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs
 (LNK-05). Beside it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next
-release that opens MVR plots too ([spec](specs/modules/visualiser.md); next its beam look, FIX-85).
+release that opens MVR plots too ([spec](specs/modules/visualiser.md); next small fixes, FIX-93).
 [`STATE.md`](STATE.md), [`BACKLOG.md`](BACKLOG.md), [manual](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -417,7 +417,9 @@ drag onto a card.*
 - Haze under it, the cloud, or `{` and `}`, from 0 % (no beams, only pools and lenses) to 100 % (the brightest beams
   and a light fog in the air, in the house light's colour); kept in the stage file, a new stage starts at 50 %.
 - A beam is the light the haze scatters towards you, worked out per pixel by a shader: brightest at the lens and on its
-  axis, soft at the edge, fading along its length, brighter looking into it; overlaps add up. **B** switches *Full*
+  axis, soft at the edge, fading along its length, brighter looking into it; overlaps add up. Every fixture gives the
+  same light, so a wide wash is a soft glow and a mover's beam stands out of it; a deep blue reads as bright as the eye
+  sees it; in *Full* the haze is a little uneven and drifts. **B** switches *Full*
   (a few samples through near beams, 60 fps with a small rig on a MacBook Air) and *Fast* (one per beam: 60 fps with
   200 beams).
 - Every change to the stage is one undo step: ⌘Z and ⇧⌘Z in the window, the last 100; a change is written at once

@@ -1190,8 +1190,8 @@ stays; what goes into it changes.
 
 The research is in `docs/research/beam-look.md`, with a picture of today against this spec from an offline model:
 `docs/screenshots/visualiser-v3j-proposal.jpg` (top today, middle VIS-92..94, bottom with VIS-95). In short:
-- **A defect:** the beam takes the fixture's screen colour as if it were light. The pool and the lens convert it, so a
-  warm beam is beige above an orange pool.
+- **A defect:** the pool and the lens convert the fixture's colour from screen colour to light and the beam does not, so
+  a warm beam is beige above an orange pool. CMDMX sends light already (found in the build, see VIS-92).
 - **Washes are too bright in the air:** the light fades too slowly along the beam, and a large lens counts as more light.
 - **Blue:** the eye sees saturated light brighter than a meter does, and the picture follows the meter.
 
@@ -1199,9 +1199,13 @@ V3j builds on VIS-54, 56, 73, 80, 82 and 83. It needs no CMDMX change and adds n
 
 ### Criteria
 - **VIS-92** **One colour from lens to floor** (amends VIS-80 and VIS-82). A beam's colour is the fixture's colour
-  turned into linear light, as the lens and the pool do, then multiplied by the intensity. One function in
-  `cmdmx-scene` does it for all three. Tests `vis_92_…`: warm white and a deep blue give the same colour for lens, beam
-  and pool; half intensity is half the light; white stays white.
+  as CMDMX sends it, multiplied by the intensity, and so are its lens's and its pool's. One function in `cmdmx-scene`
+  does it for all three. A sent colour is linear light already (ADR-005; CMDMX's Plan draws it so), so no curve goes
+  over it, and warm white (VIS-09) is 3200 K as linear light. The inspector's swatch and hex show the colour as a
+  screen does. Tests `vis_92_…`: the colour as sent is the light; warm white and a deep blue give the same colour for
+  lens, beam and pool; half intensity is half the light; white stays white; the swatch of a deep blue.
+  Amended by the owner in the run (2026-12-15): it first asked for a conversion from screen colour, which applied the
+  curve twice and made warm washes orange and blue darker than in the Plan.
 - **VIS-93** **Every fixture sends out the same light** (amends VIS-80's fade; FIX-85). At full, each fixture has one
   amount of light, whatever its lens or angle, as its pool has (VIS-56):
   - The light in the beam falls with the square of the beam's width, instead of the power 1.5. The haze's extinction

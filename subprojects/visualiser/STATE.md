@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-15 (FIX-92, FIX-91)_
+_Last updated: 2026-12-15 (VZB-37..39)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -192,13 +192,13 @@ V3h's second build, VZB-33 + VZB-32 (VIS-80, 83..85):
   and `mesh()`, a capped frustum to the cut-off. `beam.wesl` finds the ray's stretch in the cone (`cone_span`), clipped
   at the opaque depth, and sums falloff × fade × phase × scattering. Every function there has a Rust twin in
   `cmdmx-scene/src/scatter.rs` (`cone_span`, `phase`, `beam_fade`, `scattering`, `march_steps`, `Quality`) and the
-  constants live only there (`SCATTER`, `SCATTER_G`, `FADE_POWER`, `MARCH_STEPS`, `MARCH_SIZE`).
+  constants live only there (`SCATTER`, `SCATTER_G`, `REF_LENS`, `UNEVEN`, `MARCH_STEPS`, `MARCH_SIZE`).
 - *Full* marches 4 jittered steps for beams larger than `MARCH_SIZE` on screen, and the views use FXAA, not 4× MSAA
   (FIX-87, DECISIONS 2026-12-14): MSAA cost each view a full-size target and depth copy. `Stage::quality` is kept
   in the stage file (`quality=`), **B** switches it, the **P** text shows it.
 - `scripts/viz-bench.py` makes and drives the 200-beam bench rig. The run: `tests/manual/runs/2026-12-14-VZB-32.md`;
   the owner found the beams convincing, with FIX-85 (warm washes merge into one haze) and FIX-86 (deep blue too dark)
-  left for the next look work.
+  left for V3j.
 
 V3f's first build, VZB-25 + VZB-26 (VIS-63..66):
 - `cmdmx-scene/src/window.rs` (pure): `SIDEBAR` (one list: icon, name, key, action, group; `Entry` is exported as
@@ -269,11 +269,21 @@ V3i's tools and placing, VZB-35 + VZB-36 (VIS-86..91):
   `numbers_shown(row, numbers)` in `window.rs` keeps the nearest number of those that overlap on screen (`DIGITS` of a
   line's height, `NUMBER_GAP` sideways); the row's names and the caption always show and hide a number under them.
 
+V3j's beams, VZB-37 + VZB-38 + VZB-39 (VIS-92..96):
+- `Light::beam` is the light of lens, beam and pool: CMDMX's `rgb` is linear already, so no curve goes over it
+  (DECISIONS 2026-12-15); `WARM_WHITE` is linear too, and `window.rs`'s `on_screen` makes the swatch and hex.
+- `beam_fade` is `(REF_LENS / width)²` × extinction, so every fixture sends out the same light; `Scene::share` splits it
+  over a fixture's cell beams, in beam and pool. `lift(colour)` brightens saturated colours in beam and pool, not the
+  lens. `SCATTER` is 7.5: a white mover at haze 50 % is about as bright as before.
+- Uneven haze, *Full* only: `haze_noise` makes a tiling 64³ noise at start (12 m, patches of about 1.5 m), `beam.wesl`
+  takes one sample per march step; `unevenness` fades it in with the beam's size; `HAZE_DRIFT` is whole tiles per hour,
+  so Bevy's wrapped clock never jumps. `UNEVEN` 0 turns it off.
+- The run: `tests/manual/runs/2026-12-15-VZB-37-39.md`; the owner is content with washes, blue and uneven haze.
+
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i are built. Next: the beam
-look (FIX-85, 86; V3j's spec, VIZ-14, waits for the owner); then FIX-93 (the unplaced row's names in a small view) and FIX-94
-(a flaky test). FIX-66 waits on the owner (VIS-56).
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4, V3i and V3j are built. Next: FIX-93
+(the unplaced row's names in a small view) and FIX-94 (a flaky test). FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
 - The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in

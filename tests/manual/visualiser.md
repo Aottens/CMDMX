@@ -329,6 +329,26 @@ Stap 88.
       the middle of its base under the pointer; a click places it there (FIX-92). The
       manual's *Tools* and *Placing by hand* match what the window does.
 
+## V3j: beams that stay beams (VIS-92..96)
+CMDMXVIZ on its own on a copy of a show with washes, movers, a zooming fixture and a bar with cells
+(`--show /tmp/<run>/….cmdmx.json --artnet --deck 10x5 --deck-height 0.6`), the light from a script that sends ArtDmx to
+127.0.0.1 only. Every picture twice from one camera: with the build before V3j and with this one, the house light at
+0 %. This part counts its own steps: Stap 1/8 is Stap 100.
+- [ ] Stap 100: haze 50 %, warm washes alone: lens, beam and pool have one colour, the colour CMDMX's Plan shows; the
+      washes are dimmer in the air than before. Screenshots before and after.
+- [ ] Stap 101: the warm washes with white movers, then with deep blue movers: the movers stand out of the wash.
+      Screenshots before and after.
+- [ ] Stap 102: haze 100 %, white next to deep blue movers: the blue reads as a beam, white is about as bright as
+      before; the same from below, looking up into the beams. Screenshots before and after.
+- [ ] Stap 103: a bar with lit cells beside two movers (its beams together about one fixture's light); one fixture at
+      four zooms, wide to narrow (narrower is brighter); red, magenta and blue next to white. Screenshots.
+- [ ] Stap 104: even against uneven haze on the washes (a build with `UNEVEN` 0): soft patches, no grain, stains or
+      pattern, and no jump while zooming. Screenshots.
+- [ ] Stap 105: *Full* and *Fast* on one scene: the same light and colour, the haze even in *Fast*. Screenshots.
+- [ ] Stap 106: **P**, the window in front, every lamp lit: one view and four views, before and after (one view 60 in
+      *Full*, four at least 30). Write the numbers down.
+- [ ] Stap 107: the owner judges the washes, the blue and the haze; the manual's *What it shows* matches.
+
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
       the test bundle, its UserDefaults and the temp folder removed.
