@@ -155,10 +155,84 @@ pub fn label_lift(scene: &Scene, id: u32) -> f32 {
     if b.placed {
         return 0.3;
     }
-    let left = (scene.bodies.iter())
-        .filter(|o| !o.placed && o.at[0] < b.at[0])
-        .count();
-    0.7 + 0.3 * (left % 3) as f32
+    0.7 + 0.3 * (row_rank(scene, id).unwrap_or(0) % 3) as f32
+}
+
+/// VIS-65 (FIX-93): a body's place in the unplaced row, 0 at its left end; `None` if placed or unknown.
+pub fn row_rank(scene: &Scene, id: u32) -> Option<usize> {
+    let b = scene.body(id).filter(|b| !b.placed)?;
+    Some(
+        (scene.bodies.iter())
+            .filter(|o| !o.placed && o.at[0] < b.at[0])
+            .count(),
+    )
+}
+
+/// How far apart the row's tiers stand on screen, in label heights: more than `DIGITS`, so a label
+/// clears the tiers above and below it.
+const TIER_GAP: f32 = 0.75;
+
+/// The room kept after a name (px) on top of `NUMBER_GAP`: together wider than a space, so
+/// "120 Spot L" and "203" do not read as one.
+const NAME_GAP: f32 = 4.0;
+
+/// VIS-65 (FIX-93): a row label's top (px, y down). `base` is the lowest tier's screen y at its
+/// point, `own` the y at its own lift: kept when the tiers project far enough apart, else lifted.
+pub fn row_top(rank: usize, base: f32, own: f32, h: f32) -> f32 {
+    match rank % 3 {
+        0 => own,
+        tier => own.min(base - tier as f32 * TIER_GAP * h),
+    }
+}
+
+/// VIS-65 (FIX-93): a row label's box with number and name, and the box of the number alone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RowLabel {
+    pub name: crate::Rect,
+    pub number: crate::Rect,
+}
+
+/// VIS-65 (FIX-93): what a row label shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowShow {
+    Name,
+    Number,
+    Hidden,
+}
+
+/// VIS-65 (FIX-93): what each of the row's labels (left to right) shows in `view`. First the numbers
+/// that fit, in order, then each of those grows to its name when that fits too, so the result does
+/// not depend on the camera's side and a long name costs no other fixture its number.
+pub fn row_shown(
+    view: &crate::Rect,
+    caption: Option<crate::Rect>,
+    row: &[RowLabel],
+) -> Vec<RowShow> {
+    let held = |r: &crate::Rect| view.holds(r.x, r.y, r.w, r.h);
+    let mut out = vec![RowShow::Hidden; row.len()];
+    // The box each takes: the caption, then the row's labels.
+    let mut boxes = vec![caption];
+    for (l, o) in row.iter().zip(&mut out) {
+        let free = held(&l.number) && !boxes.iter().flatten().any(|b| overlap(b, &l.number));
+        boxes.push(free.then_some(l.number));
+        if free {
+            *o = RowShow::Number;
+        }
+    }
+    for (i, (l, o)) in row.iter().zip(&mut out).enumerate() {
+        let room = crate::Rect {
+            w: l.name.w + NAME_GAP,
+            ..l.name
+        };
+        let free = held(&l.name)
+            && (boxes.iter().enumerate())
+                .all(|(k, b)| k == i + 1 || !b.is_some_and(|b| overlap(&b, &room)));
+        if let (RowShow::Number, true, Some(b)) = (*o, free, boxes.get_mut(i + 1)) {
+            *b = Some(l.name);
+            *o = RowShow::Name;
+        }
+    }
+    out
 }
 
 /// The room kept between two boxes sideways (px), so "101" and "102" do not read as "101102".
@@ -173,7 +247,7 @@ fn overlap(a: &crate::Rect, b: &crate::Rect) -> bool {
         && b.y < a.y + a.h * DIGITS
 }
 
-/// VIS-65 (FIX-91): which placed numbers show. `row` holds the boxes that always show (the unplaced
+/// VIS-65 (FIX-91): which placed numbers show. `row` holds the boxes shown before them (the unplaced
 /// row's labels and its caption), `numbers` each number's box and depth (smaller is nearer). A number
 /// shows when it overlaps no box already shown, nearest first, so a hidden one hides no other; depths
 /// within a centimetre are as near, and keep the given order.

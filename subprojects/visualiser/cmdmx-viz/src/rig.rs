@@ -66,9 +66,17 @@ pub struct Pool;
 /// VIS-56: a pool's power against a 25° beam's, written by `aim_beams` for `relight`.
 #[derive(Component, PartialEq)]
 pub struct PoolPower(f32);
-/// VIS-65: the label of body `.0`, hung on the point `.1` (Bevy axes); its text follows `label()`.
+/// VIS-65: the label of body `body`, hung on `at` (Bevy axes); its text follows `label()`. An unplaced
+/// body's has a `rank` in the row, `low` is the point of the row's lowest tier, and a second label
+/// with `number` set holds the number alone (FIX-93), so both boxes are always laid out.
 #[derive(Component)]
-pub struct Label(u32, Vec3);
+pub struct Label {
+    body: u32,
+    at: Vec3,
+    low: Vec3,
+    rank: Option<usize>,
+    number: bool,
+}
 /// VIS-65: "Not placed in CMDMX", ending at the point (Bevy axes) left of the unplaced row.
 #[derive(Component)]
 pub struct Caption(Vec3);
@@ -240,7 +248,10 @@ pub fn rebuild(
             scene,
             i,
             b,
-            cmdmx_scene::label_lift(scene, b.id),
+            (
+                cmdmx_scene::label_lift(scene, b.id),
+                cmdmx_scene::row_rank(scene, b.id),
+            ),
         );
     }
     if let Some(at) = cmdmx_scene::caption_at(scene) {
@@ -452,7 +463,7 @@ fn spawn_body(
     scene: &Scene,
     index: usize,
     b: &Body,
-    lift: f32,
+    (lift, rank): (f32, Option<usize>),
 ) {
     let gdtf = scene.fixture3d(b.id);
     let root = Transform {
@@ -645,22 +656,34 @@ fn spawn_body(
             Visibility::Hidden,
         ));
     }
-    // VIS-65: every body has a label; `labels` fills its text and hides it when there is none.
-    commands.spawn((
-        Rig,
-        Label(b.id, to_bevy(b.at) + Vec3::Y * lift),
-        Text::new(""),
-        TextFont {
-            font_size: FontSize::Px(14.0),
-            ..default()
-        },
-        TextColor(Color::srgb(0.85, 0.85, 0.85)),
-        Node {
-            position_type: PositionType::Absolute,
-            ..default()
-        },
-        Visibility::Hidden,
-    ));
+    // VIS-65: every body has a label; `labels` fills its text and hides it when there is none. An
+    // unplaced body has a second one for its number alone (FIX-93).
+    for number in [false, true]
+        .into_iter()
+        .take(if rank.is_some() { 2 } else { 1 })
+    {
+        commands.spawn((
+            Rig,
+            Label {
+                body: b.id,
+                at: to_bevy(b.at) + Vec3::Y * lift,
+                low: to_bevy(b.at) + Vec3::Y * 0.7,
+                rank,
+                number,
+            },
+            Text::new(""),
+            TextFont {
+                font_size: FontSize::Px(14.0),
+                ..default()
+            },
+            TextColor(Color::srgb(0.85, 0.85, 0.85)),
+            Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+            Visibility::Hidden,
+        ));
+    }
 }
 
 /// Where an emitter's beam starts (plan), where it points (plan, unit), its length, the normal of
@@ -905,7 +928,9 @@ fn shown(on: bool) -> Visibility {
 /// VIS-65, VIS-69: the labels say what `label()` says and follow their 3D point; one shows only when
 /// all of it fits in the current view (FIX-90), so none is hidden by the sidebar or runs into the next
 /// view. It is hidden when there is no text or the point is behind the camera; so is the caption.
-/// A placed number that would overlap a nearer one, or the unplaced row, is hidden too (FIX-91).
+/// The unplaced row's labels keep their tiers apart on screen and give way to the caption and each
+/// other: a name falls back to its number, then to nothing (FIX-93, `row_shown`). A placed number
+/// that would overlap a nearer one, or what the row shows, is hidden too (FIX-91).
 pub fn labels(
     current: Res<Current>,
     split: Res<crate::split::Split>,
@@ -930,47 +955,105 @@ pub fn labels(
         return;
     };
     let numbers = current.stage.numbers();
+    // The box's size once laid out; zero size: the text is not laid out yet, so stay hidden.
+    let size_of = |cn: &ComputedNode| {
+        let size = cn.size() * cn.inverse_scale_factor();
+        (size.x > 0.0 && size.y > 0.0).then_some(size)
+    };
+    // Bevy's viewport positions are the window's, the viewport's offset included.
+    let project = |at: Vec3| camera.world_to_viewport_with_depth(transform, at).ok();
     // Puts a box at its point: the box and its depth when all of it fits in the view.
     // `right`: the box ends at the point (the caption) instead of starting there.
     let put = |at: Vec3, node: &mut Node, cn: &ComputedNode, right: bool| {
-        // Bevy's viewport positions are the window's, the viewport's offset included.
-        let p = camera.world_to_viewport_with_depth(transform, at).ok()?;
-        let size = cn.size() * cn.inverse_scale_factor();
-        // Zero size: the text is not laid out yet, so stay hidden for this frame.
-        if size.x <= 0.0 || size.y <= 0.0 {
-            return None;
-        }
+        let (p, size) = (project(at)?, size_of(cn)?);
         node.left = px(p.x);
         node.top = px(p.y);
         let (x, y, w, h) = (if right { p.x - size.x } else { p.x }, p.y, size.x, size.y);
         (r.holds(x, y, w, h)).then_some((cmdmx_scene::Rect { x, y, w, h }, p.z))
     };
-    // The caption and the row's labels always show; the placed numbers wait for `numbers_shown`.
-    let (mut row, mut near, mut waiting) = (Vec::new(), Vec::new(), Vec::new());
+    // The caption always shows when it fits; the row's labels wait for `row_shown`, the placed
+    // numbers for `numbers_shown`.
+    let (mut caption, mut near, mut waiting) = (None, Vec::new(), Vec::new());
     for (c, mut node, mut v, cn) in &mut captions {
         let fits = put(c.0, &mut node, cn, true);
         v.set_if_neq(shown(fits.is_some()));
-        row.extend(fits.map(|f| f.0));
+        caption = caption.or(fits.map(|f| f.0));
     }
+    // The row: (rank, body, number alone, entity, box); a box at its own tier's place.
+    let mut tiers = Vec::new();
     for (e, l, mut text, mut node, mut v, cn) in &mut labels {
-        let body = current.scene.as_ref().and_then(|s| s.body(l.0));
-        let said = body.and_then(|b| cmdmx_scene::label(b, numbers));
+        let body = current.scene.as_ref().and_then(|s| s.body(l.body));
+        let said = match (body, l.number) {
+            (Some(b), true) => Some(b.number.to_string()),
+            (Some(b), false) => cmdmx_scene::label(b, numbers),
+            _ => None,
+        };
         if text.0 != said.as_deref().unwrap_or_default() {
             text.0 = said.clone().unwrap_or_default();
         }
-        let fits = said.and_then(|_| put(l.1, &mut node, cn, false));
-        match fits {
-            Some(f) if body.is_some_and(|b| b.placed) => {
-                near.push(f);
-                waiting.push(e);
+        if let Some(rank) = l.rank {
+            match said.and_then(|_| Some((project(l.at)?, project(l.low)?, size_of(cn)?))) {
+                Some((p, low, s)) => {
+                    let top = cmdmx_scene::row_top(rank, low.y, p.y, s.y);
+                    node.left = px(p.x);
+                    node.top = px(top);
+                    let b = cmdmx_scene::Rect {
+                        x: p.x,
+                        y: top,
+                        w: s.x,
+                        h: s.y,
+                    };
+                    tiers.push((rank, l.body, l.number, e, b));
+                }
+                None => {
+                    v.set_if_neq(Visibility::Hidden);
+                }
             }
-            _ => {
-                v.set_if_neq(shown(fits.is_some()));
-                row.extend(fits.map(|f| f.0));
+            continue;
+        }
+        let fits = said.and_then(|_| put(l.at, &mut node, cn, false));
+        if fits.is_some() && body.is_some_and(|b| b.placed) {
+            near.extend(fits);
+            waiting.push(e);
+        } else {
+            v.set_if_neq(shown(fits.is_some()));
+        }
+    }
+    // A fixture needs both boxes laid out; its name and its number pair up by body.
+    tiers.sort_by_key(|t| (t.0, t.1, t.2));
+    let mut row = Vec::new();
+    let mut entities = Vec::new();
+    for pair in tiers.chunk_by(|a, b| a.1 == b.1) {
+        if let [(.., name, name_box), (.., num, num_box)] = pair {
+            row.push(cmdmx_scene::RowLabel {
+                name: *name_box,
+                number: *num_box,
+            });
+            entities.push((*name, *num));
+            continue;
+        }
+        for t in pair {
+            if let Ok((_, _, _, _, mut v, _)) = labels.get_mut(t.3) {
+                v.set_if_neq(Visibility::Hidden);
             }
         }
     }
-    for (e, on) in (waiting.into_iter()).zip(cmdmx_scene::numbers_shown(&row, &near)) {
+    let mut taken: Vec<cmdmx_scene::Rect> = caption.into_iter().collect();
+    let shows = cmdmx_scene::row_shown(&r, caption, &row);
+    for ((name, num), (show, l)) in entities.into_iter().zip(shows.into_iter().zip(&row)) {
+        use cmdmx_scene::RowShow::{Hidden, Name, Number};
+        for (e, on) in [(name, show == Name), (num, show == Number)] {
+            if let Ok((_, _, _, _, mut v, _)) = labels.get_mut(e) {
+                v.set_if_neq(shown(on));
+            }
+        }
+        match show {
+            Name => taken.push(l.name),
+            Number => taken.push(l.number),
+            Hidden => {}
+        }
+    }
+    for (e, on) in (waiting.into_iter()).zip(cmdmx_scene::numbers_shown(&taken, &near)) {
         if let Ok((_, _, _, _, mut v, _)) = labels.get_mut(e) {
             v.set_if_neq(shown(on));
         }
