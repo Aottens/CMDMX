@@ -5,6 +5,19 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-15 — CMDMXVIZ draws QLC+'s SVG gobos with `resvg` (VIS-98)
+
+**Decision:** `cmdmx-scene` depends on `resvg` 0.51 without its default features (no text, no system fonts), to turn the
+QLC+ set's SVG pictures into the 256 × 256 grey pictures the beam uses.
+
+**Alternatives considered:** turning the 584 pictures into PNGs when CMDMX.app is built (a second copy to keep in step,
+and `--qlcplus-dir` would need the same step); an SVG reader of our own.
+
+**Reasoning:** pure Rust, Apache-2.0 or MIT, about six seconds on a clean build and 3 to 5 ms a picture, read once off
+the drawing thread. The program grows from 130.4 to 132.1 MB with all of V3k in it. A broken file is an error value.
+
+**Reversal trigger:** it falls behind on security fixes, or the pictures ship as PNGs.
+
 ## 2026-12-15 — Gobos in CMDMXVIZ: QLC+'s pictures ship, a stand-in where there is none (VIS-97..102, LIB-46)
 
 **Decision:** CMDMXVIZ draws a fixture's gobo in the haze and on what it hits. The picture comes from the GDTF file, else

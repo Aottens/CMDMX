@@ -78,8 +78,8 @@ inspector; a value too long for its line ends in "…", and "—" stands for wha
 - **One lamp:** its number and name, then *Fixture* (make, model, mode, kind, cells), *Patch* (the address as
   universe.address, `1.001`, and the channels), *Place* (x, y, z, rot, tilt, roll and, with cells, the cell pitch),
   *Optics* (beam and field angle, and whether they come from the GDTF file or the lamp's kind) and *Live* (intensity,
-  the colour as a swatch with its hex value, pan, tilt, zoom and strobe, and a swatch per cell). A lamp in the row has
-  *Not placed in CMDMX* in place of its place: give it one in the Plan.
+  the colour as a swatch with its hex value, pan, tilt, zoom, strobe and, with a gobo channel, the gobo, and a swatch
+  per cell). A lamp in the row has *Not placed in CMDMX* in place of its place: give it one in the Plan.
 - **One part:** its name, then *Part* (kind, name and sizes), *Place* and *Look* (its colour).
 - **More than one:** "3 fixtures, 1 part" and the values they share; "—" where they differ.
 
@@ -150,6 +150,7 @@ under the lowest room or deck. You build the stage by hand (*Placing by hand* be
 | `--deck <width>x<depth>` | The plain deck without a stage file, in metres, its front edge where the Plan's front edge is, centred left to right. 1 to 100 each. | `8x6` |
 | `--deck-height <m>` | How far the room floor lies below that deck. 0 to 5. | `0.6` |
 | `--ipc-port <n>` | The console's port, when it runs on another than 7319. | `7319` |
+| `--qlcplus-dir <dir>` | The `fixtures` folder of a QLC+ set, with its `gobos` folder beside it: where the gobo pictures come from. | the one in CMDMX.app |
 
 For a 10 × 5 m deck without a stage file: `cargo run --release -p cmdmx-viz -- --deck 10x5`.
 
@@ -350,6 +351,19 @@ so, for example **line 2: no data for 5 s**.
   spreads it thinner: its pool gets dimmer and so does the beam in the haze. A wash is a soft glow behind a mover's
   beam, and zooming in makes a beam brighter. Saturated colours, a deep blue most, are drawn a little brighter than a
   light meter would read them, since that is how the eye sees them.
+- **Gobos**: a gobo cuts the beam into shafts in the haze and lies as a picture in the pool, each shaft ending on its
+  own spot. Zoom makes the picture larger or smaller, and it turns with the head. A gobo channel is one with "Gobo" in
+  its name; CMDMXVIZ reads its slots by their names: "Gobo 3" is that gobo, "Gobo 3 shake" the same one shaking, "Rotate CCW" or "Reverse rotation" the
+  wheel running backwards with its gobos coming by one after the other, "Open" no gobo. A *Gobo Index* or *Gobo Rotation* channel turns the
+  gobo that is in. A profile holds no speeds, so a turn runs from 5 to 180° a second and a shake from 1 to 5 times a
+  second. A gobo takes light away, so its beam is dimmer than an open one.
+  - **Which gobos have their own picture**: those of a fixture with a GDTF file that holds pictures of its wheels, and
+    of a fixture from CMDMX's library whose QLC+ file names them (about six in ten of the library's fixtures with gobos).
+  - **Stand-ins**: any other gobo, such as one of a profile typed from a channel list, gets one of twelve patterns by
+    its number: dots, large dots, ring, bars, triangle, star, cross, rays, spiral, leaves, squares and tunnel, and
+    after twelve they start again. The beam is cut as a gobo would cut it, but not by the lamp's own pattern. The
+    inspector's *Gobo* row names the slot and says "(stand-in)" when the picture is one of these, or "no slots" when the
+    profile has a gobo channel without slots: then no gobo is drawn.
 - **Zoom and strobe**: the beam widens and narrows with Zoom over the profile's zoom range; a strobe flashes, from
   1 to 20 flashes a second over its range; a closed shutter is dark. A profile that calls its strobe channel Shutter
   (the Phantom 25, the beamZ Fuze) flashes the same. Values show as they arrive, without smoothing.
@@ -370,7 +384,8 @@ so, for example **line 2: no data for 5 s**.
   near and large beams.
 - **Beam quality**: *Full* or *Fast*, shown with the frame rate (**P**, "60 fps · Full"). **B** or the sidebar's icon under the
   cloud switches between them when no number is being typed. *Full* takes a few samples through each near or large beam; *Fast* works out every
-  beam in one go, for a slower Mac or a large rig. They look nearly alike; only *Full* has uneven haze, and lenses, bloom and colour are the same in
+  beam in one go, for a slower Mac or a large rig. A gobo's shafts are a little less fine in *Fast*; its picture in the pool is
+  as sharp in both. They look nearly alike; only *Full* has uneven haze, and lenses, bloom and colour are the same in
   both. The quality is kept with the stage, like the haze; a new stage starts at *Full*.
 
 ## Looking around
@@ -401,7 +416,10 @@ so, for example **line 2: no data for 5 s**.
 
 CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and strobe. Not yet:
 
-- **Focus, gobos, prisms, iris and frost.** A pool has a soft edge whatever the lamp is set to.
+- **Focus, prisms, iris and frost.** A gobo is always sharp and a pool without one always has a soft edge, whatever the
+  lamp is set to.
+- **Two gobos at once.** Of a lamp with two gobo wheels in, the turning wheel's gobo is drawn, else the first one's.
+  Animation wheels are not drawn.
 - **Each type's own pan and tilt without a GDTF file.** A fixture with no GDTF file turns the same way round as every
   other; a lamp that pans the other way shows mirrored.
 - **3DS models.** A stage object with only a 3DS model is left out, and a GDTF part with one is a box.
