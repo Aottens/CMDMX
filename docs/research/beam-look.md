@@ -13,6 +13,10 @@ tone-mapping table, to see which change does what. Findings are in our own words
 **Not checked:** Obsidian Onyx, Lightkey, WYSIWYG, Depence and L8 (no readable manual page on this topic). ETC Eos and
 QLC+ are from search results only, because their pages refused the agent.
 
+**Corrected in the build (2026-12-15):** CMDMX sends its colours as linear light, not as screen colours. Point 1 of the
+summary is right that beam and pool differ, but the pool and the lens were the wrong ones; all three now take the
+colour as sent (VIS-92), and the picture of the proposal shows warm light too orange.
+
 ## Summary
 1. **Our beam has the wrong colour.** The pool and the lens turn the fixture's colour from screen colour (sRGB) into
    light; the beam does not (`cmdmx-viz/src/rig.rs:868` against `:854` and `:879`). A warm beam is therefore beige above

@@ -42,8 +42,9 @@ pub use head::{aim, decode, decode_at, mover_lens, orient, Decoded, Head, Shutte
 pub use net::Network;
 pub use panel::{landing, new_part, panel, typed, Panel, Row, Typed, ADDABLE, NOT_SHARED};
 pub use scatter::{
-    beam_fade, cone_span, march_steps, phase, quality_key, scattering, Cone, Quality, FADE_POWER,
-    MARCH_SIZE, MARCH_STEPS, SCATTER, SCATTER_G,
+    beam_fade, cone_span, haze_at, haze_noise, march_steps, phase, quality_key, scattering,
+    unevenness, Cone, Quality, HAZE_DRIFT, HAZE_TEXELS, HAZE_TILE, HAZE_WRAP, MARCH_SIZE,
+    MARCH_STEPS, REF_LENS, SCATTER, SCATTER_G, UNEVEN,
 };
 pub use stage::{
     haze_colour, haze_density, haze_key, haze_step, house_brightness, house_key, house_step,
@@ -62,8 +63,8 @@ pub use window::{
     TOOLTIP_DELAY,
 };
 
-/// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white.
-pub const WARM_WHITE: [f32; 3] = [1.0, 0.72, 0.48];
+/// VIS-09: the colour of `rgb: null` (no colour attributes), 3200 K warm white (`#ffb87a`) as linear light.
+pub const WARM_WHITE: [f32; 3] = [1.0, 0.477, 0.196];
 /// VIS-08 / PLN-27: the cell pitch when the place does not give one.
 pub const DEFAULT_PITCH: f32 = 0.1;
 /// VIS-06: the space between two unplaced fixtures in the row.
@@ -383,6 +384,20 @@ pub fn lens_glow(i: f32, facing: f32) -> f32 {
     i * LENS_GLOW * (LENS_SIDE + (1.0 - LENS_SIDE) * facing.clamp(0.0, 1.0))
 }
 
+/// VIS-94: the lift's power; tuned in the run.
+const LIFT_POWER: f32 = 0.35;
+
+/// VIS-94: what beam and pool are multiplied by so a saturated colour reads as bright as the eye sees
+/// it: `(largest channel / luminance)^LIFT_POWER` of the linear colour; 1 for black.
+pub fn lift(linear: [f32; 3]) -> f32 {
+    let [r, g, b] = linear;
+    let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if y <= 0.0 {
+        return 1.0;
+    }
+    (r.max(g).max(b) / y).powf(LIFT_POWER)
+}
+
 /// VIS-09: a body's or cell's light state from IPC-58.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Light {
@@ -397,7 +412,7 @@ impl Light {
         rgb: WARM_WHITE,
     };
 
-    /// The beam colour: `rgb` scaled by `i`.
+    /// VIS-92: the light of lens, beam and pool: `rgb` scaled by `i`. CMDMX's colours are linear already.
     pub fn beam(&self) -> [f32; 3] {
         self.rgb.map(|c| c * self.i)
     }

@@ -318,7 +318,7 @@ so, for example **line 2: no data for 5 s**.
   faces you and least seen from the side, and not at all when something stands in front of it. A lit fixture draws a beam that leaves the lens as wide as
   the lens and widens from there. It ends on the first part of the stage it meets (a wall, a screen, a deck, a truss),
   or on the floor, with a pool lying on that surface; overlapping beams add up. An imported model does not stop light
-  yet. A fixture without colour shows
+  yet. Lens, beam and pool have one colour, the one the fixture has in CMDMX's Plan; a fixture without colour shows
   warm white. Master, grand master and blackout darken it as they darken the output. The light is what the lamp gets,
   so output curves, inverts and limits on a fixture show too.
 - **Cells**: a fixture with cells shows them on its lens as it is built, and its body keeps its kind's size (only a
@@ -344,7 +344,10 @@ so, for example **line 2: no data for 5 s**.
   spreads. How soft it is depends on the fixture's kind: a mover is a hard spot with a crisp pool, a wash and a bar
   are soft, a dimmer (a fresnel) is softest, anything else is a par in between. At its beam angle the light is half
   as bright as on the axis; it is gone a little beyond its field angle, the softness times the beam angle. A zoom
-  changes the size of the beam, not its edge, and a wider beam spreads the same light: its pool gets dimmer.
+  changes the size of the beam, not its edge. Every fixture at full gives the same amount of light, so a wider beam
+  spreads it thinner: its pool gets dimmer and so does the beam in the haze. A wash is a soft glow behind a mover's
+  beam, and zooming in makes a beam brighter. Saturated colours, a deep blue most, are drawn a little brighter than a
+  light meter would read them, since that is how the eye sees them.
 - **Zoom and strobe**: the beam widens and narrows with Zoom over the profile's zoom range; a strobe flashes, from
   1 to 20 flashes a second over its range; a closed shutter is dark. A profile that calls its strobe channel Shutter
   (the Phantom 25, the beamZ Fuze) flashes the same. Values show as they arrive, without smoothing.
@@ -360,10 +363,12 @@ so, for example **line 2: no data for 5 s**.
   beams, only the pools and the lit lenses. 50 % is the usual look; at 100 % the beams are at their brightest and the
   air itself glows faintly, so the far side of the room fades a little. The haze takes the house light's colour, so
   with the house light at 0 % the room stays dark. Like the house light it changes nothing in the show, is no step for
-  ⌘Z, works when CMDMX is locked, and is kept with the stage; a new stage starts at 50 %.
+  ⌘Z, works when CMDMX is locked, and is kept with the stage; a new stage starts at 50 %. In *Full* the haze is not
+  quite even: soft patches of about 1.5 m, a little thicker or thinner, hang in the room and drift slowly through the
+  near and large beams.
 - **Beam quality**: *Full* or *Fast*, shown with the frame rate (**P**, "60 fps · Full"). **B** or the sidebar's icon under the
   cloud switches between them when no number is being typed. *Full* takes a few samples through each near or large beam; *Fast* works out every
-  beam in one go, for a slower Mac or a large rig. They look nearly alike; lenses, bloom and colour are the same in
+  beam in one go, for a slower Mac or a large rig. They look nearly alike; only *Full* has uneven haze, and lenses, bloom and colour are the same in
   both. The quality is kept with the stage, like the haze; a new stage starts at *Full*.
 
 ## Looking around
@@ -401,5 +406,5 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
 - **Groups in an MVR moved as a whole.** An object or fixture inside a group that the file moves or turns stands
   where it would without the group's move.
 - **Shadows.** A part stops a beam, but casts no shadow on what lies behind it.
-- **Uneven haze.** The haze is the same everywhere; it does not drift through the beams.
+- **A fixture's real output.** Every fixture at full gives the same light, whatever its lamp; only its angle differs.
 - **Selecting** a fixture in 3D, and screens and media.

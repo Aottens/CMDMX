@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** **VIS-86..91 (V3i, IDEA-86) approved by owner 2026-12-14 (VIZ-13, every recommendation accepted).** VIS-92..96 (V3j, IDEA-85) wait for the owner (VIZ-14). Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** **VIS-86..91 (V3i, IDEA-86) approved by owner 2026-12-14 (VIZ-13, every recommendation accepted).** **VIS-92..96 (V3j, IDEA-85) approved by owner 2026-12-15 (VIZ-14, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -1183,15 +1183,15 @@ There is no CMDMX task.
   - VZB-36: the manual and the run (VIS-90, 91).
   - Needs VIZ-13.
 
-## V3j: beams that stay beams, blue that reads (VIZ-14, IDEA-85; waits for the owner)
+## V3j: beams that stay beams, blue that reads (VIZ-14, IDEA-85; approved by owner 2026-12-15, every recommendation accepted)
 The owner's findings on V3h's beams (2026-12-14): warm washes are "a bit too much wash" and turn into haze where they
 stack (FIX-85), and a deep blue beam is too dark next to white (FIX-86). White convinces, so the technique of VIS-80
 stays; what goes into it changes.
 
 The research is in `docs/research/beam-look.md`, with a picture of today against this spec from an offline model:
 `docs/screenshots/visualiser-v3j-proposal.jpg` (top today, middle VIS-92..94, bottom with VIS-95). In short:
-- **A defect:** the beam takes the fixture's screen colour as if it were light. The pool and the lens convert it, so a
-  warm beam is beige above an orange pool.
+- **A defect:** the pool and the lens convert the fixture's colour from screen colour to light and the beam does not, so
+  a warm beam is beige above an orange pool. CMDMX sends light already (found in the build, see VIS-92).
 - **Washes are too bright in the air:** the light fades too slowly along the beam, and a large lens counts as more light.
 - **Blue:** the eye sees saturated light brighter than a meter does, and the picture follows the meter.
 
@@ -1199,9 +1199,13 @@ V3j builds on VIS-54, 56, 73, 80, 82 and 83. It needs no CMDMX change and adds n
 
 ### Criteria
 - **VIS-92** **One colour from lens to floor** (amends VIS-80 and VIS-82). A beam's colour is the fixture's colour
-  turned into linear light, as the lens and the pool do, then multiplied by the intensity. One function in
-  `cmdmx-scene` does it for all three. Tests `vis_92_…`: warm white and a deep blue give the same colour for lens, beam
-  and pool; half intensity is half the light; white stays white.
+  as CMDMX sends it, multiplied by the intensity, and so are its lens's and its pool's. One function in `cmdmx-scene`
+  does it for all three. A sent colour is linear light already (ADR-005; CMDMX's Plan draws it so), so no curve goes
+  over it, and warm white (VIS-09) is 3200 K as linear light. The inspector's swatch and hex show the colour as a
+  screen does. Tests `vis_92_…`: the colour as sent is the light; warm white and a deep blue give the same colour for
+  lens, beam and pool; half intensity is half the light; white stays white; the swatch of a deep blue.
+  Amended by the owner in the run (2026-12-15): it first asked for a conversion from screen colour, which applied the
+  curve twice and made warm washes orange and blue darker than in the Plan.
 - **VIS-93** **Every fixture sends out the same light** (amends VIS-80's fade; FIX-85). At full, each fixture has one
   amount of light, whatever its lens or angle, as its pool has (VIS-56):
   - The light in the beam falls with the square of the beam's width, instead of the power 1.5. The haze's extinction

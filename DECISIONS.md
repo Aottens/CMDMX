@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-15 — CMDMXVIZ takes CMDMX's colours as linear light; every fixture gives the same light (VIS-92, VIS-93)
+
+**Decision:** lens, beam and pool use a sent colour as it is, times the intensity, with no sRGB curve over it, and warm
+white is a linear constant (owner, 2026-12-15, from pictures of both). It amends VIS-92, which asked for a conversion.
+Every fixture at full gives one amount of light, spread over its beam's width squared.
+
+**Alternatives considered:** converting in all three places, as first approved (warm washes deep orange, blue darker,
+and neither as CMDMX's Plan shows them); a real output per fixture (CMDMX's profiles hold none).
+
+**Reasoning:** CMDMX's colours are linear (ADR-005) and its Plan draws them so; the lens and pool applied the curve a
+second time. One convention keeps the Plan and the 3D view the same colour.
+
+**Reversal trigger:** CMDMX's profiles get a real output (GDTF's `LuminousFlux`), or the wire's `rgb` becomes a screen
+colour.
+
 ## 2026-12-14 — CMDMXVIZ never writes the MVR it runs on; an MVR group's move is not composed (VIS-44, VIS-45)
 
 **Decision:** `cmdmx-viz --mvr <file>` reads its stage from the MVR and never saves it: a change made in the window

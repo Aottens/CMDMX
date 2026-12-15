@@ -913,3 +913,12 @@ fn vis_65_a_number_gives_way_to_the_unplaced_row() {
         [false, true]
     );
 }
+
+#[test]
+fn vis_92_the_colour_line_shows_the_light_as_a_screen_does() {
+    let mut scene = rig();
+    let sent = json!({"id": 1, "i": 1.0, "rgb": [0.0, 0.0212, 0.5776]});
+    scene.apply(&json!({"v": 1, "type": "output", "fixtures": [sent]}).to_string());
+    let i = inspector(Some(&scene), &Stage::new(), &[Item::Fixture(1)], "CMDMX");
+    assert_eq!(shown(line(section(&i, "Live"), "Colour")), "#0028c8");
+}
