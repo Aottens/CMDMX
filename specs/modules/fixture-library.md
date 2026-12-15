@@ -414,6 +414,18 @@ only seed editable defaults.
   Pure, so it gets no file system and no time. LIB-28 imports it back to the same modes, channels, attributes and
   slots. Tests `lib_45_…` (a round trip of the Demo rig's profiles).
 
+### Gobo pictures for the visualiser (VIZ-15, `visualiser.md` V3k)
+- **LIB-46** **A slot knows its gobo picture.** The QLC+ importer reads the picture a gobo range names (`Res1`, such as
+  `Others/gobo00029.svg`) into the slot's `picture`: the path inside the QLC+ set's `gobos` folder. It is made by the
+  importer only and never written to a profile file, a show or the wire, so no file changes and no schema moves;
+  CMDMXVIZ imports the QLC+ file again to get it. A colour (`#…`), an absolute path or one with `..` gives none.
+  - `scripts/fetch-qlcplus.sh` also fetches, from the same pinned commit, the pictures the fixtures name into
+    `vendor/qlcplus/gobos/`, and fails when a named one is missing; the NOTICE names them.
+  - `make-dmg.sh` puts the folder beside `fixtures` in the bundle, and `check-dmg.sh` fails when it is empty.
+
+  Tests `lib_46_…` (a gobo range with its picture, a colour wheel without, `..` refused, a profile and a show written
+  and read back are unchanged).
+
 ## Out of scope (this spec)
 Downloading from GDTF-share inside the app (it needs an account); GDTF's 3D models, gobo images,
 DMX profiles (dimmer curves), mode masters and relations; modes over more than one DMX break

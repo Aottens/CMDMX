@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** **VIS-86..91 (V3i, IDEA-86) approved by owner 2026-12-14 (VIZ-13, every recommendation accepted).** **VIS-92..96 (V3j, IDEA-85) approved by owner 2026-12-15 (VIZ-14, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** **VIS-86..91 (V3i, IDEA-86) approved by owner 2026-12-14 (VIZ-13, every recommendation accepted).** **VIS-92..96 (V3j, IDEA-85) approved by owner 2026-12-15 (VIZ-14, every recommendation accepted).** **VIS-97..102 (V3k, IDEA-85) wait for the owner (VIZ-15).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -1277,6 +1277,113 @@ There is no CMDMX task.
   - VZB-38: uneven haze (VIS-95).
   - VZB-39: the manual and the run (VIS-96).
   - Needs VIZ-14.
+
+## V3k: gobos in the beam and on the floor (VIZ-15, IDEA-85)
+A spot with a gobo in draws a plain cone today. V3k shows the gobo: shafts in the haze and the picture on the deck, the
+floor and whatever else the beam hits. It is rank 5 of `specs/visualiser-beams.md`; V3h and V3j left it out.
+
+The research is in `docs/research/beam-gobos.md`, with a picture from a trial build on the owner's Mac:
+`docs/screenshots/visualiser-v3k-proposal.jpg` (left today, right with gobos, below the pictures used and the floor from
+above). In short:
+- **It works and it is cheap:** 180 frames per second against 236 for twelve movers, with no limit on the frame rate.
+- **The pictures:** the QLC+ library names one for 277 of its 455 fixtures with gobos, and a GDTF file carries its own.
+  A profile typed from a channel list has none and gets a stand-in.
+- **Borrowed:** gobo movement as a thing of its own (grandMA3), a floor that stays sharp when the air gets cheaper
+  (Capture).
+
+It builds on VIS-16, 20, 46, 80, 83, 92 and 93. It needs one CMDMX change, LIB-46 (`fixture-library.md`).
+
+### Definitions (V3k)
+- **Gobo channel:** an attribute of group G whose name starts with *Gobo* and that has slots (LIB-15).
+- **Gobo picture:** a square grey picture: white lets the light through, black does not, black outside the circle.
+- **Stand-in:** one of twelve patterns drawn by our own code, used when a gobo has no picture.
+
+### Criteria
+- **VIS-97** **Which gobo is in, and what it does.** The decoder (VIS-16) reads a fixture's gobo channels from the DMX
+  line into its head state: the slot, and whether it stands still, shakes or turns. A slot's name says what it does,
+  in this order, capitals ignored:
+  - *shake* (and *shaking*, *bounce*): the gobo of the number in the name, shaking;
+  - *gobo* with a number: that gobo, also when the name says it rotates ("Rotating Gobo 1");
+  - *rotate*, *rotation*, *spin*, *scroll*, *cw*, *ccw*, *clockwise*: the wheel runs: its gobos come by one after the
+    other, *ccw* or *counter* backwards;
+  - *open*, *no gobo*, *no function*, or a name without any of these words and no picture: no gobo;
+  - any other slot with a picture: that gobo.
+
+  Two more attributes turn the gobo that is in: *Gobo Index* (0 to 360° over the channel) and *Gobo Rotation* (its
+  slots' names as above, with *stop*; without slots, still at the middle and faster to either side). With *slow* and
+  *fast* in a name, their order is the speed's direction over the range. CMDMX's profiles hold no speeds, so a turn runs
+  from 5 to 180° a second and a shake from 1 to 5 times a second by 5° to each side; constants. Movement follows the
+  time passed in, as strobe does (VIS-20). A gobo channel without slots shows no gobo. Tests `vis_97_…`: the church
+  show's Phantom 25 slots by name, shake, both directions, *Rotating Gobo 1*, open, an index of 90°, no slots, and a
+  table of names from the QLC+ library with what each does.
+- **VIS-98** **Where the picture comes from.** In this order, per slot:
+  1. **The fixture's GDTF file** (VIS-46): the PNG its wheel slot names.
+  2. **The QLC+ set:** when the profile's `source` is a QLC+ file, the picture that file names for the same channel and
+     the same DMX range (LIB-46). It looks in the set shipped in CMDMX.app, or in `--qlcplus-dir <dir>`. So a show made
+     before LIB-46 has its pictures too, and nothing in the show changes.
+  3. **A stand-in:** the pattern with the slot's gobo number, starting again after twelve: dots, large dots, ring, bars,
+     triangle, star, cross, rays, spiral, leaves, squares, tunnel.
+
+  An unreadable picture is a stand-in and one line in the log. A picture is read once, however many fixtures use it,
+  off the drawing thread; until it is there the beam has no gobo. A coloured picture counts by its brightness. Tests
+  `vis_98_…`: each source and their order, a range that does not match, a broken file, the twelve stand-ins all differ
+  and let between 10 and 70 % of the light through.
+- **VIS-99** **Shafts in the haze** (amends VIS-80, VIS-83). The light at each point of a beam is multiplied by the gobo
+  there, the picture spread over the field angle:
+  - The shader averages the picture over each piece of the view ray, so shafts are smooth and sharp without grain. In
+    *Full* a near or large beam is four pieces (VIS-83's steps), in *Fast* two; a far or small one is one piece.
+  - The gobo takes light away and gives none back: a beam with a gobo is dimmer by what the gobo closes.
+  - A beam without a gobo looks and costs the same as today.
+  - Every beam of the fixture has the same gobo.
+
+  Tests `vis_99_…` on the shader's twin in `cmdmx-scene`: the place in the picture for a point on the axis, on the
+  field's edge and at two distances; a half-closed picture gives half the light seen from the side; a quarter turn turns
+  the shafts; a white picture equals no gobo.
+- **VIS-100** **The picture on what it hits** (amends VIS-11, VIS-55). The pool is multiplied by the same picture, at the
+  same turn and size, so each shaft ends on its own spot. Seen from the lamp, the picture stands upright and is not
+  mirrored. It is as sharp in *Fast* as in *Full*. Tests `vis_100_…`: one point in the picture gives the same direction
+  for beam and pool, at two turns and two zooms; not mirrored.
+- **VIS-101** **The inspector names it.** A selected fixture with a gobo channel has a row *Gobo* under its light: the
+  slot's name ("Gobo 3", "Gobo 3 shake", "Open"), with "stand-in" after it when the picture is ours, and "no slots" for
+  a channel without them. "—" where a selection differs (VIS-64). Tests `vis_101_…`.
+- **VIS-102** **The run.** `tests/manual/visualiser.md` is extended; Claude drives as in VIS-96, with the owner judging:
+  - a fan of spots with gobos from the QLC+ set, one with GDTF pictures, and *Kerk*'s Phantom spots with stand-ins, at
+    haze 50 and 100 %, from the front, from below and in Top;
+  - shake, the wheel running, a turning gobo filmed for jitter, zoom from wide to narrow;
+  - *Full* against *Fast*, without gobo against before V3k;
+  - the frame rate with every spot's gobo in: one view 60 in *Full*, four views at least 30; the bench rig with gobos in
+    *Fast*, where the number goes to the owner.
+  - If *Full* falls short, the averaging or the pieces go down, each a constant. Screenshots in the run file. The
+    manual's *What it shows* says which gobos have a picture and what a stand-in is.
+
+### Out of scope (V3k)
+- **Focus.** A gobo is always sharp. CMDMX does not know at what distance a focus value is sharp, and a channel nobody
+  touched would blur every gobo.
+- **Two gobos at once** (two wheels) and animation wheels: the turning wheel's gobo is drawn, else the first one's.
+- **Prism, iris and frost;** coloured glass; the wheel seen sliding from one gobo to the next.
+- **Beams cut by trusses.** It is next, with a trial first: shadow maps cost too much (bench rig 106 to 4 frames per
+  second), and the research has a cheaper way.
+- **Gobo pictures in CMDMX's own app** (on a palette's button). LIB-46 makes it possible; it is CMDMX's to plan.
+
+### Questions for the owner (V3k)
+Each comes with a recommendation.
+1. **A stand-in when a gobo has no picture** (VIS-98). *Recommended:* yes, and the inspector says so. The other choice is
+   a plain beam, which hides that a gobo is in. *Kerk*'s Phantoms come from a channel list, so they show stand-ins.
+2. **Ship QLC+'s gobo pictures** (LIB-46). *Recommended:* yes, the 584 its fixtures name: 5.3 MB more in the download,
+   same licence and notice as the fixtures.
+3. **Always sharp, no focus yet** (out of scope). *Recommended:* yes, for the reason above.
+4. **One gobo at a time** (out of scope). *Recommended:* yes. Two together cost twice and the floor can take only one
+   picture.
+5. **Gobos first, beams cut by trusses in the next spec.** *Recommended:* yes. Gobos are tried and cheap; trusses need
+   their own trial.
+
+### Builds (V3k)
+- **VZE-13**, alone, for the CMDMX session, first: LIB-46 and the pictures in the bundle.
+- **VZB-40 + VZB-41 + VZB-42**, one build, VZB-41 the one M:
+  - VZB-40: the decoder, the stand-ins, the inspector's row (VIS-97, 101).
+  - VZB-41: the pictures, the shader and the pool (VIS-98..100).
+  - VZB-42: the manual and the run (VIS-102).
+  - Needs VIZ-15 and VZE-13.
 
 ## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
 V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any
