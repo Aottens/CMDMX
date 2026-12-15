@@ -186,6 +186,15 @@ fn lib_46_a_show_from_its_file_is_up_to_date_with_a_fresh_import() {
     };
     let mut e = Engine::new(Settings::default());
     e.add_profile(KEY, fresh.clone()).unwrap();
+    e.patch_add(&PatchAdd {
+        profile: KEY.into(),
+        mode: Some("Std".into()),
+        count: 1,
+        universe: 1,
+        address: Some(1),
+        number: Some(1),
+    })
+    .unwrap();
     let json = e.to_show(meta.clone()).to_json();
     assert!(!json.contains("picture") && !json.contains("gobo00001"));
 

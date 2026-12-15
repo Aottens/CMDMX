@@ -904,7 +904,7 @@ is the one M).
 | VZB-38 | The uneven, drifting haze in *Full*; tests `vis_95_…`. Needs VZB-37. | VIS-95 | M | done (2026-12-15, #546) |
 | VZB-39 | The manual's *What it shows*, `tests/manual/visualiser.md` extended, the run before and after with the owner. Needs VZB-38. | VIS-96 | S | done (2026-12-15, #546) |
 | VIZ-15 | Write the module spec for gobos in CMDMXVIZ's beams and pools (`docs/research/beam-gobos.md` with a trial build measured on the owner's Mac), with LIB-46 and the `Builds:` line; the owner approves. | IDEA-85 | S | done (2026-12-15, #548) |
-| VZE-13 | CMDMX core and release: the QLC+ importer gives a gobo slot its `picture`, `fetch-qlcplus.sh` fetches the pictures the fixtures name, the DMG carries them; tests `lib_46_…`. For the CMDMX session, before VZB-40. Needs VIZ-15. | LIB-46 | S | todo |
+| VZE-13 | CMDMX core and release: the QLC+ importer gives a gobo slot its `picture`, `fetch-qlcplus.sh` fetches the pictures the fixtures name, the DMG carries them; tests `lib_46_…`. For the CMDMX session, before VZB-40. Needs VIZ-15. | LIB-46 | S | done (2026-12-15, #550) |
 | VZB-40 | `cmdmx-scene`: the gobo, shake, wheel and turn from the DMX line, the twelve stand-ins, and the inspector's *Gobo* row; tests `vis_97_…`, `vis_101_…`. Needs VZE-13. | VIS-97, 101 | S | todo |
 | VZB-41 | `cmdmx-scene` and `cmdmx-viz`: the pictures from GDTF, the QLC+ set or a stand-in, averaged along the ray in the beam shader, and on the pool through the light's texture; tests `vis_98_…` to `vis_100_…`. Needs VZB-40. | VIS-98..100 | M | todo |
 | VZB-42 | The manual's gobos under *What it shows*, `tests/manual/visualiser.md` extended, the run with the owner and the frame rates. Needs VZB-41. | VIS-102 | S | todo |

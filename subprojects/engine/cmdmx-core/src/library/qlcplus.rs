@@ -801,12 +801,23 @@ fn slots_of(ch: &Chan) -> Vec<Slot> {
                 from: c.min.min(255) as u8,
                 to: c.max.min(255) as u8,
                 colour: colour_of(c),
+                picture: picture_of(c),
                 hold: r#macro.map(|_| hold_of(&name)),
                 r#macro,
                 name,
             }
         })
         .collect()
+}
+
+/// LIB-46: `Res1` when it is a relative svg or png path (colours, numbers and `Others` are not).
+fn picture_of(c: &Cap) -> Option<String> {
+    let p = c.res1.as_deref()?;
+    let ext = std::path::Path::new(p).extension()?.to_str()?;
+    let ok = (ext.eq_ignore_ascii_case("svg") || ext.eq_ignore_ascii_case("png"))
+        && !p.contains('\\')
+        && p.split('/').all(|s| !s.is_empty() && s != "." && s != "..");
+    ok.then(|| p.to_string())
 }
 
 /// A single `#rrggbb` in `Res1` (or the old `Color`); none when `Res2` is a colour too.

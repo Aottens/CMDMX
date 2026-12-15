@@ -41,6 +41,7 @@ for bin in CMDMX cmdmx-daemon cmdmx-mcp cmdmx-media Helpers/CMDMXVIZ.app/Content
 done
 codesign --verify --deep --strict "$APP" || fail "codesign --verify failed"
 [ -n "$(find "$APP/Contents/Resources/qlcplus/fixtures" -name '*.qxf' -print -quit)" ] || fail "no QLC+ fixtures"
+[ -n "$(find "$APP/Contents/Resources/qlcplus/gobos" \( -name '*.svg' -o -name '*.png' \) -print -quit 2>/dev/null)" ] || fail "no QLC+ gobo pictures (LIB-46)"
 for f in LICENSE NOTICE COMMIT; do [ -f "$APP/Contents/Resources/qlcplus/$f" ] || fail "no qlcplus/$f"; done
 M="$APP/Contents/Resources/manual/index.html"
 [ -f "$M" ] || fail "no manual in the app (REL-29)"
