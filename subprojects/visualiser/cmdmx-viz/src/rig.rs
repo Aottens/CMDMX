@@ -824,13 +824,6 @@ pub fn relight(
     let dim = if current.connected { 1.0 } else { DIMMED };
     // VIS-76: the haze is the beams' scattering; at 0 % none are drawn.
     let haze = current.stage.haze();
-    let shown = |on: bool| {
-        if on {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        }
-    };
     let mut paint = |m: &Handle<StandardMaterial>, color: Color| {
         if materials.get(m).is_some_and(|m| m.base_color != color) {
             if let Some(mut m) = materials.get_mut(m) {
@@ -887,15 +880,31 @@ pub fn relight(
     }
 }
 
+fn shown(on: bool) -> Visibility {
+    if on {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    }
+}
+
 /// VIS-65, VIS-69: the labels say what `label()` says and follow their 3D point; one shows only when
 /// all of it fits in the current view (FIX-90), so none is hidden by the sidebar or runs into the next
 /// view. It is hidden when there is no text or the point is behind the camera; so is the caption.
+/// A placed number that would overlap a nearer one, or the unplaced row, is hidden too (FIX-91).
 pub fn labels(
     current: Res<Current>,
     split: Res<crate::split::Split>,
     cams: crate::split::Cams,
     mut labels: Query<
-        (&Label, &mut Text, &mut Node, &mut Visibility, &ComputedNode),
+        (
+            Entity,
+            &Label,
+            &mut Text,
+            &mut Node,
+            &mut Visibility,
+            &ComputedNode,
+        ),
         Without<Caption>,
     >,
     mut captions: Query<(&Caption, &mut Node, &mut Visibility, &ComputedNode), Without<Label>>,
@@ -907,41 +916,50 @@ pub fn labels(
         return;
     };
     let numbers = current.stage.numbers();
+    // Puts a box at its point: the box and its depth when all of it fits in the view.
     // `right`: the box ends at the point (the caption) instead of starting there.
-    let put = |at: Vec3, node: &mut Node, v: &mut Visibility, on: bool, size: Vec2, right: bool| {
+    let put = |at: Vec3, node: &mut Node, cn: &ComputedNode, right: bool| {
         // Bevy's viewport positions are the window's, the viewport's offset included.
-        let fits = match camera.world_to_viewport(transform, at) {
-            // Zero size: the text is not laid out yet, so stay hidden for this frame.
-            Ok(p) if on && size.x > 0.0 && size.y > 0.0 => {
-                let left = if right { p.x - size.x } else { p.x };
-                node.left = px(p.x);
-                node.top = px(p.y);
-                r.holds(left, p.y, size.x, size.y)
-            }
-            _ => false,
-        };
-        let want = if fits {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-        if *v != want {
-            *v = want;
+        let p = camera.world_to_viewport_with_depth(transform, at).ok()?;
+        let size = cn.size() * cn.inverse_scale_factor();
+        // Zero size: the text is not laid out yet, so stay hidden for this frame.
+        if size.x <= 0.0 || size.y <= 0.0 {
+            return None;
         }
+        node.left = px(p.x);
+        node.top = px(p.y);
+        let (x, y, w, h) = (if right { p.x - size.x } else { p.x }, p.y, size.x, size.y);
+        (r.holds(x, y, w, h)).then_some((cmdmx_scene::Rect { x, y, w, h }, p.z))
     };
-    for (l, mut text, mut node, mut v, cn) in &mut labels {
-        let said = (current.scene.as_ref())
-            .and_then(|s| s.body(l.0))
-            .and_then(|b| cmdmx_scene::label(b, numbers));
+    // The caption and the row's labels always show; the placed numbers wait for `numbers_shown`.
+    let (mut row, mut near, mut waiting) = (Vec::new(), Vec::new(), Vec::new());
+    for (c, mut node, mut v, cn) in &mut captions {
+        let fits = put(c.0, &mut node, cn, true);
+        v.set_if_neq(shown(fits.is_some()));
+        row.extend(fits.map(|f| f.0));
+    }
+    for (e, l, mut text, mut node, mut v, cn) in &mut labels {
+        let body = current.scene.as_ref().and_then(|s| s.body(l.0));
+        let said = body.and_then(|b| cmdmx_scene::label(b, numbers));
         if text.0 != said.as_deref().unwrap_or_default() {
             text.0 = said.clone().unwrap_or_default();
         }
-        let size = cn.size() * cn.inverse_scale_factor();
-        put(l.1, &mut node, &mut v, said.is_some(), size, false);
+        let fits = said.and_then(|_| put(l.1, &mut node, cn, false));
+        match fits {
+            Some(f) if body.is_some_and(|b| b.placed) => {
+                near.push(f);
+                waiting.push(e);
+            }
+            _ => {
+                v.set_if_neq(shown(fits.is_some()));
+                row.extend(fits.map(|f| f.0));
+            }
+        }
     }
-    for (c, mut node, mut v, cn) in &mut captions {
-        let size = cn.size() * cn.inverse_scale_factor();
-        put(c.0, &mut node, &mut v, true, size, true);
+    for (e, on) in (waiting.into_iter()).zip(cmdmx_scene::numbers_shown(&row, &near)) {
+        if let Ok((_, _, _, _, mut v, _)) = labels.get_mut(e) {
+            v.set_if_neq(shown(on));
+        }
     }
 }
 

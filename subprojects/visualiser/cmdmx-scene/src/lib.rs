@@ -52,12 +52,12 @@ pub use stage::{
 };
 pub use stagefile::{stage_for_show, unreadable_name, Follow, Move};
 pub use tools::{
-    drag_zoom, drop_line, hint, place, placing, spot, tool_key, Nav, Placing, Pointer, Spot, Tool,
-    ToolKey, Tools, PLACE_RANGE,
+    drag_zoom, drop_line, hint, model_at, place, placing, spot, tool_key, Nav, Placing, Pointer,
+    Spot, Tool, ToolKey, Tools, PLACE_RANGE,
 };
 pub use views::{Frame, Rect, ViewLayout, ViewType, Views, VIEW_TYPES};
 pub use window::{
-    caption_at, fit, inspector, label, label_lift, numbers_key, scroll, Action,
+    caption_at, fit, inspector, label, label_lift, numbers_key, numbers_shown, scroll, Action,
     Entry as SidebarEntry, Inspector, Line, Section, ADD_LIST, CAPTION, LINE_CHARS, SIDEBAR,
     TOOLTIP_DELAY,
 };

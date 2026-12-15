@@ -161,6 +161,43 @@ pub fn label_lift(scene: &Scene, id: u32) -> f32 {
     0.7 + 0.3 * (left % 3) as f32
 }
 
+/// The room kept between two boxes sideways (px), so "101" and "102" do not read as "101102".
+const NUMBER_GAP: f32 = 2.0;
+/// The digits' share of a line's height, with a hair of room: lines this far apart read well.
+const DIGITS: f32 = 0.6;
+
+fn overlap(a: &crate::Rect, b: &crate::Rect) -> bool {
+    a.x < b.x + b.w + NUMBER_GAP
+        && b.x < a.x + a.w + NUMBER_GAP
+        && a.y < b.y + b.h * DIGITS
+        && b.y < a.y + a.h * DIGITS
+}
+
+/// VIS-65 (FIX-91): which placed numbers show. `row` holds the boxes that always show (the unplaced
+/// row's labels and its caption), `numbers` each number's box and depth (smaller is nearer). A number
+/// shows when it overlaps no box already shown, nearest first, so a hidden one hides no other; depths
+/// within a centimetre are as near, and keep the given order.
+pub fn numbers_shown(row: &[crate::Rect], numbers: &[(crate::Rect, f32)]) -> Vec<bool> {
+    let cm = |d: f32| (d * 100.0).round();
+    let mut order: Vec<usize> = (0..numbers.len()).collect();
+    order.sort_by(|&i, &j| {
+        let d = |k: usize| numbers.get(k).map_or(0.0, |n| cm(n.1));
+        d(i).total_cmp(&d(j))
+    });
+    let mut shown: Vec<crate::Rect> = row.to_vec();
+    let mut out = vec![false; numbers.len()];
+    for i in order {
+        let (Some((r, _)), Some(o)) = (numbers.get(i), out.get_mut(i)) else {
+            continue;
+        };
+        if !shown.iter().any(|s| overlap(s, r)) {
+            shown.push(*r);
+            *o = true;
+        }
+    }
+    out
+}
+
 /// VIS-64: one line of the inspector; `value` `None` is "not shared" or "not known".
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {

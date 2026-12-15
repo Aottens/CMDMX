@@ -84,7 +84,7 @@ pub struct Fixture3d {
     pub beams: Vec<Beam>,
 }
 
-fn mul(a: &Mat, b: &Mat) -> Mat {
+pub(crate) fn mul(a: &Mat, b: &Mat) -> Mat {
     let at = |m: &Mat, r: usize, c: usize| m.get(r).and_then(|v| v.get(c)).copied().unwrap_or(0.0);
     let mut o = [[0.0; 4]; 4];
     for (r, row) in o.iter_mut().enumerate() {

@@ -85,7 +85,8 @@ inspector; a value too long for its line ends in "…", and "—" stands for wha
 
 Lamps not yet placed in CMDMX stand in a row behind the stage, under the caption **Not placed in CMDMX**, each with its
 number and name ("120 Spot L"). **Numbers** shows the number over every placed lamp as well; it starts off and is
-kept with the stage. A label shows only when all of it fits in its view, so with two or four views none runs over the
+kept with the stage. Where two numbers would overlap, only the one of the lamp nearer the camera shows; zoom in to see the
+others. A label shows only when all of it fits in its view, so with two or four views none runs over the
 sidebar or into the next view.
 
 ### Split views

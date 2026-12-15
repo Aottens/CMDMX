@@ -10,9 +10,9 @@
 )]
 
 use cmdmx_scene::{
-    caption_at, fit, inspector, label, label_lift, numbers_key, scroll, typed, Action, Deck,
-    Inspector, Item, Line, Part, Scene, Stage, Tool, ADDABLE, ADD_LIST, CAPTION, LINE_CHARS,
-    NOT_SHARED, ROW_SPACING, SIDEBAR, TOOLTIP_DELAY,
+    caption_at, fit, inspector, label, label_lift, numbers_key, numbers_shown, scroll, typed,
+    Action, Deck, Inspector, Item, Line, Part, Rect, Scene, Stage, Tool, ADDABLE, ADD_LIST,
+    CAPTION, LINE_CHARS, NOT_SHARED, ROW_SPACING, SIDEBAR, TOOLTIP_DELAY,
 };
 use serde_json::{json, Value};
 use std::io::{Cursor, Read, Write};
@@ -838,4 +838,78 @@ fn vis_64_intensity_is_the_light_that_comes_out_also_with_a_virtual_dimmer() {
     dmx[1] = 64;
     scene.set_line(1, &dmx);
     assert_eq!(intensity(&scene), "50 %", "the brightest channel at half");
+}
+
+// ---- FIX-91: numbers that would overlap ---------------------------------------------------------
+
+/// A number's box, 24 × 17 px, its left top corner at (x, y).
+fn num(x: f32, y: f32) -> Rect {
+    Rect {
+        x,
+        y,
+        w: 24.0,
+        h: 17.0,
+    }
+}
+
+#[test]
+fn vis_65_of_two_numbers_that_overlap_the_nearer_lamps_shows() {
+    let (a, b) = (num(100.0, 50.0), num(110.0, 55.0));
+    assert_eq!(numbers_shown(&[], &[(a, 8.0), (b, 5.0)]), [false, true]);
+    assert_eq!(numbers_shown(&[], &[(a, 5.0), (b, 8.0)]), [true, false]);
+    // As near, give or take rounding: the first, so a pan does not make them swap.
+    assert_eq!(
+        numbers_shown(&[], &[(a, 5.000_01), (b, 5.0)]),
+        [true, false]
+    );
+}
+
+#[test]
+fn vis_65_numbers_apart_both_show() {
+    let a = num(100.0, 50.0);
+    for b in [num(130.0, 50.0), num(70.0, 50.0), num(100.0, 70.0)] {
+        assert_eq!(numbers_shown(&[], &[(a, 8.0), (b, 5.0)]), [true, true]);
+    }
+    assert!(numbers_shown(&[], &[]).is_empty());
+}
+
+#[test]
+fn vis_65_numbers_side_by_side_do_not_read_as_one() {
+    // "101" and "102" with nothing between them would read "101102".
+    let (a, b) = (num(100.0, 50.0), num(125.0, 50.0));
+    assert_eq!(numbers_shown(&[], &[(a, 8.0), (b, 5.0)]), [false, true]);
+}
+
+#[test]
+fn vis_65_numbers_whose_digits_clear_each_other_both_show() {
+    // Found in the run: a line's box is taller than its digits, so 11 px lower reads well.
+    let (a, b) = (num(100.0, 50.0), num(105.0, 61.0));
+    assert_eq!(numbers_shown(&[], &[(a, 8.0), (b, 5.0)]), [true, true]);
+    assert_eq!(numbers_shown(&[b], &[(a, 8.0)]), [true]);
+    let c = num(105.0, 59.0);
+    assert_eq!(numbers_shown(&[], &[(a, 8.0), (c, 5.0)]), [false, true]);
+}
+
+#[test]
+fn vis_65_in_a_chain_a_hidden_number_hides_no_other() {
+    // b overlaps a and c; a and c are apart.
+    let (a, b, c) = (num(100.0, 50.0), num(118.0, 50.0), num(136.0, 50.0));
+    assert_eq!(
+        numbers_shown(&[], &[(a, 3.0), (b, 4.0), (c, 5.0)]),
+        [true, false, true]
+    );
+    assert_eq!(
+        numbers_shown(&[], &[(a, 4.0), (b, 3.0), (c, 5.0)]),
+        [false, true, false]
+    );
+}
+
+#[test]
+fn vis_65_a_number_gives_way_to_the_unplaced_row() {
+    // The row's labels and its caption always show, so a number on one hides, also a nearer one.
+    let row = [num(100.0, 50.0)];
+    assert_eq!(
+        numbers_shown(&row, &[(num(110.0, 55.0), 1.0), (num(200.0, 50.0), 9.0)]),
+        [false, true]
+    );
 }

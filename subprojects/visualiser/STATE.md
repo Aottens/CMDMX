@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-15 (VZB-35, VZB-36)_
+_Last updated: 2026-12-15 (FIX-92, FIX-91)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -216,7 +216,7 @@ V3f's first build, VZB-25 + VZB-26 (VIS-63..66):
   `LINE_CHARS`, 30, measured) and `scroll`; Cells, Pan and Tilt are "—" where the fixture has none. `ui.rs` scrolls the
   inspector (`InspectorScroll` keeps the offset across its rebuilds, `ui::scroll`; the wheel over the UI moves no view)
   and draws it at `GlobalZIndex(5)`; the stage's unplaced list still wraps. `rig.rs` `labels` shows a label or the
-  caption only when `Rect::holds` its whole box in the current view. FIX-91: numbers of near lamps overlap.
+  caption only when `Rect::holds` its whole box in the current view.
 
 V3f's cells, VZB-29 + VZB-30 (VIS-72..75):
 - `cmdmx-scene/src/cells.rs` (pure): `Kind::layout()` (line, rings, grid), `lay_cells`, and on `Scene` `sources`
@@ -264,11 +264,16 @@ V3i's tools and placing, VZB-35 + VZB-36 (VIS-86..91):
   look and the hint bar. `ui.rs` draws the list (no tooltip while it is open); `edit.rs` presses only in Select.
 - The run: `tests/manual/runs/2026-12-15-VZB-35-36.md`, in the background: Space, ⇧, ⌘, the right-click, ⌘Z and
   *Import model…* (Finder's dialog) stay for a run at the keyboard.
+- FIX-92 + FIX-91 (`tests/manual/runs/2026-12-15-FIX-92-91.md`): `model_at(spot, bounds)` puts the middle of an imported
+  model's base on the spot, for the part and its ghost; `mesh_bounds` walks Scene(0)'s nodes, so picking follows them too.
+  `numbers_shown(row, numbers)` in `window.rs` keeps the nearest number of those that overlap on screen (`DIGITS` of a
+  line's height, `NUMBER_GAP` sideways); the row's names and the caption always show and hide a number under them.
 
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i are built. Next: FIX-92
-(a placed model stands on its origin, not its base), the beam look's FIX rows (FIX-85, 86) and FIX-91. FIX-66 waits on the owner (VIS-56).
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i are built. Next: the beam
+look (FIX-85, 86; V3j's spec, VIZ-14, waits for the owner); then FIX-93 (the unplaced row's names in a small view) and FIX-94
+(a flaky test). FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
 - The window's text is Atkinson Hyperlegible Bold (`cmdmx-viz/fonts/`, SIL OFL 1.1), put at Bevy's default font id in
