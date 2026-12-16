@@ -162,7 +162,7 @@ file for the patch. Builds on `ipc.md` (IPC-37, 50, 59, and IPC-75 below), `plan
   wheel's slot colour, LIB-15; warm white 3200 K without colour attributes); cells per cell (LIB-07). The light
   replaces IPC-58 as the source of VIS-09's light state, in every source. A virtual dimmer is already in the colour's
   DMX, so the decoder gives intensity 1 and a dimmed colour where IPC-58 gives the dimmer's level and a full colour:
-  what must agree is the visible light, intensity × colour. A split channel (LIB-49, proposed 2026-12-16)
+  what must agree is the visible light, intensity × colour. A split channel (LIB-49, approved by owner 2026-12-16 (#561))
   is read back through its `range`: a byte in a dark range is 0, a byte in the dimming range its place from `from` to `to`,
   any other byte full with the shutter its range names. With `from` equal to `to` (LIB-50) every byte outside a dark range is full. Output behaviour (PAT-45: invert, offset, limits, curves)
   is in the DMX but not in IPC-58, so a fixture with behaviour may differ from IPC-58, and the decoder shows what the

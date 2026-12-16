@@ -701,8 +701,8 @@ tests, a fix block; done).
 | FIX-114 | Run of FIX-110: a cell's shutter under its part's name ("Block 4 Strobe", "Derby 2 Strobe", "Left head Shutter and Strobe", "Aura Strobe / Shutter") is not read, so that cell never flashes or closes in CMDMXVIZ: 28 fixtures of the QLC+ set (35 modes), counted over every value. A cell's level may name its part since FIX-110; its shutter may not (`subprojects/visualiser/cmdmx-scene/src/intensity.rs`, `shutter`). Check that a strobe of one colour ("Strobe Rate for Blue 4") stays out. | VIS-20 | S | todo |
 
 ### Every lamp has a dimmer the masters reach (FIX-112)
-Spec `fixture-library.md` LIB-47..51 with ENG-27, PAT-54 and SHW-51 (research `docs/research/named-dimmers.md`); proposed 2026-12-16,
-the owner approves. In the QLC+ set blackout passes 126 fixtures by, and 69 that have only a shutter (193 together).
+Spec `fixture-library.md` LIB-47..51 with ENG-27, PAT-54 and SHW-51 (research `docs/research/named-dimmers.md`); approved by
+owner 2026-12-16 (#561). In the QLC+ set blackout passes 126 fixtures by, and 69 that have only a shutter (193 together).
 Builds: DIM-01 + DIM-02 (the simple lamps and the warning, two S; blackout works for most after it); DIM-03 + DIM-04 +
 DIM-05 (the split channel across profile, engine, GDTF and CMDMXVIZ, then the run; DIM-03 is the one M).
 
@@ -710,7 +710,7 @@ DIM-05 (the split channel across profile, engine, GDTF and CMDMXVIZ, then the ru
 | --- | --- | --- | --- | --- |
 | DIM-01 | Core, daemon and CMDMXVIZ: the rule for a dimmer's name and a range's meaning moves to core, a channel that only dims is imported as the Dimmer, the Plan's `i` takes the highest HTP intensity without one; tests `lib_47_…`, `lib_48_…`, `ipc_58_…`. Needs the spec approved. | LIB-47, 48, IPC-58 | S | todo |
 | DIM-02 | Core and daemon: the message for a lamp blackout cannot darken, on patching, opening and Update profile, and the manual's line on it; tests `pat_54_…`. Needs DIM-01. | PAT-54 | S | todo |
-| DIM-03 | Core and show: the split channel, its `range` and its output, a Dimmer for a lamp with only a shutter, the next schema, the refusal of Update profile, CMDMXVIZ's reading of it and the Plan's; tests `lib_49_…`, `lib_50_…`, `eng_27_…`, `shw_51_…`, `ipc_58_…`, `vis_16_…`. Needs DIM-01. | LIB-49, 50, ENG-27, SHW-51, PAT-54, IPC-58, VIS-16 | M | todo |
+| DIM-03 | Core and show: the split channel, its `range` and its output, a Dimmer for a lamp with only a shutter, the next schema, the refusal of Update profile, CMDMXVIZ's reading of it and the Plan's (its byte before the output behaviour, IPC-58), and the channel that only dims but runs down (LIB-48: a Dimmer with a `range` and no partner, which LIB-02 then allows); tests `lib_48_…`, `lib_49_…`, `lib_50_…`, `eng_27_…`, `shw_51_…`, `ipc_58_…`, `vis_16_…`. Needs DIM-01. | LIB-02, 48, 49, 50, ENG-27, SHW-51, PAT-54, IPC-58, VIS-16 | M | todo |
 | DIM-04 | Core: a split channel read from and written to GDTF; tests `lib_51_…`. Needs DIM-03. | LIB-51 | S | todo |
 | DIM-05 | App, manual and run: both rows in the profile editor with the range shown, the manual's fixture library, a run on Art-Net with a lamp of each kind under the Grand Master, a playback fader and DBO, seen in CMDMXVIZ. Needs DIM-04. | LIB-23, 47..50, ENG-27 | S | todo |
 
