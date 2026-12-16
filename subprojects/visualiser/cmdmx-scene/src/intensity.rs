@@ -1,4 +1,4 @@
-//! VIS-16 / VIS-20 / FIX-101: a fixture's dimmer and shutter by their names, as QLC+ profiles spell them.
+//! VIS-16 / VIS-20: a fixture's dimmer and shutter by their names, as QLC+ profiles spell them.
 
 use crate::head::{byte, find, value, Shutter};
 use cmdmx_core::attribute::{AttributeDef, AttributeGroup, AttributeKind};
@@ -112,8 +112,11 @@ fn range(a: &AttributeDef, s: &Slot, dimmer: bool) -> Range {
         Range::Strobe
     } else if has(&["clos", "blackout", "black-out", "black out"]) {
         Range::Closed
-    } else if dimmer && has(&["dim", "intens", "%", "dark", "bright"]) {
-        if n.contains("full") || numbers(&n) == [100] {
+    } else if dimmer
+        && (has(&["dim"]) || !has(&["strob"]) && has(&["intens", "%", "dark", "bright"]))
+    {
+        // "full" opens the lamp, but "from black to full open (dimming)" is a ramp.
+        if (n.contains("full") && !word("to")) || numbers(&n) == [100] {
             Range::Open
         } else {
             Range::Dim
@@ -188,8 +191,14 @@ fn fog(a: &AttributeDef) -> bool {
         .any(|s| s.name.to_lowercase().contains("fog"))
 }
 
-/// VIS-16 / FIX-101: the fixture's intensity: "Dimmer", else the first un-numbered dimmer name,
-/// else the brightest of its HTP channels and numbered dimmer names. A virtual dimmer has none.
+/// The channel named exactly "Strobe", else "Shutter".
+fn exact_shutter(atts: &[AttributeDef]) -> Option<&AttributeDef> {
+    find(atts, "Strobe").or_else(|| find(atts, "Shutter"))
+}
+
+/// VIS-16 / FIX-101 / FIX-107: the fixture's intensity: "Dimmer", else the first un-numbered
+/// dimmer name, else the brightest of its HTP channels and numbered dimmer names, else the exact
+/// "Strobe" or "Shutter" when it has a dimming range. A virtual dimmer has none.
 pub(crate) fn dimmer(
     dmx: &[u8],
     base: usize,
@@ -217,16 +226,18 @@ pub(crate) fn dimmer(
         let l = level(dmx, base, a);
         best = Some(best.map_or(l, |b| b.max(l)));
     }
-    best
+    best.or_else(|| {
+        let a = exact_shutter(atts)?;
+        let dims = a.slots.iter().any(|s| range(a, s, true) == Range::Dim);
+        dims.then(|| level(dmx, base, a))
+    })
 }
 
 /// VIS-20 / FIX-101 / FIX-106: the shutter: "Strobe", else "Shutter", else the first un-numbered
 /// shutter name, else one with a dimmer word and a strobe range, else the only numbered one. All
 /// read their ranges by slot name; one without slots is open at 0 and strobes 1 to 20 Hz above.
 pub(crate) fn shutter(dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Option<Shutter> {
-    let exact = find(atts, "Strobe")
-        .or_else(|| find(atts, "Shutter"))
-        .map(|a| (a, false));
+    let exact = exact_shutter(atts).map(|a| (a, false));
     let (mut plain, mut both, mut one, mut numbered) = (None, None, None, 0);
     for a in atts.iter().filter(|_| exact.is_none()) {
         let Some(n) = Name::of(a) else { continue };

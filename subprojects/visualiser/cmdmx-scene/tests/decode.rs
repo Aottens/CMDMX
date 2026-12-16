@@ -428,6 +428,10 @@ fn vis_16_a_dimmer_with_a_strobe_range_dims_in_its_own_range() {
         &off,
         &[(5, 0.0), (60, 0.5), (200, 1.0), (241, 1.0)],
     );
+    // One range for both, as the BeamZ MHL108 has it: it dims, it does not flash at full.
+    let one = [("Close", 0, 10), ("Dimmer & Strobe", 11, 255)];
+    let m = check("Dimmer & Strobe", &one, &[(0, 0.0), (255, 1.0)]);
+    assert_eq!(at(1, &m, &[(1, 255)]).head.shutter, Shutter::Open);
     // No strobe among the ranges: the whole channel dims.
     let plain = [("No function", 0, 9), ("Master dimmer (0 - 100%)", 10, 255)];
     check("Master Dimmer", &plain, &[(0, 0.0), (51, 0.2), (255, 1.0)]);
@@ -1054,4 +1058,92 @@ fn vis_20_one_strobe_range_over_the_whole_channel_flashes_above_0() {
         assert_eq!(s(0), Shutter::Open, "{name}");
         assert!(close(hz(s(255)), 20.0), "{name}");
     }
+}
+
+#[test]
+fn vis_16_a_shutter_that_dims_is_the_dimmer_of_a_lamp_without_another() {
+    // FIX-107: exactly "Shutter" or "Strobe", the ranges as the QLC+ set has them.
+    let check = |slots: &[(&str, u8, u8)], want: &[(u8, f32)]| {
+        for name in ["Shutter", "Strobe"] {
+            let m = mode_with(1, &i_channel(name, "Ltp", 1, slots), "");
+            for &(b, i) in want {
+                let d = at(1, &m, &[(1, b)]);
+                assert!(close(d.head.i, i), "{name} {slots:?} at {b}: {}", d.head.i);
+            }
+        }
+    };
+    let control = |dim| {
+        [
+            ("Shutter closed", 0, 39),
+            (dim, 40, 140),
+            ("Strobe slow to fast", 141, 243),
+            ("Shutter open", 244, 255),
+        ]
+    };
+    for up in [
+        "Dimmer",
+        "Dimmer control",
+        "Dimmer intensity, lamp on",
+        "Dimmer [0% > 100%]",
+        "Dimmer 0>100%",
+        "Open gradually from black to full open (dimming)",
+    ] {
+        check(
+            &control(up),
+            &[
+                (0, 0.0),
+                (40, 0.0),
+                (90, 0.5),
+                (140, 1.0),
+                (200, 1.0),
+                (255, 1.0),
+            ],
+        );
+    }
+    check(
+        &control("Dimmer (100%-1%)"),
+        &[(0, 0.0), (40, 1.0), (90, 0.5), (140, 0.0), (255, 1.0)],
+    );
+    // It still closes and flashes.
+    let m = mode_with(1, &i_channel("Shutter", "Ltp", 1, &control("Dimmer")), "");
+    assert_eq!(at(1, &m, &[(1, 5)]).head.shutter, Shutter::Closed);
+    assert_eq!(at(1, &m, &[(1, 90)]).head.shutter, Shutter::Open);
+    assert!(close(hz(at(1, &m, &[(1, 243)]).head.shutter), 20.0));
+}
+
+#[test]
+fn vis_16_a_shutter_is_no_dimmer_beside_one_or_without_a_dimming_range() {
+    // FIX-107. The last two are the owner's open questions on VIS-16: as they were.
+    let slots = [
+        ("Closed", 0, 9),
+        ("Dimmer 0-100%", 10, 110),
+        ("Strobe slow to fast", 111, 255),
+    ];
+    let shutter = i_channel("Shutter", "Ltp", 2, &slots);
+    for (name, kind) in [("Dimmer", "Htp"), ("Master Dimmer", "Ltp"), ("Ch1", "Htp")] {
+        let m = mode_with(
+            2,
+            &format!("{shutter},{}", i_channel(name, kind, 1, &[])),
+            "",
+        );
+        let d = at(1, &m, &[(1, 51), (2, 60)]);
+        assert!(close(d.head.i, 0.2), "{name}: {}", d.head.i);
+    }
+    let only = [("No function", 0, 10), ("Strobe 0% to 100 %", 11, 255)];
+    for name in ["Shutter", "Strobe"] {
+        let m = mode_with(1, &i_channel(name, "Ltp", 1, &only), "");
+        for b in [0, 99, 255] {
+            assert_eq!(at(1, &m, &[(1, b)]).head.i, 0.0, "{name}: only a shutter");
+        }
+    }
+    let m = mode_with(
+        4,
+        &i_channel("Shutter", "Ltp", 1, &slots),
+        &format!(r#"{RGB_2},"virtual_dimmer":true"#),
+    );
+    assert_eq!(
+        at(1, &m, &[(1, 60), (2, 255)]).head.i,
+        1.0,
+        "a virtual dimmer"
+    );
 }
