@@ -1,8 +1,17 @@
 # engine — State
 
-_Last updated: 2026-12-16 (FIX-120)_
+_Last updated: 2026-12-16 (WRB-03)_
 
 ## Current step
+WRB-03 (2026-12-16, RMT-22..25, 27, 28): `src/easy_remote.html` is the Easy page, one file for iOS 9.3 Safari: ES5, flexbox
+without gap, no grid or custom properties; `rmt_27_…` scans it for what that browser lacks. Two inline scripts, the first only
+`window.onerror`, so an error in the second shows on the page. Tiles are painted in place on `easy_tiles` and rebuilt on another
+`rev`; a whole tile is the level bar, moved by distance. Touch events where the browser has them, else pointer or mouse; a pen
+sends both, so its pointer press (`n…`) is cancelled when the touch comes. `lose()` reconnects at once after a live connection,
+else every 2 s, and never without a token. The page is told the engine's version with the login and reloads once when it is
+another (`{{VERSION}}`). `/easy/icon.png` is `src/easy_icon.png`; every page is `no-store`. Run
+`tests/manual/runs/2026-12-16-WRB-03-05.md`; an old iPad is gate 3 (`tests/hardware/easy-tablet.md`).
+
 FIX-120 (2026-12-16, IPC-58): `live.rs` `entries()` gives every cell of a patched mode an entry, so an entry never
 disappears from the feed, as the app expects; a cell out of play has a copy of its fixture's. The demo show goes from 62
 to 222 entries: 274 KB/s instead of 88 with a rainbow at 20 deltas a second. Test
@@ -28,7 +37,6 @@ thread sends the beats and drops late taps; the tick drops those on another `rev
 (`EasyFeed`) renders once for all tablets, after the frame and only while there are any. CPU (release, demo show,
 `--demo`, 8 tablets, one never reading): +0.2 to +1.4 % of one core, +1.3 to +1.9 % with a level bar always moving.
 Tests `rmt_17_…`..`rmt_30_…` in `tests/remote.rs`, `tests/client_loss.rs`, `remote.rs` and `easy_feed.rs`.
-Next: WRB-03 writes the page over `src/easy_remote.html` (the login answer gains `version`, RMT-28).
 
 VZE-13 (2026-12-15, LIB-46): `Slot::picture: Option<String>`, the path in the QLC+ set's `gobos` folder, filled by
 `qlcplus::import` only (a relative `Res1` ending in .svg or .png). `#[serde(skip)]`, and `Slot`'s own `PartialEq` leaves

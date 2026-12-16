@@ -148,6 +148,8 @@ Front fresnels (owner fills in once, then it is the same every week):
 - [ ] Optional (EZY-19): a volunteer runs part of the service in Easy, from a view built in the Easy editor (the steady
       looks in a solo section, *Front band* and *Front spreker* as looks, a capped Grand Master), with an Easy code;
       the owner leaves Easy with the code afterwards. Which part, and what the volunteer missed or asked: ________
+- [ ] Optional (RMT-33): the volunteer runs part of the service from the iPad (`tests/hardware/easy-tablet.md` done first),
+      on the church's own Wi-Fi, with the console at the Mac as fallback. Which part, and what went wrong: ________
 
 ### Not a standard Sunday: a theatre piece
 - [ ] Single fresnels on their own: `401 Enter` (or another of 401..406), Dimmer up in the

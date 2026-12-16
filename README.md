@@ -15,8 +15,8 @@ palettes and cues once, then run them as a cue list, as busking pages on a MIDI 
 ## Status
 
 Phase 1, under active development, not yet trusted for a full show. It has driven a real 56-fixture rig over USB, and
-killing the app mid-show dropped no DMX frame. Next: Easy mode on a tablet (WRB-03), then the first full show on CMDMX
-(VS4-07, VS4-03). More in [`STATE.md`](STATE.md) and [`BACKLOG.md`](BACKLOG.md).
+killing the app mid-show dropped no DMX frame. Next: the first full show on CMDMX (VS4-07, VS4-03). More in
+[`STATE.md`](STATE.md) and [`BACKLOG.md`](BACKLOG.md).
 
 ## What works today
 
