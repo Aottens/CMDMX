@@ -67,8 +67,10 @@ pub(crate) const TOO_MANY: &str = "Too many tries, wait 30 s";
 
 /// RMT-09: the phone page, style and script inline, built into the binary.
 const PAGE: &str = include_str!("remote.html");
-/// RMT-17: the Easy page (a placeholder until the page itself is built).
+/// RMT-17, 22: the Easy page; `{{VERSION}}` is filled in when it is served (RMT-28).
 const EASY_PAGE: &str = include_str!("easy_remote.html");
+/// RMT-28: the home-screen icon, 180 x 180.
+const EASY_ICON: &[u8] = include_bytes!("easy_icon.png");
 
 /// RMT-17: the two pages of the remote listener.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -462,20 +464,21 @@ fn peek_head(stream: &TcpStream) -> Option<Vec<u8>> {
     None
 }
 
-fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &str) {
+/// RMT-28: every answer is `no-store`, so a page is never older than the engine.
+fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8]) {
     use std::io::Write;
     let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     let _ = stream
         .write_all(head.as_bytes())
-        .and_then(|()| stream.write_all(body.as_bytes()));
+        .and_then(|()| stream.write_all(body));
 }
 
 /// RMT-03, 17, 29: one connection from a local address (a public one is dropped unread): the
-/// patch page on `GET /` and the Easy page on `GET /easy` while each is on, a 404 elsewhere, a
-/// WebSocket on an upgrade.
+/// patch page on `GET /` and the Easy page on `GET /easy` (and its icon) while each is on, a 404
+/// elsewhere, a WebSocket on an upgrade.
 #[allow(clippy::result_large_err)] // the handshake callback's error type is tungstenite's
 fn serve_connection(mut stream: TcpStream, ip: IpAddr, shared: &Shared) {
     if !crate::link::local_peer(ip) {
@@ -524,23 +527,39 @@ fn serve_connection(mut stream: TcpStream, ip: IpAddr, shared: &Shared) {
         return;
     }
     match (method, path) {
-        (Some("GET"), Some("/")) if shared.door(Page::Patch).is_some() => {
-            respond(&mut stream, "200 OK", "text/html; charset=utf-8", PAGE)
-        }
+        (Some("GET"), Some("/")) if shared.door(Page::Patch).is_some() => respond(
+            &mut stream,
+            "200 OK",
+            "text/html; charset=utf-8",
+            PAGE.as_bytes(),
+        ),
         (Some("GET"), Some("/easy")) if shared.door(Page::Easy).is_some() => {
-            respond(&mut stream, "200 OK", "text/html; charset=utf-8", EASY_PAGE)
+            let page = EASY_PAGE.replace("{{VERSION}}", env!("CARGO_PKG_VERSION"));
+            respond(
+                &mut stream,
+                "200 OK",
+                "text/html; charset=utf-8",
+                page.as_bytes(),
+            )
+        }
+        (Some("GET"), Some("/easy/icon.png")) if shared.door(Page::Easy).is_some() => {
+            respond(&mut stream, "200 OK", "image/png", EASY_ICON)
         }
         _ => respond(
             &mut stream,
             "404 Not Found",
             "text/plain; charset=utf-8",
-            "Not found",
+            b"Not found",
         ),
     }
 }
 
-fn login_reply(token: Result<&str, &str>) -> Message {
+/// RMT-28: an Easy login's answer also names the engine's version.
+fn login_reply(token: Result<&str, &str>, page: Page) -> Message {
     let v = match token {
+        Ok(t) if page == Page::Easy => {
+            json!({"v": PROTOCOL, "type": "login", "token": t, "version": env!("CARGO_PKG_VERSION")})
+        }
         Ok(t) => json!({"v": PROTOCOL, "type": "login", "token": t}),
         Err(e) => json!({"v": PROTOCOL, "type": "login", "error": e}),
     };
@@ -653,7 +672,7 @@ fn serve_phone(mut ws: WebSocket<TcpStream>, ip: IpAddr, shared: &Shared) {
                 match answer {
                     Ok(found) => break found,
                     Err(e) => {
-                        let _ = ws.send(login_reply(Err(e)));
+                        let _ = ws.send(login_reply(Err(e), page));
                         return;
                     }
                 }
@@ -667,12 +686,12 @@ fn serve_phone(mut ws: WebSocket<TcpStream>, ip: IpAddr, shared: &Shared) {
     let page = door.page;
     // RMT-26: a ninth Easy client is told so; that is no wrong try.
     let Some(_counted) = Counted::new(&door) else {
-        let _ = ws.send(login_reply(Err("Too many devices")));
+        let _ = ws.send(login_reply(Err("Too many devices"), page));
         return;
     };
     let (tx, out) = sync_channel::<String>(QUEUE);
     let (reply, replies) = sync_channel::<String>(QUEUE);
-    if ws.send(login_reply(Ok(&token))).is_err()
+    if ws.send(login_reply(Ok(&token), page)).is_err()
         || shared
             .events
             .send((Arc::clone(&door), RemoteEvent::Connected(tx, page)))
