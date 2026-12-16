@@ -114,12 +114,3 @@ pub fn gobo_pool_angles(lens: f32, beam_deg: f32, field_deg: f32, d: f32) -> (f3
         .clamp(1e-3, std::f32::consts::FRAC_PI_2 - 0.01);
     (pool_inner(lens, beam_deg, d, outer), outer)
 }
-
-/// VIS-100: the range of a pool's light with a gobo, and the power that keeps its middle (at `len`)
-/// as bright as a plain pool's, whose range is `len` + 1: Bevy fades a light out towards its range,
-/// and the far side of a slanted pool, `far` m from the lens, would have no picture.
-pub fn gobo_pool_reach(len: f32, far: f32) -> (f32, f32) {
-    let lit = |range: f32| (1.0 - (len / range).powi(4)).powi(2);
-    let range = (1.4 * far.clamp(len, 3.0 * len)).max(len + 1.0);
-    (range, lit(len + 1.0) / lit(range).max(1e-6))
-}
