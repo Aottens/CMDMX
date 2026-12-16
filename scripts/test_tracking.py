@@ -28,6 +28,7 @@ def check_with(state_edit, backlog_edit=lambda b: b, env=None):
         for name in ("BACKLOG.md", "IDEAS.md", "README.md"):
             shutil.copy(ROOT / name, tmp)
         shutil.copytree(ROOT / "tests/hardware", tmp / "tests/hardware", ignore=shutil.ignore_patterns("runs"))
+        shutil.copytree(ROOT / "docs/research", tmp / "docs/research")
         (tmp / "BACKLOG.md").write_text(backlog_edit((ROOT / "BACKLOG.md").read_text()))
         (tmp / "STATE.md").write_text(state_edit((ROOT / "STATE.md").read_text()))
         env = {**os.environ, "PR_TITLE": "", "PR_BODY": "", **(env or {})}
@@ -113,6 +114,9 @@ def trk_08_failing_source_keeps_last_good_data():
     assert snapshot["sources"]["prs"] == {"at": 100, "error": "offline"}
 
 
+NO_RESEARCH = "## Research\nnone needed: intake only, no criteria\n\n"
+
+
 def a_todo_task():
     return next(r[0] for r in re.findall(r"^\| ([A-Z][A-Z0-9]*-\d+) \|.*\| (todo)[^|]*\|$", (ROOT / "BACKLOG.md").read_text(), re.M))
 
@@ -125,13 +129,63 @@ def trk_10_todo_task_in_title_fails():
 
 def trk_10_specs_title_skips_task_ids():
     task = a_todo_task()
-    out = check_with(lambda s: s, env={"PR_TITLE": f"specs: amend {task}", "PR_BODY": "## Tracking"})
+    out = check_with(lambda s: s, env={"PR_TITLE": f"specs: amend {task}", "PR_BODY": NO_RESEARCH + "## Tracking"})
     assert "tracking ok" in out, out
 
 
 def trk_10_specs_title_still_needs_tracking_section():
-    out = check_with(lambda s: s, env={"PR_TITLE": "specs: amend", "PR_BODY": "no section"})
+    out = check_with(lambda s: s, env={"PR_TITLE": "specs: amend", "PR_BODY": NO_RESEARCH})
     assert "## Tracking" in out, out
+
+
+def specs_pr(body, title="specs: a new thing"):
+    """The check's output for a PR with this title whose description is body and then ## Tracking."""
+    return check_with(lambda s: s, env={"PR_TITLE": title, "PR_BODY": body + "\n## Tracking\n- none\n"})
+
+
+def rsc_09_specs_pr_without_research_section_fails():
+    for body in ("Text.\n", "### Research\n`docs/research/easy-mode.md`\n", "see `docs/research/easy-mode.md`, none needed: x\n"):
+        out = specs_pr(body)
+        # The message says what to add.
+        assert "## Research" in out and "docs/research/" in out and "none needed: <why>" in out, out
+
+
+def rsc_09_existing_research_file_passes():
+    for body in (
+        "## Research\n`docs/research/easy-mode.md`: Titan and Onyx, read 2026-12-14.\n",
+        "## Research\r\n\r\n`docs/research/easy-mode.md`\r\n",  # edited on github.com
+        "## Research\nNew: `docs/research/not-there.md`, next to `docs/research/easy-mode.md`.\n",
+    ):
+        out = specs_pr(body)
+        assert "tracking ok" in out, out
+
+
+def rsc_09_missing_research_file_fails():
+    for path in ("docs/research/not-there.md", "docs/research/", "docs/research/../../README.md", "specs/modules/research.md"):
+        out = specs_pr(f"## Research\n`{path}`\n")
+        assert "## Research" in out, f"{path}: {out}"
+
+
+def rsc_09_none_needed_with_a_reason_passes():
+    out = specs_pr("## Research\nnone needed: a defect fix\n")
+    assert "tracking ok" in out, out
+
+
+def rsc_09_none_needed_without_a_reason_fails():
+    # The footer below an empty reason is not a reason, nor is the placeholder copied from the message.
+    for said in ("none needed", "none needed:", "none needed: \r\n\r\nGenerated with Claude", "`none needed:`", "none needed: <why>"):
+        out = specs_pr(f"## Research\n{said}\n")
+        assert "## Research" in out, f"{said!r}: {out}"
+
+
+def rsc_09_only_the_research_section_counts():
+    out = specs_pr("## Research\nLater.\n\n## Summary\n`docs/research/easy-mode.md`, none needed: x\n")
+    assert "## Research" in out, out
+
+
+def rsc_09_other_titles_need_no_research_section():
+    out = specs_pr("Text.\n", title="core: build it")
+    assert "tracking ok" in out, out
 
 
 def trk_ui_70_app_cpu_daemon_sends_no_dmx():
@@ -143,7 +197,7 @@ def trk_ui_70_app_cpu_daemon_sends_no_dmx():
 
 
 if __name__ == "__main__":
-    tests = [(n, f) for n, f in list(globals().items()) if n.startswith("trk_")]
+    tests = [(n, f) for n, f in list(globals().items()) if n.startswith(("trk_", "rsc_"))]
     failed = 0
     for name, test in tests:
         try:

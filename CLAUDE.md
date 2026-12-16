@@ -10,6 +10,8 @@ Talk to the owner in **Dutch**; write code, comments, specs and commits in **Eng
 1. **Spec first.** Every feature has a spec in `specs/modules/<module>.md` with numbered
    acceptance criteria (`ENG-01`, `OUT-03`, …). No code for a criterion that has no number.
    If the spec is missing or unclear, write or extend it and stop for owner approval (gate 1).
+   Before writing criteria, judge whether field research is needed (`specs/modules/research.md`); a `specs:` PR names
+   its research file, or says why none was needed, under `## Research`.
 2. **Test second.** Each criterion gets a test carrying its id in the test name
    (`fn eng_01_htp_highest_wins()`), or a scenario file `tests/scenarios/<id>-*.json`.
    Write the failing test before the implementation.

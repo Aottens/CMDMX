@@ -552,7 +552,7 @@ Builds: RSB-01 alone (a checker rule, its tests and one line in `CLAUDE.md`, S).
 
 | Id | Task (one sentence, verifiable) | Spec | Size | Status |
 |---|---|---|---|---|
-| RSB-01 | `check-tracking.py` fails a `specs:` PR without a `## Research` section that names an existing research file or says `none needed: <why>`; `rsc_09_…` tests in `scripts/test_tracking.py`, the two `trk_10_specs_…` tests follow; `CLAUDE.md` loop step 1 gets the sentence of `research.md`. | RSC-08, RSC-09 | S | todo |
+| RSB-01 | `check-tracking.py` fails a `specs:` PR without a `## Research` section that names an existing research file or says `none needed: <why>`; `rsc_09_…` tests in `scripts/test_tracking.py`, the two `trk_10_specs_…` tests follow; `CLAUDE.md` loop step 1 gets the sentence of `research.md`. | RSC-08, RSC-09 | S | done (2026-12-15, #552) |
 
 ### Auto-review: the harness merges what is safe (spec `autoreview.md`, IDEA-57; approved by the owner 2026-11-13)
 Builds: ARB-01 + ARB-02 (one behaviour, review then gate: the gate reads the review's findings); ARB-03 alone (it changes

@@ -15,6 +15,8 @@
   ## Waiting on the owner, every blocked task under ## Blocked and only those there.
 - With PR_TITLE set (TRK-10): every backlog task id in the title is not `todo` (the PR updates its row), unless
   the title starts with `specs:`, and PR_BODY has a `## Tracking` section.
+- With a `specs:` PR_TITLE (RSC-09): PR_BODY has a `## Research` section holding the path of an existing
+  docs/research/<topic>.md, or `none needed:` with a reason on the same line.
 
 With --summary <base> it prints, in Markdown, what this branch changes against <base>: new and
 moved BACKLOG and IDEAS rows and the open points of the run files it touches. CI writes it to the
@@ -184,6 +186,13 @@ title = os.environ.get("PR_TITLE", "")
 for task in [] if title.startswith("specs:") else re.findall(TASK, title):  # TRK-10
     if status.get(task) == "todo":
         errors.append(f"BACKLOG.md: {task} is in the PR title but still todo; set it to done (date, #PR)")
+
+if title.startswith("specs:"):  # RSC-09
+    m = re.search(r"^## Research[ \t]*\r?\n(.*?)(?=^## |\Z)", os.environ.get("PR_BODY", ""), re.M | re.S)
+    research = m.group(1) if m else ""
+    if not (re.search(r"none needed:[^\n<]*\w", research)
+            or any((ROOT / f).is_file() for f in re.findall(r"docs/research/[\w.-]+\.md", research))):
+        errors.append("PR description: a `specs:` PR needs a `## Research` section with an existing `docs/research/<topic>.md` or `none needed: <why>`")
 
 
 def git(*args):
