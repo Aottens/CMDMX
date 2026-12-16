@@ -1,8 +1,13 @@
 # engine — State
 
-_Last updated: 2026-12-16 (DIM-01, DIM-02)_
+_Last updated: 2026-12-16 (FIX-120)_
 
 ## Current step
+FIX-120 (2026-12-16, IPC-58): `live.rs` `entries()` gives every cell of a patched mode an entry, so an entry never
+disappears from the feed, as the app expects; a cell out of play has a copy of its fixture's. The demo show goes from 62
+to 222 entries: 274 KB/s instead of 88 with a rainbow at 20 deltas a second. Test
+`ipc_58_every_cell_has_an_entry_also_out_of_play`.
+
 DIM-01 + DIM-02 (2026-12-16, LIB-47, LIB-48, IPC-58, PAT-54): `cmdmx_core::intensity` holds the rule for a dimmer's name
 (`Name::of`) and a range's meaning (`range`, `only_dims`), the one copy for the importers and CMDMXVIZ.
 `library/dimmers.rs` `settle(mode, skip, report)` runs at the end of `convert_mode` in `qlcplus.rs` and `gdtf.rs`, not for a

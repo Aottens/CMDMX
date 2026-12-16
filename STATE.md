@@ -16,7 +16,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. The timeline and timecode (IDEA-05, phase 2, `timeline.md`): TLB-01 first, LTC after it; no release waits for it.
 5. Blackout on lamps that dim and strobe on one channel: DIM-03..05. Fixture extras wait on XTR-07's run below.
-6. The service candidate also carries CMDMXVIZ as a preview (next FIX-114) and a second Mac (IDEA-77; LNK-05 below).
+6. The service candidate carries CMDMXVIZ as a preview (next FIX-114, 121) and a second Mac (IDEA-77; LNK-05 below).
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner

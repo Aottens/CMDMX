@@ -398,7 +398,8 @@ without a place is not drawn.
 
   The fill is what the fixture sends out right now, as the stripe on a fixture button: its colour at its intensity.
   At 0 % the fill is empty and the rim keeps the colour, so a fixture that is out still shows its colour; above 0 % the
-  rim is a lighter shade. Each cell of a bar does the same on its own.
+  rim is a lighter shade. Each cell of a bar does the same on its own; a bar coloured as a whole shows that colour in
+  every cell.
 - **The marks** all sit on the symbol, never on a neighbour: the number inside, dark or light to read on the fill; a
   small blue badge top right with the fixture's place in the selection; a thicker blue ring for the current fixture
   while you step; a small red dot top left when it is in the programmer; a small `~` at the bottom when an effect runs

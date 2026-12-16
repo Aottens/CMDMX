@@ -358,7 +358,7 @@ so, for example **line 2: no data for 5 s**.
 - **Gobos**: a gobo cuts the beam into shafts in the haze and lies as a picture in the pool, each shaft ending on its
   own spot. Zoom makes the picture larger or smaller, and it turns with the head. A gobo channel is one with "Gobo" in
   its name; CMDMXVIZ reads its slots by their names: "Gobo 3" is that gobo, "Gobo 3 shake" the same one shaking, "Rotate CCW" or "Reverse rotation" the
-  wheel running backwards with its gobos coming by one after the other, "Open" no gobo. A *Gobo Index* or *Gobo Rotation* channel turns the
+  wheel running backwards with its gobos coming by one after the other, "Open", "None" or "Empty" no gobo. A *Gobo Index* or *Gobo Rotation* channel turns the
   gobo that is in. A profile holds no speeds, so a turn runs from 5 to 180° a second and a shake from 1 to 5 times a
   second. A gobo takes light away, so its beam is dimmer than an open one.
 
