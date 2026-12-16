@@ -242,18 +242,25 @@ fn vis_56_a_slanted_pool_is_lit_to_its_far_side() {
         // The fade to the range no longer eats the far side.
         let far = far.min(2.5 * len);
         assert!(lit(far, range) > 0.5 * lit(near, range), "{len} {far}");
-        assert!(range < 5.0 * len, "{range}");
+        // An almost level beam: the range stops at 4.2 times the distance to the middle.
+        assert!(range <= 4.2 * len + 1e-3, "{range}");
     }
 }
 
 #[test]
-fn vis_56_a_pool_straight_down_keeps_its_brightness() {
+fn vis_56_a_pool_straight_down_keeps_its_middle_and_lights_its_rim() {
     let lit = |d: f32, range: f32| (1.0 - (d / range).powi(4)).max(0.0).powi(2);
     for (len, edge) in [(0.2, 0.21), (5.0, 5.1), (12.0, 12.6)] {
         // Every edge ray is longer than the middle one: the middle is the nearest place.
         let (range, power) = pool_reach(edge, len, edge);
         assert!(range >= len + 1.0, "{range}");
         assert!((lit(len, range) * power - lit(len, len + 1.0)).abs() < 1e-3);
+        // FIX-104: the fade to the range takes little from the rim (at 12 m it left 0.18).
+        let rim = |r: f32| lit(edge, r) / lit(len, r);
+        assert!(rim(range) >= rim(len + 1.0) - 1e-6, "{len}");
+        if len >= 5.0 {
+            assert!(rim(range) > 0.85, "{len} {}", rim(range));
+        }
     }
     // Nothing in the way and no length: still a number.
     let (range, power) = pool_reach(0.0, 0.0, 0.0);
