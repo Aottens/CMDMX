@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** **VIS-86..91 (V3i, IDEA-86) approved by owner 2026-12-14 (VIZ-13, every recommendation accepted).** **VIS-92..96 (V3j, IDEA-85) approved by owner 2026-12-15 (VIZ-14, every recommendation accepted).** **VIS-97..102 (V3k, IDEA-85) approved by owner 2026-12-15 (VIZ-15, every recommendation accepted).** **VIS-103..108 (V3l, IDEA-85) wait for the owner (VIZ-16).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** **VIS-86..91 (V3i, IDEA-86) approved by owner 2026-12-14 (VIZ-13, every recommendation accepted).** **VIS-92..96 (V3j, IDEA-85) approved by owner 2026-12-15 (VIZ-14, every recommendation accepted).** **VIS-97..102 (V3k, IDEA-85) approved by owner 2026-12-15 (VIZ-15, every recommendation accepted).** **VIS-103..108 (V3l, IDEA-85) approved by owner 2026-12-16 (VIZ-16, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -1390,7 +1390,7 @@ Each comes with a recommendation.
   - VZB-42: the manual and the run (VIS-102).
   - Needs VIZ-15 and VZE-13.
 
-## V3l: beams cut by trusses (VIZ-16, IDEA-85; waits for the owner's approval)
+## V3l: beams cut by trusses (VIZ-16, IDEA-85; approved by owner 2026-12-16, every recommendation accepted)
 A truss in a beam is handled badly today. A beam whose middle line meets the truss ends there, in mid-air, and the floor
 under it stays dark; a beam that just misses it goes on as if there were no truss. So a moving head's beam blinks off and
 on as it sweeps past. V3l lets the beam go on and gives the truss its shadow: dark rays in the haze, and the truss's
@@ -1483,8 +1483,9 @@ Each comes with a recommendation.
 ### Builds (V3l)
 There is no CMDMX task.
 - **VZB-43 + VZB-44 + VZB-45**, one build, VZB-44 the one M:
-  - VZB-43: the tubes, their shade and the picking, pure, and beams that go on (VIS-103, 104).
-  - VZB-44: the shadows in the air and on the stage (VIS-105..107).
+  - VZB-43: the tubes and their shade, pure, and beams that go on (VIS-103, 104).
+  - VZB-44: the picking with its fade and the shader's twin, pure, then the shadows in the air and on the stage
+    (VIS-105..107).
   - VZB-45: the manual and the run (VIS-108).
   - Needs VIZ-16. One build, because beams that go on without a shadow would look worse than today.
 
