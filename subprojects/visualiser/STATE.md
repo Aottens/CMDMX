@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-16 (VZB-43..45)_
+_Last updated: 2026-12-16 (FIX-101..103)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -337,8 +337,10 @@ FIX-66 waits on the owner (VIS-56).
   lumens as if it shone all ways, so the pools need millions.
 - `visualiser (Rust)` also builds when `cmdmx-core`, `cmdmx-protocols` or `cmdmx-daemon` change (VIS-15).
 - Decoder choices the spec leaves open: a colour wheel's slot without a colour (Open) is warm white; a colour wheel is
-  known by its name (`colour_wheel`, FIX-97), and of two (25 QLC+ fixtures) only
-  the first with coloured slots counts; a cell's
+  known by its name (`is_colour_wheel` in `cmdmx-core`, which the Plan's kind uses too, FIX-97, FIX-102), and of two (25 QLC+ fixtures) only
+  the first with coloured slots counts; a dimmer and a shutter are known by name (`intensity.rs`, FIX-101): the exact
+  "Dimmer", "Strobe" and "Shutter" first, read as before, then a name made only of known words, then any other HTP channel as a
+  dimmer; a part's dimmer ("Background Dimmer") is not the fixture's, a fog channel no dimmer; a cell's
   intensity is its own Dimmer (else 1) times the fixture's real Dimmer (else 1), as IPC-58 gives it; a cell takes
   Pan, Tilt, Zoom and Strobe from the fixture unless it has its own.
 - `cargo test` here starts the real daemon for `vis_03_…`, `vis_15_…` and `vis_16_…`: build it first (`cargo build -p cmdmx-daemon` in

@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
+use crate::attribute::{is_colour_wheel, AttributeDef, AttributeGroup, AttributeKind};
 pub use crate::colour::TargetColour;
 use crate::value::Value;
 use crate::CoreError;
@@ -421,7 +421,7 @@ impl Mode {
         } else if self.cells.len() >= 2 {
             FixtureKind::Bar
         } else if self.has_colour()
-            || all().any(|a| a.emitter || a.name.starts_with("Colour Wheel"))
+            || all().any(|a| a.emitter || is_colour_wheel(a.name, a.group, a.emitter))
         {
             FixtureKind::Wash
         } else if all().next().is_some() && all().all(|a| a.group == AttributeGroup::I) {

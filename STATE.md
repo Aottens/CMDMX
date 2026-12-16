@@ -15,7 +15,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 3. Zones (IDEA-63, IDEA-65) play video, NDI and the media library, stand in space and fill volumes, set in the app.
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ ships in the service candidate as a preview, gobos and truss shadows included; next FIX-103.
+5. CMDMXVIZ ships in the service candidate as a preview, gobos and truss shadows included; next FIX-106.
 6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
@@ -43,9 +43,8 @@ Programming and small checks:
   ⌥-pan, accessibility), *By hand* in `tests/manual/zones-3d.md` and, with a second screen, Stap 6 of
   `tests/manual/plan-window.md`; the next *Import GDTF* run in `tests/manual/app-patch.md` also checks the sheet fixes.
 - In CMDMXVIZ, Stap 90, 93, 94, 96, 97 and 99 (keys, Import) of `tests/manual/visualiser.md`.
-- HWB-11 the top plate (`tests/hardware/top-plate.md`), the 1.5 mm engraving plate (owner, 2026-11-23): the stiffness
-  and fader steps can run now on the first strip: which backing is stiff enough? The key steps wait for Laserlokaal's
-  recut (the first strip has the acrylic's key windows): which MX hole clips?
+- HWB-11 the top plate (`tests/hardware/top-plate.md`), the 1.5 mm engraving plate: on the first strip, now, which
+  backing is stiff enough? The key steps wait for Laserlokaal's recut (acrylic's key windows): which MX hole clips?
 
 ## Blocked
 - Nothing.
@@ -55,6 +54,7 @@ Programming and small checks:
 - VIS-88: a truss hangs 4 m above the deck's top, or above the spot (`cmdmx-scene/src/tools.rs:287`, #542, plausible)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
 - ZON-28 has a `Linear` wipe at 90° run up a `Front` zone; by FX-83 (clockwise) it runs down, 270° up: fix the text?
+- VIS-16: light a lamp with only a shutter (77 QLC+ fixtures)? Follow a real master dimmer beside a virtual one?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
