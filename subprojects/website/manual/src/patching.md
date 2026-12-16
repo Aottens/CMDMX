@@ -66,10 +66,10 @@ and mode when you patch such a lamp or open a show that has it:
 
 Nothing is refused, but close such a lamp yourself at the end of a look: put its shutter or intensity at 0 in the cue.
 
-An older show can hold a copy of a type from before CMDMX found its dimmer. Then the message ends with *Update profile mends it*: select a
-fixture of that type and click [**Update from library**](#updating-a-type-from-the-library). When a cue, a palette or the programmer still
-uses the channel under its old name the update would be refused, and the message names where. Take the value out there, update, and record it
-again on the Dimmer.
+An older show can hold a copy of a type from before CMDMX found its dimmer. Then the message ends with *Update from library mends it*:
+select a fixture of that type and click [**Update from library**](#updating-a-type-from-the-library). When a cue, a palette or the programmer
+still uses the channel under its old name the update would be refused, and the message names where. Take the value out there, update, and
+record it again on the Dimmer.
 
 ## The profile editor
 

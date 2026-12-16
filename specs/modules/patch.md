@@ -388,8 +388,8 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
 - **PAT-54** **A lamp blackout cannot darken says so** (FIX-112; approved by owner 2026-12-16 (#561)). Patching a fixture, opening a show and
   Update profile give one message per profile and mode that has an attribute of group I, none of them HTP, and no virtual
   dimmer: "SlimPAR 38, 7 channel (101–108): blackout and the masters do not darken it: its profile has no dimmer." When
-  the library's copy would mend it: "… Update profile mends it." (PAT-42); when PAT-42 would refuse that copy, its reason comes
-  instead: "… Update profile would mend it, but Master Dimmer is used by cue 1 of list 1." It is a notice: nothing is refused or
+  the library's copy would mend it: "… Update from library mends it." (PAT-42); when PAT-42 would refuse that copy, its reason comes
+  instead: "… Update from library would mend it, but Master Dimmer is used by cue 1 of list 1." It is a notice: nothing is refused or
   changed. The library is read outside the tick, and the message waits for it.
   Update profile (PAT-42) is also refused when the new copy makes a Dimmer out of a channel (LIB-49, 50) whose old attribute
   stored content still holds, even under the same name: a cue that opened the lamp with its Shutter would leave it dark.

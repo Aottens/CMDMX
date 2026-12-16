@@ -166,12 +166,12 @@ fn pat_54_patch_open_and_update_profile_in_the_running_daemon() {
     std::thread::sleep(Duration::from_secs(1));
     stop(daemon);
 
-    // The library's copy has a Dimmer now: opening the show says that Update profile mends it.
+    // The library's copy has a Dimmer now: opening the show says that Update from library mends it.
     std::fs::write(&profile, par("Dimmer", "Htp")).unwrap();
     let (_daemon, mut ws, snapshot) = start(&dir);
     assert_eq!(
         undimmed(&mut ws, &snapshot),
-        format!("Par, 1 channel (901–910): {PLAIN} Update profile mends it.")
+        format!("Par, 1 channel (901–910): {PLAIN} Update from library mends it.")
     );
     let update = json!({"v": 1, "cmd": "patch.update_profile", "profile": "T/Par"});
     send(&mut ws, update);

@@ -1304,8 +1304,8 @@ impl Engine {
                 .validate()
                 .and_then(|()| self.check_fit(key, new).map(drop))
             {
-                Ok(()) => text.push_str(" Update profile mends it."),
-                Err(e) => text.push_str(&format!(" Update profile would mend it, but {e}.")),
+                Ok(()) => text.push_str(" Update from library mends it."),
+                Err(e) => text.push_str(&format!(" Update from library would mend it, but {e}.")),
             }
         }
         Some(text)

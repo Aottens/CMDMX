@@ -120,7 +120,7 @@ fn pat_54_update_profile_is_named_only_when_it_mends_the_lamp() {
     let mended = par(DIMMER, false);
     assert_eq!(
         notice(&e, Some(&mended)).unwrap(),
-        format!("Par, 7 channel (101–108): {PLAIN} Update profile mends it.")
+        format!("Par, 7 channel (101–108): {PLAIN} Update from library mends it.")
     );
     // The library's copy is no better, or does not have the mode.
     for library in [par(LTP, false), {
@@ -148,7 +148,7 @@ fn pat_54_an_update_that_would_be_refused_gives_its_reason() {
     assert_eq!(
         notice(&e, Some(&par(DIMMER, false))).unwrap(),
         format!(
-            "Par, 7 channel (101–108): {PLAIN} Update profile would mend it, but Master Dimmer \
+            "Par, 7 channel (101–108): {PLAIN} Update from library would mend it, but Master Dimmer \
              is used by the programmer."
         )
     );
