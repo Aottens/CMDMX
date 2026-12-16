@@ -1,8 +1,13 @@
 # visualiser — State
 
-_Last updated: 2026-12-16 (DIM-01)_
+_Last updated: 2026-12-16 (FIX-118, FIX-119)_
 
 ## Current step
+FIX-118 + FIX-119 (2026-12-16): `gobo.rs` reads a slot with the whole word "none" or "empty" as open (VIS-97).
+`main.rs` `light_lists` starts Bevy's `GlobalClusterSettings` at 16,384 slices and 524,288 indices a view (about
+2.2 MiB): Bevy grows them from a GPU readback frames later, and a snapshot's camera is new each time (VIS-34). A rig that
+needs more logs "Resizing the view clustering" again. Run `tests/manual/runs/2026-12-16-FIX-118-120.md`.
+
 DIM-01 (2026-12-16): the rule for a dimmer's name and a range's meaning moved from `cmdmx-scene/src/intensity.rs` to
 `cmdmx_core::intensity`; the scene keeps what reads DMX bytes (`dimmer`, `shutter`, `level`). A newly imported profile names its
 dimmer "Dimmer", so 73 modes of the QLC+ set decode otherwise: the real dimmer now counts beside colour, never brighter.

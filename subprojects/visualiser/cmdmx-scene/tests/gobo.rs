@@ -368,6 +368,21 @@ fn vis_97_names_of_the_qlc_library_and_what_each_does() {
         ("No Gobo", true, SlotDoes::Open),
         ("No function", false, SlotDoes::Open),
         ("Reserved", false, SlotDoes::Open),
+        // FIX-118: QLC+ gives "None" a picture too (`Others/open.svg`).
+        ("None", true, SlotDoes::Open),
+        ("NONE", true, SlotDoes::Open),
+        ("Empty", true, SlotDoes::Open),
+        ("(Empty)", true, SlotDoes::Open),
+        ("Empty position", true, SlotDoes::Open),
+        ("Gobo 3 (none)", true, gobo(3)),
+        (
+            "Nonet",
+            true,
+            SlotDoes::Gobo {
+                number: None,
+                shake: false,
+            },
+        ),
         ("Stop", false, SlotDoes::Open),
         ("Gobo Wheel Stop", false, SlotDoes::Open),
         ("Gobo 4", false, gobo(4)),
@@ -422,6 +437,24 @@ fn vis_97_names_of_the_qlc_library_and_what_each_does() {
             "{name:?}, picture {picture}"
         );
     }
+}
+
+/// FIX-118: the Clay Paky Mythos: at rest its static wheel stands on "None", which has a picture.
+#[test]
+fn vis_97_a_wheel_on_none_leaves_the_light_to_the_other_wheels_gobo() {
+    let mut m = mode(&[
+        wheel("Static Gobo Wheel", 1, &[("None", 0, 9), ("Star", 10, 255)]),
+        wheel("Gobo Wheel 2", 2, &[("None", 0, 9), ("Leaves", 10, 255)]),
+    ]);
+    for a in &mut m.attributes {
+        for s in &mut a.slots {
+            s.picture = Some("Others/open.svg".into());
+        }
+    }
+    let at = |one: u8, two: u8| gobo(&m, &[one, two]).map(|g| (g.channel, g.slot));
+    assert_eq!(at(0, 100), Some((2, 1)), "the second wheel's gobo");
+    assert_eq!(at(100, 0), Some((1, 1)));
+    assert_eq!(at(0, 0), None, "both open");
 }
 
 #[test]

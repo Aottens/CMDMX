@@ -38,6 +38,7 @@ use bevy::asset::io::memory::{Dir, MemoryAssetReader};
 use bevy::asset::io::AssetSourceBuilder;
 use bevy::camera::RenderTarget;
 use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
+use bevy::light::cluster::GlobalClusterSettings;
 use bevy::light::GlobalAmbientLight;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
@@ -563,6 +564,7 @@ fn main() {
                 ui::setup,
                 edit::readout_setup,
                 tools::setup,
+                light_lists,
             ),
         )
         .add_systems(
@@ -727,6 +729,22 @@ fn operator(
     }
 }
 
+/// FIX-119: the slices a view's light lists start with. The test show of 62 fixtures (206 cells and beams) asked for
+/// 8192; twice that. Costs 12 bytes a slice: 192 KiB a view.
+const Z_SLICE_LIST_START: usize = 16384;
+/// FIX-119: the indices a view's light lists start with. The test show asked for 262144; twice that. Costs 4 bytes
+/// an index: 2 MiB a view.
+const INDEX_LIST_START: usize = 524_288;
+
+/// VIS-34, FIX-119: Bevy grows a view's light lists while it draws, which may corrupt a few frames, and a snapshot's
+/// camera is new each time. So every view starts with lists a large rig fits in.
+fn light_lists(mut settings: ResMut<GlobalClusterSettings>) {
+    if let Some(gpu) = settings.gpu_clustering.as_mut() {
+        gpu.initial_z_slice_list_capacity = Z_SLICE_LIST_START;
+        gpu.initial_index_list_capacity = INDEX_LIST_START;
+    }
+}
+
 /// VIS-60: the ambient light follows the stage's house level.
 fn house_light(cur: Res<Current>, mut ambient: ResMut<GlobalAmbientLight>) {
     let want = house_brightness(cur.stage.house());
@@ -844,6 +862,44 @@ mod tests {
             r#"{"id":"00000000-0000-4000-8000-000000000054","name":"T","kind":"Truss","at":{"x":0,"y":0,"z":4.5},"length":10}"#,
         )
         .unwrap()
+    }
+
+    /// FIX-119: Bevy starts each view's light lists small and grows them while it draws, and a snapshot's camera is
+    /// new each time. The 62 fixtures of the test show asked for 8192 and 262144; twice that is the start.
+    #[test]
+    fn vis_34_a_views_light_lists_start_large_enough_for_a_large_rig() {
+        use bevy::light::cluster::{GlobalClusterGpuSettings, GlobalClusterSettings};
+        let started = |gpu_clustering| {
+            let mut app = App::new();
+            app.insert_resource(GlobalClusterSettings {
+                supports_storage_buffers: true,
+                clustered_decals_are_usable: true,
+                gpu_clustering,
+                max_uniform_buffer_clusterable_objects: 204,
+                view_cluster_bindings_max_indices: 16384,
+            });
+            app.add_systems(Startup, light_lists);
+            app.update();
+            let s = app.world().resource::<GlobalClusterSettings>();
+            s.gpu_clustering.map(|g| {
+                (
+                    g.initial_z_slice_list_capacity,
+                    g.initial_index_list_capacity,
+                )
+            })
+        };
+        let bevys = GlobalClusterGpuSettings {
+            initial_z_slice_list_capacity: 1024,
+            initial_index_list_capacity: 65536,
+        };
+        let (z, index) = started(Some(bevys)).unwrap();
+        assert!(z >= 2 * 8192, "{z}");
+        assert!(index >= 2 * 262_144, "{index}");
+        assert_eq!(
+            started(None),
+            None,
+            "clustering on the CPU has no lists to start"
+        );
     }
 
     /// FIX-103: without an order of their own, which of two systems runs first hangs on how they were added: try both ways.

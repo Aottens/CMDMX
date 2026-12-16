@@ -164,7 +164,9 @@ fn entry(
     }
 }
 
-/// IPC-58: one entry per patched, not parked fixture and per cell in play, sorted by id.
+/// IPC-58: one entry per patched, not parked fixture and one per cell of its mode, right after it
+/// (FIX-120). A cell in play has its own entry; any other cell shows the fixture's light, so it gets
+/// the fixture's entry under the cell's id.
 pub fn entries(engine: &Engine) -> Vec<Entry> {
     let mut out = Vec::new();
     for f in engine.fixtures().filter(|f| !f.parked) {
@@ -174,14 +176,23 @@ pub fn entries(engine: &Engine) -> Vec<Entry> {
         let mode = engine.fixture_mode(f.id);
         let own: Vec<_> = all.iter().filter(|x| x.cell.is_none()).collect();
         let defs: Vec<_> = mode.iter().flat_map(|m| &m.attributes).collect();
-        out.push(entry(engine, Id::Fixture(f.id), &own, None, &defs));
+        let fixture = entry(engine, Id::Fixture(f.id), &own, None, &defs);
         let parent = intensity(&own, &defs);
-        for n in all.iter().filter_map(|x| x.cell).collect::<BTreeSet<_>>() {
+        let in_play: BTreeSet<_> = all.iter().filter_map(|x| x.cell).collect();
+        out.push(fixture.clone());
+        for n in (1..=mode.map_or(0, |m| m.cells.len())).filter_map(|n| u16::try_from(n).ok()) {
+            let id = Id::Cell(format!("{}.{n}", f.id));
+            if !in_play.contains(&n) {
+                out.push(Entry {
+                    id,
+                    ..fixture.clone()
+                });
+                continue;
+            }
             let own: Vec<_> = all.iter().filter(|x| x.cell == Some(n)).collect();
             let defs: Vec<_> = (mode.and_then(|m| m.cell(n)).iter())
                 .flat_map(|c| &c.attributes)
                 .collect();
-            let id = Id::Cell(format!("{}.{n}", f.id));
             out.push(entry(engine, id, &own, Some(parent), &defs));
         }
     }
@@ -1055,6 +1066,64 @@ mod tests {
             json!({"r":1.0,"g":1.0,"b":1.0}),
             "the fixture's own Colour (it drives every cell, LIB-07); the cell's is on its own row"
         );
+    }
+
+    /// FIX-120: a cell no source speaks for shows the fixture's own light, so it has the fixture's entry;
+    /// one that comes into play or leaves it again is a change like any other.
+    #[test]
+    fn ipc_58_every_cell_has_an_entry_also_out_of_play() {
+        let mut e = Engine::new(Settings::default());
+        let profile: Profile = serde_json::from_str(CELLS).unwrap();
+        e.add_profile("cells", profile).unwrap();
+        e.patch(fixture(9, "cells", 1, 1)).unwrap();
+        let colour = |r, g, b| TargetColour { r, g, b };
+        let shows = |v: &Value, id: &str, rgb: Value| {
+            assert_eq!(
+                v.as_array().unwrap().iter().find(|x| x["id"] == id),
+                Some(
+                    &json!({"id": id, "i": 0.5, "rgb": rgb, "source": "Programmer",
+                             "tracked": false, "effect": false})
+                ),
+                "{v}"
+            );
+        };
+        let ids = |v: &Value| -> Vec<Value> {
+            (v.as_array().unwrap().iter())
+                .map(|x| x["id"].clone())
+                .collect()
+        };
+        let all = vec![json!(9), json!("9.1"), json!("9.2"), json!("9.3")];
+        let (red, blue) = (json!([1.0, 0.0, 0.0]), json!([0.0, 0.0, 1.0]));
+
+        // The whole fixture coloured: every cell has its colour at its intensity.
+        e.set_programmer_value(9, "Dimmer", 0.5).unwrap();
+        e.set_item_value(Item::fixture(9), "Colour", colour(1.0, 0.0, 0.0))
+            .unwrap();
+        e.tick(0.0);
+        let v = json_of(&entries(&e));
+        assert_eq!(ids(&v), all, "in cell order after the fixture");
+        for id in ["9.1", "9.2", "9.3"] {
+            shows(&v, id, red.clone());
+        }
+
+        // Cell 2 comes into play: only its entry changes.
+        let mut feed = Feed::new(&e);
+        e.set_item_value(Item::cell(9, 2), "Colour", colour(0.0, 0.0, 1.0))
+            .unwrap();
+        e.tick(1.0);
+        let d = parse(&feed.delta(&e, 1.0).unwrap());
+        assert_eq!(ids(&d["fixtures"]), [json!("9.2")]);
+        shows(&d["fixtures"], "9.2", blue);
+
+        // It leaves again: told once, with the fixture's light.
+        e.select_item(Item::cell(9, 2)).unwrap();
+        e.off_attribute("Colour").unwrap();
+        e.tick(2.0);
+        let d = parse(&feed.delta(&e, 2.0).unwrap());
+        assert_eq!(ids(&d["fixtures"]), [json!("9.2")]);
+        shows(&d["fixtures"], "9.2", red);
+        e.tick(3.0);
+        assert_eq!(feed.delta(&e, 3.0), None);
     }
 
     #[test]
