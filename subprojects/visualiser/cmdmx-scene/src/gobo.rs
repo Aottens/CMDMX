@@ -23,6 +23,8 @@ const BACK_WORDS: [&str; 7] = [
     "ccw", "counter", "anti", "reverse", "backward", "opposite", "negative",
 ];
 const OPEN_WORDS: [&str; 3] = ["open", "no gobo", "no function"];
+/// VIS-97: words that mean open only as a whole word ("nonet" is not "none").
+const OPEN_WHOLE_WORDS: [&str; 2] = ["none", "empty"];
 
 /// VIS-97: a turn or a running wheel, degrees a second, slow to fast over a slot's range.
 pub const TURN_SLOW: f32 = 5.0;
@@ -108,7 +110,11 @@ pub fn slot_does(name: &str, picture: bool) -> SlotDoes {
         SlotDoes::Run {
             back: has(&BACK_WORDS),
         }
-    } else if has(&OPEN_WORDS) || !picture {
+    } else if has(&OPEN_WORDS)
+        || n.split(|c: char| !c.is_alphanumeric())
+            .any(|w| OPEN_WHOLE_WORDS.contains(&w))
+        || !picture
+    {
         SlotDoes::Open
     } else {
         SlotDoes::Gobo {

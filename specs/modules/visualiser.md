@@ -1318,7 +1318,8 @@ It builds on VIS-16, 20, 46, 80, 83, 92 and 93. It needs one CMDMX change, LIB-4
   - *stop*, *no rotation*, *no spin*, *rotation off*: nothing moves; on a gobo channel, no gobo;
   - *rotate*, *rotation*, *spin*, *scroll*, *cw*, *ccw*, *clockwise*: the wheel runs: its gobos come by one after the
     other, backwards with *ccw*, *counter*, *anti*, *reverse*, *backward*, *opposite* or *negative*;
-  - *open*, *no gobo*, *no function*, or a name without any of these words and no picture: no gobo;
+  - *open*, *no gobo*, *no function*, the whole word *none* or *empty* (FIX-118), or a name without any of these words
+    and no picture: no gobo;
   - any other slot with a picture: that gobo.
 
   A turner turns the gobo that is in: an index by 0 to 360° over the channel, a rotation by its slots' names as above
