@@ -338,7 +338,8 @@ pub fn pool_power(beam_deg: f32) -> f32 {
 /// nearest place of the pool to the lamp, `len` the distance to its middle and `far` the farthest
 /// place, all in m. Bevy fades a light out towards its range, so the range reaches past `far` (a
 /// slanted pool must not lose its far side) and the power makes the nearest place as bright as it
-/// is with a range of `len` + 1.
+/// is with a range of `len` + 1. `far` counts up to 3 × `len`, so the range stops at 4.2 × `len`:
+/// the far edge of an almost level beam may never land.
 pub fn pool_reach(near: f32, len: f32, far: f32) -> (f32, f32) {
     let near = near.min(len);
     let lit = |range: f32| (1.0 - (near / range).powi(4)).powi(2);
