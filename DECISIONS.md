@@ -5,6 +5,18 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-16 — The README stays one screen (owner)
+
+**Decision:** `README.md` is a landing page of at most 100 lines. A new feature goes in the manual and no longer gets a bullet
+in the README (`CLAUDE.md`, step 5).
+
+**Alternatives considered:** keep adding each feature to its group under *What works today*; a separate `FEATURES.md`.
+
+**Reasoning:** That rule had grown the README to 569 lines, which the owner found far too long; the manual and the specs already
+hold the detail, and a third list would need the same upkeep.
+
+**Reversal trigger:** visitors cannot tell from the README and the manual what CMDMX does.
+
 ## 2026-12-16 — Timecode and the timeline move from phase 3 to phase 2 (IDEA-05, owner)
 
 **Decision:** The owner wants timecode "redelijk snel": LTC, and a timeline CMDMX plays by itself. IDEA-05 moves from phase

@@ -136,7 +136,7 @@ def named(text):
 readme = (ROOT / "README.md").read_text()
 status_lines = [line for line in status_text(readme).splitlines() if line.strip()]
 if len(status_lines) > STATUS_MAX_LINES:
-    errors.append(f"README.md: ## Status has {len(status_lines)} lines, at most {STATUS_MAX_LINES}; rewrite it and move features under What works today")
+    errors.append(f"README.md: ## Status has {len(status_lines)} lines, at most {STATUS_MAX_LINES}; rewrite it; a feature belongs in the manual, not in the README")
 for line in status_lines:
     if len(line) > STATUS_MAX_WIDTH:
         errors.append(f"README.md: ## Status line is {len(line)} characters, at most {STATUS_MAX_WIDTH}: {line[:40]}…")

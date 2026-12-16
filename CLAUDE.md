@@ -26,8 +26,9 @@ Talk to the owner in **Dutch**; write code, comments, specs and commits in **Eng
    from reviews* below. Hardware-touching tasks ship with
    a checklist in `tests/hardware/` that only the owner can tick (gate 3).
 5. **Close the loop.** Update the subproject `STATE.md`, root `STATE.md`, `BACKLOG.md` and
-   `README.md` in the same PR. In the README, a new feature goes into its group under
-   *What works today*; `## Status` is rewritten, never appended to: where phase 1 stands and what
+   `README.md` in the same PR. The README stays one screen, at most 100 lines: a new feature goes in the manual, not in
+   the README, and *What works today* keeps its about eight one-line bullets, where a line changes only when it is no
+   longer true; `## Status` is rewritten, never appended to: where phase 1 stands and what
    is next, at most 8 lines of at most 120 characters, no version numbers (it links the latest release),
    and next named by BACKLOG ids that are still open, so finishing a named task fails CI until the
    status is rewritten (checked). Update the description whenever the project's direction
