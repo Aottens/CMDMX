@@ -3,7 +3,7 @@
 
 use crate::gdtf::{mul, Mat};
 use crate::head::{orient, rotate};
-use crate::{Deck, Quality, ViewLayout, ViewType};
+use crate::{Deck, Quality, Tube, Tubes, ViewLayout, ViewType};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
@@ -622,7 +622,74 @@ impl Tris {
     }
 }
 
+/// VIS-27, VIS-104: a truss's diagonals in its own frame, `x0` to `x1` long: each one's end points and the
+/// unit vector across it. Bays in the outer loop and the four faces in the inner one. FIX-50: a truss
+/// shorter than two strut widths has no room for a diagonal, so none.
+fn truss_diagonals(x0: f32, x1: f32, size: f32) -> Vec<([f32; 3], [f32; 3], [f32; 3])> {
+    let (c, e) = (size / 6.0, size / 2.0);
+    let (m, s) = (e - c / 2.0, c / 4.0);
+    let bays = ((x1 - x0) / size).round().max(1.0);
+    let l = (x1 - x0) / bays;
+    if x1 - x0 < 2.0 * s {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for k in 0..bays as u32 {
+        let (xa, o) = (x0 + k as f32 * l, if k % 2 == 0 { -m } else { m });
+        for (on_y, sign) in [(true, -1.0), (true, 1.0), (false, -1.0), (false, 1.0)] {
+            let pt = |x: f32, o: f32| {
+                let x = x.max(x0 + s).min(x1 - s);
+                if on_y {
+                    [x, sign * m, o]
+                } else {
+                    [x, o, sign * m]
+                }
+            };
+            let n = if on_y {
+                [0.0, 1.0, 0.0]
+            } else {
+                [0.0, 0.0, 1.0]
+            };
+            out.push((pt(xa, o), pt(xa + l, -o), n));
+        }
+    }
+    out
+}
+
 impl Part {
+    /// VIS-104: the part's round bars in the plan's frame: a pipe is one, a truss its four long tubes and
+    /// then its diagonals, every other kind none. A drawn square bar counts as a tube 1.1 times its half width.
+    pub fn tubes(&self) -> Vec<Tube> {
+        let turn = |v: [f32; 3]| {
+            let q = orient(self.rot, self.tilt, self.roll, v);
+            [self.at.x + q[0], self.at.y + q[1], self.at.z + q[2]]
+        };
+        let tube = |a, b, r| Tube {
+            a: turn(a),
+            b: turn(b),
+            r,
+        };
+        match (&self.shape, self.extent()) {
+            (Shape::Pipe { diameter, .. }, Some(([x0, ..], [x1, ..]))) => {
+                vec![tube([x0, 0.0, 0.0], [x1, 0.0, 0.0], diameter / 2.0)]
+            }
+            (Shape::Truss { size, .. }, Some(([x0, ..], [x1, ..]))) => {
+                let (c, e) = (size / 6.0, size / 2.0);
+                let mut out: Vec<Tube> = [(-e, -e), (e - c, -e), (-e, e - c), (e - c, e - c)]
+                    .map(|(y, z)| (y + c / 2.0, z + c / 2.0))
+                    .map(|(y, z)| tube([x0, y, z], [x1, y, z], c / 2.0 * 1.1))
+                    .into();
+                out.extend(
+                    truss_diagonals(x0, x1, *size)
+                        .into_iter()
+                        .map(|(a, b, _)| tube(a, b, size / 24.0 * 1.1)),
+                );
+                out
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// VIS-30: the part's triangles in its own frame (before `at` and the turn): positions and
     /// indices, wound counter-clockwise seen from outside (a Room: from inside); empty for a Mesh.
     pub fn triangles(&self) -> (Vec<[f32; 3]>, Vec<u32>) {
@@ -666,33 +733,8 @@ impl Part {
                     t.cuboid([x0, y, z], [x1, y + c, z + c]);
                 }
                 // Diagonals: a zig-zag on each face between the chords, a bay about `size` long.
-                let (m, s) = (e - c / 2.0, c / 4.0);
-                let bays = ((x1 - x0) / size).round().max(1.0);
-                let l = (x1 - x0) / bays;
-                // FIX-50: a truss shorter than two strut widths has no room for a diagonal: chords only.
-                let diagonals = if x1 - x0 < 2.0 * s {
-                    &[][..]
-                } else {
-                    &[(true, -1.0), (true, 1.0), (false, -1.0), (false, 1.0)][..]
-                };
-                for &(on_y, sign) in diagonals {
-                    let pt = |x: f32, o: f32| {
-                        let x = x.max(x0 + s).min(x1 - s);
-                        if on_y {
-                            [x, sign * m, o]
-                        } else {
-                            [x, o, sign * m]
-                        }
-                    };
-                    let n = if on_y {
-                        [0.0, 1.0, 0.0]
-                    } else {
-                        [0.0, 0.0, 1.0]
-                    };
-                    for k in 0..bays as u32 {
-                        let (xa, o) = (x0 + k as f32 * l, if k % 2 == 0 { -m } else { m });
-                        t.strut(pt(xa, o), pt(xa + l, -o), s, n);
-                    }
+                for (a, b, n) in truss_diagonals(x0, x1, *size) {
+                    t.strut(a, b, size / 24.0, n);
                 }
             }
             (Shape::Pipe { length, diameter }, _) => t.prism(*length, diameter / 2.0),
@@ -1157,10 +1199,14 @@ impl Stage {
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
-    /// VIS-29: where a beam ends: (distance, normal facing it) on the first part, else on the
-    /// floor under the lowest deck, else [`MAX_THROW`] on.
+    /// VIS-29, VIS-103: where a beam ends: (distance, normal facing it) on the first part but a truss or
+    /// a pipe, else on the floor under the lowest deck, else [`MAX_THROW`] on.
     pub fn end(&self, from: [f32; 3], dir: [f32; 3]) -> (f32, [f32; 3]) {
-        if let Some(h) = self.hit(from, dir) {
+        let first = (self.hits(from, dir))
+            .filter(|(p, _)| !matches!(p.shape, Shape::Truss { .. } | Shape::Pipe { .. }))
+            .map(|(_, h)| h)
+            .min_by(|a, b| a.t.total_cmp(&b.t));
+        if let Some(h) = first {
             return (h.t, h.normal);
         }
         let floor = -self.deck().height;
@@ -1168,6 +1214,11 @@ impl Stage {
             return (((floor - from[2]) / dir[2]).max(0.0), [0.0, 0.0, 1.0]);
         }
         (crate::MAX_THROW, dir.map(|c| -c))
+    }
+
+    /// VIS-105: every tube of the stage, in groups a beam can skip.
+    pub fn tubes(&self) -> Tubes {
+        Tubes::new(self.parts.iter().map(Part::tubes))
     }
 
     /// VIS-27: the stage as MVR 1.6: a zip with the scene description and a geometry file per part.

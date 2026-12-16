@@ -26,6 +26,7 @@ mod net;
 mod panel;
 mod picture;
 mod scatter;
+mod shadow;
 mod stage;
 mod stagefile;
 mod tools;
@@ -58,6 +59,7 @@ pub use scatter::{
     unevenness, Cone, Quality, HAZE_DRIFT, HAZE_TEXELS, HAZE_TILE, HAZE_WRAP, MARCH_SIZE,
     MARCH_STEPS, REF_LENS, SCATTER, SCATTER_G, UNEVEN,
 };
+pub use shadow::{let_through, Shadow, Tube, Tubes};
 pub use stage::{
     haze_colour, haze_density, haze_key, haze_step, house_brightness, house_key, house_step,
     mesh_bounds, At, Hit, Part, Shape, Stage, HAZE_SHADE, HAZE_START, HAZE_WALL, HOUSE_FULL,
