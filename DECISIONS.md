@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-16 — The Easy page's token is derived, not stored, and its wire says what to show (RMT-18, 21; WRB-01, 02)
+
+**Decision:** The Easy token is a SHA-256 over a fixed text and the stored password hash, the same for every tablet.
+`state.json` so keeps exactly `{on, salt, hash}` (RMT-17), the token holds over a restart, and a new password, with its
+new salt, ends it. On the wire a tile's `level` and `max` are 0–1, `cue` and `next` are ready text, `outputs` is one dot
+per kind with the worst state, and a changed dot sends `easy_page` again with the same `rev`.
+
+**Alternatives considered:** a random token per tablet with its hash in `state.json`: a write at every login, a list
+that only grows, and a shape RMT-17 does not name.
+
+**Reasoning:** one new password shuts every tablet out, as decided (RMT-18). Who can read `state.json` could make the
+token, but that is a user of this Mac, who reaches the engine on loopback anyway.
+
+**Reversal trigger:** one tablet must be shut out alone, or rights per user (IDEA-34).
+
 ## 2026-12-16 — More goes into 0.13.0 before it is cut, the web remote first (owner)
 
 **Decision:** 0.13.0 is not cut yet: the owner wants more in it, and picked the web remote on an iPad as the next spec
