@@ -35,7 +35,7 @@ that, adds the song itself, and defines what Titan leaves open: what is on stage
 ## Acceptance criteria
 
 ### The timeline in the show (engine)
-- **TML-01** **A playback like any other.** `Timeline` is a playback kind (CUE-01). It lives on a handle, pages, locks,
+- **TML-01** **A playback like any other.** `Timeline` is a playback kind (amends CUE-01). It lives on a handle, pages, locks,
   copies, moves and deletes, and has a legend, icon, halo, priority, release time and group as every playback. It cannot be switched
   to or from another kind. Copy copies its tracks with the same references. Record, Append and Unfold on its handle are
   refused ("2.3 holds a timeline"). *Borrowed:* Titan. Tests `tml_01_…`.
@@ -55,7 +55,8 @@ that, adds the song itself, and defines what Titan leaves open: what is on stage
 ### Playing (engine)
 - **TML-05** **The core gets the time.** Each tick the daemon gives the core a reading `{position, running}` or none
   (internal clock without a song: the core counts the tick's own time). The core runs the events with a time in
-  (previous position, position]. A reading up to 100 ms behind the position makes it wait, so no event runs twice. The
+  (previous position, position]; a start from the beginning, a loop's new round and a jump count the events at the
+  position itself too, so a look at 0 s comes on with the first tick. A reading up to 100 ms behind the position makes it wait, so no event runs twice. The
   same show and the same readings give the same frames (ENG-11). Tests `tml_05_…`, scenarios `TML-05-*.json`.
 - **TML-06** **Transport.** Play, pause, stop and seek, live and never an undo step:
   - **Play** runs from the position. With the timeline's fader at 0 it goes to full first. Play at the end starts over.
@@ -78,13 +79,13 @@ that, adds the song itself, and defines what Titan leaves open: what is on stage
   starts a song: only Play does. Tests `tml_08_…`.
 - **TML-09** **After a jump the stage is right.** A jump is a seek, a reading more than 250 ms ahead of the expected
   position, or more than 100 ms back. In the same tick each track that is not muted is put where playing up to there would have left it:
-  in the order of their last event before the position, each track gets that event without its delay or fade, and then
+  in the order of their last event at or before the position, each track gets that event without its delay or fade, and then
   - a clip has its level at the position; a list stands in its cue, or in the cue its links reached since, each cue
     counted at its longest delay and fade; a clip that is over leaves its position, colour and beam values behind;
-  - a fade that would still be running goes on from where it would be; a track with nothing before the position is off.
+  - a fade that would still be running goes on from where it would be; a track with nothing at or before the position is off.
   So for memories and tracking lists a jump to T gives the frames that playing from 0 to T gives, within 1 DMX step.
   Chases and effects start at their beginning. Nothing between the old and new position flashes by. *Borrowed:*
-  grandMA3 *Assert Previous Events*, here always on. Tests `tml_09_…`, scenarios (into a clip, into a fade, past an
+  grandMA3 *Assert Previous Events*, here always on. Tests `tml_09_…`, scenarios (into a clip, onto its first moment, into a fade, past an
   *off*, back to 0, past a linked cue).
 - **TML-10** **A hand on a playback wins.** When anyone moves, flashes, runs or releases a driven playback (app, surface,
   OSC, Easy), the timeline lets go of it until the next clip or cue event on that track, or a jump. A **muted** track does
@@ -95,7 +96,9 @@ that, adds the song itself, and defines what Titan leaves open: what is on stage
   `tml_11_…`.
 - **TML-12** **At the end** (`at_end`): `Hold` (default) keeps the last state on stage until Release or the next
   timeline; `Release` releases; `Loop` starts again (internal clock only, with LTC as `Hold`). Tests `tml_12_…`.
-- **TML-13** **The Go block works it.** A timeline can be the connected list (CUE-26). Go, Space and a surface's `go`
+- **TML-13** **The Go block works it.** A timeline can be the connected list (amends CUE-26): by a tap on its
+  legend or by Play with `auto_connect` on. When there is no connected list the engine picks a cue list or chase as
+  before, never a timeline, so Space after opening a show never starts music. Go, Space and a surface's `go`
   are Play; Stop is TML-06's; Back is the marker before the position (more than 1 s back), else the start; Go on a
   running timeline does nothing, so a double press is harmless. Its handle buttons are
   Play (upper) and Stop (lower); it has no Flash or Swop. The Go block shows the name, the position and the length. Tests `tml_13_…`.
@@ -141,8 +144,10 @@ that, adds the song itself, and defines what Titan leaves open: what is on stage
 
 ### LTC (protocols, daemon and helper)
 - **TML-23** **Reading LTC.** A pure decoder in `cmdmx-protocols` takes sound samples at any rate from 44.1 to 192 kHz and gives
-  time, frame rate, direction and the moment each frame began. Rates: 23.976, 24, 25, 29.97 (drop and non-drop) and 30,
-  found by itself or set by hand. It reads levels from −40 to 0 dBFS, either polarity, and speeds from half to double.
+  time, frame rate, direction and the moment each frame began. Rates: 23.976, 24, 25, 29.97 (drop and non-drop) and 30.
+  *Auto* finds 24, 25 and 30 by where the frame number starts over (until the first second has passed, by speed) and
+  29.97 drop by its flag. 23.976 and 29.97 non-drop look the same as 24 and 30 running 0.1 % slow, so those two are set
+  by hand; *Auto* reads them as 24 and 30, which is a quarter of a second off after four minutes. It reads levels from −40 to 0 dBFS, either polarity, and speeds from half to double.
   Noise, speech or music give no frame. No input can make it panic. No new dependency. Tests `tml_23_…` against a
   generated signal at every rate, with noise, varispeed, reversed, cut off and random samples.
 - **TML-24** **The input.** This Mac keeps the LTC input: device, channel, rate (*Auto*), run-on time and **Follow**.

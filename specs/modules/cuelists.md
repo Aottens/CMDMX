@@ -64,7 +64,8 @@ values.
 ## Acceptance criteria
 
 ### Kinds and cues
-- **CUE-01** A playback has a `kind`: `Cues` (default), `Chase`, `BpmMaster` or `RateMaster`.
+- **CUE-01** *(Amended, P2-20, approved by owner 2026-12-16: a kind `Timeline`, `timeline.md` TML-01; built with TLB-01.)*
+  A playback has a `kind`: `Cues` (default), `Chase`, `BpmMaster` or `RateMaster`.
   `Cues` with one cue is a memory: nothing in this spec changes it. Appending or inserting a
   second cue (CUE-03..05) makes it a cue list; deleting down to one cue (CUE-07) makes it a
   memory again, its output unchanged until the next action. `playback.options {kind}` switches
@@ -316,7 +317,8 @@ values.
   and work on lists too; `playback.flash` on a master is refused with a warning.
 
 ### The connected list and the Go block (owner decision 1)
-- **CUE-26** The engine keeps one **connected** list (live state, not saved): a cue list or a
+- **CUE-26** *(Amended, P2-20, approved by owner 2026-12-16: a timeline can be connected, but is never picked by itself,
+  `timeline.md` TML-13; built with TLB-01.)* The engine keeps one **connected** list (live state, not saved): a cue list or a
   chase, or none. It changes:
   - by `cuelist.connect {id}` (in the app: a plain tap on a list's strip legend, CUE-44);
   - while the setting `auto_connect` is on (default on, Titan *Auto Connect*): when a list fires,
