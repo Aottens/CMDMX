@@ -27,7 +27,7 @@ const WRONG: &str = "Wrong password";
 /// What the app asks of the listener, after hashing (`Event::Link`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
-    Set(Login),
+    Set(Login, u16),
     Off,
 }
 
@@ -61,13 +61,12 @@ pub fn local_peer(ip: IpAddr) -> bool {
 
 /// LNK-01: a new salt every time; unlike the phone's login this leaves the phone's clients alone
 /// (LNK-02). `username` stays empty: there is only a password.
-pub fn hash_login(password: &str, port: u16) -> Result<Login, String> {
+pub fn hash_login(password: &str) -> Result<Login, String> {
     let salt = remote::random::<16>()?;
     Ok(Login {
         username: String::new(),
         salt,
         hash: remote::hash(password, &salt),
-        port,
     })
 }
 
@@ -344,6 +343,7 @@ pub struct Link {
     ctx: Context,
     name: String,
     login: Option<Login>,
+    port: u16,
     listener: Option<Listener>,
     /// Logged-in network clients: id, name, address.
     clients: Vec<(u64, String, String)>,
@@ -365,6 +365,7 @@ impl Link {
             ctx,
             name: computer_name(),
             login: None,
+            port: DEFAULT_PORT,
             listener: None,
             clients: Vec::new(),
             addresses: Vec::new(),
@@ -380,14 +381,18 @@ impl Link {
         let mut warnings = Vec::new();
         if let Some(saved) = saved {
             let text = |key: &str| saved.get(key).and_then(Value::as_str);
-            link.login = (|| {
-                Some(Login {
+            let restored = (|| {
+                let login = Login {
                     username: String::new(),
                     salt: remote::unhex(text("salt")?)?,
                     hash: remote::unhex(text("hash")?)?,
-                    port: u16::try_from(saved.get("port")?.as_u64()?).ok()?,
-                })
+                };
+                Some((login, u16::try_from(saved.get("port")?.as_u64()?).ok()?))
             })();
+            if let Some((login, port)) = restored {
+                link.login = Some(login);
+                link.port = port;
+            }
             if saved.get("on") == Some(&json!(true)) {
                 match link.start() {
                     Ok(w) => warnings.extend(w),
@@ -404,7 +409,7 @@ impl Link {
     fn start(&mut self) -> Result<Option<String>, String> {
         self.stop();
         let login = self.login.as_ref().ok_or("Link: no password is set")?;
-        let (listener, warning) = listen(login.port, login, &self.ctx, &self.name)?;
+        let (listener, warning) = listen(self.port, login, &self.ctx, &self.name)?;
         self.listener = Some(listener);
         Ok(warning)
     }
@@ -424,7 +429,7 @@ impl Link {
     fn save(&self, on: bool) -> Result<(), String> {
         let Some(l) = &self.login else { return Ok(()) };
         let value = json!({"on": on, "salt": remote::hex(&l.salt), "hash": remote::hex(&l.hash),
-            "port": l.port});
+            "port": self.port});
         crate::shows::update_state(&self.state_file, "link", value)
             .map_err(|e| format!("Link: cannot save the password: {e}"))
     }
@@ -435,8 +440,9 @@ impl Link {
         self.forced = true;
         self.addresses_at = None;
         let started = match req {
-            Request::Set(login) => {
+            Request::Set(login, port) => {
                 self.login = Some(login);
+                self.port = port;
                 self.start()
             }
             Request::Off => {
@@ -490,7 +496,7 @@ impl Link {
             .collect();
         json!({
             "on": self.listener.is_some(),
-            "port": self.login.as_ref().map_or(DEFAULT_PORT, |l| l.port),
+            "port": self.port,
             "name": self.name,
             "addresses": self.addresses,
             "clients": clients,
