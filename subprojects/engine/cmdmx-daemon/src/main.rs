@@ -291,6 +291,8 @@ fn main() {
     // PAT-54: what was reported about lamps blackout cannot darken, and whether to look again.
     let mut undimmed_reported = undimmed::Found::new();
     let mut undimmed_check = true;
+    // Raised by an open or a new show, not by Save As: the same lamps keep the message on its way.
+    let mut undimmed_gen: u64 = 0;
 
     loop {
         let now = started.elapsed().as_secs_f64();
@@ -876,6 +878,7 @@ fn main() {
                         show_gen += 1;
                         if !save_as {
                             undimmed_reported.clear(); // PAT-54: the whole show reports
+                            undimmed_gen += 1;
                         }
                         (resolved, still_tried, write_tried) = Default::default();
                         spawn_resolve(
@@ -1088,7 +1091,7 @@ fn main() {
                     &serde_json::json!({"v": 1, "type": "collect", "done": done, "total": total})
                         .to_string(),
                 ),
-                Worked::Undimmed(show, entries) if show == show_gen => {
+                Worked::Undimmed(gen, entries) if gen == undimmed_gen => {
                     for (key, mode, copy) in entries {
                         if let Some(text) = engine.undimmed_notice(&key, &mode, copy.as_ref()) {
                             eprintln!("notice: {text}");
@@ -1103,7 +1106,7 @@ fn main() {
         if std::mem::take(&mut undimmed_check) {
             let new = undimmed::new_entries(&mut undimmed_reported, engine.undimmed());
             if !new.is_empty() {
-                undimmed::spawn(library.clone(), show_gen, new, &media_tx);
+                undimmed::spawn(library.clone(), undimmed_gen, new, &media_tx);
             }
         }
         // MED-02: decode the stills the core wants on worker threads, once per file; never on the
@@ -1613,7 +1616,7 @@ enum Worked {
     Resolved(u64, Vec<(cmdmx_core::zone::MediaId, media::Found)>),
     /// MED-07: `(done, total)` of a collect, or why it failed.
     Collect(Result<(usize, usize), String>),
-    /// PAT-54: lamps nothing dims, with the library's copy of each profile, for this show.
+    /// PAT-54: lamps nothing dims, with the library's copy of each profile, and `undimmed_gen`.
     Undimmed(u64, Vec<(String, String, Option<Profile>)>),
 }
 

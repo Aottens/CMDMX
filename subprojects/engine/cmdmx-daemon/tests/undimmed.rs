@@ -119,6 +119,18 @@ fn quiet(ws: &mut WebSocket<TcpStream>) {
     }
 }
 
+/// SIGTERM, so the show file is on disk (REL-14).
+fn stop(mut daemon: Daemon) {
+    let pid = i32::try_from(daemon.0.id()).unwrap();
+    // SAFETY: kill(2) on our own child's pid.
+    assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while daemon.0.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "no exit within 5 s of SIGTERM");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn par(name: &str, kind: &str) -> String {
     json!({"manufacturer": "T", "model": "Par", "source": "user", "modes": [
         {"name": "1 channel", "footprint": 1, "attributes": [
@@ -152,16 +164,7 @@ fn pat_54_patch_open_and_update_profile_in_the_running_daemon() {
     quiet(&mut ws);
     send(&mut ws, json!({"v": 1, "cmd": "show.save"}));
     std::thread::sleep(Duration::from_secs(1));
-    // SIGTERM, so the show file is on disk (REL-14).
-    let pid = i32::try_from(daemon.0.id()).unwrap();
-    // SAFETY: kill(2) on our own child's pid.
-    assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
-    let mut daemon = daemon;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while daemon.0.try_wait().unwrap().is_none() {
-        assert!(Instant::now() < deadline, "no exit within 5 s of SIGTERM");
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    stop(daemon);
 
     // The library's copy has a Dimmer now: opening the show says that Update profile mends it.
     std::fs::write(&profile, par("Dimmer", "Htp")).unwrap();
@@ -173,5 +176,47 @@ fn pat_54_patch_open_and_update_profile_in_the_running_daemon() {
     let update = json!({"v": 1, "cmd": "patch.update_profile", "profile": "T/Par"});
     send(&mut ws, update);
     quiet(&mut ws);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A Save As while the library still loads keeps the message.
+#[test]
+fn pat_54_a_save_as_before_the_library_is_read_keeps_the_message() {
+    let dir = std::env::temp_dir().join(format!("cmdmx-pat54-as-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("profiles")).unwrap();
+    std::fs::write(dir.join("profiles/par.json"), par("Master Dimmer", "Ltp")).unwrap();
+    let (daemon, mut ws, _) = start(&dir);
+    common::library_loaded(&mut ws);
+    let add = json!({"v": 1, "cmd": "patch.add", "profile": "T/Par", "mode": "1 channel",
+        "count": 1, "universe": 60, "address": 1, "number": 901});
+    send(&mut ws, add);
+    undimmed(&mut ws, &Value::Null);
+    stop(daemon);
+
+    // The loader blocks on a pipe until something is written to it.
+    let pipe = dir.join("profiles/slow.json");
+    assert!(Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap()
+        .success());
+    let (_daemon, mut ws, _) = start(&dir);
+    send(
+        &mut ws,
+        json!({"v": 1, "cmd": "show.save_as", "name": "Copy"}),
+    );
+    loop {
+        let m = recv(&mut ws);
+        if m["type"] == "snapshot" {
+            assert_eq!(m["show"]["name"], "Copy");
+            break;
+        }
+    }
+    std::fs::write(&pipe, "{}").unwrap();
+    assert_eq!(
+        undimmed(&mut ws, &Value::Null),
+        format!("Par, 1 channel (901): {PLAIN}")
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

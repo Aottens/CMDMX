@@ -24,7 +24,7 @@ pub fn new_entries(reported: &mut Found, now: Found) -> Vec<(String, String)> {
 /// Waits (not on the tick) for the library, then fetches its copy of each profile.
 pub fn spawn(
     library: ipc::SharedLibrary,
-    show: u64,
+    gen: u64,
     entries: Vec<(String, String)>,
     tx: &Sender<Worked>,
 ) {
@@ -55,6 +55,6 @@ pub fn spawn(
                 (k, m, copy)
             })
             .collect();
-        drop(tx.send(Worked::Undimmed(show, out)));
+        drop(tx.send(Worked::Undimmed(gen, out)));
     });
 }
