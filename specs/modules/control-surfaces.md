@@ -602,7 +602,7 @@ device (Busy, unplug, slow writes; CTL-46, 52, 54); `tests/hardware/streamdeck.m
 owner's deck (gate 3), which also records whether macOS asks for Input Monitoring.
 
 ## Out of scope (phase 1)
-MIDI Show Control, MIDI clock and MTC (cue triggers and sync: IDEA-16 and timecode, later phases,
+MIDI Show Control, MIDI clock and MTC (cue triggers and sync: IDEA-16, and MTC after LTC, `timeline.md`,
 owner decision 7); MIDI or OSC sent by cues (macros); NRPN; Mackie
 Control scribble strips and the 7-segment display (X-Touch legends, later task); HUI; the own web
 remote (IDEA-06, phase 2); DMX-in and audio triggers (Titan has them; later phase); OSC over TCP;

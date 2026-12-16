@@ -1120,6 +1120,28 @@ feature; WRB-03 is the one M). The second build needs the first's wire. The owne
 | WRB-04 | App: the Remote screen in two parts, *Patch on a phone* and *Easy on a tablet*, with password, Turn on and off, address, QR code and count; the `scripts/app-cpu.sh` line. Needs WRB-01. | RMT-31 | S | todo |
 | WRB-05 | The manual's *Easy on a tablet*; `tests/manual/easy-tablet.md` on Art-Net, Claude driving a browser; `tests/hardware/easy-tablet.md` for the owner on an old and a current iPad; the optional line in `tests/hardware/church.md`. Needs WRB-03, WRB-04. | RMT-32, 33 | S | todo |
 
+### The timeline and timecode (IDEA-05; spec P2-20)
+The owner wants timecode soon: LTC, and a timeline CMDMX plays by itself (2026-12-16); phase 2, and no release waits for
+it. Spec `timeline.md` TML-01..38, SHW-52, IPC-78 and ADR-016, after field research
+(`docs/research/timecode-timeline.md`); approved by the owner 2026-12-16, every recommendation accepted.
+Builds: TLB-01 alone (L; the engine's timeline on its own clock); TLB-02 alone (L; the song); TLB-03 alone (L; the
+window); TLB-04 alone (M; recording, to be reverted alone); TLB-05 + TLB-06 (preset tracks, then Easy, the manual and the
+run on the finished timeline; TLB-05 is the one M); TLB-07 + TLB-08 + TLB-09 (LTC as one behaviour across the layers;
+TLB-08 is the one M; needs TLB-03 only, so it can go ahead of TLB-04). The owner's LTC run is gate 3 of TLB-09.
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| P2-20 | Spec the timeline and timecode (IDEA-05, owner 2026-12-16) after field research (`docs/research/timecode-timeline.md`): `timeline.md` TML-01..38, ADR-016, SHW-52, IPC-78, CUE-01, CUE-26, MED-01, REL-17, REL-18 and AST-06 amended, build rows TLB-01..09; owner approves. | TML, SHW, IPC, MED, REL, AST | M | done (2026-12-16, #568; every recommendation accepted) |
+| TLB-01 | Core and daemon: the `Timeline` kind with playback tracks, clips, cue events and markers under the next schema, the internal clock, transport, jumps, hands, mute, one at a time, the end, the Go block, edits while running, the tick and jump cost, and `timeline.*` on the wire; tests `tml_01_…` to `tml_14_…` (no preset tracks), `shw_52_…`, `ipc_78_…` and scenarios. Needs P2-20. | TML-01..14, 34, 35, SHW-52, IPC-78 | L | todo |
+| TLB-02 | Media kind `Audio`, `cmdmx-media --sound` playing a song with its position as the clock, lights that run on without it, the output and offset per Mac, the waveform; tests `tml_15_…` to `tml_19_…` with a fake helper. Needs TLB-01. | TML-15..19, 27 | L | todo |
+| TLB-03 | App: the Timeline window (strip, transport, ruler, waveform, tracks, pool, table) with dropping, snapping, nudging and spoken names, the sound part of *Sound & timecode*, and the `scripts/app-cpu.sh --timeline` lines. Needs TLB-02. | TML-28..34 | L | todo |
+| TLB-04 | Recording live: Go, Release, faders and Flash onto tracks, thinned fader rides, replace from the first touch, one undo step per pass, the Record button; tests `tml_20_…` to `tml_22_…`. Needs TLB-03. | TML-20..22 | M | todo |
+| TLB-05 | Preset tracks: palettes and intensities for a group as the timeline's own values in the merge, with jumps, and dropping palettes in the window; tests `tml_07_…`, `tml_09_…` for presets. Needs TLB-03. | TML-02, 03, 07..09, 29 | M | todo |
+| TLB-06 | A timeline on an Easy `list` tile, the manual's *Timeline* and the run `tests/manual/timeline.md` on Art-Net, Claude driving. Needs TLB-04, TLB-05. | TML-36, 38 | S | todo |
+| TLB-07 | A pure LTC decoder in `cmdmx-protocols`, every rate, drop frame, direction, varispeed, noise, no panic on any input; tests `tml_23_…` on generated signals. Needs P2-20. | TML-23 | S | todo |
+| TLB-08 | The microphone question tried first on a signed app, then the LTC input through the sound helper, Follow choosing the timeline by its start, run-on, hold, return, jump and reverse, kept over a restart; tests `tml_24_…` to `tml_27_…`, `check-dmg.sh` checks the key and the entitlement. Needs TLB-03, TLB-07. | TML-24..27, 37 | M | todo |
+| TLB-09 | App: the LTC part of *Sound & timecode*, the clock's state in the window; the manual's LTC part; `tests/hardware/ltc.md` for the owner with a DAW and a sound interface. Needs TLB-08. | TML-28, 33, 38 | S | todo |
+
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.
 

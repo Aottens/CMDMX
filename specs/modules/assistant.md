@@ -61,7 +61,7 @@ undo. It can only change the show while the operator allows it.
   these families are refused ("The assistant cannot do that: do it in CMDMX"): every `show.*` command but `show.list`,
   `show.report` and `show.save_copy` (so no new, open, save as, merge, rename or delete: the operator's show stays the
   open one), every `output.*` command but `output.ports`, every `rdm.*` command (they change the fixtures on the rig,
-  not the show, OUT-45), every `remote.*`, every `link.*` (`link.md` LNK-05, amended 2026-12-13, approved by owner (P2-17)) every `lock.*` command and `easy.code` (`easy.md` EZY-04, P2-18). Refusal goes by family, so a command added later
+  not the show, OUT-45), every `remote.*`, every `link.*` (`link.md` LNK-05, amended 2026-12-13, approved by owner (P2-17)) every `lock.*` command, `easy.code` (`easy.md` EZY-04, P2-18) and `timecode.set` (`timeline.md` TML-35, P2-20). Refusal goes by family, so a command added later
   to one of them is refused too. Its work reaches the disk by the autosave (SHW-11) and, when asked, a
   `show.save_copy`. Tests `ast_06_…` (each family, and `show.save_copy` allowed).
 - **AST-07** **Its work is one person's work.** Every change it makes is an undo step as from the app (UNDO-01), so

@@ -318,6 +318,10 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   `range {dark, from, to}`. The migration only raises the schema: a profile in an older show stays as it is until
   Update profile (PAT-42). The build that merges first takes the lower number. Tests `shw_51_…`.
 
+- **SHW-52** **The next schema: timelines** (SHW-04 migration; P2-20, IDEA-05, approved by owner 2026-12-16). A playback may be of kind
+  `Timeline` with `timeline`, and a media entry of kind `Audio`, as `timeline.md` TML-02, TML-04 and TML-15 say; an older
+  show loads with none. The build that merges first takes the lower number. Tests `shw_52_…`.
+
 ## Schema sketch (v1)
 
 ```json
