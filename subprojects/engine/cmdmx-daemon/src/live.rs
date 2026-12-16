@@ -7,8 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::{SyncSender, TrySendError};
 
-use cmdmx_core::attribute::AttributeDef;
-use cmdmx_core::colour::rgb_equivalent;
+use cmdmx_core::attribute::{hue_saturation, AttributeDef};
+use cmdmx_core::colour::{rgb_equivalent, TargetColour};
 use cmdmx_core::engine::{Base, Engine, Explanation, Modifier, Source};
 use cmdmx_core::patch::FixtureId;
 use cmdmx_core::value::Value;
@@ -75,10 +75,20 @@ fn held_down(engine: &Engine, modifiers: &[Modifier]) -> Option<String> {
     })
 }
 
-/// ENG-20, ENG-22: the Colour plus each emitter's level times its RGB equivalent, clamped.
+/// ENG-20, ENG-22: the Colour, else the one of Hue and Saturation (FIX-108, as CMDMXVIZ), plus each emitter's level times its RGB equivalent, clamped.
 fn colour(own: &[&Explanation], defs: &[&AttributeDef]) -> Option<[f32; 3]> {
-    let Value::Colour(t) = own.iter().find(|x| x.name == "Colour")?.value else {
-        return None;
+    let get = |n: &str| own.iter().find(|x| x.name == n);
+    let t = match get("Colour").map(|x| x.value) {
+        Some(Value::Colour(t)) => t,
+        Some(_) => return None,
+        None => {
+            let (h, s) = hue_saturation(defs.iter().copied())?;
+            TargetColour::from_hsv(
+                level(&get(&h.name)?.value),
+                level(&get(&s.name)?.value),
+                1.0,
+            )
+        }
     };
     let mut rgb = [t.r, t.g, t.b];
     for d in defs.iter().filter(|d| d.emitter) {
@@ -529,6 +539,35 @@ mod tests {
             json!([{"id":7,"i":0.5,"rgb":[0.5,0.5,1.0],"source":"Programmer","tracked":false,
                     "effect":false}])
         );
+    }
+
+    #[test]
+    fn ipc_58_hue_and_saturation_are_the_colour_it_shows() {
+        // FIX-108: as CMDMXVIZ decodes it (VIS-16); a Hue alone is a tint, so no colour.
+        let hsi = r#"{"manufacturer":"T","model":"HSI","modes":[
+            {"name":"hsi","footprint":3,"attributes":[
+                {"name":"Dimmer","group":"I","kind":"Htp","channel":1},
+                {"name":"Hue","group":"I","kind":"Ltp","channel":2},
+                {"name":"Saturation","group":"I","kind":"Ltp","channel":3}]},
+            {"name":"tint","footprint":2,"attributes":[
+                {"name":"Dimmer","group":"I","kind":"Htp","channel":1},
+                {"name":"Hue","group":"C","kind":"Ltp","channel":2}]}]}"#;
+        let mut e = Engine::new(Settings::default());
+        e.add_profile("hsi", serde_json::from_str(hsi).unwrap())
+            .unwrap();
+        e.patch(fixture(1, "hsi", 1, 1)).unwrap();
+        e.patch(Fixture {
+            mode: Some("tint".into()),
+            ..fixture(2, "hsi", 1, 11)
+        })
+        .unwrap();
+        e.set_programmer_value(1, "Hue", 0.5).unwrap();
+        e.set_programmer_value(1, "Saturation", 1.0).unwrap();
+        e.set_programmer_value(2, "Hue", 0.5).unwrap();
+        e.tick(0.0);
+        let v = json_of(&entries(&e));
+        assert_eq!(v[0]["rgb"], json!([0.0, 1.0, 1.0]));
+        assert_eq!(v[1]["rgb"], Value::Null);
     }
 
     #[test]

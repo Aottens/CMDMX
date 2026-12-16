@@ -428,6 +428,10 @@ fn vis_16_a_dimmer_with_a_strobe_range_dims_in_its_own_range() {
         &off,
         &[(5, 0.0), (60, 0.5), (200, 1.0), (241, 1.0)],
     );
+    // One range for both, as the BeamZ MHL108 has it: it dims, it does not flash at full.
+    let one = [("Close", 0, 10), ("Dimmer & Strobe", 11, 255)];
+    let m = check("Dimmer & Strobe", &one, &[(0, 0.0), (255, 1.0)]);
+    assert_eq!(at(1, &m, &[(1, 255)]).head.shutter, Shutter::Open);
     // No strobe among the ranges: the whole channel dims.
     let plain = [("No function", 0, 9), ("Master dimmer (0 - 100%)", 10, 255)];
     check("Master Dimmer", &plain, &[(0, 0.0), (51, 0.2), (255, 1.0)]);
@@ -959,4 +963,276 @@ fn vis_20_the_shutter_of_a_part_does_not_close_the_lamp() {
         at(1, &combined, &[(1, 255), (2, 99)]).head.shutter,
         Shutter::Closed
     );
+}
+
+#[test]
+fn vis_20_strobe_and_shutter_themselves_read_their_ranges_as_any_other_shutter() {
+    // FIX-106: the names as the QLC+ set and GDTF files have them.
+    for name in ["Strobe", "Shutter"] {
+        let s = |slots: &[(&str, u8, u8)], b| shutter_at(name, slots, b);
+        let fast = ("Strobe slow to fast", 10, 255);
+        for rest in [
+            "No strobe",
+            "Strobe open",
+            "Strobe off",
+            "Strobe off (open)",
+            "Strobe effect off",
+            "Open (no strobe)",
+            "No strobe (open)",
+            "Full brightness, no strobe effect",
+            "Off",
+        ] {
+            assert_eq!(s(&[(rest, 0, 9), fast], 5), Shutter::Open, "{name}: {rest}");
+        }
+        for dark in [
+            "Closed",
+            "Shutter closed",
+            "Blackout",
+            "Black-out",
+            "No function (shutter close)",
+        ] {
+            assert_eq!(
+                s(&[(dark, 0, 9), fast], 5),
+                Shutter::Closed,
+                "{name}: {dark}"
+            );
+        }
+        for flash in [
+            "Strobe",
+            "Slow to fast",
+            "1 - 20 Hz",
+            "Speed",
+            "Random open and close",
+            "Random effect from slow to fast with synchronised colours",
+            "Slow open - fast close",
+            "Fast close, slow open",
+            "Pulse closed speed 1 min",
+            "Shutter1Strobe 2",
+            "Shutter1StrobePulseClose 4",
+            "Shutter1StrobePulseOpen 3",
+        ] {
+            let got = s(&[("Open", 0, 9), (flash, 10, 255)], 255);
+            assert!(close(hz(got), 20.0), "{name}: {flash}: {got:?}");
+        }
+        // "Off" is the strobe's where "on" is the strobe itself, the lamp's where "on" is light.
+        let own = [("Off", 0, 0), ("On (Slow-Fast)", 1, 255)];
+        assert_eq!(s(&own, 0), Shutter::Open, "{name}");
+        assert!(close(hz(s(&own, 255)), 20.0), "{name}");
+        let lamp = [("LED off", 0, 31), ("LED on", 32, 63), ("Strobe", 64, 255)];
+        assert_eq!(s(&lamp, 5), Shutter::Closed, "{name}");
+        assert_eq!(s(&lamp, 40), Shutter::Open, "{name}");
+    }
+}
+
+#[test]
+fn vis_20_a_range_about_another_movement_or_the_lamp_leaves_the_light_on() {
+    // FIX-106: each was open before the exact names were read by the rule.
+    for open in [
+        "Open, slow gobo change",
+        "Cycle color - slow to fast",
+        "Zone effects+rainbow effects speed control, slow--> fast",
+        "Pan / Tilt in black-out",
+        "Colours / Gobo in black-out",
+        "Shaking slow to fast",
+        "Shutter OFF or ON depending on the firmware (see manual)",
+        "Fade on/off",
+        "Power Off",
+        "Lamp OFF (5sec)",
+    ] {
+        let slots = [("Open", 0, 9), ("Strobe", 10, 99), (open, 100, 255)];
+        for name in ["Strobe", "Shutter", "Shutter/Strobe"] {
+            assert_eq!(
+                shutter_at(name, &slots, 200),
+                Shutter::Open,
+                "{name}: {open}"
+            );
+        }
+    }
+}
+
+#[test]
+fn vis_20_one_strobe_range_over_the_whole_channel_flashes_above_0() {
+    // FIX-106: a GDTF channel with one named set; as a channel without slots.
+    for name in ["Strobe", "Shutter", "Strobe effect"] {
+        let s = |b| shutter_at(name, &[("Strobe", 0, 255)], b);
+        assert_eq!(s(0), Shutter::Open, "{name}");
+        assert!(close(hz(s(255)), 20.0), "{name}");
+    }
+}
+
+#[test]
+fn vis_16_a_shutter_that_dims_is_the_dimmer_of_a_lamp_without_another() {
+    // FIX-107: exactly "Shutter" or "Strobe", the ranges as the QLC+ set has them.
+    let check = |slots: &[(&str, u8, u8)], want: &[(u8, f32)]| {
+        for name in ["Shutter", "Strobe"] {
+            let m = mode_with(1, &i_channel(name, "Ltp", 1, slots), "");
+            for &(b, i) in want {
+                let d = at(1, &m, &[(1, b)]);
+                assert!(close(d.head.i, i), "{name} {slots:?} at {b}: {}", d.head.i);
+            }
+        }
+    };
+    let control = |dim| {
+        [
+            ("Shutter closed", 0, 39),
+            (dim, 40, 140),
+            ("Strobe slow to fast", 141, 243),
+            ("Shutter open", 244, 255),
+        ]
+    };
+    for up in [
+        "Dimmer",
+        "Dimmer control",
+        "Dimmer intensity, lamp on",
+        "Dimmer [0% > 100%]",
+        "Dimmer 0>100%",
+        "Open gradually from black to full open (dimming)",
+    ] {
+        check(
+            &control(up),
+            &[
+                (0, 0.0),
+                (40, 0.0),
+                (90, 0.5),
+                (140, 1.0),
+                (200, 1.0),
+                (255, 1.0),
+            ],
+        );
+    }
+    check(
+        &control("Dimmer (100%-1%)"),
+        &[(0, 0.0), (40, 1.0), (90, 0.5), (140, 0.0), (255, 1.0)],
+    );
+    // It still closes and flashes.
+    let m = mode_with(1, &i_channel("Shutter", "Ltp", 1, &control("Dimmer")), "");
+    assert_eq!(at(1, &m, &[(1, 5)]).head.shutter, Shutter::Closed);
+    assert_eq!(at(1, &m, &[(1, 90)]).head.shutter, Shutter::Open);
+    assert!(close(hz(at(1, &m, &[(1, 243)]).head.shutter), 20.0));
+}
+
+#[test]
+fn vis_16_a_shutter_is_no_dimmer_beside_one_or_without_a_dimming_range() {
+    // FIX-107. The last two are the owner's open questions on VIS-16: as they were.
+    let slots = [
+        ("Closed", 0, 9),
+        ("Dimmer 0-100%", 10, 110),
+        ("Strobe slow to fast", 111, 255),
+    ];
+    let shutter = i_channel("Shutter", "Ltp", 2, &slots);
+    for (name, kind) in [("Dimmer", "Htp"), ("Master Dimmer", "Ltp"), ("Ch1", "Htp")] {
+        let m = mode_with(
+            2,
+            &format!("{shutter},{}", i_channel(name, kind, 1, &[])),
+            "",
+        );
+        let d = at(1, &m, &[(1, 51), (2, 60)]);
+        assert!(close(d.head.i, 0.2), "{name}: {}", d.head.i);
+    }
+    let only = [("No function", 0, 10), ("Strobe 0% to 100 %", 11, 255)];
+    for name in ["Shutter", "Strobe"] {
+        let m = mode_with(1, &i_channel(name, "Ltp", 1, &only), "");
+        for b in [0, 99, 255] {
+            assert_eq!(at(1, &m, &[(1, b)]).head.i, 0.0, "{name}: only a shutter");
+        }
+    }
+    let m = mode_with(
+        4,
+        &i_channel("Shutter", "Ltp", 1, &slots),
+        &format!(r#"{RGB_2},"virtual_dimmer":true"#),
+    );
+    assert_eq!(
+        at(1, &m, &[(1, 60), (2, 255)]).head.i,
+        1.0,
+        "a virtual dimmer"
+    );
+}
+
+#[test]
+fn vis_16_hue_and_saturation_colour_the_beam() {
+    // FIX-108: the names as the QLC+ set and GDTF files have them; the level is the dimmer's.
+    for (hue, sat, group) in [
+        ("Hue", "Saturation", "I"),
+        ("Hue (coarse)", "Saturation", "I"),
+        ("Hue (colour variations)", "Colour Saturation", "I"),
+        ("Color Hue", "Color saturation", "I"),
+        ("Group A Hue", "Group A Saturation", "I"),
+        ("HSB_Hue", "HSB_Saturation", "C"),
+    ] {
+        let a = |name: &str, ch: u16| {
+            format!(r#"{{"name":"{name}","group":"{group}","kind":"Ltp","channel":{ch}}}"#)
+        };
+        // A fine channel the importer left on its own is not the hue.
+        let m = mode_with(
+            4,
+            &[
+                a("Hue fine", 4),
+                a(sat, 2),
+                a(hue, 1),
+                i_channel("Value", "Ltp", 3, &[]),
+            ]
+            .join(","),
+            "",
+        );
+        for (h, s, rgb) in [
+            (0, 0, [1.0, 1.0, 1.0]),
+            (0, 255, [1.0, 0.0, 0.0]),
+            (85, 255, [0.0, 1.0, 0.0]),
+            (170, 255, [0.0, 0.0, 1.0]),
+            (170, 51, [0.8, 0.8, 1.0]),
+            (255, 255, [1.0, 0.0, 0.0]),
+        ] {
+            let d = at(1, &m, &[(1, h), (2, s), (3, 51), (4, 99)]);
+            assert_close3(d.head.rgb, rgb, &format!("{hue} {h}, {s}"));
+            assert!(close(d.head.i, 0.2), "{hue}: {}", d.head.i);
+        }
+    }
+    let fine = r#"{"name":"Hue","group":"I","kind":"Ltp","channel":2,"fine_channel":3},
+                  {"name":"Saturation","group":"I","kind":"Ltp","channel":4}"#;
+    let m = mode_with(4, &format!("{DIMMER},{fine}"), "");
+    let d = at(1, &m, &[(1, 255), (2, 0x2A), (3, 0xAB), (4, 255)]);
+    assert_close3(d.head.rgb, [1.0, 1.0, 0.0], "16 bit, a sixth is yellow");
+    let bare = mode_with(4, fine, "");
+    assert_eq!(at(1, &bare, &[]).head.i, 1.0, "colour but no intensity");
+}
+
+#[test]
+fn vis_16_rgb_goes_before_hue_and_saturation_and_a_hue_alone_is_no_colour() {
+    // FIX-108: ETC's "Plus 7" modes have both; a Hue without a Saturation shifts a white's tint.
+    let hs = r#"{"name":"Hue","group":"I","kind":"Ltp","channel":5},
+                {"name":"Saturation","group":"I","kind":"Ltp","channel":6}"#;
+    let both = mode_with(6, &format!("{DIMMER},{hs}"), RGB_2);
+    let d = at(1, &both, &[(1, 255), (3, 255), (6, 255)]);
+    assert_close3(d.head.rgb, [0.0, 1.0, 0.0], "RGB");
+    for alone in ["Hue", "Saturation"] {
+        let m = mode_with(
+            2,
+            &format!("{DIMMER},{}", i_channel(alone, "Ltp", 2, &[])),
+            "",
+        );
+        assert_close3(at(1, &m, &[(2, 255)]).head.rgb, WARM_WHITE, alone);
+    }
+}
+
+#[test]
+fn vis_16_cells_take_their_own_hue_and_saturation_else_the_fixtures() {
+    // FIX-108.
+    let hs = |ch: u16| {
+        format!(
+            r#"{{"name":"Hue","group":"I","kind":"Ltp","channel":{ch}}},
+               {{"name":"Saturation","group":"I","kind":"Ltp","channel":{}}}"#,
+            ch + 1
+        )
+    };
+    let m = mode_with(
+        5,
+        &format!("{DIMMER},{}", hs(2)),
+        &format!(
+            r#""cells":[{{"attributes":[{}]}},{{"attributes":[]}}]"#,
+            hs(4)
+        ),
+    );
+    let d = at(1, &m, &[(1, 255), (2, 85), (3, 255), (4, 170), (5, 255)]);
+    assert_close3(d.cells[0].rgb, [0.0, 0.0, 1.0], "its own");
+    assert_close3(d.cells[1].rgb, [0.0, 1.0, 0.0], "the fixture's");
 }

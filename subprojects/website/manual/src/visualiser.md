@@ -322,10 +322,11 @@ so, for example **line 2: no data for 5 s**.
   the lens and widens from there. It ends on the first part of the stage it meets (a wall, a screen, a deck), but goes
   on past a truss or a pipe (see *Trusses in a beam*), or on the floor, with a pool lying on that surface; a beam that lands at an angle makes a long pool, brightest near
   the lamp. Overlapping beams add up. An imported model does not stop light
-  yet. Lens, beam and pool have one colour, the one the fixture has in CMDMX's Plan; a fixture without colour shows
-  warm white. Master, grand master and blackout darken it as they darken the output. The light is what the lamp gets,
+  yet. Lens, beam and pool have one colour, the one the fixture has in CMDMX's Plan; a fixture that mixes by hue and
+  saturation shows that colour too, and one without colour shows warm white. Master, grand master and blackout darken it as they darken the output. The light is what the lamp gets,
   so output curves, inverts and limits on a fixture show too. The dimmer and the shutter are found by name, however the
   profile spells them: "Master Dimmer", "Intensity", "Dimmer/Strobe" or "Shutter, strobe" work as "Dimmer" and "Strobe" do.
+  On a lamp without a dimmer, a shutter channel with a dimming range dims it.
 - **Cells**: a fixture with cells shows them on its lens as it is built, and its body keeps its kind's size (only a
   bar grows with its cells). A bar has its cells in a line, and each cell throws its own beam. A mover or a wash has
   them in rings: cell 1 a disc in the middle, each next cell a ring around it, each glowing in its own light; the
@@ -375,7 +376,8 @@ so, for example **line 2: no data for 5 s**.
   cuts nothing yet, and a deck, a wall or a set piece ends a beam without a shadow of its edge.
 - **Zoom and strobe**: the beam widens and narrows with Zoom over the profile's zoom range; a strobe flashes, from
   1 to 20 flashes a second over its range; a closed shutter is dark. A profile that calls its strobe channel Shutter
-  (the Phantom 25, the beamZ Fuze) flashes the same. Values show as they arrive, without smoothing.
+  (the Phantom 25, the beamZ Fuze) flashes the same. What a range does is read from its name: "No strobe"
+  and "Strobe off" are steady light. Values show as they arrive, without smoothing.
 - **House light**: the stage is lit by a house light as well as the lamps, so it can be seen while placing. The sun in
   the sidebar shows its level, "30 %": a click on its upper half or lower half moves it in steps of 10 %, from 0 % (only
   the lamps light the stage) to 100 %; so do the keys **[** and **]** when no number is being typed. It changes

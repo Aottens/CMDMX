@@ -20,6 +20,21 @@ pub fn is_colour_wheel(name: &str, group: AttributeGroup, emitter: bool) -> bool
         && ((n.contains("color") && n.contains("wheel")) || bare == "color" || bare == "colors")
 }
 
+/// VIS-16, IPC-58, FIX-108: the Hue and the Saturation channel of a mode that mixes colour by
+/// them (the level is the dimmer's): the first non-emitter with the whole word "hue" and the
+/// first with "saturation" in its name, whatever the spelling ("HSB_Hue", "Hue (coarse)"), neither
+/// a fine channel. `None` unless both are there: a Hue alone shifts a white's tint. One rule for
+/// the visualiser and the daemon's light state.
+pub fn hue_saturation<'a>(
+    atts: impl Iterator<Item = &'a AttributeDef> + Clone,
+) -> Option<(&'a AttributeDef, &'a AttributeDef)> {
+    let word = |a: &AttributeDef, w: &str| {
+        (a.name.split(|c: char| !c.is_alphanumeric())).any(|x| x.eq_ignore_ascii_case(w))
+    };
+    let find = |w: &str| (atts.clone()).find(|a| !a.emitter && word(a, w) && !word(a, "fine"));
+    Some((find("hue")?, find("saturation")?))
+}
+
 /// Titan's attribute banks, in console order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum AttributeGroup {
