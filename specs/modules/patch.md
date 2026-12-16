@@ -385,6 +385,14 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   the places and leaves the profiles and the stage file; `pat_53_refused_import_leaves_library_unchanged` (an MVR whose
   first GDTF is new and whose last fixture clashes: the user profiles folder, the show and the show folder hold the
   same files and bytes as before).
+- **PAT-54** **A lamp blackout cannot darken says so** (FIX-112; proposed 2026-12-16). Patching a fixture, opening a show and
+  Update profile give one message per profile and mode that has an attribute of group I, none of them HTP, and no virtual
+  dimmer: "SlimPAR 38, 7 channel (101–108): blackout and the masters do not darken it: its profile has no dimmer." When
+  the library's copy would mend it: "… Update profile mends it." (PAT-42). It is a notice: nothing is refused or changed.
+  Update profile (PAT-42) is also refused when the new copy makes a Dimmer out of a channel (LIB-49, 50) whose old attribute
+  stored content still holds, even under the same name: a cue that opened the lamp with its Shutter would leave it dark.
+  Tests `pat_54_…` (patch, open, mended by an update, that refusal, a lamp with a virtual dimmer is silent, ten
+  fixtures give one message).
 
 ### The church
 - **PAT-11** The church rig from the owner's Lightkey export is patched once through these commands

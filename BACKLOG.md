@@ -696,8 +696,22 @@ tests, a fix block; done).
 | FIX-109 | Found in ZDB-03's run (2026-12-16), already so before it: a mover with cells (*Kerk*'s Shehds 901–904) shows its fixture's own colour on the Plan, as only a bar's symbol follows its cells (`PlanView.swift`, `PlanNode`, the `isBar` test on the output item): white while a zone colours its rings on Art-Net. Show a colour mixed from the cells when a fixture that is not a bar has them. | PLN-22 | S | todo |
 | FIX-110 | Run of FIX-108: the cells of the Martin MAC 401's HSV modes name their level "Group A Value", which CMDMXVIZ does not read as the cell's intensity (`subprojects/visualiser/cmdmx-scene/src/head.rs`, `decode_at`: a cell knows only "Dimmer"), so a group at 0 stays lit. Read a cell's level by name, as `intensity.rs` does the fixture's. | VIS-16 | S | todo |
 | FIX-111 | Run of FIX-108: a mode that mixes by hue and saturation and has nothing else that tells its kind is a *dimmer*, with a fresnel's body, in the Plan and in CMDMXVIZ: 28 fixtures of the QLC+ set (`subprojects/engine/cmdmx-core/src/profile.rs:413`, `kind`). It mixes colour, so it is a *wash*: use `hue_saturation`. | PLN-19 | S | todo |
-| FIX-112 | Build of FIX-107: the daemon's `i` knows only a channel named exactly "Dimmer" (`subprojects/engine/cmdmx-daemon/src/live.rs:124`), so the Plan shows a lamp dark that dims by "Master Dimmer", "Intensity", "Value" or its shutter, while CMDMXVIZ lights it: 118 fixtures of the QLC+ set. Use the rule of `subprojects/visualiser/cmdmx-scene/src/intensity.rs`, moved to core. | IPC-58, VIS-16 | M | todo |
+| FIX-112 | Build of FIX-107: the daemon's `i` knows only a channel named exactly "Dimmer" (`subprojects/engine/cmdmx-daemon/src/live.rs:124`), so the Plan shows a lamp dark that dims by "Master Dimmer", "Intensity", "Value" or its shutter, while CMDMXVIZ lights it: 118 fixtures of the QLC+ set. The cause lies in the import (2026-12-16): such a channel comes in as LTP (LIB-06), so the masters, the Grand Master and DBO pass it by as well: at full, five lamps tried stay at 255 under DBO. Built as DIM-01 to DIM-05 below; closes with DIM-05. | LIB-47..51, IPC-58 | M | todo |
 | FIX-113 | Survey for FIX-106: a GDTF file can name its strobe ranges by a number only ("001" to "100", the beamZ Fuze 75 Spot), which read as open, so that strobe never flashes in CMDMXVIZ (`subprojects/visualiser/cmdmx-scene/src/intensity.rs`, `range`). The GDTF function ("Shutter1Strobe") says what the range does: keep it in the profile's slot and read it. | VIS-20 | S | todo |
+
+### Every lamp has a dimmer the masters reach (FIX-112)
+Spec `fixture-library.md` LIB-47..51 with ENG-27, PAT-54 and SHW-51 (research `docs/research/named-dimmers.md`); proposed 2026-12-16,
+the owner approves. In the QLC+ set blackout passes 126 fixtures by, and 69 that have only a shutter (193 together).
+Builds: DIM-01 + DIM-02 (the simple lamps and the warning, two S; blackout works for most after it); DIM-03 + DIM-04 +
+DIM-05 (the split channel across profile, engine, GDTF and CMDMXVIZ, then the run; DIM-03 is the one M).
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| DIM-01 | Core, daemon and CMDMXVIZ: the rule for a dimmer's name and a range's meaning moves to core, a channel that only dims is imported as the Dimmer, the Plan's `i` takes the highest HTP intensity without one; tests `lib_47_…`, `lib_48_…`, `ipc_58_…`. Needs the spec approved and FIX-110 merged (the same file). | LIB-47, 48, IPC-58 | S | todo |
+| DIM-02 | Core and daemon: the message for a lamp blackout cannot darken, on patching, opening and Update profile, and the manual's line on it; tests `pat_54_…`. Needs DIM-01. | PAT-54 | S | todo |
+| DIM-03 | Core and show: the split channel, its `range` and its output, a Dimmer for a lamp with only a shutter, the next schema, the refusal of Update profile, CMDMXVIZ's reading of it; tests `lib_49_…`, `lib_50_…`, `eng_27_…`, `shw_51_…`, `vis_16_…`. Needs DIM-01. | LIB-49, 50, ENG-27, SHW-51, PAT-54, VIS-16 | M | todo |
+| DIM-04 | Core: a split channel read from and written to GDTF; tests `lib_51_…`. Needs DIM-03. | LIB-51 | S | todo |
+| DIM-05 | App, manual and run: both rows in the profile editor with the range shown, the manual's fixture library, a run on Art-Net with a lamp of each kind under the Grand Master, a playback fader and DBO, seen in CMDMXVIZ. Needs DIM-04. | LIB-23, 47..50, ENG-27 | S | todo |
 
 ## Phase 10 track — hardware (parallel to phase 1)
 The open-hardware desk (IDEA-23) runs beside phase 1 (owner, 2026-10-25, DECISIONS): own sessions
