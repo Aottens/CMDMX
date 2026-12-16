@@ -53,7 +53,7 @@ Programming and small checks:
 
 ## Owner to decide
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
-- VIS-88: a truss hangs 4 m above the deck's top, or above the spot (`cmdmx-scene/src/tools.rs:287`, #542, plausible)?
+- VIS-88: a truss 4 m above the deck's top, or above the spot (`tools.rs:287`)? VIS-56: keep FIX-104's brighter rim?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
