@@ -322,9 +322,10 @@ canvas that stands in space, then volumes. Every fixture's height is `place.z` (
   (`Sphere`), *Repeat* and *Zoom*; the browser's `Plane3` starts at tilt 90, so it rises.
 - **ZON-28** **Manual and run.** The manual's *Zones* gains *Zones in 3D*: planes, the depth range, volumes, the Plan's
   views and setting heights. `tests/manual/zones-3d.md` on Art-Net (Claude listens), on a copy of *Kerk* with the
-  movers at z 0 on the stage and the truss fixtures at their real heights: a `Front` zone with a `Linear` wipe at 90°
-  runs from the movers up to the truss; a `Top` zone with `depth {near: 3}` lights only the truss; a volume with a
-  `Sphere` grows from the middle of the stage; a `Plane3` rises from floor to truss.
+  movers at z 0 on the stage and the truss fixtures at their real heights: a `Front` zone with a `Linear` wipe at 270°
+  runs from the movers up to the truss and at 90° down, as angles turn clockwise (FX-83) (amended 2026-12-16, owner);
+  a `Top` zone with `depth {near: 3}` lights only the truss; a volume with a `Sphere` grows from the middle of the
+  stage; a `Plane3` rises from floor to truss.
 
 ## Questions for the owner (P2-16)
 1. **A canvas on a plane** (Top, Front, Side, Tilted) before free 3D placement (ZON-21). *Recommended*: four choices

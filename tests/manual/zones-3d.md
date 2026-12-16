@@ -31,7 +31,7 @@ Setup, so the real shows stay untouched:
 
 ## The Composer (ZON-27)
 - [ ] Stap 6: the header has **Plane**, **Depth** (near and far, empty for none); the Front zone's preview stands upright
-      (a Linear layer turned 90° runs from bottom to top).
+      (a Linear layer turned 270° runs from bottom to top).
 - [ ] Stap 7: **Tilted** shows *Pan* and *Tilt*; the plan shows its outline in all three views and it follows them.
 - [ ] Stap 8: **Volume** gives the zone a box, seen on Top, Front and Side; **Slice** shows, Depth goes; its corners in
       Front change the height, on Top the width and depth. The browser and the + menu offer *Plane3*, *Sphere* and
@@ -39,7 +39,7 @@ Setup, so the real shows stay untouched:
 
 ## On Art-Net (ZON-28)
 - [ ] Stap 9: a `Front` zone with a `Linear` wipe at 270° runs from the movers up to the truss (90° runs down: angles turn
-      clockwise, FX-83; ZON-28 says 90°, the owner decides about its text).
+      clockwise, FX-83).
 - [ ] Stap 10: a `Top` zone with depth near 3 lights only what hangs; far 1 only what stands on the deck (*Output* on
       *Both*: movers alone get colour only on *Auto*, ZON-10).
 - [ ] Stap 11: a volume with a `Sphere` grows from the middle of the stage.

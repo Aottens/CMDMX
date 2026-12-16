@@ -15,6 +15,8 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 - `zone.set` to `Volume` without a box makes one: the zone's rect, as high or deep as the placed fixtures. Changing
   between flat planes keeps the rect's numbers.
 - **Height** skips fixtures that are not placed. Each view opens fitted, and the view is not remembered.
+- Angles stay clockwise on an upright plane too (FX-83): a `Linear` at 270° runs up a `Front` zone, at 90° down. ZON-28
+  said the opposite; the owner had its text amended.
 
 **Alternatives considered:** one view with a free camera (CMDMXVIZ does that); refusing a volume until a box is typed;
 hiding a tilted zone outside *Top*; remembering the view per workspace.

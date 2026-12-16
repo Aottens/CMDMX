@@ -53,7 +53,6 @@ Programming and small checks:
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - VIS-88: a truss hangs 4 m above the deck's top, or above the spot (`cmdmx-scene/src/tools.rs:287`, #542, plausible)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
-- ZON-28 has a `Linear` wipe at 90° run up a `Front` zone; by FX-83 (clockwise) it runs down, 270° up: fix the text?
 - VIS-16: light a lamp with only a shutter (77 QLC+ fixtures)? Follow a real master dimmer beside a virtual one?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
