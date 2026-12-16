@@ -12,8 +12,8 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use cmdmx_scene::gdtf::Model;
 use cmdmx_scene::{
-    beam_edges, cut_off, gobo_pool_angles, gobo_pool_reach, gobo_steps, march_steps, pool_angles,
-    pool_power, unevenness, Body, Deck, Fixture3d, Kind, LensShape, Light, Part, Scene, Shape,
+    beam_edges, cut_off, gobo_pool_angles, gobo_steps, march_steps, pool_angles, pool_power,
+    pool_reach, unevenness, Body, Deck, Fixture3d, Kind, LensShape, Light, Part, Scene, Shape,
     Source, Stage, DEFAULT_PITCH,
 };
 use std::collections::hash_map::DefaultHasher;
@@ -821,21 +821,17 @@ pub fn aim_beams(
         // The light sits at the lens (nothing behind it is lit); its cone gives the pool's width
         // where the beam ends. Its turn is `gobo::dress`'s (every frame, the gobo turns).
         t.translation = to_bevy(b.from);
-        // VIS-100: with a gobo the light texture lies exactly as the beam's picture, to its far side.
-        let ((inner, outer), (range, more)) = if scene.gobo(e.body, now).is_some() {
-            let far = beam_edges(b.from, b.dir, b.lens, b.field, b.len, b.normal, 8)
-                .iter()
-                .map(|(_, end)| Vec3::from(*end).distance(Vec3::from(b.from)))
-                .fold(b.len, f32::max);
-            (
-                gobo_pool_angles(b.lens, b.angle, b.field, b.len),
-                gobo_pool_reach(b.len, far),
-            )
+        // VIS-56, FIX-98: the range reaches the far side of a slanted pool and the nearest place
+        // keeps its brightness. VIS-100: with a gobo the light texture lies as the beam's picture.
+        let ends = beam_edges(b.from, b.dir, b.lens, b.field, b.len, b.normal, 8)
+            .into_iter()
+            .map(|(_, end)| Vec3::from(end).distance(Vec3::from(b.from)));
+        let (near, far) = ends.fold((b.len, b.len), |(n, f), d| (n.min(d), f.max(d)));
+        let (range, more) = pool_reach(near, b.len, far);
+        let (inner, outer) = if scene.gobo(e.body, now).is_some() {
+            gobo_pool_angles(b.lens, b.angle, b.field, b.len)
         } else {
-            (
-                pool_angles(b.lens, b.angle, b.field, b.len),
-                (b.len + 1.0, 1.0),
-            )
+            pool_angles(b.lens, b.angle, b.field, b.len)
         };
         s.range = range;
         s.outer_angle = outer;

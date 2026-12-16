@@ -346,4 +346,26 @@ mod tests {
         let spot = r.w.get::<SpotLight>(r.pool).unwrap();
         assert!((spot.outer_angle - outer).abs() < 1e-5);
     }
+
+    /// FIX-98: a slanted pool reaches its far side and is as bright, gobo or none.
+    #[test]
+    fn vis_56_a_slanted_pool_is_the_same_with_and_without_a_gobo() {
+        let light = |wheel: u8| {
+            let r = rig(wheel);
+            let cur = r.w.resource::<Current>();
+            let ray = cur.scene.as_ref().unwrap().ray(0, Source::Body).unwrap();
+            let (len, normal) = cur.stage.end(ray.from, ray.dir);
+            let edges =
+                cmdmx_scene::beam_edges(ray.from, ray.dir, ray.lens, ray.field, len, normal, 8);
+            let far = edges
+                .iter()
+                .map(|(_, end)| Vec3::from(*end).distance(Vec3::from(ray.from)))
+                .fold(len, f32::max);
+            assert!(far > len + 0.5, "a slanted pool: {len} {far}");
+            let spot = r.w.get::<SpotLight>(r.pool).unwrap();
+            assert!(spot.range > 1.2 * far, "{} {far}", spot.range);
+            (spot.range, r.w.get::<PoolPower>(r.pool).unwrap().0)
+        };
+        assert_eq!(light(0), light(10));
+    }
 }

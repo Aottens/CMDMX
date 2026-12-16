@@ -3,9 +3,9 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
 use cmdmx_scene::{
-    cut_off, gobo_light, gobo_place, gobo_pool_angles, gobo_pool_reach, gobo_steps, pool_angles,
-    pool_radius, stand_in, turned, Deck, GoboView, Picture, Quality, Ray, Scene, Source,
-    GOBO_MARGIN, MARCH_SIZE,
+    cut_off, gobo_light, gobo_place, gobo_pool_angles, gobo_steps, pool_angles, pool_radius,
+    stand_in, turned, Deck, GoboView, Picture, Quality, Ray, Scene, Source, GOBO_MARGIN,
+    MARCH_SIZE,
 };
 use serde_json::{json, Value};
 
@@ -298,22 +298,4 @@ fn vis_100_the_picture_turns_with_the_head_and_does_not_flip_through_straight_do
     // A quarter pan turns it with the yoke.
     let (a, b) = (mover(128, 128, 0, place.clone()), mover(171, 128, 0, place));
     assert!(dot(a.up, b.up).abs() < 0.05, "{:?} {:?}", a.up, b.up);
-}
-
-#[test]
-fn vis_100_the_far_side_of_a_slanted_pool_keeps_its_light() {
-    // Bevy's falloff to a light's range, without the 1 / d².
-    let lit = |d: f32, range: f32| (1.0 - (d / range).powi(4)).max(0.0).powi(2);
-    for (len, far) in [(5.0, 5.1), (6.5, 7.8), (6.0, 9.0), (6.0, 400.0)] {
-        let (range, power) = gobo_pool_reach(len, far);
-        // As bright in the middle as without a gobo.
-        assert!((lit(len, range) * power - lit(len, len + 1.0)).abs() < 1e-3);
-        assert!(
-            range >= len + 1.0 && range < 5.0 * len,
-            "{len} {far} {range}"
-        );
-        if far < 2.0 * len {
-            assert!(lit(far, range) > 0.5 * lit(len, range), "{len} {far}");
-        }
-    }
 }

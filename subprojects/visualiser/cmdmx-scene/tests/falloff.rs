@@ -1,7 +1,7 @@
 //! Beam falloff: `specs/modules/visualiser.md` V3d, VIS-53..56.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use cmdmx_scene::{cut_off, falloff, pool_angles, pool_power, pool_radius, Kind};
+use cmdmx_scene::{cut_off, falloff, pool_angles, pool_power, pool_radius, pool_reach, Kind};
 
 fn close(a: f32, b: f32) -> bool {
     (a - b).abs() < 1e-3
@@ -224,4 +224,38 @@ fn vis_56_the_power_spreads_with_the_beam() {
     assert!(close(pool_power(40.0), omega(25.0) / omega(40.0)));
     // A zoom out dims the pool.
     assert!(pool_power(10.0) > pool_power(20.0) && pool_power(20.0) > pool_power(60.0));
+}
+
+#[test]
+fn vis_56_a_slanted_pool_is_lit_to_its_far_side() {
+    // Bevy's falloff to a light's range, without the 1 / d².
+    let lit = |d: f32, range: f32| (1.0 - (d / range).powi(4)).max(0.0).powi(2);
+    // A wash at 45°, a spot at 60°, a beam almost level whose far edge never lands.
+    for (near, len, far) in [
+        (4.5_f32, 6.1_f32, 12.8_f32),
+        (5.9, 8.1, 14.3),
+        (4.0, 6.0, 400.0),
+    ] {
+        let (range, power) = pool_reach(near, len, far);
+        let (was, is) = (lit(near, len + 1.0), lit(near, range) * power);
+        assert!((was - is).abs() < 1e-3, "the near side: {was} {is}");
+        // The fade to the range no longer eats the far side.
+        let far = far.min(2.5 * len);
+        assert!(lit(far, range) > 0.5 * lit(near, range), "{len} {far}");
+        assert!(range < 5.0 * len, "{range}");
+    }
+}
+
+#[test]
+fn vis_56_a_pool_straight_down_keeps_its_brightness() {
+    let lit = |d: f32, range: f32| (1.0 - (d / range).powi(4)).max(0.0).powi(2);
+    for (len, edge) in [(0.2, 0.21), (5.0, 5.1), (12.0, 12.6)] {
+        // Every edge ray is longer than the middle one: the middle is the nearest place.
+        let (range, power) = pool_reach(edge, len, edge);
+        assert!(range >= len + 1.0, "{range}");
+        assert!((lit(len, range) * power - lit(len, len + 1.0)).abs() < 1e-3);
+    }
+    // Nothing in the way and no length: still a number.
+    let (range, power) = pool_reach(0.0, 0.0, 0.0);
+    assert!(range.is_finite() && power.is_finite() && range > 0.0);
 }

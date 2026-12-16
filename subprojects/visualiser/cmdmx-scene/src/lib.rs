@@ -44,8 +44,7 @@ pub use gobo::{
     SHAKE_DEGREES, SHAKE_FAST, SHAKE_SLOW, STAND_INS, TURN_FAST, TURN_SLOW,
 };
 pub use gobo_beam::{
-    gobo_light, gobo_place, gobo_pool_angles, gobo_pool_reach, gobo_steps, held_field, turned,
-    GoboView, GOBO_BLUR,
+    gobo_light, gobo_place, gobo_pool_angles, gobo_steps, held_field, turned, GoboView, GOBO_BLUR,
 };
 pub use handle::{
     axis_point, grab, handle, move_label, ring_angle, target, turn_each, turn_label, Grip, Handle,
@@ -333,6 +332,18 @@ pub(crate) fn pool_inner(lens: f32, beam_deg: f32, d: f32, outer: f32) -> f32 {
 pub fn pool_power(beam_deg: f32) -> f32 {
     let omega = |deg: f32| 1.0 - (deg.to_radians() / 2.0).cos();
     omega(POOL_REF_DEG) / omega(beam_deg.clamp(0.5, 170.0))
+}
+
+/// VIS-56, FIX-98: the range of a pool's light and the power that goes with it. `near` is the
+/// nearest place of the pool to the lamp, `len` the distance to its middle and `far` the farthest
+/// place, all in m. Bevy fades a light out towards its range, so the range reaches past `far` (a
+/// slanted pool must not lose its far side) and the power makes the nearest place as bright as it
+/// is with a range of `len` + 1.
+pub fn pool_reach(near: f32, len: f32, far: f32) -> (f32, f32) {
+    let near = near.min(len);
+    let lit = |range: f32| (1.0 - (near / range).powi(4)).powi(2);
+    let range = (1.4 * far.clamp(len, 3.0 * len)).max(len + 1.0);
+    (range, lit(len + 1.0) / lit(range).max(1e-6))
 }
 
 /// VIS-36, FIX-45: `n` edge rays (start on the lens ring, end on the plane through

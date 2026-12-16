@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-15 (FIX-97, FIX-99)_
+_Last updated: 2026-12-16 (FIX-98)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -136,6 +136,7 @@ VZB-21 is V3d, beam falloff (VIS-53..56):
   `falloff` (a monotone cubic through 1, 0.5, 0.1 and 0 at the axis, beam, field and cut-off), `length_fade`,
   `pool_angles` (outer at the cut-off; inner from Bevy 0.20's a² spot falloff for a half at the beam angle, 0 when
   the beam is too soft for that) and `pool_power` (a 25° beam's solid angle over its own). Constants in one block.
+  Since FIX-98 `pool_reach` gives the light's range and power, so a slanted pool is lit to its far side.
 - `cmdmx-viz/src/rig.rs`: a cone is `SHELLS` (6) nested frustums of `SEGMENTS` (8) rings × `SIDES` (24), all from the
   lens ring, each widening at its own angle up to the cut-off; vertex colours carry each shell's share of the falloff
   times the length fade (they sum to 1 at the lens, so the axis is as bright as before). The pool's `PoolPower`
@@ -294,7 +295,7 @@ V3k's gobos, VZB-40 + VZB-41 + VZB-42 (VIS-97..102):
   the engine's `vendor/qlcplus/gobos/` or `CMDMX.app/Contents/Resources/qlcplus/gobos/`, or `--qlcplus-dir`'s.
 - Beam: `gobo_light` is `beam.wesl`'s twin: the ray inside the cone in four pieces (*Full*), two (*Fast*) or one (far),
   each one anisotropic `textureSampleGrad`, so no jitter and no grain. A beam without a gobo takes the old path.
-- Pool: Bevy's `SpotLightTexture`, the light turned by the gobo's angle; `gobo_pool_reach` carries it over a slanted pool.
+- Pool: Bevy's `SpotLightTexture`, the light turned by the gobo's angle; `pool_reach` (VIS-56) carries it over a slanted pool.
 - Limits: an angle is speed × time, so a change of speed jumps; the read pictures are never dropped; a Mac whose GPU
   lacks tier 2 argument buffers takes eight light textures.
 - The run: `tests/manual/runs/2026-12-15-VZB-40-42.md`. A window's frame rate says little on macOS (60 or 30, less when

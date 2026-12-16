@@ -320,7 +320,8 @@ so, for example **line 2: no data for 5 s**.
   and blooms over its surroundings, as a camera sees a lamp; at a low level it only glows. It blooms most when it
   faces you and least seen from the side, and not at all when something stands in front of it. A lit fixture draws a beam that leaves the lens as wide as
   the lens and widens from there. It ends on the first part of the stage it meets (a wall, a screen, a deck, a truss),
-  or on the floor, with a pool lying on that surface; overlapping beams add up. An imported model does not stop light
+  or on the floor, with a pool lying on that surface; a beam that lands at an angle makes a long pool, brightest near
+  the lamp. Overlapping beams add up. An imported model does not stop light
   yet. Lens, beam and pool have one colour, the one the fixture has in CMDMX's Plan; a fixture without colour shows
   warm white. Master, grand master and blackout darken it as they darken the output. The light is what the lamp gets,
   so output curves, inverts and limits on a fixture show too.

@@ -622,8 +622,11 @@ them: by kind now, from GDTF in V4 (VIS-57). Builds on VIS-10, 11, 19, 29 and 36
   about 0.65 to 0.78 at the beam angle (owner, 2026-12-13, FIX-66). A wider beam spreads the same
   light: at the same level a pool's power scales with the solid angle of a 25° beam over its own (25° keeps today's
   power, 50° about a quarter, 12.5° about four times), so a zoom out dims the pool. Distance already dims it (Bevy's
-  inverse square). Computed in `cmdmx-scene`. Tests `vis_56_…` (inner and outer for a hard and a soft beam, half at the
-  beam angle where Bevy can, else inner 0, the power at 12.5°, 25° and 50°).
+  inverse square). A slanted pool is lit up to its far side, with a gobo and without one: the light's range goes past
+  the farthest point of its field, the place nearest the lamp is as bright as with a range of 1 m past the beam's end,
+  and the rest follows by distance; a beam straight down looks as before (owner, 2026-12-16, FIX-98). Computed in
+  `cmdmx-scene`. Tests `vis_56_…` (inner and outer for a hard and a soft beam, half at the beam angle where Bevy can,
+  else inner 0, the power at 12.5°, 25° and 50°, the near and the far side of a slanted pool, the same without a gobo).
 - **VIS-57** **GDTF's angles** (V4; amends VIS-46). A GDTF beam's `BeamAngle` is its beam angle and its `FieldAngle` its
   field angle. When the field angle is not wider than the beam angle (many files leave both at 25), the softness comes
   from `BeamType`: `Spot` 1.3, `PC` 1.8, `Wash` 2.0, `Fresnel` 2.5, any other the kind's (VIS-53). Zoom keeps the
