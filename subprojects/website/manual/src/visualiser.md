@@ -5,7 +5,7 @@ where the Plan puts it, and when you raise a fader its beam lights in its colour
 Movers turn, zooms widen and strobes flash, because CMDMXVIZ reads the DMX each lamp gets and decodes it with the
 fixture's profile. It changes nothing in the show.
 
-![CMDMXVIZ: a rig lit in L126 Mauve, cones down to the deck and the floor](images/visualiser.png)
+![CMDMXVIZ: a festival stage with three trusses, magenta and light blue spots in haze, a rainbow over the pixel bars](images/visualiser-show-colour-run.jpg)
 
 ## Starting it
 
@@ -361,6 +361,9 @@ so, for example **line 2: no data for 5 s**.
   wheel running backwards with its gobos coming by one after the other, "Open" no gobo. A *Gobo Index* or *Gobo Rotation* channel turns the
   gobo that is in. A profile holds no speeds, so a turn runs from 5 to 180° a second and a shake from 1 to 5 times a
   second. A gobo takes light away, so its beam is dimmer than an open one.
+
+  ![Spots with a turning gobo: shafts in the haze, dots of light on the stage](images/visualiser-show-gobos.jpg)
+
   - **Which gobos have their own picture**: those of a fixture with a GDTF file that holds pictures of its wheels, and
     of a fixture from CMDMX's library whose QLC+ file names them (about six in ten of the library's fixtures with gobos).
   - **Stand-ins**: any other gobo, such as one of a profile typed from a channel list, gets one of twelve patterns by

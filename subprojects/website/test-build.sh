@@ -101,7 +101,7 @@ if build "$tmp/a" FAKE_GH_JSON="$release"; then
   # WEB-38: the CMDMXVIZ block: heading, Preview label, a screenshot and the manual's The visualiser.
   has "$page" ">CMDMXVIZ" "WEB-38 heading"
   has "$page" "Preview" "WEB-38 preview label"
-  grep -qE 'src="screenshots/visualiser[^"]*\.png"' "$page" || no "WEB-38: no CMDMXVIZ screenshot on the page"
+  grep -qE 'src="screenshots/visualiser[^"]*\.(png|jpg)"' "$page" || no "WEB-38: no CMDMXVIZ screenshot on the page"
   has "$page" 'href="manual/visualiser.html"' "WEB-38 manual link"
   [ -s "$tmp/a/_site/manual/visualiser.html" ] || no "WEB-38: manual/visualiser.html not built"
   # WEB-30: the landing page links the manual instead of "being written".
