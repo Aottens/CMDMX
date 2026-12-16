@@ -31,7 +31,7 @@ the backlog, not the whole idea.
 | IDEA-03 | Colour calibration so different fixtures match each other | triaged | 2 | LIB, PAT, core |
 | IDEA-04 | Phase 1 = programming the building blocks of any show (robust programmer); cue lists and busking both run on them | accepted 2026-10-17 | 1 | PRD, PRG, new `cuelists.md` |
 | IDEA-05 | Timeline synced to Ableton; drag presets onto it for easy timecoded shows | triaged | 3 | new `timeline.md` |
-| IDEA-06 | Own web remote: anyone on the network with a password, from an iPad or the Mac's browser (replaces TouchOSC) | triaged | 2 (OSC bridge in 1) | IPC, CTL |
+| IDEA-06 | Own web remote: anyone on the network with a password, from an iPad or the Mac's browser (replaces TouchOSC) | specced: `remote.md` RMT-17..33 (P2-19), the Easy view on a tablet | 2 (OSC bridge in 1); 0.13.0 (owner, 2026-12-16) | IPC, CTL, RMT, EZY |
 | IDEA-07 | Double-click a wheel to take that one attribute out of the programmer (release instead of recording 0) | done (VS2-05, #66) | 1 | PRG, IPC, app |
 | IDEA-08 | Browse the library by manufacturer, then model | done (P1-14; VS2-23 #86, VS2-25 #88) | 1 | LIB, IPC, app |
 | IDEA-09 | Multi-select in the patch table: every edit on a range | done (P1-15; VS2-27 #94, VS2-28 #96) | 1 | PAT, app |
@@ -159,6 +159,11 @@ the backlog, not the whole idea.
 **Owner's intent:** in the church a TouchOSC layout on an old iPad mini in another room is the remote today. Rather: our own web app, usable by anyone on the network who has the password, from an iPad or the browser on the Mac there. Hardware control (BCF2000 or similar) in the church is wanted too.
 **Triage:** phase 2. It reuses the WebSocket contract (`ipc.md`); it needs a LAN listener, a password/session and a touch-friendly page. For the phase-1 finish line (replace Lightkey) the existing TouchOSC layout can keep working through the OSC schema that phase 1 already has (CTL, P1-05) — so the remote is not lost when Lightkey goes. The BCF2000 is phase 1 already (VS1-07, MCU driver).
 **Open questions:** which controls does the TouchOSC layout have today (faders, cue Go, presets)? That defines the OSC schema in P1-05. (Asked again as question 8 of `control-surfaces.md`; custom-address Learn, CTL-38, keeps the layout unchanged. 2026-10-24: the owner chose a new layout made for ColourmotionDMX instead, VS4-04.)
+**Planned (2026-12-16):** the owner picked "webremote op iPad" as the next spec for 0.13.0. The patch page on the phone
+(RMT-01..16, IDEA-42) was the first slice. The second, `remote.md` RMT-17..33 (P2-19), is the show's Easy view (IDEA-83)
+in a browser, behind a password of its own; builds WRB-01..05 in `BACKLOG.md`, field research in
+`docs/research/web-remote.md`. The iPad is an iPad mini 1 on iOS 9.3.5 (VS4-04 run), so the page is written for that.
+**Later, not specced:** a page for the LD with playback pages, faders and the cue list; until then TouchOSC does that.
 
 ### Decision these ideas force now
 IDEA-02 and IDEA-03 only work if palettes and cues store a colour as a **target colour** (device-independent) and not as raw DMX channel values. The palettes spec (P1-03) and the show file fix that format, so this decision must come **before** P1-03, otherwise phase 2 means rewriting palettes and show files. → `BACKLOG.md` P1-07.

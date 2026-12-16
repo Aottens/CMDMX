@@ -142,7 +142,8 @@ its own.
   Easy (opened from Mac 2), Easy shows the new show's view; when it has none, the screen says "<show> has no Easy
   view." with only Leave Easy, which then asks no code.
 - **EZY-16** **The phone remote stays as it is.** The phone page (RMT) gains nothing here; Easy on a phone or tablet
-  is later work on the same view and the same `easy.tap` (IDEA-06). *Borrowed, for later:* MagicQ sizes its remote
+  is later work on the same view and the same `easy.tap` (IDEA-06). *(Specced 2026-12-16, P2-19: the Easy page on a
+  tablet, `remote.md` RMT-17..33; the patch page stays as it is.)* *Borrowed, for later:* MagicQ sizes its remote
   grids for phone (5 × 5) and tablet (10 × 10).
 - **EZY-17** **The CPU budget holds** (UI-70): `scripts/app-cpu.sh --easy` measures the Easy screen on the demo show's
   view, at most 5 % idle and 15 % with `--demo`; a level bar's fill is drawn on its own layer (UI-71), and a tile
@@ -160,7 +161,7 @@ its own.
   `tests/hardware/church.md` gains an optional line for VS4-03: a volunteer runs part of the service in Easy.
 
 ## Out of scope (later)
-- Easy on the phone or a tablet (IDEA-06); colour or position for a volunteer, even within limits; quick palettes in
+- Easy on the phone or a tablet (IDEA-06; now `remote.md` RMT-17..33); colour or position for a volunteer, even within limits; quick palettes in
   Easy (Titan's Venue Mode keeps them); a free layout (QLC+, Eos, Lightkey); a tile that does several things (Eos
   macro buttons); several Easy views per show; users and rights (grandMA3; IDEA-34).
 

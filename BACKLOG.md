@@ -1100,6 +1100,23 @@ and the run on the finished feature; EZB-04 is the one M). About two days, befor
 | EZB-04 | App: the Easy editor (sections with solo, tiles from the show's playbacks, Add page, drag, legend, kind, cap, the code, Try Easy) and the per-Mac *always start in Easy*. Needs EZB-03. | EZY-11, 14 | M | done (2026-12-14, #532) |
 | EZB-05 | The manual's *Easy mode*; `tests/manual/easy.md` on Art-Net, Claude driving; the optional Easy line in `tests/hardware/church.md`. Needs EZB-04. | EZY-18, 19 | S | done (2026-12-14, #532) |
 
+### Easy on a tablet, the web remote (IDEA-06; spec P2-19)
+The owner picked the web remote on an iPad as the next spec for 0.13.0, which is held for it (owner, 2026-12-16). Spec
+`remote.md` RMT-17..33: the show's Easy view in a browser on the network, behind a password of its own, after field
+research (`docs/research/web-remote.md`). Approved by the owner 2026-12-16, every recommendation accepted.
+Builds: WRB-01 + WRB-02 (the daemon: the page's access, then its wire; one behaviour, WRB-01 is the one M);
+WRB-03 + WRB-04 + WRB-05 (the page, the console's screen that turns it on, then the manual and the run on the finished
+feature; WRB-03 is the one M). The second build needs the first's wire. The owner's run on real iPads is gate 3 of WRB-05.
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| P2-19 | Spec the web remote (IDEA-06, owner 2026-12-16) after field research (`docs/research/web-remote.md`): `remote.md` RMT-17..33, RMT-01, RMT-03, EZY-16 and REL-26 amended, build rows WRB-01..05; owner approves. | RMT, EZY, REL | S | done (2026-12-16, #562; every recommendation accepted) |
+| WRB-01 | Daemon: the Easy page's own switch and password in `state.json` (`remote.set_easy`, `remote.easy_off`) beside the patch page on one listener, its login and a token that survives a restart, neither login opening the other, only `easy.tap`, `easy.level` and `beat` let through, local addresses only, at most 8 clients, `/easy` served with a placeholder page; tests `rmt_17_…` to `rmt_19_…`, `rmt_26_…`, `rmt_29_…`. Needs P2-19. | RMT-01, 03, 17..19, 26, 29 | M | todo |
+| WRB-02 | Daemon: `easy_page` and `easy_tiles` with each tile resolved, at most 10 a second, the beat, late and outdated taps dropped, the lock, a show switch and a lost client, 8 clients without a skipped frame and the CPU number; tests `rmt_20_…`, `rmt_21_…`, `rmt_24_…`, `rmt_25_…`, `rmt_30_…`. Needs WRB-01. | RMT-20, 21, 24, 25, 30 | S | todo |
+| WRB-03 | The Easy page in the daemon: tiles and level bars by touch, pen and mouse, offline and locked covers, reconnect and wake, the home-screen tags and icon, written for iOS 9.3; tests `rmt_27_…`, `rmt_28_…`, checked in a browser. Needs WRB-02. | RMT-22..25, 27, 28 | M | todo |
+| WRB-04 | App: the Remote screen in two parts, *Patch on a phone* and *Easy on a tablet*, with password, Turn on and off, address, QR code and count; the `scripts/app-cpu.sh` line. Needs WRB-01. | RMT-31 | S | todo |
+| WRB-05 | The manual's *Easy on a tablet*; `tests/manual/easy-tablet.md` on Art-Net, Claude driving a browser; `tests/hardware/easy-tablet.md` for the owner on an old and a current iPad; the optional line in `tests/hardware/church.md`. Needs WRB-03, WRB-04. | RMT-32, 33 | S | todo |
+
 ## Later phases
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.
 
