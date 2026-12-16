@@ -127,7 +127,8 @@ Titan has no single "why is this lit" view (checked 2026-11-05: *Viewing and edi
   `eng_26_…`.
 - **ENG-27** **A split channel** (LIB-49, 50; proposed 2026-12-16). Its one byte is made from both attributes after the merge, the
   masters, the Grand Master, DBO and the fixture's behaviour (PAT-45), in this order:
-  1. Dimmer 0 gives `dark`, whatever the other attribute says, so blackout is black;
+  1. Dimmer 0 gives `dark`, whatever the other attribute says, so blackout is black (`from` when the channel has no dark
+     range, LIB-49: never a strobe);
   2. else the other attribute's own byte, when it lies in a range that is neither dark, dimming nor open (a strobe, a
      reset): a strobe runs at full, as the lamp cannot dim it;
   3. else `from` + (`to` − `from`) × Dimmer, rounded: never a byte outside the dimming range.

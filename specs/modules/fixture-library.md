@@ -442,6 +442,11 @@ In the QLC+ set of 1779 fixtures, counted by a script that stands in for the rul
 | Only a shutter that closes and opens | 69 | the same |
 | Colour mixing and such a channel, so a virtual dimmer too (LIB-08) | 33 | blackout works; two dimmers, one of them hidden |
 
+The first three rows are 193 fixtures together, as two have one mode in the first and another in the third. A second count,
+by what CMDMXVIZ's decoder lights instead of by name, found 122 where the first two rows give 126. Beside these, 25
+fixtures have two or more channels with QLC+'s dimmer preset: those clash, keep their channel names and are HTP, so blackout,
+the masters and `@ 50` work and only the Plan shows them dark.
+
 Research: `docs/research/named-dimmers.md`. From QLC+: what is an intensity is settled in the profile, not at the output.
 From GDTF: one DMX channel may hold two attributes, each with its own range. From QLC+'s forum, as a warning: a master
 that scales the whole byte pushes the lamp through its strobe. How the consoles' masters treat such a channel was not found.
@@ -451,24 +456,28 @@ that scales the whole byte pushes the lamp through its strobe. How the consoles'
   `cmdmx-core`, one copy for the importer, the daemon and CMDMXVIZ.
 - **Split channel:** one DMX channel that holds two attributes, a Dimmer with a range and what is left.
 
-- **LIB-47** **Which channel dims.** Of a mode without a Dimmer by LIB-05, the importers take the first channel of group I
-  that is a dimmer by its name: every word known, one of them a dimmer's, no number unless it is the only one. Without
-  one, they take the channel named Shutter or Strobe that has a dimming range (LIB-49), else the shutter of LIB-50. A
-  cell's channels are read the same way. A part's dimmer ("Background Dimmer"), a curve, a speed and fog do not count.
+- **LIB-47** **Which channel dims.** Of a mode without an attribute named Dimmer, the importers take the first channel of group I
+  that is a dimmer by its name, with QLC+'s dimmer preset or without: every word known, one of them a dimmer's, no number
+  unless it is the only one. Without one, they take the channel named Shutter or Strobe that has a dimming range
+  (LIB-49), else the shutter of LIB-50. A cell's channels are read the same way, and there the part may be named
+  ("Group A Value", FIX-110). Outside a cell a part's dimmer ("Background Dimmer"), a curve, a speed and fog do not count.
   Tests `lib_47_…` (each kind from a real file of the set, and what does not count).
 - **LIB-48** **A channel that only dims is the Dimmer.** When its ranges run from dark at 0 up to full at the top, or it
   has none, it becomes Dimmer (I, HTP) with its fine byte and slots. So masters, DBO, `@`, Locate, palettes and the
-  Plan work as with any lamp, and a mode that mixes colour gets no virtual dimmer (LIB-08). Several numbered dimmers
+  Plan work as with any lamp, and a mode that mixes colour gets no virtual dimmer (LIB-08). A "Master dimmer" or "Total
+  Dimmer" beside the dimmers of the lamp's parts becomes the Dimmer too; the parts keep their names. Several numbered dimmers
   ("Dimmer 1" to "Dimmer 4") keep their names and become HTP. The report says "attribute Dimmer". Tests `lib_48_…` (the
-  SlimPAR 38, the Par 64 Floor, a mode that had a virtual dimmer, a dimmer pack, the whole set: no mode loses a channel).
+  SlimPAR 38, the Par 64 Floor, the beamZ BT430's "Master Dimmer", a mode that had a virtual dimmer, a dimmer pack, the whole set: no mode loses a channel).
 - **LIB-49** **A channel that dims and does more is split.** It becomes two attributes on the same DMX channel: Dimmer
   (I, HTP) with `range {dark, from, to}` in DMX values, and the channel itself, LTP with all its slots, named Strobe (its
   own name when that is Shutter, Strobe, or Strobe is taken). Chauvet MiN Wash, "Closed 0–7, 100-0% 8–134, Strobe 135–239,
-  Open 240–255" → `{dark: 0, from: 134, to: 8}`: a range that runs down is read from its name. LIB-02 allows two attributes on
+  Open 240–255" → `{dark: 0, from: 134, to: 8}`: a range that runs down is read from its name.
+  `from` is always the dim end. A channel without a dark range ("Strobe 0–127, Dimmer 128–255" → `{dark: 128, from: 128,
+  to: 255}`) gets `from` as its `dark`, the darkest it has. LIB-02 allows two attributes on
   one channel only for such a pair, and refuses a `range` outside 0–255, on another attribute or without a partner. What leaves
   is ENG-27. Tests `lib_49_…` (rising, falling, no dark range, a pair that is not one, a JSON round trip).
 - **LIB-50** **A lamp with only a shutter gets a Dimmer that opens it.** A shutter with a dark and an open range and no
-  dimming one, in a mode without any dimmer and without colour mixing, is split too, with `from` and `to` both in the first open
+  dimming one, in a mode without any dimmer and without colour mixing, is split too, with `from` equal to `to`, the first byte of the first open
   range: Dimmer 0 is dark, anything above is open. The report says "opens and closes, does not dim". A shutter that
   cannot close ("No strobe", "Strobe") gets nothing. Tests `lib_50_…` (the Eurolite TS-250; one that cannot close).
 - **LIB-51** **GDTF files hold a split channel as GDTF does.** GDTF gives such a channel two logical channels, each with
