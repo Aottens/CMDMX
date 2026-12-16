@@ -10,7 +10,7 @@
 //!   `slice` (absent when `Front`).
 //! - `Slice::{Top, Front (default), Side}`.
 //! - `ZoneSet::Box(Box3)` (`{"box": {...}}`) and `ZoneSet::Slice(Slice)` (`{"slice": "Top"}`).
-//!   A zone on `Volume` without a box is refused (by `zone_set`, at load), and nothing changes.
+//!   A zone on `Volume` without a box is refused at load; `zone_set` makes one (ZDB-03, zones_views.rs).
 //! - `Member { item, u, v, w: Option<f32> }`: `w` is `Some` for a volume's members, `None` on a
 //!   plane.
 //! - `Content::Generator3 { source: Source3, map: Map3, colours, crossfade }` (serde kind
@@ -331,12 +331,6 @@ fn zon_23_a_volume_needs_a_sound_box_and_a_bad_one_changes_nothing() {
         )
         .unwrap();
     let before = e.zones().to_vec();
-    // Volume without a box.
-    assert!(matches!(
-        e.zone_set(z, &[ZoneSet::Plane(Plane::Volume)]),
-        Err(CoreError::InvalidOption(_))
-    ));
-    assert_eq!(e.zones(), &before[..]);
     for b in [
         Box3 { w: 0.05, ..bx() },
         Box3 { d: 0.0, ..bx() },

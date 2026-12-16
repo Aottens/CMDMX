@@ -1977,10 +1977,17 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
             name,
             rect,
             template,
-        } => engine.zone_create_with(&name, rect, template).map(|_| ()),
-        ZoneFromSelection { name, template } => {
-            engine.zone_from_selection_with(&name, template).map(|_| ())
-        }
+            plane,
+        } => engine
+            .zone_create_on(&name, rect, template, plane)
+            .map(|_| ()),
+        ZoneFromSelection {
+            name,
+            template,
+            plane,
+        } => engine
+            .zone_from_selection_on(&name, template, plane)
+            .map(|_| ()),
         ZoneSet { zone, sets } => engine.zone_set(zone, &sets),
         ZoneRename { zone, name } => engine.zone_rename(zone, &name),
         ZoneOrder { zone, before } => engine.zone_order(zone, before),

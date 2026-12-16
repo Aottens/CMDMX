@@ -3,10 +3,10 @@
 
 use super::*;
 use crate::zone::{
-    self, content_index, layer_attribute, split_attribute, Content, Frame, Layer, LayerSet, Live,
-    Media, MediaId, MediaKind, MediaUser, Member, Pick, Placed, Rect, Template, UserKind,
-    VideoWant, Zone, ZoneId, ZoneLook, ZoneSet, ZoneVals, FRAME_MAX_SIDE, INTENSITY, MAX_CONTENTS,
-    MAX_LAYERS, MAX_ZONES, ZONE_PROFILE,
+    self, content_index, layer_attribute, split_attribute, Box3, Content, Frame, Layer, LayerSet,
+    Live, Media, MediaId, MediaKind, MediaUser, Member, Pick, Placed, Plane, Rect, Template,
+    UserKind, VideoWant, Zone, ZoneId, ZoneLook, ZoneSet, ZoneVals, FRAME_MAX_SIDE, INTENSITY,
+    MAX_CONTENTS, MAX_LAYERS, MAX_ZONES, ZONE_PROFILE,
 };
 
 fn missing(id: ZoneId) -> CoreError {
@@ -758,7 +758,7 @@ impl Engine {
 
     /// ZON-01: a zone around the selected items that have a place, a quarter metre to each side.
     pub fn zone_from_selection(&mut self, name: &str) -> Result<ZoneId, CoreError> {
-        self.zone_from_selection_with(name, None)
+        self.zone_from_selection_on(name, None, Plane::Top)
     }
 
     /// ZON-19: [`Engine::zone_from_selection`] with a template.
@@ -767,42 +767,60 @@ impl Engine {
         name: &str,
         template: Option<Template>,
     ) -> Result<ZoneId, CoreError> {
-        let points: Vec<(f32, f32)> = (self.programmer.items().iter())
-            .filter_map(|item| self.item_place_xy(*item))
+        self.zone_from_selection_on(name, template, Plane::Top)
+    }
+
+    /// ZON-26: [`Engine::zone_from_selection_with`] on a plane: on `Front` the rect is around the
+    /// selection's (x, z), on `Side` around (y, z); any other plane is as `Top`.
+    pub fn zone_from_selection_on(
+        &mut self,
+        name: &str,
+        template: Option<Template>,
+        plane: Plane,
+    ) -> Result<ZoneId, CoreError> {
+        let points: Vec<(f32, f32, f32)> = (self.programmer.items().iter())
+            .filter_map(|item| self.item_place_xyz(*item))
             .collect();
-        let rect = Self::points_rect(&points).ok_or_else(|| {
+        let rect = Self::points_rect(&points, plane).ok_or_else(|| {
             CoreError::InvalidOption("zone from selection (nothing selected has a place)".into())
         })?;
-        self.zone_create_with(name, Some(rect), template)
+        self.zone_create_on(name, Some(rect), template, plane)
     }
 
     /// The place of an item on the plan: a cell's own point.
-    fn item_place_xy(&self, item: Item) -> Option<(f32, f32)> {
+    fn item_place_xyz(&self, item: Item) -> Option<(f32, f32, f32)> {
         let p = self.fixtures.get(&item.fixture)?.place?;
-        Some(match item.cell {
+        let (x, y) = match item.cell {
             None => (p.x, p.y),
             Some(c) => p.cell_xy(
                 usize::from(c).saturating_sub(1),
                 self.cell_count(item.fixture),
             ),
-        })
+        };
+        Some((x, y, p.z))
     }
 
-    /// The box around points, a quarter metre to each side; none for no points.
-    fn points_rect(points: &[(f32, f32)]) -> Option<Rect> {
+    /// The box around points as the plane sees them, a quarter metre to each side; none for no
+    /// points. `Top` (and the planes that are not a wall) keeps z 0.
+    fn points_rect(points: &[(f32, f32, f32)], plane: Plane) -> Option<Rect> {
         if points.is_empty() {
             return None;
         }
-        let fold = |pick: fn(&(f32, f32)) -> f32| {
+        let fold = |pick: fn(&(f32, f32, f32)) -> f32| {
             let lo = points.iter().map(pick).fold(f32::INFINITY, f32::min);
             let hi = points.iter().map(pick).fold(f32::NEG_INFINITY, f32::max);
             ((lo + hi) / 2.0, hi - lo + 0.5)
         };
-        let ((x, w), (y, h)) = (fold(|p| p.0), fold(|p| p.1));
+        let ((x, wx), (y, wy), (z, wz)) = (fold(|p| p.0), fold(|p| p.1), fold(|p| p.2));
+        let (w, h, z) = match plane {
+            Plane::Front => (wx, wz, z),
+            Plane::Side => (wy, wz, z),
+            _ => (wx, wy, 0.0),
+        };
         Some(Rect {
             x,
             y,
-            z: 0.0,
+            z,
             w,
             h,
             rot: 0.0,
@@ -818,12 +836,42 @@ impl Engine {
         rect: Option<Rect>,
         template: Option<Template>,
     ) -> Result<ZoneId, CoreError> {
+        self.zone_create_on(name, rect, template, Plane::Top)
+    }
+
+    /// ZON-26: [`Engine::zone_create_with`] on a plane; the default rect is the box around the
+    /// fixtures as that plane sees them. A refused plane makes no zone.
+    pub fn zone_create_on(
+        &mut self,
+        name: &str,
+        rect: Option<Rect>,
+        template: Option<Template>,
+        plane: Plane,
+    ) -> Result<ZoneId, CoreError> {
+        plane.validate()?;
+        let id = self.zone_create_top(name, rect, template, plane)?;
+        if plane != Plane::Top {
+            if let Err(e) = self.zone_set(id, &[ZoneSet::Plane(plane)]) {
+                let _ = self.zone_delete(id);
+                return Err(e);
+            }
+        }
+        Ok(id)
+    }
+
+    fn zone_create_top(
+        &mut self,
+        name: &str,
+        rect: Option<Rect>,
+        template: Option<Template>,
+        plane: Plane,
+    ) -> Result<ZoneId, CoreError> {
         let rect = rect.unwrap_or_else(|| {
-            let points: Vec<(f32, f32)> = (self.fixtures.values())
+            let points: Vec<(f32, f32, f32)> = (self.fixtures.values())
                 .filter(|f| !f.parked)
-                .filter_map(|f| f.place.map(|p| (p.x, p.y)))
+                .filter_map(|f| f.place.map(|p| (p.x, p.y, p.z)))
                 .collect();
-            Self::points_rect(&points).unwrap_or(Rect {
+            Self::points_rect(&points, plane).unwrap_or(Rect {
                 x: 0.0,
                 y: 0.0,
                 z: 0.0,
@@ -976,8 +1024,13 @@ impl Engine {
         sets.iter().try_for_each(ZoneSet::validate)?;
         // ZON-23: the zone as it would be must hold together (a volume needs its box).
         let mut next = self.zone_mut(id)?.clone();
+        let was = next.plane;
         for set in sets {
             set.apply(&mut next);
+        }
+        // ZON-27: a zone made a volume gets the box of what it was.
+        if next.plane == Plane::Volume && next.volume.is_none() {
+            next.volume = Some(self.box_from(was, next.rect));
         }
         next.validate()?;
         *self.zone_mut(id)? = next;
@@ -988,6 +1041,60 @@ impl Engine {
         }
         self.rebuild_zones();
         Ok(())
+    }
+
+    /// ZON-27: the box of a zone's rect on `plane`: the rect's own extents on that plane and, for
+    /// the rest, the placed, unparked fixtures' extent plus 0.25 m to each side (2 m around the
+    /// rect's centre when none is placed). `rot` is kept from `Top`.
+    fn box_from(&self, plane: Plane, r: Rect) -> Box3 {
+        let places: Vec<_> = (self.fixtures.values())
+            .filter(|f| !f.parked)
+            .filter_map(|f| f.place)
+            .collect();
+        let span = |pick: fn(&Place) -> f32, centre: f32| {
+            let lo = places.iter().map(pick).fold(f32::INFINITY, f32::min);
+            let hi = places.iter().map(pick).fold(f32::NEG_INFINITY, f32::max);
+            if places.is_empty() {
+                (centre, 2.0)
+            } else {
+                ((lo + hi) / 2.0, hi - lo + 0.5)
+            }
+        };
+        let ((x, w), (y, d), (z, h)) = (span(|p| p.x, r.x), span(|p| p.y, r.y), span(|p| p.z, r.z));
+        let b = Box3 {
+            x,
+            y,
+            z,
+            w,
+            d,
+            h,
+            rot: 0.0,
+        };
+        match plane {
+            Plane::Top => Box3 {
+                x: r.x,
+                y: r.y,
+                w: r.w,
+                d: r.h,
+                rot: r.rot,
+                ..b
+            },
+            Plane::Front => Box3 {
+                x: r.x,
+                w: r.w,
+                z: r.z,
+                h: r.h,
+                ..b
+            },
+            Plane::Side => Box3 {
+                y: r.y,
+                d: r.w,
+                z: r.z,
+                h: r.h,
+                ..b
+            },
+            _ => b,
+        }
     }
 
     pub fn zone_rename(&mut self, id: ZoneId, name: &str) -> Result<(), CoreError> {

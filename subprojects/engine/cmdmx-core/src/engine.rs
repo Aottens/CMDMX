@@ -2416,6 +2416,25 @@ impl Engine {
                     ));
                 }
             }
+            Arrangement::Height { first, last } => {
+                let placed: Vec<(FixtureId, Place)> = ids
+                    .iter()
+                    .filter_map(|&id| Some((id, self.place_of(id)?)))
+                    .collect();
+                if placed.is_empty() {
+                    return Err(CoreError::InvalidPlace(
+                        "Height needs a placed fixture".into(),
+                    ));
+                }
+                let steps = placed.len().saturating_sub(1) as f32;
+                for (i, (id, p)) in placed.into_iter().enumerate() {
+                    let z = match last {
+                        Some(last) if steps > 0.0 => first + (last - first) * i as f32 / steps,
+                        _ => first,
+                    };
+                    plan.push((id, Place { z, ..p }));
+                }
+            }
             Arrangement::Circle { radius } => {
                 let r = param("radius", radius)?;
                 let placed: Vec<Place> = ids.iter().filter_map(|&id| self.place_of(id)).collect();
