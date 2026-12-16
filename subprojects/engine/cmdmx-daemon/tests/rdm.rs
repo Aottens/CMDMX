@@ -14,6 +14,7 @@
     clippy::indexing_slicing
 )]
 
+mod common;
 #[path = "../src/rdm/sim.rs"]
 mod sim;
 
@@ -24,6 +25,7 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
 use cmdmx_protocols::rdm::Uid;
+use common::library_loaded;
 use serde_json::{json, Value};
 use sim::{SimDevice, SimNode};
 use tungstenite::{Message, WebSocket};
@@ -217,6 +219,7 @@ fn out_44_45_pat_51_ipc_69_rdm_over_ipc_against_the_simulated_node() {
     let mut other = connect(port);
     assert_eq!(recv(&mut app)["type"], "snapshot");
     assert_eq!(recv(&mut other)["type"], "snapshot");
+    library_loaded(&mut app);
 
     // OUT-44: the answer goes to the asker.
     send(&mut app, json!({"cmd": "rdm.discover"}));

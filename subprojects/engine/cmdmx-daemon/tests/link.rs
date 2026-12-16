@@ -11,12 +11,15 @@
     clippy::indexing_slicing
 )]
 
+mod common;
+
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
+use common::library_loaded;
 use serde_json::{json, Value};
 use tungstenite::client::IntoClientRequest;
 use tungstenite::{Message, WebSocket};
@@ -624,20 +627,13 @@ fn gdtf_bytes() -> Vec<u8> {
     std::fs::read(path).unwrap()
 }
 
-/// Sends `cmd` until the library has loaded, then the answer.
+/// The answer to `cmd`, asked once the library has loaded.
 fn library_answer(ws: &mut Ws, cmd: &Value) -> Value {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        send(ws, cmd.clone());
-        let m = until(ws, "a library answer", |m| {
-            m["type"] == "library.imported" || m["type"] == "error"
-        });
-        let loading = m["message"].as_str().is_some_and(|t| t.contains("loading"));
-        if !loading || Instant::now() > deadline {
-            return m;
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    library_loaded(ws);
+    send(ws, cmd.clone());
+    until(ws, "a library answer", |m| {
+        m["type"] == "library.imported" || m["type"] == "error"
+    })
 }
 
 #[test]
