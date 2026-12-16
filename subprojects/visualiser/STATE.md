@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-16 (FIX-101..103)_
+_Last updated: 2026-12-16 (FIX-106..108)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -318,7 +318,7 @@ V3l's truss shadows, VZB-43 + VZB-44 + VZB-45 (VIS-103..108):
 
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i to V3l are built. Next: FIX-103.
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i to V3l are built. Next: FIX-110.
 FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
@@ -339,8 +339,10 @@ FIX-66 waits on the owner (VIS-56).
 - Decoder choices the spec leaves open: a colour wheel's slot without a colour (Open) is warm white; a colour wheel is
   known by its name (`is_colour_wheel` in `cmdmx-core`, which the Plan's kind uses too, FIX-97, FIX-102), and of two (25 QLC+ fixtures) only
   the first with coloured slots counts; a dimmer and a shutter are known by name (`intensity.rs`, FIX-101): the exact
-  "Dimmer", "Strobe" and "Shutter" first, read as before, then a name made only of known words, then any other HTP channel as a
-  dimmer; a part's dimmer ("Background Dimmer") is not the fixture's, a fog channel no dimmer; a cell's
+  "Dimmer", "Strobe" and "Shutter" first, then a name made only of known words, then any other HTP channel as a
+  dimmer, then an exact shutter with a range that dims (FIX-107); every shutter's ranges are read by one function,
+  `range` (FIX-106); the colour is RGB or CMY, else hue and saturation (`hue_saturation` in core, which IPC-58 uses
+  too, FIX-108), else a wheel; a part's dimmer ("Background Dimmer") is not the fixture's, a fog channel no dimmer; a cell's
   intensity is its own Dimmer (else 1) times the fixture's real Dimmer (else 1), as IPC-58 gives it; a cell takes
   Pan, Tilt, Zoom and Strobe from the fixture unless it has its own.
 - `cargo test` here starts the real daemon for `vis_03_…`, `vis_15_…` and `vis_16_…`: build it first (`cargo build -p cmdmx-daemon` in
