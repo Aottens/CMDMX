@@ -303,8 +303,8 @@ V3k's gobos, VZB-40 + VZB-41 + VZB-42 (VIS-97..102):
 
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i to V3k are built. Next: beams cut
-by trusses, with a trial first (`docs/research/beam-gobos.md`), then its spec.
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i to V3k are built. Next: V3l, beams
+cut by trusses (VIS-103..108, VZB-43..45), approved by the owner; the trial is in `docs/research/beam-trusses.md`.
 FIX-66 waits on the owner (VIS-56).
 
 ## Good to know

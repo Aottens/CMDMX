@@ -1,7 +1,7 @@
 # Module spec: the visualiser, CMDMXVIZ (VIS)
 
 Owner: `subprojects/visualiser/` (its own Cargo workspace: `cmdmx-scene`, pure, and `cmdmx-viz`, the binary). Status:
-**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** **VIS-86..91 (V3i, IDEA-86) approved by owner 2026-12-14 (VIZ-13, every recommendation accepted).** **VIS-92..96 (V3j, IDEA-85) approved by owner 2026-12-15 (VIZ-14, every recommendation accepted).** **VIS-97..102 (V3k, IDEA-85) approved by owner 2026-12-15 (VIZ-15, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
+**VIS-01..14 approved by owner 2026-12-11 (VIZ-02, every recommendation accepted).** **VIS-15..25 (V2) approved by owner 2026-12-11 (VIZ-03, every recommendation accepted).** **VIS-26..36 (V3) approved by owner 2026-12-11 (VIZ-04, every recommendation accepted; VIS-36 the owner's).** **VIS-37..43 (V3b, IDEA-71) approved by owner 2026-12-12 (VIZ-05, every recommendation accepted).** **VIS-44..47 (V4) approved by owner 2026-12-12 (VIZ-06, every recommendation accepted).** **VIS-48..52 (V3c, IDEA-73) approved by owner 2026-12-12 (VIZ-07, every recommendation accepted).** **VIS-53..58 (V3d, IDEA-76) approved by owner 2026-12-12 (VIZ-08, every recommendation accepted).** **VIS-59..62 (V3e, IDEA-74) approved by owner 2026-12-13 (VIZ-09, every recommendation accepted).** **VIS-63..75 (V3f, IDEA-79..81) approved by owner 2026-12-13 (VIZ-10, merged as #516, every recommendation accepted).** **VIS-76..79 (V3g, IDEA-82) approved by owner 2026-12-13 (VIZ-11, every recommendation accepted; VIS-76 amended and VIS-79 replaced by V3h).** **VIS-80..85 (V3h, IDEA-85) approved by owner 2026-12-14 (VIZ-12, every recommendation accepted).** **VIS-86..91 (V3i, IDEA-86) approved by owner 2026-12-14 (VIZ-13, every recommendation accepted).** **VIS-92..96 (V3j, IDEA-85) approved by owner 2026-12-15 (VIZ-14, every recommendation accepted).** **VIS-97..102 (V3k, IDEA-85) approved by owner 2026-12-15 (VIZ-15, every recommendation accepted).** **VIS-103..108 (V3l, IDEA-85) approved by owner 2026-12-16 (VIZ-16, every recommendation accepted).** Covers V1 of `specs/visualiser-brief.md` (section 11), approved by the owner
 2026-12-11. Builds on `ipc.md` (IPC-01, 02, 03, 05, 58, 71), `plan.md` (PLN-01, 19, 27) and `brand.md`. The two early
 CMDMX criteria the brief asks for (section 10, items 1 and 2) live in their own specs: `plan.md` PLN-33 (orientation)
 and `patch.md` PAT-52 (a fixture uuid), with `showfile.md` SHW-46 and SHW-47.
@@ -1392,6 +1392,105 @@ Each comes with a recommendation.
   - VZB-41: the pictures, the shader and the pool (VIS-98..100).
   - VZB-42: the manual and the run (VIS-102).
   - Needs VIZ-15 and VZE-13.
+
+## V3l: beams cut by trusses (VIZ-16, IDEA-85; approved by owner 2026-12-16, every recommendation accepted)
+A truss in a beam is handled badly today. A beam whose middle line meets the truss ends there, in mid-air, and the floor
+under it stays dark; a beam that just misses it goes on as if there were no truss. So a moving head's beam blinks off and
+on as it sweeps past. V3l lets the beam go on and gives the truss its shadow: dark rays in the haze, and the truss's
+pattern on the floor. It is rank 6 of `specs/visualiser-beams.md`; V3k put it next, with a trial first.
+
+The research is in `docs/research/beam-trusses.md`, with a picture from the trial:
+`docs/screenshots/visualiser-v3l-proposal.jpg` (left today, right with the shadows). In short:
+- **It works and it costs little.** The shadow is calculated, not drawn: 8.0 ms a frame against 6.4 for twelve movers
+  behind a truss, 13 against 11 for 36 spots with gobos.
+- **A stage without trusses looks the same and costs nothing.**
+- **Borrowed:** a larger lens gives a softer shadow (Depence); shadows that are on by themselves (Capture). Others add a
+  switch per fixture and per object because their shadows are expensive; ours are not.
+
+It amends VIS-29 and builds on VIS-36, 80, 83, 99 and 100. It needs no CMDMX change.
+
+### Definitions (V3l)
+- **Tube:** a straight round bar that cuts light: each of a Truss's four long tubes and its diagonals, as VIS-30 draws
+  them, and a Pipe.
+- **Shade:** the share of a lamp's lens that a tube hides, seen from one point: 0 is full light, 1 none.
+
+### Criteria
+- **VIS-103** **A beam goes on past a truss or a pipe** (amends VIS-29). A Truss and a Pipe no longer end a beam: it ends
+  on the first other part behind them, else on the deck or the floor, and its pool lies there. Every other kind ends a
+  beam as before. Tests `vis_103_…`: a beam straight through a truss ends on the deck, through a pipe on a back wall, on a
+  screen in front of a truss.
+- **VIS-104** **How dark a tube's shadow is.** Computed in `cmdmx-scene` from the lens (VIS-36, or the GDTF file's), the
+  tube and the point:
+  - only points behind the tube, seen from the lens, are shaded, so a truss never darkens its own front;
+  - the shadow has a soft edge as wide as the lens makes it, along its sides and at the tube's ends;
+  - what several tubes let through multiplies, so their shade together is 1 − the product of (1 − shade): two that each
+    let half through let a quarter through, a shade of 0.75;
+  - a tube that reaches the middle of the lens has no shade, so a lamp in or against its own truss is never put out.
+
+  Tests `vis_104_…`: against a count over 400 points of the lens, at most 0.1 off, for a thin tube near and far and a tube
+  thicker than the lens; in front of the tube 0; past its end 0; two tubes; a lens inside a tube.
+- **VIS-105** **Dark rays in the haze** (amends VIS-80, VIS-83, VIS-99). The light of a beam is lowered by the shade of
+  its tubes, worked out along each view ray in one go, so without steps or grain. Per beam the tubes with the strongest
+  shade count: eight in *Full*, four in *Fast*, each a constant. With a gobo in, both show.
+  - A tube's strength, by which it is picked, starts at 0 at the beam's rim and grows as the tube comes further in.
+  - A picked tube fades in and out at that limit: it has its full shade when it is twice as strong as the strongest tube
+    left out, none when it is just as strong, and evenly in between. With no tube left out all have their full shade.
+
+  Tests `vis_105_…` on the shader's twin in `cmdmx-scene`: along a ray the same as the mean of VIS-104 over 1000 points
+  of it, at most 0.02 off; the strongest tubes are picked; a tube outside the beam is not; a tube as strong as the
+  strongest left out, one and a half times and twice as strong.
+- **VIS-106** **The truss's pattern on the stage** (amends VIS-100). The floor and every part the visualiser draws itself
+  (VIS-30), trusses too, lose a lamp's light by the shade of its tubes at that point; another lamp's light there stays.
+  At most 64 tubes per beam count, picked and faded as in VIS-105, in *Full* and *Fast* alike. Bodies of fixtures and imported
+  models are not shaded. Tests `vis_106_…`: the shadow on the deck lies in line with lens and tube, at two heights; a
+  point lit by two lamps loses only one; more than 64 tubes keep the strongest.
+- **VIS-107** **No jumps, and no cost without trusses.**
+  - A head that sweeps past a truss changes the light evenly: no tube comes in or goes out with a visible jump.
+  - Without a Truss or a Pipe on the stage the picture is the same as before V3l, and so is the frame time.
+  - Picking the tubes takes at most 2 ms a frame with the bench rig. When the list is full, the last beams go uncut; it
+    never fails.
+
+  Tests `vis_107_…`: a head sweeps in steps of 0.1° past one truss and past two, with a field of 8° and of 25°, and the
+  light changes by at most 0.05 of full light a step, at points of the deck and, on VIS-105's twin, along view rays
+  through the beam, in *Full* and in *Fast*, with more tubes in the beam than either limit; no tubes without trusses; a
+  full list.
+- **VIS-108** **The run.** `tests/manual/visualiser.md` is extended; Claude drives as in VIS-102, with the owner judging:
+  - a fan of movers behind a truss, 36 spots on three trusses with and without gobos, at haze 50 and 100 %, from the front,
+    from below and in Top; a pipe; a lamp aimed up through its own truss; a beam along a truss;
+  - the fan sweeping past the truss, filmed and compared frame by frame;
+  - no truss, against the build before V3l: the same picture;
+  - the frame rate as in VIS-102, trusses in the beams: one view 60 in *Full*, four views at least 30; the bench rig with
+    trusses in its beams in *Fast*, where the number goes to the owner. The trial had 27 ms there, 37 frames per second.
+  - If *Full* falls short, the tubes in the air go down, a constant. Screenshots in the run file. The manual's *What it
+    shows* says what cuts a beam and what does not.
+
+### Out of scope (V3l)
+- **Shadows of decks, boxes, stairs, walls and screens.** They end a beam where its middle line meets them, as today.
+- **Imported models** (a `.glb`, or a truss from another program's MVR, VIS-44): they let light through, as today.
+- **Shadows on fixtures, and of fixtures,** and of people.
+- **A setting for shadows** (question 2).
+
+### Questions for the owner (V3l)
+Each comes with a recommendation.
+1. **A beam goes on past a truss instead of ending there** (VIS-103). *Recommended:* yes. It is what light does, and it ends
+   the blinking.
+2. **No setting of its own** (out of scope). *Recommended:* none. It costs 1 to 3 ms in one view of a normal rig, 7
+   with the camera close under the truss, and *Fast* already makes it cheaper. Other programs have a switch because theirs is expensive.
+3. **Eight tubes per beam in the air** (VIS-105). *Recommended:* eight. Sixteen adds a few fine rays just under the truss,
+   but with the camera close by it falls from about 60 to 45 frames per second.
+4. **Trusses from another program cut nothing yet** (out of scope). *Recommended:* accept it now; they arrive as one model
+   without tubes. A truss added in CMDMXVIZ does cut. When you miss it, it becomes a task of its own.
+5. **Decks, walls and boxes get no shadow edge yet** (out of scope). *Recommended:* not now. They already stop light; only
+   a beam half on an edge looks wrong, and that is seen far less than a truss.
+
+### Builds (V3l)
+There is no CMDMX task.
+- **VZB-43 + VZB-44 + VZB-45**, one build, VZB-44 the one M:
+  - VZB-43: the tubes, their shade and which tubes meet a beam, pure, and beams that go on (VIS-103, 104).
+  - VZB-44: the shader's twin, picking the strongest tubes and their fade, pure, then the shader and the stage
+    (VIS-105..107).
+  - VZB-45: the manual and the run (VIS-108).
+  - Needs VIZ-16. One build, because beams that go on without a shadow would look worse than today.
 
 ## V4: MVR both ways, and GDTF bodies (VIZ-06; approved by owner 2026-12-12, every recommendation accepted)
 V4 of the brief (sections 7 and 10, item 3). A designer's plot reaches CMDMX in one step, and CMDMX hands its rig to any
