@@ -283,6 +283,23 @@ impl ListRun {
         Some((fade.value(self.clock(now), resolve), fade.order))
     }
 
+    /// `fade_value`, but the value only when the fade's order is above `beat`.
+    pub(crate) fn fade_value_over(
+        &self,
+        item: Item,
+        name: &str,
+        now: Timestamp,
+        beat: Option<u64>,
+        resolve: impl Fn(Stored) -> Value,
+    ) -> Option<(Option<Value>, u64)> {
+        let fade = self.fades.get(&item).and_then(|a| a.get(name))?;
+        let over = beat.is_none_or(|b| fade.order > b);
+        Some((
+            over.then(|| fade.value(self.clock(now), resolve)),
+            fade.order,
+        ))
+    }
+
     /// ZON-09: where an attribute's fade comes from and goes to, and how far it is (0..=1).
     pub(crate) fn fade_parts(
         &self,
@@ -309,6 +326,21 @@ impl ListRun {
     /// The (item, attribute) pairs the list has a fade for (PBK-47).
     pub(crate) fn attributes(&self) -> impl Iterator<Item = (Item, &str)> + '_ {
         (self.fades.iter()).flat_map(|(i, a)| a.keys().map(move |n| (*i, n.as_str())))
+    }
+
+    /// TML-09: a timeline skipped `by` seconds of whole rounds of this list; its own clock stays.
+    pub(crate) fn skip_time(&mut self, by: f64) {
+        self.offset += by;
+    }
+
+    /// TML-14: the LTP order of the fades takes over that of the same fades in `from`.
+    pub(crate) fn take_order(&mut self, from: &ListRun) {
+        for (item, attributes) in &mut self.fades {
+            for (name, fade) in attributes {
+                let new = from.fades.get(item).and_then(|a| a.get(name));
+                fade.order = new.map_or(fade.order, |n| n.order);
+            }
+        }
     }
 
     /// TML-07: the armed link taken out as (cue, seconds left); a timeline keeps its time.

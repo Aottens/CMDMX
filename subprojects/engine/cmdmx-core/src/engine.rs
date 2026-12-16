@@ -10520,6 +10520,7 @@ impl Engine {
                     programmer,
                     palettes: &self.palettes,
                     swop_owner: self.swop_owner,
+                    only: None,
                 },
                 fixture,
                 mode,
@@ -12548,6 +12549,7 @@ impl Engine {
             programmer: stage,
             palettes: &self.palettes,
             swop_owner: self.swop_owner,
+            only: None,
         };
         let masters = GroupMasters {
             sources: &sources,
@@ -12878,22 +12880,33 @@ fn update_state(
     };
     // Mode 1: m falls no faster than full scale per fade-out, from its value in the tick
     // the fall began; rises follow the target at once, and so does a released Flash.
+    // TML-09: under a timeline the fall that is not under way yet counts from the last move, so
+    // that a line that falls slowly is followed and where the ticks lie makes no difference.
+    let moved = state.moved.filter(|_| state.over.is_some());
     let falling = match state.fall {
         Some((since, from)) if times.fade_out > 0.0 => from - (now - since) as f32 / times.fade_out,
-        _ => state.master,
+        _ => match moved {
+            Some(at) if times.fade_out > 0.0 => {
+                state.master - (now - at).max(0.0) as f32 / times.fade_out
+            }
+            _ => state.master,
+        },
     };
     let slow = playback.fader_mode == FaderMode::Mode1
         && times.fade_out > 0.0
         && !(state.was_holding && !holding)
         && target < falling;
     if slow {
-        state.fall.get_or_insert((now, state.master));
+        state
+            .fall
+            .get_or_insert((moved.unwrap_or(now), state.master));
         state.master = target.max(falling);
     } else {
         state.fall = None;
         state.master = target;
     }
     state.was_holding = holding;
+    state.moved = Some(now);
     if level <= 0.0 && (playback.kill_point == KillPoint::FaderAtZero || state.master <= 0.0) {
         done.kills.push(id);
     }
@@ -13343,6 +13356,9 @@ fn write_cell(
     }
 }
 
+/// A playback with its state, looked up once.
+type Holder<'a> = (PlaybackId, &'a Playback, &'a PlaybackState);
+
 /// What a merge reads: every source of attribute values.
 struct MergeSources<'a> {
     playbacks: &'a BTreeMap<PlaybackId, Playback>,
@@ -13351,6 +13367,9 @@ struct MergeSources<'a> {
     palettes: &'a BTreeMap<PaletteId, Palette>,
     /// PBK-27: the Swop that is held, if any; every other playback's HTP is silent.
     swop_owner: Option<PlaybackId>,
+    /// TML-34: when set, only these playbacks (sorted) are looked at for proposals: the ones a
+    /// jump found to hold the fixture.
+    only: Option<&'a [Holder<'a>]>,
 }
 
 /// GRM-06..10: the group masters, read while a tick merges.
@@ -13484,6 +13503,7 @@ macro_rules! merge_parts {
             programmer: $stage,
             palettes: &$self.palettes,
             swop_owner: $self.swop_owner,
+            only: None,
         };
         let $masters = GroupMasters {
             sources: &$sources,
@@ -14361,19 +14381,45 @@ fn merge_attribute(
         resolve_stored(src.palettes, item, fixture, mode, attr.name, stored)
     };
 
-    for (id, playback) in src.playbacks.iter().filter(|(id, _)| !exclude(**id)) {
-        let Some(state) = src.states.get(id) else {
-            continue;
-        };
+    let all = (src.only.is_none())
+        .then(|| (src.playbacks.iter()).filter_map(|(id, p)| Some((*id, p, src.states.get(id)?))));
+    let some = src.only.into_iter().flatten().copied();
+    for (id, playback, state) in all
+        .into_iter()
+        .flatten()
+        .chain(some)
+        .filter(|h| !exclude(h.0))
+    {
         let Some(activated) = state.activated else {
             continue;
         };
+        // An LTP candidate that cannot beat the best needs no value (nobody asks who lost): the
+        // order it must exceed, when the priority is the same.
+        let mut beat = None;
+        if let (AttributeKind::Ltp, Some(b), true) = (attr.kind, best, others.is_none()) {
+            if playback.priority < b.priority {
+                continue;
+            }
+            beat = (playback.priority == b.priority).then_some(b.activated);
+            let order = match (is_list(playback), playback.fader_mode) {
+                (true, _) => None,
+                (_, FaderMode::Mode2) => Some(activated),
+                _ => state.triggered,
+            };
+            if order.zip(beat).is_some_and(|(o, b)| o <= b) {
+                continue;
+            }
+        }
         // A cue list or chase proposes what its fades give now (CUE-13); anything else its first cue.
         palette.set(None);
         let raw = if is_list(playback) {
-            items.clone().find_map(|item| {
-                (state.run).fade_value(item, attr.name, now, |s| resolve_for(item, s))
-            })
+            let fade = items.clone().find_map(|item| {
+                (state.run).fade_value_over(item, attr.name, now, beat, |s| resolve_for(item, s))
+            });
+            match fade {
+                Some((Some(v), order)) => Some((v, order)),
+                _ => None,
+            }
         } else {
             items.clone().find_map(|item| {
                 let stored = (playback.values())?.get(&item)?.get(attr.name)?;
@@ -14388,7 +14434,7 @@ fn merge_attribute(
             // PBK-15..17: HTP scales with the intensity master. A playback at 0 (in its delay)
             // proposes nothing; a Swop silences every other playback (PBK-27).
             AttributeKind::Htp => {
-                if state.out_master() <= 0.0 || src.swop_owner.is_some_and(|owner| owner != *id) {
+                if state.out_master() <= 0.0 || src.swop_owner.is_some_and(|owner| owner != id) {
                     continue;
                 }
                 (raw.scaled(state.out_master()), activated)
@@ -14429,7 +14475,7 @@ fn merge_attribute(
             activated: order,
             value,
             via: Via {
-                playback: Some((*id, is_list(playback))),
+                playback: Some((id, is_list(playback))),
                 palette: palette.get(),
                 located: false,
             },
@@ -14545,7 +14591,10 @@ fn merge_attribute(
     // owns the attribute outright. ponytail: several releases of one attribute chain in
     // playback id order; a timeline per attribute if that ever looks wrong on a console.
     if attr.kind == AttributeKind::Ltp {
-        for (id, state) in src.states {
+        let all = (src.only.is_none())
+            .then(|| (src.states.iter()).map(|(id, st)| (*id, src.playbacks.get(id), st)));
+        let some = (src.only.into_iter().flatten()).map(|(id, p, st)| (*id, Some(*p), *st));
+        for (id, playback, state) in all.into_iter().flatten().chain(some) {
             let Some(release) = &state.release else {
                 continue;
             };
@@ -14556,10 +14605,7 @@ fn merge_attribute(
             else {
                 continue;
             };
-            let priority = src
-                .playbacks
-                .get(id)
-                .map_or(Priority::Normal, |p| p.priority);
+            let priority = playback.map_or(Priority::Normal, |p| p.priority);
             if best.as_ref().is_some_and(|c| c.priority > priority) {
                 continue;
             }
@@ -14572,7 +14618,7 @@ fn merge_attribute(
                     activated: 0,
                     value,
                     via: Via {
-                        playback: src.playbacks.get(id).map(|p| (*id, is_list(p))),
+                        playback: playback.map(|p| (id, is_list(p))),
                         ..Via::default()
                     },
                 },

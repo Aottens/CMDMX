@@ -1053,24 +1053,7 @@ impl Playback {
     /// `at` (none when `at` is Block or Solo), skipping Cue Only and Solo cues; without, only `at`.
     pub(crate) fn cue_state(&self, at: usize) -> State {
         let mut state = State::new();
-        let Some(cue) = self.cues.get(at) else {
-            return state;
-        };
-        // A chase never tracks: a step is its own values (CUE-29).
-        let tracks = self.list.tracking && self.kind != Kind::Chase;
-        let first = if tracks && !matches!(cue.track, Track::Block | Track::Solo) {
-            let before = self.cues.get(..at).unwrap_or_default();
-            before
-                .iter()
-                .rposition(|c| c.track == Track::Block)
-                .unwrap_or(0)
-        } else {
-            at
-        };
-        for (i, c) in self.cues.iter().enumerate().take(at + 1).skip(first) {
-            if i < at && matches!(c.track, Track::CueOnly | Track::Solo) {
-                continue;
-            }
+        for (i, c) in self.state_cues(at) {
             for (fixture, attributes) in &c.values {
                 for (name, stored) in attributes {
                     (state.entry(*fixture).or_default()).insert(name.clone(), (*stored, i));
@@ -1078,6 +1061,32 @@ impl Playback {
             }
         }
         state
+    }
+
+    /// The (item, attribute) pairs `cue_state(at)` holds, with repeats and without copies.
+    pub(crate) fn state_keys(&self, at: usize) -> impl Iterator<Item = (Item, &str)> {
+        (self.state_cues(at)).flat_map(|(_, c)| {
+            (c.values.iter()).flat_map(|(i, a)| a.keys().map(move |n| (*i, n.as_str())))
+        })
+    }
+
+    /// The cues (with their index) whose values make up the state of the cue at `at`.
+    fn state_cues(&self, at: usize) -> impl Iterator<Item = (usize, &Cue)> {
+        let cue = self.cues.get(at);
+        // A chase never tracks: a step is its own values (CUE-29).
+        let tracks = self.list.tracking && self.kind != Kind::Chase;
+        let first = match cue {
+            Some(cue) if tracks && !matches!(cue.track, Track::Block | Track::Solo) => {
+                let before = self.cues.get(..at).unwrap_or_default();
+                (before.iter())
+                    .rposition(|c| c.track == Track::Block)
+                    .unwrap_or(0)
+            }
+            _ => at,
+        };
+        let last = if cue.is_some() { at + 1 } else { 0 };
+        (self.cues.iter().enumerate().take(last).skip(first))
+            .filter(move |(i, c)| *i >= at || !matches!(c.track, Track::CueOnly | Track::Solo))
     }
 
     /// FX-27: the effect entries running in the cue at `at`, per member and attribute. With
@@ -1511,6 +1520,9 @@ pub struct PlaybackState {
     pub(crate) taken: BTreeSet<FixtureId>,
     /// TML-08: the fader of the timeline that drives this playback; `None` is 1.
     pub(crate) over: Option<f32>,
+    /// TML-09: when the intensity master was last moved, so that a timeline's fall in Mode 1
+    /// does not depend on where the ticks lie.
+    pub(crate) moved: Option<Timestamp>,
 }
 
 impl PlaybackState {

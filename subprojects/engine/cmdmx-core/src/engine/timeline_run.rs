@@ -19,6 +19,16 @@ const WAIT: f64 = 0.1;
 /// TML-05: a reading or a tick this far ahead of what was expected is a jump.
 const LEAP: f64 = 0.25;
 
+/// TML-09, 34: a jump replays the last events in full as far as their work adds up to `BUDGET`;
+/// before them only what the state needs (`jump_plan`). An event's work is `FIXED` plus the
+/// values of the cue or look it fires. ponytail: in a show with more work than that before the
+/// position, an LTP value that an even older clip left behind can differ from playing; `BUDGET`
+/// is the dial (measured on the limits show: the plan's minimum, not the budget, sets the cost below it).
+const BUDGET: usize = 150_000;
+const FIXED: usize = 50;
+/// A link chain that has run this many links without an event is looked at for a loop.
+const CHAIN: usize = 64;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Wake {
     /// TML-07: the link of the list's current cue falls due.
@@ -36,6 +46,10 @@ struct TrackRun {
     wake: Option<(f64, Wake)>,
     /// The clip whose line governs: (start, id).
     clip: Option<(Ms, u32)>,
+    /// Whether its playback was a list when it was last put right.
+    list: bool,
+    /// The links run since the last event while a jump replays: (cue, position).
+    chain: Vec<(CueNumber, f64)>,
 }
 
 impl TrackRun {
@@ -46,6 +60,8 @@ impl TrackRun {
             hand: false,
             wake: None,
             clip: None,
+            list: false,
+            chain: Vec::new(),
         }
     }
 }
@@ -64,6 +80,65 @@ pub(super) struct TimelineRun {
     tracks: Vec<TrackRun>,
     /// The LTP values when the timeline was started, which a jump goes back to.
     base: BTreeMap<Item, BTreeMap<String, Value>>,
+    /// A jump is replaying: what a chase does in it happens now, so that it starts at its beginning.
+    jumping: bool,
+    /// The tracks as the run last played them, to see an edit (TML-14).
+    seen: Vec<Track>,
+    /// Tracks that a replay leaves alone (a hand has them).
+    skip: Vec<bool>,
+    /// Tracks that must be put right at the next tick as an edit does (unmuted).
+    touch: BTreeSet<PlaybackId>,
+    /// What a jump replays in full and what only in short (`jump_plan`).
+    plan: Option<Plan>,
+    /// While a jump replays: the playbacks that hold something of each fixture, which are the
+    /// only ones its merges have to look at.
+    holders: Option<BTreeMap<FixtureId, Vec<PlaybackId>>>,
+    /// While a jump replays: the LTP attributes a playback (going to a cue) settles, resolved once.
+    pairs: Cache<BTreeMap<PairKey, std::sync::Arc<Vec<Ltp>>>>,
+    /// Where the pass that is running ends.
+    until: f64,
+}
+
+type PairKey = (PlaybackId, Option<CueNumber>);
+
+/// A cache that a clone starts empty.
+#[derive(Debug, Default)]
+struct Cache<T>(std::sync::Mutex<T>);
+
+impl<T: Default> Clone for Cache<T> {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+type ModeKey<'a> = (*const Mode, Option<u16>, &'a str);
+
+/// An LTP attribute of a playback with what the merge needs of its definition.
+#[derive(Debug, Clone)]
+struct Ltp {
+    item: Item,
+    name: String,
+    group: AttributeGroup,
+    emitter: bool,
+    sixteen_bit: bool,
+    default: Value,
+}
+
+/// What a jump replays of one track before `Plan::from`.
+#[derive(Debug, Clone, Default)]
+struct TrackPlan {
+    /// This track replays in full from here: the plan's start, and as far before it as the
+    /// playback's fades and links reach, as the master and the fades under way remember that.
+    from: f64,
+    /// The events (indices) that count.
+    cues: Vec<usize>,
+    /// The last clip that began before, and its last point (or end) before.
+    clip: Option<usize>,
+    point: Option<usize>,
+}
+
+#[derive(Debug, Clone)]
+struct Plan {
+    tracks: Vec<TrackPlan>,
 }
 
 /// The place in a pass of one thing: by position, then track, then kind and index.
@@ -134,8 +209,11 @@ fn find_clip(track: &Track, (start, id): (Ms, u32)) -> Option<&Clip> {
 
 /// The level of a clip's line at `pos` seconds, and whether the line rises there.
 fn level_at(clip: &Clip, pos: f64) -> (f32, bool) {
+    // A position that is a hair before a point (the float sum of ticks) is at it: EPS in ms.
     let rel = pos * 1000.0 - f64::from(clip.start);
-    let i = clip.points.partition_point(|p| f64::from(p.0) <= rel);
+    let i = clip
+        .points
+        .partition_point(|p| f64::from(p.0) <= rel + EPS * 1000.0);
     let before = i.checked_sub(1).and_then(|k| clip.points.get(k));
     match (before, clip.points.get(i)) {
         (Some(a), Some(b)) => {
@@ -146,6 +224,15 @@ fn level_at(clip: &Clip, pos: f64) -> (f32, bool) {
         (None, Some(b)) => (b.1, false),
         (None, None) => (0.0, false),
     }
+}
+
+/// The level of the next point of a clip after `pos`, when there is one.
+fn next_level(clip: &Clip, pos: f64) -> Option<f32> {
+    let rel = pos * 1000.0 - f64::from(clip.start);
+    let i = clip
+        .points
+        .partition_point(|p| f64::from(p.0) <= rel + EPS * 1000.0);
+    clip.points.get(i).map(|p| p.1)
 }
 
 /// What a clip event needs of its clip.
@@ -254,11 +341,26 @@ impl Engine {
             last: None,
             jump: (start > 0.0).then_some(start),
             stale: false,
-            tracks: tracks.into_iter().map(TrackRun::new).collect(),
+            tracks: tracks.into_iter().map(|p| self.track_run(p)).collect(),
             base: self.held.clone(),
+            jumping: false,
+            seen: self.timeline_ref(id)?.tracks.clone(),
+            skip: Vec::new(),
+            touch: BTreeSet::new(),
+            plan: None,
+            holders: None,
+            pairs: Default::default(),
+            until: 0.0,
         });
         self.timeline_up(id);
         Ok(())
+    }
+
+    fn track_run(&self, playback: PlaybackId) -> TrackRun {
+        TrackRun {
+            list: self.playbacks.get(&playback).is_some_and(is_list),
+            ..TrackRun::new(playback)
+        }
     }
 
     /// Play: the fader to full when it is at 0, the Go block (when `auto_connect`), the group.
@@ -341,13 +443,13 @@ impl Engine {
         if muted.is_empty() {
             self.timeline_muted.remove(&id);
         }
-        // Simplest for now: the whole timeline jumps to where it is (TML-09).
+        // TML-14: the track is put where it belongs at the next tick, the others carry on.
         if let Some(run) = self
             .timeline
             .as_mut()
             .filter(|r| changed && !on && r.id == id)
         {
-            run.jump.get_or_insert(run.position);
+            run.touch.insert(playback);
         }
         Ok(())
     }
@@ -451,14 +553,8 @@ impl Engine {
             return;
         };
         let (length, at_end) = (secs(tl.length), tl.at_end);
-        let synced = run.tracks.len() == tl.tracks.len()
-            && (run.tracks.iter().zip(&tl.tracks)).all(|(a, b)| a.playback == b.playback);
-        if !synced {
-            let old = std::mem::take(&mut run.tracks);
-            let known = |p: PlaybackId| old.iter().find(|o| o.playback == p).cloned();
-            run.tracks = (tl.tracks.iter())
-                .map(|t| known(t.playback).unwrap_or_else(|| TrackRun::new(t.playback)))
-                .collect();
+        if run.seen != tl.tracks || !run.touch.is_empty() {
+            self.timeline_edited(&mut run, now);
         }
         let dt = run.last.replace(now).map_or(0.0, |l| (now - l).max(0.0));
         let level = self.states.get(&run.id).map_or(1.0, |s| s.level);
@@ -519,6 +615,150 @@ impl Engine {
         self.timeline = Some(run);
     }
 
+    /// TML-14: the timeline's tracks are not what they were. The tracks that changed (also new
+    /// ones, those that changed kind and unmuted ones) go to the state of TML-09 at the
+    /// position, a track that was taken away is off at once, and the others carry on as they
+    /// were: only the LTP order numbers come from the replay, so that who wins stays right.
+    fn timeline_edited(&mut self, run: &mut TimelineRun, now: Timestamp) {
+        let Some(tracks) = (self.playbacks.get(&run.id))
+            .and_then(|p| p.timeline.as_ref())
+            .map(|t| t.tracks.clone())
+        else {
+            return;
+        };
+        let old = std::mem::take(&mut run.tracks);
+        for o in &old {
+            if !tracks.iter().any(|t| t.playback == o.playback) && o.driven {
+                self.timeline_reset(&run.base, o.playback, None);
+            }
+        }
+        let touch = std::mem::take(&mut run.touch);
+        let mut changed = Vec::with_capacity(tracks.len());
+        for t in &tracks {
+            let known = old.iter().find(|o| o.playback == t.playback);
+            let list = self.playbacks.get(&t.playback).is_some_and(is_list);
+            let same = known.is_some_and(|o| o.list == list)
+                && run.seen.iter().find(|s| s.playback == t.playback) == Some(t)
+                && !touch.contains(&t.playback);
+            changed.push(!same);
+            run.tracks
+                .push(known.cloned().unwrap_or_else(|| self.track_run(t.playback)));
+            if let Some(last) = run.tracks.last_mut().filter(|_| !same) {
+                last.list = list;
+            }
+        }
+        run.seen = tracks;
+        if !changed.contains(&true) {
+            return;
+        }
+        let muted = self
+            .timeline_muted
+            .get(&run.id)
+            .cloned()
+            .unwrap_or_default();
+        let live = |t: &TrackRun| !muted.contains(&t.playback);
+        let edited = |ti: usize| changed.get(ti).copied().unwrap_or(true);
+        run.skip = (run.tracks.iter().enumerate())
+            .map(|(ti, t)| t.hand && !edited(ti))
+            .collect();
+        // What the tracks that carry on hold now.
+        let mut kept: Vec<(usize, PlaybackState, Option<CueFx>)> = Vec::new();
+        let mut held: BTreeMap<(Item, String), Value> = BTreeMap::new();
+        let mut moved: BTreeSet<(Item, String)> = BTreeSet::new();
+        for (ti, t) in run.tracks.iter().enumerate() {
+            let Some(p) = self.playbacks.get(&t.playback) else {
+                continue;
+            };
+            let pairs = touched(p);
+            if changed.get(ti).copied().unwrap_or(true) {
+                moved.extend(pairs);
+            } else if live(t) && !t.hand {
+                for (item, name) in pairs {
+                    if let Some(v) = held_value(&self.held, item, &name) {
+                        held.insert((item, name), v);
+                    }
+                }
+                if let Some(state) = self.states.get(&t.playback) {
+                    kept.push((ti, state.clone(), self.cue_fx.remove(&t.playback)));
+                }
+            }
+        }
+        let carry: Vec<TrackRun> = kept
+            .iter()
+            .filter_map(|(ti, ..)| run.tracks.get(*ti).cloned())
+            .collect();
+        self.timeline_jump(run, run.position, now);
+        run.inclusive = false;
+        run.skip.clear();
+        for ((ti, mut state, fx), track) in kept.into_iter().zip(carry) {
+            let Some(pb) = run
+                .tracks
+                .get_mut(ti)
+                .map(|t| std::mem::replace(t, track).playback)
+            else {
+                continue;
+            };
+            if let Some(new) = self.states.get(&pb) {
+                state.activated = new
+                    .activated
+                    .filter(|_| state.activated.is_some())
+                    .or(state.activated);
+                state.triggered = new
+                    .triggered
+                    .filter(|_| state.triggered.is_some())
+                    .or(state.triggered);
+                state.run.take_order(&new.run);
+            }
+            let (activated, fx) = (state.activated, fx);
+            self.states.insert(pb, state);
+            self.cue_fx.remove(&pb);
+            if let Some(mut fx) = fx {
+                fx.activated = activated.unwrap_or(fx.activated);
+                self.cue_fx.insert(pb, fx);
+            }
+        }
+        for ((item, name), v) in held {
+            if !moved.contains(&(item, name.clone())) {
+                self.put_held(item, &name, v);
+            }
+        }
+    }
+
+    /// A playback that a track no longer drives is off at once, its LTP values back to what they
+    /// were when the timeline started.
+    fn timeline_reset(
+        &mut self,
+        base: &BTreeMap<Item, BTreeMap<String, Value>>,
+        pb: PlaybackId,
+        over: Option<f32>,
+    ) {
+        self.cue_fx.remove(&pb);
+        let Some(state) = self.states.get_mut(&pb) else {
+            return;
+        };
+        *state = PlaybackState {
+            over,
+            ..PlaybackState::default()
+        };
+        let Some(p) = self.playbacks.get(&pb) else {
+            return;
+        };
+        let mut items: Vec<Item> = (p.cues.iter())
+            .flat_map(|c| c.values.keys().chain(c.dormant.keys()))
+            .copied()
+            .collect();
+        items.sort_unstable();
+        items.dedup();
+        for item in items {
+            for (name, v) in base.get(&item).into_iter().flatten() {
+                let set = |m: &Values| m.get(&item).is_some_and(|a| a.contains_key(name));
+                if p.cues.iter().any(|c| set(&c.values) || set(&c.dormant)) {
+                    put_held(&mut self.held, item, name, *v);
+                }
+            }
+        }
+    }
+
     /// TML-12: clips still open end with the song, then a new round from 0 with the overshoot.
     fn timeline_loop(&mut self, run: &mut TimelineRun, length: f64, p1: f64, now: Timestamp) {
         let end = now - (p1 - length).max(0.0);
@@ -552,6 +792,12 @@ impl Engine {
 
     /// The lines of the open clips at the position, as the faders of their playbacks.
     fn timeline_follow(&mut self, run: &TimelineRun) {
+        self.timeline_lines(run, run.position);
+    }
+
+    /// The lines of the open clips as the faders of their playbacks at `pos`; before an event
+    /// too, so that what it merges and settles is the output of its own moment.
+    fn timeline_lines(&mut self, run: &TimelineRun, pos: f64) {
         let Some(tl) = self
             .playbacks
             .get(&run.id)
@@ -567,7 +813,7 @@ impl Engine {
             else {
                 continue;
             };
-            let (level, rising) = level_at(clip, run.position);
+            let (level, rising) = level_at(clip, pos);
             if let Some(state) = self.states.get_mut(&t.playback) {
                 state.level = if level <= 0.0 && rising { TINY } else { level };
             }
@@ -575,8 +821,8 @@ impl Engine {
     }
 
     /// TML-09: every track that is not muted goes where playing from 0 to `t` would leave it.
-    /// For now that is just that: the state of the track reset, its LTP values back to what they
-    /// were at Play, and the events from 0 to `t` replayed at their own moments.
+    /// The state of the track is reset, its LTP values go back to what they were at Play, and the
+    /// events from 0 to `t` are replayed at their own moments (what of them: `jump_plan`).
     fn timeline_jump(&mut self, run: &mut TimelineRun, t: f64, now: Timestamp) {
         let muted = self
             .timeline_muted
@@ -584,51 +830,271 @@ impl Engine {
             .cloned()
             .unwrap_or_default();
         let level = self.states.get(&run.id).map_or(1.0, |s| s.level);
-        for track in run
-            .tracks
-            .iter_mut()
-            .filter(|t| !muted.contains(&t.playback))
-        {
-            *track = TrackRun::new(track.playback);
-            self.cue_fx.remove(&track.playback);
-            let Some(state) = self.states.get_mut(&track.playback) else {
-                continue;
-            };
-            *state = PlaybackState {
-                over: Some(level),
-                ..PlaybackState::default()
-            };
-            let attributes = (self.playbacks.get(&track.playback)).map(touched);
-            for (item, name) in attributes.into_iter().flatten() {
-                if let Some(v) = run.base.get(&item).and_then(|a| a.get(&name)) {
-                    self.put_held(item, &name, *v);
+        for ti in 0..run.tracks.len() {
+            let pb = match run.tracks.get(ti) {
+                Some(t) if !muted.contains(&t.playback) && run.skip.get(ti) != Some(&true) => {
+                    t.playback
                 }
+                _ => continue,
+            };
+            let fresh = self.track_run(pb);
+            if let Some(t) = run.tracks.get_mut(ti) {
+                *t = fresh;
             }
+            self.timeline_reset(&run.base, pb, Some(level));
         }
         let span = Span {
             from: 0.0,
             inclusive: true,
             upto: t,
         };
+        run.holders = Some(self.fixture_holders());
+        run.plan = self.jump_plan(run, t);
+        run.jumping = true;
         self.timeline_advance(run, span, t, now);
+        (run.jumping, run.plan, run.holders) = (false, None, None);
+        if let Ok(mut m) = run.pairs.0.lock() {
+            m.clear();
+        }
+        // The ticks that were not there let the releases that are over go.
+        self.timeline_expire(run, now);
     }
 
-    /// Sets what an LTP attribute holds; a cell without an entry of its own follows its fixture.
-    fn put_held(&mut self, item: Item, name: &str, value: Value) {
-        if item.cell.is_some() && held_value(&self.held, item, name).is_none() {
+    /// TML-34: a list that loops by its links, in a jump: after `CHAIN` links without an event
+    /// it is where it was one round ago, so whole rounds are skipped (its list clock and its
+    /// wake move along) up to a round before the next event of any track, or the end of the jump.
+    // ponytail: events of other tracks inside the skipped time see the list as it will be after
+    // it; shorter rounds of skipping if that ever shows.
+    fn timeline_skip_rounds(&mut self, run: &mut TimelineRun, ti: usize, pos: f64, cue: CueNumber) {
+        let Some(track) = run.tracks.get_mut(ti) else {
+            return;
+        };
+        track.chain.push((cue, pos));
+        if track.chain.len() > 2 * CHAIN {
+            track.chain.drain(..CHAIN);
+        }
+        let before = (track.chain.iter().rev().skip(1)).find(|c| c.0 == cue);
+        let (Some(&(_, before)), Some((wake, _)), true) =
+            (before, track.wake, track.chain.len() > CHAIN)
+        else {
+            return;
+        };
+        let period = pos - before;
+        let next = (self.playbacks.get(&run.id))
+            .and_then(|p| p.timeline.as_ref())
+            .map_or(f64::INFINITY, |tl| {
+                let after = |t: Ms| secs(t) > pos + EPS;
+                let first = |track: &Track| {
+                    let cue = track.cues.iter().map(|e| e.time).find(|t| after(*t));
+                    let clip = track.clips.iter().map(|c| c.start).find(|t| after(*t));
+                    cue.into_iter().chain(clip).map(secs).min_by(f64::total_cmp)
+                };
+                (tl.tracks.iter().filter_map(first)).fold(f64::INFINITY, f64::min)
+            });
+        let rounds = ((run.until.min(next) - wake) / period).floor() - 1.0;
+        if period <= EPS || rounds < 1.0 {
             return;
         }
-        let own = self.held.get_mut(&item).and_then(|a| a.get_mut(name));
-        match (own, item.cell) {
-            (Some(slot), _) => *slot = value,
-            (None, None) => {
-                self.held
-                    .entry(item)
-                    .or_default()
-                    .insert(name.to_string(), value);
-            }
-            (None, Some(_)) => {}
+        let by = rounds * period;
+        track.chain.clear();
+        if let Some(w) = track.wake.as_mut() {
+            w.0 += by;
         }
+        let pb = track.playback;
+        if let Some(state) = self.states.get_mut(&pb) {
+            state.run.skip_time(by);
+        }
+    }
+
+    /// How many (item, attribute) pairs the cues of a playback set between them.
+    fn attribute_count(pb: &Playback) -> usize {
+        let mut all: Vec<(Item, &str)> = (pb.cues.iter())
+            .flat_map(|c| c.values.iter())
+            .flat_map(|(i, v)| v.keys().map(move |n| (*i, n.as_str())))
+            .collect();
+        all.sort_unstable();
+        all.dedup();
+        all.len()
+    }
+
+    /// TML-34: a jump replays the last events at or before `t` (a `BUDGET` of work) in full, and of the older
+    /// ones only what the state needs, per track: a clip track the last clip that began before
+    /// the full part, its start and its last point (or end) before it; a list track, when its
+    /// last event before it is *off*, the cue event that began that session and the *off*, else
+    /// the events since its last *off* that still matter (a cue after every kept cue in list
+    /// order, as a later cue's tracked state holds the earlier ones), at most 8. `None`
+    /// replays everything.
+    fn jump_plan(&self, run: &TimelineRun, t: f64) -> Option<Plan> {
+        let tl = self.playbacks.get(&run.id)?.timeline.as_ref()?;
+        let muted = self.timeline_muted.get(&run.id);
+        let live = |ti: usize, p: PlaybackId| {
+            !muted.is_some_and(|m| m.contains(&p)) && run.skip.get(ti) != Some(&true)
+        };
+        let (mut total, mut times, mut short) = (0, Vec::new(), 0);
+        // What one value costs: it is merged with everything else that holds its fixture.
+        let holding = (run.holders.as_ref()).map_or(1, |h| {
+            (h.values().map(Vec::len).sum::<usize>() / h.len().max(1)).max(1)
+        });
+        for (ti, track) in tl.tracks.iter().enumerate() {
+            if !live(ti, track.playback) {
+                continue;
+            }
+            let work = FIXED
+                + holding
+                    * self.playbacks.get(&track.playback).map_or(0, |p| {
+                        let values =
+                            |c: &crate::playback::Cue| c.values.values().map(|a| a.len()).sum();
+                        p.cues.iter().map(values).max().unwrap_or(0)
+                    });
+            short += 3 * work;
+            let cues = track.cues.partition_point(|e| secs(e.time) <= t + EPS);
+            let clips = track.clips.partition_point(|c| secs(c.start) <= t + EPS);
+            total += (cues + clips) * work;
+            let cap = BUDGET / work + 1;
+            let last = |n: usize| n.saturating_sub(cap)..n;
+            let cues = track.cues.get(last(cues)).into_iter().flatten();
+            let clips = track.clips.get(last(clips)).into_iter().flatten();
+            times.extend(cues.map(|e| (secs(e.time), work)));
+            times.extend(clips.map(|c| (secs(c.start), work)));
+        }
+        if total <= BUDGET {
+            return None;
+        }
+        let room = BUDGET.saturating_sub(short);
+        times.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut spent = 0;
+        let mut from = times.last()?.0;
+        for (at, work) in &times {
+            spent += work;
+            if spent > room {
+                from = *at;
+                break;
+            }
+        }
+        let tracks = (tl.tracks.iter().enumerate())
+            .map(|(ti, track)| {
+                let mut plan = TrackPlan::default();
+                if !live(ti, track.playback) {
+                    return plan;
+                }
+                let reach = self.playbacks.get(&track.playback).map_or(0.0, |p| {
+                    let cue = |c: &crate::playback::Cue| {
+                        let link = match c.link {
+                            crate::playback::Link::Wait => 0.0,
+                            crate::playback::Link::After { offset }
+                            | crate::playback::Link::With { offset } => offset,
+                        };
+                        let groups = c.group_times.values().map(|g| g.delay + g.fade);
+                        (c.delay + c.fade_in)
+                            .max(c.delay_out_in_force() + c.fade_out_in_force())
+                            .max(groups.fold(0.0, f32::max))
+                            + link
+                    };
+                    let most = p.cues.iter().map(cue).fold(0.0, f32::max);
+                    f64::from(p.release_time.unwrap_or(self.settings.release_time) + 2.0 * most)
+                });
+                plan.from = from - reach;
+                let cut = plan.from - EPS;
+                let clips = track.clips.partition_point(|c| secs(c.start) < cut);
+                if let Some((i, clip)) =
+                    (clips.checked_sub(1)).and_then(|i| Some((i, track.clips.get(i)?)))
+                {
+                    let base = secs(clip.start);
+                    let points = clip.points.partition_point(|p| base + secs(p.0) < cut);
+                    (plan.clip, plan.point) = (Some(i), points.checked_sub(1).filter(|&j| j >= 1));
+                }
+                let cues = track.cues.partition_point(|e| secs(e.time) < cut);
+                let before = track.cues.get(..cues).unwrap_or_default();
+                let order = |e: &crate::timeline::CueEvent| {
+                    let cues = self.playbacks.get(&track.playback).map(|p| &p.cues);
+                    let at = e.cue.and_then(|n| cues?.iter().position(|c| c.number == n));
+                    at.map_or(0, |a| a + 1)
+                };
+                let Some(last) = before.len().checked_sub(1) else {
+                    return plan;
+                };
+                let off = |e: &crate::timeline::CueEvent| e.cue.is_none();
+                if before.get(last).is_some_and(off) {
+                    let began = (before.get(..last).unwrap_or_default().iter())
+                        .rposition(off)
+                        .map_or(0, |q| q + 1);
+                    plan.cues = vec![began.min(last), last];
+                    plan.cues.dedup();
+                } else {
+                    let mut high = before.get(last).map_or(0, order);
+                    plan.cues.push(last);
+                    for i in (0..last).rev().take(256) {
+                        let Some(e) = before.get(i).filter(|e| !off(e)) else {
+                            break;
+                        };
+                        if order(e) > high && plan.cues.len() < 8 {
+                            (high, plan.cues) = (order(e), [vec![i], plan.cues].concat());
+                        }
+                    }
+                }
+                // What an older session left behind (LTP stays after its off): the last event
+                // that holds each attribute no kept event holds, and the off after it.
+                if let Some(pb) = self.playbacks.get(&track.playback) {
+                    let keys = |e: &crate::timeline::CueEvent| {
+                        let cue = e.cue.and_then(|n| pb.cues.iter().find(|c| c.number == n));
+                        (cue.into_iter()).flat_map(|c| {
+                            (c.values.iter())
+                                .flat_map(|(i, v)| v.keys().map(move |n| (*i, n.as_str())))
+                        })
+                    };
+                    let mut have: Vec<(Item, &str)> = (plan.cues.iter())
+                        .filter_map(|i| before.get(*i))
+                        .flat_map(keys)
+                        .collect();
+                    have.sort_unstable();
+                    have.dedup();
+                    let all = Self::attribute_count(pb);
+                    if have.len() < all {
+                        let mut more = Vec::new();
+                        for i in (0..last).rev() {
+                            let Some(e) = before.get(i) else { continue };
+                            if keys(e).all(|k| have.binary_search(&k).is_ok()) {
+                                continue;
+                            }
+                            have.extend(keys(e));
+                            have.sort_unstable();
+                            have.dedup();
+                            more.push(i);
+                            let off = (before.iter().enumerate().skip(i + 1)).find(|(_, e)| off(e));
+                            more.extend(off.map(|(q, _)| q));
+                            if have.len() >= all {
+                                break;
+                            }
+                        }
+                        plan.cues.extend(more);
+                        plan.cues.sort_unstable();
+                        plan.cues.dedup();
+                    }
+                }
+                plan
+            })
+            .collect();
+        Some(Plan { tracks })
+    }
+
+    /// The playbacks that have values for something of each fixture, in id order.
+    fn fixture_holders(&self) -> BTreeMap<FixtureId, Vec<PlaybackId>> {
+        let mut holders: BTreeMap<FixtureId, Vec<PlaybackId>> = BTreeMap::new();
+        for (id, p) in &self.playbacks {
+            let items = p
+                .cues
+                .iter()
+                .flat_map(|c| c.values.keys().chain(c.dormant.keys()));
+            let fixtures: BTreeSet<FixtureId> = items.map(|i| i.fixture).collect();
+            for f in fixtures {
+                holders.entry(f).or_default().push(*id);
+            }
+        }
+        holders
+    }
+
+    fn put_held(&mut self, item: Item, name: &str, value: Value) {
+        put_held(&mut self.held, item, name, value);
     }
 
     // ---- the events --------------------------------------------------------
@@ -643,9 +1109,18 @@ impl Engine {
         now: Timestamp,
     ) {
         let connected = self.connected;
+        run.until = span.upto;
         let mut after = None;
         while let Some((key, thing)) = self.timeline_peek(run, span, after) {
-            let s = now - (stamp_end - key.pos).max(0.0);
+            let chase = run.jumping
+                && (run.tracks.get(key.track))
+                    .and_then(|t| self.playbacks.get(&t.playback))
+                    .is_some_and(|p| p.kind == PlaybackKind::Chase);
+            let s = if chase {
+                now // TML-09: a chase starts at its beginning
+            } else {
+                now - (stamp_end - key.pos).max(0.0)
+            };
             self.timeline_do(run, key, thing, s);
             after = Some(key);
         }
@@ -666,13 +1141,18 @@ impl Engine {
         let trigger = self.settings.ltp_trigger_level;
         let mut best: Option<(Key, Thing)> = None;
         for (ti, tr) in run.tracks.iter().enumerate() {
-            if muted.is_some_and(|m| m.contains(&tr.playback)) {
+            if muted.is_some_and(|m| m.contains(&tr.playback)) || run.skip.get(ti) == Some(&true) {
                 continue;
             }
             let Some(track) = tl.tracks.get(ti).filter(|t| t.playback == tr.playback) else {
                 continue;
             };
             // Whether it can be the next thing here; the best of all tracks is kept as well.
+            // Before the full part of a jump only what its plan keeps.
+            let kept = run.plan.as_ref().and_then(|p| p.tracks.get(ti));
+            let cut = kept.map(|k| k.from - EPS);
+            let early = |pos: f64| cut.is_some_and(|c| pos < c);
+            let lo = after.map_or(span.from, |a| a.pos.max(span.from)) - EPS;
             let mut offer = |pos: f64, kind: u8, sub: usize, thing: Thing| {
                 let key = Key {
                     pos,
@@ -689,19 +1169,43 @@ impl Engine {
             if let Some((pos, _)) = tr.wake {
                 offer(pos, 0, 0, Thing::Wake);
             }
-            let first = track
-                .cues
-                .partition_point(|e| secs(e.time) < span.from - EPS);
-            for (i, e) in track.cues.iter().enumerate().skip(first) {
-                if secs(e.time) > span.upto + EPS || offer(secs(e.time), 1, i, Thing::Cue(i)) {
+            // Before the cut only what the plan keeps; from there on everything.
+            let first = track.cues.partition_point(|e| secs(e.time) < lo);
+            let late = cut.map_or(first, |c| {
+                first.max(track.cues.partition_point(|e| secs(e.time) < c))
+            });
+            for &i in kept.map_or(&[][..], |k| k.cues.as_slice()) {
+                let pos = (i >= first && i < late)
+                    .then(|| track.cues.get(i))
+                    .flatten()
+                    .map(|e| secs(e.time));
+                if pos.is_some_and(|pos| pos <= span.upto + EPS) {
+                    offer(pos.unwrap_or_default(), 1, i, Thing::Cue(i));
+                }
+            }
+            for (i, e) in track.cues.iter().enumerate().skip(late) {
+                let pos = secs(e.time);
+                if pos > span.upto + EPS || offer(pos, 1, i, Thing::Cue(i)) {
                     break;
                 }
             }
-            let first = track
-                .clips
-                .partition_point(|c| secs(c.start) < span.from - EPS);
-            for (i, c) in track.clips.iter().enumerate().skip(first) {
-                if secs(c.start) > span.upto + EPS || offer(secs(c.start), 2, i, Thing::Start(i)) {
+            let first = track.clips.partition_point(|c| secs(c.start) < lo);
+            let late = cut.map_or(first, |c| {
+                first.max(track.clips.partition_point(|c2| secs(c2.start) < c))
+            });
+            if let Some(i) = kept
+                .and_then(|k| k.clip)
+                .filter(|&i| i >= first && i < late)
+            {
+                if let Some(c) = track.clips.get(i) {
+                    if secs(c.start) <= span.upto + EPS {
+                        offer(secs(c.start), 2, i, Thing::Start(i));
+                    }
+                }
+            }
+            for (i, c) in track.clips.iter().enumerate().skip(late) {
+                let pos = secs(c.start);
+                if pos > span.upto + EPS || offer(pos, 2, i, Thing::Start(i)) {
                     break;
                 }
             }
@@ -709,15 +1213,19 @@ impl Engine {
                 continue;
             };
             let (base, points) = (secs(clip.start), &clip.points);
-            let lo = points.partition_point(|p| base + secs(p.0) < span.from - EPS);
-            for j in lo.max(2).saturating_sub(1)..points.len() {
+            let first = points.partition_point(|p| base + secs(p.0) < lo);
+            for j in first.max(2).saturating_sub(1)..points.len() {
                 let (Some(a), Some(b)) = (points.get(j - 1), points.get(j)) else {
                     break;
                 };
                 if base + secs(a.0) > span.upto + EPS {
                     break;
                 }
-                if a.1 < trigger && b.1 >= trigger {
+                let end = base + secs(b.0);
+                if early(end) && kept.is_none_or(|k| k.point.is_none_or(|p| j > p)) {
+                    continue;
+                }
+                if a.1 < trigger && b.1 >= trigger && !early(end) {
                     let k = f64::from((trigger - a.1) / (b.1 - a.1));
                     let pos = base + secs(a.0) + k * (secs(b.0) - secs(a.0));
                     if offer(pos, 4, j, Thing::Cross) {
@@ -740,10 +1248,38 @@ impl Engine {
     /// One thing, at the moment `s`.
     fn timeline_do(&mut self, run: &mut TimelineRun, key: Key, thing: Thing, s: Timestamp) {
         let ti = key.track;
+        self.timeline_lines(run, key.pos);
+        self.timeline_expire(run, s);
         let Some(t) = run.tracks.get(ti) else {
             return;
         };
-        let (pb, hand) = (t.playback, t.hand);
+        let (pb, hand, wake) = (t.playback, t.hand, t.wake);
+        let target = match (thing, wake) {
+            (Thing::Cue(i), _) => (self.playbacks.get(&run.id))
+                .and_then(|p| p.timeline.as_ref())
+                .and_then(|tl| tl.tracks.get(ti)?.cues.get(i)?.cue),
+            (Thing::Wake, Some((_, Wake::Link(cue)))) => Some(cue),
+            _ => None,
+        };
+        // What `held` says at this moment, for what the event reads and for a kill; then what
+        // the ticks between the last event and this one would have done: the master (and a
+        // kill) follows the line up to here.
+        // A point that neither triggers nor kills, and a crossing of a playback that is up
+        // already, read nothing from `held`.
+        let quiet = self.states.get(&pb).is_some_and(|st| {
+            st.triggered.is_some() && st.fall.is_none() && st.level > 0.0 && st.master > 0.0
+        });
+        let reads = match thing {
+            Thing::Point(j) => !(quiet && self.point_level(run, ti, j).is_some_and(|l| l > 0.0)),
+            Thing::Cross => !quiet,
+            _ => true,
+        };
+        if reads && (!hand || matches!(thing, Thing::Cue(_) | Thing::Start(_))) {
+            self.timeline_settle_to(pb, s, target, run);
+        }
+        if !hand {
+            self.update_one(pb, s);
+        }
         let track = (self.playbacks.get(&run.id))
             .and_then(|p| p.timeline.as_ref())
             .and_then(|tl| tl.tracks.get(ti));
@@ -779,22 +1315,20 @@ impl Engine {
                 }
             }
             Thing::Wake => match run.tracks.get_mut(ti).and_then(|t| t.wake.take()) {
-                Some((_, Wake::Link(cue))) => self.cue_event(run, ti, key.pos, s, Some(cue)),
-                Some((_, Wake::Fallen)) => {
-                    self.timeline_settle(pb, s);
-                    self.update_one(pb, s);
+                Some((_, Wake::Link(cue))) => {
+                    self.cue_event(run, ti, key.pos, s, Some(cue));
+                    if run.jumping {
+                        self.timeline_skip_rounds(run, ti, key.pos, cue);
+                    }
                 }
-                None => {}
+                Some((_, Wake::Fallen)) | None => {}
             },
             Thing::Point(_) => {
                 if let Some(seg) = point {
                     self.clip_point(pb, seg, s);
                 }
             }
-            Thing::Cross => {
-                self.timeline_settle(pb, s);
-                self.set_line(pb, self.settings.ltp_trigger_level, s);
-            }
+            Thing::Cross => self.set_line(pb, self.settings.ltp_trigger_level, s),
             Thing::End => self.clip_end(run, ti, key.pos, s, true),
         }
     }
@@ -814,6 +1348,15 @@ impl Engine {
         }
     }
 
+    /// The level of point `j` of the clip that governs on the track.
+    fn point_level(&self, run: &TimelineRun, ti: usize, j: usize) -> Option<f32> {
+        let tk = (self.playbacks.get(&run.id))
+            .and_then(|p| p.timeline.as_ref())?
+            .tracks
+            .get(ti)?;
+        find_clip(tk, tr_clip(run, ti)?)?.points.get(j).map(|p| p.1)
+    }
+
     /// TML-07: Go to cue (or Off) on a list, at the moment `s`; an event on something that is
     /// no list any more fires it at full (off releases it).
     fn cue_event(
@@ -827,7 +1370,6 @@ impl Engine {
         let Some(pb) = run.tracks.get(ti).map(|t| t.playback) else {
             return;
         };
-        self.timeline_settle(pb, s);
         let list = self.playbacks.get(&pb).is_some_and(is_list);
         let Some(n) = cue else {
             self.release_inner(pb, s);
@@ -890,7 +1432,6 @@ impl Engine {
         if let Some(t) = run.tracks.get_mut(ti) {
             t.clip = Some((seg.start, seg.id));
         }
-        self.timeline_settle(pb, s);
         let level = match seg.next {
             Some(n) if seg.level <= 0.0 && n > 0.0 => TINY,
             _ => seg.level,
@@ -917,7 +1458,6 @@ impl Engine {
     /// TML-07: a point of the clip that governs: the fader goes to its level. A point at 0 from
     /// which the line rises again lets go first and then comes in with the tiny level.
     fn clip_point(&mut self, pb: PlaybackId, seg: Seg, s: Timestamp) {
-        self.timeline_settle(pb, s);
         if seg.level <= 0.0 && seg.next.is_some_and(|n| n > 0.0) {
             self.set_line(pb, 0.0, s);
             self.set_line(pb, TINY, s);
@@ -944,12 +1484,16 @@ impl Engine {
                 let started = tk.clips.partition_point(|c| secs(c.start) <= pos + EPS);
                 let open = |c: &&Clip| Some((c.start, c.id)) != ended && clip_end(c) > pos + EPS;
                 let clip = tk.clips.iter().take(started).rev().find(open)?;
-                Some(((clip.start, clip.id), level_at(clip, pos).0))
+                Some((
+                    (clip.start, clip.id),
+                    level_at(clip, pos).0,
+                    next_level(clip, pos),
+                ))
             });
-        self.timeline_settle(pb, s);
-        if let (Some((c, level)), Some(t)) = (covering, run.tracks.get_mut(ti)) {
+        if let (Some((c, level, next)), Some(t)) = (covering, run.tracks.get_mut(ti)) {
             t.clip = Some(c);
             self.set_line(pb, level, s);
+            self.fall_from(pb, next, level, s);
             return;
         }
         self.set_line(pb, 0.0, s);
@@ -958,54 +1502,191 @@ impl Engine {
             .playbacks
             .get(&pb)
             .map_or(0.0, |p| f64::from(p.times().fade_out));
-        if let (Some((_, from)), Some(t)) = (fall, run.tracks.get_mut(ti)) {
-            t.wake = Some((pos + f64::from(from) * fade_out + 1e-6, Wake::Fallen));
+        // The fall reaches 0 `from * fade_out` after it began, which can be before `s`.
+        if let (Some((since, from)), Some(t)) = (fall, run.tracks.get_mut(ti)) {
+            let at = pos - (s - since) + f64::from(from) * fade_out + 1e-6;
+            t.wake = Some((at.max(pos), Wake::Fallen));
         }
+    }
+
+    /// What a tick does to a release that is over: its end value goes into `held` and it is
+    /// dropped. For the playbacks of the tracks at the moment an event happens, each at the
+    /// moment its release ended.
+    fn timeline_expire(&mut self, run: &TimelineRun, s: Timestamp) {
+        // In the order they ended: a release that ends later was still merging with the others.
+        let mut over: Vec<(Timestamp, PlaybackId)> = Vec::new();
+        for t in &run.tracks {
+            let Some(state) = self.states.get(&t.playback) else {
+                continue;
+            };
+            let ended = (state.release.as_ref())
+                .and_then(|r| Some(r.start? + f64::from(r.duration)))
+                .filter(|end| *end <= s);
+            let falls = state.falls.iter().any(|f| f.finished(s));
+            if let Some(end) = ended.or(falls.then_some(s)) {
+                over.push((end, t.playback));
+            }
+        }
+        over.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (end, id) in over {
+            self.timeline_settle_to(id, end, None, run);
+        }
+    }
+
+    /// The LTP attributes a playback's cue (or its one look) sets, sorted, resolved against the
+    /// fixtures' modes.
+    fn ltp_base(&self, id: PlaybackId, cue: Option<CueNumber>) -> Vec<Ltp> {
+        let Some(p) = self.playbacks.get(&id) else {
+            return Vec::new();
+        };
+        let mut keys: Vec<(Item, &str)> = Vec::new();
+        if is_list(p) {
+            let at = cue.and_then(|n| p.cues.iter().position(|c| c.number == n));
+            keys.extend(at.into_iter().flat_map(|at| p.state_keys(at)));
+        } else if let Some(values) = p.values() {
+            let names = values
+                .iter()
+                .flat_map(|(i, a)| a.keys().map(move |n| (*i, n.as_str())));
+            keys.extend(names);
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        let mut out = Vec::with_capacity(keys.len());
+        // What a mode says of a name is looked up once, not for every fixture.
+        let mut memo: Vec<(ModeKey, Option<Ltp>)> = Vec::new();
+        for (item, name) in keys {
+            let Some(mode) =
+                (self.fixtures.get(&item.fixture)).and_then(|f| resolve_mode(&self.profiles, f))
+            else {
+                continue;
+            };
+            let key = (std::ptr::from_ref(mode), item.cell, name);
+            let found = match memo.iter().find(|(k, _)| *k == key) {
+                Some((_, f)) => f.clone(),
+                None => {
+                    let l = mode
+                        .item_logical(item.cell, name)
+                        .filter(|l| l.kind == AttributeKind::Ltp);
+                    let f = l.map(|l| Ltp {
+                        item,
+                        name: name.to_string(),
+                        group: l.group,
+                        emitter: l.emitter,
+                        sixteen_bit: l.sixteen_bit,
+                        default: l.default,
+                    });
+                    memo.push((key, f.clone()));
+                    f
+                }
+            };
+            out.extend(found.map(|f| Ltp { item, ..f }));
+        }
+        out
     }
 
     /// What `held` has to say at the moment `s` for what the playback can touch, so that a Go,
     /// a fade or a release that starts then finds the LTP output as it was, and a release
     /// that is over by then has put its end value there.
-    fn timeline_settle(&mut self, id: PlaybackId, s: Timestamp) {
-        let mut pairs: Vec<(Item, String)> = Vec::new();
+    /// For a list that goes to `cue` also what the state of that cue holds.
+    fn timeline_settle_to(
+        &mut self,
+        id: PlaybackId,
+        s: Timestamp,
+        cue: Option<CueNumber>,
+        run: &TimelineRun,
+    ) {
+        let cached = (run.holders.is_some())
+            .then(|| run.pairs.0.lock().ok())
+            .flatten()
+            .map(|mut m| {
+                (m.entry((id, cue)))
+                    .or_insert_with(|| std::sync::Arc::new(self.ltp_base(id, cue)))
+                    .clone()
+            });
+        let base = cached.unwrap_or_else(|| std::sync::Arc::new(self.ltp_base(id, cue)));
+        // What else the playback has running: fades of a cue it left, what it fades from, a release.
+        let mut extra: Vec<(Item, &str)> = Vec::new();
         if let (Some(p), Some(state)) = (self.playbacks.get(&id), self.states.get(&id)) {
             if is_list(p) {
-                pairs.extend(state.run.attributes().map(|(i, n)| (i, n.to_string())));
-            } else if let Some(values) = p.values() {
-                for (i, a) in values {
-                    pairs.extend(a.keys().map(|n| (*i, n.clone())));
-                }
+                extra.extend(state.run.attributes());
             }
             for (i, a) in &state.from {
-                pairs.extend(a.keys().map(|n| (*i, n.clone())));
+                extra.extend(a.keys().map(|n| (*i, n.as_str())));
             }
             for (i, a) in state.release.iter().flat_map(|r| &r.entries) {
-                pairs.extend(a.keys().map(|n| (*i, n.clone())));
+                extra.extend(a.keys().map(|n| (*i, n.as_str())));
             }
         }
-        pairs.sort();
-        pairs.dedup();
-        let src = MergeSources {
-            playbacks: &self.playbacks,
-            states: &self.states,
-            programmer: self.blind.as_ref().unwrap_or(&self.programmer),
-            palettes: &self.palettes,
-            swop_owner: self.swop_owner,
+        let known = |&(i, n): &(Item, &str)| {
+            base.binary_search_by(|b| (b.item, b.name.as_str()).cmp(&(i, n)))
+                .is_ok()
         };
-        let values: Vec<(Item, String, Value)> = (pairs.into_iter())
-            .filter_map(|(item, name)| {
-                let fixture = self.fixtures.get(&item.fixture)?;
-                let mode = resolve_mode(&self.profiles, fixture)?;
-                let l = mode
-                    .item_logical(item.cell, &name)
-                    .filter(|l| l.kind == AttributeKind::Ltp)?;
+        extra.retain(|x| !known(x));
+        extra.sort_unstable();
+        extra.dedup();
+        let mut all: Vec<(Item, &str, Option<&Ltp>)> = base
+            .iter()
+            .map(|b| (b.item, b.name.as_str(), Some(b)))
+            .collect();
+        all.extend(extra.into_iter().map(|(i, n)| (i, n, None)));
+        // By fixture: the fixture, its mode and its holders are looked up once.
+        let programmer = self.blind.as_ref().unwrap_or(&self.programmer);
+        let mut on: Vec<(PlaybackId, &Playback, &PlaybackState)> = Vec::new();
+        // The playbacks that can propose or release anything now.
+        let active: Vec<(PlaybackId, &Playback, &PlaybackState)> = (self.playbacks.iter())
+            .filter_map(|(id, p)| Some((*id, p, self.states.get(id)?)))
+            .filter(|(_, _, st)| st.activated.is_some() || st.release.is_some())
+            .collect();
+        for group in all.chunk_by(|a, b| a.0.fixture == b.0.fixture) {
+            let Some(fixture) = group
+                .first()
+                .and_then(|(i, ..)| self.fixtures.get(&i.fixture))
+            else {
+                continue;
+            };
+            let Some(mode) = resolve_mode(&self.profiles, fixture) else {
+                continue;
+            };
+            // Of the holders only those that can propose or release anything count.
+            let holding = (run.holders.as_ref()).and_then(|h| h.get(&fixture.id));
+            on.clear();
+            // Both lists are in id order.
+            let mut up = active.iter().peekable();
+            for id in holding.into_iter().flatten() {
+                while up.next_if(|a| a.0 < *id).is_some() {}
+                if let Some(a) = up.next_if(|a| a.0 == *id) {
+                    on.push(*a);
+                }
+            }
+            let src = MergeSources {
+                playbacks: &self.playbacks,
+                states: &self.states,
+                programmer,
+                palettes: &self.palettes,
+                swop_owner: self.swop_owner,
+                only: holding.map(|_| on.as_slice()),
+            };
+            for &(item, name, known) in group {
+                let l = match known {
+                    Some(k) => LogicalAttribute {
+                        name,
+                        group: k.group,
+                        kind: AttributeKind::Ltp,
+                        emitter: k.emitter,
+                        sixteen_bit: k.sixteen_bit,
+                        default: k.default,
+                    },
+                    None => match mode.item_logical(item.cell, name) {
+                        Some(l) if l.kind == AttributeKind::Ltp => l,
+                        _ => continue,
+                    },
+                };
                 let held =
                     merge_attribute(&src, fixture, mode, &l, s, (item.cell, &|_| false), None);
-                Some((item, name, held?.value))
-            })
-            .collect();
-        for (item, name, value) in values {
-            self.put_held(item, &name, value);
+                if let Some(h) = held {
+                    put_held(&mut self.held, item, name, h.value);
+                }
+            }
         }
         if let Some(state) = self.states.get_mut(&id) {
             if state.release.as_ref().is_some_and(|r| r.finished(s)) {
@@ -1013,6 +1694,27 @@ impl Engine {
             }
             state.falls.retain(|f| !f.finished(s));
         }
+    }
+}
+
+/// Sets what an LTP attribute holds; a cell without an entry of its own follows its fixture.
+fn put_held(
+    held: &mut BTreeMap<Item, BTreeMap<String, Value>>,
+    item: Item,
+    name: &str,
+    value: Value,
+) {
+    if item.cell.is_some() && held_value(held, item, name).is_none() {
+        return;
+    }
+    match (held.get_mut(&item).and_then(|a| a.get_mut(name)), item.cell) {
+        (Some(slot), _) => *slot = value,
+        (None, None) => {
+            held.entry(item)
+                .or_default()
+                .insert(name.to_string(), value);
+        }
+        (None, Some(_)) => {}
     }
 }
 
