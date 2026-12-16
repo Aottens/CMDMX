@@ -112,7 +112,7 @@ the backlog, not the whole idea.
 | IDEA-84 | Before a spec is written, the harness judges whether field research is needed; if so, research agents report on how others solve it first | built (RSB-01); spec `research.md` RSC-01..09 | harness, now (owner, 2026-12-14) | RSC: the harness (`CLAUDE.md`), `docs/research/` |
 | IDEA-85 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md`; V3j VIS-92..96 (VIZ-14), research `docs/research/beam-look.md`; V3k VIS-97..102, gobos, built (VIZ-15), research `docs/research/beam-gobos.md`; V3l VIS-103..108, beams cut by trusses, built (VIZ-16), research `docs/research/beam-trusses.md` | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
 | IDEA-86 | Placing parts in CMDMXVIZ feels vague (a click adds at once): navigation tools first, then a place button and a ghost to place with | specced: `visualiser.md` VIS-86..91 (VIZ-13; approved 2026-12-14); research `docs/research/visualiser-tools.md` | CMDMXVIZ track, now (owner 2026-12-14) | VIS-12, 37, 38, 41, 63, 69 (`ui.rs`, `window.rs`) |
-| IDEA-87 | A presentation app of our own, as ProPresenter: songs, layouts, several screens, NDI, Blackmagic, corner pin and edge blend; runs fully without CMDMX, and together they form an ecosystem | triaged | a track of its own, after the first service (owner 2026-12-16) | a new product with its own brief; MED, CTL, TML, LNK and BRD as touch points |
+| IDEA-87 | A presentation app of our own, as ProPresenter: songs, layouts, several screens, NDI, Blackmagic, corner pin and edge blend; runs fully without CMDMX, and together they form an ecosystem | specced | a project of its own, [CMVERSE](https://github.com/Aottens/CMVERSE); builds after the first service (owner 2026-12-16) | its own repo; MED, CTL, TML, LNK and BRD as touch points |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1532,6 +1532,9 @@ Blackmagic integratie, NDI, meerdere schermen, 1 centrale database aan nummers, 
 snelheid, bij beamers edge blend en aanpassen van losse projectoren (corner pin enzo). Integratie met CMDMX"; "Ding is
 inderdaad dat ik een ecosysteem wil ontwikkelen"; "het wordt een volledig eigen app die los kan draaien van de rest, dus
 je kan ervoor kiezen om het systeem volledig te adopteren, of slechts een gedeelte."
+**Where it lives now (owner, 2026-12-16):** a project of its own, apart from CMDMX: <https://github.com/Aottens/CMVERSE>
+(working name CMVERSE), with the same harness. Its specs, research, questions and tasks are kept there; what follows here
+is where it started. Here only what CMDMX itself has to change for the link gets a task, when that is planned.
 **Shape, as decided by the owner:**
 - An app of its own, complete without CMDMX or CMDMXVIZ. A user adopts the whole system or only a part of it.
 - Together they know each other; the look and feel is the same.
@@ -1552,7 +1555,7 @@ only), the login and Bonjour (LNK), the app's theme. Not reusable: `cmdmx-media`
 A timeline per song (TML) can refer to a song of this app in a later schema.
 **Found so far (2026-12-16, first look, not field research):**
 - CCLI takes no new partners for the SongSelect API (<https://documenter.gw.postman.com/view/metadata/TzseGkmA>).
-- DeckLink Duo 2 and Quad 2 need a Mac Pro; UltraStudio Express HD gives fill and key
+- DeckLink Duo 2 and Quad 2: Blackmagic's page names a Mac Pro; in a Thunderbolt chassis not tried. UltraStudio Express HD gives fill and key
   (<https://www.blackmagicdesign.com/products/decklink/techspecs>,
   <https://www.blackmagicdesign.com/products/ultrastudio/techspecs>). Nothing tried on hardware.
 - NDI's SDK is royalty-free, with terms on naming, linking and the EULA when its library is shipped
