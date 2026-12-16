@@ -149,6 +149,12 @@ pub enum Arrangement {
     Circle {
         radius: f32,
     },
+    /// ZON-26: the placed fixtures, in the order given, at one height or evenly from `first` to
+    /// `last`; x, y and the rest stay.
+    Height {
+        first: f32,
+        last: Option<f32>,
+    },
 }
 
 /// PLN-05

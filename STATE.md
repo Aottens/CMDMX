@@ -13,7 +13,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Next
 1. The first service (VS4-07, VS4-03 below), a volunteer perhaps in Easy mode (IDEA-83); 1.0 if it goes well (REL-26).
 2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
-3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
+3. Zones (IDEA-63, IDEA-65) play video, NDI and the media library, stand in space and fill volumes, set in the app.
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
 5. CMDMXVIZ ships in the service candidate as a preview, gobos and truss shadows included; next FIX-110.
 6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
@@ -40,12 +40,11 @@ Programming and small checks:
 - With a Stream Deck or the BCF2000 on the desk, tick *Programming from a surface* and *Lock from a surface* in
   `tests/hardware/streamdeck.md`, and its new Unfold line under *On-screen deck* (a ⌥-drop while unfolded).
 - Tick the open lines of `tests/manual/selection-orders.md`, Stap 2 and 10 of `tests/manual/plan.md` (⌘-drop,
-  ⌥-pan, accessibility) and, with a second screen, Stap 6 of `tests/manual/plan-window.md`; the next *Import GDTF*
-  run in `tests/manual/app-patch.md` also checks the sheet fixes.
+  ⌥-pan, accessibility), *By hand* in `tests/manual/zones-3d.md` and, with a second screen, Stap 6 of
+  `tests/manual/plan-window.md`; the next *Import GDTF* run in `tests/manual/app-patch.md` also checks the sheet fixes.
 - In CMDMXVIZ, Stap 90, 93, 94, 96, 97 and 99 (keys, Import) of `tests/manual/visualiser.md`.
-- HWB-11 the top plate (`tests/hardware/top-plate.md`), the 1.5 mm engraving plate (owner, 2026-11-23): the stiffness
-  and fader steps can run now on the first strip: which backing is stiff enough? The key steps wait for Laserlokaal's
-  recut (the first strip has the acrylic's key windows): which MX hole clips?
+- HWB-11 the top plate (`tests/hardware/top-plate.md`), the 1.5 mm engraving plate: on the first strip, now, which
+  backing is stiff enough? The key steps wait for Laserlokaal's recut (acrylic's key windows): which MX hole clips?
 
 ## Blocked
 - Nothing.

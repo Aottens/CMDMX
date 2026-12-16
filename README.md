@@ -41,9 +41,9 @@ Phase 1, under active development, not yet trusted for a full show. CMDMX has dr
 interface: fades comparable with Lightkey, and `kill -9` mid-show dropped no DMX frame. Phase 2 is well along: the rig
 plan, effect layers and pixel effects, zones with video and NDI in planes and volumes, the media library, and
 programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), a volunteer
-perhaps in Easy mode; the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs
-(LNK-05). Beside it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next
-release that opens MVR plots, draws gobos and cuts beams with trusses ([spec](specs/modules/visualiser.md)).
+perhaps in Easy mode; a second Mac on the console, built, its run on two Macs (LNK-05). Beside it run the open-hardware
+desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next release that opens MVR plots, draws gobos
+and cuts beams with trusses ([spec](specs/modules/visualiser.md)).
 [`STATE.md`](STATE.md), [`BACKLOG.md`](BACKLOG.md), [manual](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -281,8 +281,7 @@ blend, and Size, Speed, Angle, Zoom and Repeat on the wheels.*
   cue crossfades one entry into the next. A zone can stand in space: on the floor plan (Top), across the stage facing
   the audience (Front), along its side (Side) or tilted, with the picture upright and a depth range that takes only
   the truss or only the floor, or fill a box in space: a volume, where a picture runs through the third axis and
-  three contents live in 3D (a wash rising from the floor to the truss, shells out from a point, 3D noise); set
-  through the assistant or the API for now, the Plan's views follow.
+  three contents live in 3D (a wash rising from the floor to the truss, shells out from a point, 3D noise).
 - A media library in the engine: stills (PNG, JPEG, HEIC, TIFF), videos and NDI sources kept by name, imported
   several at once into `~/Documents/CMDMX/Media`; each entry knows which zone layers, masks, cues and palettes use it,
   can be renamed, tagged, replaced or removed (not while used), and a file that moved is found again by its contents.
@@ -291,6 +290,9 @@ blend, and Size, Speed, Angle, Zoom and Repeat on the wheels.*
   files from Finder to import; a playing preview, Used by (jumps to the zone's layer in the Composer), Rename, Tags,
   Replace…, Reveal and Remove (dimmed with the reason while used); Remove unused and Collect media…. Its entries drag
   onto Composer layers and the Effect editor's image well; the Composer's browser and that picker list the same library.
+- The Plan from above, from the front and from the side: **Top · Front · Side** with the same symbols and colours,
+  heights by drag or with **Height** (one height, or an even line), and zones drawn in the view they stand in. The
+  Composer sets a zone's plane, tilt, depth range or volume, and offers the 3D contents on a volume.
 - Zones in the app: each zone is a named frame on the Plan with a faint fill of its picture; in Edit a *Zone* tool
   draws one, *Zone from selection* puts one around the selected fixtures, and handles move, resize and turn it. The
   *Composer* window (⌥⌘Z, or *Composer* on the Plan) lists the zones with live pictures, shows each layer as a card

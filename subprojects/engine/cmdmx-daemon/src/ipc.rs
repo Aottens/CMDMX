@@ -271,10 +271,13 @@ pub enum Command {
         name: String,
         rect: Option<Rect>,
         template: Option<cmdmx_core::zone::Template>,
+        /// ZON-26: the plane of the view the zone is drawn in; absent is `Top`.
+        plane: cmdmx_core::zone::Plane,
     },
     ZoneFromSelection {
         name: String,
         template: Option<cmdmx_core::zone::Template>,
+        plane: cmdmx_core::zone::Plane,
     },
     /// ZON-14: handed to the main loop as `Event::NdiSources`, never applied.
     NdiSources,
@@ -1584,6 +1587,18 @@ fn opt_f32(v: &serde_json::Value, key: &str) -> Result<Option<f32>, String> {
     }
 }
 
+/// ZON-26: the optional `plane` of a zone to make; absent is `Top`.
+fn zone_plane(v: &serde_json::Value) -> Result<cmdmx_core::zone::Plane, String> {
+    match v.get("plane") {
+        None => Ok(cmdmx_core::zone::Plane::Top),
+        Some(_) => field(
+            v,
+            "plane",
+            "a plane (Top, Front, Side, Volume or a Tilted object)",
+        ),
+    }
+}
+
 /// A field that deserialises as `T` (a cell, an enum).
 fn field<T: serde::de::DeserializeOwned>(
     v: &serde_json::Value,
@@ -2179,10 +2194,12 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 )?),
             },
             template: zone_template(&v)?,
+            plane: zone_plane(&v)?,
         }),
         Some("zone.from_selection") => Ok(Command::ZoneFromSelection {
             name: string(&v, "name")?,
             template: zone_template(&v)?,
+            plane: zone_plane(&v)?,
         }),
         Some("ndi.sources") => Ok(Command::NdiSources),
         Some("zone.preview") => match v.get("on") {
@@ -2729,6 +2746,10 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 },
                 "circle" => Arrangement::Circle {
                     radius: number(&v, "radius")?,
+                },
+                "height" => Arrangement::Height {
+                    first: number(&v, "first")?,
+                    last: opt_f32(&v, "last")?,
                 },
                 other => return Err(format!("unknown shape \"{other}\"")),
             },
@@ -3970,6 +3991,8 @@ struct ZoneInfo<'a> {
     /// ZON-23: the box of a volume, else null.
     #[serde(rename = "box")]
     volume: Option<cmdmx_core::zone::Box3>,
+    /// ZON-26: the corners of a tilted canvas, else null.
+    corners: Option<[[f32; 3]; 4]>,
     slice: cmdmx_core::zone::Slice,
     /// `[fixture, cell | null, u, v]`, and `w` after them in a volume.
     members: Vec<MemberRow>,
@@ -4004,6 +4027,7 @@ fn zone_infos(engine: &Engine) -> Vec<ZoneInfo<'_>> {
             plane: z.plane,
             depth: z.depth,
             volume: z.volume,
+            corners: z.corners(),
             slice: z.slice,
             order,
             members: (engine.zone_members(z.id).unwrap_or_default().iter())
@@ -14363,6 +14387,7 @@ mod tests {
                 name: "Stage".into(),
                 rect: Some(rect),
                 template: None,
+                plane: cmdmx_core::zone::Plane::Top,
             }
         );
         assert_eq!(
@@ -14370,6 +14395,7 @@ mod tests {
             Command::ZoneFromSelection {
                 name: "Front".into(),
                 template: None,
+                plane: cmdmx_core::zone::Plane::Top,
             }
         );
         assert_eq!(
@@ -14518,6 +14544,7 @@ mod tests {
                 name: "Wave".into(),
                 rect: None,
                 template: Some(Template::ColourWave),
+                plane: cmdmx_core::zone::Plane::Top,
             }
         );
         assert_eq!(
@@ -14526,6 +14553,7 @@ mod tests {
                 name: "V".into(),
                 rect: None,
                 template: Some(Template::Video { media: Some(3) }),
+                plane: cmdmx_core::zone::Plane::Top,
             }
         );
         assert_eq!(
@@ -14534,6 +14562,7 @@ mod tests {
                 name: "V".into(),
                 rect: None,
                 template: Some(Template::Video { media: None }),
+                plane: cmdmx_core::zone::Plane::Top,
             }
         );
         assert_eq!(
@@ -14541,6 +14570,7 @@ mod tests {
             Command::ZoneFromSelection {
                 name: "R".into(),
                 template: Some(Template::Ripple),
+                plane: cmdmx_core::zone::Plane::Top,
             }
         );
         assert_eq!(
@@ -14549,6 +14579,7 @@ mod tests {
                 name: "T".into(),
                 rect: None,
                 template: Some(Template::Text),
+                plane: cmdmx_core::zone::Plane::Top,
             }
         );
         for bad in [
@@ -14852,6 +14883,83 @@ mod tests {
         assert_eq!(v["zones"][0]["members"], json!([[1, null, 0.75, 0.5, 0.5]]));
     }
 
+    // IPC-74 (ZON-26, 27, ZDB-03): a zone made on the plane of a view, a height for the selection,
+    // and the corners of a tilted canvas.
+    #[test]
+    fn ipc_74_zones_are_made_on_a_plane_and_heights_arranged() {
+        use cmdmx_core::patch::Arrangement;
+        use cmdmx_core::zone::Plane;
+        let ok = |json: &str| parse_command(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        let rect = r#""rect":{"x":0,"y":0,"z":2,"w":4,"h":4}"#;
+        let made = |plane: &str| {
+            let s = format!(r#"{{"v":1,"cmd":"zone.create","name":"F",{rect}{plane}}}"#);
+            match ok(&s) {
+                Command::ZoneCreate { plane, .. } => plane,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(made(""), Plane::Top);
+        assert_eq!(made(r#","plane":"Front""#), Plane::Front);
+        match ok(r#"{"v":1,"cmd":"zone.from_selection","name":"S","plane":"Side"}"#) {
+            Command::ZoneFromSelection { plane, .. } => assert_eq!(plane, Plane::Side),
+            other => panic!("{other:?}"),
+        }
+        assert!(parse_command(r#"{"v":1,"cmd":"zone.create","name":"F","plane":"Up"}"#).is_err());
+        let height = |s: &str| match ok(s) {
+            Command::PatchArrange { arrangement, .. } => arrangement,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            height(r#"{"v":1,"cmd":"patch.arrange","ids":[3],"shape":"height","first":4.5}"#),
+            Arrangement::Height {
+                first: 4.5,
+                last: None
+            }
+        );
+        assert_eq!(
+            height(
+                r#"{"v":1,"cmd":"patch.arrange","ids":[3],"shape":"height","first":1,"last":2}"#
+            ),
+            Arrangement::Height {
+                first: 1.0,
+                last: Some(2.0)
+            }
+        );
+        assert!(
+            parse_command(r#"{"v":1,"cmd":"patch.arrange","ids":[3],"shape":"height"}"#).is_err()
+        );
+    }
+
+    #[test]
+    fn ipc_74_a_tilted_zone_carries_its_corners() {
+        use cmdmx_core::zone::{Plane, Rect, ZoneSet};
+        let mut e = zone_engine();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            z: 3.0,
+            w: 2.0,
+            h: 1.0,
+            rot: 0.0,
+        };
+        let z = e.zone_create("Stage", rect).unwrap();
+        assert_eq!(snapshot_of(&e)["zones"][0]["corners"], json!(null));
+        let flat = Plane::Tilted {
+            pan: 0.0,
+            tilt: 0.0,
+        };
+        e.zone_set(z, &[ZoneSet::Plane(flat)]).unwrap();
+        assert_eq!(
+            snapshot_of(&e)["zones"][0]["corners"],
+            json!([
+                [-1.0, -0.5, 3.0],
+                [1.0, -0.5, 3.0],
+                [1.0, 0.5, 3.0],
+                [-1.0, 0.5, 3.0]
+            ])
+        );
+    }
+
     #[test]
     fn ipc_74_the_catalogue_lists_the_3d_contents() {
         let v = snapshot_of(&engine());
@@ -14936,6 +15044,7 @@ mod tests {
                 name: "A".into(),
                 rect: None,
                 template: Some(Template::Ambilight { source: None }),
+                plane: cmdmx_core::zone::Plane::Top,
             }
         );
         assert_eq!(
@@ -14948,6 +15057,7 @@ mod tests {
                 template: Some(Template::Ambilight {
                     source: Some("PC (1)".into())
                 }),
+                plane: cmdmx_core::zone::Plane::Top,
             }
         );
         let mut e = zone_engine();

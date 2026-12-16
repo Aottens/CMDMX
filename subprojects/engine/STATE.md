@@ -119,9 +119,15 @@ in `place`. The engine only stores them. Schema 30 (29 -> 30 changes nothing els
 MLB-02 (2026-12-10, MED-09): `ShowStore::with_media_dir`, and `show.list` answers `media_dir` so the app can reveal
 the media folder; test `med_09_show_list_answers_the_media_folder`.
 
+ZDB-03 (2026-12-16, ZON-26, 27; IPC-74): `Arrangement::Height {first, last}` (an even line in selection order, x and y
+kept, unplaced fixtures skipped); `zone_create_on` and `zone_from_selection_on` take a plane; `zone_set` to `Volume`
+without a box makes one from the zone's rect and the placed fixtures (`box_from`); `Zone::corners()` gives a `Tilted`
+zone's outline in metres, in the snapshot as `corners`. IPC: `plane` on `zone.create` and `zone.from_selection`,
+`patch.arrange {shape: "height", first, last?}`. Tests `cmdmx-core/tests/zones_views.rs`, `ipc_74_…`.
+
 ZDB-02 (2026-12-10, ZON-23, 24; IPC-74): `Plane::Volume`, `zone::Box3` {x, y, z, w, d, h, rot}, `zone::Slice` {Top,
 Front, Side}; `Zone.volume` (key `box`) and `slice`, absent from JSON when none and Front; `ZoneSet::Box`/`Slice`;
-`zone_set` validates the zone as it would be (Volume needs a box). `Member.w` for a volume's members. `Run.points` holds
+`zone_set` validates the zone as it would be (a loaded Volume needs a box; since ZDB-03 a set makes one). `Member.w` for a volume's members. `Run.points` holds
 each member's slice point (a, b, c), made in `build`; `compose` takes it, 2D contents and masks act on (a, b), a flat
 zone's c is ½. `Content::Generator3 {source: Plane3 | Sphere | Noise3, map: Map3, colours, crossfade}`, sampled by
 `effect::sample_volume`. IPC: `zone.set` takes `box` and `slice`; the snapshot carries both, a volume's members are

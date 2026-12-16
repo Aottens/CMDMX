@@ -382,6 +382,7 @@ private struct Softkeys: View {
             sheet("Line", "line"), sheet("Grid", "grid"), sheet("Circle", "circle"),
             Softkey(name: "Align", sub: "to an edge", action: { ui.selectionMenu = "Align" }),
             Softkey(name: "Distribute", sub: "even spacing", action: { ui.selectionMenu = "Distribute" }),
+            sheet("Height", "height"),   // ZON-26
             Softkey(name: "Unplace", sub: "off the plan", action: { arrangeWith("Unplace") { engine.patchUnplace(ids: $0) } }),
             undoKey,
         ])
@@ -1016,7 +1017,7 @@ private struct Softkeys: View {
 
 private struct ArrangeRequest: Identifiable {
     let id = UUID()
-    let shape: String   // line, grid or circle
+    let shape: String   // line, grid, circle or height (ZON-26)
     let ids: [Int]
 }
 
@@ -1031,12 +1032,14 @@ private struct ArrangeSheet: View {
     @AppStorage("plan.spacingX") private var spacingX = 0.0
     @AppStorage("plan.spacingY") private var spacingY = 0.0
     @AppStorage("plan.radius") private var radius = 0.0
+    @AppStorage("plan.height") private var height = 0.0
     @State private var texts: [String] = []
 
     private var labels: [String] {
         switch request.shape {
         case "line": return ["Spacing (m)"]
         case "grid": return ["Columns", "Spacing across (m)", "Spacing deep (m)"]
+        case "height": return ["Height (m)", "Last height (m)"]
         default: return ["Radius (m)"]
         }
     }
@@ -1047,6 +1050,7 @@ private struct ArrangeSheet: View {
         switch request.shape {
         case "line": return [planNumber(number(spacing))]
         case "grid": return [String(columns > 0 ? columns : 4), planNumber(number(spacingX)), planNumber(number(spacingY))]
+        case "height": return [planNumber(height), ""]   // ZON-26: 0 and below are heights; the last one may stay empty
         default: return [planNumber(number(radius))]
         }
     }
@@ -1056,7 +1060,10 @@ private struct ArrangeSheet: View {
         return PlanSnap.number(texts[i])
     }
 
-    private var valid: Bool { !texts.isEmpty && texts.indices.allSatisfy { value($0) != nil } }
+    /// The last height of Height may be empty (one height for all); every other field must read.
+    private var valid: Bool {
+        !texts.isEmpty && texts.indices.allSatisfy { value($0) != nil || (request.shape == "height" && $0 == 1 && texts[$0].trimmingCharacters(in: .whitespaces).isEmpty) }
+    }
 
     private func send() {
         var fields: [String: Any] = [:]
@@ -1064,6 +1071,10 @@ private struct ArrangeSheet: View {
         case "line":
             guard let s = value(0) else { return }
             spacing = s; fields["spacing"] = s
+        case "height":
+            guard let first = value(0) else { return }
+            height = first; fields["first"] = first
+            if let last = value(1) { fields["last"] = last }
         case "grid":
             guard let c = value(0), let x = value(1), let y = value(2) else { return }
             columns = Int(c); spacingX = x; spacingY = y

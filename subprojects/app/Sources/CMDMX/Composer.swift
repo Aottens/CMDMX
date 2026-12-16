@@ -13,6 +13,14 @@ import UniformTypeIdentifiers
 enum ComposerContent {
     static let solid: [String: Any] = ["kind": "Solid", "colour": ["r": 1, "g": 1, "b": 1]]
     static let generators = ["Linear", "Radial", "Sweep", "Noise", "Text"]
+    /// ZON-27: only a Volume offers these.
+    static let volumeGenerators = ["Plane3", "Sphere", "Noise3"]
+
+    static func generator3(_ source: String) -> [String: Any] {
+        ["kind": "Generator3", "source": source,
+         "map": ["pan": 0, "tilt": source == "Plane3" ? 90 : 0, "centre": [0.5, 0.5, 0.5], "zoom": 1, "repeat": 1] as [String: Any],
+         "colours": [["r": 1, "g": 0.5, "b": 0], ["r": 0, "g": 0.1, "b": 0.6]], "crossfade": 1]
+    }
 
     static func generator(_ source: String, image: Int? = nil) -> [String: Any] {
         var map: [String: Any] = [:]
@@ -32,7 +40,7 @@ enum ComposerContent {
 private extension ZoneContent {
     func title(_ media: [MediaInfo]) -> String {
         switch kind {
-        case "Generator": return source ?? "Generator"
+        case "Generator", "Generator3": return source ?? kind
         case "Video": return media.first { $0.id == self.media }?.name ?? "Video"
         case "Ndi": return source ?? "NDI"
         default: return kind
@@ -216,6 +224,20 @@ private struct ParamSlider: View {
     }
 }
 
+/// ZON-27: an angle wheel, -180...180 degrees; a scroll step turns 1 degree (Shift: 10) and wraps.
+private struct AngleWheel: View {
+    let title: String
+    let value: Double
+    let onSet: (Double) -> Void
+    var body: some View {
+        ParamSlider(title: title, value: value, range: -180...180, live: false, format: "%.0f°", onSet: { onSet($0.rounded()) })
+            .background(ScrollCatcher { steps, flags in
+                let w = (value + Double(steps) * (flags.contains(.shift) ? 10 : 1) + 180).truncatingRemainder(dividingBy: 360)
+                onSet((w < 0 ? w + 360 : w) - 180)
+            })
+    }
+}
+
 /// A colour well in the engine's linear space; sends while it is dragged, at most 10 a second.
 private struct ColourWell: View {
     let colour: ZoneRGB
@@ -281,7 +303,7 @@ private struct Composer: View {
                 }
             }
             VLine()
-            Browser().frame(width: 200)
+            Browser(volume: chosen?.plane == .volume).frame(width: 200)
         }
         .onAppear(perform: syncPreviews)
         .onDisappear(perform: releaseAll)
@@ -410,7 +432,7 @@ private struct ZoneRow: View {
     var body: some View {
         HStack(spacing: 8) {
             LivePicture(subject: subject, pick: .composite)
-                .aspectRatio(max(zone.rect.w, 0.01) / max(zone.rect.h, 0.01), contentMode: .fit)
+                .aspectRatio(zone.canvasAspect, contentMode: .fit)
                 .frame(width: 64, height: 64)
                 .overlay(Rectangle().strokeBorder(t.line2, lineWidth: hairline))
             VStack(alignment: .leading, spacing: 2) {
@@ -430,6 +452,87 @@ private struct ZoneRow: View {
 
 // MARK: - The chosen zone
 
+/// ZON-21, ZON-22, ZON-27: the plane, its angles, the depth range, and a Volume's slice. A view of its own that does not
+/// watch the engine: the editor redraws with the live values, this row only when its zone changes (UI-70).
+private struct PlaneRow: View, Equatable {
+    @Environment(\.theme) private var t
+    let zone: ZoneInfo
+    let engine: EngineClient
+
+    nonisolated static func == (a: PlaneRow, b: PlaneRow) -> Bool { a.zone == b.zone }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { planeHead; planeTail; Spacer(minLength: 0) }.frame(minHeight: 22)
+            VStack(alignment: .leading, spacing: 4) {   // a narrow window: the angles above the depth
+                HStack(spacing: 12) { planeHead; Spacer(minLength: 0) }.frame(minHeight: 22)
+                HStack(spacing: 12) { planeTail; Spacer(minLength: 0) }.frame(minHeight: 22)
+            }
+        }
+        .padding(.horizontal, 10).padding(.bottom, 4)
+    }
+
+    @ViewBuilder private var planeHead: some View {
+        Text("Plane").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
+        Menu(planeName) {
+            ForEach(["Top", "Front", "Side", "Tilted", "Volume"], id: \.self) { n in Button(n) { choosePlane(n) } }
+        }.menuStyle(.borderlessButton).fixedSize().font(Typo.ui(Typo.small))
+        if case .tilted(let pan, let tilt) = zone.plane {
+            AngleWheel(title: "Pan", value: pan) { engine.zoneSet(zone.id, plane: .tilted(pan: $0, tilt: tilt)) }
+                .frame(minWidth: 120, idealWidth: 140, maxWidth: 170)
+            AngleWheel(title: "Tilt", value: tilt) { engine.zoneSet(zone.id, plane: .tilted(pan: pan, tilt: $0)) }
+                .frame(minWidth: 120, idealWidth: 140, maxWidth: 170)
+        }
+    }
+
+    @ViewBuilder private var planeTail: some View {
+        if zone.plane == .volume {
+            Text("Slice").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
+            Menu(zone.slice) {
+                ForEach(["Top", "Front", "Side"], id: \.self) { n in Button(n) { engine.zoneSet(zone.id, slice: n) } }
+            }.menuStyle(.borderlessButton).fixedSize().font(Typo.ui(Typo.small))
+        } else {
+            Text("Depth").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
+            Text("near").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3).lineLimit(1).fixedSize()
+            depthField(zone.depth.near) { var d = zone.depth; d.near = $0; engine.zoneSet(zone.id, depth: d.json) }
+            Text("far").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3).lineLimit(1).fixedSize()
+            depthField(zone.depth.far) { var d = zone.depth; d.far = $0; engine.zoneSet(zone.id, depth: d.json) }
+                .help("Metres from the zone; empty: no limit")
+        }
+    }
+
+    private var planeName: String {
+        switch zone.plane {
+        case .top: return "Top"
+        case .front: return "Front"
+        case .side: return "Side"
+        case .tilted: return "Tilted"
+        case .volume: return "Volume"
+        }
+    }
+
+    private func choosePlane(_ n: String) {
+        guard n != planeName else { return }
+        let p: ZonePlane
+        switch n {
+        case "Front": p = .front
+        case "Side": p = .side
+        case "Tilted": p = .tilted(pan: 0, tilt: 45)
+        case "Volume": p = .volume   // the engine makes the box
+        default: p = .top
+        }
+        engine.zoneSet(zone.id, plane: p)
+    }
+
+    /// Empty removes the bound; text that is no number is ignored.
+    private func depthField(_ v: Double?, _ send: @escaping (Double?) -> Void) -> some View {
+        CommitField(text: v.map(planNumber) ?? "", width: 48) { s in
+            if s.trimmingCharacters(in: .whitespaces).isEmpty { send(nil) }
+            else if let d = PlanSnap.number(s) { send(d) }
+        }
+    }
+}
+
 private struct ZoneEditor: View {
     @Environment(\.theme) private var t
     @EnvironmentObject private var engine: EngineClient
@@ -444,6 +547,7 @@ private struct ZoneEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             settings
+            PlaneRow(zone: zone, engine: engine).equatable()
             ForEach(zone.status, id: \.self) { line in
                 Text(line.hasPrefix(Self.silent) ? "No NDI source is sending: " + line.dropFirst(Self.silent.count) : line)
                     .font(Typo.ui(Typo.small)).foregroundStyle(t.amber)
@@ -498,7 +602,7 @@ private struct ZoneEditor: View {
     // MARK: Layer cards, bottom layer on the left
 
     private var cards: some View {
-        let aspect = max(zone.rect.w, 0.01) / max(zone.rect.h, 0.01)
+        let aspect = zone.canvasAspect
         return ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 0) {
                 ForEach(Array(zone.layers.enumerated()), id: \.offset) { i, l in
@@ -562,6 +666,9 @@ private struct ZoneEditor: View {
         Menu {
             Button("Solid white") { addLayer(ComposerContent.solid, at: nil) }
             ForEach(ComposerContent.generators, id: \.self) { s in Button(s) { addLayer(ComposerContent.generator(s), at: nil) } }
+            if zone.plane == .volume {
+                ForEach(ComposerContent.volumeGenerators, id: \.self) { s in Button(s) { addLayer(ComposerContent.generator3(s), at: nil) } }
+            }
             if !engine.videos.isEmpty { Divider() }
             ForEach(engine.videos) { m in Button(m.name) { addLayer(ComposerContent.video(m.id), at: nil) } }
         } label: {
@@ -737,6 +844,33 @@ private struct LayerControls: View {
         set("content", j)
     }
 
+    /// ZON-27: a Generator3's map, sent whole with the one value changed.
+    private func map3(_ e: ZoneContent, _ key: String, _ v: Any) {
+        change(e) { j in var m = (j["map"] as? [String: Any]) ?? [:]; m[key] = v; j["map"] = m }
+    }
+
+    private func centre(_ e: ZoneContent, _ c: [Double], _ k: Int, _ title: String) -> some View {
+        ParamSlider(title: title, value: c[safe: k] ?? 0.5, range: 0...1, live: false) { v in
+            var n = c; n[k] = v; map3(e, "centre", n)
+        }
+    }
+
+    @ViewBuilder private func volumeControls(_ e: ZoneContent) -> some View {
+        let m = e.map ?? ZoneMap()
+        let c = (0..<3).map { m.centre[safe: $0] ?? 0.5 }
+        let zoom = ParamSlider(title: "Zoom", value: m.zoom, range: 0.1...10, log: true, live: false) { map3(e, "zoom", $0) }
+        let rep = ParamSlider(title: "Repeat", value: m.repeatCount, range: 1...16, live: false, format: "%.0f") { map3(e, "repeat", Int($0.rounded())) }
+        switch e.source {
+        case "Plane3":
+            AngleWheel(title: "Pan", value: m.pan) { map3(e, "pan", $0) }
+            AngleWheel(title: "Tilt", value: m.tilt) { map3(e, "tilt", $0) }
+            zoom; rep
+        case "Sphere":
+            centre(e, c, 0, "Across"); centre(e, c, 1, "Deep"); centre(e, c, 2, "Up"); zoom; rep
+        default: zoom   // Noise3
+        }
+    }
+
     @ViewBuilder private var entryControls: some View {
         if let e = drawn {
             switch e.kind {
@@ -752,7 +886,7 @@ private struct LayerControls: View {
                     Text("Colour").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
                     ColourWell(colour: e.colour ?? ZoneRGB()) { c in change(e) { $0["colour"] = c.json; $0["palette"] = nil } }
                 }
-            case "Generator":
+            case "Generator", "Generator3":
                 HStack(spacing: 6) {
                     Text("Colours").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
                     ForEach(0..<2, id: \.self) { k in
@@ -774,6 +908,7 @@ private struct LayerControls: View {
                         }
                     }
                 }
+                if e.kind == "Generator3" { volumeControls(e) }
                 if e.source == "Image" {
                     Picker("Image", selection: Binding(get: { e.map?.image ?? -1 }, set: { id in
                         change(e) { j in var m = (j["map"] as? [String: Any]) ?? [:]; m["image"] = id; j["map"] = m }
@@ -789,6 +924,7 @@ private struct LayerControls: View {
 // MARK: - The browser
 
 private struct Browser: View {
+    let volume: Bool   // ZON-27: the chosen zone is a Volume
     @Environment(\.theme) private var t
     @EnvironmentObject private var engine: EngineClient
     @Environment(\.openWindow) private var openWindow
@@ -803,6 +939,7 @@ private struct Browser: View {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                             tile("Solid", ComposerContent.solid)
                             ForEach(ComposerContent.generators, id: \.self) { tile($0, ComposerContent.generator($0)) }
+                            if volume { ForEach(ComposerContent.volumeGenerators, id: \.self) { tile($0, ComposerContent.generator3($0)) } }
                         }
                     }
                     section("Stills", accessory: { importButton }) {

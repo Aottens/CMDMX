@@ -371,6 +371,10 @@ without a place is not drawn.
 - **Looking around:** the plan opens fitted to the placed fixtures. Pinch or turn the mouse wheel to zoom, drag with
   two fingers or ⌥-drag to move it, and press **Fit** in the title row to see every placed fixture again, with its marks
   and a margin around them. Each workspace keeps its own zoom while you visit other workspaces and screens.
+- **Three views:** **Top · Front · Side** in the title row. Front shows the rig as the audience sees it, with the height
+  up; Side shows it from stage left, the front of the stage on the left. Symbols, colours, selecting and Edit work the
+  same in each; a drag in Front changes the place across and the height, in Side the place front to back and the height. After a
+  change of heights **Fit** brings the rig back into view.
 - **The ⋯ menu:** the title row keeps the switch, **Edit** and **Fit**; **Composer**, **Expand** and **Pop Out**, and
   in Edit **Draw Zone**, **Zone from Selection** and **Grid**, are in its **⋯** menu, so the title stays readable in a
   narrow window.
@@ -444,9 +448,11 @@ select as before: Edit changes nothing in the programmer.
     at the front and then clockwise, each turned to face outwards.
   - **Align** gives them the same left, right, front or back edge, or the same middle across or deep.
   - **Distribute** keeps the two outermost and spaces the others evenly between them, across or deep.
+  - **Height** sets how high the placed fixtures hang, in metres: one height for all, or a first and a last for an even
+    line in selection order. Where they hang as seen from above stays as it is.
   - **Unplace** takes the selection off the plan.
 
-  Line, Grid and Circle ask for their values in a small sheet that remembers what you used last. With nothing selected
+  Line, Grid, Circle and Height ask for their values in a small sheet that remembers what you used last. With nothing selected
   they say what to select first.
 - **Typing a place:** the Patch table shows each fixture's **X**, **Y**, **Z** (height) and **Rot** (its turn in
   degrees, clockwise as seen from above, 0 facing the back). Select rows and type a value under **Place** to set that

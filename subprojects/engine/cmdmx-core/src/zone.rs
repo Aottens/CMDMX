@@ -772,6 +772,28 @@ impl Zone {
         }
     }
 
+    /// ZON-26: the corners (x, y, z) of a `Tilted` canvas at (u, v) = (0,0), (1,0), (1,1), (0,1).
+    pub fn corners(&self) -> Option<[[f32; 3]; 4]> {
+        if !matches!(self.plane, Plane::Tilted { .. }) {
+            return None;
+        }
+        let (eu, ev, _) = self.plane.frame();
+        let r = self.rect;
+        let (s, c) = r.rot.to_radians().sin_cos();
+        Some(
+            [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)].map(|(u, v)| {
+                // The inverse of the turn in `Rect::project`.
+                let (rx, ry) = (u * r.w, v * r.h);
+                let (a, b) = (rx * c + ry * s, ry * c - rx * s);
+                [
+                    r.x + a * eu[0] + b * ev[0],
+                    r.y + a * eu[1] + b * ev[1],
+                    r.z + a * eu[2] + b * ev[2],
+                ]
+            }),
+        )
+    }
+
     pub fn validate(&self) -> Result<(), CoreError> {
         check_name(&self.name)?;
         self.rect.validate()?;

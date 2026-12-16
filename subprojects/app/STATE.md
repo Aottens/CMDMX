@@ -1,8 +1,15 @@
 # app — State
 
-_Last updated: 2026-12-14 (FIX-84)_
+_Last updated: 2026-12-16 (ZDB-03)_
 
 ## Current step
+ZDB-03 (2026-12-16, ZON-26, 27): `PlanSide` {top, front, side} and `PlanZoneMap` (`PlanZones.swift`) turn places and
+zones into view coordinates and back; `PlanCanvas` works in those only. `PlanView` keeps `side` per window, not
+remembered. A `Tilted` zone is drawn from the engine's `corners` (moved here, sized on *Top*); a volume's box shows in
+all three views. **Height** is a softkey with a sheet (`SideColumn.swift`). The Composer's `PlaneRow` (its own view, redrawn only when its zone changes, UI-70) has Plane, *Pan* and
+*Tilt* (`AngleWheel`), Depth or Slice and wraps in a narrow window; `ZoneInfo.canvasAspect` shapes the previews;
+`Generator3` tiles and controls only for a volume. Hand run: `tests/manual/runs/2026-12-16-ZDB-03.md`.
+
 FIX-84 (2026-12-14, EZY-12, 13): in Easy the menu bar auto-hides instead of hiding (`fullScreenOptions`); `EasyMenus`
 (`ConsoleMode.swift`) greys every item but About, Quit and **Leave Easy…** (app menu, `LeaveEasyItem` in `CMDMXApp.swift`,
 calls `ui.leaveEasy`), re-walking on Easy changes and on `NSMenu` tracking, add-item and change-item notifications.

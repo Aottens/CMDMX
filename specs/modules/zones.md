@@ -301,16 +301,31 @@ canvas that stands in space, then volumes. Every fixture's height is `place.z` (
   selection, box select and Edit work in each view as on Top, and a drag in Front or Side changes x and z or y and z.
   A zone shows in the views where it stands (a `Top` zone on Top, a `Front` zone on Front; a volume on all three as its
   box) and is drawn with **Zone** in the view it should stand in. **Arrange › Height** sets z on the selection (one
-  value, or a line from a first to a last height). Tests: the hand check.
+  value, or a line from a first to a last height). Tests: the hand check; the engine's part `zon_26_…`, `ipc_74_…`.
+  *How (ZDB-03):* `patch.arrange` takes `shape: "height"` with `first` and an optional `last`: the placed fixtures of
+  the selection, in selection order, get `first`, or even steps from `first` to `last`; unplaced ones are skipped.
+  `zone.create` and `zone.from_selection` take an optional `plane` (default `Top`), so a zone drawn or made in a view
+  is one undo step; **Zone from Selection** boxes the fixtures as the view shows them. A fixture's other coordinate
+  stays in a drag; one placed from the strip in Front or Side takes 0 for it, and so does a zone drawn there. A volume
+  is moved, resized and turned on Top; in Front and Side its frame is the box's extent, its corners change the height
+  (and the width while the box stands square), and it has no turn handle. A `Tilted` canvas has no view of its own: the
+  engine sends its four `corners` (x, y, z), every view draws the outline they make, and a drag moves it; its size is
+  set on `Top`, its tilt in the Composer. Each view opens fitted.
 - **ZON-27** **In the Composer.** A zone's header gains **Plane** (Top, Front, Side, Tilted with two wheels, Volume),
   **Depth** (near and far, empty for none) and, for a volume, **Slice**; the browser's generators gain *Plane3*,
   *Sphere* and *Noise3* when the zone is a volume. The canvas preview of a `Front` zone stands upright. Tests: the hand
-  check.
+  check; the engine's part `zon_27_…`.
+  *How (ZDB-03):* choosing Volume on a zone without a box gives it one: the rect's own sides, and for the other axis
+  the placed fixtures' extent plus 0.25 m on each side (2 m around the rect with none placed); a box it had comes back.
+  Loading a volume without a box is still refused. A change between flat planes keeps the rect's numbers. A volume shows
+  no Depth (ZON-22 plays no part in it). A 3D content's own controls are *Pan* and *Tilt* (`Plane3`), *Centre*
+  (`Sphere`), *Repeat* and *Zoom*; the browser's `Plane3` starts at tilt 90, so it rises.
 - **ZON-28** **Manual and run.** The manual's *Zones* gains *Zones in 3D*: planes, the depth range, volumes, the Plan's
   views and setting heights. `tests/manual/zones-3d.md` on Art-Net (Claude listens), on a copy of *Kerk* with the
-  movers at z 0 on the stage and the truss fixtures at their real heights: a `Front` zone with a `Linear` wipe at 90°
-  runs from the movers up to the truss; a `Top` zone with `depth {near: 3}` lights only the truss; a volume with a
-  `Sphere` grows from the middle of the stage; a `Plane3` rises from floor to truss.
+  movers at z 0 on the stage and the truss fixtures at their real heights: a `Front` zone with a `Linear` wipe at 270°
+  runs from the movers up to the truss and at 90° down, as angles turn clockwise (FX-83) (amended 2026-12-16, owner);
+  a `Top` zone with `depth {near: 3}` lights only the truss; a volume with a `Sphere` grows from the middle of the
+  stage; a `Plane3` rises from floor to truss.
 
 ## Questions for the owner (P2-16)
 1. **A canvas on a plane** (Top, Front, Side, Tilted) before free 3D placement (ZON-21). *Recommended*: four choices
