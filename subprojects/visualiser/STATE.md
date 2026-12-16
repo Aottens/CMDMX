@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-16 (FIX-106..108)_
+_Last updated: 2026-12-16 (FIX-110, 111, 113)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -341,8 +341,10 @@ FIX-66 waits on the owner (VIS-56).
   the first with coloured slots counts; a dimmer and a shutter are known by name (`intensity.rs`, FIX-101): the exact
   "Dimmer", "Strobe" and "Shutter" first, then a name made only of known words, then any other HTP channel as a
   dimmer, then an exact shutter with a range that dims (FIX-107); every shutter's ranges are read by one function,
-  `range` (FIX-106); the colour is RGB or CMY, else hue and saturation (`hue_saturation` in core, which IPC-58 uses
-  too, FIX-108), else a wheel; a part's dimmer ("Background Dimmer") is not the fixture's, a fog channel no dimmer; a cell's
+  `range` (FIX-106), and a GDTF strobe range named by a number only gets its function's name first, from the kept file
+  (`put_strobes`, FIX-113: the show's profile does not change); the colour is RGB or CMY, else hue and saturation (`hue_saturation` in core, which IPC-58 uses
+  too, FIX-108), else a wheel; a part's dimmer ("Background Dimmer") is not the fixture's, a fog channel no dimmer, but
+  inside a cell a level may name its part ("Group A Value", FIX-110; its shutter not yet, FIX-114); a cell's
   intensity is its own Dimmer (else 1) times the fixture's real Dimmer (else 1), as IPC-58 gives it; a cell takes
   Pan, Tilt, Zoom and Strobe from the fixture unless it has its own.
 - `cargo test` here starts the real daemon for `vis_03_…`, `vis_15_…` and `vis_16_…`: build it first (`cargo build -p cmdmx-daemon` in

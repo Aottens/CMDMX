@@ -551,9 +551,6 @@ pub struct Applied {
     pub faults: Vec<Fault>,
 }
 
-/// VIS-98: a GDTF mode's wheel pictures: (channel, from byte, picture file).
-type GdtfSets = Vec<(u16, u8, String)>;
-
 /// The stage and one body per patched, unparked fixture, in number order.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Scene {
@@ -583,8 +580,9 @@ pub struct Scene {
     #[serde(skip)]
     gdtf_bodies: BTreeMap<(String, Option<String>), Result<Arc<Fixture3d>, String>>,
     /// VIS-98: what each profile and mode's GDTF wheels name: (channel, from byte, picture file).
+    /// VIS-20: and the strobe ranges named by a number only.
     #[serde(skip)]
-    gdtf_gobos: BTreeMap<(String, Option<String>), GdtfSets>,
+    gdtf_gobos: BTreeMap<(String, Option<String>), gdtf::Gobos>,
     /// VIS-98: the QLC+ file of each profile, read as a profile (an error is a note), and the keys
     /// handed out to be read.
     #[serde(skip)]
