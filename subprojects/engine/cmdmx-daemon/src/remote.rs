@@ -2,25 +2,29 @@
 //! salted password hash, and a WebSocket per phone that gets the patch and may rename and move
 //! fixtures and ask for Highlight. The password is hashed on the app's client thread and never
 //! reaches the tick; the tick only drains channels and `try_send`s, so a silent phone costs
-//! nothing (IPC-07).
+//! nothing (IPC-07). RMT-17..19, 26, 29: the same listener serves a second page, the Easy page
+//! for a tablet, with its own switch, password and token; each page is a `Door`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{ErrorKind, Read};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, sync_channel, Receiver, Sender, SyncSender, TryRecvError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use cmdmx_core::engine::Engine;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use tungstenite::handshake::server::{ErrorResponse, Request as WsRequest, Response};
 use tungstenite::http::StatusCode;
+use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Error as WsError, Message, WebSocket};
 
+use crate::easy_feed::{EasyFeed, View};
 use crate::ipc::{self, Command, PROTOCOL};
 
 /// RMT-01: the port until the app sets another.
@@ -41,12 +45,53 @@ pub(crate) const LOGIN_WAIT: Duration = Duration::from_secs(10);
 pub(crate) const ADDRESSES_EVERY: Duration = Duration::from_secs(2);
 /// RMT-04: bumped by every `remote.set_login` the moment it arrives, before the (slow) hashing, so
 /// the tokens and phones of the old login are dead at once and not only when the tick restarts.
-static LOGIN_GENERATION: AtomicU64 = AtomicU64::new(0);
+/// RMT-17: one counter per page, so a new Easy password does not close the phones.
+static PATCH_GENERATION: AtomicU64 = AtomicU64::new(0);
+static EASY_GENERATION: AtomicU64 = AtomicU64::new(0);
+/// RMT-26: Easy clients at once.
+const EASY_MAX: usize = 8;
+/// RMT-20: an Easy client is sent a beat this often, may answer a command with one sent within
+/// the window, and is closed after this much silence.
+const BEAT_EVERY: Duration = Duration::from_secs(1);
+const BEAT_WINDOW: Duration = Duration::from_secs(3);
+const SILENCE: Duration = Duration::from_secs(10);
+/// RMT-20: one counter for the whole process, so a number of an earlier connection is never valid
+/// on a new one.
+static BEAT: AtomicU64 = AtomicU64::new(0);
+const LATE: &str = "Too late, tap again";
+/// RMT-19: the largest WebSocket message and frame; the commands are tiny and a login is not
+/// needed to send one.
+const MAX_MESSAGE: usize = 64 * 1024;
 const WRONG: &str = "Wrong username or password";
 pub(crate) const TOO_MANY: &str = "Too many tries, wait 30 s";
 
 /// RMT-09: the phone page, style and script inline, built into the binary.
 const PAGE: &str = include_str!("remote.html");
+/// RMT-17: the Easy page (a placeholder until the page itself is built).
+const EASY_PAGE: &str = include_str!("easy_remote.html");
+
+/// RMT-17: the two pages of the remote listener.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    Patch,
+    Easy,
+}
+
+impl Page {
+    fn other(self) -> Page {
+        match self {
+            Page::Patch => Page::Easy,
+            Page::Easy => Page::Patch,
+        }
+    }
+}
+
+fn generation(page: Page) -> &'static AtomicU64 {
+    match page {
+        Page::Patch => &PATCH_GENERATION,
+        Page::Easy => &EASY_GENERATION,
+    }
+}
 
 /// RMT-02: a login as it is kept: username, salt and hash, never the password.
 #[derive(Debug, Clone, PartialEq)]
@@ -54,26 +99,33 @@ pub struct Login {
     pub username: String,
     pub salt: [u8; 16],
     pub hash: [u8; 32],
-    pub port: u16,
 }
 
-/// What the app asks of the remote, after hashing (`Event::Remote`).
+/// What the app asks of the remote, after hashing (`Event::Remote`). A missing `port` keeps the
+/// running listener's (RMT-17).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
-    Login(Login),
-    Off,
+    Set {
+        page: Page,
+        login: Login,
+        port: Option<u16>,
+    },
+    Off(Page),
 }
 
 /// From a phone's thread to the tick.
 // ponytail: one short-lived event per phone command; box `Command` if it grows again.
 #[allow(clippy::large_enum_variant)]
 pub enum RemoteEvent {
-    /// A phone logged in; the tick queues the snapshot first (RMT-06).
-    Connected(SyncSender<String>),
+    /// A phone logged in; the tick queues the snapshot first (RMT-06). An Easy client gets no
+    /// patch snapshot (RMT-19).
+    Connected(SyncSender<String>, Page),
     /// RMT-07: an allowed command; warnings go to `reply` as well as to the app.
     Command {
         cmd: Command,
         reply: SyncSender<String>,
+        /// RMT-20: the view an Easy client tapped on; `None` for a phone.
+        rev: Option<u64>,
     },
 }
 
@@ -90,15 +142,24 @@ pub(crate) fn hash(password: &str, salt: &[u8; 16]) -> [u8; 32] {
 }
 
 /// RMT-02: a new salt every time, so the same password never gives the same hash twice.
-pub fn hash_login(username: &str, password: &str, port: u16) -> Result<Login, String> {
+pub fn hash_login(page: Page, username: &str, password: &str) -> Result<Login, String> {
     let salt = random::<16>()?;
-    LOGIN_GENERATION.fetch_add(1, Ordering::SeqCst);
+    generation(page).fetch_add(1, Ordering::SeqCst);
     Ok(Login {
         username: username.to_string(),
         salt,
         hash: hash(password, &salt),
-        port,
     })
+}
+
+/// RMT-18: the Easy token is derived from the stored hash, so it survives a restart without being
+/// saved and dies with the password (every `remote.set_easy` makes a new salt). The hash itself
+/// never leaves the daemon.
+fn easy_token(hash: &[u8; 32]) -> String {
+    let mut digest = Sha256::new();
+    digest.update(b"cmdmx-easy-token-v1");
+    digest.update(hash);
+    hex(digest.finalize().as_slice())
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
@@ -128,6 +189,8 @@ pub(crate) struct Auth {
     salt: [u8; 16],
     hash: [u8; 32],
     tokens: HashSet<String>,
+    /// RMT-18: the Easy page's one token, derived from the hash.
+    fixed: Option<String>,
     /// Wrong tries per address, and until when it is refused.
     tries: HashMap<IpAddr, (u32, Option<Instant>)>,
 }
@@ -139,6 +202,7 @@ impl Auth {
             salt: login.salt,
             hash: login.hash,
             tokens: HashSet::new(),
+            fixed: None,
             tries: HashMap::new(),
         }
     }
@@ -160,11 +224,16 @@ impl Auth {
             Credentials::Password { username, password } => {
                 let right =
                     *username == self.username && same(&hash(password, &self.salt), &self.hash);
-                right
-                    .then(|| random::<16>().ok().map(|t| hex(&t)))
-                    .flatten()
+                match (&self.fixed, right) {
+                    (Some(fixed), true) => Some(fixed.clone()),
+                    (None, true) => random::<16>().ok().map(|t| hex(&t)),
+                    (_, false) => None,
+                }
             }
-            Credentials::Token(token) => self.tokens.contains(token).then(|| token.clone()),
+            Credentials::Token(token) => match &self.fixed {
+                Some(fixed) => same(fixed.as_bytes(), token.as_bytes()).then(|| token.clone()),
+                None => self.tokens.contains(token).then(|| token.clone()),
+            },
         };
         let entry = self.tries.entry(ip).or_default();
         let Some(token) = token else {
@@ -185,20 +254,32 @@ pub(crate) enum Credentials {
     Token(String),
 }
 
-/// RMT-04: the first message of a phone, `None` when it is anything else.
-fn credentials(text: &str) -> Option<Credentials> {
+/// RMT-04, 18: the first message of a client and the page it is for, `None` when it is anything
+/// else. No `page` is the patch login; `"easy"` is `{password}` or `{token}`; any other `page`,
+/// of any type, is not a login.
+fn credentials(text: &str) -> Option<(Page, Credentials)> {
     let v: Value = serde_json::from_str(text).ok()?;
     if v.get("v")?.as_u64()? != PROTOCOL || v.get("cmd")?.as_str()? != "login" {
         return None;
     }
+    let page = match v.get("page") {
+        None => Page::Patch,
+        Some(Value::String(p)) if p == "easy" => Page::Easy,
+        Some(_) => return None,
+    };
     let text = |key: &str| v.get(key)?.as_str().map(String::from);
-    match text("token") {
-        Some(token) => Some(Credentials::Token(token)),
-        None => Some(Credentials::Password {
+    let who = match (text("token"), page) {
+        (Some(token), _) => Credentials::Token(token),
+        (None, Page::Patch) => Credentials::Password {
             username: text("username")?,
             password: text("password")?,
-        }),
-    }
+        },
+        (None, Page::Easy) => Credentials::Password {
+            username: String::new(),
+            password: text("password")?,
+        },
+    };
+    Some((page, who))
 }
 
 /// RMT-03: whether a WebSocket upgrade may go ahead: exactly `/ws`, and an `Origin` that is the
@@ -231,38 +312,128 @@ fn check_origin(port: u16, req: &WsRequest, resp: Response) -> Result<Response, 
     Err(refusal)
 }
 
-/// What the threads of one listener share.
-#[derive(Clone)]
-struct Shared {
-    auth: Arc<Mutex<Auth>>,
-    events: Sender<RemoteEvent>,
-    stop: Arc<AtomicBool>,
-    count: Arc<AtomicUsize>,
-    port: u16,
-    /// `LOGIN_GENERATION` when this listener started.
+/// RMT-17: one page that is on: its logins, tokens and tries, its clients, and whether it is
+/// still open. A new login makes a new door, so the old tokens die with it.
+struct Door {
+    page: Page,
+    auth: Mutex<Auth>,
+    open: AtomicBool,
+    clients: AtomicUsize,
+    /// This page's generation counter when the door was made.
     generation: u64,
 }
 
-impl Shared {
-    /// A newer login has been set: this listener's tokens and phones are dead.
-    fn stale(&self) -> bool {
-        LOGIN_GENERATION.load(Ordering::SeqCst) != self.generation
+impl Door {
+    fn new(page: Page, login: &Login) -> Door {
+        let mut auth = Auth::new(login);
+        if page == Page::Easy {
+            auth.fixed = Some(easy_token(&login.hash));
+        }
+        Door {
+            page,
+            auth: Mutex::new(auth),
+            open: AtomicBool::new(true),
+            clients: AtomicUsize::new(0),
+            generation: generation(page).load(Ordering::SeqCst),
+        }
+    }
+
+    /// Turned off or replaced, or a newer login has been set for this page: its tokens and
+    /// clients are dead.
+    fn closed(&self) -> bool {
+        !self.open.load(Ordering::Relaxed)
+            || generation(self.page).load(Ordering::SeqCst) != self.generation
+    }
+
+    fn login(&self, ip: IpAddr, who: &Credentials) -> Result<String, &'static str> {
+        match self.auth.lock() {
+            Ok(mut auth) => auth.login(ip, who, Instant::now()),
+            Err(_) => Err(WRONG),
+        }
     }
 }
 
-/// Decrements the client count when a phone's thread ends, however it ends.
-struct Counted(Arc<AtomicUsize>);
+/// The doors of the pages that are on. They live in `Remote` and outlive a listener restart.
+#[derive(Default)]
+struct Doors {
+    patch: Option<Arc<Door>>,
+    easy: Option<Arc<Door>>,
+}
+
+impl Doors {
+    fn slot_ref(&self, page: Page) -> &Option<Arc<Door>> {
+        match page {
+            Page::Patch => &self.patch,
+            Page::Easy => &self.easy,
+        }
+    }
+
+    fn slot(&mut self, page: Page) -> &mut Option<Arc<Door>> {
+        match page {
+            Page::Patch => &mut self.patch,
+            Page::Easy => &mut self.easy,
+        }
+    }
+}
+
+/// The door of a page that is on, cloned out under a short read lock.
+fn door(doors: &RwLock<Doors>, page: Page) -> Option<Arc<Door>> {
+    doors.read().ok()?.slot_ref(page).clone()
+}
+
+/// An event from a client's thread, with the door it came through: the tick drops it when that
+/// door was closed meanwhile (a tap that raced `remote.easy_off`).
+type Tagged = (Arc<Door>, RemoteEvent);
+
+/// What the threads of one listener share.
+#[derive(Clone)]
+struct Shared {
+    doors: Arc<RwLock<Doors>>,
+    events: Sender<Tagged>,
+    stop: Arc<AtomicBool>,
+    port: u16,
+}
+
+impl Shared {
+    /// A client thread clones the door out under a short read lock and never holds the lock while
+    /// it hashes or does I/O, so the tick, which takes the write lock to swap a door, never waits
+    /// for a password hash.
+    fn door(&self, page: Page) -> Option<Arc<Door>> {
+        door(&self.doors, page)
+    }
+}
+
+/// Counts a client of a door while its thread lives, however it ends.
+struct Counted(Arc<Door>);
 
 impl Counted {
-    fn new(count: &Arc<AtomicUsize>) -> Counted {
-        count.fetch_add(1, Ordering::Relaxed);
-        Counted(Arc::clone(count))
+    /// RMT-26: `None` when an Easy page already has its 8; checked and taken in one step.
+    fn new(door: &Arc<Door>) -> Option<Counted> {
+        let max = if door.page == Page::Easy {
+            EASY_MAX
+        } else {
+            usize::MAX
+        };
+        let mut n = door.clients.load(Ordering::Relaxed);
+        loop {
+            if n >= max {
+                return None;
+            }
+            match door
+                .clients
+                .compare_exchange_weak(n, n + 1, Ordering::Relaxed, Ordering::Relaxed)
+            {
+                Ok(_) => break,
+                Err(now) => n = now,
+            }
+        }
+        Some(Counted(Arc::clone(door)))
     }
 }
 
 impl Drop for Counted {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::Relaxed);
+        self.0.clients.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -302,9 +473,14 @@ fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &str) {
         .and_then(|()| stream.write_all(body.as_bytes()));
 }
 
-/// RMT-03: one connection: the page on `GET /`, a 404 elsewhere, a WebSocket on an upgrade.
+/// RMT-03, 17, 29: one connection from a local address (a public one is dropped unread): the
+/// patch page on `GET /` and the Easy page on `GET /easy` while each is on, a 404 elsewhere, a
+/// WebSocket on an upgrade.
 #[allow(clippy::result_large_err)] // the handshake callback's error type is tungstenite's
 fn serve_connection(mut stream: TcpStream, ip: IpAddr, shared: &Shared) {
+    if !crate::link::local_peer(ip) {
+        return;
+    }
     // The listener is non-blocking, and on macOS an accepted socket inherits that.
     if stream.set_nonblocking(false).is_err()
         || stream
@@ -330,9 +506,14 @@ fn serve_connection(mut stream: TcpStream, ip: IpAddr, shared: &Shared) {
     });
     if upgrade {
         let port = shared.port;
-        if let Ok(ws) = tungstenite::accept_hdr(stream, |r: &WsRequest, resp: Response| {
-            check_origin(port, r, resp)
-        }) {
+        let config = WebSocketConfig::default()
+            .max_message_size(Some(MAX_MESSAGE))
+            .max_frame_size(Some(MAX_MESSAGE));
+        if let Ok(ws) = tungstenite::accept_hdr_with_config(
+            stream,
+            |r: &WsRequest, resp: Response| check_origin(port, r, resp),
+            Some(config),
+        ) {
             serve_phone(ws, ip, shared);
         }
         return;
@@ -343,8 +524,11 @@ fn serve_connection(mut stream: TcpStream, ip: IpAddr, shared: &Shared) {
         return;
     }
     match (method, path) {
-        (Some("GET"), Some("/")) => {
+        (Some("GET"), Some("/")) if shared.door(Page::Patch).is_some() => {
             respond(&mut stream, "200 OK", "text/html; charset=utf-8", PAGE)
+        }
+        (Some("GET"), Some("/easy")) if shared.door(Page::Easy).is_some() => {
+            respond(&mut stream, "200 OK", "text/html; charset=utf-8", EASY_PAGE)
         }
         _ => respond(
             &mut stream,
@@ -385,7 +569,63 @@ pub(crate) fn is_idle(e: &WsError) -> bool {
     matches!(e, WsError::Io(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut))
 }
 
-/// RMT-04, 05, 07: the login, then the commands and the queues, in the shape of `serve_client`.
+/// RMT-19: whether a page's client may send this command; the Easy page is an allow-list.
+fn allowed(page: Page, cmd: &Command) -> bool {
+    match page {
+        Page::Patch => matches!(
+            cmd,
+            Command::PatchMove { .. }
+                | Command::PatchName { .. }
+                | Command::PatchPark { .. }
+                | Command::PatchUnpark { .. }
+                | Command::RemoteHighlight { .. }
+        ),
+        Page::Easy => matches!(cmd, Command::EasyTap { .. } | Command::EasyLevel { .. }),
+    }
+}
+
+/// RMT-19: an Easy client's message: `None` for a right `beat` answer, else the command.
+fn easy_command(text: &str) -> Result<Option<Command>, String> {
+    let v: Value = serde_json::from_str(text).map_err(|e| format!("bad JSON: {e}"))?;
+    if v.get("cmd").and_then(Value::as_str) != Some("beat") {
+        return parse_phone_command(text).map(Some);
+    }
+    match (v.get("v").and_then(Value::as_u64), v.get("n")) {
+        (Some(PROTOCOL), Some(n)) if n.is_u64() => Ok(None),
+        (Some(PROTOCOL), _) => Err("missing or invalid \"n\"".into()),
+        _ => Err(format!(
+            "missing or unsupported \"v\" (this engine speaks v{PROTOCOL})"
+        )),
+    }
+}
+
+/// RMT-20: an Easy command's `rev`, when its `beat` is one sent on this connection within the
+/// window; `None` for a phone. The error or warning to answer with otherwise.
+fn stamp(page: Page, text: &str, beats: &VecDeque<(u64, Instant)>) -> Result<Option<u64>, String> {
+    if page == Page::Patch {
+        return Ok(None);
+    }
+    let v: Value = serde_json::from_str(text).unwrap_or_default();
+    let (Some(beat), Some(rev)) = (
+        v.get("beat").and_then(Value::as_u64),
+        v.get("rev").and_then(Value::as_u64),
+    ) else {
+        return Err(ipc::error("missing or invalid \"beat\" or \"rev\""));
+    };
+    if beats
+        .iter()
+        .any(|&(n, at)| n == beat && at.elapsed() <= BEAT_WINDOW)
+    {
+        return Ok(Some(rev));
+    }
+    Err(ipc::warning(
+        LATE,
+        &crate::shows::iso_utc(SystemTime::now()),
+    ))
+}
+
+/// RMT-04, 05, 07, 18, 19, 26: the login, then the commands and the queues, in the shape of
+/// `serve_client`.
 fn serve_phone(mut ws: WebSocket<TcpStream>, ip: IpAddr, shared: &Shared) {
     let tcp = ws.get_mut();
     if tcp
@@ -396,22 +636,22 @@ fn serve_phone(mut ws: WebSocket<TcpStream>, ip: IpAddr, shared: &Shared) {
         return;
     }
     let started = Instant::now();
-    let token = loop {
+    let (door, token) = loop {
         if shared.stop.load(Ordering::Relaxed) || started.elapsed() > LOGIN_WAIT {
             return;
         }
         match ws.read() {
             Ok(Message::Text(text)) => {
-                let Some(who) = credentials(text.as_str()) else {
+                let Some((page, who)) = credentials(text.as_str()) else {
                     return;
                 };
-                let answer = match shared.auth.lock() {
-                    Ok(_) if shared.stale() => Err(WRONG),
-                    Ok(mut auth) => auth.login(ip, &who, Instant::now()),
-                    Err(_) => Err(WRONG),
+                // RMT-18: a page that is off answers as a wrong login.
+                let answer = match shared.door(page) {
+                    Some(door) if !door.closed() => door.login(ip, &who).map(|t| (door, t)),
+                    _ => Err(WRONG),
                 };
                 match answer {
-                    Ok(token) => break token,
+                    Ok(found) => break found,
                     Err(e) => {
                         let _ = ws.send(login_reply(Err(e)));
                         return;
@@ -424,51 +664,84 @@ fn serve_phone(mut ws: WebSocket<TcpStream>, ip: IpAddr, shared: &Shared) {
             Err(_) => return,
         }
     };
-    let _counted = Counted::new(&shared.count);
+    let page = door.page;
+    // RMT-26: a ninth Easy client is told so; that is no wrong try.
+    let Some(_counted) = Counted::new(&door) else {
+        let _ = ws.send(login_reply(Err("Too many devices")));
+        return;
+    };
     let (tx, out) = sync_channel::<String>(QUEUE);
     let (reply, replies) = sync_channel::<String>(QUEUE);
     if ws.send(login_reply(Ok(&token))).is_err()
-        || shared.events.send(RemoteEvent::Connected(tx)).is_err()
+        || shared
+            .events
+            .send((Arc::clone(&door), RemoteEvent::Connected(tx, page)))
+            .is_err()
     {
         return;
     }
+    // RMT-20: the beats sent lately, when the first goes out, and the last answer.
+    let mut beats: VecDeque<(u64, Instant)> = VecDeque::new();
+    let (mut next_beat, mut heard) = (Instant::now(), Instant::now());
     loop {
-        if shared.stop.load(Ordering::Relaxed) || shared.stale() {
+        if shared.stop.load(Ordering::Relaxed) || door.closed() {
             return;
+        }
+        if page == Page::Easy {
+            if heard.elapsed() >= SILENCE {
+                return;
+            }
+            if next_beat <= Instant::now() {
+                let n = BEAT.fetch_add(1, Ordering::Relaxed) + 1;
+                beats.retain(|(_, at)| at.elapsed() <= BEAT_WINDOW);
+                beats.push_back((n, Instant::now()));
+                next_beat = Instant::now() + BEAT_EVERY;
+                let beat = json!({"v": PROTOCOL, "type": "beat", "n": n}).to_string();
+                if ws.send(Message::text(beat)).is_err() {
+                    return;
+                }
+            }
         }
         match ws.read() {
             Ok(Message::Text(text)) => {
                 let text = text.as_str();
-                let answer = match parse_phone_command(text) {
-                    Ok(
-                        cmd @ (Command::PatchMove { .. }
-                        | Command::PatchName { .. }
-                        | Command::PatchPark { .. }
-                        | Command::PatchUnpark { .. }
-                        | Command::RemoteHighlight { .. }),
-                    ) => {
-                        let event = RemoteEvent::Command {
-                            cmd,
-                            reply: reply.clone(),
-                        };
-                        if shared.events.send(event).is_err() {
-                            return;
+                let parsed = match page {
+                    Page::Patch => parse_phone_command(text).map(Some),
+                    Page::Easy => easy_command(text),
+                };
+                let answer = match parsed {
+                    Ok(Some(cmd)) if allowed(page, &cmd) => match stamp(page, text, &beats) {
+                        Ok(rev) => {
+                            let event = RemoteEvent::Command {
+                                cmd,
+                                reply: reply.clone(),
+                                rev,
+                            };
+                            if shared.events.send((Arc::clone(&door), event)).is_err() {
+                                return;
+                            }
+                            None
                         }
+                        Err(e) => Some(e),
+                    },
+                    // A right beat answer.
+                    Ok(None) => {
+                        heard = Instant::now();
                         None
                     }
-                    Ok(_) => {
+                    Ok(Some(_)) => {
                         let name = serde_json::from_str::<Value>(text)
                             .ok()
                             .and_then(|v| v.get("cmd")?.as_str().map(String::from));
-                        Some(format!(
+                        Some(ipc::error(&format!(
                             "not allowed on the remote: {}",
                             name.unwrap_or_default()
-                        ))
+                        )))
                     }
-                    Err(e) => Some(e),
+                    Err(e) => Some(ipc::error(&e)),
                 };
                 if let Some(e) = answer {
-                    if ws.send(Message::text(ipc::error(&e))).is_err() {
+                    if ws.send(Message::text(e)).is_err() {
                         return;
                     }
                 }
@@ -498,17 +771,17 @@ fn serve_phone(mut ws: WebSocket<TcpStream>, ip: IpAddr, shared: &Shared) {
     }
 }
 
-/// A running listener: the flag that stops it and its phones, and the accept thread.
+/// A running listener: what its threads share (the flag that stops it and its clients) and the
+/// accept thread.
 struct Listener {
-    stop: Arc<AtomicBool>,
+    shared: Shared,
     thread: Option<JoinHandle<()>>,
 }
 
 fn listen(
     port: u16,
-    login: &Login,
-    events: Sender<RemoteEvent>,
-    count: Arc<AtomicUsize>,
+    doors: Arc<RwLock<Doors>>,
+    events: Sender<Tagged>,
 ) -> Result<Listener, String> {
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).map_err(|e| {
         if e.kind() == ErrorKind::AddrInUse {
@@ -520,22 +793,20 @@ fn listen(
     listener
         .set_nonblocking(true)
         .map_err(|e| format!("Remote: cannot listen on port {port}: {e}"))?;
-    let stop = Arc::new(AtomicBool::new(false));
     let shared = Shared {
-        auth: Arc::new(Mutex::new(Auth::new(login))),
+        doors,
         events,
-        stop: Arc::clone(&stop),
-        count,
+        stop: Arc::new(AtomicBool::new(false)),
         port,
-        generation: LOGIN_GENERATION.load(Ordering::SeqCst),
     };
+    let accept = shared.clone();
     let thread = std::thread::Builder::new()
         .name("remote-listener".into())
         .spawn(move || {
-            while !shared.stop.load(Ordering::Relaxed) {
+            while !accept.stop.load(Ordering::Relaxed) {
                 match listener.accept() {
                     Ok((stream, peer)) => {
-                        let shared = shared.clone();
+                        let shared = accept.clone();
                         // A failed spawn only loses this one connection.
                         let _ = std::thread::Builder::new()
                             .name("remote-client".into())
@@ -556,7 +827,7 @@ fn listen(
         })
         .map_err(|e| format!("Remote: cannot start the listener thread: {e}"))?;
     Ok(Listener {
-        stop,
+        shared,
         thread: Some(thread),
     })
 }
@@ -631,15 +902,23 @@ pub fn snapshot(engine: &Engine, show: &str, locked: bool) -> String {
     .to_string()
 }
 
-/// The tick's side of the remote: the saved login, the running listener, the phones' queues.
+/// The tick's side of the remote: the saved logins, the doors, the running listener, the
+/// clients' queues.
 pub struct Remote {
     state_file: PathBuf,
+    /// The patch page's login and the Easy page's, as saved; a page is on when it has a door.
     login: Option<Login>,
+    easy: Option<Login>,
+    /// The saved port, for when no listener runs.
+    port: Option<u16>,
+    doors: Arc<RwLock<Doors>>,
     listener: Option<Listener>,
-    events_tx: Sender<RemoteEvent>,
-    events: Receiver<RemoteEvent>,
+    events_tx: Sender<Tagged>,
+    events: Receiver<Tagged>,
     phones: Vec<SyncSender<String>>,
-    count: Arc<AtomicUsize>,
+    /// RMT-21: Easy clients' queues; a gone tablet is dropped at the next message sent on it.
+    tablets: Vec<SyncSender<String>>,
+    feed: EasyFeed,
     addresses: Vec<String>,
     addresses_at: Option<Instant>,
     sent_info: Option<Value>,
@@ -649,18 +928,22 @@ pub struct Remote {
 }
 
 impl Remote {
-    /// RMT-01: read the `remote` key of `state.json` and, when it was on, start the listener.
-    /// The strings are warnings; a failed start leaves the saved `on` as it was.
+    /// RMT-01, 17: read the `remote` key of `state.json` and, when a page was on, start the
+    /// listener. The strings are warnings; a failed start leaves the saved `on` as it was.
     pub fn load(state_file: PathBuf) -> (Remote, Vec<String>) {
         let (events_tx, events) = channel();
         let mut remote = Remote {
             state_file,
             login: None,
+            easy: None,
+            port: None,
+            doors: Arc::default(),
             listener: None,
             events_tx,
             events,
             phones: Vec::new(),
-            count: Arc::default(),
+            tablets: Vec::new(),
+            feed: EasyFeed::default(),
             addresses: Vec::new(),
             addresses_at: None,
             sent_info: None,
@@ -673,18 +956,42 @@ impl Remote {
             .and_then(|v| v.get("remote").cloned());
         let mut warnings = Vec::new();
         if let Some(saved) = saved {
-            let text = |key: &str| saved.get(key).and_then(Value::as_str);
+            let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(String::from);
             remote.login = (|| {
                 Some(Login {
-                    username: text("username")?.to_string(),
-                    salt: unhex(text("salt")?)?,
-                    hash: unhex(text("hash")?)?,
-                    port: u16::try_from(saved.get("port")?.as_u64()?).ok()?,
+                    username: text(&saved, "username")?,
+                    salt: unhex(&text(&saved, "salt")?)?,
+                    hash: unhex(&text(&saved, "hash")?)?,
                 })
             })();
-            if saved.get("on") == Some(&json!(true)) {
-                if let Err(w) = remote.start() {
+            let easy = saved.get("easy").cloned().unwrap_or_default();
+            remote.easy = (|| {
+                Some(Login {
+                    username: String::new(),
+                    salt: unhex(&text(&easy, "salt")?)?,
+                    hash: unhex(&text(&easy, "hash")?)?,
+                })
+            })();
+            remote.port = saved
+                .get("port")
+                .and_then(Value::as_u64)
+                .and_then(|p| u16::try_from(p).ok());
+            let on = |v: &Value| v.get("on") == Some(&json!(true));
+            for (page, was_on) in [(Page::Patch, on(&saved)), (Page::Easy, on(&easy))] {
+                let login = match page {
+                    Page::Patch => &remote.login,
+                    Page::Easy => &remote.easy,
+                };
+                if let (true, Some(login)) = (was_on, login) {
+                    let door = Arc::new(Door::new(page, login));
+                    remote.swap(page, Some(door));
+                }
+            }
+            if remote.door(Page::Patch).is_some() || remote.door(Page::Easy).is_some() {
+                if let Err(w) = remote.bind(remote.port.unwrap_or(DEFAULT_PORT)) {
                     warnings.push(w);
+                    remote.swap(Page::Patch, None);
+                    remote.swap(Page::Easy, None);
                 }
             }
         }
@@ -693,67 +1000,165 @@ impl Remote {
         (remote, warnings)
     }
 
-    fn start(&mut self) -> Result<(), String> {
+    fn door(&self, page: Page) -> Option<Arc<Door>> {
+        door(&self.doors, page)
+    }
+
+    /// Put `door` in `page`'s place: the old one is closed, and with it that page's clients.
+    fn swap(&mut self, page: Page, door: Option<Arc<Door>>) {
+        if let Ok(mut doors) = self.doors.write() {
+            if let Some(old) = std::mem::replace(doors.slot(page), door) {
+                old.open.store(false, Ordering::Relaxed);
+            }
+        }
+        match page {
+            Page::Patch => self.phones.clear(),
+            Page::Easy => self.tablets.clear(),
+        }
+    }
+
+    /// Listen on `port`; only when that works is the old listener (and every client) closed.
+    fn bind(&mut self, port: u16) -> Result<(), String> {
+        let new = listen(port, Arc::clone(&self.doors), self.events_tx.clone())?;
         self.stop();
-        let login = self.login.as_ref().ok_or("Remote: no login is set")?;
-        let listener = listen(
-            login.port,
-            login,
-            self.events_tx.clone(),
-            Arc::clone(&self.count),
-        )?;
-        self.listener = Some(listener);
+        self.listener = Some(new);
         Ok(())
     }
 
-    /// Close the port and every phone. The accept loop notices within 25 ms; waiting for it keeps
-    /// the port free for a restart on the same number.
+    /// Close the port and every client. The accept loop notices within 25 ms; waiting for it
+    /// keeps the port free for a restart on the same number.
     // ponytail: the tick waits up to 25 ms, once per operator action.
     fn stop(&mut self) {
         if let Some(mut l) = self.listener.take() {
-            l.stop.store(true, Ordering::Relaxed);
+            l.shared.stop.store(true, Ordering::Relaxed);
             if let Some(t) = l.thread.take() {
                 let _ = t.join();
             }
         }
         self.phones.clear();
+        self.tablets.clear();
     }
 
-    fn save(&self, on: bool) -> Result<(), String> {
-        let Some(l) = &self.login else { return Ok(()) };
-        let value = json!({"on": on, "username": l.username, "salt": hex(&l.salt),
-            "hash": hex(&l.hash), "port": l.port});
-        crate::shows::update_state(&self.state_file, "remote", value)
+    /// The running listener's port, else the saved one, else the default.
+    fn port(&self) -> u16 {
+        (self.listener.as_ref().map(|l| l.shared.port))
+            .or(self.port)
+            .unwrap_or(DEFAULT_PORT)
+    }
+
+    /// RMT-02, 17: `on` and the login of the patch page; the Easy page's `on`, salt and hash under
+    /// `easy`. What was never set is left out.
+    fn save(&self) -> Result<(), String> {
+        if self.login.is_none() && self.easy.is_none() {
+            return Ok(());
+        }
+        let mut value = serde_json::Map::new();
+        value.insert("on".into(), json!(self.door(Page::Patch).is_some()));
+        value.insert("port".into(), json!(self.port()));
+        if let Some(l) = &self.login {
+            value.insert("username".into(), json!(l.username));
+            value.insert("salt".into(), json!(hex(&l.salt)));
+            value.insert("hash".into(), json!(hex(&l.hash)));
+        }
+        if let Some(l) = &self.easy {
+            value.insert(
+                "easy".into(),
+                json!({"on": self.door(Page::Easy).is_some(), "salt": hex(&l.salt),
+                    "hash": hex(&l.hash)}),
+            );
+        }
+        crate::shows::update_state(&self.state_file, "remote", Value::Object(value))
             .map_err(|e| format!("Remote: cannot save the login: {e}"))
     }
 
-    /// RMT-01: a new login restarts the listener (and so closes the phones); off stops it.
+    /// RMT-01, 17: a new login replaces its page's door (closing its clients, not the other
+    /// page's); a new port closes all. Off closes the door, and the port when no page is on.
     /// The warning, if any, is for the app.
     pub fn request(&mut self, req: Request) -> Option<String> {
         self.forced = true;
         self.addresses_at = None;
-        let started = match req {
-            Request::Login(login) => {
-                self.login = Some(login);
-                self.start()
-            }
-            Request::Off => {
-                self.stop();
+        let result = match req {
+            Request::Set { page, login, port } => self.set(page, login, port),
+            Request::Off(page) => {
+                self.swap(page, None);
+                if self.door(page.other()).is_none() {
+                    self.stop();
+                }
                 Ok(())
             }
         };
-        let saved = self.save(started.is_ok() && self.listener.is_some());
-        started.err().or(saved.err())
+        result.err().or(self.save().err())
     }
 
+    fn set(&mut self, page: Page, login: Login, port: Option<u16>) -> Result<(), String> {
+        let target = port
+            .or(self.listener.as_ref().map(|l| l.shared.port))
+            .unwrap_or(DEFAULT_PORT);
+        self.swap(page, Some(Arc::new(Door::new(page, &login))));
+        match page {
+            Page::Patch => self.login = Some(login),
+            Page::Easy => self.easy = Some(login),
+        }
+        if self
+            .listener
+            .as_ref()
+            .is_some_and(|l| l.shared.port == target)
+        {
+            return Ok(());
+        }
+        let bound = self.bind(target);
+        if bound.is_err() {
+            // This page is off; the other keeps the old listener and its port, else none runs.
+            self.swap(page, None);
+            if self.door(page.other()).is_none() {
+                self.stop();
+                self.port = Some(target);
+            }
+        } else {
+            self.port = Some(target);
+        }
+        bound
+    }
+
+    /// The next event of a client whose door is still open.
     pub fn next_event(&mut self) -> Option<RemoteEvent> {
-        self.events.try_recv().ok()
+        loop {
+            let (door, event) = self.events.try_recv().ok()?;
+            if !door.closed() {
+                return Some(event);
+            }
+        }
     }
 
     /// RMT-06: the snapshot goes first; a phone that cannot take even that is not kept.
     pub fn connect(&mut self, tx: SyncSender<String>, snapshot: &str) {
         if tx.try_send(snapshot.to_string()).is_ok() {
             self.phones.push(tx);
+        }
+    }
+
+    /// RMT-21: a tablet gets the page first. It is the first one served when no other client of
+    /// the page is left (the count includes this one).
+    pub fn connect_easy(&mut self, tx: SyncSender<String>, view: &View) {
+        let first = (self.door(Page::Easy)).is_none_or(|d| d.clients.load(Ordering::Relaxed) <= 1);
+        if tx.try_send(self.feed.joined(view, first)).is_ok() {
+            self.tablets.push(tx);
+        }
+    }
+
+    /// RMT-20: the number of the Easy view now.
+    pub fn rev(&mut self, engine: &Engine, show_gen: u64) -> u64 {
+        self.feed.rev(engine, show_gen)
+    }
+
+    pub fn has_tablets(&self) -> bool {
+        !self.tablets.is_empty()
+    }
+
+    /// RMT-21: what changed to every tablet; a full queue drops the tablet (IPC-07).
+    pub fn publish_easy(&mut self, view: &View, now: f64) {
+        if let Some(msg) = self.feed.update(view, now) {
+            self.tablets.retain(|tx| tx.try_send(msg.clone()).is_ok());
         }
     }
 
@@ -784,14 +1189,20 @@ impl Remote {
         }
     }
 
-    /// RMT-02: exactly these five keys; never the salt, the hash or the password.
+    /// RMT-02, 17: exactly these keys; never the salt, the hash, the token or the password.
+    /// `on`, `username` and `clients` are the patch page's; `easy` is the Easy page's.
     pub fn info(&self) -> Value {
+        let clients = |page| {
+            self.door(page)
+                .map_or(0, |d| d.clients.load(Ordering::Relaxed))
+        };
         json!({
-            "on": self.listener.is_some(),
+            "on": self.door(Page::Patch).is_some(),
             "username": self.login.as_ref().map(|l| l.username.as_str()),
-            "port": self.login.as_ref().map_or(DEFAULT_PORT, |l| l.port),
+            "port": self.port(),
             "addresses": self.addresses,
-            "clients": self.count.load(Ordering::Relaxed),
+            "clients": clients(Page::Patch),
+            "easy": {"on": self.door(Page::Easy).is_some(), "clients": clients(Page::Easy)},
         })
     }
 
@@ -847,8 +1258,8 @@ mod tests {
 
     #[test]
     fn rmt_02_hash_verifies_and_salts_differ() {
-        let a = hash_login("aernout", "kerst2026", 7320).unwrap();
-        let b = hash_login("aernout", "kerst2026", 7320).unwrap();
+        let a = hash_login(Page::Patch, "aernout", "kerst2026").unwrap();
+        let b = hash_login(Page::Patch, "aernout", "kerst2026").unwrap();
         assert_ne!(a.salt, b.salt);
         assert_ne!(a.hash, b.hash);
         assert!(same(&hash("kerst2026", &a.salt), &a.hash));
@@ -858,7 +1269,7 @@ mod tests {
 
     #[test]
     fn rmt_05_five_wrong_tries_lock_an_address_out_and_a_right_one_resets() {
-        let mut auth = Auth::new(&hash_login("u", "p", 7320).unwrap());
+        let mut auth = Auth::new(&hash_login(Page::Patch, "u", "p").unwrap());
         let ip: IpAddr = "10.0.0.2".parse().unwrap();
         let wrong = Credentials::Password {
             username: "u".into(),
@@ -882,5 +1293,64 @@ mod tests {
         }
         assert_eq!(auth.login(ip, &right, now), Err(TOO_MANY));
         assert!(auth.login(ip, &right, now + LOCK_OUT).is_ok());
+    }
+
+    /// RMT-29: a peer outside the local network gets nothing on any path, not even an answer; the
+    /// same request from a local address is served.
+    #[test]
+    fn rmt_29_only_local_addresses_are_served() {
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let dir = std::env::temp_dir().join(format!("cmdmx-rmt29-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (mut remote, _) = Remote::load(dir.join("state.json"));
+        for (page, username) in [(Page::Patch, "aernout"), (Page::Easy, "")] {
+            let login = hash_login(page, username, "zondag2026").unwrap();
+            let port = Some(port);
+            assert_eq!(remote.request(Request::Set { page, login, port }), None);
+        }
+        let shared = remote.listener.as_ref().unwrap().shared.clone();
+        let ask = |ip: &str, path: &str| {
+            use std::io::Write;
+            let pair = TcpListener::bind("127.0.0.1:0").unwrap();
+            let mut client = TcpStream::connect(pair.local_addr().unwrap()).unwrap();
+            let (server, _) = pair.accept().unwrap();
+            let upgrade = if path == "/ws" {
+                format!(
+                    "Origin: http://127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+                     Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                )
+            } else {
+                String::new()
+            };
+            write!(
+                client,
+                "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{upgrade}\r\n"
+            )
+            .unwrap();
+            let (shared, ip) = (shared.clone(), ip.parse().unwrap());
+            let served = std::thread::spawn(move || serve_connection(server, ip, &shared));
+            let mut head = [0u8; 12];
+            let got = client.read(&mut head).unwrap_or(0);
+            drop(client);
+            served.join().unwrap();
+            String::from_utf8_lossy(&head[..got]).into_owned()
+        };
+        for path in ["/", "/easy", "/ws"] {
+            for public in ["203.0.113.7", "8.8.8.8", "2001:4860:4860::8888"] {
+                assert_eq!(ask(public, path), "", "{public} on {path}");
+            }
+            let want = if path == "/ws" { "101" } else { "200" };
+            for local in ["192.168.1.20", "10.0.0.9", "169.254.3.4"] {
+                assert_eq!(
+                    ask(local, path),
+                    format!("HTTP/1.1 {want}"),
+                    "{local} on {path}"
+                );
+            }
+        }
     }
 }

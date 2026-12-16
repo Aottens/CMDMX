@@ -88,10 +88,18 @@ pub enum Command {
     RemoteSetLogin {
         username: String,
         password: String,
-        port: u16,
+        /// `None`: the running listener's port (RMT-17).
+        port: Option<u16>,
     },
-    /// RMT-01: stop the listener, keep the login.
+    /// RMT-01: stop the patch page, keep the login.
     RemoteOff,
+    /// RMT-17: as `RemoteSetLogin`, for the Easy page (no username).
+    RemoteSetEasy {
+        password: String,
+        port: Option<u16>,
+    },
+    /// RMT-17: stop the Easy page and close its clients.
+    RemoteEasyOff,
     /// LNK-01: as `RemoteSetLogin`, for the network listener.
     LinkSet {
         password: String,
@@ -3335,12 +3343,12 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
         // RMT-01, 02
         Some("remote.set_login") => {
             let (username, password) = (string(&v, "username")?, string(&v, "password")?);
-            let port = opt_uint::<u16>(&v, "port")?.unwrap_or(crate::remote::DEFAULT_PORT);
+            let port = opt_uint::<u16>(&v, "port")?;
             let len_ok = |s: &str| (1..=64).contains(&s.chars().count());
             if !len_ok(&username) || !len_ok(&password) {
                 return Err("username and password must be 1-64 characters".into());
             }
-            if port < 1024 {
+            if port.is_some_and(|p| p < 1024) {
                 return Err("port must be 1024-65535".into());
             }
             Ok(Command::RemoteSetLogin {
@@ -3350,6 +3358,19 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             })
         }
         Some("remote.off") => Ok(Command::RemoteOff),
+        // RMT-17
+        Some("remote.set_easy") => {
+            let password = string(&v, "password")?;
+            if !(8..=64).contains(&password.chars().count()) {
+                return Err("password must be 8-64 characters".into());
+            }
+            let port = opt_uint::<u16>(&v, "port")?;
+            if port.is_some_and(|p| p < 1024) {
+                return Err("port must be 1024-65535".into());
+            }
+            Ok(Command::RemoteSetEasy { password, port })
+        }
+        Some("remote.easy_off") => Ok(Command::RemoteEasyOff),
         // LNK-01
         Some("link.set") => {
             let password = string(&v, "password")?;
@@ -6181,11 +6202,12 @@ pub enum Peer {
 }
 
 /// LNK-05, 12: the answer for a command a network client may not send, decided from the raw
-/// message so a form that would not parse is still refused with the same words.
+/// message so a form that would not parse is still refused with the same words. The whole
+/// `remote.` family is refused by prefix (RMT-17).
 fn network_refusal(text: &str, mac1: &str) -> Option<String> {
     let v: serde_json::Value = serde_json::from_str(text).ok()?;
     match v.get("cmd")?.as_str()? {
-        "link.set" | "link.off" | "remote.set_login" | "remote.off" => {
+        cmd if cmd.starts_with("remote.") || matches!(cmd, "link.set" | "link.off") => {
             Some(format!("Set this on {mac1}"))
         }
         "media.import"
@@ -6634,8 +6656,11 @@ impl Context {
                         password,
                         port,
                     }) => {
-                        let event = match crate::remote::hash_login(&username, &password, port) {
-                            Ok(login) => Event::Remote(crate::remote::Request::Login(login)),
+                        let page = crate::remote::Page::Patch;
+                        let event = match crate::remote::hash_login(page, &username, &password) {
+                            Ok(login) => {
+                                Event::Remote(crate::remote::Request::Set { page, login, port })
+                            }
                             Err(w) => Event::Warning(w),
                         };
                         if events.send(event).is_err() {
@@ -6643,17 +6668,34 @@ impl Context {
                         }
                     }
                     Ok(Command::RemoteOff) => {
-                        if events
-                            .send(Event::Remote(crate::remote::Request::Off))
-                            .is_err()
-                        {
+                        let off = crate::remote::Request::Off(crate::remote::Page::Patch);
+                        if events.send(Event::Remote(off)).is_err() {
+                            return;
+                        }
+                    }
+                    // RMT-17: the Easy page's password, hashed here as well.
+                    Ok(Command::RemoteSetEasy { password, port }) => {
+                        let page = crate::remote::Page::Easy;
+                        let event = match crate::remote::hash_login(page, "", &password) {
+                            Ok(login) => {
+                                Event::Remote(crate::remote::Request::Set { page, login, port })
+                            }
+                            Err(w) => Event::Warning(w),
+                        };
+                        if events.send(event).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::RemoteEasyOff) => {
+                        let off = crate::remote::Request::Off(crate::remote::Page::Easy);
+                        if events.send(Event::Remote(off)).is_err() {
                             return;
                         }
                     }
                     // LNK-01: hashed here, as the phone's.
                     Ok(Command::LinkSet { password, port }) => {
-                        let event = match crate::link::hash_login(&password, port) {
-                            Ok(login) => Event::Link(crate::link::Request::Set(login)),
+                        let event = match crate::link::hash_login(&password) {
+                            Ok(login) => Event::Link(crate::link::Request::Set(login, port)),
                             Err(w) => Event::Warning(w),
                         };
                         if events.send(event).is_err() {

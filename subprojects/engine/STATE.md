@@ -14,6 +14,17 @@ range is no slot). 103 fixtures of the QLC+ set changed. `live.rs` `intensity()`
 Tests `cmdmx-core/tests/dimmers.rs`, `undimmed.rs` in both crates. Run `tests/manual/runs/2026-12-16-DIM-01-02.md`.
 Next: DIM-03, the split channel (`range`, the next schema, the refusal in PAT-54).
 
+WRB-01 + WRB-02 (2026-12-16, RMT-17..21, 24..26, 29, 30): the Easy page's side of the daemon; the wire is in
+`INTERFACE.md`, *The Easy page on the remote listener*. `remote.rs`: one listener, a `Door` per page that is on (`Auth`,
+client count, open flag, generation); the tick swaps a door under a write lock no thread holds while hashing, so neither
+page's switch touches the other's clients, and the doors outlive a change of port. `easy_token` derives the token from
+the stored hash, so nothing new is saved. Events carry their door; one that closed meanwhile drops them. The client
+thread sends the beats and drops late taps; the tick drops those on another `rev` (`Remote::rev`). `easy_feed.rs`
+(`EasyFeed`) renders once for all tablets, after the frame and only while there are any. CPU (release, demo show,
+`--demo`, 8 tablets, one never reading): +0.2 to +1.4 % of one core, +1.3 to +1.9 % with a level bar always moving.
+Tests `rmt_17_…`..`rmt_30_…` in `tests/remote.rs`, `tests/client_loss.rs`, `remote.rs` and `easy_feed.rs`.
+Next: WRB-03 writes the page over `src/easy_remote.html` (the login answer gains `version`, RMT-28).
+
 VZE-13 (2026-12-15, LIB-46): `Slot::picture: Option<String>`, the path in the QLC+ set's `gobos` folder, filled by
 `qlcplus::import` only (a relative `Res1` ending in .svg or .png). `#[serde(skip)]`, and `Slot`'s own `PartialEq` leaves
 it out, so PAT-42's "already up to date" and LIB-44's match see no difference with the show's copy; compare the field

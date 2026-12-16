@@ -542,6 +542,8 @@ fn lnk_05_the_logins_are_set_on_mac_1_only() {
         json!({"cmd": "link.off"}),
         json!({"cmd": "remote.set_login", "username": "a", "password": "telefoon"}),
         json!({"cmd": "remote.off"}),
+        json!({"cmd": "remote.set_easy", "password": "zondag2026"}),
+        json!({"cmd": "remote.easy_off"}),
     ] {
         send(&mut ws, cmd.clone());
         let e = until(&mut ws, "the refusal", |m| m["type"] == "error");
