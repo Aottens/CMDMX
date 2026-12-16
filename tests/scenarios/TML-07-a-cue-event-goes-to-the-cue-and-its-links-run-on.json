@@ -1,0 +1,164 @@
+{
+  "spec": "TML-07",
+  "profiles": {
+    "mover": {
+      "attributes": [
+        {
+          "name": "Dimmer",
+          "group": "I",
+          "kind": "Htp",
+          "channel": 1
+        },
+        {
+          "name": "Pan",
+          "group": "P",
+          "kind": "Ltp",
+          "channel": 2
+        }
+      ]
+    }
+  },
+  "patch": [
+    {
+      "id": 1,
+      "profile": "mover",
+      "universe": 1,
+      "address": 1
+    },
+    {
+      "id": 2,
+      "profile": "mover",
+      "universe": 1,
+      "address": 3
+    },
+    {
+      "id": 3,
+      "profile": "mover",
+      "universe": 1,
+      "address": 5
+    }
+  ],
+  "playbacks": [
+    {
+      "id": 1,
+      "cues": [
+        {
+          "number": 1,
+          "values": {
+            "1": {
+              "Dimmer": 1.0
+            }
+          }
+        },
+        {
+          "number": 2,
+          "fade_in": 2.0,
+          "values": {
+            "2": {
+              "Dimmer": 1.0
+            }
+          }
+        },
+        {
+          "number": 3,
+          "link": {
+            "type": "After",
+            "offset": 1.0
+          },
+          "values": {
+            "3": {
+              "Dimmer": 1.0
+            }
+          }
+        }
+      ],
+      "list": {
+        "tracking": true,
+        "fader": "KillWithOff",
+        "fire_first_cue": true,
+        "loop": "StopOnFinal"
+      }
+    },
+    {
+      "id": 9,
+      "kind": "Timeline",
+      "cues": [],
+      "timeline": {
+        "length": 60000,
+        "tracks": [
+          {
+            "playback": 1,
+            "cues": [
+              {
+                "id": 1,
+                "time": 0,
+                "cue": 1.0
+              },
+              {
+                "id": 2,
+                "time": 1000,
+                "cue": 2.0
+              },
+              {
+                "id": 3,
+                "time": 6000
+              }
+            ]
+          }
+        ],
+        "at_end": "Hold",
+        "next_id": 100
+      }
+    }
+  ],
+  "actions": [
+    {
+      "t": 0.0,
+      "go": {
+        "playback": 9
+      }
+    }
+  ],
+  "expect": [
+    {
+      "t": 0.5,
+      "universe": 1,
+      "channels": {
+        "1": 255,
+        "3": 0
+      }
+    },
+    {
+      "t": 2.0,
+      "universe": 1,
+      "channels": {
+        "1": 255,
+        "3": 128
+      }
+    },
+    {
+      "t": 3.975,
+      "universe": 1,
+      "channels": {
+        "3": 255,
+        "5": 0
+      }
+    },
+    {
+      "t": 4.0,
+      "universe": 1,
+      "channels": {
+        "1": 255,
+        "3": 255,
+        "5": 255
+      }
+    },
+    {
+      "t": 5.975,
+      "universe": 1,
+      "channels": {
+        "1": 255
+      }
+    }
+  ]
+}

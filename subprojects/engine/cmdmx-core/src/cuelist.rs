@@ -311,6 +311,21 @@ impl ListRun {
         (self.fades.iter()).flat_map(|(i, a)| a.keys().map(move |n| (*i, n.as_str())))
     }
 
+    /// TML-07: the armed link taken out as (cue, seconds left); a timeline keeps its time.
+    pub(crate) fn take_link(&mut self, now: Timestamp) -> Option<(CueNumber, f64)> {
+        let due = self.link.take()?;
+        Some((due.cue, (due.at - self.clock(now)).max(0.0)))
+    }
+
+    /// TML-10: a hand takes the list; the link goes back with its time left.
+    pub(crate) fn give_link(&mut self, cue: CueNumber, left: f64, now: Timestamp) {
+        self.link = Some(Due {
+            cue,
+            at: self.clock(now) + left,
+            armed: self.ticks,
+        });
+    }
+
     /// CUE-07, 08: the current and next cue follow a renumbered cue.
     pub(crate) fn renumbered(&mut self, map: impl Fn(CueNumber) -> CueNumber) {
         self.current = self.current.map(&map);

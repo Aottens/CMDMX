@@ -84,6 +84,8 @@ pub struct ScenarioPlayback {
     pub list: Option<ListOptions>,
     pub chase: Option<ChaseOptions>,
     pub master: Option<Master>,
+    /// TML-01: on a `Timeline`, as in the show file (times in ms).
+    pub timeline: Option<crate::timeline::Timeline>,
 }
 
 /// CUE-38: a cue without a `number` counts 1, 2, 3 … in file order.
@@ -123,6 +125,7 @@ impl ScenarioPlayback {
         pb.list = self.list.clone().unwrap_or(pb.list);
         pb.chase = self.chase.clone().unwrap_or(pb.chase);
         pb.master = self.master.clone();
+        pb.timeline = self.timeline.clone();
         pb.legend = self.legend.clone().unwrap_or_default();
         pb.icon = self.icon.clone();
         pb.halo = self.halo;
@@ -199,6 +202,21 @@ pub enum ActionKind {
     },
     Connect {
         playback: PlaybackId,
+    },
+    /// TML-06: Play, Stop, Back and Release are `go`, `stop`, `back` and `release`.
+    Pause {
+        playback: PlaybackId,
+    },
+    Seek {
+        playback: PlaybackId,
+        /// Seconds.
+        to: f64,
+    },
+    /// TML-10.
+    Mute {
+        playback: PlaybackId,
+        track: PlaybackId,
+        on: bool,
     },
     /// CUE-33: `at` is the time the tap was received.
     Tap {
@@ -472,6 +490,13 @@ pub fn run_watching(
                     engine.cuelist(*playback, ListAction::Next(cue), now)?;
                 }
                 ActionKind::Connect { playback } => engine.connect_list(*playback)?,
+                ActionKind::Pause { playback } => engine.timeline_pause(*playback, now)?,
+                ActionKind::Seek { playback, to } => engine.timeline_seek(*playback, *to, now)?,
+                ActionKind::Mute {
+                    playback,
+                    track,
+                    on,
+                } => engine.timeline_mute(*playback, *track, *on)?,
                 ActionKind::Tap { playback, at } => engine.tap(*playback, *at)?,
                 ActionKind::Bpm { playback, bpm } => engine.set_bpm(*playback, *bpm)?,
                 ActionKind::Button {

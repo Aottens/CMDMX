@@ -26,6 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod merge;
 mod mvr;
 mod timeline;
+mod timeline_run;
 mod zones;
 
 use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
@@ -73,6 +74,7 @@ use crate::value::{Reference, Stored, Value};
 use crate::zone::{
     zone_profile, Live as ZoneLive, Media, MediaId, MediaKind, Zone, ZoneId, ZoneVals, ZONE_PROFILE,
 };
+use timeline_run::TimelineRun;
 
 /// MED-02: the copies of a still's pixels, and the hash of the file they were made from.
 #[derive(Debug, Clone)]
@@ -437,6 +439,14 @@ pub struct Engine {
     /// CUE-72: the source of each raised cue of the unfolded list, a hidden memory in `playbacks`
     /// and `states` (ids from `UNFOLD_BASE`) that lives while the cue is up or releasing.
     unfold_cues: BTreeMap<CueNumber, PlaybackId>,
+    /// TML-11: the one timeline that is on. Live state: not in the show or the edit state.
+    timeline: Option<TimelineRun>,
+    /// TML-05: what the clock says for the next tick; `None` is the internal clock.
+    timeline_reading: Option<crate::timeline::Reading>,
+    /// TML-06: where Play starts, per timeline that is off or paused at it.
+    timeline_start: BTreeMap<PlaybackId, f64>,
+    /// TML-10: the muted tracks, by timeline.
+    timeline_muted: BTreeMap<PlaybackId, BTreeSet<PlaybackId>>,
 }
 
 /// CUE-72: ids from here on are the sources of unfolded cues; no user playback has one.
@@ -1090,6 +1100,10 @@ impl Engine {
             cue_fx: BTreeMap::new(),
             unfold: None,
             unfold_cues: BTreeMap::new(),
+            timeline: None,
+            timeline_reading: None,
+            timeline_start: BTreeMap::new(),
+            timeline_muted: BTreeMap::new(),
         }
     }
 
@@ -4157,6 +4171,8 @@ impl Engine {
             return Err(CoreError::InvalidLevel(level));
         }
         let master = self.playbacks.get(&id).is_some_and(|p| p.kind.is_master());
+        self.live_state(id)?;
+        self.timeline_hand(id); // TML-10
         let state = self.live_state(id)?;
         state.level = level;
         if master {
@@ -4181,6 +4197,8 @@ impl Engine {
         _now: Timestamp,
     ) -> Result<(), CoreError> {
         self.not_a_master(id, on)?;
+        self.live_state(id)?;
+        self.timeline_hand(id); // TML-10
         let state = self.live_state(id)?;
         state.flash = on;
         state.blocked &= !on; // a press is a deliberate fire
@@ -4191,6 +4209,8 @@ impl Engine {
     /// PBK-27: Swop held or released; the later of two held Swops wins.
     pub fn set_swop(&mut self, id: PlaybackId, on: bool, _now: Timestamp) -> Result<(), CoreError> {
         self.not_a_master(id, on)?;
+        self.live_state(id)?;
+        self.timeline_hand(id); // TML-10
         self.activation_seq = self.activation_seq.saturating_add(1);
         let seq = self.activation_seq;
         let state = self.live_state(id)?;
@@ -4207,6 +4227,8 @@ impl Engine {
     pub fn latch_flash(&mut self, id: PlaybackId, _now: Timestamp) -> Result<(), CoreError> {
         let latches = !self.states.get(&id).is_some_and(|s| s.latched);
         self.not_a_master(id, latches)?;
+        self.live_state(id)?;
+        self.timeline_hand(id); // TML-10
         let state = self.live_state(id)?;
         state.latched = !state.latched;
         state.blocked &= !state.latched;
@@ -4220,9 +4242,26 @@ impl Engine {
     /// again. An inactive playback is left alone.
     pub fn release_playback(&mut self, id: PlaybackId, now: Timestamp) -> Result<(), CoreError> {
         self.live_state(id)?;
+        // TML-06: a timeline's Release ends it, on or off; TML-10: for a driven playback it is a hand.
+        if self
+            .playbacks
+            .get(&id)
+            .is_some_and(|p| p.kind == PlaybackKind::Timeline)
+        {
+            self.timeline_start.remove(&id);
+            if self.timeline.as_ref().is_some_and(|t| t.id == id) {
+                self.timeline_release(now);
+            }
+            return Ok(());
+        }
+        self.timeline_hand(id);
+        self.release_inner(id, now);
+        Ok(())
+    }
+
+    fn release_inner(&mut self, id: PlaybackId, now: Timestamp) {
         self.start_htp_fall(id, now);
         self.kill_playback(id, true, None);
-        Ok(())
     }
 
     /// PBK-52: release every active playback in the scope, each as its own Release. Masters are
@@ -4253,8 +4292,12 @@ impl Engine {
             .collect();
         // CUE-72: the sources of unfolded cues are released too, though no command names them.
         for &id in &ids {
-            self.start_htp_fall(id, now);
-            self.kill_playback(id, true, None);
+            if self.timeline.as_ref().is_some_and(|t| t.id == id) {
+                self.timeline_release(now); // TML-06: the song and what it drives
+                continue;
+            }
+            self.timeline_hand(id); // TML-10
+            self.release_inner(id, now);
         }
         let text = match (ids.len(), scope) {
             (0, _) => "Nothing to release".to_string(),
@@ -4315,7 +4358,7 @@ impl Engine {
             if !value.same_kind(&l.default) {
                 continue;
             }
-            let value = value.scaled(state.master);
+            let value = value.scaled(state.out_master());
             if value.level() > 0.0 {
                 entries
                     .entry(item)
@@ -4352,6 +4395,9 @@ impl Engine {
             None => self.connected().ok_or(CoreError::NoCueListConnected)?,
         };
         let playback = (self.playbacks.get(&id)).ok_or(CoreError::UnknownPlayback(id))?;
+        if playback.kind == PlaybackKind::Timeline {
+            return self.timeline_action(id, action, now); // TML-13
+        }
         if !is_list(playback) {
             return Err(CoreError::NotACueList(id));
         }
@@ -4425,6 +4471,7 @@ impl Engine {
             }
             _ => {}
         }
+        self.timeline_hand(id); // TML-10
         let connects = matches!(
             action,
             ListAction::Go | ListAction::Goto(_) | ListAction::Next(_)
@@ -4462,7 +4509,7 @@ impl Engine {
     /// CUE-26: the Go block follows this list (a cue list or a chase). Nothing on stage changes.
     pub fn connect_list(&mut self, id: PlaybackId) -> Result<(), CoreError> {
         let playback = (self.playbacks.get(&id)).ok_or(CoreError::UnknownPlayback(id))?;
-        if !is_list(playback) {
+        if !is_list(playback) && playback.kind != PlaybackKind::Timeline {
             return Err(CoreError::NotACueList(id));
         }
         self.connected = Some(id);
@@ -4471,9 +4518,11 @@ impl Engine {
 
     /// CUE-26: the connected list, else the first list in handle order (page, then slot).
     pub fn connected(&self) -> Option<PlaybackId> {
-        let stored = self
-            .connected
-            .filter(|id| self.playbacks.get(id).is_some_and(is_list));
+        // TML-13: a stored timeline counts; the fallback below never picks one.
+        let stored = (self.connected).filter(|id| {
+            let p = self.playbacks.get(id);
+            p.is_some_and(|p| is_list(p) || p.kind == PlaybackKind::Timeline)
+        });
         stored.or_else(|| {
             (self.playbacks.values().filter(|p| is_list(p)))
                 .min_by_key(|p| (p.page, p.slot))
@@ -4940,6 +4989,10 @@ impl Engine {
     /// fade from their current output to what is underneath. `start` is the tick the release
     /// clock starts at; `None` = the next tick.
     fn kill_playback(&mut self, id: PlaybackId, all: bool, start: Option<Timestamp>) {
+        // TML-06: the running timeline goes with what it drives (a group kill, Release all).
+        if self.timeline.as_ref().is_some_and(|t| t.id == id) {
+            self.timeline_release(self.last_tick.unwrap_or_default());
+        }
         let (Some(state), Some(playback)) = (self.states.get(&id), self.playbacks.get(&id)) else {
             return;
         };
@@ -4986,111 +5039,59 @@ impl Engine {
     /// move every active playback's intensity master (PBK-15..17, 26) and kill what has reached
     /// its kill point (PBK-19).
     fn update_playbacks(&mut self, now: Timestamp) {
-        let mut kills: Vec<PlaybackId> = Vec::new();
-        let mut swop: Option<(u64, PlaybackId)> = None;
-        let mut releases: Vec<PlaybackId> = Vec::new();
+        let mut done = Updated::default();
         // The tempo of every chase, before the states are borrowed (CUE-29).
         let tempos: BTreeMap<PlaybackId, f32> = (self.playbacks.values())
             .filter(|p| p.kind == PlaybackKind::Chase)
             .map(|p| (p.id, self.chase_bpm(&p.chase)))
             .collect();
+        let mut cx = Update {
+            playbacks: &self.playbacks,
+            fixtures: &self.fixtures,
+            profiles: &self.profiles,
+            palettes: &self.palettes,
+            held: &self.held,
+            seq: &mut self.activation_seq,
+            tempos: &tempos,
+        };
         for (id, state) in &mut self.states {
-            if let Some(release) = &mut state.release {
-                release.start.get_or_insert(now);
-            }
-            for fall in &mut state.falls {
-                fall.start.get_or_insert(now);
-            }
-            let playback = self.playbacks.get(id);
-            // PBK-27, GRM-12: a held Swop counts for an active playback and a group master.
-            let swops =
-                state.is_active() || playback.is_some_and(|p| p.kind == PlaybackKind::GroupMaster);
-            if state.swop && swops && swop.is_none_or(|(seq, _)| state.swop_seq > seq) {
-                swop = Some((state.swop_seq, *id));
-            }
-            let (true, Some(playback)) = (state.is_active(), playback) else {
-                continue;
-            };
-            if is_list(playback) {
-                // CUE-15, 31: the fader is the intensity master, at once; the cues do the fading.
-                let mut cx = Ctx {
-                    playback,
-                    from: &mut state.from,
-                    env: Env {
-                        fixtures: &self.fixtures,
-                        profiles: &self.profiles,
-                        palettes: &self.palettes,
-                        held: &self.held,
-                    },
-                    seq: &mut self.activation_seq,
-                    now,
-                    bpm: tempos.get(id).copied().unwrap_or(0.0),
-                };
-                state.run.tick(&mut cx);
-                state.master = state.effective_level();
-                if std::mem::take(&mut state.run.done) {
-                    releases.push(*id);
-                }
-                continue;
-            }
-            let times = playback.times();
-            let mode2 = playback.fader_mode == FaderMode::Mode2;
-            if state.fired_at.is_none() {
-                state.fired_at = Some(now);
-                if mode2 {
-                    state.from =
-                        origins(playback, &self.fixtures, &self.profiles, &self.held, false);
-                }
-            }
-            if state.triggered.is_some() && state.trigger_at.is_none() {
-                state.trigger_at = Some(now);
-                if !mode2 {
-                    state.from =
-                        origins(playback, &self.fixtures, &self.profiles, &self.held, true);
-                }
-            }
-            let level = state.effective_level();
-            let holding = state.flash || state.swop || state.latched;
-            state.faded_in |= holding;
-            let fired_at = state.fired_at.unwrap_or(now);
-            let target = if mode2 || state.faded_in {
-                level
-            } else {
-                level * fade_progress((now - fired_at) as f32 - times.delay, times.fade_in)
-            };
-            // Mode 1: m falls no faster than full scale per fade-out, from its value in the tick
-            // the fall began; rises follow the target at once, and so does a released Flash.
-            let falling = match state.fall {
-                Some((since, from)) if times.fade_out > 0.0 => {
-                    from - (now - since) as f32 / times.fade_out
-                }
-                _ => state.master,
-            };
-            let slow = playback.fader_mode == FaderMode::Mode1
-                && times.fade_out > 0.0
-                && !(state.was_holding && !holding)
-                && target < falling;
-            if slow {
-                state.fall.get_or_insert((now, state.master));
-                state.master = target.max(falling);
-            } else {
-                state.fall = None;
-                state.master = target;
-            }
-            state.was_holding = holding;
-            if level <= 0.0
-                && (playback.kill_point == KillPoint::FaderAtZero || state.master <= 0.0)
-            {
-                kills.push(*id);
-            }
+            update_state(&mut cx, *id, state, now, &mut done);
         }
-        self.swop_owner = swop.map(|(_, id)| id);
-        for id in kills {
+        self.swop_owner = done.swop.map(|(_, id)| id);
+        for id in done.kills {
             self.kill_playback(id, false, Some(now));
         }
         // CUE-80: a `Release` chase whose last step is over goes as a Release (CUE-17, 32).
-        for id in releases {
-            let _ = self.release_playback(id, now);
+        for id in done.releases {
+            self.release_inner(id, now);
+        }
+    }
+
+    /// `update_playbacks` for one playback at `now`, which may lie before the tick: what a
+    /// timeline event does at its own moment (TML-05). The Swop owner is left to the tick.
+    fn update_one(&mut self, id: PlaybackId, now: Timestamp) {
+        let mut done = Updated::default();
+        let tempos: BTreeMap<PlaybackId, f32> = (self.playbacks.get(&id).into_iter())
+            .filter(|p| p.kind == PlaybackKind::Chase)
+            .map(|p| (p.id, self.chase_bpm(&p.chase)))
+            .collect();
+        let mut cx = Update {
+            playbacks: &self.playbacks,
+            fixtures: &self.fixtures,
+            profiles: &self.profiles,
+            palettes: &self.palettes,
+            held: &self.held,
+            seq: &mut self.activation_seq,
+            tempos: &tempos,
+        };
+        if let Some(state) = self.states.get_mut(&id) {
+            update_state(&mut cx, id, state, now, &mut done);
+        }
+        for id in done.kills {
+            self.kill_playback(id, false, Some(now));
+        }
+        for id in done.releases {
+            self.release_inner(id, now);
         }
     }
 
@@ -6788,9 +6789,11 @@ impl Engine {
         if hidden(id) {
             return Err(CoreError::UnknownPlayback(id));
         }
-        self.playbacks
-            .remove(&id)
-            .ok_or(CoreError::UnknownPlayback(id))?;
+        if !self.playbacks.contains_key(&id) {
+            return Err(CoreError::UnknownPlayback(id));
+        }
+        self.timeline_deleted(id); // TML-14: the running one is released first
+        self.playbacks.remove(&id);
         self.states.remove(&id);
         self.timeline_forget(id); // TML-03
         if self.unfold.is_some_and(|(list, _)| list == id) {
@@ -12208,6 +12211,7 @@ impl Engine {
             b.start_fades(now);
         }
         self.sync_unfold();
+        self.timeline_tick(now); // TML-05
         self.update_playbacks(now);
         self.tick_effects(now);
         self.tick_cue_effects(now);
@@ -12781,6 +12785,120 @@ fn refuse_timeline<T>(playback: &Playback) -> Result<T, CoreError> {
     )))
 }
 
+/// What `update_state` reads from the engine, besides the state it moves.
+struct Update<'a> {
+    playbacks: &'a BTreeMap<PlaybackId, Playback>,
+    fixtures: &'a BTreeMap<FixtureId, Fixture>,
+    profiles: &'a BTreeMap<String, Profile>,
+    palettes: &'a BTreeMap<PaletteId, Palette>,
+    held: &'a BTreeMap<Item, BTreeMap<String, Value>>,
+    seq: &'a mut u64,
+    tempos: &'a BTreeMap<PlaybackId, f32>,
+}
+
+/// What `update_state` leaves for the engine to do once the states are free.
+#[derive(Default)]
+struct Updated {
+    kills: Vec<PlaybackId>,
+    releases: Vec<PlaybackId>,
+    swop: Option<(u64, PlaybackId)>,
+}
+
+/// PBK-15..17, 19, 26, 27, CUE-15, 31: one playback's timers and intensity master at `now`.
+fn update_state(
+    cx: &mut Update,
+    id: PlaybackId,
+    state: &mut PlaybackState,
+    now: Timestamp,
+    done: &mut Updated,
+) {
+    if let Some(release) = &mut state.release {
+        release.start.get_or_insert(now);
+    }
+    for fall in &mut state.falls {
+        fall.start.get_or_insert(now);
+    }
+    let playback = cx.playbacks.get(&id);
+    // PBK-27, GRM-12: a held Swop counts for an active playback and a group master.
+    let swops = state.is_active() || playback.is_some_and(|p| p.kind == PlaybackKind::GroupMaster);
+    if state.swop && swops && done.swop.is_none_or(|(seq, _)| state.swop_seq > seq) {
+        done.swop = Some((state.swop_seq, id));
+    }
+    let (true, Some(playback)) = (state.is_active(), playback) else {
+        return;
+    };
+    // TML-08: a timeline's fader only sets `over` of what it drives.
+    if playback.kind == PlaybackKind::Timeline {
+        return;
+    }
+    if is_list(playback) {
+        // CUE-15, 31: the fader is the intensity master, at once; the cues do the fading.
+        let mut lx = Ctx {
+            playback,
+            from: &mut state.from,
+            env: Env {
+                fixtures: cx.fixtures,
+                profiles: cx.profiles,
+                palettes: cx.palettes,
+                held: cx.held,
+            },
+            seq: cx.seq,
+            now,
+            bpm: cx.tempos.get(&id).copied().unwrap_or(0.0),
+        };
+        state.run.tick(&mut lx);
+        state.master = state.effective_level();
+        if std::mem::take(&mut state.run.done) {
+            done.releases.push(id);
+        }
+        return;
+    }
+    let times = playback.times();
+    let mode2 = playback.fader_mode == FaderMode::Mode2;
+    if state.fired_at.is_none() {
+        state.fired_at = Some(now);
+        if mode2 {
+            state.from = origins(playback, cx.fixtures, cx.profiles, cx.held, false);
+        }
+    }
+    if state.triggered.is_some() && state.trigger_at.is_none() {
+        state.trigger_at = Some(now);
+        if !mode2 {
+            state.from = origins(playback, cx.fixtures, cx.profiles, cx.held, true);
+        }
+    }
+    let level = state.effective_level();
+    let holding = state.flash || state.swop || state.latched;
+    state.faded_in |= holding;
+    let fired_at = state.fired_at.unwrap_or(now);
+    let target = if mode2 || state.faded_in {
+        level
+    } else {
+        level * fade_progress((now - fired_at) as f32 - times.delay, times.fade_in)
+    };
+    // Mode 1: m falls no faster than full scale per fade-out, from its value in the tick
+    // the fall began; rises follow the target at once, and so does a released Flash.
+    let falling = match state.fall {
+        Some((since, from)) if times.fade_out > 0.0 => from - (now - since) as f32 / times.fade_out,
+        _ => state.master,
+    };
+    let slow = playback.fader_mode == FaderMode::Mode1
+        && times.fade_out > 0.0
+        && !(state.was_holding && !holding)
+        && target < falling;
+    if slow {
+        state.fall.get_or_insert((now, state.master));
+        state.master = target.max(falling);
+    } else {
+        state.fall = None;
+        state.master = target;
+    }
+    state.was_holding = holding;
+    if level <= 0.0 && (playback.kill_point == KillPoint::FaderAtZero || state.master <= 0.0) {
+        done.kills.push(id);
+    }
+}
+
 /// CUE-26: a cue list or a chase.
 fn is_list(playback: &Playback) -> bool {
     playback.is_cue_list() || playback.kind == PlaybackKind::Chase
@@ -12822,7 +12940,8 @@ fn button_kind(playback: &Playback) -> ButtonKind {
         PlaybackKind::GroupMaster => ButtonKind::GroupMaster,
         PlaybackKind::SizeMaster => ButtonKind::SizeMaster,
         PlaybackKind::Cues if playback.is_cue_list() => ButtonKind::CueList,
-        PlaybackKind::Cues | PlaybackKind::Timeline => ButtonKind::Memory,
+        PlaybackKind::Cues => ButtonKind::Memory,
+        PlaybackKind::Timeline => ButtonKind::Timeline,
     }
 }
 
@@ -14037,8 +14156,8 @@ fn with_effect<'a>(
         });
         // FX-46: the size the master gives this playback's shapes.
         let m = match playback.shape_size {
-            ShapeSize::Fader => state.master,
-            ShapeSize::HtpFader if htp => state.master,
+            ShapeSize::Fader => state.out_master(),
+            ShapeSize::HtpFader if htp => state.out_master(),
             _ => 1.0,
         };
         (!masked).then_some(PlaybackLayer {
@@ -14269,10 +14388,10 @@ fn merge_attribute(
             // PBK-15..17: HTP scales with the intensity master. A playback at 0 (in its delay)
             // proposes nothing; a Swop silences every other playback (PBK-27).
             AttributeKind::Htp => {
-                if state.master <= 0.0 || src.swop_owner.is_some_and(|owner| owner != *id) {
+                if state.out_master() <= 0.0 || src.swop_owner.is_some_and(|owner| owner != *id) {
                     continue;
                 }
-                (raw.scaled(state.master), activated)
+                (raw.scaled(state.out_master()), activated)
             }
             // CUE-15, 31: a list's LTP values are not scaled and not gated by the trigger level.
             AttributeKind::Ltp if is_list(playback) => (raw, list_order),
@@ -14283,7 +14402,7 @@ fn merge_attribute(
                 match playback.fader_mode {
                     // PBK-17: crossfades with the fader from where it was, from the fire.
                     FaderMode::Mode2 => (
-                        from.map_or(raw, |o| o.value.lerp(raw, state.effective_level())),
+                        from.map_or(raw, |o| o.value.lerp(raw, state.out_level())),
                         activated,
                     ),
                     // PBK-15: asserted from the trigger point, fading in over the cue's times.

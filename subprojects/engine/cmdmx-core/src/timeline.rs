@@ -273,3 +273,22 @@ impl<'de> Deserialize<'de> for Timeline {
         Ok(Timeline::read(&Value::deserialize(deserializer)?))
     }
 }
+
+/// TML-05: what the clock says for the next tick.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reading {
+    /// Seconds from the start of the timeline.
+    pub position: f64,
+    pub running: bool,
+}
+
+/// TML-06: the live state of a timeline, on or off.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimelineLive {
+    /// Seconds; where Play starts when it is off.
+    pub position: f64,
+    /// Playing (on and not paused, not at the end).
+    pub running: bool,
+    /// TML-10: the playbacks of the muted tracks, in id order.
+    pub muted: Vec<PlaybackId>,
+}

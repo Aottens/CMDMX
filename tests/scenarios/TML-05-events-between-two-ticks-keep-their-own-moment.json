@@ -1,0 +1,126 @@
+{
+  "spec": "TML-05",
+  "profiles": {
+    "mover": {
+      "attributes": [
+        {
+          "name": "Dimmer",
+          "group": "I",
+          "kind": "Htp",
+          "channel": 1
+        },
+        {
+          "name": "Pan",
+          "group": "P",
+          "kind": "Ltp",
+          "channel": 2
+        }
+      ]
+    }
+  },
+  "patch": [
+    {
+      "id": 1,
+      "profile": "mover",
+      "universe": 1,
+      "address": 1
+    },
+    {
+      "id": 2,
+      "profile": "mover",
+      "universe": 1,
+      "address": 3
+    },
+    {
+      "id": 3,
+      "profile": "mover",
+      "universe": 1,
+      "address": 5
+    }
+  ],
+  "playbacks": [
+    {
+      "id": 1,
+      "cues": [
+        {
+          "fade_in": 1.0,
+          "values": {
+            "1": {
+              "Dimmer": 1.0,
+              "Pan": 1.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "kind": "Timeline",
+      "cues": [],
+      "timeline": {
+        "length": 60000,
+        "tracks": [
+          {
+            "playback": 1,
+            "clips": [
+              {
+                "id": 1,
+                "start": 1010,
+                "points": [
+                  [
+                    0,
+                    1.0
+                  ],
+                  [
+                    5000,
+                    1.0
+                  ]
+                ]
+              }
+            ]
+          }
+        ],
+        "at_end": "Hold",
+        "next_id": 100
+      }
+    }
+  ],
+  "actions": [
+    {
+      "t": 0.0,
+      "go": {
+        "playback": 9
+      }
+    }
+  ],
+  "expect": [
+    {
+      "t": 1.0,
+      "universe": 1,
+      "channels": {
+        "1": 0
+      }
+    },
+    {
+      "t": 1.5,
+      "universe": 1,
+      "channels": {
+        "1": 125
+      }
+    },
+    {
+      "t": 2.0,
+      "universe": 1,
+      "channels": {
+        "1": 252
+      }
+    },
+    {
+      "t": 2.025,
+      "universe": 1,
+      "channels": {
+        "1": 255
+      }
+    }
+  ]
+}

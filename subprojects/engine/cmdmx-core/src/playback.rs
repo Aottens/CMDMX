@@ -877,6 +877,7 @@ pub enum ButtonKind {
     RateMaster,
     GroupMaster,
     SizeMaster,
+    Timeline,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -901,6 +902,7 @@ impl ButtonKind {
             ButtonKind::BpmMaster => [Button::None, Button::Tap],
             ButtonKind::RateMaster => [Button::None, Button::None],
             ButtonKind::GroupMaster | ButtonKind::SizeMaster => [Button::None, Button::Flash],
+            ButtonKind::Timeline => [Button::Go, Button::Stop],
         }
     }
 
@@ -920,6 +922,7 @@ impl ButtonKind {
                 | (ButtonKind::BpmMaster, Tap)
                 | (ButtonKind::GroupMaster, Flash | Swop)
                 | (ButtonKind::SizeMaster, Flash)
+                | (ButtonKind::Timeline, Go | Back | Stop | Release)
         )
     }
 }
@@ -1506,9 +1509,21 @@ pub struct PlaybackState {
     pub(crate) takeover_prev: Option<f32>,
     /// GRM-10: the fixtures a Take Over master has put in the programmer.
     pub(crate) taken: BTreeSet<FixtureId>,
+    /// TML-08: the fader of the timeline that drives this playback; `None` is 1.
+    pub(crate) over: Option<f32>,
 }
 
 impl PlaybackState {
+    /// TML-08: the intensity master as the merge reads it, times the timeline's fader.
+    pub(crate) fn out_master(&self) -> f32 {
+        self.master * self.over.unwrap_or(1.0)
+    }
+
+    /// TML-08: `effective_level` times the timeline's fader, for the Mode 2 crossfade.
+    pub(crate) fn out_level(&self) -> f32 {
+        self.effective_level() * self.over.unwrap_or(1.0)
+    }
+
     /// In the merge.
     pub fn is_active(&self) -> bool {
         self.activated.is_some()
