@@ -11,14 +11,13 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
-1. The first service: VS4-07 and VS4-03 below, on the service candidate; 1.0 follows a service that went well (REL-26).
-2. Easy mode (IDEA-83) is built; at VS4-03 a volunteer may run part of it.
-3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
-4. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
-5. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-6. CMDMXVIZ ships in the service candidate as a preview, gobos included; next a trial for beams cut by trusses.
-7. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
-8. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
+1. The first service (VS4-07, VS4-03 below), a volunteer perhaps in Easy mode (IDEA-83); 1.0 if it goes well (REL-26).
+2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
+3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
+4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
+5. CMDMXVIZ ships in the service candidate as a preview, gobos included; next beams cut by trusses (VZB-43..45).
+6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
+7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):
@@ -44,9 +43,9 @@ Programming and small checks:
   ⌥-pan, accessibility) and, with a second screen, Stap 6 of `tests/manual/plan-window.md`; the next *Import GDTF*
   run in `tests/manual/app-patch.md` also checks the sheet fixes.
 - In CMDMXVIZ, Stap 90, 93, 94, 96, 97 and 99 of `tests/manual/visualiser.md`: Space, ⇧, ⌘, right-click, Import.
-- HWB-11 the top plate (`tests/hardware/top-plate.md`): it is the 1.5 mm engraving plate (owner, 2026-11-23).
-  Laserlokaal cut the first strip with the acrylic's key windows and sends a recut. The stiffness and fader steps can
-  run now on the first strip; the key steps wait for the recut: say which backing is stiff enough, which MX hole clips.
+- HWB-11 the top plate (`tests/hardware/top-plate.md`), the 1.5 mm engraving plate (owner, 2026-11-23): the stiffness
+  and fader steps can run now on the first strip: which backing is stiff enough? The key steps wait for Laserlokaal's
+  recut (the first strip has the acrylic's key windows): which MX hole clips?
 
 ## Blocked
 - Nothing.
@@ -54,7 +53,7 @@ Programming and small checks:
 ## Owner to decide
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - VIS-88: a truss hangs 4 m above the deck's top, or above the spot (`cmdmx-scene/src/tools.rs:287`, #542, plausible)?
-- VIS-97: read *Pattern*, *Rot Wheel* and "Cycle gobos" as gobos too (`cmdmx-scene/src/gobo.rs:12`)?
+- VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).

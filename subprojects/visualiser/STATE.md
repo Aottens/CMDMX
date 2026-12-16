@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-15 (VZB-40, VZB-41, VZB-42)_
+_Last updated: 2026-12-15 (FIX-97, FIX-99)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -302,8 +302,8 @@ V3k's gobos, VZB-40 + VZB-41 + VZB-42 (VIS-97..102):
 
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i to V3k are built. Next: beams cut
-by trusses, with a trial first (`docs/research/beam-gobos.md`), then its spec. FIX-97 (QLC+'s "Color Wheel") is small.
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i to V3k are built. Next: V3l, beams
+cut by trusses (VIS-103..108, VZB-43..45), approved by the owner; the trial is in `docs/research/beam-trusses.md`.
 FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
@@ -321,7 +321,9 @@ FIX-66 waits on the owner (VIS-56).
 - The look constants (`POOL_LUMENS`, the greys) are in `rig.rs`, the beam's in `cmdmx-scene/src/scatter.rs`, the house light's in `cmdmx-scene`; Bevy counts a spot light's
   lumens as if it shone all ways, so the pools need millions.
 - `visualiser (Rust)` also builds when `cmdmx-core`, `cmdmx-protocols` or `cmdmx-daemon` change (VIS-15).
-- Decoder choices the spec leaves open: a colour wheel's slot without a colour (Open) is warm white; a cell's
+- Decoder choices the spec leaves open: a colour wheel's slot without a colour (Open) is warm white; a colour wheel is
+  known by its name (`colour_wheel`, FIX-97), and of two (25 QLC+ fixtures) only
+  the first with coloured slots counts; a cell's
   intensity is its own Dimmer (else 1) times the fixture's real Dimmer (else 1), as IPC-58 gives it; a cell takes
   Pan, Tilt, Zoom and Strobe from the fixture unless it has its own.
 - `cargo test` here starts the real daemon for `vis_03_…`, `vis_15_…` and `vis_16_…`: build it first (`cargo build -p cmdmx-daemon` in

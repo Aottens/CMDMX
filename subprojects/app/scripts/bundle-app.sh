@@ -8,15 +8,17 @@ cd "$(dirname "$0")/.."
 CONFIG="${1:-release}" VERSION="${2:-0.0.0}" BUILD="${3:-dev}"
 if [ "${UNIVERSAL:-}" = 1 ]; then
   # One arch per build, then lipo: a two-arch `swift build` needs Xcode's xcbuild (not in the CLT).
-  for a in arm64 x86_64; do swift build -c "$CONFIG" --arch "$a"; done
+  # Swift 6.4 shares one bin folder between arches (5.10 has one each), so copy each arch's binaries aside (REL-07).
+  for a in arm64 x86_64; do
+    swift build -c "$CONFIG" --arch "$a"
+    P="$(swift build -c "$CONFIG" --arch "$a" --show-bin-path)"
+    cp "$P/CMDMX" ".build/CMDMX-$a"
+    cp "$P/cmdmx-media" ".build/cmdmx-media-$a"
+  done
   BIN=".build/CMDMX-universal"
-  lipo -create -output "$BIN" \
-    "$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)/CMDMX" \
-    "$(swift build -c "$CONFIG" --arch x86_64 --show-bin-path)/CMDMX"
+  lipo -create -output "$BIN" .build/CMDMX-arm64 .build/CMDMX-x86_64
   MEDIA_BIN=".build/cmdmx-media-universal"
-  lipo -create -output "$MEDIA_BIN" \
-    "$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)/cmdmx-media" \
-    "$(swift build -c "$CONFIG" --arch x86_64 --show-bin-path)/cmdmx-media"
+  lipo -create -output "$MEDIA_BIN" .build/cmdmx-media-arm64 .build/cmdmx-media-x86_64
 else
   swift build -c "$CONFIG"
   BIN="$(swift build -c "$CONFIG" --show-bin-path)/CMDMX"
