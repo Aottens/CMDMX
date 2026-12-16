@@ -188,7 +188,7 @@ fn picked(strengths: &[f32], q: Quality) -> Vec<Cut> {
 
 #[test]
 fn vis_105_the_strongest_tubes_are_picked_and_fade_at_the_limit() {
-    for (q, n) in [(Quality::Full, 8), (Quality::Fast, 4)] {
+    for (q, n) in [(Quality::Full, 4), (Quality::Fast, 4)] {
         assert_eq!(air_tubes(q), n);
         // The strongest left out is 0.2: as strong, one and a half times and twice as strong.
         let mut s = vec![0.2, 0.2, 0.3, 0.4, 0.1];

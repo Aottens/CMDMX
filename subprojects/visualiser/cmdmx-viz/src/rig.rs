@@ -238,7 +238,7 @@ pub fn rebuild(
     spawn_stage(
         &mut commands,
         &mut meshes,
-        (&mut stage_materials, &cuts.0),
+        (&mut materials, &mut stage_materials, &cuts.0),
         &models.0,
         &assets,
         &current.stage,
@@ -247,7 +247,12 @@ pub fn rebuild(
         spawn_body(
             &mut commands,
             &mut meshes,
-            (&mut materials, &mut beams, &noise.0, &cuts.0),
+            (
+                &mut materials,
+                &mut beams,
+                &noise.0,
+                (&cuts.0, current.stage.has_tubes()),
+            ),
             &look,
             (&models.0, &assets),
             scene,
@@ -303,17 +308,26 @@ fn model_path(file: &str, bytes: &[u8]) -> PathBuf {
 fn spawn_stage(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    (materials, cuts): (&mut Assets<StageMaterial>, &Handle<ShaderBuffer>),
+    (plain, materials, cuts): (
+        &mut Assets<StandardMaterial>,
+        &mut Assets<StageMaterial>,
+        &Handle<ShaderBuffer>,
+    ),
     models: &Dir,
     assets: &AssetServer,
     stage: &Stage,
 ) {
-    // VIS-106: what the visualiser draws itself loses the light the tubes keep away.
-    let mut lit = |base: StandardMaterial| {
-        materials.add(StageMaterial {
-            base,
-            extension: CutExtension { cuts: cuts.clone() },
-        })
+    // VIS-106: what the visualiser draws itself loses the light the tubes keep away; without tubes it
+    // keeps Bevy's own material (VIS-107).
+    let mut lit = |mut e: EntityCommands, base: StandardMaterial| {
+        if stage.has_tubes() {
+            let extension = CutExtension { cuts: cuts.clone() };
+            e.insert(MeshMaterial3d(
+                materials.add(StageMaterial { base, extension }),
+            ));
+        } else {
+            e.insert(MeshMaterial3d(plain.add(base)));
+        }
     };
     let grey = |g: f32| StandardMaterial {
         base_color: Color::srgb(g, g, g),
@@ -322,12 +336,12 @@ fn spawn_stage(
     };
     let deck: Deck = stage.deck();
     // 5 mm lower, so it does not z-fight a room's floor or a deck's bottom.
-    commands.spawn((
+    let floor = commands.spawn((
         Rig,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(40.0, 40.0))),
-        MeshMaterial3d(lit(grey(0.3))),
         Transform::from_translation(to_bevy([0.0, deck.depth / 2.0, -deck.height - 0.005])),
     ));
+    lit(floor, grey(0.3));
     for part in stage.parts() {
         let mut at = Transform {
             translation: to_bevy([part.at.x, part.at.y, part.at.z]),
@@ -382,7 +396,7 @@ fn spawn_stage(
                 .unwrap_or(base.base_color),
             ..base
         };
-        commands.spawn((Rig, Mesh3d(meshes.add(mesh)), MeshMaterial3d(lit(base)), at));
+        lit(commands.spawn((Rig, Mesh3d(meshes.add(mesh)), at)), base);
     }
 }
 
@@ -460,11 +474,11 @@ fn lens_of(
 fn spawn_body(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    (materials, beam_materials, noise, cuts): (
+    (materials, beam_materials, noise, (cuts, tubes)): (
         &mut Assets<StandardMaterial>,
         &mut Assets<BeamMaterial>,
         &Handle<Image>,
-        &Handle<ShaderBuffer>,
+        (&Handle<ShaderBuffer>, bool),
     ),
     look: &Look,
     (models, assets): (&Dir, &AssetServer),
@@ -646,6 +660,7 @@ fn spawn_body(
             MeshMaterial3d(beam_materials.add(BeamMaterial {
                 noise: Some(noise.clone()),
                 cuts: cuts.clone(),
+                tubes,
                 ..default()
             })),
             Transform::default(),

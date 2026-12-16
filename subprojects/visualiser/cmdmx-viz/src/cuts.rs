@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::render::storage::ShaderBuffer;
 use bevy::shader::ShaderRef;
-use cmdmx_scene::{pick_cuts, CutList, Part, Shape, Source, Tubes, CUT_BEAMS, CUT_TUBES};
+use cmdmx_scene::{pick_cuts, CutList, Part, Source, Tubes, CUT_BEAMS, CUT_TUBES};
 use std::collections::HashMap;
 
 use crate::beam::BeamMaterial;
@@ -82,9 +82,7 @@ pub fn cut(
     if kept.as_ref().is_none_or(|k| k.0 != parts) {
         *kept = Some((parts.to_vec(), current.stage.tubes()));
     }
-    let has_tubes = parts
-        .iter()
-        .any(|p| matches!(p.shape, Shape::Truss { .. } | Shape::Pipe { .. }));
+    let has_tubes = current.stage.has_tubes();
     let quality = current.stage.quality();
     let (mut list, mut heads) = (CutList::default(), Vec::new());
     let mut numbers: HashMap<(usize, Source), f32> = HashMap::new();
@@ -300,6 +298,17 @@ mod tests {
         r.w.resource_mut::<Current>().stage = stage(false);
         r.run();
         assert_eq!(r.numbers(), [(0.0, 0.0); 2]);
+    }
+
+    #[test]
+    fn vis_107_only_a_stage_with_a_truss_gets_the_shadows_shaders() {
+        // The shadow's code alone made 200 movers 3 to 6 ms slower, with no tube to cut them.
+        use crate::beam::BeamKey;
+        for truss in [false, true] {
+            let tubes = stage(truss).has_tubes();
+            let m = BeamMaterial { tubes, ..default() };
+            assert!(BeamKey::from(&m) == BeamKey { tubes: truss });
+        }
     }
 
     #[test]

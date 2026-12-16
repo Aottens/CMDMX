@@ -168,17 +168,16 @@ fn cone_span(eye: vec3<f32>, ray: vec3<f32>, far: f32) -> vec2<f32> {
     return none;
 }
 
-// Rust `cut_air`'s half line `a + b t >= 0` cutting the stretch `lohi` (x: lo, y: hi).
-fn cut_half(a: f32, b: f32, lohi: vec2<f32>) -> vec2<f32> {
-    var bb = b;
-    if abs(bb) < 1.0e-9 {
-        bb = 1.0e-9;
-    }
+// Rust `cut_air`'s half lines `a + b t >= 0`, four at a time, cutting the stretch `s` (x: lo, y: hi).
+fn cut_halves(a: vec4<f32>, b: vec4<f32>, s: vec2<f32>) -> vec2<f32> {
+    let bb = select(b, vec4<f32>(1.0e-9), abs(b) < vec4<f32>(1.0e-9));
     let q = -a / bb;
-    if bb > 0.0 {
-        return vec2<f32>(max(lohi.x, q), lohi.y);
-    }
-    return vec2<f32>(lohi.x, min(lohi.y, q));
+    let lo = select(vec4<f32>(-INF), q, bb > vec4<f32>(0.0));
+    let hi = select(q, vec4<f32>(INF), bb > vec4<f32>(0.0));
+    return vec2<f32>(
+        max(s.x, max(max(lo.x, lo.y), max(lo.z, lo.w))),
+        min(s.y, min(min(hi.x, hi.y), min(hi.z, hi.w)))
+    );
 }
 
 // Rust `cut_air` (`shadow.rs`): what the tubes let through in each quarter of the view ray's stretch
@@ -196,20 +195,29 @@ fn cut_air(eye: vec3<f32>, ray: vec3<f32>, t0: f32, t1: f32) -> vec4<f32> {
     for (var i = 0u; i < u32(what.y); i++) {
         let a = cuts.data[first + 4u * i];
         let b = cuts.data[first + 4u * i + 1u];
-        let c = cuts.data[first + 4u * i + 2u];
-        let weight = cuts.data[first + 4u * i + 3u].x;
         // Lines x.x + x.y t along the ray.
         let k = vec2<f32>(dot(w, b.xyz), dot(ray, b.xyz));
         let d = vec2<f32>(dot(w, a.xyz), dot(ray, a.xyz));
-        let e = vec2<f32>(dot(w, c.xyz), dot(ray, c.xyz)) - k * b.w;
         let soft = head.w * CORE * vec2<f32>(k.x - 1.0, k.y);
         let wide = a.w * k + soft;
-        var s = vec2<f32>(t0, t1);
-        s = cut_half(k.x - 1.0, k.y, s);
-        s = cut_half(wide.x - d.x, wide.y - d.y, s);
-        s = cut_half(wide.x + d.x, wide.y + d.y, s);
-        s = cut_half(e.x + soft.x, e.y + soft.y, s);
-        s = cut_half(k.x * c.w - e.x + soft.x, k.y * c.w - e.y + soft.y, s);
+        // Behind the tube and between its sides; most rays miss a tube here already.
+        var s = cut_halves(
+            vec4<f32>(k.x - 1.0, wide.x - d.x, wide.x + d.x, 1.0),
+            vec4<f32>(k.y, wide.y - d.y, wide.y + d.y, 0.0),
+            vec2<f32>(t0, t1)
+        );
+        if s.y <= s.x {
+            continue;
+        }
+        // And between its ends.
+        let c = cuts.data[first + 4u * i + 2u];
+        let weight = cuts.data[first + 4u * i + 3u].x;
+        let e = vec2<f32>(dot(w, c.xyz), dot(ray, c.xyz)) - k * b.w;
+        s = cut_halves(
+            vec4<f32>(e.x + soft.x, k.x * c.w - e.x + soft.x, 1.0, 1.0),
+            vec4<f32>(e.y + soft.y, k.y * c.w - e.y + soft.y, 0.0, 0.0),
+            s
+        );
         if s.y <= s.x {
             continue;
         }
@@ -361,11 +369,13 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let f = fixed();
     let steps = u32(beam.shape.w);
     var sum = 0.0;
-    // VIS-105: only a beam with tubes in it works them out; the others are as they were.
-    let is_cut = beam.cut.x > 0.0;
-    var through = vec4<f32>(1.0);
-    if is_cut {
-        through = cut_air(eye, ray, span.x, span.y);
+    // VIS-105: only a beam with tubes in it works them out; a stage without tubes has none of this code
+    // (VIS-107: it costs time even when it does not run).
+    @if(TUBES) var through = vec4<f32>(1.0);
+    @if(TUBES) {
+        if beam.cut.x > 0.0 {
+            through = cut_air(eye, ray, span.x, span.y);
+        }
     }
     if beam.gobo_y.w > 0.0 {
         // VIS-99: a gobo: `steps` equal pieces, each solved in one and lit by one sample of the
@@ -380,7 +390,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             if beam.haze.w > 0.0 {
                 s *= haze_at(eye + ray * (0.5 * (a + b)));
             }
-            if is_cut {
+            @if(TUBES) {
                 s *= cut_piece(through, i, max(steps, 1u));
             }
             sum += s * gobo_sample(p0, p1);
@@ -399,14 +409,14 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             if beam.haze.w > 0.0 {
                 s *= haze_at(p);
             }
-            if is_cut {
+            @if(TUBES) {
                 s *= cut_piece(through, i, steps);
             }
             sum += s * dt;
         }
     } else {
         sum = solve(eye, ray, span.x, span.y, f);
-        if is_cut {
+        @if(TUBES) {
             sum *= cut_piece(through, 0u, 1u);
         }
     }

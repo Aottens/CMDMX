@@ -238,8 +238,9 @@ pub const FLOOR_TUBES: usize = 64;
 /// VIS-107: beams and tubes the window's list holds; `cuts.rs` makes its buffer this size.
 pub const CUT_BEAMS: usize = 1024;
 pub const CUT_TUBES: usize = 16384;
-// VIS-105: the tubes that count in the air, per quality (VIS-108 may lower them).
-const AIR_FULL: usize = 8;
+// VIS-105: the tubes that count in the air, per quality. Full had eight until the run of VZB-45: 36 spots
+// with gobos in four views fell to 28 frames a second, under VIS-108's 30.
+const AIR_FULL: usize = 4;
 const AIR_FAST: usize = 4;
 
 /// VIS-105: how many tubes count in the air of a beam.

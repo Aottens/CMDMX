@@ -119,6 +119,7 @@ impl BeamUniform {
 
 /// VIS-80: a beam's material.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Default)]
+#[bind_group_data(BeamKey)]
 pub struct BeamMaterial {
     #[uniform(0)]
     pub beam: BeamUniform,
@@ -133,6 +134,21 @@ pub struct BeamMaterial {
     /// VIS-105: the tubes that cut the beams, one buffer for all (`cuts.rs`).
     #[storage(5, read_only)]
     pub cuts: Handle<ShaderBuffer>,
+    /// VIS-107: whether the stage has tubes at all; without, the shader has none of their code.
+    pub tubes: bool,
+}
+
+/// VIS-107: which of the two shaders a beam gets.
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BeamKey {
+    pub tubes: bool,
+}
+
+impl From<&BeamMaterial> for BeamKey {
+    fn from(m: &BeamMaterial) -> Self {
+        Self { tubes: m.tubes }
+    }
 }
 
 /// VIS-95: the handle of the haze's noise, made once.
@@ -181,7 +197,7 @@ impl Material for BeamMaterial {
         _: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         _: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         // The back faces, so each pixel is shaded once and a camera inside the cone sees it; the
         // shader clips by the depth prepass itself, so nothing is depth tested.
@@ -189,6 +205,9 @@ impl Material for BeamMaterial {
         if let Some(d) = descriptor.depth_stencil.as_mut() {
             d.depth_compare = Some(CompareFunction::Always);
             d.depth_write_enabled = Some(false);
+        }
+        if let (true, Some(f)) = (key.bind_group_data.tubes, descriptor.fragment.as_mut()) {
+            f.shader_defs.push("TUBES".into());
         }
         Ok(())
     }

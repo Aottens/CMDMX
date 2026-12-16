@@ -1216,6 +1216,11 @@ impl Stage {
         (crate::MAX_THROW, dir.map(|c| -c))
     }
 
+    /// VIS-107: whether a part on the stage cuts beams. Without one the window draws as it did before V3l.
+    pub fn has_tubes(&self) -> bool {
+        (self.parts.iter()).any(|p| matches!(p.shape, Shape::Truss { .. } | Shape::Pipe { .. }))
+    }
+
     /// VIS-105: every tube of the stage, in groups a beam can skip.
     pub fn tubes(&self) -> Tubes {
         Tubes::new(self.parts.iter().map(Part::tubes))

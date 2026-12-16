@@ -31,15 +31,18 @@ fn cut_at(id: u32, p: vec3<f32>) -> f32 {
     for (var i = 0u; i < u32(what.z); i++) {
         let a = cuts.data[first + 4u * i];
         let b = cuts.data[first + 4u * i + 1u];
-        let c = cuts.data[first + 4u * i + 2u];
-        let weight = cuts.data[first + 4u * i + 3u].y;
         // Rust `Shadow::shade`, its `full` in the weight; `head.w` is half the lens.
         let k = dot(v, b.xyz);
         if k <= 1.0 { continue; }
         let soft = max(head.w * (k - 1.0), 1.0e-4);
         let d = dot(v, a.xyz);
         let h = a.w * k;
+        // Beside the tube's shadow or past its ends the shade is 0.
+        if abs(d) >= h + soft { continue; }
+        let c = cuts.data[first + 4u * i + 2u];
         let e = dot(v, c.xyz) - k * b.w;
+        if e <= -soft || e >= k * c.w + soft { continue; }
+        let weight = cuts.data[first + 4u * i + 3u].y;
         let shade = (cut_edge(d + h, soft) - cut_edge(d - h, soft)) * (cut_edge(e, soft) - cut_edge(e - k * c.w, soft));
         out *= 1.0 - weight * shade;
     }
