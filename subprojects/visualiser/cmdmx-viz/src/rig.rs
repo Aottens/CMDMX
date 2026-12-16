@@ -10,6 +10,7 @@ use bevy::gltf::GltfAssetLabel;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use bevy::render::storage::ShaderBuffer;
 use cmdmx_scene::gdtf::Model;
 use cmdmx_scene::{
     beam_edges, cut_off, gobo_pool_angles, gobo_steps, march_steps, pool_angles, pool_power,
@@ -21,6 +22,7 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use crate::beam::{self, BeamMaterial, BeamUniform};
+use crate::cuts::{CutBuffer, CutExtension, StageMaterial};
 use crate::view::{head_tilt, orientation, part, to_bevy, yoke, PIVOT};
 use crate::Current;
 
@@ -215,6 +217,8 @@ pub fn rebuild(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut beams: ResMut<Assets<BeamMaterial>>,
     noise: Res<beam::HazeNoise>,
+    cuts: Res<CutBuffer>,
+    mut stage_materials: ResMut<Assets<StageMaterial>>,
 ) {
     let Some(scene) = &current.scene else { return };
     let parts = current.stage.parts();
@@ -234,7 +238,7 @@ pub fn rebuild(
     spawn_stage(
         &mut commands,
         &mut meshes,
-        &mut materials,
+        (&mut stage_materials, &cuts.0),
         &models.0,
         &assets,
         &current.stage,
@@ -243,7 +247,7 @@ pub fn rebuild(
         spawn_body(
             &mut commands,
             &mut meshes,
-            (&mut materials, &mut beams, &noise.0),
+            (&mut materials, &mut beams, &noise.0, &cuts.0),
             &look,
             (&models.0, &assets),
             scene,
@@ -299,11 +303,18 @@ fn model_path(file: &str, bytes: &[u8]) -> PathBuf {
 fn spawn_stage(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
+    (materials, cuts): (&mut Assets<StageMaterial>, &Handle<ShaderBuffer>),
     models: &Dir,
     assets: &AssetServer,
     stage: &Stage,
 ) {
+    // VIS-106: what the visualiser draws itself loses the light the tubes keep away.
+    let mut lit = |base: StandardMaterial| {
+        materials.add(StageMaterial {
+            base,
+            extension: CutExtension { cuts: cuts.clone() },
+        })
+    };
     let grey = |g: f32| StandardMaterial {
         base_color: Color::srgb(g, g, g),
         perceptual_roughness: 1.0,
@@ -314,7 +325,7 @@ fn spawn_stage(
     commands.spawn((
         Rig,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(40.0, 40.0))),
-        MeshMaterial3d(materials.add(grey(0.3))),
+        MeshMaterial3d(lit(grey(0.3))),
         Transform::from_translation(to_bevy([0.0, deck.depth / 2.0, -deck.height - 0.005])),
     ));
     for part in stage.parts() {
@@ -371,12 +382,7 @@ fn spawn_stage(
                 .unwrap_or(base.base_color),
             ..base
         };
-        commands.spawn((
-            Rig,
-            Mesh3d(meshes.add(mesh)),
-            MeshMaterial3d(materials.add(base)),
-            at,
-        ));
+        commands.spawn((Rig, Mesh3d(meshes.add(mesh)), MeshMaterial3d(lit(base)), at));
     }
 }
 
@@ -454,10 +460,11 @@ fn lens_of(
 fn spawn_body(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    (materials, beam_materials, noise): (
+    (materials, beam_materials, noise, cuts): (
         &mut Assets<StandardMaterial>,
         &mut Assets<BeamMaterial>,
         &Handle<Image>,
+        &Handle<ShaderBuffer>,
     ),
     look: &Look,
     (models, assets): (&Dir, &AssetServer),
@@ -638,6 +645,7 @@ fn spawn_body(
             Mesh3d(meshes.add(beam::mesh())),
             MeshMaterial3d(beam_materials.add(BeamMaterial {
                 noise: Some(noise.clone()),
+                cuts: cuts.clone(),
                 ..default()
             })),
             Transform::default(),
@@ -805,6 +813,7 @@ pub fn aim_beams(
                     colour: m.beam.colour,
                     gobo_x: m.beam.gobo_x,
                     gobo_y: m.beam.gobo_y,
+                    cut: m.beam.cut,
                     shape: u.shape.with_z(m.beam.shape.z).with_w(m.beam.shape.w),
                     ..u
                 };

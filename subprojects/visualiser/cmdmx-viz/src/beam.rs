@@ -10,6 +10,7 @@ use bevy::render::render_resource::{
     AsBindGroup, CompareFunction, Extent3d, Face, RenderPipelineDescriptor, ShaderType,
     SpecializedMeshPipelineError, TextureDimension, TextureFormat,
 };
+use bevy::render::storage::ShaderBuffer;
 use bevy::shader::ShaderRef;
 use cmdmx_scene::{
     falloff_knots, haze_density, haze_noise, held_field, scattering, GOBO_BLUR, HAZE_DRIFT,
@@ -42,6 +43,8 @@ pub struct BeamUniform {
     pub gobo_x: Vec4,
     /// VIS-99: xyz the picture's top; w is 1 with a gobo, 0 without.
     pub gobo_y: Vec4,
+    /// VIS-105: x is the beam's place in the cut buffer plus one (`cuts.rs`), 0 when no tube cuts it.
+    pub cut: Vec4,
 }
 
 impl BeamUniform {
@@ -127,6 +130,9 @@ pub struct BeamMaterial {
     #[texture(3)]
     #[sampler(4)]
     pub gobo: Option<Handle<Image>>,
+    /// VIS-105: the tubes that cut the beams, one buffer for all (`cuts.rs`).
+    #[storage(5, read_only)]
+    pub cuts: Handle<ShaderBuffer>,
 }
 
 /// VIS-95: the handle of the haze's noise, made once.

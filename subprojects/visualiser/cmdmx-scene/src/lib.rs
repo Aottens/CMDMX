@@ -59,7 +59,10 @@ pub use scatter::{
     unevenness, Cone, Quality, HAZE_DRIFT, HAZE_TEXELS, HAZE_TILE, HAZE_WRAP, MARCH_SIZE,
     MARCH_STEPS, REF_LENS, SCATTER, SCATTER_G, UNEVEN,
 };
-pub use shadow::{let_through, Shadow, Tube, Tubes};
+pub use shadow::{
+    air_tubes, cut_air, cut_floor, let_through, pick as pick_cuts, Cut, CutList, Shadow, Tube,
+    Tubes, CUT_BEAMS, CUT_TUBES, FLOOR_TUBES,
+};
 pub use stage::{
     haze_colour, haze_density, haze_key, haze_step, house_brightness, house_key, house_step,
     mesh_bounds, At, Hit, Part, Shape, Stage, HAZE_SHADE, HAZE_START, HAZE_WALL, HOUSE_FULL,
