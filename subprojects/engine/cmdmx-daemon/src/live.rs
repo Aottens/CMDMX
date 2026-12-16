@@ -11,6 +11,7 @@ use cmdmx_core::attribute::{hue_saturation, AttributeDef, AttributeGroup, Attrib
 use cmdmx_core::colour::{rgb_equivalent, TargetColour};
 use cmdmx_core::engine::{Base, Engine, Explanation, Modifier, Source};
 use cmdmx_core::patch::FixtureId;
+use cmdmx_core::playback::PlaybackId;
 use cmdmx_core::value::Value;
 use cmdmx_core::UniverseId;
 use serde::Serialize;
@@ -246,6 +247,83 @@ impl Feed {
                 fixtures: &changed,
             })
         })
+    }
+}
+
+/// TML-35: the position feed of a timeline while it runs, at most 10 a second.
+const POSITION_EVERY: f64 = 0.1;
+
+/// TML-35: where a timeline is, in whole ms.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Position {
+    id: PlaybackId,
+    position: u64,
+    running: bool,
+    muted: Vec<PlaybackId>,
+}
+
+pub fn positions(engine: &Engine) -> Vec<Position> {
+    (engine.playbacks().filter(|p| p.timeline.is_some()))
+        .filter_map(|p| {
+            let live = engine.timeline_live(p.id)?;
+            Some(Position {
+                id: p.id,
+                position: (live.position * 1000.0).round() as u64,
+                running: live.running,
+                muted: live.muted,
+            })
+        })
+        .collect()
+}
+
+/// TML-35: the `timeline_position` deltas. At once when `running` or `muted` changed or the
+/// position moved while it does not run; else at most every [`POSITION_EVERY`].
+pub struct PositionFeed {
+    last: Vec<Position>,
+    next: f64,
+}
+
+#[derive(Serialize)]
+struct PositionMessage<'a> {
+    v: u64,
+    r#type: &'static str,
+    #[serde(flatten)]
+    position: &'a Position,
+}
+
+impl PositionFeed {
+    /// What the snapshot just told the clients.
+    pub fn new(engine: &Engine) -> Self {
+        PositionFeed {
+            last: positions(engine),
+            next: 0.0,
+        }
+    }
+
+    pub fn delta(&mut self, engine: &Engine, now: f64) -> Vec<String> {
+        let due = now >= self.next - 1e-9;
+        let (mut out, mut kept) = (Vec::new(), Vec::new());
+        for p in positions(engine) {
+            let old = self.last.iter().find(|o| o.id == p.id);
+            let send = old.is_none_or(|o| {
+                *o != p && (due || !p.running || o.running != p.running || o.muted != p.muted)
+            });
+            if !send {
+                kept.extend(old.cloned());
+                continue;
+            }
+            if p.running && old.is_some_and(|o| o.running) {
+                self.next = now + POSITION_EVERY;
+            }
+            out.push(to_json(&PositionMessage {
+                v: PROTOCOL,
+                r#type: "timeline_position",
+                position: &p,
+            }));
+            kept.push(p);
+        }
+        self.last = kept;
+        out
     }
 }
 

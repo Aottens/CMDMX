@@ -470,6 +470,12 @@ fn level_of(engine: &Engine, id: PlaybackId) -> f32 {
     engine.playback_state(id).map_or(0.0, |s| s.level)
 }
 
+/// A list that is on a cue, or a timeline that plays (TML-13): its Go is lit.
+fn runs(engine: &Engine, id: PlaybackId) -> bool {
+    (engine.list_live(id)).is_some_and(|l| l.current.is_some())
+        || engine.timeline_live(id).is_some_and(|l| l.running)
+}
+
 /// An app that follows the surface (IPC-64): it gets the keys the daemon cannot run.
 struct Follower {
     tx: SyncSender<String>,
@@ -867,11 +873,7 @@ fn state_of(
                     || engine.playback_state(id).is_some_and(|s| s.latched)
             }))
         }
-        Action::Go(t) => Shown::On(
-            resolve(engine, t)
-                .and_then(|id| engine.list_live(id))
-                .is_some_and(|l| l.current.is_some()),
-        ),
+        Action::Go(t) => Shown::On(resolve(engine, t).is_some_and(|id| runs(engine, id))),
         Action::Page(n) => Shown::On(engine.unfold().map_or(engine.page(), |u| u.cue_page) == n),
         Action::Dbo => Shown::On(engine.dbo()),
         Action::Key(Key::Highlight) => Shown::On(engine.highlight()),
@@ -1965,7 +1967,7 @@ fn subject_of(
             .playback_halo(id)
             .map(|h| [byte(h.r), byte(h.g), byte(h.b)]),
         level: level_of(engine, id),
-        running: (engine.list_live(id)).is_some_and(|l| l.current.is_some()),
+        running: runs(engine, id),
         function: button
             .filter(|b| *b != Button::None)
             .map(|b| format!("{b:?}")),

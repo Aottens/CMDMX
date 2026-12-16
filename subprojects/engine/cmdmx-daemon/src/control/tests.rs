@@ -16,7 +16,7 @@ use cmdmx_core::engine::Engine;
 use cmdmx_core::undo::History;
 use serde_json::{json, Value};
 
-use super::{Control, MidiEvent, MidiOut, PortInfo};
+use super::{runs, Control, MidiEvent, MidiOut, PortInfo};
 use crate::ipc::{self, Command};
 
 const NANO: &str = r#"{"name":"nano","device":"nano*","bindings":[
@@ -3071,4 +3071,16 @@ fn ctl_78_a_disabled_device_is_not_given_a_profile() {
     let s = c.snapshot();
     assert_eq!(device(&s, H4)["mapping"], Value::Null);
     assert!(c.take_notices().is_empty());
+}
+
+#[test]
+fn tml_13_go_is_lit_while_a_timeline_plays() {
+    let mut e = engine();
+    let id = e.timeline_create(None, None).unwrap();
+    assert!(!runs(&e, id));
+    e.timeline_play(id, 0.0).unwrap();
+    e.tick(0.0);
+    assert!(runs(&e, id));
+    e.timeline_pause(id, 0.1).unwrap();
+    assert!(!runs(&e, id));
 }
