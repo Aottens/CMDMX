@@ -230,7 +230,7 @@ private struct AngleWheel: View {
     let value: Double
     let onSet: (Double) -> Void
     var body: some View {
-        ParamSlider(title: title, value: value, range: -180...180, live: false, format: "%.0f°", onSet: onSet)
+        ParamSlider(title: title, value: value, range: -180...180, live: false, format: "%.0f°", onSet: { onSet($0.rounded()) })
             .background(ScrollCatcher { steps, flags in
                 let w = (value + Double(steps) * (flags.contains(.shift) ? 10 : 1) + 180).truncatingRemainder(dividingBy: 360)
                 onSet((w < 0 ? w + 360 : w) - 180)
@@ -500,33 +500,43 @@ private struct ZoneEditor: View {
 
     // ZON-21, ZON-22, ZON-27: the plane, its angles, the depth range, and a Volume's slice.
     private var planeRow: some View {
-        HStack(spacing: 12) {
-            Text("Plane").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
-            Menu(planeName) {
-                ForEach(["Top", "Front", "Side", "Tilted", "Volume"], id: \.self) { n in Button(n) { choosePlane(n) } }
-            }.menuStyle(.borderlessButton).fixedSize().font(Typo.ui(Typo.small))
-            if case .tilted(let pan, let tilt) = zone.plane {
-                AngleWheel(title: "Pan", value: pan) { engine.zoneSet(zone.id, plane: .tilted(pan: $0, tilt: tilt)) }
-                    .frame(minWidth: 120, maxWidth: 170)
-                AngleWheel(title: "Tilt", value: tilt) { engine.zoneSet(zone.id, plane: .tilted(pan: pan, tilt: $0)) }
-                    .frame(minWidth: 120, maxWidth: 170)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { planeHead; planeTail; Spacer(minLength: 0) }.frame(minHeight: 22)
+            VStack(alignment: .leading, spacing: 4) {   // a narrow window: the angles above the depth
+                HStack(spacing: 12) { planeHead; Spacer(minLength: 0) }.frame(minHeight: 22)
+                HStack(spacing: 12) { planeTail; Spacer(minLength: 0) }.frame(minHeight: 22)
             }
-            if zone.plane == .volume {
-                Text("Slice").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
-                Menu(zone.slice) {
-                    ForEach(["Top", "Front", "Side"], id: \.self) { n in Button(n) { engine.zoneSet(zone.id, slice: n) } }
-                }.menuStyle(.borderlessButton).fixedSize().font(Typo.ui(Typo.small))
-            } else {
-                Text("Depth").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
-                Text("near").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3).lineLimit(1).fixedSize()
-                depthField(zone.depth.near) { var d = zone.depth; d.near = $0; engine.zoneSet(zone.id, depth: d.json) }
-                Text("far").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3).lineLimit(1).fixedSize()
-                depthField(zone.depth.far) { var d = zone.depth; d.far = $0; engine.zoneSet(zone.id, depth: d.json) }
-                    .help("Metres from the zone; empty: no limit")
-            }
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 10).padding(.bottom, 4)
+    }
+
+    @ViewBuilder private var planeHead: some View {
+        Text("Plane").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
+        Menu(planeName) {
+            ForEach(["Top", "Front", "Side", "Tilted", "Volume"], id: \.self) { n in Button(n) { choosePlane(n) } }
+        }.menuStyle(.borderlessButton).fixedSize().font(Typo.ui(Typo.small))
+        if case .tilted(let pan, let tilt) = zone.plane {
+            AngleWheel(title: "Pan", value: pan) { engine.zoneSet(zone.id, plane: .tilted(pan: $0, tilt: tilt)) }
+                .frame(minWidth: 120, idealWidth: 140, maxWidth: 170)
+            AngleWheel(title: "Tilt", value: tilt) { engine.zoneSet(zone.id, plane: .tilted(pan: pan, tilt: $0)) }
+                .frame(minWidth: 120, idealWidth: 140, maxWidth: 170)
+        }
+    }
+
+    @ViewBuilder private var planeTail: some View {
+        if zone.plane == .volume {
+            Text("Slice").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
+            Menu(zone.slice) {
+                ForEach(["Top", "Front", "Side"], id: \.self) { n in Button(n) { engine.zoneSet(zone.id, slice: n) } }
+            }.menuStyle(.borderlessButton).fixedSize().font(Typo.ui(Typo.small))
+        } else {
+            Text("Depth").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()
+            Text("near").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3).lineLimit(1).fixedSize()
+            depthField(zone.depth.near) { var d = zone.depth; d.near = $0; engine.zoneSet(zone.id, depth: d.json) }
+            Text("far").font(Typo.ui(Typo.small)).foregroundStyle(t.fg3).lineLimit(1).fixedSize()
+            depthField(zone.depth.far) { var d = zone.depth; d.far = $0; engine.zoneSet(zone.id, depth: d.json) }
+                .help("Metres from the zone; empty: no limit")
+        }
     }
 
     private var planeName: String {
