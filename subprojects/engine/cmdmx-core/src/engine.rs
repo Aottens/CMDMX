@@ -1147,8 +1147,13 @@ impl Engine {
         self.install_profile(key, profile)
     }
 
-    /// The fit checks and the install shared by `save_profile` and `update_profile`.
-    fn install_profile(&mut self, key: &str, profile: Profile) -> Result<usize, CoreError> {
+    /// The fit checks of `install_profile`, without installing: the fixtures of `key` with the
+    /// mode of `profile` each would run, or why the copy does not fit.
+    fn check_fit<'a>(
+        &'a self,
+        key: &str,
+        profile: &'a Profile,
+    ) -> Result<BTreeMap<FixtureId, &'a Mode>, CoreError> {
         let users: Vec<&Fixture> = self
             .fixtures
             .values()
@@ -1219,7 +1224,12 @@ impl Engine {
                 return used(name, format!("palette {}", palette.number));
             }
         }
-        let ids: Vec<FixtureId> = modes.keys().copied().collect();
+        Ok(modes)
+    }
+
+    /// The fit checks and the install shared by `save_profile` and `update_profile`.
+    fn install_profile(&mut self, key: &str, profile: Profile) -> Result<usize, CoreError> {
+        let ids: Vec<FixtureId> = self.check_fit(key, &profile)?.keys().copied().collect();
         let mut profile = profile;
         profile.gdtf_file = None;
         let old = self.profiles.insert(key.to_string(), profile);
@@ -1230,6 +1240,75 @@ impl Engine {
             self.refresh_held(*id, old_mode);
         }
         Ok(ids.len())
+    }
+
+    /// PAT-54: the profile keys and modes in use that blackout cannot darken, with their lamps.
+    pub fn undimmed(&self) -> BTreeMap<(String, String), BTreeSet<FixtureId>> {
+        let mut out: BTreeMap<(String, String), BTreeSet<FixtureId>> = BTreeMap::new();
+        for f in self.fixtures.values().filter(|f| !f.is_zone()) {
+            if let Some(mode) = resolve_mode(&self.profiles, f).filter(|m| m.undimmed()) {
+                out.entry((f.profile.clone(), mode.name.clone()))
+                    .or_default()
+                    .insert(f.id);
+            }
+        }
+        out
+    }
+
+    /// PAT-54: the sentence for one profile and mode, with what Update profile would do about it
+    /// when `library` holds the library's copy. `None` when no lamp is left undimmed.
+    pub fn undimmed_notice(
+        &self,
+        key: &str,
+        mode: &str,
+        library: Option<&Profile>,
+    ) -> Option<String> {
+        let profile = self.profiles.get(key)?;
+        if !profile.mode(Some(mode)).is_some_and(Mode::undimmed) {
+            return None;
+        }
+        let mut numbers: Vec<u32> = (self.fixtures.values())
+            .filter(|f| !f.is_zone() && f.profile == key)
+            .filter(|f| resolve_mode(&self.profiles, f).is_some_and(|m| m.name == mode))
+            .map(|f| f.number)
+            .collect();
+        numbers.sort_unstable();
+        let mut ranges: Vec<String> = Vec::new();
+        let mut at = 0;
+        while let Some(&first) = numbers.get(at) {
+            let mut last = first;
+            at += 1;
+            while numbers
+                .get(at)
+                .is_some_and(|&n| n == last.saturating_add(1))
+            {
+                last = last.saturating_add(1);
+                at += 1;
+            }
+            ranges.push(if last == first {
+                first.to_string()
+            } else {
+                format!("{first}–{last}")
+            });
+        }
+        if ranges.is_empty() {
+            return None;
+        }
+        let mut text = format!(
+            "{}, {mode} ({}): blackout and the masters do not darken it: its profile has no dimmer.",
+            profile.model,
+            ranges.join(", ")
+        );
+        if let Some(new) = library.filter(|l| l.mode(Some(mode)).is_some_and(|m| !m.undimmed())) {
+            match new
+                .validate()
+                .and_then(|()| self.check_fit(key, new).map(drop))
+            {
+                Ok(()) => text.push_str(" Update profile mends it."),
+                Err(e) => text.push_str(&format!(" Update profile would mend it, but {e}.")),
+            }
+        }
+        Some(text)
     }
 
     /// LIB-25: after a profile copy changed, a fixture's held values follow it: names the mode

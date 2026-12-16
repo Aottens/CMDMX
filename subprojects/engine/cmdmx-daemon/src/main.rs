@@ -51,6 +51,7 @@ mod remote;
 mod sacn_out;
 mod serial_out;
 mod shows;
+mod undimmed;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -286,12 +287,16 @@ fn main() {
     let mut last_printed: Vec<(u16, u8)> = Vec::new();
     let mut last_blind = false;
     let mut last_editing: Option<ipc::EditingInfo> = None;
+    // PAT-54: what was reported about lamps blackout cannot darken, and whether to look again.
+    let mut undimmed_reported = undimmed::Found::new();
+    let mut undimmed_check = true;
 
     loop {
         let now = started.elapsed().as_secs_f64();
         let wall = shows::iso_utc(SystemTime::now());
         // IPC-07: commands and new clients are drained here, never waited for.
         while let Ok(event) = events.try_recv() {
+            undimmed_check = true;
             // AST-05, AST-07: an assistant's command is the app's from here on, once it is allowed;
             // its log line is printed below once the engine ran it without a refusal.
             let mut assistant_line = None;
@@ -868,6 +873,9 @@ fn main() {
                         }
                         engine = new_engine;
                         show_gen += 1;
+                        if !save_as {
+                            undimmed_reported.clear(); // PAT-54: the whole show reports
+                        }
                         (resolved, still_tried, write_tried) = Default::default();
                         spawn_resolve(
                             &engine,
@@ -931,7 +939,18 @@ fn main() {
                 }
                 // Turned into `Command` above.
                 ipc::Event::AssistantCommand { .. } => Ok(()),
-                ipc::Event::Command(cmd) => run(&mut engine, &mut history, cmd, now),
+                ipc::Event::Command(cmd) => {
+                    let updated = match &cmd {
+                        ipc::Command::PatchUpdateProfile { profile, .. } => Some(profile.clone()),
+                        _ => None,
+                    };
+                    let result = run(&mut engine, &mut history, cmd, now);
+                    // PAT-54: a lamp the update did not mend is named again.
+                    if let (Some(key), Ok(())) = (updated, &result) {
+                        undimmed_reported.retain(|(k, _), _| *k != key);
+                    }
+                    result
+                }
             };
             if let (Some(line), Ok(())) = (&assistant_line, &result) {
                 eprintln!("{line}");
@@ -954,6 +973,7 @@ fn main() {
                     remote.connect(tx, &snap);
                 }
                 remote::RemoteEvent::Command { cmd, reply } => {
+                    undimmed_check = true;
                     let result = if lock.is_on() {
                         Err(ipc::LOCKED.to_string())
                     } else {
@@ -1024,6 +1044,7 @@ fn main() {
         while let Ok(done) = media_done.try_recv() {
             match done {
                 Worked::Command(Ok(cmd)) => {
+                    undimmed_check = true;
                     if let Err(e) = run(&mut engine, &mut history, cmd, now) {
                         warn(&mut clients, &e.to_string());
                     }
@@ -1051,7 +1072,22 @@ fn main() {
                     &serde_json::json!({"v": 1, "type": "collect", "done": done, "total": total})
                         .to_string(),
                 ),
-                Worked::Still { .. } | Worked::Resolved(..) => {}
+                Worked::Undimmed(show, entries) if show == show_gen => {
+                    for (key, mode, copy) in entries {
+                        if let Some(text) = engine.undimmed_notice(&key, &mode, copy.as_ref()) {
+                            eprintln!("notice: {text}");
+                            clients.notice(&text);
+                        }
+                    }
+                }
+                Worked::Still { .. } | Worked::Resolved(..) | Worked::Undimmed(..) => {}
+            }
+        }
+        // PAT-54: a lamp that is new since the last look is reported by a worker, never waited for.
+        if std::mem::take(&mut undimmed_check) {
+            let new = undimmed::new_entries(&mut undimmed_reported, engine.undimmed());
+            if !new.is_empty() {
+                undimmed::spawn(library.clone(), show_gen, new, &media_tx);
             }
         }
         // MED-02: decode the stills the core wants on worker threads, once per file; never on the
@@ -1549,6 +1585,8 @@ enum Worked {
     Resolved(u64, Vec<(cmdmx_core::zone::MediaId, media::Found)>),
     /// MED-07: `(done, total)` of a collect, or why it failed.
     Collect(Result<(usize, usize), String>),
+    /// PAT-54: lamps nothing dims, with the library's copy of each profile, for this show.
+    Undimmed(u64, Vec<(String, String, Option<Profile>)>),
 }
 
 /// MED-06: look for the missing files of the open show on a worker thread.
