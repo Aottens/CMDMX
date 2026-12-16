@@ -31,7 +31,8 @@ view on a tablet, for the volunteer who runs the evening away from the Mac.
   (both 1–64 characters) turns it on and `remote.off` turns it off and closes every remote client. It
   listens on port 7320 (`remote.set_login` takes an optional `port`, 1024–65535); a port in use is a
   warning and the listener stays off. *(Amended, P2-19: the Easy page has its own
-  switch, RMT-17; the listener runs while either is on, and `remote.off` closes only the patch page's clients.)* The
+  switch, RMT-17; the listener runs while either is on, and `remote.off` closes only the patch page's clients and keeps its login
+  out, RMT-18.)* The
   login, the port and on/off live in `state.json` (SHW-09), so opening another show keeps them, and come back when the daemon starts.
 - **RMT-02** The password is stored as a salted hash, never as itself, and never leaves the daemon: the
   snapshot carries `remote: {"on":true,"username":"aernout","port":7320,"addresses":["192.168.1.20"],"clients":1}`,
@@ -129,10 +130,13 @@ WebSocket connection that logged in for it. **Phone client:** one that logged in
 - **RMT-18** **One login never opens the other.** An Easy client's first message is
   `{"v":1,"cmd":"login","page":"easy","password":"…"}` or the same with `token`; without `page` it is the patch login
   (RMT-04). The patch login's password or token is wrong on the Easy page and the other way round; a token belongs to
-  its page, also when both have the same password. Wrong, anything else first, or nothing within 10 s: as RMT-04.
+  its page, also when both have the same password. A page that is off takes no login on `/ws` either, by password or by
+  token, and turning a page off ends its tokens: with only the Easy page on, a phone that still holds a patch token is
+  answered as a wrong login, and the other way round. Wrong, anything else first, or nothing within 10 s: as RMT-04.
   RMT-05's limit is counted per page. An Easy token stays valid until the Easy page is turned off or its password is
   set again, **also over a restart of the engine**, so a volunteer is not asked for a password in the middle of a
-  show. Tests `rmt_18_…` (each cross-over, the restart, a new password).
+  show. Tests `rmt_18_…` (each cross-over, a password and an old token for a page that is off, the restart,
+  a new password).
 - **RMT-19** **Only the tiles.** An Easy client may send `easy.tap`, `easy.level` (EZY-04, 06..08) and `beat`
   (RMT-20). Any other `cmd`, `easy.leave`, `easy.set`, `fader.set` and `lock.set` included, is an `error` to that
   client and changes nothing. So what a volunteer can reach is what the LD put on the view; there is no playback page,
