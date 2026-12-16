@@ -1555,7 +1555,8 @@ only), the login and Bonjour (LNK), the app's theme. Not reusable: `cmdmx-media`
 A timeline per song (TML) can refer to a song of this app in a later schema.
 **Found so far (2026-12-16, first look, not field research):**
 - CCLI takes no new partners for the SongSelect API (<https://documenter.gw.postman.com/view/metadata/TzseGkmA>).
-- DeckLink Duo 2 and Quad 2: Blackmagic's page names a Mac Pro; in a Thunderbolt chassis not tried. UltraStudio Express HD gives fill and key
+- DeckLink Duo 2 and Quad 2: Blackmagic's page names a Mac Pro; in a Thunderbolt chassis not tried. UltraStudio
+  Express HD gives fill and key
   (<https://www.blackmagicdesign.com/products/decklink/techspecs>,
   <https://www.blackmagicdesign.com/products/ultrastudio/techspecs>). Nothing tried on hardware.
 - NDI's SDK is royalty-free, with terms on naming, linking and the EULA when its library is shipped
