@@ -398,3 +398,110 @@ fn vis_46_each_answer_counts_a_later_null_drops_the_file_and_a_path_reads_it_aga
     s.apply(&gdtf_answer(None));
     assert!(s.notes().is_empty(), "an old error goes with its file");
 }
+
+// ---- VIS-20: the strobe ranges a GDTF file names by a number only (FIX-113) ---------------------
+
+/// The test mover with a shutter on channel 20 as the beamZ Fuze 75 Spot's file has it.
+fn strobing_mover() -> Vec<u8> {
+    let function = |attribute: &str, from: u8, sets: &[(&str, u8)]| {
+        let sets: String = (sets.iter())
+            .map(|(n, from)| format!(r#"<ChannelSet Name="{n}" DMXFrom="{from}/1"/>"#))
+            .collect();
+        format!(
+            r#"<ChannelFunction Name="{attribute} {from}" Attribute="{attribute}" DMXFrom="{from}/1" Default="{from}/1">{sets}</ChannelFunction>"#
+        )
+    };
+    let functions = [
+        function(
+            "Shutter1",
+            0,
+            &[("Shutter CLOSED", 0), ("Shutter OPEN", 32)],
+        ),
+        function(
+            "Shutter1Strobe",
+            64,
+            &[("001", 64), ("", 65), ("050", 80), ("", 81), ("100", 95)],
+        ),
+        function("Shutter1", 96, &[("Shutter OPEN", 96)]),
+        function(
+            "Shutter1StrobePulseOpen",
+            128,
+            &[("100", 128), ("001", 140)],
+        ),
+        function("Shutter1", 160, &[("5", 160)]),
+        function("Shutter1StrobeEffect", 180, &[("Open", 180), ("2", 190)]),
+        function(
+            "Shutter1StrobeRandom",
+            200,
+            &[("1 - 50", 200), ("100", 220)],
+        ),
+        function("Shutter1", 230, &[("Shutter CLOSED", 230)]),
+        // Two functions from one value on (GDTF's mode masters): the names stay.
+        function("Shutter1", 240, &[("Shutter CLOSED", 240)]),
+        function("Shutter1StrobePulse", 240, &[("7", 250)]),
+    ]
+    .concat();
+    let channel = format!(
+        r#"<DMXChannel DMXBreak="1" Offset="20" InitialFunction="Beam_Shutter1.Shutter1.Shutter1 0" Highlight="None" Geometry="Beam"><LogicalChannel Attribute="Shutter1" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">{functions}</LogicalChannel></DMXChannel></DMXChannels>"#
+    );
+    let xml = MOVER.replace("</DMXChannels>", &channel);
+    assert_ne!(xml, MOVER);
+    mover(&xml)
+}
+
+#[test]
+fn vis_20_a_strobe_range_named_by_a_number_flashes_as_its_gdtf_function_says() {
+    use cmdmx_scene::Shutter;
+    let file = strobing_mover();
+    let import = cmdmx_core::library::gdtf::import(&file, "gdtf:viz-mover.gdtf").unwrap();
+    let answer = json!({"type": "patch.profile", "profile_key": KEY, "profile": import.profile});
+    let shutter = |s: &mut Scene, v: u8| {
+        let mut line = vec![0u8; 512];
+        line[19] = v;
+        s.set_line(1, &line);
+        s.bodies[0].head.unwrap().shutter
+    };
+    for file_first in [false, true] {
+        let mut s = Scene::new(Deck::default());
+        s.apply(&snapshot());
+        let give = |s: &mut Scene| {
+            s.apply(&gdtf_answer(Some("/lib/Viz Test Mover.gdtf")));
+            s.set_gdtf(KEY, Ok(file.clone()));
+        };
+        if file_first {
+            give(&mut s);
+        }
+        s.apply(&answer.to_string());
+        if !file_first {
+            assert_eq!(shutter(&mut s, 80), Shutter::Open, "the profile alone");
+            give(&mut s);
+            // A second answer changes nothing.
+            give(&mut s);
+        }
+        for (v, want) in [
+            (0, Shutter::Closed),
+            (40, Shutter::Open),
+            // One range from 1 to 20 Hz, not one per number.
+            (64, Shutter::Strobe(1.0)),
+            (95, Shutter::Strobe(20.0)),
+            (96, Shutter::Open),
+            (127, Shutter::Open),
+            (128, Shutter::Strobe(1.0)),
+            (159, Shutter::Strobe(20.0)),
+            // A number in a shutter's own function says nothing, and a name goes before the function.
+            (160, Shutter::Open),
+            (180, Shutter::Open),
+            (200, Shutter::Strobe(1.0)),
+            (229, Shutter::Strobe(20.0)),
+            // A range above a strobe keeps its own name.
+            (230, Shutter::Closed),
+            (240, Shutter::Closed),
+        ] {
+            assert_eq!(shutter(&mut s, v), want, "{v}, file first: {file_first}");
+        }
+        let Shutter::Strobe(hz) = shutter(&mut s, 80) else {
+            panic!("80 does not flash");
+        };
+        assert!((hz - 10.8).abs() < 0.1, "halfway: {hz}");
+    }
+}

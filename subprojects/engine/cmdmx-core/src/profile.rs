@@ -9,7 +9,9 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::attribute::{is_colour_wheel, AttributeDef, AttributeGroup, AttributeKind};
+use crate::attribute::{
+    hue_saturation, is_colour_wheel, AttributeDef, AttributeGroup, AttributeKind,
+};
 pub use crate::colour::TargetColour;
 use crate::value::Value;
 use crate::CoreError;
@@ -408,8 +410,8 @@ pub enum FixtureKind {
 }
 
 impl Mode {
-    /// PLN-19: mover (Pan and Tilt), bar (two or more cells), wash (mixes colour or has a colour
-    /// wheel), dimmer (intensity only), else other.
+    /// PLN-19, FIX-111: mover (Pan and Tilt), bar (two or more cells), wash (mixes colour (RGB,
+    /// CMY, emitters, hue and saturation) or has a colour wheel), dimmer (intensity only), else other.
     pub fn kind(&self) -> FixtureKind {
         let all = || {
             (self.logical_attributes())
@@ -422,6 +424,12 @@ impl Mode {
             FixtureKind::Bar
         } else if self.has_colour()
             || all().any(|a| a.emitter || is_colour_wheel(a.name, a.group, a.emitter))
+            || hue_saturation(
+                self.attributes
+                    .iter()
+                    .chain(self.cells.iter().flat_map(|c| &c.attributes)),
+            )
+            .is_some()
         {
             FixtureKind::Wash
         } else if all().next().is_some() && all().all(|a| a.group == AttributeGroup::I) {

@@ -20,8 +20,9 @@ fn words(n: &str) -> impl Iterator<Item = &str> {
 }
 
 impl Name {
-    /// `None` when the attribute is not of group I or is an emitter.
-    fn of(a: &AttributeDef) -> Option<Name> {
+    /// `None` when the attribute is not of group I or is an emitter. In a `cell`, the part a level
+    /// is of ("Group B", "Pixel 1", "Left COB") is a word a dimmer's name may have.
+    fn of(a: &AttributeDef, cell: bool) -> Option<Name> {
         if a.group != AttributeGroup::I || a.emitter {
             return None;
         }
@@ -33,6 +34,7 @@ impl Name {
             ok_dimmer: true,
             ok_shutter: true,
         };
+        let mut prev = "";
         for w in words(&n) {
             let d = w.starts_with("dim")
                 || ["intensity", "brightness", "luminance", "lightness", "value"].contains(&w);
@@ -59,11 +61,20 @@ impl Name {
                 "off",
             ]
             .contains(&w);
+            // A part's name counts inside a cell only: outside one, "Left Dimmer" is not the fixture's.
+            let part = cell
+                && ([
+                    "group", "pixel", "head", "cell", "zone", "block", "spot", "left", "right",
+                    "center", "centre", "cob",
+                ]
+                .contains(&w)
+                    || prev == "group" && w.len() == 1);
+            prev = w;
             let known = d || s || digits || common;
             r.dimmer |= d;
             r.shutter |= s;
             r.numbered |= digits;
-            r.ok_dimmer &= known;
+            r.ok_dimmer &= known || part;
             r.ok_shutter &= known || extra;
         }
         Some(r)
@@ -196,14 +207,16 @@ fn exact_shutter(atts: &[AttributeDef]) -> Option<&AttributeDef> {
     find(atts, "Strobe").or_else(|| find(atts, "Shutter"))
 }
 
-/// VIS-16 / FIX-101 / FIX-107: the fixture's intensity: "Dimmer", else the first un-numbered
-/// dimmer name, else the brightest of its HTP channels and numbered dimmer names, else the exact
-/// "Strobe" or "Shutter" when it has a dimming range. A virtual dimmer has none.
+/// VIS-16 / FIX-101 / FIX-107 / FIX-110: the intensity of the fixture, or of a `cell`: "Dimmer",
+/// else the first un-numbered dimmer name, else the brightest of its HTP channels and numbered
+/// dimmer names, else the exact "Strobe" or "Shutter" when it has a dimming range. A virtual
+/// dimmer has none.
 pub(crate) fn dimmer(
     dmx: &[u8],
     base: usize,
     atts: &[AttributeDef],
     virtual_dimmer: bool,
+    cell: bool,
 ) -> Option<f32> {
     if let Some(a) = find(atts, "Dimmer") {
         return Some(value(dmx, base, a));
@@ -213,7 +226,7 @@ pub(crate) fn dimmer(
     }
     let mut best: Option<f32> = None;
     for a in atts {
-        let Some(n) = Name::of(a) else { continue };
+        let Some(n) = Name::of(a, cell) else { continue };
         let named = n.dimmer && n.ok_dimmer;
         // An HTP channel is a dimmer whatever its name, unless the name is a shutter's.
         let htp = a.kind == AttributeKind::Htp && (n.dimmer || !n.shutter);
@@ -240,7 +253,9 @@ pub(crate) fn shutter(dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Option<
     let exact = exact_shutter(atts).map(|a| (a, false));
     let (mut plain, mut both, mut one, mut numbered) = (None, None, None, 0);
     for a in atts.iter().filter(|_| exact.is_none()) {
-        let Some(n) = Name::of(a) else { continue };
+        let Some(n) = Name::of(a, false) else {
+            continue;
+        };
         if !(n.shutter && n.ok_shutter) {
             continue;
         }

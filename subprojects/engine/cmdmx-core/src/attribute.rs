@@ -24,7 +24,7 @@ pub fn is_colour_wheel(name: &str, group: AttributeGroup, emitter: bool) -> bool
 /// them (the level is the dimmer's): the first non-emitter with the whole word "hue" and the
 /// first with "saturation" in its name, whatever the spelling ("HSB_Hue", "Hue (coarse)"), neither
 /// a fine channel. `None` unless both are there: a Hue alone shifts a white's tint. One rule for
-/// the visualiser and the daemon's light state.
+/// the visualiser, the daemon's light state and the fixture's kind (PLN-19, FIX-111).
 pub fn hue_saturation<'a>(
     atts: impl Iterator<Item = &'a AttributeDef> + Clone,
 ) -> Option<(&'a AttributeDef, &'a AttributeDef)> {

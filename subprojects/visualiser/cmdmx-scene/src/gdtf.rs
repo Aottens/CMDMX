@@ -7,6 +7,7 @@ use ::gdtf::dmx_mode::DmxMode;
 use ::gdtf::fixture_type::FixtureType;
 use ::gdtf::geometry::{AnyGeometry, BeamType as GdtfBeamType, Geometry};
 use ::gdtf::{GdtfFile, Model3Detail, Model3Format};
+use cmdmx_core::profile::Slot;
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
 
@@ -349,18 +350,22 @@ fn dmx_mode<'a>(ft: &'a FixtureType, mode: Option<&str>) -> Option<&'a DmxMode> 
 /// The most a gobo picture in a GDTF file may be, in bytes.
 const MAX_MEDIA: u64 = 20 * 1024 * 1024;
 
-/// VIS-98: the gobo pictures a GDTF file's wheels name.
+/// VIS-98: the gobo pictures a GDTF file's wheels name. VIS-20: it also holds the strobe ranges
+/// whose sets are named by a number only.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Gobos {
     /// For each channel set on a wheel slot with a picture: the DMX channel (1-based, its first
     /// byte), the set's `from` byte (as the engine's slot has it), and the picture's name.
     pub sets: Vec<(u16, u8, String)>,
+    /// VIS-20: per DMX channel (1-based, first byte), one slot for each strobe function whose
+    /// named sets hold no letter, named as the function's attribute.
+    pub strobes: Vec<(u16, Slot)>,
     /// Each named picture's bytes, read once, or why they could not be.
     pub media: BTreeMap<String, Result<Vec<u8>, String>>,
 }
 
-/// VIS-98: the gobo pictures of the first fixture type's DMX mode (as [`read`] chooses it). A
-/// parser that panics is an error too.
+/// VIS-98: the gobo pictures (and VIS-20: the number-named strobe ranges) of the first fixture
+/// type's DMX mode (as [`read`] chooses it). A parser that panics is an error too.
 pub fn gobos(bytes: &[u8], mode: Option<&str>) -> Result<Gobos, String> {
     std::panic::catch_unwind(|| gobos_inner(bytes, mode))
         .unwrap_or_else(|_| Err("the GDTF parser failed".into()))
@@ -390,6 +395,35 @@ fn gobos_inner(bytes: &[u8], mode: Option<&str>) -> Result<Gobos, String> {
             continue;
         };
         for f in &lc.channel_functions {
+            let attribute = f.attribute.first().map_or("", |n| &**n);
+            let numbered = (f.channel_sets.iter())
+                .filter_map(|s| s.name.as_deref())
+                .all(|n| !n.chars().any(char::is_alphabetic));
+            let from = coarse(f.dmx_from);
+            // Another function from the same byte (a mode master): the range is not the strobe's alone.
+            let alone = (lc.channel_functions.iter())
+                .filter(|g| coarse(g.dmx_from) == from)
+                .count()
+                == 1;
+            if attribute.starts_with("Shutter") && attribute.contains("Strobe") && numbered && alone
+            {
+                let next = (lc.channel_functions.iter())
+                    .map(|g| coarse(g.dmx_from))
+                    .filter(|n| *n > from)
+                    .min();
+                out.strobes.push((
+                    channel,
+                    Slot {
+                        name: attribute.into(),
+                        from,
+                        to: next.map_or(255, |n| n - 1),
+                        colour: None,
+                        r#macro: None,
+                        hold: None,
+                        picture: None,
+                    },
+                ));
+            }
             let Some(wheel) = f.wheel(ft) else { continue };
             for s in &f.channel_sets {
                 let media = s.wheel_slot(wheel).and_then(|w| w.media_name.clone());
