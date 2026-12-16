@@ -470,6 +470,72 @@ fn vis_16_a_cells_dimmer_and_shutter_are_known_by_name_too() {
     assert!(close(d.cells[1].i, 0.2), "under the fixture's master");
 }
 
+/// Two cells under a "Dimmer" on channel 1, each with one group I channel (2 and 3).
+fn two_cells(first: &str, second: &str) -> Mode {
+    let cells = format!(
+        r#""cells":[{{"attributes":[{}]}},{{"attributes":[{}]}}]"#,
+        i_channel(first, "Ltp", 2, &[]),
+        i_channel(second, "Ltp", 3, &[])
+    );
+    mode_with(3, DIMMER, &cells)
+}
+
+#[test]
+fn vis_16_a_cells_level_may_name_the_part_it_is_of() {
+    // FIX-110: the names of the QLC+ set's cells.
+    for (first, second) in [
+        ("Group A Value", "Group B Value"),
+        ("Pixel 1 Global Intensity", "Pixel 2 Global Intensity"),
+        ("Block 1 Dimmer", "Block 2 Dimmer"),
+        ("LED 1 Intensity", "LED 7 (Center) Intensity"),
+        (
+            "Dimmer intensity (Left COB LED)",
+            "Dimmer intensity (Right COB LED)",
+        ),
+        ("Head 1 Dimmer", "Head 2 Dimmer"),
+    ] {
+        let m = two_cells(first, second);
+        let d = at(1, &m, &[(1, 255), (2, 0), (3, 51)]);
+        assert_eq!(d.cells[0].i, 0.0, "{first} at 0 is dark");
+        assert!(close(d.cells[1].i, 0.2), "{second}: {}", d.cells[1].i);
+        assert_eq!(d.head.i, 1.0, "{first}: the fixture's own stays");
+        let d = at(1, &m, &[(1, 51), (2, 255), (3, 255)]);
+        assert!(close(d.cells[0].i, 0.2), "{first} under the master");
+    }
+}
+
+#[test]
+fn vis_16_what_is_not_a_cells_level_leaves_it_under_the_fixtures_dimmer() {
+    // FIX-110: one colour of a cell (Eurolite PIX-16, Talent BL252A), or another setting.
+    for name in [
+        "Pixel 1 Red Intensity",
+        "R1/R2/R3/R4 Dimmer",
+        "B1/B5/B9/B13 Dimmer",
+        "Group A Hue",
+        "Group A Dimmer Curve",
+        "Pixel 1 Dimmer Speed",
+    ] {
+        let d = at(1, &two_cells(name, name), &[(1, 255)]);
+        assert_eq!((d.cells[0].i, d.cells[1].i), (1.0, 1.0), "{name}");
+    }
+}
+
+#[test]
+fn vis_16_a_parts_level_is_not_the_fixtures_outside_a_cell() {
+    // FIX-110: a part's name counts inside a cell only.
+    for name in [
+        "Group A Value",
+        "Pixel 1 Global Intensity",
+        "Block 1 Dimmer",
+        "Head 1 Dimmer",
+        "Left Dimmer",
+        "Background Dimmer",
+    ] {
+        let m = mode_with(1, &i_channel(name, "Ltp", 1, &[]), "");
+        assert_eq!(at(1, &m, &[(1, 255)]).head.i, 0.0, "{name}");
+    }
+}
+
 #[test]
 fn vis_16_cells_take_their_own_wheel_else_the_fixtures() {
     let cell = |dimmer: u16, atts: &str| {

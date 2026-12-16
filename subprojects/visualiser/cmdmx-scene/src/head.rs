@@ -163,7 +163,7 @@ pub fn decode(mode: &Mode, address: u16, dmx: &[u8]) -> Decoded {
 /// is the kind's.
 pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> Decoded {
     let base = usize::from(address).saturating_sub(1);
-    let dimmer = intensity::dimmer(dmx, base, &mode.attributes, mode.virtual_dimmer);
+    let dimmer = intensity::dimmer(dmx, base, &mode.attributes, mode.virtual_dimmer, false);
     // What colours a mode without RGB or CMY: hue and saturation, else a wheel.
     let other_rgb =
         hue_sat(dmx, base, &mode.attributes).or_else(|| wheel(dmx, base, &mode.attributes));
@@ -201,8 +201,8 @@ pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> De
         .cells
         .iter()
         .map(|c| {
-            let own =
-                intensity::dimmer(dmx, base, &c.attributes, mode.virtual_dimmer).unwrap_or(1.0);
+            let own = intensity::dimmer(dmx, base, &c.attributes, mode.virtual_dimmer, true)
+                .unwrap_or(1.0);
             let cm = motion(mode, dmx, base, &c.attributes);
             Head {
                 i: own * dimmer.unwrap_or(1.0),
