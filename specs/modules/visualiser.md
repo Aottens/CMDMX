@@ -1439,7 +1439,8 @@ It amends VIS-29 and builds on VIS-36, 80, 83, 99 and 100. It needs no CMDMX cha
     left out, none when it is just as strong, and evenly in between. With no tube left out all have their full shade.
 
   Tests `vis_105_…` on the shader's twin in `cmdmx-scene`: along a ray the same as the mean of VIS-104 over 1000 points
-  of it, at most 0.02 off; the strongest tubes are picked; a tube outside the beam is not; a tube as strong as the
+  of it, at most 0.02 off for one tube; for the tubes of a beam together at most 0.02 on 97 % of the rays and never more
+  than 0.06 (owner, 2026-12-16); the strongest tubes are picked; a tube outside the beam is not; a tube as strong as the
   strongest left out, one and a half times and twice as strong.
 - **VIS-106** **The truss's pattern on the stage** (amends VIS-100). The floor and every part the visualiser draws itself
   (VIS-30), trusses too, lose a lamp's light by the shade of its tubes at that point; another lamp's light there stays.
