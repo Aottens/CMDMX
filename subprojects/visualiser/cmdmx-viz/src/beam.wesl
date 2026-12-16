@@ -1,12 +1,16 @@
 // VIS-80, VIS-83: a beam is the light scattered in the haze along the view ray. One capped cone per
 // beam, its back faces drawn and added together. Every function mirrors its Rust twin in
 // `cmdmx-scene/src/scatter.rs` and `lib.rs` (`falloff`); the constants come in the uniform.
-import bevy_pbr::render::{
+// FIX-121: with `WIDE` the same maths draws many beams at once into a lower resolution (`wide.rs`): the beams
+// come from a buffer, one instanced cone each, and `light` is the same function for both.
+@if(!WIDE) import bevy_pbr::render::{
     forward_io::VertexOutput,
     mesh_view_bindings::{globals, view},
     view_transformations::depth_ndc_to_view_z,
 };
-@if(DEPTH_PREPASS) import bevy_pbr::prepass::utils::prepass_depth;
+@if(DEPTH_PREPASS && !WIDE) import bevy_pbr::prepass::utils::prepass_depth;
+@if(WIDE) import bevy_render::view::View;
+@if(WIDE) import bevy_render::globals::Globals;
 
 struct Beam {
     // xyz: the lens centre (world), w: the lens diameter.
@@ -33,18 +37,31 @@ struct Beam {
     cut: vec4<f32>,
 }
 
-@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> beam: Beam;
-// VIS-95: the haze's noise (one byte per texel, 127.5 is average) and its linear, repeating sampler.
-@group(constants::MATERIAL_BIND_GROUP) @binding(1) var haze_noise: texture_3d<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(2) var haze_sampler: sampler;
-
-// VIS-99: the gobo's texture and its sampler (mips, anisotropic, clamped).
-@group(constants::MATERIAL_BIND_GROUP) @binding(3) var gobo_picture: texture_2d<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(4) var gobo_sampler: sampler;
-
+struct Beams { data: array<Beam> }
 // VIS-105: the tubes that cut the beams (rows as in `cuts.rs`).
 struct Cuts { data: array<vec4<f32>> }
-@group(constants::MATERIAL_BIND_GROUP) @binding(5) var<storage, read> cuts: Cuts;
+
+@if(!WIDE) @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> beam: Beam;
+// VIS-95: the haze's noise (one byte per texel, 127.5 is average) and its linear, repeating sampler.
+@if(!WIDE) @group(constants::MATERIAL_BIND_GROUP) @binding(1) var haze_noise: texture_3d<f32>;
+@if(!WIDE) @group(constants::MATERIAL_BIND_GROUP) @binding(2) var haze_sampler: sampler;
+
+// VIS-99: the gobo's texture and its sampler (mips, anisotropic, clamped).
+@if(!WIDE) @group(constants::MATERIAL_BIND_GROUP) @binding(3) var gobo_picture: texture_2d<f32>;
+@if(!WIDE) @group(constants::MATERIAL_BIND_GROUP) @binding(4) var gobo_sampler: sampler;
+
+@if(!WIDE) @group(constants::MATERIAL_BIND_GROUP) @binding(5) var<storage, read> cuts: Cuts;
+
+// FIX-121: the wide pass's bindings (`wide.rs`): the opaque depth's range per low pixel, every beam, and the
+// same tubes and haze. A beam is the one the instance is of, set in `wide_fragment`.
+@if(WIDE) @group(0) @binding(0) var<uniform> view: View;
+@if(WIDE) @group(0) @binding(1) var<uniform> globals: Globals;
+@if(WIDE) @group(0) @binding(2) var ranges: texture_2d<f32>;
+@if(WIDE) @group(0) @binding(3) var<storage, read> beams: Beams;
+@if(WIDE) @group(0) @binding(4) var<storage, read> cuts: Cuts;
+@if(WIDE) @group(0) @binding(5) var haze_noise: texture_3d<f32>;
+@if(WIDE) @group(0) @binding(6) var haze_sampler: sampler;
+@if(WIDE) var<private> beam: Beam;
 
 const INF: f32 = 1.0e30;
 // Rust `CUT_BEAMS` (`shadow.rs`): the tubes' rows start after the beams'.
@@ -56,6 +73,10 @@ const GAUSS_AT: vec4<f32> = vec4<f32>(0.06943184, 0.33000948, 0.66999052, 0.9305
 const GAUSS_W: vec4<f32> = vec4<f32>(0.17392742, 0.32607258, 0.32607258, 0.17392742);
 // VIS-99: Rust `GOBO_MARGIN` (`gobo.rs`): the picture's circle is this much smaller than its texture.
 const GOBO_MARGIN: f32 = 1.2;
+// FIX-121: Rust `WIDE_STEPS` (`wide.rs`): the pieces a stretch is cut in where its width changes much.
+const WIDE_STEPS: u32 = 8u;
+// FIX-121: Rust `WIDE_RATIO` (`wide.rs`): under this change of width 4 pieces do.
+const WIDE_RATIO: f32 = 2.0;
 
 // Rust `falloff` (`lib.rs`): the cubic Hermite curve through the knots; none from the last knot on.
 fn falloff(off_deg: f32) -> f32 {
@@ -184,6 +205,8 @@ fn cut_halves(a: vec4<f32>, b: vec4<f32>, s: vec2<f32>) -> vec2<f32> {
 // `t0..t1`. Each tube's dark stretch is cut out by five half lines and its mean shade taken at the
 // four Gauss points together (`Shadow::shade` less its `full`, which is in the weight).
 fn cut_air(eye: vec3<f32>, ray: vec3<f32>, t0: f32, t1: f32) -> vec4<f32> {
+    // FIX-121: an edge sharper than a low pixel would show as steps, so it is that much softer.
+    @if(WIDE) let least = low_pixel(0.5 * (t0 + t1));
     var out = vec4<f32>(1.0);
     let id = u32(beam.cut.x);
     let head = cuts.data[2u * (id - 1u)];
@@ -198,7 +221,8 @@ fn cut_air(eye: vec3<f32>, ray: vec3<f32>, t0: f32, t1: f32) -> vec4<f32> {
         // Lines x.x + x.y t along the ray.
         let k = vec2<f32>(dot(w, b.xyz), dot(ray, b.xyz));
         let d = vec2<f32>(dot(w, a.xyz), dot(ray, a.xyz));
-        let soft = head.w * CORE * vec2<f32>(k.x - 1.0, k.y);
+        var soft = head.w * CORE * vec2<f32>(k.x - 1.0, k.y);
+        @if(WIDE) { soft.x += CORE * least; }
         let wide = a.w * k + soft;
         // Behind the tube and between its sides; most rays miss a tube here already.
         var s = cut_halves(
@@ -224,7 +248,8 @@ fn cut_air(eye: vec3<f32>, ray: vec3<f32>, t0: f32, t1: f32) -> vec4<f32> {
         // The shade at the four Gauss points of the stretch.
         let t = s.x + (s.y - s.x) * GAUSS_AT;
         let k4 = k.x + k.y * t;
-        let sf = max(head.w * (k4 - 1.0), vec4<f32>(1.0e-4));
+        var sf = max(head.w * (k4 - 1.0), vec4<f32>(1.0e-4));
+        @if(WIDE) { sf += least; }
         let d4 = d.x + d.y * t;
         let h4 = a.w * k4;
         let e4 = e.x + e.y * t;
@@ -293,6 +318,43 @@ fn scatter_at(p: vec3<f32>, ray: vec3<f32>, along: f32, radial: f32, f: Fixed) -
     return profile * beam_fade(along, f.spread) * phase(cos_theta, beam.consts.x);
 }
 
+// FIX-121: `falloff` for four angles at once. Only the wide loop uses it (and `scatter4`): four points at a
+// time, 80 beams cost 0.8 ms of 16 on the owner's Mac; that is why they are not the cones' own loop.
+@if(WIDE) fn falloff4(off: vec4<f32>) -> vec4<f32> {
+    let b = off >= vec4<f32>(beam.xs.y);
+    let c = off >= vec4<f32>(beam.xs.z);
+    let x0 = select(select(vec4<f32>(beam.xs.x), vec4<f32>(beam.xs.y), b), vec4<f32>(beam.xs.z), c);
+    let x1 = select(select(vec4<f32>(beam.xs.y), vec4<f32>(beam.xs.z), b), vec4<f32>(beam.xs.w), c);
+    let y0 = select(select(vec4<f32>(beam.ys.x), vec4<f32>(beam.ys.y), b), vec4<f32>(beam.ys.z), c);
+    let y1 = select(select(vec4<f32>(beam.ys.y), vec4<f32>(beam.ys.z), b), vec4<f32>(beam.ys.w), c);
+    let m0 = select(select(vec4<f32>(beam.slopes.x), vec4<f32>(beam.slopes.y), b), vec4<f32>(beam.slopes.z), c);
+    let m1 = select(select(vec4<f32>(beam.slopes.y), vec4<f32>(beam.slopes.z), b), vec4<f32>(beam.slopes.w), c);
+    let h = x1 - x0;
+    let t = clamp((off - x0) / h, vec4<f32>(0.0), vec4<f32>(1.0));
+    let t2 = t * t;
+    let t3 = t2 * t;
+    let s = 3.0 * t2 - 2.0 * t3;
+    let y = (1.0 - s) * y0 + (t3 - 2.0 * t2 + t) * h * m0 + s * y1 + (t3 - t2) * h * m1;
+    return select(clamp(y, vec4<f32>(0.0), vec4<f32>(1.0)), vec4<f32>(0.0), off >= vec4<f32>(beam.xs.w));
+}
+
+// FIX-121: `scatter_at` for four points of the ray at once, `t` from the eye.
+@if(WIDE) fn scatter4(eye: vec3<f32>, ray: vec3<f32>, t: vec4<f32>, f: Fixed) -> vec4<f32> {
+    let w = eye - beam.lens_at.xyz;
+    let wr = dot(w, ray);
+    let along = dot(w, beam.axis.xyz) + t * dot(ray, beam.axis.xyz);
+    let radial2 = max(dot(w, w) + t * (2.0 * wr + t) - along * along, vec4<f32>(0.0));
+    let half_lens = beam.lens_at.w * 0.5;
+    let profile = falloff4(sqrt(radial2) / max(half_lens + along * f.k, vec4<f32>(1.0e-4)) * beam.xs.w);
+    let a0 = half_lens / f.k;
+    let back = along + a0;
+    let cos_theta = -(wr + a0 * dot(ray, beam.axis.xyz) + t) * inverseSqrt(back * back + radial2);
+    let r = beam.consts.y / (beam.lens_at.w + along * f.spread);
+    let g = beam.consts.x;
+    let q = inverseSqrt(1.0 + g * g - 2.0 * g * cos_theta);
+    return profile * r * r * exp(-beam.shape.z * along) * (1.0 - g * g) * q * q * q;
+}
+
 // Interleaved gradient noise: a static jitter per pixel (there is no TAA to average it).
 fn jitter(frag: vec2<f32>) -> f32 {
     return fract(52.9829189 * fract(dot(frag, vec2<f32>(0.06711056, 0.00583715))));
@@ -323,7 +385,7 @@ fn gobo_place(p: vec3<f32>) -> vec2<f32> {
 // Rust `gobo_light`'s one piece (`gobo_beam.rs`): the picture's mean along the line between two
 // places, as one anisotropic sample: at their middle, as long as their difference along the line
 // (at least the blur) and the blur across it.
-fn gobo_sample(a: vec2<f32>, b: vec2<f32>) -> f32 {
+@if(!WIDE) fn gobo_sample(a: vec2<f32>, b: vec2<f32>) -> f32 {
     let to_uv = vec2<f32>(0.5 / GOBO_MARGIN, -0.5 / GOBO_MARGIN);
     let d = (b - a) * to_uv;
     let len = length(d);
@@ -341,29 +403,12 @@ fn gobo_sample(a: vec2<f32>, b: vec2<f32>) -> f32 {
     ).r;
 }
 
-@fragment
-fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
-    // VIS-68: an orthographic view (clip_from_view[3][3] is 1) has one ray for every pixel, the
-    // view's forward, from the point of the camera's plane that lies in line with the fragment.
-    let forward = -view.world_from_view[2].xyz;
-    var eye = view.world_position;
-    var ray = normalize(in.world_position.xyz - eye);
-    if view.clip_from_view[3][3] == 1.0 {
-        ray = forward;
-        eye = in.world_position.xyz - forward * dot(in.world_position.xyz - view.world_position, forward);
-    }
-    // What is in front: the opaque depth as a distance along the ray (view z over the ray's cosine
-    // with the view's forward). MSAA: sample 0, not the fragment's own, so no sample shading.
-    var far = INF;
-    @if(DEPTH_PREPASS) {
-        let d = prepass_depth(in.position, 0u);
-        if d > 0.0 {
-            far = -depth_ndc_to_view_z(d) / dot(ray, forward);
-        }
-    }
+// The light one beam sends along the view ray from `eye`, without colour: the ray's stretch inside the cone,
+// clipped to `far`, summed. `at` is the pixel, for the jitter.
+fn light(eye: vec3<f32>, ray: vec3<f32>, far: f32, at: vec2<f32>) -> f32 {
     let span = cone_span(eye, ray, far);
     if span.y <= span.x {
-        return vec4<f32>(0.0);
+        return 0.0;
     }
     let axis = beam.axis.xyz;
     let f = fixed();
@@ -377,29 +422,63 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             through = cut_air(eye, ray, span.x, span.y);
         }
     }
-    if beam.gobo_y.w > 0.0 {
-        // VIS-99: a gobo: `steps` equal pieces, each solved in one and lit by one sample of the
-        // picture along its line; no jitter, so no grain.
-        let dt = (span.y - span.x) / f32(max(steps, 1u));
-        var p0 = gobo_place(eye + ray * span.x);
-        for (var i = 0u; i < max(steps, 1u); i++) {
-            let a = span.x + f32(i) * dt;
-            let b = a + dt;
-            let p1 = gobo_place(eye + ray * b);
-            var s = solve(eye, ray, a, b, f);
-            if beam.haze.w > 0.0 {
-                s *= haze_at(eye + ray * (0.5 * (a + b)));
+    // FIX-121: the wide pass has no gobos (their beams keep their cones).
+    @if(!WIDE) {
+        if beam.gobo_y.w > 0.0 {
+            // VIS-99: a gobo: `steps` equal pieces, each solved in one and lit by one sample of the
+            // picture along its line; no jitter, so no grain.
+            let dt = (span.y - span.x) / f32(max(steps, 1u));
+            var p0 = gobo_place(eye + ray * span.x);
+            for (var i = 0u; i < max(steps, 1u); i++) {
+                let a = span.x + f32(i) * dt;
+                let b = a + dt;
+                let p1 = gobo_place(eye + ray * b);
+                var s = solve(eye, ray, a, b, f);
+                if beam.haze.w > 0.0 {
+                    s *= haze_at(eye + ray * (0.5 * (a + b)));
+                }
+                @if(TUBES) {
+                    s *= cut_piece(through, i, max(steps, 1u));
+                }
+                sum += s * gobo_sample(p0, p1);
+                p0 = p1;
             }
-            @if(TUBES) {
-                s *= cut_piece(through, i, max(steps, 1u));
-            }
-            sum += s * gobo_sample(p0, p1);
-            p0 = p1;
+            return sum;
         }
-    } else if steps > 1u {
+    }
+    if steps > 1u {
+        @if(WIDE) {
+            // FIX-121: pieces of equal fade, four at a time (Rust `fade_pieces`): evenly in one over the
+            // beam's width, so they crowd at the lens. No jitter: at a low resolution it turns to blotches.
+            let w = eye - beam.lens_at.xyz;
+            let at0 = dot(w, axis) + span.x * dot(ray, axis);
+            let w0 = beam.lens_at.w + max(at0, 0.0) * f.spread;
+            let w1 = beam.lens_at.w + max(at0 + (span.y - span.x) * dot(ray, axis), 0.0) * f.spread;
+            // Eight only where the width changes much along the stretch; four give the same there.
+            let count = select(4u, WIDE_STEPS, max(w0, w1) > WIDE_RATIO * min(w0, w1));
+            for (var i = 0u; i < count; i += 4u) {
+                let x = (f32(i) + vec4<f32>(0.5, 1.5, 2.5, 3.5)) / f32(count);
+                let y = x * w0 / ((1.0 - x) * w1 + x * w0);
+                let t = span.x + y * (span.y - span.x);
+                var s = scatter4(eye, ray, t, f);
+                // `scatter4` has the fade at `t`; the piece has its mean.
+                let wt = w0 + y * (w1 - w0);
+                s *= wt * wt / (w0 * w1);
+                if beam.haze.w > 0.0 {
+                    s *= vec4<f32>(haze_at(eye + ray * t.x), haze_at(eye + ray * t.y), haze_at(eye + ray * t.z), haze_at(eye + ray * t.w));
+                }
+                @if(TUBES) {
+                    // The tubes' quarters of the stretch, the same as `cut_piece`'s.
+                    let m = vec4<u32>(min(y * 4.0, vec4<f32>(3.0)));
+                    s *= vec4<f32>(through[m.x], through[m.y], through[m.z], through[m.w]);
+                }
+                sum += dot(s, vec4<f32>(1.0)) * (span.y - span.x) / f32(count);
+            }
+            return sum;
+        }
         // Marched: `steps` equal pieces, each sampled at a jittered place.
         let dt = (span.y - span.x) / f32(steps);
-        let j = jitter(in.position.xy);
+        let j = jitter(at);
         for (var i = 0u; i < steps; i++) {
             let p = eye + ray * (span.x + (f32(i) + j) * dt);
             let rel = p - beam.lens_at.xyz;
@@ -420,6 +499,117 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             sum *= cut_piece(through, 0u, 1u);
         }
     }
+    return sum;
+}
+
+@if(!WIDE) @fragment
+fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
+    // VIS-68: an orthographic view (clip_from_view[3][3] is 1) has one ray for every pixel, the
+    // view's forward, from the point of the camera's plane that lies in line with the fragment.
+    let forward = -view.world_from_view[2].xyz;
+    var eye = view.world_position;
+    var ray = normalize(in.world_position.xyz - eye);
+    if view.clip_from_view[3][3] == 1.0 {
+        ray = forward;
+        eye = in.world_position.xyz - forward * dot(in.world_position.xyz - view.world_position, forward);
+    }
+    // What is in front: the opaque depth as a distance along the ray (view z over the ray's cosine
+    // with the view's forward). MSAA: sample 0, not the fragment's own, so no sample shading.
+    var far = INF;
+    @if(DEPTH_PREPASS) {
+        let d = prepass_depth(in.position, 0u);
+        if d > 0.0 {
+            far = -depth_ndc_to_view_z(d) / dot(ray, forward);
+        }
+    }
+    let sum = light(eye, ray, far, in.position.xy);
     // Alpha 0: Bevy's `Add` is premultiplied blending (src + dst * (1 - alpha)), so 0 adds only.
     return vec4<f32>(beam.colour.rgb * beam.colour.w * sum, 0.0);
+}
+
+// FIX-121: the wide pass's cone: the same capped cone as `BeamUniform::points`, 24 sides, 12 points a side,
+// from the instance's beam (`mesh()`'s indices, written out). Back faces, as the material's.
+@if(WIDE) struct WideVertex {
+    @builtin(position) at: vec4<f32>,
+    @location(0) world: vec3<f32>,
+    @location(1) @interpolate(flat) id: u32,
+}
+
+@if(WIDE) @vertex
+fn wide_vertex(@builtin(vertex_index) v: u32, @builtin(instance_index) id: u32) -> WideVertex {
+    let b = beams.data[id];
+    let axis = b.axis.xyz;
+    let side = v / 12u;
+    // 0: lens ring, 1: cap ring, 2: lens centre, 3: cap centre; the side or the next one.
+    var what = array<vec2<u32>, 12>(
+        vec2(0u, 0u), vec2(0u, 1u), vec2(1u, 1u), vec2(0u, 0u), vec2(1u, 1u), vec2(1u, 0u),
+        vec2(2u, 0u), vec2(0u, 1u), vec2(0u, 0u), vec2(3u, 0u), vec2(1u, 0u), vec2(1u, 1u));
+    let w = what[v % 12u];
+    let helper = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(axis.y) < 0.9);
+    let e1 = normalize(cross(axis, helper));
+    let e2 = cross(axis, e1);
+    let turn = 6.2831853 * f32((side + w.y) % 24u) / 24.0;
+    let far_end = (w.x & 1u) == 1u;
+    let r = select(b.lens_at.w * 0.5, b.lens_at.w * 0.5 + b.axis.w * tan(b.shape.x), far_end);
+    var p = b.lens_at.xyz + select(0.0, b.axis.w, far_end) * axis;
+    if w.x < 2u {
+        p += (e1 * cos(turn) + e2 * sin(turn)) * r;
+    }
+    return WideVertex(view.clip_from_world * vec4<f32>(p, 1.0), p, id);
+}
+
+// near_light: the light in front of the block's nearest opaque surface; far_light: in front of its farthest.
+@if(WIDE) struct WideLight {
+    @location(0) near_light: vec4<f32>,
+    @location(1) far_light: vec4<f32>,
+}
+
+// The distance along a ray (`c` its cosine with the view's forward) of a depth; far for no depth.
+@if(WIDE) fn depth_at(z: f32, c: f32) -> f32 {
+    if z <= 0.0 {
+        return INF;
+    }
+    if view.clip_from_view[3][3] == 1.0 {
+        return -(z - view.clip_from_view[3][2]) / view.clip_from_view[2][2] / c;
+    }
+    return view.clip_from_view[3][2] / z / c;
+}
+
+// How far two depths lie apart, as a share of their distance; an orthographic view's eye has no distance, so
+// there in tens of metres. `wide.wesl` has the same.
+@if(WIDE) fn apart(a: f32, b: f32) -> f32 {
+    if view.clip_from_view[3][3] == 1.0 {
+        return abs(a - b) / abs(view.clip_from_view[2][2]) * 0.1;
+    }
+    return abs(a - b) / max(max(a, b), 1.0e-9);
+}
+
+// How wide a pixel of the wide pass is at distance `t` along the ray, in metres.
+@if(WIDE) fn low_pixel(t: f32) -> f32 {
+    let one = 2.0 / (view.clip_from_view[1][1] * f32(textureDimensions(ranges).y));
+    return one * select(t, 1.0, view.clip_from_view[3][3] == 1.0);
+}
+
+// Alpha is 1 where the block holds two depths (the second `light` is worked out only then), else 0.
+@if(WIDE) @fragment
+fn wide_fragment(in: WideVertex) -> WideLight {
+    beam = beams.data[in.id];
+    let forward = -view.world_from_view[2].xyz;
+    var eye = view.world_position;
+    var ray = normalize(in.world - eye);
+    if view.clip_from_view[3][3] == 1.0 {
+        ray = forward;
+        eye = in.world - forward * dot(in.world - view.world_position, forward);
+    }
+    let r = textureLoad(ranges, vec2<i32>(in.at.xy), 0).xy;
+    let c = dot(ray, forward);
+    let k = beam.colour.rgb * beam.colour.w;
+    // Reverse z: `r.x` is the block's farthest surface, `r.y` its nearest.
+    let behind = light(eye, ray, depth_at(r.x, c), in.at.xy);
+    var front = behind;
+    let split = apart(r.x, r.y) > 0.02;
+    if split {
+        front = light(eye, ray, depth_at(r.y, c), in.at.xy);
+    }
+    return WideLight(vec4<f32>(k * front, select(0.0, 1.0, split)), vec4<f32>(k * behind, 0.0));
 }

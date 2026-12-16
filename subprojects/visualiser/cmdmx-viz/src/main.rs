@@ -25,6 +25,7 @@ mod stagefile;
 mod tools;
 mod ui;
 mod view;
+mod wide;
 
 use std::collections::HashSet;
 use std::io::Write;
@@ -519,6 +520,7 @@ fn main() {
             FrameTimeDiagnosticsPlugin::default(),
             beam::BeamPlugin,
             cuts::CutPlugin,
+            wide::WidePlugin,
         ))
         .insert_resource(ClearColor(Color::srgb(0.01, 0.01, 0.015)))
         .insert_resource(GlobalAmbientLight {

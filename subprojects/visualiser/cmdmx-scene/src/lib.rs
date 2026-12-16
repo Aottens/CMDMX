@@ -32,6 +32,7 @@ mod stage;
 mod stagefile;
 mod tools;
 mod views;
+mod wide;
 mod window;
 pub use art::{GoboArt, GoboNow};
 pub use cells::{lay_cells, mix, CellLens, Layout, LensShape, Ray, Source};
@@ -75,6 +76,10 @@ pub use tools::{
     Spot, Tool, ToolKey, Tools, PLACE_RANGE,
 };
 pub use views::{Frame, Rect, ViewLayout, ViewType, Views, VIEW_TYPES};
+pub use wide::{
+    beams_per_ray, fade_pieces, wide_factor, WIDE_BUDGET, WIDE_FROM, WIDE_MOST, WIDE_RATIO,
+    WIDE_STEPS,
+};
 pub use window::{
     caption_at, fit, inspector, label, label_lift, numbers_key, numbers_shown, row_rank, row_shown,
     row_top, scroll, Action, Entry as SidebarEntry, Inspector, Line, RowLabel, RowShow, Section,
