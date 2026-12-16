@@ -5,7 +5,7 @@
 //! nothing (IPC-07). RMT-17..19, 26, 29: the same listener serves a second page, the Easy page
 //! for a tablet, with its own switch, password and token; each page is a `Door`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{ErrorKind, Read};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, sync_channel, Receiver, Sender, SyncSender, TryRecvError};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use cmdmx_core::engine::Engine;
 use serde_json::{json, Value};
@@ -24,6 +24,7 @@ use tungstenite::http::StatusCode;
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Error as WsError, Message, WebSocket};
 
+use crate::easy_feed::{EasyFeed, View};
 use crate::ipc::{self, Command, PROTOCOL};
 
 /// RMT-01: the port until the app sets another.
@@ -49,6 +50,15 @@ static PATCH_GENERATION: AtomicU64 = AtomicU64::new(0);
 static EASY_GENERATION: AtomicU64 = AtomicU64::new(0);
 /// RMT-26: Easy clients at once.
 const EASY_MAX: usize = 8;
+/// RMT-20: an Easy client is sent a beat this often, may answer a command with one sent within
+/// the window, and is closed after this much silence.
+const BEAT_EVERY: Duration = Duration::from_secs(1);
+const BEAT_WINDOW: Duration = Duration::from_secs(3);
+const SILENCE: Duration = Duration::from_secs(10);
+/// RMT-20: one counter for the whole process, so a number of an earlier connection is never valid
+/// on a new one.
+static BEAT: AtomicU64 = AtomicU64::new(0);
+const LATE: &str = "Too late, tap again";
 /// RMT-19: the largest WebSocket message and frame; the commands are tiny and a login is not
 /// needed to send one.
 const MAX_MESSAGE: usize = 64 * 1024;
@@ -114,6 +124,8 @@ pub enum RemoteEvent {
     Command {
         cmd: Command,
         reply: SyncSender<String>,
+        /// RMT-20: the view an Easy client tapped on; `None` for a phone.
+        rev: Option<u64>,
     },
 }
 
@@ -572,8 +584,7 @@ fn allowed(page: Page, cmd: &Command) -> bool {
     }
 }
 
-/// RMT-19: an Easy client's message: `None` for a right `beat` (accepted; the beat itself is
-/// built with RMT-20), else the command.
+/// RMT-19: an Easy client's message: `None` for a right `beat` answer, else the command.
 fn easy_command(text: &str) -> Result<Option<Command>, String> {
     let v: Value = serde_json::from_str(text).map_err(|e| format!("bad JSON: {e}"))?;
     if v.get("cmd").and_then(Value::as_str) != Some("beat") {
@@ -586,6 +597,31 @@ fn easy_command(text: &str) -> Result<Option<Command>, String> {
             "missing or unsupported \"v\" (this engine speaks v{PROTOCOL})"
         )),
     }
+}
+
+/// RMT-20: an Easy command's `rev`, when its `beat` is one sent on this connection within the
+/// window; `None` for a phone. The error or warning to answer with otherwise.
+fn stamp(page: Page, text: &str, beats: &VecDeque<(u64, Instant)>) -> Result<Option<u64>, String> {
+    if page == Page::Patch {
+        return Ok(None);
+    }
+    let v: Value = serde_json::from_str(text).unwrap_or_default();
+    let (Some(beat), Some(rev)) = (
+        v.get("beat").and_then(Value::as_u64),
+        v.get("rev").and_then(Value::as_u64),
+    ) else {
+        return Err(ipc::error("missing or invalid \"beat\" or \"rev\""));
+    };
+    if beats
+        .iter()
+        .any(|&(n, at)| n == beat && at.elapsed() <= BEAT_WINDOW)
+    {
+        return Ok(Some(rev));
+    }
+    Err(ipc::warning(
+        LATE,
+        &crate::shows::iso_utc(SystemTime::now()),
+    ))
 }
 
 /// RMT-04, 05, 07, 18, 19, 26: the login, then the commands and the queues, in the shape of
@@ -644,9 +680,27 @@ fn serve_phone(mut ws: WebSocket<TcpStream>, ip: IpAddr, shared: &Shared) {
     {
         return;
     }
+    // RMT-20: the beats sent lately, when the first goes out, and the last answer.
+    let mut beats: VecDeque<(u64, Instant)> = VecDeque::new();
+    let (mut next_beat, mut heard) = (Instant::now(), Instant::now());
     loop {
         if shared.stop.load(Ordering::Relaxed) || door.closed() {
             return;
+        }
+        if page == Page::Easy {
+            if heard.elapsed() >= SILENCE {
+                return;
+            }
+            if next_beat <= Instant::now() {
+                let n = BEAT.fetch_add(1, Ordering::Relaxed) + 1;
+                beats.retain(|(_, at)| at.elapsed() <= BEAT_WINDOW);
+                beats.push_back((n, Instant::now()));
+                next_beat = Instant::now() + BEAT_EVERY;
+                let beat = json!({"v": PROTOCOL, "type": "beat", "n": n}).to_string();
+                if ws.send(Message::text(beat)).is_err() {
+                    return;
+                }
+            }
         }
         match ws.read() {
             Ok(Message::Text(text)) => {
@@ -656,30 +710,38 @@ fn serve_phone(mut ws: WebSocket<TcpStream>, ip: IpAddr, shared: &Shared) {
                     Page::Easy => easy_command(text),
                 };
                 let answer = match parsed {
-                    Ok(Some(cmd)) if allowed(page, &cmd) => {
-                        let event = RemoteEvent::Command {
-                            cmd,
-                            reply: reply.clone(),
-                        };
-                        if shared.events.send((Arc::clone(&door), event)).is_err() {
-                            return;
+                    Ok(Some(cmd)) if allowed(page, &cmd) => match stamp(page, text, &beats) {
+                        Ok(rev) => {
+                            let event = RemoteEvent::Command {
+                                cmd,
+                                reply: reply.clone(),
+                                rev,
+                            };
+                            if shared.events.send((Arc::clone(&door), event)).is_err() {
+                                return;
+                            }
+                            None
                         }
+                        Err(e) => Some(e),
+                    },
+                    // A right beat answer.
+                    Ok(None) => {
+                        heard = Instant::now();
                         None
                     }
-                    Ok(None) => None,
                     Ok(Some(_)) => {
                         let name = serde_json::from_str::<Value>(text)
                             .ok()
                             .and_then(|v| v.get("cmd")?.as_str().map(String::from));
-                        Some(format!(
+                        Some(ipc::error(&format!(
                             "not allowed on the remote: {}",
                             name.unwrap_or_default()
-                        ))
+                        )))
                     }
-                    Err(e) => Some(e),
+                    Err(e) => Some(ipc::error(&e)),
                 };
                 if let Some(e) = answer {
-                    if ws.send(Message::text(ipc::error(&e))).is_err() {
+                    if ws.send(Message::text(e)).is_err() {
                         return;
                     }
                 }
@@ -854,9 +916,9 @@ pub struct Remote {
     events_tx: Sender<Tagged>,
     events: Receiver<Tagged>,
     phones: Vec<SyncSender<String>>,
-    /// Easy clients' queues; nothing is sent on them yet.
-    // ponytail: a gone tablet stays here until the next build sends on it and prunes.
+    /// RMT-21: Easy clients' queues; a gone tablet is dropped at the next message sent on it.
     tablets: Vec<SyncSender<String>>,
+    feed: EasyFeed,
     addresses: Vec<String>,
     addresses_at: Option<Instant>,
     sent_info: Option<Value>,
@@ -881,6 +943,7 @@ impl Remote {
             events,
             phones: Vec::new(),
             tablets: Vec::new(),
+            feed: EasyFeed::default(),
             addresses: Vec::new(),
             addresses_at: None,
             sent_info: None,
@@ -1067,16 +1130,35 @@ impl Remote {
         }
     }
 
-    /// RMT-06: the snapshot goes first; a phone that cannot take even that is not kept. RMT-19:
-    /// an Easy client gets none.
-    pub fn connect(&mut self, tx: SyncSender<String>, page: Page, snapshot: &str) {
-        match page {
-            Page::Patch => {
-                if tx.try_send(snapshot.to_string()).is_ok() {
-                    self.phones.push(tx);
-                }
-            }
-            Page::Easy => self.tablets.push(tx),
+    /// RMT-06: the snapshot goes first; a phone that cannot take even that is not kept.
+    pub fn connect(&mut self, tx: SyncSender<String>, snapshot: &str) {
+        if tx.try_send(snapshot.to_string()).is_ok() {
+            self.phones.push(tx);
+        }
+    }
+
+    /// RMT-21: a tablet gets the page first. It is the first one served when no other client of
+    /// the page is left (the count includes this one).
+    pub fn connect_easy(&mut self, tx: SyncSender<String>, view: &View) {
+        let first = (self.door(Page::Easy)).is_none_or(|d| d.clients.load(Ordering::Relaxed) <= 1);
+        if tx.try_send(self.feed.joined(view, first)).is_ok() {
+            self.tablets.push(tx);
+        }
+    }
+
+    /// RMT-20: the number of the Easy view now.
+    pub fn rev(&mut self, engine: &Engine, show_gen: u64) -> u64 {
+        self.feed.rev(engine, show_gen)
+    }
+
+    pub fn has_tablets(&self) -> bool {
+        !self.tablets.is_empty()
+    }
+
+    /// RMT-21: what changed to every tablet; a full queue drops the tablet (IPC-07).
+    pub fn publish_easy(&mut self, view: &View, now: f64) {
+        if let Some(msg) = self.feed.update(view, now) {
+            self.tablets.retain(|tx| tx.try_send(msg.clone()).is_ok());
         }
     }
 

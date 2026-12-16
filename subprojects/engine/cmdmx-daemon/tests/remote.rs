@@ -1,4 +1,4 @@
-//! The remote listener on the real binary (RMT-01..08, RMT-17..19, 26): `specs/modules/remote.md`. Runs the daemon on
+//! The remote listener on the real binary (RMT-01..08, RMT-17..21, 25, 26): `specs/modules/remote.md`. Runs the daemon on
 //! a temp `HOME` and `--show-dir` (the Demo show), drives it from an app client on the IPC port and
 //! from phone and tablet clients on the remote port over loopback (the listener is on every interface).
 
@@ -200,8 +200,9 @@ fn logged_in(port: u16) -> (Ws, String, Value) {
 }
 
 /// Whether the server closed the connection (a close frame, a reset or end of stream).
+/// Within 5 s: a tablet that answers no beat is closed after 10 s anyway (RMT-20).
 fn closed(ws: &mut Ws) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
         match ws.read() {
             Ok(Message::Close(_)) | Err(_) => return true,
@@ -1352,21 +1353,20 @@ fn rmt_19_only_the_tiles_may_be_touched() {
 
     // The tiles: the demo show's first look and its Grand Master.
     let look = before["easy"]["sections"][0]["tiles"][0]["playback"].clone();
-    send(&mut ws, json!({"cmd": "easy.tap", "section": 0, "tile": 0}));
+    drop(ws);
+    let mut t = Tablet::new(port);
+    t.tap(0, 0);
     until(&mut app, "the look at full", |m| {
         m["type"] == "playback" && m["id"] == look && m["level"] == 1.0
     });
-    send(
-        &mut ws,
-        json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": 0.5}),
-    );
+    t.send(json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": 0.5}));
     until(&mut app, "the Grand Master", |m| {
         m["type"] == "grand_master" && m["level"] == 0.5
     });
 
     // What the engine refuses reaches the tablet and the app.
-    send(&mut ws, json!({"cmd": "easy.tap", "section": 7, "tile": 0}));
-    for client in [&mut ws, &mut app] {
+    t.tap(7, 0);
+    for client in [&mut t.ws, &mut app] {
         let w = until(client, "the refusal", |m| m["type"] == "warning");
         assert!(w["message"].as_str().unwrap().contains("No such Easy tile"));
     }
@@ -1401,4 +1401,553 @@ fn rmt_26_eight_tablets_and_a_ninth_is_told() {
         m["type"] == "remote" && m["remote"]["easy"]["clients"] == 7
     });
     tablet(port);
+}
+
+// ---- The Easy page: what crosses the wire (RMT-20, 21, 25, WRB-02). The frames (RMT-24, 30) are
+// in `client_loss.rs`. Wire these tests fix, beside RMT-20 and 21: a tile's `level` and `max` are
+// 0–1 (`max` is 1 without a cap), `cue` and `next` are the text to show ("Q1 Welcome") or null,
+// `halo` is `{r,g,b}` or null, and `outputs` is one dot per kind of node that is on:
+// `{kind, nodes, state: ok|disabled|degraded|stopped}`, the worst state of its nodes.
+
+const LATE: &str = "Too late, tap again";
+const CHANGED: &str = "The view changed, tap again";
+
+/// A tablet as the page will be: it answers every beat and puts the last one and `rev` on a tap.
+struct Tablet {
+    ws: Ws,
+    n: u64,
+    rev: u64,
+    page: Value,
+}
+
+impl Tablet {
+    /// Logged in, the first beat and `easy_page` read.
+    fn new(port: u16) -> Tablet {
+        let (ws, _) = tablet(port);
+        let mut t = Tablet {
+            ws,
+            n: 0,
+            rev: 0,
+            page: Value::Null,
+        };
+        while t.n == 0 || t.page.is_null() {
+            t.next();
+        }
+        t
+    }
+
+    fn next(&mut self) -> Value {
+        let m = recv(&mut self.ws);
+        match m["type"].as_str().unwrap() {
+            "beat" => {
+                self.n = m["n"].as_u64().unwrap();
+                send(&mut self.ws, json!({"cmd": "beat", "n": self.n}));
+            }
+            "easy_page" => {
+                self.rev = m["rev"].as_u64().unwrap();
+                self.page = m.clone();
+            }
+            _ => {}
+        }
+        m
+    }
+
+    fn until(&mut self, what: &str, pred: impl Fn(&Value) -> bool) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            assert!(Instant::now() < deadline, "the tablet never saw {what}");
+            let m = self.next();
+            if pred(&m) {
+                return m;
+            }
+        }
+    }
+
+    /// Every message for `secs`, the beats left out.
+    fn all_for(&mut self, secs: f64) -> Vec<Value> {
+        let (start, mut seen) = (Instant::now(), Vec::new());
+        // The beat ends each read within a second.
+        while start.elapsed().as_secs_f64() < secs {
+            seen.push(self.next());
+        }
+        seen.retain(|m| m["type"] != "beat");
+        seen
+    }
+
+    fn warned(&mut self, text: &str) {
+        let m = self.until(text, |m| {
+            m["type"] == "warning" || m["type"] == "easy_tiles"
+        });
+        assert_eq!(m["message"], text, "{m}");
+    }
+
+    fn send(&mut self, cmd: Value) {
+        let mut cmd = cmd;
+        cmd["beat"] = json!(self.n);
+        cmd["rev"] = json!(self.rev);
+        send(&mut self.ws, cmd);
+    }
+
+    fn tap(&mut self, section: u64, tile: u64) {
+        self.send(json!({"cmd": "easy.tap", "section": section, "tile": tile}));
+    }
+
+    /// One changed tile with `key`, from the next `easy_tiles` that has it.
+    fn tile(&mut self, section: u64, tile: u64, key: &str) -> Value {
+        let hit = |t: &Value| t["section"] == section && t["tile"] == tile && !t[key].is_null();
+        let m = self.until(&format!("{key} of {section}.{tile}"), |m| {
+            m["type"] == "easy_tiles" && m["tiles"].as_array().unwrap().iter().any(hit)
+        });
+        let t = m["tiles"].as_array().unwrap().iter().find(|t| hit(t));
+        t.unwrap()[key].clone()
+    }
+}
+
+/// The demo show with the Easy page on: the app, its snapshot and the port.
+fn easy_console(test: &str) -> (Daemon, u16, u16, Ws, Value) {
+    let dir = folder(test);
+    let (ipc, port) = (free_port(), free_port());
+    let daemon = daemon(&dir, ipc);
+    let mut app = connect(ipc);
+    let snap = recv(&mut app);
+    easy_on(&mut app, &dir, EASY, Some(port));
+    (daemon, ipc, port, app, snap)
+}
+
+/// Grand Master of a fresh snapshot: a round trip through the tick, so everything sent before it
+/// on another connection and already read by the daemon is done.
+fn grand_master(ipc: u16) -> f64 {
+    recv(&mut connect(ipc))["grand_master"].as_f64().unwrap()
+}
+
+#[test]
+fn rmt_20_a_beat_a_second_and_a_silent_tablet_is_closed() {
+    let (_d, ipc, port, _app, _) = easy_console("rmt20-beat");
+    let mut answers = Tablet::new(port);
+    let (mut silent, _) = tablet(port);
+    let started = Instant::now();
+
+    // About one a second, each higher than the last, nothing else in it.
+    let mut last = answers.n;
+    let t = Instant::now();
+    for _ in 0..3 {
+        let m = answers.until("a beat", |m| m["type"] == "beat");
+        assert_eq!(m, json!({"v": 1, "type": "beat", "n": answers.n}));
+        assert!(answers.n > last, "{last} then {}", answers.n);
+        last = answers.n;
+    }
+    let took = t.elapsed().as_secs_f64();
+    assert!((1.8..4.0).contains(&took), "three beats in {took} s");
+
+    // The one that never answers is closed after 10 s; the other stays.
+    let waiting = std::thread::spawn(move || {
+        while !matches!(silent.read(), Ok(Message::Close(_)) | Err(_)) {}
+        started.elapsed().as_secs_f64()
+    });
+    while !waiting.is_finished() {
+        answers.until("a beat", |m| m["type"] == "beat");
+        assert!(started.elapsed() < Duration::from_secs(14), "never closed");
+    }
+    let closed_after = waiting.join().unwrap();
+    assert!((9.0..14.0).contains(&closed_after), "{closed_after} s");
+    answers.until("a beat after it", |m| m["type"] == "beat");
+    assert_eq!(remote_info(ipc)["easy"]["clients"], 1);
+}
+
+#[test]
+fn rmt_20_a_late_tap_is_dropped() {
+    let (_d, ipc, port, mut app, _) = easy_console("rmt20-late");
+    let mut t = Tablet::new(port);
+
+    // A level the network held back for more than 3 s: dropped, told to this tablet only.
+    let held = t.n;
+    let wait = Instant::now();
+    while wait.elapsed() < Duration::from_millis(4_200) {
+        t.until("a beat", |m| m["type"] == "beat");
+    }
+    let level = |beat: u64, rev: u64, level: f64| json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": level, "beat": beat, "rev": rev});
+    send(&mut t.ws, level(held, t.rev, 0.3));
+    t.warned(LATE);
+    // A beat that was never sent to it is no proof of being in time either.
+    send(&mut t.ws, level(t.n + 1_000, t.rev, 0.3));
+    t.warned(LATE);
+    assert_eq!(grand_master(ipc), 1.0);
+
+    // Without a beat or a rev: an error.
+    for cmd in [
+        json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": 0.3}),
+        json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": 0.3, "beat": t.n}),
+        json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": 0.3, "rev": t.rev}),
+        json!({"cmd": "easy.tap", "section": 1, "tile": 1, "beat": "x", "rev": t.rev}),
+        json!({"cmd": "easy.tap", "section": 1, "tile": 1, "beat": t.n, "rev": -1}),
+    ] {
+        send(&mut t.ws, cmd.clone());
+        t.until(&format!("the error for {cmd}"), |m| m["type"] == "error");
+    }
+    assert_eq!(grand_master(ipc), 1.0);
+
+    // In time: done. The app's own needs neither, and heard nothing of all this.
+    let now = level(t.n, t.rev, 0.5);
+    send(&mut t.ws, now);
+    until(&mut app, "the Grand Master", |m| {
+        assert_ne!(m["type"], "warning", "{m}");
+        m["type"] == "grand_master" && m["level"] == 0.5
+    });
+    send(
+        &mut app,
+        json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": 0.8}),
+    );
+    until(&mut app, "the app's own", |m| {
+        m["type"] == "grand_master" && m["level"] == 0.8
+    });
+}
+
+#[test]
+fn rmt_20_a_tap_on_an_outdated_view_is_dropped() {
+    let (_d, ipc, port, mut app, snap) = easy_console("rmt20-rev");
+    let mut t = Tablet::new(port);
+    let old = t.rev;
+
+    // The Master section comes first now: the same place holds another tile.
+    let sections = snap["easy"]["sections"].as_array().unwrap();
+    send(
+        &mut app,
+        json!({"cmd": "easy.set", "sections": [sections[1], sections[0]]}),
+    );
+    until(&mut app, "the new view", |m| m["type"] == "easy");
+    send(
+        &mut t.ws,
+        json!({"cmd": "easy.tap", "section": 0, "tile": 1, "beat": t.n, "rev": old}),
+    );
+    t.until(CHANGED, |m| {
+        m["type"] == "warning" && m["message"] == CHANGED
+    });
+    while t.rev == old {
+        t.next();
+    }
+    assert!(t.rev > old);
+    assert_eq!(recv(&mut connect(ipc))["dbo"], false);
+    t.tap(0, 1);
+    until(&mut app, "the blackout", |m| {
+        assert_ne!(m["type"], "warning", "{m}");
+        m["type"] == "dbo" && m["on"] == true
+    });
+
+    // A tap made just before another show opened does nothing there, also when that show is the
+    // same one again: `rev` never repeats.
+    let old = t.rev;
+    send(&mut app, json!({"cmd": "show.new", "name": "Other"}));
+    until(&mut app, "the new show", |m| {
+        m["type"] == "snapshot" && m["show"]["name"] == "Other"
+    });
+    t.tap(0, 0);
+    t.until(CHANGED, |m| {
+        m["type"] == "warning" && m["message"] == CHANGED
+    });
+    while t.page["show"] != "Other" {
+        t.next();
+    }
+    assert!(t.rev > old, "{} after {old}", t.rev);
+}
+
+/// A view with one tile of each kind over playbacks of the demo show, and a cue list on page 9.
+fn every_kind(app: &mut Ws, snap: &Value) -> u64 {
+    for level in [1.0, 0.5] {
+        send(app, json!({"cmd": "programmer.select", "fixture": 4}));
+        send(
+            app,
+            json!({"cmd": "programmer.set", "attribute": "Dimmer", "value": level}),
+        );
+        let mut record = json!({"cmd": "playback.record", "page": 9, "slot": 1});
+        if level < 1.0 {
+            record["mode"] = json!("Append");
+        }
+        send(app, record);
+    }
+    send(app, json!({"cmd": "programmer.clear"}));
+    send(app, json!({"cmd": "programmer.clear"}));
+    let on_9 = |m: &Value| {
+        m["playbacks"].as_array().and_then(|p| {
+            p.iter()
+                .find(|p| p["page"] == 9 && p["cues"].as_array().is_some_and(|c| c.len() == 2))
+                .and_then(|p| p["id"].as_u64())
+        })
+    };
+    let list = on_9(&until(app, "the cue list", |m| on_9(m).is_some())).unwrap();
+    send(
+        app,
+        json!({"cmd": "playback.legend", "id": list, "legend": "Liturgy"}),
+    );
+    send(
+        app,
+        json!({"cmd": "cue.legend", "id": list, "cue": 1, "legend": "Welcome"}),
+    );
+    let looks = &snap["easy"]["sections"][0]["tiles"];
+    send(
+        app,
+        json!({"cmd": "playback.legend", "id": looks[0]["playback"], "legend": "Warm",
+               "halo": {"r": 1.0, "g": 0.5, "b": 0.0}}),
+    );
+    send(
+        app,
+        json!({"cmd": "playback.legend", "id": looks[1]["playback"], "legend": ""}),
+    );
+    send(
+        app,
+        json!({"cmd": "easy.set", "sections": [
+            {"name": "Evening", "solo": true, "tiles": [
+                {"kind": "look", "playback": looks[0]["playback"]},
+                {"kind": "list", "playback": list},
+                {"kind": "fader", "playback": looks[1]["playback"], "max": 80.0},
+            ]},
+            {"name": "Master", "tiles": [
+                {"kind": "grand_master", "max": 60.0},
+                {"kind": "blackout", "legend": "All dark"},
+                {"kind": "look", "playback": looks[1]["playback"], "legend": "Own name"},
+            ]},
+        ]}),
+    );
+    until(app, "the view", |m| {
+        m["type"] == "easy" && m["easy"]["sections"][0]["name"] == "Evening"
+    });
+    list
+}
+
+#[test]
+fn rmt_21_the_page_holds_each_kind_of_tile_resolved_and_nothing_else() {
+    let (_d, _ipc, port, mut app, snap) = easy_console("rmt21-page");
+    every_kind(&mut app, &snap);
+    send(&mut app, json!({"cmd": "easy.code", "code": "4711"}));
+    until(&mut app, "the code", |m| m["easy"]["has_code"] == true);
+    let handle = snap["playbacks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == snap["easy"]["sections"][0]["tiles"][1]["playback"])
+        .map(|p| format!("{}.{}", p["page"], p["slot"]))
+        .unwrap();
+
+    let t = Tablet::new(port);
+    let mut page = t.page.clone();
+    assert!(page["rev"].as_u64().unwrap() > 0);
+    page["rev"] = json!(0);
+    // The test daemon runs with every output off by its flags: the dots say so.
+    let dots = page["outputs"].as_array().unwrap().clone();
+    for dot in &dots {
+        let keys: Vec<_> = dot.as_object().unwrap().keys().cloned().collect();
+        assert_eq!(keys, ["kind", "nodes", "state"], "{dot}");
+        assert_eq!(dot["state"], "disabled", "{dot}");
+        assert!(dot["nodes"].as_u64().unwrap() > 0);
+    }
+    assert!(dots.iter().any(|d| d["kind"] == "artnet"), "{dots:?}");
+    page["outputs"] = json!([]);
+    assert_eq!(
+        page,
+        json!({"v": 1, "type": "easy_page", "show": snap["show"]["name"], "locked": false,
+            "outputs": [], "rev": 0, "sections": [
+            {"name": "Evening", "tiles": [
+                {"kind": "look", "legend": "Warm", "state": "off",
+                 "halo": {"r": 1.0, "g": 0.5, "b": 0.0}},
+                {"kind": "list", "legend": "Liturgy", "state": "off", "cue": null,
+                 "next": "Q1 Welcome", "level": 0.0},
+                {"kind": "fader", "legend": handle, "level": 0.0, "max": 0.8},
+            ]},
+            {"name": "Master", "tiles": [
+                {"kind": "grand_master", "legend": "Grand Master", "level": 1.0, "max": 0.6},
+                {"kind": "blackout", "legend": "All dark", "on": false},
+                {"kind": "look", "legend": "Own name", "state": "off", "halo": t.page["sections"][1]["tiles"][2]["halo"]},
+            ]},
+        ]})
+    );
+}
+
+#[test]
+fn rmt_21_changes_go_as_changed_tiles_only() {
+    let (_d, _ipc, port, mut app, snap) = easy_console("rmt21-tiles");
+    let list = every_kind(&mut app, &snap);
+    let mut t = Tablet::new(port);
+
+    // A look: its state, and the fader tile of another playback is not in the message.
+    t.tap(0, 0);
+    let m = t.until("the look", |m| m["type"] == "easy_tiles");
+    assert_eq!(
+        m,
+        json!({"v": 1, "type": "easy_tiles", "tiles": [{"section": 0, "tile": 0, "state": m["tiles"][0]["state"]}]})
+    );
+    if m["tiles"][0]["state"] == "fading" {
+        assert_eq!(t.tile(0, 0, "state"), "on");
+    } else {
+        assert_eq!(m["tiles"][0]["state"], "on");
+    }
+
+    // A list: Go at fader 0 runs Q1 and brings the fader up.
+    t.send(json!({"cmd": "easy.tap", "section": 0, "tile": 1, "button": "go"}));
+    assert_eq!(t.tile(0, 1, "cue"), "Q1 Welcome");
+    // Past the Go guard (CUE-68); Q2 has the automatic legend of what it holds (PBK-54).
+    std::thread::sleep(Duration::from_millis(700));
+    send(&mut app, json!({"cmd": "cuelist.go", "id": list}));
+    assert_eq!(t.tile(0, 1, "cue"), "Q2 4");
+    send(
+        &mut app,
+        json!({"cmd": "fader.set", "playback": list, "level": 0.4}),
+    );
+    assert_eq!(t.tile(0, 1, "level"), 0.4);
+
+    // Levels, capped by the engine; blackout; a fade out seen on the tile.
+    t.send(json!({"cmd": "easy.level", "section": 0, "tile": 2, "level": 1.0}));
+    assert_eq!(t.tile(0, 2, "level"), 0.8);
+    t.send(json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": 0.25}));
+    assert_eq!(t.tile(1, 0, "level"), 0.25);
+    t.tap(1, 1);
+    assert_eq!(t.tile(1, 1, "on"), true);
+    t.tap(0, 0);
+    while t.tile(0, 0, "state") != "off" {}
+
+    // A legend set at the console. No tile shows a fixture's name or another playback: silence.
+    let look = snap["easy"]["sections"][0]["tiles"][0]["playback"].clone();
+    send(
+        &mut app,
+        json!({"cmd": "playback.legend", "id": look, "legend": "Cosy"}),
+    );
+    assert_eq!(t.tile(0, 0, "legend"), "Cosy");
+    t.all_for(0.5);
+    send(
+        &mut app,
+        json!({"cmd": "patch.name", "id": 1, "name": "Front L"}),
+    );
+    send(&mut app, json!({"cmd": "easy.code", "code": "4711"}));
+    send(
+        &mut app,
+        json!({"cmd": "fader.set", "playback": snap["easy"]["sections"][0]["tiles"][3]["playback"], "level": 0.7}),
+    );
+    let seen = t.all_for(1.0);
+    assert!(seen.is_empty(), "{seen:?}");
+}
+
+#[test]
+fn rmt_21_rev_goes_up_with_the_tiles_not_with_their_looks() {
+    let (_d, _ipc, port, mut app, snap) = easy_console("rmt21-rev");
+    let mut t = Tablet::new(port);
+    let mut view = snap["easy"]["sections"].clone();
+    let mut set = |t: &mut Tablet, view: &Value, up: bool, what: &str| {
+        let old = t.rev;
+        send(&mut app, json!({"cmd": "easy.set", "sections": view}));
+        t.until(what, |m| m["type"] == "easy_page");
+        assert_eq!(t.rev > old, up, "{what}: {old} then {}", t.rev);
+        assert!(t.rev >= old);
+    };
+    view[0]["name"] = json!("Moods");
+    set(&mut t, &view, false, "a section renamed");
+    view[1]["tiles"][0]["max"] = json!(50.0);
+    set(&mut t, &view, false, "a cap");
+    view[0]["tiles"][0]["legend"] = json!("Own");
+    set(&mut t, &view, false, "a legend");
+    assert_eq!(t.page["sections"][0]["tiles"][0]["legend"], "Own");
+    let tiles = view[0]["tiles"].as_array_mut().unwrap();
+    tiles.swap(0, 1);
+    set(&mut t, &view, true, "two tiles swapped");
+    let tiles = view[0]["tiles"].as_array_mut().unwrap();
+    let gone = tiles.pop().unwrap();
+    set(&mut t, &view, true, "a tile removed");
+    view[0]["tiles"].as_array_mut().unwrap().push(gone);
+    set(&mut t, &view, true, "a tile added");
+    view[1]["tiles"][1] = json!({"kind": "grand_master"});
+    set(&mut t, &view, true, "another kind");
+    let first = view[0]["tiles"][0]["playback"].clone();
+    view[0]["tiles"][1]["playback"] = first;
+    set(&mut t, &view, true, "another playback");
+    view.as_array_mut()
+        .unwrap()
+        .push(json!({"name": "Empty", "tiles": []}));
+    set(&mut t, &view, true, "a section added");
+}
+
+#[test]
+fn rmt_21_at_most_ten_a_second_and_the_last_value_always() {
+    let (_d, ipc, port, _app, _) = easy_console("rmt21-rate");
+    let mut t = Tablet::new(port);
+    let mut mover = connect(ipc);
+    recv(&mut mover);
+    let moving = std::thread::spawn(move || {
+        for n in 0..=100 {
+            let level = 1.0 - f64::from(n) * 0.005;
+            send(
+                &mut mover,
+                json!({"cmd": "grand_master.set", "level": level}),
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let start = Instant::now();
+    let (mut count, mut last) = (0, 1.0);
+    while last != 0.5 {
+        last = t.tile(1, 0, "level").as_f64().unwrap();
+        count += 1;
+    }
+    let secs = start.elapsed().as_secs_f64();
+    moving.join().unwrap();
+    assert!(count >= 10, "{count} in {secs} s: too few to look live");
+    assert!(f64::from(count) <= secs * 10.0 + 2.0, "{count} in {secs} s");
+}
+
+#[test]
+fn rmt_25_the_lock_another_show_and_no_view() {
+    let (_d, ipc, port, mut app, snap) = easy_console("rmt25");
+    let mut t = Tablet::new(port);
+
+    // Locked: told at once, a tap is refused, and the page cannot lock or unlock.
+    send(
+        &mut app,
+        json!({"cmd": "lock.set", "on": true, "code": "1"}),
+    );
+    t.until("locked", |m| {
+        m["type"] == "easy_page" && m["locked"] == true
+    });
+    t.tap(1, 1);
+    t.until("the lock's refusal", |m| {
+        m["type"] == "warning" && m["message"] == "Console is locked"
+    });
+    send(
+        &mut t.ws,
+        json!({"cmd": "lock.set", "on": false, "code": "1"}),
+    );
+    t.until("the error", |m| m["type"] == "error");
+    let now = recv(&mut connect(ipc));
+    assert_eq!(now["locked"], true);
+    assert_eq!(now["dbo"], false);
+    // A tablet that logs in now sees the lock too.
+    assert_eq!(Tablet::new(port).page["locked"], true);
+    send(
+        &mut app,
+        json!({"cmd": "lock.set", "on": false, "code": "1"}),
+    );
+    t.until("unlocked", |m| {
+        m["type"] == "easy_page" && m["locked"] == false
+    });
+
+    // A show without a view: no sections; then it gets one; then the first show again.
+    let demo = snap["show"]["name"].clone();
+    send(&mut app, json!({"cmd": "show.new", "name": "Bare"}));
+    let m = t.until("the bare show", |m| {
+        m["type"] == "easy_page" && m["show"] == "Bare"
+    });
+    assert_eq!(m["sections"], json!([]));
+    send(
+        &mut app,
+        json!({"cmd": "easy.set", "sections": [{"name": "Master", "tiles": [{"kind": "blackout"}]}]}),
+    );
+    let m = t.until("its first view", |m| {
+        m["type"] == "easy_page" && m["sections"] != json!([])
+    });
+    assert_eq!(
+        m["sections"],
+        json!([{"name": "Master", "tiles": [{"kind": "blackout", "legend": "Blackout", "on": false}]}])
+    );
+    send(&mut app, json!({"cmd": "show.open", "name": demo}));
+    let m = t.until("the demo show", |m| {
+        m["type"] == "easy_page" && m["show"] == demo
+    });
+    assert_eq!(m["sections"].as_array().unwrap().len(), 2);
+    t.tap(1, 1);
+    assert_eq!(t.tile(1, 1, "on"), true);
 }

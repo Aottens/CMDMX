@@ -1,4 +1,5 @@
 //! Losing a client changes nothing but that connection (IPC-44, ADR-002): `specs/modules/ipc.md`.
+//! The same for tablets on the Easy page (RMT-24, RMT-30): `specs/modules/remote.md`.
 //!
 //! Runs the real binary on a temp `HOME` and `--show-dir`, without sACN and serial, with the demo
 //! show's Art-Net node pointed at `127.0.0.1` (OUT-04: the daemon sends from an ephemeral port, so
@@ -17,10 +18,14 @@
 
 use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::os::fd::FromRawFd;
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use tungstenite::client::IntoClientRequest;
 use tungstenite::{Message, WebSocket};
 
 /// Kills the daemon when the test ends, passed or not.
@@ -209,16 +214,15 @@ fn artnet_on_loopback() -> UdpSocket {
     }
 }
 
-#[test]
-fn ipc_44_killed_client_changes_nothing_and_a_new_client_sees_the_live_state() {
-    let dir = std::env::temp_dir().join(format!("cmdmx-ipc44-{}", std::process::id()));
+/// UDP 6454 on loopback is one socket: the tests that read the frames run one after the other.
+static FRAMES: Mutex<()> = Mutex::new(());
+
+/// The daemon on the demo show with only Art-Net on, its node on `127.0.0.1`: started twice (OUT-43).
+/// The folder, the IPC port and the node's id come with it.
+fn on_loopback(test: &str, more: &[&str]) -> (Daemon, PathBuf, u16, Value) {
+    let dir = std::env::temp_dir().join(format!("cmdmx-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let artnet = artnet_on_loopback();
-    artnet
-        .set_read_timeout(Some(Duration::from_millis(500)))
-        .unwrap();
-
     // First run, every output off: save the node's target as 127.0.0.1 (OUT-43).
     let port = free_port();
     let mut first = Daemon(
@@ -252,11 +256,12 @@ fn ipc_44_killed_client_changes_nothing_and_a_new_client_sees_the_live_state() {
 
     // Second run, only Art-Net on: the show reopens with the node on 127.0.0.1.
     let port = free_port();
-    let _daemon = Daemon(
+    let daemon = Daemon(
         Command::new(env!("CARGO_BIN_EXE_cmdmx-daemon"))
             // OUT-43: loopback
             .env("HOME", &dir)
             .args(["--no-sacn", "--no-serial", "--ipc-port", &port.to_string()])
+            .args(more)
             .arg("--show-dir")
             .arg(dir.join("Shows"))
             .stdout(Stdio::null())
@@ -264,6 +269,17 @@ fn ipc_44_killed_client_changes_nothing_and_a_new_client_sees_the_live_state() {
             .spawn()
             .unwrap(),
     );
+    (daemon, dir, port, node)
+}
+
+#[test]
+fn ipc_44_killed_client_changes_nothing_and_a_new_client_sees_the_live_state() {
+    let _one = FRAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let artnet = artnet_on_loopback();
+    artnet
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .unwrap();
+    let (_daemon, dir, port, node) = on_loopback("ipc44", &[]);
 
     // The first client: sets a live look.
     let mut app = connect(port);
@@ -398,5 +414,149 @@ fn ipc_44_killed_client_changes_nothing_and_a_new_client_sees_the_live_state() {
 
     // And the new client changed nothing either.
     frames_hold(&artnet, &look, last, 0.5);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+const EASY: &str = "zondag2026";
+
+/// The Easy page switched on; its port.
+fn easy_on(ws: &mut WebSocket<TcpStream>) -> u16 {
+    let port = free_port();
+    send(
+        ws,
+        json!({"cmd": "remote.set_easy", "password": EASY, "port": port}),
+    );
+    until(ws, "the Easy page on", |m| {
+        m["type"] == "remote" && m["remote"]["easy"]["on"] == true
+    });
+    port
+}
+
+/// A tablet on the Easy page, logged in: the socket, the last beat and `rev` (RMT-20, 21).
+fn tablet(port: u16) -> (WebSocket<TcpStream>, u64, u64) {
+    let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut req = format!("ws://127.0.0.1:{port}/ws")
+        .into_client_request()
+        .unwrap();
+    let origin = format!("http://127.0.0.1:{port}");
+    req.headers_mut().insert("Origin", origin.parse().unwrap());
+    let mut ws = tungstenite::client(req, stream).unwrap().0;
+    send(
+        &mut ws,
+        json!({"cmd": "login", "page": "easy", "password": EASY}),
+    );
+    let (mut beat, mut rev) = (0, 0);
+    while beat == 0 || rev == 0 {
+        let m = recv(&mut ws);
+        beat = m["n"].as_u64().unwrap_or(beat);
+        rev = m["rev"].as_u64().unwrap_or(rev);
+    }
+    (ws, beat, rev)
+}
+
+/// RMT-24: a tablet killed in the middle of a drag: its last level holds and the frames go on.
+#[test]
+fn rmt_24_a_tablet_killed_in_a_drag_leaves_its_last_level() {
+    let _one = FRAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let artnet = artnet_on_loopback();
+    artnet
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .unwrap();
+    let (_daemon, dir, port, _) = on_loopback("rmt24", &[]);
+    let mut app = connect(port);
+    recv(&mut app);
+    // Playback 2 is dimmer 2 at full (IPC-09); the drag is on the Grand Master tile.
+    send(
+        &mut app,
+        json!({"cmd": "fader.set", "playback": 2, "level": 1.0}),
+    );
+    let (mut ws, beat, rev) = tablet(easy_on(&mut app));
+    for n in 1..=10 {
+        let level = 1.0 - f64::from(n) * 0.06;
+        send(
+            &mut ws,
+            json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": level, "beat": beat, "rev": rev}),
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    until(&mut app, "the last level", |m| {
+        m["type"] == "grand_master" && m["level"] == 0.4
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (last, look) = loop {
+        assert!(Instant::now() < deadline, "the level never reached Art-Net");
+        let (seq, data) = art_dmx(&artnet);
+        if data[1] == 102 {
+            break (seq, data);
+        }
+    };
+    ws.get_mut().shutdown(std::net::Shutdown::Both).unwrap();
+    drop(ws);
+    let (_, count) = frames_hold(&artnet, &look, last, 2.0);
+    assert!(count >= 72, "{count} frames in 2 s, expected 40 Hz");
+    until(&mut app, "the tablet gone", |m| {
+        m["type"] == "remote" && m["remote"]["easy"]["clients"] == 0
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// RMT-30: eight tablets on a moving show, one of them never reading: no frame is skipped.
+#[test]
+fn rmt_30_eight_tablets_and_no_skipped_frame() {
+    let _one = FRAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let artnet = artnet_on_loopback();
+    artnet
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .unwrap();
+    let (_daemon, dir, port, _) = on_loopback("rmt30", &["--demo"]);
+    let mut app = connect(port);
+    recv(&mut app);
+    let easy = easy_on(&mut app);
+    let stop = Arc::new(AtomicBool::new(false));
+    let readers: Vec<_> = (0..7)
+        .map(|n| {
+            let (mut ws, _, rev) = tablet(easy);
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                let mut tiles = 0;
+                while !stop.load(Ordering::Relaxed) {
+                    let m = recv(&mut ws);
+                    if m["type"] == "easy_tiles" {
+                        tiles += 1;
+                    }
+                    // Each tablet also drags the Grand Master, once per beat.
+                    if let Some(beat) = m["n"].as_u64() {
+                        send(&mut ws, json!({"cmd": "beat", "n": beat}));
+                        send(
+                            &mut ws,
+                            json!({"cmd": "easy.level", "section": 1, "tile": 0,
+                                   "level": 0.5 + f64::from(n) * 0.05, "beat": beat, "rev": rev}),
+                        );
+                    }
+                }
+                tiles
+            })
+        })
+        .collect();
+    let (_silent, _, _) = tablet(easy);
+
+    let (mut last, _) = art_dmx(&artnet);
+    let (start, mut count) = (Instant::now(), 0);
+    while start.elapsed() < Duration::from_secs(5) {
+        let (seq, _) = art_dmx(&artnet);
+        let want = if last == 255 { 1 } else { last + 1 };
+        assert_eq!(seq, want, "frame skipped after sequence {last}");
+        last = seq;
+        count += 1;
+    }
+    assert!(count >= 180, "{count} frames in 5 s, expected 40 Hz");
+    stop.store(true, Ordering::Relaxed);
+    for r in readers {
+        let tiles = r.join().unwrap();
+        assert!(tiles >= 10, "{tiles} tile messages in 5 s");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

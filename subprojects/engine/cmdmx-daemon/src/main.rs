@@ -34,6 +34,7 @@
 mod artnet_out;
 mod control;
 mod deck_io;
+mod easy_feed;
 mod images;
 mod ipc;
 mod library;
@@ -949,13 +950,28 @@ fn main() {
         // RMT-04, 07: phones that logged in, and their commands; they run like the app's.
         while let Some(event) = remote.next_event() {
             match event {
-                remote::RemoteEvent::Connected(tx, page) => {
+                remote::RemoteEvent::Connected(tx, remote::Page::Patch) => {
                     let snap = remote::snapshot(&engine, &autosave.state().name, lock.is_on());
-                    remote.connect(tx, page, &snap);
+                    remote.connect(tx, &snap);
                 }
-                remote::RemoteEvent::Command { cmd, reply } => {
+                remote::RemoteEvent::Connected(tx, remote::Page::Easy) => {
+                    let show = autosave.state().name;
+                    let view = easy_feed::View {
+                        engine: &engine,
+                        outputs: outputs.statuses(),
+                        show: &show,
+                        locked: lock.is_on(),
+                        show_gen,
+                    };
+                    remote.connect_easy(tx, &view);
+                }
+                remote::RemoteEvent::Command { cmd, reply, rev } => {
                     let result = if lock.is_on() {
                         Err(ipc::LOCKED.to_string())
+                    } else if rev.is_some_and(|r| r != remote.rev(&engine, show_gen)) {
+                        // RMT-20: a tap on an outdated view goes to its sender only.
+                        drop(reply.try_send(ipc::warning("The view changed, tap again", &wall)));
+                        continue;
                     } else {
                         run(&mut engine, &mut history, cmd, now).map_err(|e| e.to_string())
                     };
@@ -1192,6 +1208,18 @@ fn main() {
                 &autosave.state().name,
                 lock.is_on(),
             ));
+        }
+        // RMT-21: the tablets' page, only while there are tablets.
+        if remote.has_tablets() {
+            let show = autosave.state().name;
+            let view = easy_feed::View {
+                engine: &engine,
+                outputs: outputs.statuses(),
+                show: &show,
+                locked: lock.is_on(),
+                show_gen,
+            };
+            remote.publish_easy(&view, now);
         }
         if let Some(msg) = remote.delta(Instant::now()) {
             clients.broadcast(&msg);
