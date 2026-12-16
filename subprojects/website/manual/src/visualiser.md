@@ -403,7 +403,8 @@ so, for example **line 2: no data for 5 s**.
   cloud switches between them when no number is being typed. *Full* takes a few samples through each near or large beam; *Fast* works out every
   beam in one go, for a slower Mac or a large rig. A gobo's shafts are a little less fine in *Fast*; its picture in the pool is
   as sharp in both. They look nearly alike; only *Full* has uneven haze, and lenses, bloom and colour are the same in
-  both. The quality is kept with the stage, like the haze; a new stage starts at *Full*.
+  both. The quality is kept with the stage, like the haze; a new stage starts at *Full*. When many beams fill the picture at
+  once, as when you look into a row of blinders, they are drawn together a little more coarsely in both, so the frame rate holds.
 
 ## Looking around
 

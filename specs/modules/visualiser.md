@@ -991,7 +991,8 @@ and on V3g's VIS-76..78. It replaces VIS-79 and needs no CMDMX change.
   - **With the haze level**, scattering grows with the level (VIS-76). At 0 % there is no beam, only pools and lenses.
   - **Looking from inside**, a beam seen from inside its cone, such as looking up from the deck, is drawn as well.
   - **Without artefacts**, there are no visible slices or bands in the reference scenes. Steps are jittered when the
-    shader marches.
+    shader marches, but not where many beams are drawn together at a lower resolution (VIS-84): there the steps crowd at
+    the lens, so the grain is gone and a core at its lens is as bright as the exact sum (owner, 2026-12-16, FIX-121).
 
   The numbers live in `cmdmx-scene`, with the same maths as the shader: the ray's stretch inside a cone, the phase,
   the fade along the beam and the scattering at a level. Constants are in one place and tuned in the run.

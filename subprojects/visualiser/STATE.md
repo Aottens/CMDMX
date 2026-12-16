@@ -1,8 +1,15 @@
 # visualiser — State
 
-_Last updated: 2026-12-16 (FIX-118, FIX-119)_
+_Last updated: 2026-12-16 (FIX-121)_
 
 ## Current step
+FIX-121 (2026-12-16, VIS-13): many beams in the picture are drawn together. `cmdmx-viz/src/wide.rs` `plan` counts each frame
+how many beams 60 rays of each view meet (`cmdmx-scene/src/wide.rs`); above ten million pixels of beams it hides the lit
+cones without a gobo and `draw` sums them at 1/N of the view (N at most 8) with `beam.wesl`'s `WIDE` variant, between the
+opaque and the transparent pass. `wide.wesl` keeps the nearest and the farthest depth per block and adds the light back by them.
+No shader is compiled by `cargo test`: after a change to a `.wesl` file start the app and read its log. Run
+`tests/manual/runs/2026-12-16-FIX-121.md`.
+
 FIX-118 + FIX-119 (2026-12-16): `gobo.rs` reads a slot with the whole word "none" or "empty" as open (VIS-97).
 `main.rs` `light_lists` starts Bevy's `GlobalClusterSettings` at 16,384 slices and 524,288 indices a view (about
 2.2 MiB): Bevy grows them from a GPU readback frames later, and a snapshot's camera is new each time (VIS-34). A rig that
