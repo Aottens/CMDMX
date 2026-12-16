@@ -1,160 +1,9 @@
 //! VIS-16 / VIS-20: a fixture's dimmer and shutter by their names, as QLC+ profiles spell them.
 
 use crate::head::{byte, find, value, Shutter};
-use cmdmx_core::attribute::{AttributeDef, AttributeGroup, AttributeKind};
+use cmdmx_core::attribute::{AttributeDef, AttributeKind};
+use cmdmx_core::intensity::{fog, has_strobe, numbers, range, Name, Range};
 use cmdmx_core::profile::Slot;
-
-/// What a name says: a dimmer word, a shutter word, a number, and whether every other word is one
-/// a dimmer's (`ok_dimmer`) or a shutter's (`ok_shutter`) name may have.
-struct Name {
-    dimmer: bool,
-    shutter: bool,
-    numbered: bool,
-    ok_dimmer: bool,
-    ok_shutter: bool,
-}
-
-fn words(n: &str) -> impl Iterator<Item = &str> {
-    n.split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-}
-
-impl Name {
-    /// `None` when the attribute is not of group I or is an emitter. In a `cell`, the part a level
-    /// is of ("Group B", "Pixel 1", "Left COB") is a word a dimmer's name may have.
-    fn of(a: &AttributeDef, cell: bool) -> Option<Name> {
-        if a.group != AttributeGroup::I || a.emitter {
-            return None;
-        }
-        let n = a.name.to_lowercase();
-        let mut r = Name {
-            dimmer: false,
-            shutter: false,
-            numbered: false,
-            ok_dimmer: true,
-            ok_shutter: true,
-        };
-        let mut prev = "";
-        for w in words(&n) {
-            let d = w.starts_with("dim")
-                || ["intensity", "brightness", "luminance", "lightness", "value"].contains(&w);
-            let s = w.starts_with("shut") || w.starts_with("strob");
-            let digits = w.chars().all(|c| c.is_ascii_digit());
-            let common = [
-                "and", "master", "main", "total", "global", "virtual", "led", "reset", "stop",
-                "stopper",
-            ]
-            .contains(&w);
-            let extra = [
-                "effect",
-                "effects",
-                "function",
-                "functions",
-                "electronic",
-                "control",
-                "mode",
-                "rate",
-                "speed",
-                "frequency",
-                "lamp",
-                "on",
-                "off",
-            ]
-            .contains(&w);
-            // A part's name counts inside a cell only: outside one, "Left Dimmer" is not the fixture's.
-            let part = cell
-                && ([
-                    "group", "pixel", "head", "cell", "zone", "block", "spot", "left", "right",
-                    "center", "centre", "cob",
-                ]
-                .contains(&w)
-                    || prev == "group" && w.len() == 1);
-            prev = w;
-            let known = d || s || digits || common;
-            r.dimmer |= d;
-            r.shutter |= s;
-            r.numbered |= digits;
-            r.ok_dimmer &= known || part;
-            r.ok_shutter &= known || extra;
-        }
-        Some(r)
-    }
-}
-
-#[derive(PartialEq)]
-enum Range {
-    Open,
-    Closed,
-    Strobe,
-    Dim,
-}
-
-/// The numbers a slot name gives, in order.
-fn numbers(n: &str) -> Vec<u32> {
-    (n.split(|c: char| !c.is_ascii_digit()))
-        .filter_map(|w| w.parse().ok())
-        .collect()
-}
-
-/// Words that say a range is the strobe itself.
-const STROBE: [&str; 7] = ["slow", "fast", "speed", "freq", "hz", "random", "puls"];
-
-/// What a slot is, from its name; `dimmer` when its channel has a dimmer word.
-// ponytail: this reads slot names; GDTF bodies (V4) bring real shutter values as the upgrade.
-fn range(a: &AttributeDef, s: &Slot, dimmer: bool) -> Range {
-    let n = s.name.to_lowercase();
-    let has = |ws: &[&str]| ws.iter().any(|w| n.contains(w));
-    let word = |w: &str| words(&n).any(|x| x == w);
-    let other = [
-        "gobo", "gobos", "colour", "colours", "color", "colors", "pan", "tilt", "rainbow",
-    ];
-    if n.starts_with("no ") || n.starts_with("not ") || has(&["no strobe", "no function"]) {
-        if has(&["clos"]) {
-            Range::Closed
-        } else {
-            Range::Open
-        }
-    } else if !has(&["strob", "random"])
-        && (has(&["shak"]) || words(&n).any(|x| other.contains(&x)))
-    {
-        // About another movement: the light stays on.
-        Range::Open
-    } else if has(&STROBE) {
-        Range::Strobe
-    } else if has(&["clos", "blackout", "black-out", "black out"]) {
-        Range::Closed
-    } else if dimmer
-        && (has(&["dim"]) || !has(&["strob"]) && has(&["intens", "%", "dark", "bright"]))
-    {
-        // "full" opens the lamp, but "from black to full open (dimming)" is a ramp.
-        if (n.contains("full") && !word("to")) || numbers(&n) == [100] {
-            Range::Open
-        } else {
-            Range::Dim
-        }
-    } else if has(&["strob", "flash", "flick"]) {
-        if n.contains("open") || word("on") || word("off") {
-            Range::Open
-        } else {
-            Range::Strobe
-        }
-    } else if word("off") && !word("on") && !has(&["lamp", "power"]) {
-        // "Off" is the lamp's when another range says it is on, else the strobe's.
-        let lit = |o: &Slot| {
-            let o = o.name.to_lowercase();
-            !STROBE.iter().any(|w| o.contains(w))
-                && (["open", "full", "dim"].iter().any(|w| o.contains(w))
-                    || words(&o).any(|x| x == "on"))
-        };
-        if a.slots.iter().any(lit) {
-            Range::Closed
-        } else {
-            Range::Open
-        }
-    } else {
-        Range::Open
-    }
-}
 
 /// 0 at the start of the slot's range, 1 at its end.
 fn place(s: &Slot, b: u8) -> f32 {
@@ -170,18 +19,14 @@ fn slot_at(a: &AttributeDef, b: u8) -> Option<&Slot> {
     a.slots.iter().find(|s| (s.from..=s.to).contains(&b))
 }
 
-fn has_strobe(a: &AttributeDef, dimmer: bool) -> bool {
-    a.slots.iter().any(|s| range(a, s, dimmer) == Range::Strobe)
-}
-
 /// The level of a dimmer found by rule: its strobe range, when it has one, is not dimmed.
 fn level(dmx: &[u8], base: usize, a: &AttributeDef) -> f32 {
-    if !has_strobe(a, true) {
+    if !has_strobe(&a.slots, true) {
         return value(dmx, base, a);
     }
     let b = byte(dmx, base, a.channel);
     let Some(s) = slot_at(a, b) else { return 1.0 };
-    match range(a, s, true) {
+    match range(&a.slots, s, true) {
         Range::Closed => 0.0,
         Range::Dim => {
             let n = numbers(&s.name.to_lowercase());
@@ -194,12 +39,6 @@ fn level(dmx: &[u8], base: usize, a: &AttributeDef) -> f32 {
         }
         Range::Strobe | Range::Open => 1.0,
     }
-}
-
-fn fog(a: &AttributeDef) -> bool {
-    a.slots
-        .iter()
-        .any(|s| s.name.to_lowercase().contains("fog"))
 }
 
 /// The channel named exactly "Strobe", else "Shutter".
@@ -230,7 +69,7 @@ pub(crate) fn dimmer(
         let named = n.dimmer && n.ok_dimmer;
         // An HTP channel is a dimmer whatever its name, unless the name is a shutter's.
         let htp = a.kind == AttributeKind::Htp && (n.dimmer || !n.shutter);
-        if !(named || htp) || fog(a) {
+        if !(named || htp) || fog(&a.slots) {
             continue;
         }
         if named && !n.numbered {
@@ -241,7 +80,10 @@ pub(crate) fn dimmer(
     }
     best.or_else(|| {
         let a = exact_shutter(atts)?;
-        let dims = a.slots.iter().any(|s| range(a, s, true) == Range::Dim);
+        let dims = a
+            .slots
+            .iter()
+            .any(|s| range(&a.slots, s, true) == Range::Dim);
         dims.then(|| level(dmx, base, a))
     })
 }
@@ -259,7 +101,7 @@ pub(crate) fn shutter(dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Option<
         if !(n.shutter && n.ok_shutter) {
             continue;
         }
-        let strobe = n.dimmer && has_strobe(a, true);
+        let strobe = n.dimmer && has_strobe(&a.slots, true);
         if !n.numbered {
             if !n.dimmer {
                 plain.get_or_insert((a, false));
@@ -286,13 +128,15 @@ pub(crate) fn shutter(dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Option<
     let Some(s) = slot_at(a, b) else {
         return Some(Shutter::Open);
     };
-    Some(match range(a, s, dimmer) {
+    Some(match range(&a.slots, s, dimmer) {
         Range::Closed => Shutter::Closed,
         // A channel whose every range flashes by its name rests in the first (a lone one at 0).
         Range::Strobe
             if s.from == 0
                 && (a.slots.len() > 1 || b == 0)
-                && a.slots.iter().all(|s| range(a, s, dimmer) == Range::Strobe) =>
+                && a.slots
+                    .iter()
+                    .all(|s| range(&a.slots, s, dimmer) == Range::Strobe) =>
         {
             Shutter::Open
         }

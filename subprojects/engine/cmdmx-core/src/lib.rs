@@ -32,6 +32,7 @@ pub mod effect;
 pub mod engine;
 pub mod gel;
 pub mod image;
+pub mod intensity;
 pub mod library;
 pub mod merge;
 pub mod mvr;

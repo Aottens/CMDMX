@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
 use crate::colour::TargetColour;
-use crate::library::EntryMode;
+use crate::intensity::only_dims;
+use crate::library::{dimmers, EntryMode};
 use crate::profile::{
     hold_of, Cell, ColourMixing, ColourSystem, Component, Macro, Mode, Profile, Slot, DIMMER,
 };
@@ -271,9 +272,26 @@ fn convert_mode(def: &Def, m: &ModeDef, rep: &mut ImportReport) -> Result<Mode, 
         }
     }
     let physical = m.physical.as_ref().or(def.physical.as_ref());
-    Ok(assemble(
-        &m.name, footprint, &items, &m.heads, physical, rep,
-    ))
+    let mut mode = assemble(&m.name, footprint, &items, &m.heads, physical, rep);
+    // A channel with one range shows no slot (LIB-18): a range that is not LIB-48's keeps it out.
+    let skip = (items.iter())
+        .filter(|i| i.ch.caps.len() == 1)
+        .filter(|i| {
+            let slot = i.ch.caps.iter().map(|c| Slot {
+                name: c.text.trim().into(),
+                from: c.min.min(255) as u8,
+                to: c.max.min(255) as u8,
+                colour: None,
+                r#macro: macro_of(c),
+                hold: None,
+                picture: None,
+            });
+            !only_dims(&slot.collect::<Vec<_>>())
+        })
+        .map(|i| i.number.saturating_add(1))
+        .collect();
+    dimmers::settle(&mut mode, &skip, rep);
+    Ok(mode)
 }
 
 /// A mode of bare channels, no heads: the channel-list builder's way in (LIB-11).
@@ -618,9 +636,16 @@ pub(super) fn build_scope(
             let Role::Fine(coarse) = &e.role else {
                 return None;
             };
-            let c = entries.iter().position(|x| {
-                !matches!(x.role, Role::Fine(_)) && x.preset.as_deref() == Some(coarse)
-            })?;
+            let same =
+                |x: &Entry| !matches!(x.role, Role::Fine(_)) && x.preset.as_deref() == Some(coarse);
+            // LIB-48: a dimmer's is the one whose name plus " fine" is its name, else the first.
+            let c = (entries.iter())
+                .position(|x| {
+                    coarse.ends_with("Dimmer")
+                        && same(x)
+                        && format!("{} fine", x.name).eq_ignore_ascii_case(&e.name)
+                })
+                .or_else(|| entries.iter().position(same))?;
             Some((f, c))
         })
         .collect();
