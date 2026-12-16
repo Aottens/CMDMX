@@ -125,7 +125,7 @@ Titan has no single "why is this lit" view (checked 2026-11-05: *Viewing and edi
   On a tracking list, Q1 sets a par to 60 %, Q2 leaves it out, Q3 sets it to 80 %: in Q2 the base says tracked from Q1, in Q3
   hard in Q3; with Q1 renumbered to 0.5 it says Q0.5. `explain` still changes nothing and is not called by the tick. Test
   `eng_26_…`.
-- **ENG-27** **A split channel** (LIB-49, 50; proposed 2026-12-16). Its one byte is made from both attributes after the merge, the
+- **ENG-27** **A split channel** (LIB-49, 50; approved by owner 2026-12-16 (#561)). Its one byte is made from both attributes after the merge, the
   masters, the Grand Master, DBO and the fixture's behaviour (PAT-45), in this order:
   1. Dimmer 0 gives `dark`, whatever the other attribute says, so blackout is black (`from` when the channel has no dark
      range, LIB-49: never a strobe);

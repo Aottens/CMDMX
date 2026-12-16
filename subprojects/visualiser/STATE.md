@@ -1,8 +1,12 @@
 # visualiser — State
 
-_Last updated: 2026-12-16 (FIX-110, 111, 113)_
+_Last updated: 2026-12-16 (DIM-01)_
 
 ## Current step
+DIM-01 (2026-12-16): the rule for a dimmer's name and a range's meaning moved from `cmdmx-scene/src/intensity.rs` to
+`cmdmx_core::intensity`; the scene keeps what reads DMX bytes (`dimmer`, `shutter`, `level`). A newly imported profile names its
+dimmer "Dimmer", so 73 modes of the QLC+ set decode otherwise: the real dimmer now counts beside colour, never brighter.
+
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
 `tests/manual/runs/2026-12-11-VZB-04.md` (59–61 fps at 60 Hz with *Kerk* and the Demo rig all lit). A Cargo workspace
 of its own with `cmdmx-scene` (pure, show-proof lints) and `cmdmx-viz` (the Bevy window); no engine crate. CI:

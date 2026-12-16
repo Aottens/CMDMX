@@ -448,6 +448,17 @@ impl Mode {
         self.virtual_dimmer && self.attribute(DIMMER).is_none()
     }
 
+    /// PAT-54: has intensity, none of it HTP, and no virtual dimmer: blackout cannot darken it.
+    pub fn undimmed(&self) -> bool {
+        let mut intensity = (self.attributes.iter())
+            .chain(self.cells.iter().flat_map(|c| &c.attributes))
+            .filter(|a| a.group == AttributeGroup::I)
+            .peekable();
+        intensity.peek().is_some()
+            && intensity.all(|a| a.kind != AttributeKind::Htp)
+            && !self.has_virtual_dimmer()
+    }
+
     /// The mode or any cell mixes colour (ADR-005).
     pub fn has_colour(&self) -> bool {
         self.colour.is_some() || self.cells.iter().any(|c| c.colour.is_some())

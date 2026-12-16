@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::{SyncSender, TrySendError};
 
-use cmdmx_core::attribute::{hue_saturation, AttributeDef};
+use cmdmx_core::attribute::{hue_saturation, AttributeDef, AttributeGroup, AttributeKind};
 use cmdmx_core::colour::{rgb_equivalent, TargetColour};
 use cmdmx_core::engine::{Base, Engine, Explanation, Modifier, Source};
 use cmdmx_core::patch::FixtureId;
@@ -111,6 +111,23 @@ fn colour(own: &[&Explanation], defs: &[&AttributeDef]) -> Option<[f32; 3]> {
     Some(rgb.map(|c| c.clamp(0.0, 1.0)))
 }
 
+/// IPC-58: the Dimmer, else the HTP attribute of group I with the highest value. LTP never counts.
+fn intensity<'a>(own: &[&'a Explanation], defs: &[&AttributeDef]) -> Option<&'a Explanation> {
+    let by = |x: &&Explanation| level(&x.value);
+    if let Some(d) = own.iter().find(|x| x.name == "Dimmer") {
+        return Some(d);
+    }
+    let htp = |x: &&&Explanation| {
+        defs.iter().any(|d| {
+            d.name == x.name && d.group == AttributeGroup::I && d.kind == AttributeKind::Htp
+        })
+    };
+    own.iter()
+        .filter(htp)
+        .copied()
+        .max_by(|a, b| by(a).total_cmp(&by(b)))
+}
+
 /// One entry from the explanations of a fixture or cell. A cell (`parent` is the fixture's
 /// Dimmer) outputs its own Dimmer (full without) times the fixture's (full without); its label
 /// comes from its own Dimmer unless that is dark by default.
@@ -121,7 +138,7 @@ fn entry(
     parent: Option<Option<&Explanation>>,
     defs: &[&AttributeDef],
 ) -> Entry {
-    let mine = own.iter().find(|x| x.name == "Dimmer").copied();
+    let mine = intensity(own, defs);
     let (i, shown) = match parent {
         None => (mine.map_or(0.0, |d| level(&d.value)), mine),
         Some(p) => (
@@ -158,7 +175,7 @@ pub fn entries(engine: &Engine) -> Vec<Entry> {
         let own: Vec<_> = all.iter().filter(|x| x.cell.is_none()).collect();
         let defs: Vec<_> = mode.iter().flat_map(|m| &m.attributes).collect();
         out.push(entry(engine, Id::Fixture(f.id), &own, None, &defs));
-        let parent = own.iter().find(|x| x.name == "Dimmer").copied();
+        let parent = intensity(&own, &defs);
         for n in all.iter().filter_map(|x| x.cell).collect::<BTreeSet<_>>() {
             let own: Vec<_> = all.iter().filter(|x| x.cell == Some(n)).collect();
             let defs: Vec<_> = (mode.and_then(|m| m.cell(n)).iter())
@@ -516,6 +533,38 @@ mod tests {
             json_of(&entries(&e))[0],
             json!({"id":1,"i":0.0,"rgb":null,"source":null,"tracked":false,"effect":false}),
             "dark by default"
+        );
+    }
+
+    /// LIB-48: a dimmer pack has no Dimmer but numbered ones.
+    #[test]
+    fn ipc_58_without_a_dimmer_i_is_the_highest_htp_intensity() {
+        const PACK: &str = r#"{ "attributes": [
+            { "name": "Strobe", "group": "I", "kind": "Ltp", "channel": 1 },
+            { "name": "Dimmer 1", "group": "I", "kind": "Htp", "channel": 2 },
+            { "name": "Dimmer 2", "group": "I", "kind": "Htp", "channel": 3 } ] }"#;
+        let mut e = Engine::new(Settings::default());
+        e.add_profile("pack", serde_json::from_str(PACK).unwrap())
+            .unwrap();
+        e.patch(fixture(4, "pack", 1, 1)).unwrap();
+        e.set_programmer_value(4, "Strobe", 1.0).unwrap();
+        e.tick(0.0);
+        let dark = json!({"id":4,"i":0.0,"rgb":null,"source":null,"tracked":false,"effect":false});
+        assert_eq!(json_of(&entries(&e))[0], dark, "a strobe is no intensity");
+        e.set_programmer_value(4, "Dimmer 1", 0.25).unwrap();
+        e.set_programmer_value(4, "Dimmer 2", 0.5).unwrap();
+        e.tick(0.1);
+        let lit = json_of(&entries(&e));
+        assert_eq!(
+            (&lit[0]["i"], &lit[0]["source"]),
+            (&json!(0.5), &json!("Programmer"))
+        );
+        e.set_dbo(true);
+        e.tick(0.2);
+        let held = json_of(&entries(&e));
+        assert_eq!(
+            (&held[0]["i"], &held[0]["source"]),
+            (&json!(0.0), &json!("DBO"))
         );
     }
 

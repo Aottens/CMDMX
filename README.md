@@ -92,6 +92,7 @@ cuts beams with trusses ([spec](specs/modules/visualiser.md)).
 - Find in the patch table by number, name or model; the Add panel can fold away, and Number and Address start over after an Add.
 - Copy a patched fixture with all it has recorded, parked until it gets an address; two ranges can swap addresses.
 - Update a patched type from the library in one undo step; duplicate any library type and delete your own.
+- A lamp's dimmer is found by its name and ranges, so blackout and the masters reach it; CMDMX names the lamps they do not.
 - Auto groups on Add: an `All <model>` group and a `<count> <model>` group, in the first free group numbers.
 - Behaviour per fixture at the output: invert, limits, offset, curves and Swap Pan and Tilt, with `INV`, `LIM` and `CRV` tags in the
   patch; Freeze holds an attribute's output through cues, the Grand Master and DBO (`FRZ`).

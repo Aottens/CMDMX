@@ -51,6 +51,45 @@ fn lib_13_bundled_qlcplus_library_imports() {
     );
 }
 
+/// LIB-47, LIB-48: every mode still claims the channels it claimed, whoever holds them now, and a
+/// Dimmer read by its name never leaves colour without any dimmer.
+#[test]
+fn lib_48_no_mode_of_the_set_loses_a_channel() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../vendor/qlcplus/fixtures");
+    if !dir.is_dir() {
+        eprintln!("skipped: run scripts/fetch-qlcplus.sh first");
+        return;
+    }
+    let mut files = Vec::new();
+    qxf_files(&dir, &mut files);
+    for path in &files {
+        let Ok(i) = import(&std::fs::read_to_string(path).unwrap(), "") else {
+            continue;
+        };
+        for m in &i.profile.modes {
+            let at = format!("{} '{}'", path.display(), m.name);
+            let mut seen = BTreeSet::new();
+            let atts = (m.attributes.iter()).chain(m.cells.iter().flat_map(|c| &c.attributes));
+            for a in atts {
+                seen.extend([Some(a.channel), a.fine_channel].into_iter().flatten());
+            }
+            let mixes = (m.colour.iter()).chain(m.cells.iter().filter_map(|c| c.colour.as_ref()));
+            for c in mixes.flat_map(|c| &c.components) {
+                seen.extend([Some(c.channel), c.fine_channel].into_iter().flatten());
+            }
+            assert_eq!(seen, (1..=m.footprint).collect(), "{at}");
+        }
+        // A file may name two modes the same, so the lines are counted per file.
+        let channels = i.profile.modes.iter().map(|m| usize::from(m.footprint));
+        assert_eq!(
+            i.report.channels.len(),
+            channels.sum::<usize>(),
+            "{}: a report line per channel",
+            path.display()
+        );
+    }
+}
+
 /// A set fetched before LIB-46 has no `gobos` folder: run the script again.
 #[test]
 fn lib_46_every_named_picture_is_in_the_bundled_set() {
