@@ -22,6 +22,9 @@ In Edit every zone has handles: drag a **corner** to resize it, its **frame** or
 **turn handle** above it to turn it (hold ⇧ for steps of 15°). Each drag is one step for ⌘Z. A fixture you move into a
 zone joins it at once; one you move out leaves. Where two zones overlap, the one higher in the Composer's list wins.
 
+This draws the zone flat on the stage, as seen from above. To let a picture run up and down, or to take only the truss or
+only the floor, see [Zones in 3D](#zones-in-3d).
+
 Each zone shows as a thin frame with its name. While it is lit (its Intensity above 0) the frame fills faintly with its
 picture. Tap the name to select the zone.
 
@@ -58,6 +61,58 @@ layer itself and are kept with the show.
 
 A mask cuts a layer: **Below** shows it only where the layers below it are bright, **Rectangle** and **Ellipse** with a
 soft edge, and **Image** uses an image of the show's brightness. Each can be inverted.
+
+## Zones in 3D
+
+A zone on the top view does not look at height: a moving head on the floor and a par hanging above it take the same part
+of the picture. With the fixtures' heights set, a zone can stand upright, take only a layer of the rig, or fill the whole
+space.
+
+**Set the heights first.** In **Edit**, select the fixtures and press the softkey **Height**: type one height in metres
+for all of them, or a first and a last height for an even line in selection order. Or drag them in the plan's **Front** or
+**Side** view (see [Rig plan](programming.md#rig-plan)), or type Z in the patch table.
+
+### Planes
+
+A zone stands on a plane. Draw it in the plan view it should stand in: **Draw Zone** and **Zone from Selection** make a
+zone for the view you are in. Or choose **Plane** in the Composer's header:
+
+| Plane | Where the picture lies |
+| --- | --- |
+| Top | flat over the stage, the top of the picture at the back |
+| Front | upright across the stage, as the audience sees it: the top of the picture at the top of the rig |
+| Side | upright from front to back, seen from stage left (the audience's right) |
+| Tilted | the top plane turned by its *Tilt* (the back edge up) and then its *Pan*; its outline shows in every view |
+| Volume | a box of space (below) |
+
+A zone shows on the plan in the view of its own plane. Changing the plane keeps the size you gave it, so check it in
+its new view and drag it over the rig. Size a tilted zone while it is on *Top*, then choose *Tilted*.
+
+On an upright plane a layer's *Rotation* sets which way a wave runs: a **Linear** layer at 270° runs up, at 90° down.
+
+### Depth
+
+A flat zone takes every fixture in its rectangle, however far in front of or behind it. **Depth** limits that: **near**
+and **far** in metres from the zone, upwards for Top, towards the back for Front; leave one empty for no limit. A Top zone
+with near 3 takes only what hangs 3 m or more up: the truss. With far 1 it takes only what stands on the floor. So the
+floor and the truss can each have their own zone over the same part of the stage. A zone that holds only fixtures with
+colour sends colour alone while **Output** is on *Auto*: choose *Both* to open the moving heads' dimmers too.
+
+### Volumes
+
+A **Volume** is a box in which every fixture has its own place in all three directions. Choose Volume as the plane and
+the zone gets a box around the heights of the placed fixtures. It shows in all three plan views: on Top you move,
+resize and turn it, in Front and Side you set its height.
+
+Three generators are made for it, in the Composer's browser while the zone is a volume:
+
+- **Plane3**: colour bands that slide through the space. It starts rising from the floor to the truss; *Pan* and *Tilt*
+  turn the direction.
+- **Sphere**: shells growing out from a centre you set with *Across*, *Deep* and *Up*.
+- **Noise3**: slow clouds through the space.
+
+*Repeat* sets how many bands or shells fit, *Zoom* how large they are or how coarse the clouds. Any other content (a video, text, a wave) draws on
+the **Slice** you choose (Top, Front or Side) and runs unchanged through the third direction.
 
 ## Templates
 

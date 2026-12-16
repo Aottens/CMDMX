@@ -7,6 +7,9 @@ message shows done/total ("Stap 3/14"). Art-Net goes to 127.0.0.1 only, and the 
 Setup, so the real shows stay untouched:
 - `rm -rf /tmp/cmdmx-zones3d && mkdir -p /tmp/cmdmx-zones3d/Shows /tmp/cmdmx-zones3d/Profiles`, and a copy of a show
   with a rig on the plan in `Shows` (here *Kerk*). In the copy: the Art-Net node to 127.0.0.1, sACN and serial removed.
+- **Before the first start** write `{"last_show":"<the copy's name>"}` to `/tmp/cmdmx-zones3d/Shows/state.json`: without it
+  the daemon opens the Demo show, whose Art-Net goes out as a broadcast. Start once with `--no-artnet` and check that the
+  log says `show: <the copy>` before starting with Art-Net.
 - Daemon: `cmdmx-daemon --show-dir /tmp/cmdmx-zones3d/Shows --profiles-dir /tmp/cmdmx-zones3d/Profiles --ipc-port <port>
   --no-sacn --no-serial`. App: a bundle with its own bundle id, no daemon inside, `--ipc-port <port> -consoleMode NO
   -workspace 1`. Art-Net read on 127.0.0.1:6454, filtered on the rig's universe (another session may send too).
@@ -35,8 +38,10 @@ Setup, so the real shows stay untouched:
       *Noise3* now, and not on a flat zone.
 
 ## On Art-Net (ZON-28)
-- [ ] Stap 9: a `Front` zone with a `Linear` wipe at 90° runs from the movers up to the truss.
-- [ ] Stap 10: a `Top` zone with depth near 3 lights only what hangs; far 1 only what stands on the deck.
+- [ ] Stap 9: a `Front` zone with a `Linear` wipe at 270° runs from the movers up to the truss (90° runs down: angles turn
+      clockwise, FX-83; ZON-28 says 90°, the owner decides about its text).
+- [ ] Stap 10: a `Top` zone with depth near 3 lights only what hangs; far 1 only what stands on the deck (*Output* on
+      *Both*: movers alone get colour only on *Auto*, ZON-10).
 - [ ] Stap 11: a volume with a `Sphere` grows from the middle of the stage.
 - [ ] Stap 12: a `Plane3` rises from the deck to the truss.
 
@@ -45,3 +50,10 @@ Setup, so the real shows stay untouched:
 - [ ] Stap 14: `scripts/app-cpu.sh --composer` within UI-70 (idle 5 %, demo 15 %).
 - [ ] `swift build` clean; the daemon log has no panic; the run's processes stopped, the test bundle, its UserDefaults
       and the temp folder removed; the real show file unchanged.
+
+## By hand
+What a run in the background cannot reach (pop-up menus, tile drags, modifier keys); tick it once at the Mac.
+- [ ] The Plan's ⋯ menu in Front: **Draw Zone** and **Zone from Selection** make a Front zone.
+- [ ] The Composer's **Plane** and **Slice** menus and the layer **+** menu; *Sphere* dragged from the browser onto the
+      layers of a volume.
+- [ ] ⌘ while dragging a fixture in Front: no snap. ⇧-scroll on *Pan* and *Tilt*: 10° a step.

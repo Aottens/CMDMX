@@ -5,6 +5,25 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-16 — The Plan's views and zones in them: what ZDB-03 chose where the criteria were silent (ZON-26, 27)
+
+**Decision:** The app maps places and zones to a view's two coordinates and back; the engine keeps every zone rule.
+- A `Tilted` zone is drawn in all three views from corners the engine sends. It can be moved there; its size is set on
+  *Top*, as a drag on a slanted outline has no one answer.
+- A volume's corners in Front and Side change the height, and the width or depth too while the box stands square.
+- A zone or fixture placed in Front or Side gets 0 for the coordinate that view does not show.
+- `zone.set` to `Volume` without a box makes one: the zone's rect, as high or deep as the placed fixtures. Changing
+  between flat planes keeps the rect's numbers.
+- **Height** skips fixtures that are not placed. Each view opens fitted, and the view is not remembered.
+
+**Alternatives considered:** one view with a free camera (CMDMXVIZ does that); refusing a volume until a box is typed;
+hiding a tilted zone outside *Top*; remembering the view per workspace.
+
+**Reasoning:** the three flat views are the planes of ZON-21, so a zone is drawn where it stands; a made box gives
+something to drag at once.
+
+**Reversal trigger:** the owner finds a view mirrored, or wants the Plan to open in the view it was left in.
+
 ## 2026-12-15 — CMDMXVIZ draws QLC+'s SVG gobos with `resvg` (VIS-98)
 
 **Decision:** `cmdmx-scene` depends on `resvg` 0.51 without its default features (no text, no system fonts), to turn the
