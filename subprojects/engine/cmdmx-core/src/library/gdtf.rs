@@ -8,6 +8,7 @@
 //! ranges are LIB-30, cells from geometry LIB-31, emitter CIE colours LIB-32, failures LIB-33.
 //! Nothing here panics: the crate's panicking helpers (`name()` of channels) are not used.
 
+use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use ::gdtf::dmx_mode::{ChannelFunction, DmxBreak, DmxChannel, DmxMode, LogicalChannel};
@@ -94,8 +95,15 @@ fn convert_mode(ft: &FixtureType, m: &DmxMode, rep: &mut ImportReport) -> Option
     // Entries, with the mode's physical ranges taken from Pan, Tilt and Zoom.
     let mut physical = Physical::default();
     let mut entries: Vec<(String, Entry)> = Vec::new();
+    // Plain channels that run down or hold more than one function stay as they are (LIB-48).
+    let mut skip = BTreeSet::new();
     for c in &chans {
         let role = classify(ft, c.lc);
+        if matches!(role, Role::Plain(..))
+            && (c.func.physical_from > c.func.physical_to || c.dmx.logical_channels.len() > 1)
+        {
+            skip.extend(c.offsets.first().copied());
+        }
         physical.take(&role, c.func);
         let colour = matches!(role, Role::Comp(_) | Role::Attr { emitter: true, .. });
         let number = c.offsets.first().map_or(0, |o| o.saturating_sub(1));
@@ -172,6 +180,7 @@ fn convert_mode(ft: &FixtureType, m: &DmxMode, rep: &mut ImportReport) -> Option
     mode.pan_degrees = physical.pan;
     mode.tilt_degrees = physical.tilt;
     mode.zoom_degrees = physical.zoom;
+    super::dimmers::settle(&mut mode, &skip, rep);
     Some(mode)
 }
 

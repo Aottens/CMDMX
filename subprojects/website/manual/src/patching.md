@@ -53,6 +53,24 @@ while the show's profile is still the one the file gives: after an edit it is no
 A file that is not valid GDTF is refused with a message that names the file. Output keeps running
 while a file is imported.
 
+### Lamps that blackout does not darken
+
+Blackout, the Grand Master, the group masters and a playback's fader work on a lamp's dimmer. CMDMX finds that dimmer also when the
+definition gives it another name, such as *Master Dimmer*, *Intensity* or *Value*, and calls it **Dimmer**. A lamp that mixes colour and
+has no dimmer channel gets a virtual one. A pack with several numbered dimmers keeps their names, and the masters reach each of them.
+
+Some lamps have none: a strobe, a laser, a lamp that dims and strobes on one channel, one with only a shutter. CMDMX says so once per type
+and mode when you patch such a lamp or open a show that has it:
+
+> SlimPAR 38, 7 channel (101–108): blackout and the masters do not darken it: its profile has no dimmer.
+
+Nothing is refused, but close such a lamp yourself at the end of a look: put its shutter or intensity at 0 in the cue.
+
+An older show can hold a copy of a type from before CMDMX found its dimmer. Then the message ends with *Update from library mends it*:
+select a fixture of that type and click [**Update from library**](#updating-a-type-from-the-library). When a cue, a palette or the programmer
+still uses the channel under its old name the update would be refused, and the message names where. Take the value out there, update, and
+record it again on the Dimmer.
+
 ## The profile editor
 
 **Edit profile…** opens a full-screen editor for the picked model, or for the selected fixture

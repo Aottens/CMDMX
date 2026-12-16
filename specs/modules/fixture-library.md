@@ -1,7 +1,7 @@
 # Module spec: fixture-library (LIB)
 
 Owner: `cmdmx-core::library` (model, parsing, conversion; pure) and `cmdmx-daemon` (reading files,
-the bundled QLC+ library). Status: **LIB-01..16 approved by owner 2026-10-17 (P1-01); LIB-17 approved by owner 2026-10-17 (generic emitters); LIB-18 approved by owner 2026-10-17 (import conventions); LIB-14 detail and LIB-18 tolerance approved by owner 2026-10-17 (VS2-11); LIB-19..27 approved by owner 2026-10-23 (P1-14); LIB-28..35 approved by owner 2026-10-27 (P1-12); LIB-35 amendment approved by owner 2026-10-27 (VS2-43); LIB-36..39 approved by owner 2026-10-28 (P1-22, IDEA-32)**; LIB-47..51 proposed 2026-12-16 (FIX-112). Decisions: ADR-006 (own
+the bundled QLC+ library). Status: **LIB-01..16 approved by owner 2026-10-17 (P1-01); LIB-17 approved by owner 2026-10-17 (generic emitters); LIB-18 approved by owner 2026-10-17 (import conventions); LIB-14 detail and LIB-18 tolerance approved by owner 2026-10-17 (VS2-11); LIB-19..27 approved by owner 2026-10-23 (P1-14); LIB-28..35 approved by owner 2026-10-27 (P1-12); LIB-35 amendment approved by owner 2026-10-27 (VS2-43); LIB-36..39 approved by owner 2026-10-28 (P1-22, IDEA-32)**; LIB-47..51 approved by owner 2026-12-16 (#561). Decisions: ADR-006 (own
 model, importers, QLC+ first), ADR-005 (target colour, direct emitters), ADR-010 (automatic
 emitter mixing). Reference: QLC+ fixture
 definition format (`.qxf`, `engine/src/qlcchannel.h` presets), Titan *Personality Builder*.
@@ -426,24 +426,32 @@ only seed editable defaults.
   Tests `lib_46_…` (a gobo range with its picture, a colour wheel without, `..` refused, a profile and a show written
   and read back are unchanged).
 
-### Every lamp has a dimmer the masters reach (FIX-112; proposed 2026-12-16, the owner approves)
+### Every lamp has a dimmer the masters reach (FIX-112; approved by owner 2026-12-16 (#561), every recommendation accepted)
 Found in the run of FIX-107. Only QLC+'s own dimmer presets become the Dimmer (LIB-05); a channel described by hand,
 even one named "Dimmer", comes in as a plain LTP channel (LIB-06). The group masters, the Grand Master and DBO act on HTP
 only (ENG-06, GRM-06, PBK-30), so they pass such a lamp by: at full it stays at 255 with the Grand Master at 50 % and
 under DBO (measured on five lamps, among them the Chauvet SlimPAR 38 and the Robe ClubSpot 150 CT). Its playback fader
 does not dim it, `@ 50` does nothing, and the Plan mostly shows it dark.
 
-In the QLC+ set of 1779 fixtures, counted by a script that stands in for the rules below (the build counts again):
+In the QLC+ set of 1779 fixtures; the first row and the fourth are counted by the build of DIM-01, the others by a script that
+stands in for the rules below (DIM-03 counts again):
 
 | What the lamp has | Fixtures | Today |
 | --- | --- | --- |
-| A channel that only dims ("Dimmer", "Master Dimmer", "Intensity") | 73 | blackout and masters pass it by |
+| A channel that only dims ("Dimmer", "Master Dimmer", "Intensity") | 69 | blackout and masters pass it by |
 | One channel that dims and strobes ("Dimmer/Strobe", a "Shutter" with a dimming range) | 53 | the same |
 | Only a shutter that closes and opens | 69 | the same |
-| Colour mixing and such a channel, so a virtual dimmer too (LIB-08) | 33 | blackout works; two dimmers, one of them hidden |
+| Colour mixing and a channel that only dims, so a virtual dimmer too (LIB-08) | 26 | blackout works; two dimmers, one of them hidden |
 
-The first three rows are 193 fixtures together, as two have one mode in the first and another in the third. A second count,
-by what CMDMXVIZ's decoder lights instead of by name, found 122 where the first two rows give 126. Beside these, 25
+**What DIM-01 changed** (the old import against the new, every mode): 103 fixtures, 210 modes; no mode lost a channel and
+the other fixtures are the same to the byte. 69 of them (118 modes) had no dimmer the masters reach, 26 (55 modes) lost the
+virtual dimmer for their real one, and 19 (37 modes) had an HTP dimmer by another name or its fine byte on another dimmer;
+eleven are in two of these. The script had 73 and 33. It went by name, so it also counted dimmers that do not rise from dark at 0
+to full at the top (JB iRock 5C, Futurelight DJ-Color200, Proel Dreamlight 250, Chauvet Mega Strobe III) and, in the 33, channels
+that also strobe, which are DIM-03's.
+
+By the script the first three rows were 193 fixtures together, as two have one mode in the first and another in the third. A second count,
+by what CMDMXVIZ's decoder lights instead of by name, found 122 where the script's first two rows gave 126. Beside these, 25
 fixtures have two or more channels with QLC+'s dimmer preset: those clash, keep their channel names and are HTP, so blackout,
 the masters and `@ 50` work and only the Plan shows them dark.
 
@@ -452,22 +460,38 @@ From GDTF: one DMX channel may hold two attributes, each with its own range. Fro
 that scales the whole byte pushes the lamp through its strobe. How the consoles' masters treat such a channel was not found.
 
 - **Dark, dimming, open, strobe:** what a range of a channel does, read from its name ("Closed", "100-0%", "Strobe slow
-  to fast", "Open"). CMDMXVIZ's rules for this (`cmdmx-scene/src/intensity.rs`, FIX-101, FIX-106, FIX-107) move to
+  to fast", "Open"). CMDMXVIZ's rules for this (`cmdmx-scene/src/intensity.rs`, FIX-101, FIX-106, FIX-107) moved to
   `cmdmx-core`, one copy for the importer, the daemon and CMDMXVIZ.
 - **Split channel:** one DMX channel that holds two attributes, a Dimmer with a range and what is left.
 
-- **LIB-47** **Which channel dims.** Of a mode without an attribute named Dimmer, the importers take the first channel of group I
-  that is a dimmer by its name, with QLC+'s dimmer preset or without: every word known, one of them a dimmer's, no number
-  unless it is the only one. Without one, they take the channel named Shutter or Strobe that has a dimming range
+- **LIB-47** **Which channel dims.** Of a mode without an HTP attribute named Dimmer, the importers take the channel named exactly
+  "Dimmer", else the first channel of group I that is a dimmer by its name, with QLC+'s dimmer preset or without: every word
+  known, one of them a dimmer's, no number ("Dimmer 1", "Dimmer1") unless it is the only one. Without one, they take the channel named Shutter or Strobe that has a dimming range
   (LIB-49), else the shutter of LIB-50. A cell's channels are read the same way, and there the part may be named
   ("Group A Value", FIX-110). Outside a cell a part's dimmer ("Background Dimmer"), a curve, a speed and fog do not count.
+  The importers are QLC+'s and GDTF's. A channel list (LIB-11) is no import: an `Other` channel stays what the user asked for.
   Tests `lib_47_…` (each kind from a real file of the set, and what does not count).
 - **LIB-48** **A channel that only dims is the Dimmer.** When its ranges run from dark at 0 up to full at the top, or it
   has none, it becomes Dimmer (I, HTP) with its fine byte and slots. So masters, DBO, `@`, Locate, palettes and the
   Plan work as with any lamp, and a mode that mixes colour gets no virtual dimmer (LIB-08). A "Master dimmer" or "Total
   Dimmer" beside the dimmers of the lamp's parts becomes the Dimmer too; the parts keep their names. Several numbered dimmers
-  ("Dimmer 1" to "Dimmer 4") keep their names and become HTP. The report says "attribute Dimmer". Tests `lib_48_…` (the
-  SlimPAR 38, the Par 64 Floor, the beamZ BT430's "Master Dimmer", a mode that had a virtual dimmer, a dimmer pack, the whole set: no mode loses a channel).
+  ("Dimmer 1" to "Dimmer 4") keep their names and become HTP, unless a virtual dimmer already dims the mode. The report says
+  "attribute Dimmer". Tests `lib_48_…` (the SlimPAR 38, the Par 64 Floor, the beamZ BT430's "Master Dimmer", a mode that had a
+  virtual dimmer, a dimmer pack, the whole set: no mode loses a channel). Five points the build of DIM-01 settled:
+  - *Direction.* Byte 0 is dark when its range says so ("Closed", "Off", "Black", "No function" below a dimming range) or is the
+    low end of the dimming range; the top is full, or the high end. A range named 100 to 0 or bright to dark runs down, so the
+    channel is not this criterion's, unless the ends count the dimming: the Martin Roboscan 518's "Full dimming 0–14, 100 -> 0
+    15–239, No dimming 240–255" rises. The direction is also read of a single range, which is no slot (LIB-18).
+  - *Down.* A channel that only dims but runs down (JB Systems iRock 5C, "Bright to dark" over 0–255) becomes a Dimmer with
+    LIB-49's `range` and no partner: `{dark: 255, from: 255, to: 0}`. Built with the `range`, in DIM-03; until then it stays as
+    it is and PAT-54 names it.
+  - *One range, two things.* A range that names a strobe beside the dimming (beamZ MHL108, "Dimmer & Strobe" 11–255) does not say
+    where it strobes: the channel stays as it is.
+  - *Fine byte.* The fine byte belongs to the dimmer it names: "Master Dimmer fine" sat on the first dimmer of the mode (Clay Paky
+    Tambora, DTS Katana).
+  - *Parts that mix colour.* The virtual dimmer goes only when the new Dimmer reaches all colour: it is the mode's own, or every
+    cell that mixes colour has one and no colour lies outside the cells. Else it stays, and a cell's Dimmer follows it
+    (Chauvet GigBar IRC: "Strobe Dimmer" is its strobe's, the pars keep the virtual one).
 - **LIB-49** **A channel that dims and does more is split.** It becomes two attributes on the same DMX channel: Dimmer
   (I, HTP) with `range {dark, from, to}` in DMX values, and the channel itself, LTP with all its slots, named Strobe (its
   own name when that is Shutter, Strobe, or Strobe is taken). Chauvet MiN Wash, "Closed 0–7, 100-0% 8–134, Strobe 135–239,
@@ -475,7 +499,8 @@ that scales the whole byte pushes the lamp through its strobe. How the consoles'
   `from` is always the dim end. A channel without a dark range ("Strobe 0–127, Dimmer 128–255" → `{dark: 128, from: 128,
   to: 255}`) gets `from` as its `dark`, the darkest it has. The Strobe's `default` is the file's when that
   byte is dark, dimming or open, else `from`: a lamp nobody told to strobe dims (ENG-27, step 3). LIB-02 allows two attributes on
-  one channel only for such a pair, and refuses a `range` outside 0–255, on another attribute or without a partner. What leaves
+  one channel only for such a pair, and refuses a `range` outside 0–255 or on another attribute; without a partner it allows
+  one only on a Dimmer that runs down (LIB-48). What leaves
   is ENG-27. Tests `lib_49_…` (rising, falling, no dark range, a file whose
   default lies in the strobe, a pair that is not one, a JSON round trip).
 - **LIB-50** **A lamp with only a shutter gets a Dimmer that opens it.** A shutter with a dark and an open range and no
@@ -488,18 +513,16 @@ that scales the whole byte pushes the lamp through its strobe. How the consoles'
   Tests `lib_51_…` (a file written by us and read back; a Dimmer over 0–139).
 
 The profile editor (LIB-23) lists both rows of a split channel; its `range` is shown and not edited. Not in this spec: numbered
-split channels (two fixtures) and lamps with no channel that darkens them (strobes, lasers, fog): PAT-54 names those.
+split channels (two fixtures) and lamps with no channel that darkens them (strobes, lasers, fog): PAT-54 names those with a channel of group I.
 
-**Questions for the owner**
-1. **Split the shared channel** (LIB-49), or leave it and only let DBO and a master at 0 darken it? *Recommended:* split.
-   It costs one build more, but the lamp then dims on its fader like every other, and it is how GDTF describes it.
-2. **A lamp with only a shutter gets a Dimmer that jumps open** (LIB-50)? *Recommended:* yes. Blackout must be black, and
-   69 lamps come up on a playback fader. It also answers VIS-16's question: such a lamp is lit when its shutter is open.
-3. **A real dimmer takes the virtual one's place** (LIB-48, 33 fixtures)? *Recommended:* yes. Today the lamp has two
-   dimmers and stays dark until someone finds the hidden one. VIS-16's other question goes away with it.
-4. **Shows you already have keep their profile until you press Update profile** (PAT-42), which refuses while a cue holds the old
-   name. *Recommended:* accept, and let PAT-54 say which lamps are concerned. Carrying the values over costs more than
-   the few shows there are. *Kerk*'s profiles all have a real or a virtual dimmer, so nothing changes there.
+**Owner decisions (2026-12-16, #561: every recommendation accepted)**
+1. The shared channel is split (LIB-49): it costs one build more, but the lamp then dims on its fader like every other, and it
+   is how GDTF describes it.
+2. A lamp with only a shutter gets a Dimmer that jumps open (LIB-50): blackout must be black, and 69 lamps come up on a
+   playback fader. It also answers VIS-16's question: such a lamp is lit when its shutter is open.
+3. A real dimmer takes the virtual one's place (LIB-48, 26 fixtures; the script had 33). VIS-16's other question goes away with it.
+4. Shows you already have keep their profile until you press Update profile (PAT-42), which refuses while a cue holds the old
+   name; PAT-54 says which lamps are concerned. *Kerk*'s profiles all have a real or a virtual dimmer, so nothing changes there.
 
 Builds: DIM-01 + DIM-02 (the simple lamps and the warning, two S; blackout works for most after it); DIM-03 + DIM-04 +
 DIM-05 (the split channel across profile, engine, GDTF and CMDMXVIZ, then the run; DIM-03 is the one M). The second

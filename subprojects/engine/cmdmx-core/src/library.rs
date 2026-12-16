@@ -4,6 +4,7 @@
 //! the index holds names.
 
 pub mod channel_list;
+mod dimmers;
 pub mod gdtf;
 pub mod qlcplus;
 

@@ -385,13 +385,15 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   the places and leaves the profiles and the stage file; `pat_53_refused_import_leaves_library_unchanged` (an MVR whose
   first GDTF is new and whose last fixture clashes: the user profiles folder, the show and the show folder hold the
   same files and bytes as before).
-- **PAT-54** **A lamp blackout cannot darken says so** (FIX-112; proposed 2026-12-16). Patching a fixture, opening a show and
+- **PAT-54** **A lamp blackout cannot darken says so** (FIX-112; approved by owner 2026-12-16 (#561)). Patching a fixture, opening a show and
   Update profile give one message per profile and mode that has an attribute of group I, none of them HTP, and no virtual
   dimmer: "SlimPAR 38, 7 channel (101–108): blackout and the masters do not darken it: its profile has no dimmer." When
-  the library's copy would mend it: "… Update profile mends it." (PAT-42). It is a notice: nothing is refused or changed.
+  the library's copy would mend it: "… Update from library mends it." (PAT-42); when PAT-42 would refuse that copy, its reason comes
+  instead: "… Update from library would mend it, but Master Dimmer is used by cue 1 of list 1." It is a notice: nothing is refused or
+  changed. The library is read outside the tick, and the message waits for it.
   Update profile (PAT-42) is also refused when the new copy makes a Dimmer out of a channel (LIB-49, 50) whose old attribute
   stored content still holds, even under the same name: a cue that opened the lamp with its Shutter would leave it dark.
-  Tests `pat_54_…` (patch, open, mended by an update, that refusal, a lamp with a virtual dimmer is silent, ten
+  Tests `pat_54_…` (patch, open, mended by an update, an update a cue would refuse, that refusal (DIM-03), a lamp with a virtual dimmer is silent, ten
   fixtures give one message).
 
 ### The church

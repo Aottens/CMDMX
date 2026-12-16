@@ -1,8 +1,19 @@
 # engine — State
 
-_Last updated: 2026-12-16 (WRB-02)_
+_Last updated: 2026-12-16 (DIM-01, DIM-02)_
 
 ## Current step
+DIM-01 + DIM-02 (2026-12-16, LIB-47, LIB-48, IPC-58, PAT-54): `cmdmx_core::intensity` holds the rule for a dimmer's name
+(`Name::of`) and a range's meaning (`range`, `only_dims`), the one copy for the importers and CMDMXVIZ.
+`library/dimmers.rs` `settle(mode, skip, report)` runs at the end of `convert_mode` in `qlcplus.rs` and `gdtf.rs`, not for a
+channel list: the mode's and each cell's dimmer becomes Dimmer (I, HTP) with its fine byte, numbered ones become HTP, and the
+virtual dimmer goes when the real one reaches all colour. `skip` holds channels whose one range runs down or does more (one
+range is no slot). 103 fixtures of the QLC+ set changed. `live.rs` `intensity()`: the Dimmer, else the highest HTP of group I.
+`Engine::undimmed()` and `undimmed_notice(key, mode, library)`; `check_fit` is `install_profile`'s dry run. The daemon's
+`undimmed.rs` compares the map after each drained event and reads the library on a worker (`Worked::Undimmed`).
+Tests `cmdmx-core/tests/dimmers.rs`, `undimmed.rs` in both crates. Run `tests/manual/runs/2026-12-16-DIM-01-02.md`.
+Next: DIM-03, the split channel (`range`, the next schema, the refusal in PAT-54).
+
 WRB-01 + WRB-02 (2026-12-16, RMT-17..21, 24..26, 29, 30): the Easy page's side of the daemon; the wire is in
 `INTERFACE.md`, *The Easy page on the remote listener*. `remote.rs`: one listener, a `Door` per page that is on (`Auth`,
 client count, open flag, generation); the tick swaps a door under a write lock no thread holds while hashing, so neither
