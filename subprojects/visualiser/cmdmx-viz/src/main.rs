@@ -614,13 +614,9 @@ fn main() {
         )
         .add_systems(
             Update,
-            (
-                ui::sidebar,
-                haze_fog,
-                house_light.run_if(resource_changed::<Current>),
-            )
-                .after(pull),
-        );
+            (ui::sidebar, house_light.run_if(resource_changed::<Current>)).after(pull),
+        )
+        .add_plugins(fog);
     // FIX-60: Bevy's default font is a subset without "—", "…", "·" and "°"; every text without a font of its own
     // takes the font at the default id, so one font with them goes there (SIL OFL 1.1, `fonts/OFL.txt`).
     let font = Font::from_bytes(include_bytes!("../fonts/AtkinsonHyperlegible-Bold.ttf").to_vec());
@@ -739,6 +735,11 @@ fn house_light(cur: Res<Current>, mut ambient: ResMut<GlobalAmbientLight>) {
     }
 }
 
+/// VIS-68, FIX-103: the fog runs after `split::apply`, so a view that changes type has its own fog in that frame.
+fn fog(app: &mut App) {
+    app.add_systems(Update, haze_fog.after(split::apply));
+}
+
 /// VIS-76: the fog follows the stage's haze and house level (every camera, a snapshot's too).
 fn haze_fog(cur: Res<Current>, mut fogs: Query<(&mut DistanceFog, &Projection)>) {
     let haze = haze_density(cur.stage.haze());
@@ -836,12 +837,58 @@ fn snapshot(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
+    use cmdmx_scene::ViewType;
 
     fn truss() -> cmdmx_scene::Part {
         serde_json::from_str(
             r#"{"id":"00000000-0000-4000-8000-000000000054","name":"T","kind":"Truss","at":{"x":0,"y":0,"z":4.5},"length":10}"#,
         )
         .unwrap()
+    }
+
+    /// FIX-103: without an order of their own, which of two systems runs first hangs on how they were added: try both ways.
+    #[test]
+    fn vis_68_a_view_has_its_own_fog_in_the_frame_it_changes_type() {
+        use bevy::camera::visibility::RenderLayers;
+        let deck = Deck::default();
+        for fog_first in [true, false] {
+            let mut app = App::new();
+            if fog_first {
+                app.add_plugins(fog).add_systems(Update, split::apply);
+            } else {
+                app.add_systems(Update, split::apply).add_plugins(fog);
+            }
+            app.init_resource::<Current>()
+                .insert_resource(split::Split::new(&deck));
+            let haze = haze_density(app.world().resource::<Current>().stage.haze());
+            assert!(haze > 0.0, "a new stage has haze");
+            app.world_mut()
+                .spawn((Window::default(), bevy::window::PrimaryWindow));
+            let view = app
+                .world_mut()
+                .spawn((
+                    split::ViewCam(0),
+                    camera::rig_camera(Transform::IDENTITY),
+                    RenderLayers::layer(0),
+                ))
+                .id();
+            for (ty, want) in [
+                (ViewType::Perspective, haze),
+                (ViewType::Front, 0.0),
+                (ViewType::Perspective, haze),
+            ] {
+                (app.world_mut().resource_mut::<split::Split>()).set_type(0, ty, &deck, &[]);
+                app.update();
+                let of = app.world().entity(view);
+                let ortho = matches!(of.get::<Projection>(), Some(Projection::Orthographic(_)));
+                assert_eq!(ortho, ty.ortho(), "{ty:?}: the view itself");
+                let density = match of.get::<DistanceFog>().unwrap().falloff {
+                    FogFalloff::Exponential { density } => density,
+                    _ => f32::NAN,
+                };
+                assert_eq!(density, want, "{ty:?}, fog first: {fog_first}");
+            }
+        }
     }
 
     /// FIX-53: winit names the application menu's About, Hide and Quit after the process.
