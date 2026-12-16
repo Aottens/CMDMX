@@ -390,7 +390,8 @@ without a place is not drawn.
   from its profile:
   - a **moving head** is a circle with a gap at its back, as its yoke seen from above, and a short tick pointing the
     way it is turned;
-  - a **wash** or par, and any **other** fixture, is a plain circle;
+  - a **wash** or par (it mixes colour: RGB, CMY, hue and saturation, or a colour wheel), and any **other**
+    fixture, is a plain circle;
   - a **dimmer** is a rounded square;
   - an **LED bar** (two or more cells) is a rounded bar with one segment per cell, in cell order, 25 cm per cell,
     turned the way it hangs.

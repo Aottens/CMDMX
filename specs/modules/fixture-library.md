@@ -473,9 +473,11 @@ that scales the whole byte pushes the lamp through its strobe. How the consoles'
   own name when that is Shutter, Strobe, or Strobe is taken). Chauvet MiN Wash, "Closed 0–7, 100-0% 8–134, Strobe 135–239,
   Open 240–255" → `{dark: 0, from: 134, to: 8}`: a range that runs down is read from its name.
   `from` is always the dim end. A channel without a dark range ("Strobe 0–127, Dimmer 128–255" → `{dark: 128, from: 128,
-  to: 255}`) gets `from` as its `dark`, the darkest it has. LIB-02 allows two attributes on
+  to: 255}`) gets `from` as its `dark`, the darkest it has. The Strobe's `default` is the file's when that
+  byte is dark, dimming or open, else `from`: a lamp nobody told to strobe dims (ENG-27, step 3). LIB-02 allows two attributes on
   one channel only for such a pair, and refuses a `range` outside 0–255, on another attribute or without a partner. What leaves
-  is ENG-27. Tests `lib_49_…` (rising, falling, no dark range, a pair that is not one, a JSON round trip).
+  is ENG-27. Tests `lib_49_…` (rising, falling, no dark range, a file whose
+  default lies in the strobe, a pair that is not one, a JSON round trip).
 - **LIB-50** **A lamp with only a shutter gets a Dimmer that opens it.** A shutter with a dark and an open range and no
   dimming one, in a mode without any dimmer and without colour mixing, is split too, with `from` equal to `to`, the first byte of the first open
   range: Dimmer 0 is dark, anything above is open. The report says "opens and closes, does not dim". A shutter that

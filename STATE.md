@@ -15,7 +15,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 3. Zones (IDEA-63, IDEA-65) play video, NDI and the media library, stand in space and fill volumes, set in the app.
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ ships in the service candidate as a preview, gobos and truss shadows included; next FIX-110.
+5. CMDMXVIZ ships in the service candidate as a preview, gobos and truss shadows included; next FIX-114.
 6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
@@ -54,6 +54,7 @@ Programming and small checks:
 - VIS-88: a truss hangs 4 m above the deck's top, or above the spot (`cmdmx-scene/src/tools.rs:287`, #542, plausible)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
 - FIX-112: blackout and masters pass 193 QLC+ lamps by: approve LIB-47..51? Four questions in `fixture-library.md`.
+- LIB-31: is a GDTF part with only a dimmer, or with hue, also a cell? The MAC 401 and StrobeX lose theirs (LIB-45).
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).

@@ -653,6 +653,64 @@ fn pln_19_every_spelling_of_a_colour_wheel_is_a_wash() {
 }
 
 #[test]
+fn pln_19_hue_and_saturation_mix_colour_so_it_is_a_wash() {
+    use cmdmx_core::profile::FixtureKind;
+    // FIX-111: the names as the QLC+ set has them; a lamp of these channels after its level.
+    let lamp = |names: &[(&str, &str)]| {
+        let rest: Vec<String> = (names.iter().zip(2..))
+            .map(|((n, g), ch)| {
+                format!(r#"{{ "name": "{n}", "group": "{g}", "kind": "Ltp", "channel": {ch} }}"#)
+            })
+            .collect();
+        kind_of(&format!(
+            r#"{{ "attributes": [
+              {{ "name": "Value", "group": "I", "kind": "Ltp", "channel": 1 }}, {} ] }}"#,
+            rest.join(",")
+        ))
+    };
+    let hs = [("Hue", "I"), ("Saturation", "I")];
+    assert_eq!(lamp(&hs), FixtureKind::Wash);
+    assert_eq!(
+        lamp(&[("HSB_Hue", "C"), ("HSB_Saturation", "C")]),
+        FixtureKind::Wash
+    );
+    assert_eq!(
+        lamp(&[hs[0], hs[1], ("Program Speed", "S")]),
+        FixtureKind::Wash,
+        "whatever else it has"
+    );
+    // Pan and Tilt still go first.
+    assert_eq!(
+        lamp(&[hs[0], hs[1], ("Pan", "P"), ("Tilt", "P")]),
+        FixtureKind::Mover
+    );
+    // One of the two alone mixes no colour: a Hue is a white's tint.
+    assert_eq!(lamp(&hs[..1]), FixtureKind::Dimmer);
+    assert_eq!(lamp(&hs[1..]), FixtureKind::Dimmer);
+    // One cell that has them, and two cells.
+    let cells = |n: usize| {
+        let cells: Vec<String> = (0..n)
+            .map(|k| {
+                format!(
+                    r#"{{ "attributes": [
+                      {{ "name": "Hue", "group": "I", "kind": "Ltp", "channel": {} }},
+                      {{ "name": "Saturation", "group": "I", "kind": "Ltp", "channel": {} }} ] }}"#,
+                    2 * k + 1,
+                    2 * k + 2
+                )
+            })
+            .collect();
+        kind_of(&format!(
+            r#"{{ "manufacturer": "T", "model": "T", "modes": [ {{ "name": "m", "footprint": 4,
+              "attributes": [], "cells": [ {} ] }} ] }}"#,
+            cells.join(",")
+        ))
+    };
+    assert_eq!(cells(1), FixtureKind::Wash);
+    assert_eq!(cells(2), FixtureKind::Bar);
+}
+
+#[test]
 fn pln_19_intensity_only_is_a_dimmer() {
     use cmdmx_core::profile::FixtureKind;
     assert_eq!(kind_of(DIM), FixtureKind::Dimmer);

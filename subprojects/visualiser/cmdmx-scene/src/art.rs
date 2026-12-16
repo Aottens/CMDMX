@@ -46,6 +46,27 @@ fn slots_mut(mode: &mut Mode) -> impl Iterator<Item = (u16, &mut Slot)> {
     })
 }
 
+/// VIS-20: a strobe range a GDTF file names by a number only reads as open, so the function's own
+/// name goes into its range, over the slots it covers. Safe to run again: its own slot is replaced.
+fn put_strobes(mode: &mut Mode, strobes: &[(u16, Slot)]) {
+    let cells = mode.cells.iter_mut().flat_map(|c| c.attributes.iter_mut());
+    for a in mode.attributes.iter_mut().chain(cells) {
+        for (_, strobe) in strobes.iter().filter(|(c, _)| *c == a.channel) {
+            a.slots
+                .retain(|s| s.from < strobe.from || s.from > strobe.to);
+            for s in a
+                .slots
+                .iter_mut()
+                .filter(|s| s.from < strobe.from && s.to >= strobe.from)
+            {
+                s.to = strobe.from.saturating_sub(1);
+            }
+            a.slots.push(strobe.clone());
+            a.slots.sort_by_key(|s| s.from);
+        }
+    }
+}
+
 impl Scene {
     /// VIS-98: did anything the pictures depend on come in since the last call? The host asks this
     /// first, so a DMX frame costs no look through the slots.
@@ -201,14 +222,14 @@ impl Scene {
 
     /// Reads the pictures a GDTF file's wheels name, for a profile and mode.
     pub(crate) fn read_gobos(&mut self, key: &(String, Option<String>), bytes: &[u8]) {
-        let found = gdtf::gobos(bytes, key.1.as_deref()).unwrap_or_default();
-        for (media, file) in found.media {
+        let mut found = gdtf::gobos(bytes, key.1.as_deref()).unwrap_or_default();
+        for (media, file) in std::mem::take(&mut found.media) {
             let read = file.and_then(|b| Picture::read(&b)).map(Arc::new);
             self.pictures
                 .entry(gdtf_name(&key.0, &media))
                 .or_insert(read);
         }
-        self.gdtf_gobos.insert(key.clone(), found.sets);
+        self.gdtf_gobos.insert(key.clone(), found);
     }
 
     /// Every slot of the profiles in use takes the picture of its GDTF file, else of the QLC+ set,
@@ -223,7 +244,7 @@ impl Scene {
             }
         }
         for key in used {
-            let Some(sets) = self.gdtf_gobos.get(&key) else {
+            let Some(found) = self.gdtf_gobos.get(&key) else {
                 continue;
             };
             let profile = self.profiles.get_mut(&key.0);
@@ -231,10 +252,12 @@ impl Scene {
                 None => p.modes.first_mut(),
                 Some(n) => p.modes.iter_mut().find(|m| m.name == *n),
             });
-            for (channel, s) in mode.into_iter().flat_map(slots_mut) {
-                let own = sets.iter().find(|(c, f, _)| *c == channel && *f == s.from);
+            let Some(mode) = mode else { continue };
+            for (channel, s) in slots_mut(mode) {
+                let own = (found.sets.iter()).find(|(c, f, _)| *c == channel && *f == s.from);
                 s.picture = own.map(|(_, _, media)| gdtf_name(&key.0, media));
             }
+            put_strobes(mode, &found.strobes);
         }
         for (key, set) in &self.qlc_files {
             let (Ok(set), Some(p)) = (set, self.profiles.get_mut(key)) else {
