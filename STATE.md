@@ -15,7 +15,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 3. Zones (IDEA-63) play video, NDI and the media library, and fill volumes; next the Plan's views (ZDB-03).
 4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ ships in the service candidate as a preview, gobos included; next beams cut by trusses (VZB-43..45).
+5. CMDMXVIZ ships in the service candidate as a preview, gobos and truss shadows included; next FIX-103.
 6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
@@ -42,7 +42,7 @@ Programming and small checks:
 - Tick the open lines of `tests/manual/selection-orders.md`, Stap 2 and 10 of `tests/manual/plan.md` (⌘-drop,
   ⌥-pan, accessibility) and, with a second screen, Stap 6 of `tests/manual/plan-window.md`; the next *Import GDTF*
   run in `tests/manual/app-patch.md` also checks the sheet fixes.
-- In CMDMXVIZ, Stap 90, 93, 94, 96, 97 and 99 of `tests/manual/visualiser.md`: Space, ⇧, ⌘, right-click, Import.
+- In CMDMXVIZ, Stap 90, 93, 94, 96, 97, 99 (keys, Import) and 126 (truss shadows) of `tests/manual/visualiser.md`.
 - HWB-11 the top plate (`tests/hardware/top-plate.md`), the 1.5 mm engraving plate (owner, 2026-11-23): the stiffness
   and fader steps can run now on the first strip: which backing is stiff enough? The key steps wait for Laserlokaal's
   recut (the first strip has the acrylic's key windows): which MX hole clips?
@@ -53,6 +53,7 @@ Programming and small checks:
 ## Owner to decide
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - VIS-88: a truss hangs 4 m above the deck's top, or above the spot (`cmdmx-scene/src/tools.rs:287`, #542, plausible)?
+- VIS-105: along a ray 0.02 off holds for one tube; several together miss it at times (`tests/cuts.rs`): accept?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
