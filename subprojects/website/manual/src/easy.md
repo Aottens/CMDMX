@@ -5,6 +5,8 @@ of a few large buttons for the looks of the evening, a cue list's Go, perhaps a 
 to someone else. They see only those buttons: no programmer, no windows, no pages, nothing to break. It is the same
 show and the same engine; only the screen is different.
 
+The same view also runs in a browser on an iPad or another tablet: see [Easy on a tablet](easy-tablet.md).
+
 Easy exists only in a show that has an *Easy view*. A show without one shows no Easy button, no menu item and no
 question at launch.
 

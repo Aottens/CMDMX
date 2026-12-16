@@ -19,6 +19,7 @@
 - [Cue lists](cuelists.md)
 - [Running a show](running.md)
 - [Easy mode](easy.md)
+- [Easy on a tablet](easy-tablet.md)
 - [Taking over a show](taking-over.md)
 - [Control surfaces](controls.md)
 - [Shows and files](shows.md)

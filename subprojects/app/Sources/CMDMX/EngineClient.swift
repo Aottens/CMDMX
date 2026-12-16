@@ -1779,6 +1779,9 @@ struct RemoteState: Decodable, Equatable {
     var port = 7320
     var addresses: [String] = []
     var clients = 0
+    /// RMT-31: the Easy page's own switch and tablet count.
+    struct Easy: Decodable, Equatable { var on = false; var clients = 0 }
+    var easy: Easy?
 }
 
 /// LNK-04: Mac 1's network login as the engine reports it; the password is never part of it.
@@ -3165,6 +3168,9 @@ final class EngineClient: ObservableObject {
         patch("remote.set_login", ["username": username, "password": password, "port": port])
     }
     func remoteOff() { patch("remote.off", [:]) }
+    /// RMT-31: the Easy page; the engine validates (8-64 characters) and refuses with a message.
+    func setRemoteEasy(password: String, port: Int) { patch("remote.set_easy", ["password": password, "port": port]) }
+    func remoteEasyOff() { patch("remote.easy_off", [:]) }
     /// LNK-05: the daemon validates (8-64 characters, port 1024-65535) and refuses from a network client.
     func setLink(password: String, port: Int) { patch("link.set", ["password": password, "port": port]) }
     func linkOff() { patch("link.off", [:]) }
