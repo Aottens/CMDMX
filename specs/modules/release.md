@@ -38,8 +38,8 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   changed by a release.
 - **REL-26** *(amended 2026-11-14, owner: releases go by milestone; 2026-11-16, owner: 1.0.0 after the service;
   2026-12-05, owner: the service runs on 0.11.0; 2026-12-09, owner (P2-12): the service runs on 0.12.0; 2026-12-13, owner (P2-17, approved): 0.13.0 adds a second
-  Mac; 2026-12-16, owner: more is built into 0.13.0 before it is cut; proposed with P2-19, approved by merging its PR: the
-  service runs on 0.13.0)* A
+  Mac; 2026-12-16, owner: more is built into 0.13.0 before it is cut, and the service runs on 0.13.0 (P2-19,
+  approved))* A
   release goes out only when there is something to install, on the owner's word; a finished batch alone is no
   reason. The release the first service runs on (VS4-03) is **0.13.0**, the service candidate, cut from `main`, on the
   owner's word, after the web remote's builds (`remote.md` RMT-17..33, WRB-01..05). It carries what 0.12.0 lacks: Easy

@@ -8,7 +8,7 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 ## 2026-12-16 — More goes into 0.13.0 before it is cut, the web remote first (owner)
 
 **Decision:** 0.13.0 is not cut yet: the owner wants more in it, and picked the web remote on an iPad as the next spec
-(IDEA-06, P2-19, `remote.md` RMT-17..33). Proposed with that spec, approved when its PR is merged: the first service
+(IDEA-06, P2-19, `remote.md` RMT-17..33). Decided with that spec ("Akkoord, alles"): the first service
 (VS4-03) runs on 0.13.0 in place of 0.12.0 (REL-26), and the tablet shows the Easy view only, behind a password of its own.
 
 **Alternatives considered:** cut 0.13.0 now and ship the web remote in a later release; the first service on 0.12.0, as

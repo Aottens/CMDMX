@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-daemon` (listener, login, the page built into the binary) and `subprojects/app` (the login in
 Settings). Status: **RMT-01..16 approved (P1-34, IDEA-42, 2026-11-06). RMT-17..33, and the amendments of RMT-01 and
-RMT-03, proposed (P2-19, IDEA-06, 2026-12-16): the owner approves them by merging their PR.** Builds on
+RMT-03, approved by owner 2026-12-16 (P2-19, IDEA-06, every recommendation accepted).** Builds on
 `patch.md` (PAT-04, 23, 29..33), `programmer.md` (PRG-26, 39), `ipc.md` (IPC-06, 07, 50) and, for the Easy page,
 `easy.md` (EZY-01..09, 15). Field research for RMT-17..33: `docs/research/web-remote.md` (2026-12-16); each borrowed
 idea is named in its criterion as *Borrowed:*.
@@ -256,8 +256,7 @@ internet.
 3. Proposed, to approve with this spec: plain HTTP. HTTPS on a LAN needs a self-signed certificate that every
    phone warns about; the login keeps strangers out of the patch, not out of the Wi-Fi.
 
-## Questions for the owner (P2-19)
-Each has a recommendation; "akkoord, alles" accepts them all.
+## Owner decisions (P2-19, 2026-12-16: "Akkoord, alles", every recommendation accepted)
 1. **What can the tablet operate?** *Recommended:* the Easy view only (RMT-19). An LD can put level bars, the cue
    list's Go and the Grand Master on it. Not chosen: a page with all playbacks and faders; later, as its own spec.
 2. **Its own password,** apart from the phone's patch login and from Network for a second Mac (RMT-17, 18).
