@@ -376,7 +376,7 @@ that take nothing are counted in one warning. Daemon `programmer.align` is `Comm
 Tests `cmdmx-core/tests/align.rs`, `prg_111_…` in `ipc.rs` and `main.rs`.
 
 PLB-04 (2026-12-06, PLN-19, IPC-71): `Mode::kind()` derives a `FixtureKind` (mover: Pan and Tilt; bar: two cells or
-more; wash: colour, an emitter or a colour wheel; dimmer: intensity only; other), never stored. The daemon puts `kind`
+more; wash: colour, an emitter or a colour wheel by any spelling (`is_colour_wheel`, FIX-102); dimmer: intensity only; other), never stored. The daemon puts `kind`
 on every snapshot fixture (`other` without a mode) and sends a patch delta when a profile update changes a kind.
 Tests `cmdmx-core/tests/plan.rs` and `ipc.rs` `pln_19_…`.
 
