@@ -8,6 +8,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::profile::Slot;
 
+/// VIS-16, PLN-19, FIX-97/FIX-102: a colour wheel, whatever the spelling ("Color Wheel 1",
+/// "Colour", "Colors 2"). One rule for the visualiser and the plan's fixture kind.
+pub fn is_colour_wheel(name: &str, group: AttributeGroup, emitter: bool) -> bool {
+    if group != AttributeGroup::C || emitter {
+        return false;
+    }
+    let n = name.to_lowercase().replace("colour", "color");
+    let bare = n.trim_end_matches(|c: char| c.is_ascii_digit() || c.is_whitespace());
+    !n.contains("macro")
+        && ((n.contains("color") && n.contains("wheel")) || bare == "color" || bare == "colors")
+}
+
 /// Titan's attribute banks, in console order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum AttributeGroup {

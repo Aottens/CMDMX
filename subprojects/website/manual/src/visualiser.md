@@ -324,7 +324,8 @@ so, for example **line 2: no data for 5 s**.
   the lamp. Overlapping beams add up. An imported model does not stop light
   yet. Lens, beam and pool have one colour, the one the fixture has in CMDMX's Plan; a fixture without colour shows
   warm white. Master, grand master and blackout darken it as they darken the output. The light is what the lamp gets,
-  so output curves, inverts and limits on a fixture show too.
+  so output curves, inverts and limits on a fixture show too. The dimmer and the shutter are found by name, however the
+  profile spells them: "Master Dimmer", "Intensity", "Dimmer/Strobe" or "Shutter, strobe" work as "Dimmer" and "Strobe" do.
 - **Cells**: a fixture with cells shows them on its lens as it is built, and its body keeps its kind's size (only a
   bar grows with its cells). A bar has its cells in a line, and each cell throws its own beam. A mover or a wash has
   them in rings: cell 1 a disc in the middle, each next cell a ring around it, each glowing in its own light; the
@@ -430,6 +431,8 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
   Animation wheels are not drawn.
 - **Each type's own pan and tilt without a GDTF file.** A fixture with no GDTF file turns the same way round as every
   other; a lamp that pans the other way shows mirrored.
+- **A fixture without a dimmer.** A lamp whose profile has no colour and no channel that is a dimmer by its name, such as
+  one with only a shutter, stays dark.
 - **3DS models.** A stage object with only a 3DS model is left out, and a GDTF part with one is a box.
 - **Groups in an MVR moved as a whole.** An object or fixture inside a group that the file moves or turns stands
   where it would without the group's move.

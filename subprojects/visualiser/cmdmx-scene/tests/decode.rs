@@ -258,6 +258,214 @@ fn vis_16_a_wheel_lights_only_a_fixture_without_any_intensity() {
     }
 }
 
+// FIX-101: a dimmer and a shutter under another name than "Dimmer", "Strobe" and "Shutter".
+
+/// A group I channel with slots `(name, from, to)`.
+fn i_channel(name: &str, kind: &str, ch: u16, slots: &[(&str, u8, u8)]) -> String {
+    let slots: Vec<String> = (slots.iter())
+        .map(|(n, from, to)| format!(r#"{{"name":"{n}","from":{from},"to":{to}}}"#))
+        .collect();
+    format!(
+        r#"{{"name":"{name}","group":"I","kind":"{kind}","channel":{ch},"slots":[{}]}}"#,
+        slots.join(",")
+    )
+}
+
+#[test]
+fn vis_16_a_dimmer_is_known_by_its_name_when_none_is_called_dimmer() {
+    for name in [
+        "Master Dimmer",
+        "Master dimmer",
+        "Master dimmer 2",
+        "Dimmer Intensity",
+        "Intensity",
+        "Brightness",
+        "Luminance",
+        "Lightness",
+        "Value",
+        "Value (dimmer)",
+        "Total dimming",
+        "Global Dimmer",
+        "Virtual Dimmer",
+        "LED Dimmer",
+        "Dimmer/Strobe",
+        "Dimmer, strobe, reset",
+        "Dimmer / Stopper / Strobe",
+    ] {
+        let m = mode_with(1, &i_channel(name, "Ltp", 1, &[]), "");
+        for (b, i) in [(0, 0.0), (51, 0.2), (255, 1.0)] {
+            let d = at(1, &m, &[(1, b)]);
+            assert!(close(d.head.i, i), "{name} at {b}: {}", d.head.i);
+            assert_eq!(d.head.shutter, Shutter::Open, "{name} at {b}");
+        }
+    }
+}
+
+#[test]
+fn vis_16_what_is_not_the_fixtures_dimmer_does_not_light_it() {
+    for name in [
+        "Dimmer Fine",
+        "Dimmer Curves",
+        "Dimmer Mode",
+        "Dimmer Speed",
+        "Dimmer Fade",
+        "Dimmer effect",
+        "Master Dimmer/Speed/Sensitivity",
+        "Color Preset Dimmer",
+        "Background Dimmer",
+        "Derby Dimmer",
+        "Pixel 1 Red Intensity",
+        "Hue",
+        "Haze Output",
+    ] {
+        let m = mode_with(1, &i_channel(name, "Ltp", 1, &[]), "");
+        assert_eq!(at(1, &m, &[(1, 255)]).head.i, 0.0, "{name}");
+    }
+    let m = mode_with(
+        1,
+        r#"{"name":"Master Dimmer","group":"S","kind":"Ltp","channel":1}"#,
+        "",
+    );
+    assert_eq!(at(1, &m, &[(1, 255)]).head.i, 0.0, "not in group I");
+    let fog = [("No fog", 0, 12), ("Fog at variable density", 13, 255)];
+    let m = mode_with(1, &i_channel("Intensity", "Ltp", 1, &fog), "");
+    assert_eq!(at(1, &m, &[(1, 255)]).head.i, 0.0, "a fog machine");
+}
+
+#[test]
+fn vis_16_the_dimmer_then_the_whole_fixtures_then_the_brightest_part() {
+    let mode_of = |channels: &[(&str, &str)]| {
+        let c: Vec<_> = (channels.iter().zip(1..))
+            .map(|((name, kind), ch)| i_channel(name, kind, ch, &[]))
+            .collect();
+        mode_with(channels.len() as u16, &c.join(","), "")
+    };
+    let i = |m: &Mode| at(1, m, &[(1, 51), (2, 102)]).head.i;
+    // "Dimmer" itself, wherever it stands.
+    assert!(close(
+        i(&mode_of(&[("Master Dimmer", "Ltp"), ("Dimmer", "Htp")])),
+        0.4
+    ));
+    // The whole fixture's goes before a part's.
+    assert!(close(
+        i(&mode_of(&[("Master Dimmer", "Htp"), ("Dimmer 1", "Htp")])),
+        0.2
+    ));
+    assert!(close(
+        i(&mode_of(&[
+            ("Background Dimmer", "Htp"),
+            ("Intensity", "Ltp")
+        ])),
+        0.4
+    ));
+    // Only parts: a channel that is HTP is a dimmer whatever its name; the brightest counts.
+    for names in [
+        ["Dimmer 1", "Dimmer 2"],
+        ["Channel 1", "Channel 2"],
+        ["Spot: Dimmer", "Wash: Dimmer"],
+    ] {
+        let m = mode_of(&names.map(|n| (n, "Htp")));
+        assert!(close(i(&m), 0.4), "{names:?}");
+        assert!(
+            close(at(1, &m, &[(1, 255)]).head.i, 1.0),
+            "{names:?}, the first"
+        );
+    }
+}
+
+#[test]
+fn vis_16_a_dimmer_with_a_strobe_range_dims_in_its_own_range() {
+    let check = |name: &str, slots: &[(&str, u8, u8)], want: &[(u8, f32)]| {
+        let m = mode_with(1, &i_channel(name, "Ltp", 1, slots), "");
+        for &(b, i) in want {
+            let d = at(1, &m, &[(1, b)]);
+            assert!(close(d.head.i, i), "{slots:?} at {b}: {}", d.head.i);
+        }
+        m
+    };
+    let up = [
+        ("Closed", 0, 7),
+        ("Dimmer 0 to 100%", 8, 108),
+        ("Strobe slow to fast", 109, 239),
+        ("Open", 240, 255),
+    ];
+    let want = [
+        (0, 0.0),
+        (8, 0.0),
+        (58, 0.5),
+        (108, 1.0),
+        (150, 1.0),
+        (255, 1.0),
+    ];
+    let m = check("Dimmer/Strobe", &up, &want);
+    let shutter = |b| at(1, &m, &[(1, b)]).head.shutter;
+    assert_eq!(shutter(0), Shutter::Closed);
+    assert_eq!(shutter(58), Shutter::Open);
+    assert!(close(hz(shutter(109)), 1.0) && close(hz(shutter(239)), 20.0));
+    assert_eq!(shutter(255), Shutter::Open);
+    // Full at the start of its range.
+    for down in ["100 to 0 %", "100-0%", "Dimmer (100% - 0%)", "100% -> 0%"] {
+        let down = [
+            ("Closed", 0, 7),
+            (down, 8, 108),
+            ("Strobe speed (slow -> fast)", 109, 239),
+            ("Open", 240, 255),
+        ];
+        check(
+            "Dimmer/strobe",
+            &down,
+            &[(0, 0.0), (8, 1.0), (58, 0.5), (108, 0.0), (255, 1.0)],
+        );
+    }
+    let off = [
+        ("off", 0, 9),
+        ("dimming", 10, 110),
+        ("strobe flash", 111, 240),
+        ("Master dimmer 100%", 241, 255),
+    ];
+    check(
+        "Shutter / Dimmer",
+        &off,
+        &[(5, 0.0), (60, 0.5), (200, 1.0), (241, 1.0)],
+    );
+    // No strobe among the ranges: the whole channel dims.
+    let plain = [("No function", 0, 9), ("Master dimmer (0 - 100%)", 10, 255)];
+    check("Master Dimmer", &plain, &[(0, 0.0), (51, 0.2), (255, 1.0)]);
+    let flash = [("Blackout", 0, 5), ("Flash intensity", 6, 255)];
+    check("Intensity", &flash, &[(0, 0.0), (51, 0.2), (255, 1.0)]);
+}
+
+#[test]
+fn vis_16_a_virtual_dimmer_stays_at_intensity_1_beside_another_dimmer() {
+    let m = mode_with(
+        4,
+        &i_channel("Master Dimmer", "Ltp", 1, &[]),
+        &format!(r#"{RGB_2},"virtual_dimmer":true"#),
+    );
+    assert_eq!(at(1, &m, &[(2, 255)]).head.i, 1.0);
+}
+
+#[test]
+fn vis_16_a_cells_dimmer_and_shutter_are_known_by_name_too() {
+    let slots = [
+        ("Blackout", 0, 9),
+        ("Dimmer 0-100%", 10, 110),
+        ("Strobe slow to fast", 111, 255),
+    ];
+    let cells = format!(
+        r#""cells":[{{"attributes":[{}]}},{{"attributes":[{}]}}]"#,
+        i_channel("Dimmer/Strobe 1", "Ltp", 2, &slots),
+        i_channel("LED 2 Intensity", "Ltp", 3, &[])
+    );
+    let m = mode_with(3, &i_channel("Master Dimmer", "Ltp", 1, &[]), &cells);
+    let d = at(1, &m, &[(1, 255), (2, 60), (3, 51)]);
+    assert!(close(d.cells[0].i, 0.5) && close(d.cells[1].i, 0.2));
+    let d = at(1, &m, &[(1, 51), (2, 0), (3, 255)]);
+    assert_eq!(d.cells[0].shutter, Shutter::Closed);
+    assert_eq!(d.cells[1].shutter, Shutter::Open);
+    assert!(close(d.cells[1].i, 0.2), "under the fixture's master");
+}
+
 #[test]
 fn vis_16_cells_take_their_own_wheel_else_the_fixtures() {
     let cell = |dimmer: u16, atts: &str| {
@@ -606,4 +814,149 @@ fn vis_20_shutter_counts_as_strobe_when_the_mode_has_no_strobe() {
         hz(at(1, &both, &[(2, 0), (3, 255)]).head.shutter),
         20.0
     ));
+}
+
+/// The shutter of a lamp at full whose only shutter is `name` with `slots`, at byte `b`.
+fn shutter_at(name: &str, slots: &[(&str, u8, u8)], b: u8) -> Shutter {
+    let m = mode_with(
+        2,
+        &format!("{DIMMER},{}", i_channel(name, "Ltp", 2, slots)),
+        "",
+    );
+    at(1, &m, &[(1, 255), (2, b)]).head.shutter
+}
+
+#[test]
+fn vis_20_a_shutter_is_known_by_its_name_when_none_is_called_strobe_or_shutter() {
+    // FIX-101.
+    let slots = [
+        ("Shutter closed", 0, 31),
+        ("Shutter open", 32, 63),
+        ("Strobe effect slow to fast", 64, 95),
+        ("No function (shutter open)", 96, 127),
+        ("Slow open - fast close", 128, 159),
+        ("Random strobe", 160, 191),
+        ("Open", 192, 255),
+    ];
+    for name in [
+        "Shutter, strobe",
+        "Shutter/Strobe",
+        "Shutter & Strobe",
+        "Shuter/Strobe",
+        "Shutter, strobe, reset, lamp",
+        "Shutter, Strobe, Reset, Lamp On/Off",
+        "Strobe / Virtual Shutter",
+        "Electronic Shutter Effect",
+        "Master - Shutter/Strobe",
+        "Strobing",
+        "Strobe effect",
+        "Strobe functions",
+        "Strobe Rate",
+        "LED Strobe",
+        "Stop / Strobe",
+        "Stroboscope",
+        "Shutter/Strobe 1",
+    ] {
+        let s = |b| shutter_at(name, &slots, b);
+        assert_eq!(s(0), Shutter::Closed, "{name}");
+        for b in [40, 100, 255] {
+            assert_eq!(s(b), Shutter::Open, "{name} at {b}");
+        }
+        assert!(close(hz(s(64)), 1.0) && close(hz(s(95)), 20.0), "{name}");
+        assert!(matches!(s(130), Shutter::Strobe(_)), "{name}, a pulse");
+        assert!(matches!(s(170), Shutter::Strobe(_)), "{name}, random");
+    }
+    // Without slots as VIS-20: 0 is open, the rest flashes.
+    assert_eq!(shutter_at("Strobe speed", &[], 0), Shutter::Open);
+    assert!(close(hz(shutter_at("Strobe speed", &[], 255)), 20.0));
+}
+
+#[test]
+fn vis_20_at_rest_such_a_shutter_is_open_or_closed_as_its_range_says() {
+    let fast = ("Slow -> fast", 10, 255);
+    for rest in [
+        "No strobe",
+        "No function",
+        "No strobing",
+        "Strobe open",
+        "Strobe off",
+        "Full brightness, no strobe effect",
+        "Slow~fast/No function",
+        "Off",
+        "Lamp off",
+    ] {
+        let s = shutter_at("Strobing", &[(rest, 0, 9), fast], 5);
+        assert_eq!(s, Shutter::Open, "{rest}");
+    }
+    for rest in ["Strobe closed", "Blackout", "Black-out", "Close"] {
+        let s = shutter_at("Strobing", &[(rest, 0, 9), fast], 5);
+        assert_eq!(s, Shutter::Closed, "{rest}");
+    }
+    // Every range flashes by its name: at rest is the first.
+    let all = [
+        ("Strobe effect", 0, 9),
+        ("Strobe, speed increasing", 10, 255),
+    ];
+    assert_eq!(shutter_at("Stroboscope", &all, 5), Shutter::Open);
+    assert!(close(hz(shutter_at("Stroboscope", &all, 255)), 20.0));
+    // "Off" is dark where another range says the lamp is on.
+    for (off, on) in [
+        ("Off", "Open"),
+        ("LED off", "LED on"),
+        ("Light Off", "Light On"),
+    ] {
+        let slots = [
+            (off, 0, 9),
+            ("Strobe slow to fast", 10, 200),
+            (on, 201, 255),
+        ];
+        assert_eq!(
+            shutter_at("Shutter/Strobe", &slots, 5),
+            Shutter::Closed,
+            "{off}"
+        );
+        assert_eq!(
+            shutter_at("Shutter/Strobe", &slots, 230),
+            Shutter::Open,
+            "{on}"
+        );
+    }
+}
+
+#[test]
+fn vis_20_the_shutter_of_a_part_does_not_close_the_lamp() {
+    let closed = [("Blackout", 0, 9), ("Strobe slow to fast", 10, 255)];
+    for name in [
+        "Laser Strobe",
+        "Derby Strobe",
+        "Background Strobe",
+        "Aura strobe/shutter effect",
+        "Strobe Duration",
+        "Strobe Program",
+        "Iris",
+    ] {
+        assert_eq!(shutter_at(name, &closed, 5), Shutter::Open, "{name}");
+        assert_eq!(shutter_at(name, &closed, 99), Shutter::Open, "{name}");
+    }
+    let mode_of = |one: &str, two: &str| {
+        let (a, b) = (
+            i_channel(one, "Ltp", 2, &closed),
+            i_channel(two, "Ltp", 3, &closed),
+        );
+        mode_with(3, &format!("{DIMMER},{a},{b}"), "")
+    };
+    // Two numbered ones are two heads' own; "Strobe" itself goes before any other name.
+    let two = mode_of("Shutter 1", "Shutter 2");
+    assert_eq!(at(1, &two, &[(1, 255)]).head.shutter, Shutter::Open);
+    let both = mode_of("Shutter, strobe", "Strobe");
+    assert!(matches!(
+        at(1, &both, &[(1, 255), (3, 99)]).head.shutter,
+        Shutter::Strobe(_)
+    ));
+    // A dimmer's strobe range gives way to a shutter of its own.
+    let combined = mode_of("Dimmer/Strobe", "Shutter, strobe");
+    assert_eq!(
+        at(1, &combined, &[(1, 255), (2, 99)]).head.shutter,
+        Shutter::Closed
+    );
 }
