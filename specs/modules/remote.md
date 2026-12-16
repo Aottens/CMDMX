@@ -43,7 +43,7 @@ view on a tablet, for the volunteer who runs the evening away from the Mac.
   `http://<host>:<port>` (a page on another site cannot drive the console through the phone, as IPC-02
   guards the app's port). Plain HTTP: the password crosses the network readable to anyone on it who
   listens (owner decision 3). *(Amended, P2-19: `GET /easy` and its icon are
-  served too, RMT-17 and RMT-28, and only to addresses on the local network, RMT-29.)*
+  served too, RMT-17 and RMT-28; the whole listener, `/` and `/ws` included, serves only local addresses, RMT-29.)*
 - **RMT-04** A remote client's first message must be `{"v":1,"cmd":"login","username","password"}` or
   `{"v":1,"cmd":"login","token"}`. Right → `{"type":"login","token":"…"}` and then the remote snapshot
   (RMT-06); wrong → `{"type":"login","error":"Wrong username or password"}` and the connection closes.
@@ -149,10 +149,11 @@ WebSocket connection that logged in for it. **Phone client:** one that logged in
     present one, the command is dropped with a `warning` to that client only ("Too late, tap again"; "The view
     changed, tap again"). Missing either is an `error`. The app's own `easy.tap` carries neither and is unchanged.
 
-  Tests `rmt_20_…` (an old beat, an old `rev`, a silent client closed, the app's tap without them).
+  Tests `rmt_20_…` (an old beat, an old `rev`, a tap made just before another show opened, a silent client closed, the app's tap without them).
 - **RMT-21** **The engine says what a tile shows.** After the login the client gets
   `{"v":1,"type":"easy_page","show":"Sunday","locked":false,"outputs":[…],"rev":12,"sections":[{"name":"Looks","tiles":[…]}]}`,
-  and again when the show, the view or the lock changes; `rev` goes up when a section or tile is added, removed, moved or changes kind or playback.
+  and again when the show, the view or the lock changes; `rev` goes up when a section or tile is added, removed, moved or changes kind or playback, and
+  when another show opens; it is the engine's own count, not the show's, and never repeats while the daemon runs.
   `outputs` is what EZY-09's dots show. A tile carries its `kind`, `legend` (EZY-01's, resolved) and, by kind: a look
   `state` (`"off"`, `"fading"`, `"on"`) and `halo`; a list `state`, `cue`, `next` and `level`; a fader or Grand Master
   `level` and `max`; blackout `on`. Changes go as
@@ -209,7 +210,8 @@ WebSocket connection that logged in for it. **Phone client:** one that logged in
   off by default, 8 characters, RMT-05's tries, the `Origin` check (RMT-03), only the tiles (RMT-19), and, new for the
   whole remote listener, only peers with a local address (LNK-03's list), so a forwarded port does not open it to the
   internet. HTTPS stays later work. A page over plain HTTP cannot keep the iPad's screen on (browsers allow that over
-  HTTPS only): Auto-Lock is set on the iPad (RMT-32). Tests `rmt_29_…` (a public address refused).
+  HTTPS only): Auto-Lock is set on the iPad (RMT-32). Tests `rmt_29_…` (a public address refused on `/`,
+  `/easy` and `/ws`).
 - **RMT-30** **The engine does not notice.** The page's state is made once for all Easy clients and outside the output
   path; each client has its own thread and bounded queue (IPC-07). With 8 Easy clients on the demo show with `--demo`,
   one of them never reading, no DMX frame is skipped (the Art-Net sequence has no gap) and the daemon's CPU rises by
