@@ -30,7 +30,7 @@ pictures as home.
   Ids are unique across kinds and never reused within a show. `media.import {paths}` takes several files at once and
   sorts them by extension: PNG, JPEG, HEIC, TIFF are stills (at most 50 MB, scaled down on import to at most 4096 px on
   the long side), MOV, MP4, M4V are videos (ZON-12); anything else is refused with one warning naming it, and the rest
-  import. *(Proposed, P2-20: a fourth kind `Audio`, `timeline.md` TML-15.)* Same bytes as an entry already in the show return that entry instead of a second one. Tests `med_01_…`.
+  import. *(Amended, P2-20, approved by owner 2026-12-16: a fourth kind `Audio`, `timeline.md` TML-15; built with TLB-02.)* Same bytes as an entry already in the show return that entry instead of a second one. Tests `med_01_…`.
 - **MED-02** **Stills are files.** A still lives in the media folder as a file, like a video. The core gets a copy made
   once per still: at most 512 px on the long side for zones and masks, and FX-86's 256 × 256 for pixel effects, both
   kept in memory and remade only when the file changes. Schema 29 (SHW-44) moves the images a show holds inside it into

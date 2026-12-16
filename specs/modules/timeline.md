@@ -2,7 +2,8 @@
 
 Owner: `cmdmx-core` (the timeline, its state at any position), `cmdmx-protocols` (decoding LTC), `cmdmx-daemon` (clocks,
 the sound helper, IPC), `cmdmx-media` (playing a file, waveforms, taking in LTC sound) and `subprojects/app` (the Timeline
-window). Status: **TML-01..38 proposed 2026-12-16 (P2-20, IDEA-05); waits for the owner (gate 1).**
+window). Status: **TML-01..38 approved by owner 2026-12-16 (P2-20, IDEA-05, every
+recommendation accepted).**
 Builds on `playbacks.md` (PBK-15..22, 47), `cuelists.md` (CUE-10..27, 50), `palettes.md`, `media.md` (MED-01..09),
 `undo.md`, `showfile.md`, `ipc.md`, `link.md`, `easy.md` and `release.md` (REL-11, 17, 18). Structure: ADR-016.
 Field research: `docs/research/timecode-timeline.md` (2026-12-16). Each borrowed idea is named as *Borrowed:*.
@@ -231,8 +232,7 @@ on a timeline; recording palettes and the programmer; masters on a track; loops 
 in phase after a jump; several timelines at once; sound with more than a stereo pair; video on the timeline (a zone's
 Intensity can be on a preset track, its position in the film does not follow).
 
-## Questions for the owner (P2-20)
-Each has a recommendation; "akkoord, alle" accepts them all.
+## Owner decisions (P2-20, 2026-12-16: "Akkoord, alle", every recommendation accepted)
 1. **Your hand wins** (TML-10): you touch something the timeline plays, and it lets go until its next block or cue.
    *Recommended.* Not chosen: the timeline always wins, or it lets go until you give it back (safe, but easily forgotten).
 2. **After a jump the light is right at once** (TML-09), without a fade, also while you drag through a paused song.

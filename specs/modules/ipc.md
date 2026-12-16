@@ -563,7 +563,7 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
   a tap on a level bar, a list tile without a button), is a `warning`. `easy.leave` answers the asker only; "Wrong
   code" is a `warning`. A malformed `easy.set` body (not a list of sections) is an `error` (IPC-06).
 
-### Timelines and timecode (P2-20, IDEA-05; proposed 2026-12-16)
+### Timelines and timecode (P2-20, IDEA-05; approved by owner 2026-12-16)
 - **IPC-78** **Timelines on the wire.** The `timeline.*` commands, `timecode.set`, `timeline` in a playback's entry and the
   `timeline_position` and `timecode` deltas, as `timeline.md` TML-19, TML-24 and TML-35 say. Tests `ipc_78_…`.
 

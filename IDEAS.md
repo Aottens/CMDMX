@@ -30,7 +30,7 @@ the backlog, not the whole idea.
 | IDEA-02 | Colour picking in several models: RGB, CMY, HSL/HSI, gel numbers (LEE first) | basic picker done (VS2-06); gels specified 2026-10-28 (P1-23, #164; VS2-48, VS2-49 and VS2-50 done) | 1 (owner 2026-10-28, gels too) | PRG, PAL, IPC, UI |
 | IDEA-03 | Colour calibration so different fixtures match each other | triaged | 2 | LIB, PAT, core |
 | IDEA-04 | Phase 1 = programming the building blocks of any show (robust programmer); cue lists and busking both run on them | accepted 2026-10-17 | 1 | PRD, PRG, new `cuelists.md` |
-| IDEA-05 | Timecode: a timeline per song on our own audio player or on LTC; drag cues, looks and presets onto it, or record them with Go | specified 2026-12-16 (P2-20, `timeline.md` TML-01..38; waits for the owner) | 2 (owner 2026-12-16; was 3) | `timeline.md`, MED, IPC, SHW, UI, REL |
+| IDEA-05 | Timecode: a timeline per song on our own audio player or on LTC; drag cues, looks and presets onto it, or record them with Go | specified 2026-12-16 (P2-20, `timeline.md` TML-01..38; TLB-01 todo) | 2 (owner 2026-12-16; was 3) | `timeline.md`, MED, IPC, SHW, UI, REL |
 | IDEA-06 | Own web remote: anyone on the network with a password, from an iPad or the Mac's browser (replaces TouchOSC) | specced: `remote.md` RMT-17..33 (P2-19), the Easy view on a tablet | 2 (OSC bridge in 1); 0.13.0 (owner, 2026-12-16) | IPC, CTL, RMT, EZY |
 | IDEA-07 | Double-click a wheel to take that one attribute out of the programmer (release instead of recording 0) | done (VS2-05, #66) | 1 | PRG, IPC, app |
 | IDEA-08 | Browse the library by manufacturer, then model | done (P1-14; VS2-23 #86, VS2-25 #88) | 1 | LIB, IPC, app |
@@ -163,7 +163,7 @@ When LTC drops out it runs on briefly and then holds. The owner answered "Ja, sp
 **Phase:** 3 → 2 (owner, 2026-12-16; DECISIONS). It does not hold up the release for the first service.
 **Answered:** the open question of 2026-10-17 (song position or beat): song position. Following Ableton's beat stays
 IDEA-16, which no longer waits for or precedes this one: they share no code.
-**Spec:** `timeline.md` TML-01..38 and ADR-016 (P2-20), with its questions for the owner; builds TLB-01..09 in `BACKLOG.md`;
+**Spec:** `timeline.md` TML-01..38 and ADR-016 (P2-20), every recommendation accepted by the owner the same day ("Akkoord, alle"); builds TLB-01..09 in `BACKLOG.md`;
 field research in `docs/research/timecode-timeline.md`.
 
 ### IDEA-06 — Own web remote with a password (2026-10-17)

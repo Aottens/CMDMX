@@ -8,7 +8,7 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 ## 2026-12-16 — Timecode and the timeline move from phase 3 to phase 2 (IDEA-05, owner)
 
 **Decision:** The owner wants timecode "redelijk snel": LTC, and a timeline CMDMX plays by itself. IDEA-05 moves from phase
-3 to phase 2 and is specced now (P2-20, `timeline.md`; structure in ADR-016, proposed). Phase 3 keeps multi-user support
+3 to phase 2 and is specced now (P2-20, `timeline.md`; structure in ADR-016); the owner accepted every recommendation the same day ("Akkoord, alle"). Phase 3 keeps multi-user support
 (IDEA-34). The release the first service runs on does not wait for it (REL-26 is unchanged).
 
 **Alternatives considered:** leave it in phase 3, after the first service; LTC alone, with times on the cues of a list.

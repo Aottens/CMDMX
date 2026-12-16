@@ -176,7 +176,7 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   `codesign --force --timestamp --options runtime --sign "$CMDMX_SIGN_IDENTITY"` (no `--deep`), and
   after `hdiutil` it signs the DMG itself with `codesign --timestamp --sign` and the same identity.
   `codesign --verify --deep --strict` passes on the app and `codesign --verify` on the DMG.
-- **REL-18** *(Proposed, P2-20: one entitlement, for LTC on a sound input, `timeline.md` TML-37.)* Both binaries run under the hardened runtime with no entitlements and outside the App
+- **REL-18** *(Amended, P2-20, approved by owner 2026-12-16: one entitlement, for LTC on a sound input, `timeline.md` TML-37; built with TLB-08.)* Both binaries run under the hardened runtime with no entitlements and outside the App
   Sandbox. Outside the sandbox macOS has no entitlement for the local network or for `/dev/cu.*`
   serial ports, and the hardened runtime restricts neither (it restricts JIT, unsigned libraries,
   debugging and DYLD variables, none of which CMDMX uses). The `Info.plist` (`bundle-app.sh`) gains

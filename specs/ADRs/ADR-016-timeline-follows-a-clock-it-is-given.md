@@ -1,6 +1,6 @@
 # ADR-016: A timeline is a playback that follows a clock it is given; sound and LTC live in a helper
 
-**Status:** proposed (P2-20, 2026-12-16; waits for the owner)
+**Status:** accepted (owner, 2026-12-16: "Akkoord, alle", every recommendation of P2-20)
 **Date:** 2026-12-16
 **Origin:** IDEA-05 (owner 2026-12-16: LTC, and a timeline CMDMX can play by itself)
 
