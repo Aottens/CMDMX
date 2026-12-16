@@ -20,8 +20,9 @@ view on a tablet, for the volunteer who runs the evening away from the Mac.
 - **Remote listener:** the daemon's second port, on every network interface, apart from the app's
   loopback port (IPC-01). It serves the page and the page's WebSocket.
 - **Login:** one username and password for the remote, set in the console. Not show data.
-- **Remote client:** a WebSocket connection on the remote listener. It is not an app client: it speaks
-  only the commands of RMT-07.
+- **Remote client:** a WebSocket connection on the remote listener that logs in for the patch page. It is not an app
+  client: it speaks only the commands of RMT-07. *(Amended, P2-19: an Easy client, RMT-17, is not a remote client:
+  RMT-04, 06, 07, 08 and 14 are not about it; it gets RMT-21 and may send RMT-19's commands, nothing else.)*
 - **Card:** the page's view of one fixture.
 
 ## Acceptance criteria
@@ -116,17 +117,20 @@ view on a tablet, for the volunteer who runs the evening away from the Mac.
 ### The Easy page: access (P2-19, IDEA-06)
 The Easy view (EZY) on an iPad or any browser on the network. It is the same view, the same `easy.tap` and
 `easy.level`, so an LD builds nothing twice. *Definitions:* **Easy page:** the page at `/easy`. **Easy client:** a
-WebSocket connection that logged in for it. **Phone client:** one that logged in for the patch page (RMT-04).
+WebSocket connection that logged in for it; the patch page's are the *remote clients* of RMT-01..16.
 - **RMT-17** **Its own page, switch and password.** The remote listener serves the Easy page at
   `http://<address>:7320/easy`. It is off until `remote.set_easy {"password":"…"}` (8–64 characters, no username, an
   optional `port` as RMT-01); `remote.easy_off` turns it off and closes every Easy client. The patch page and the Easy
   page are switched apart: either can be on alone, a page that is off answers 404, and setting or turning off one does
-  not disconnect the other's clients. They share one port: changing it closes all. The password is kept as RMT-02
+  not disconnect the other's clients. They share one port: changing it closes all. In both
+  `remote.set_easy` and `remote.set_login` a missing `port` keeps the port of the running listener; 7320 is the default
+  only when neither page is on. The password is kept as RMT-02
   keeps the phone's, in `state.json` as `remote.easy: {on, salt, hash}`, never in the show. The snapshot's `remote`
   (RMT-02) gains `easy: {"on":true,"clients":2}`; `on` and `clients` beside it stay the patch page's. Both commands
   belong to the `remote.*` family: from loopback only (LNK-05), refused to the assistant (AST-06), class neutral,
   allowed while locked. *Borrowed:* Onyx's remote is off until switched on; MagicQ's is open when no user is made, so
-  here there is no on without a password. Tests `rmt_17_…`.
+  here there is no on without a password. Tests `rmt_17_…` (among them: each page switched on without a `port`
+  while the other runs on another one).
 - **RMT-18** **One login never opens the other.** An Easy client's first message is
   `{"v":1,"cmd":"login","page":"easy","password":"…"}` or the same with `token`; without `page` it is the patch login
   (RMT-04). The patch login's password or token is wrong on the Easy page and the other way round; a token belongs to
@@ -162,7 +166,7 @@ WebSocket connection that logged in for it. **Phone client:** one that logged in
   `state` (`"off"`, `"fading"`, `"on"`) and `halo`; a list `state`, `cue`, `next` and `level`; a fader or Grand Master
   `level` and `max`; blackout `on`. Changes go as
   `{"v":1,"type":"easy_tiles","tiles":[{"section":0,"tile":2,"state":"on"}]}`, changed tiles only, at most 10 messages
-  a second. It never carries the Easy code, whether there is one, a password, or anything of the show that no tile
+  a second. It never carries the Easy code, whether there is one, a password, the patch (RMT-06), or anything of the show that no tile
   shows. Tests `rmt_21_…` (each kind, the rate, nothing else in the message).
 
 ### The Easy page: the screen
