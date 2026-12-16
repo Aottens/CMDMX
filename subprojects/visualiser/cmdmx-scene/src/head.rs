@@ -2,6 +2,7 @@
 //! Plan coordinates as the crate root: x to the audience's right, y front to back, z up.
 
 use crate::gobo::{self, Gobo};
+use crate::intensity;
 use crate::{Kind, WARM_WHITE};
 use cmdmx_core::attribute::{AttributeDef, AttributeGroup};
 use cmdmx_core::colour::rgb_equivalent;
@@ -73,11 +74,11 @@ pub(crate) fn level(dmx: &[u8], base: usize, ch: u16, fine: Option<u16>) -> f32 
     }
 }
 
-fn find<'a>(atts: &'a [AttributeDef], name: &str) -> Option<&'a AttributeDef> {
+pub(crate) fn find<'a>(atts: &'a [AttributeDef], name: &str) -> Option<&'a AttributeDef> {
     atts.iter().find(|a| a.name == name)
 }
 
-fn value(dmx: &[u8], base: usize, a: &AttributeDef) -> f32 {
+pub(crate) fn value(dmx: &[u8], base: usize, a: &AttributeDef) -> f32 {
     level(dmx, base, a.channel, a.fine_channel)
 }
 
@@ -125,7 +126,7 @@ fn wheel(dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Option<[f32; 3]> {
     )
 }
 
-fn shutter(dmx: &[u8], base: usize, a: &AttributeDef) -> Shutter {
+pub(crate) fn shutter(dmx: &[u8], base: usize, a: &AttributeDef) -> Shutter {
     let b = byte(dmx, base, a.channel);
     if a.slots.is_empty() {
         let k = f32::from(b.saturating_sub(1)) / 254.0;
@@ -170,9 +171,7 @@ fn motion(mode: &Mode, dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Motion
         pan: v("Pan").map(|p| (p - 0.5) * mode.pan_degrees.unwrap_or(540.0)),
         tilt: v("Tilt").map(|t| (t - 0.5) * mode.tilt_degrees.unwrap_or(270.0)),
         zoom,
-        shutter: find(atts, "Strobe")
-            .or_else(|| find(atts, "Shutter"))
-            .map(|a| shutter(dmx, base, a)),
+        shutter: intensity::shutter(dmx, base, atts),
     }
 }
 
@@ -192,7 +191,7 @@ pub fn decode(mode: &Mode, address: u16, dmx: &[u8]) -> Decoded {
 /// is the kind's.
 pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> Decoded {
     let base = usize::from(address).saturating_sub(1);
-    let dimmer = find(&mode.attributes, "Dimmer").map(|a| value(dmx, base, a));
+    let dimmer = intensity::dimmer(dmx, base, &mode.attributes, mode.virtual_dimmer);
     let wheel_rgb = wheel(dmx, base, &mode.attributes);
     let rgb = match &mode.colour {
         Some(m) => mix(dmx, base, m, &mode.attributes),
@@ -228,7 +227,8 @@ pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> De
         .cells
         .iter()
         .map(|c| {
-            let own = find(&c.attributes, "Dimmer").map_or(1.0, |a| value(dmx, base, a));
+            let own =
+                intensity::dimmer(dmx, base, &c.attributes, mode.virtual_dimmer).unwrap_or(1.0);
             let cm = motion(mode, dmx, base, &c.attributes);
             Head {
                 i: own * dimmer.unwrap_or(1.0),

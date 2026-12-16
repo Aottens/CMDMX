@@ -22,6 +22,7 @@ mod gobo;
 mod gobo_beam;
 mod handle;
 mod head;
+mod intensity;
 mod net;
 mod panel;
 mod picture;
