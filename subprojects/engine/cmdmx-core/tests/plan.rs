@@ -620,6 +620,39 @@ fn pln_19_a_colour_wheel_or_an_emitter_is_a_wash() {
 }
 
 #[test]
+fn pln_19_every_spelling_of_a_colour_wheel_is_a_wash() {
+    use cmdmx_core::profile::FixtureKind;
+    // FIX-102: the spellings QLC+ writes; a lamp with a dimmer and one more channel.
+    let lamp = |name: &str, group: &str| {
+        kind_of(&format!(
+            r#"{{ "attributes": [
+              {{ "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 }},
+              {{ "name": "{name}", "group": "{group}", "kind": "Ltp", "channel": 2 }} ] }}"#
+        ))
+    };
+    for name in [
+        "Colour Wheel 2",
+        "Color Wheel",
+        "Color wheel 1",
+        "color",
+        "Colour",
+        "Colors",
+        "Virtual Color Wheel",
+    ] {
+        assert_eq!(lamp(name, "C"), FixtureKind::Wash, "{name}");
+    }
+    for (name, group) in [
+        ("Color Macro", "C"),
+        ("Colours Macros-CMY and Colour Wheel", "C"),
+        ("Color Temperature", "C"),
+        ("Color Wheel Speed", "S"),
+        ("Color / Gobo Wheel", "G"),
+    ] {
+        assert_eq!(lamp(name, group), FixtureKind::Other, "{name}");
+    }
+}
+
+#[test]
 fn pln_19_intensity_only_is_a_dimmer() {
     use cmdmx_core::profile::FixtureKind;
     assert_eq!(kind_of(DIM), FixtureKind::Dimmer);

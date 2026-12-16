@@ -4,7 +4,7 @@
 use crate::gobo::{self, Gobo};
 use crate::intensity;
 use crate::{Kind, WARM_WHITE};
-use cmdmx_core::attribute::{AttributeDef, AttributeGroup};
+use cmdmx_core::attribute::{is_colour_wheel, AttributeDef, AttributeGroup};
 use cmdmx_core::colour::rgb_equivalent;
 use cmdmx_core::profile::{ColourMixing, ColourSystem, FixtureKind, Mode};
 use serde::Serialize;
@@ -101,20 +101,13 @@ fn mix(dmx: &[u8], base: usize, mixing: &ColourMixing, atts: &[AttributeDef]) ->
     rgb.map(|c| c.clamp(0.0, 1.0))
 }
 
-/// VIS-16 / FIX-97: a colour wheel, whatever the spelling ("Color Wheel 1", "Colour", "Colors 2").
-fn colour_wheel(a: &AttributeDef) -> bool {
-    let n = a.name.to_lowercase().replace("colour", "color");
-    let bare = n.trim_end_matches(|c: char| c.is_ascii_digit() || c.is_whitespace());
-    a.group == AttributeGroup::C
-        && !a.emitter
-        && !n.contains("macro")
-        && ((n.contains("color") && n.contains("wheel")) || bare == "color" || bare == "colors")
-}
-
 /// VIS-16: the colour in the light of the first wheel with coloured slots (a fine or a rotation
 /// channel has none), else of the first wheel.
 fn wheel(dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Option<[f32; 3]> {
-    let wheels = || atts.iter().filter(|a| colour_wheel(a));
+    let wheels = || {
+        atts.iter()
+            .filter(|a| is_colour_wheel(&a.name, a.group, a.emitter))
+    };
     let a = wheels()
         .find(|a| a.slots.iter().any(|s| s.colour.is_some()))
         .or_else(|| wheels().next())?;
