@@ -81,11 +81,7 @@ struct PlanWindow: View {
                 HStack(spacing: 8) {
                     if !popOut, let switcher { WindowSwitch(view: switcher) }
                     // ZON-26: Top, Front or Side.
-                    HStack(spacing: 2) {
-                        ForEach(PlanSide.allCases, id: \.self) { s in
-                            Button(s.rawValue) { side = s }.buttonStyle(FlatButton(fill: side == s ? .blue : nil, compact: true))
-                        }
-                    }.fixedSize()
+                    PlanSideSwitch(side: $side)
                     // PLN-13: Edit unlocks the plan; it changes nothing in the programmer.
                     Button("Edit") { if popOut { ui.planWindowEdit = !editing } else { ui.planEdit = editing ? nil : workspace } }
                         .buttonStyle(FlatButton(fill: editing ? .blue : nil, compact: true))
@@ -246,6 +242,18 @@ struct PlanMarks: Equatable {
 
 struct PlanColours: Equatable {
     let blue, red, amber, fg2, fg3, line, bg: CGColor
+}
+
+/// ZON-26: Top · Front · Side; a view of its own, so it redraws only when the view changes (UI-70).
+private struct PlanSideSwitch: View {
+    @Binding var side: PlanSide
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(PlanSide.allCases, id: \.self) { s in
+                Button(s.rawValue) { side = s }.buttonStyle(FlatButton(fill: side == s ? .blue : nil, compact: true))
+            }
+        }.fixedSize()
+    }
 }
 
 struct PlanCanvas: NSViewRepresentable {

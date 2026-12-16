@@ -452,54 +452,16 @@ private struct ZoneRow: View {
 
 // MARK: - The chosen zone
 
-private struct ZoneEditor: View {
+/// ZON-21, ZON-22, ZON-27: the plane, its angles, the depth range, and a Volume's slice. A view of its own that does not
+/// watch the engine: the editor redraws with the live values, this row only when its zone changes (UI-70).
+private struct PlaneRow: View, Equatable {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
     let zone: ZoneInfo
-    @Binding var layer: Int
-    @StateObject private var live = ZoneLive()
+    let engine: EngineClient
 
-    private static let maxLayers = 8
-    private static let silent = "NDI source silent: "   // the engine's zone status line (MED-03)
-    private var subject: CurrentValueSubject<ZonePreview?, Never> { engine.liveZones.subject(zone.id) }
+    nonisolated static func == (a: PlaneRow, b: PlaneRow) -> Bool { a.zone == b.zone }
 
     var body: some View {
-        VStack(spacing: 0) {
-            settings
-            planeRow
-            ForEach(zone.status, id: \.self) { line in
-                Text(line.hasPrefix(Self.silent) ? "No NDI source is sending: " + line.dropFirst(Self.silent.count) : line)
-                    .font(Typo.ui(Typo.small)).foregroundStyle(t.amber)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.bottom, 4)
-            }
-            HLine()
-            cards
-            HLine()
-            if zone.layers.indices.contains(layer) {
-                LayerControls(zone: zone, index: layer, values: live.values.layers[safe: layer] ?? LiveValues.Layer(), select: { layer = $0 })
-            } else {
-                Text("Add a layer with +, or drag a generator or a video from the browser.")
-                    .font(Typo.ui()).foregroundStyle(t.fg3).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .onAppear { live.follow(subject) }
-    }
-
-    // The zone's own values: Intensity goes into the programmer, the rest is the zone's.
-    private var settings: some View {
-        // One row when the column is wide enough, else name and intensity above the rest (never clipped).
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { settingsHead; settingsRest; Spacer(minLength: 0) }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 12) { settingsHead; Spacer(minLength: 0) }
-                HStack(spacing: 12) { settingsRest; Spacer(minLength: 0) }
-            }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 4).frame(minHeight: 34)
-    }
-
-    // ZON-21, ZON-22, ZON-27: the plane, its angles, the depth range, and a Volume's slice.
-    private var planeRow: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) { planeHead; planeTail; Spacer(minLength: 0) }.frame(minHeight: 22)
             VStack(alignment: .leading, spacing: 4) {   // a narrow window: the angles above the depth
@@ -568,6 +530,53 @@ private struct ZoneEditor: View {
             if s.trimmingCharacters(in: .whitespaces).isEmpty { send(nil) }
             else if let d = PlanSnap.number(s) { send(d) }
         }
+    }
+}
+
+private struct ZoneEditor: View {
+    @Environment(\.theme) private var t
+    @EnvironmentObject private var engine: EngineClient
+    let zone: ZoneInfo
+    @Binding var layer: Int
+    @StateObject private var live = ZoneLive()
+
+    private static let maxLayers = 8
+    private static let silent = "NDI source silent: "   // the engine's zone status line (MED-03)
+    private var subject: CurrentValueSubject<ZonePreview?, Never> { engine.liveZones.subject(zone.id) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            settings
+            PlaneRow(zone: zone, engine: engine).equatable()
+            ForEach(zone.status, id: \.self) { line in
+                Text(line.hasPrefix(Self.silent) ? "No NDI source is sending: " + line.dropFirst(Self.silent.count) : line)
+                    .font(Typo.ui(Typo.small)).foregroundStyle(t.amber)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.bottom, 4)
+            }
+            HLine()
+            cards
+            HLine()
+            if zone.layers.indices.contains(layer) {
+                LayerControls(zone: zone, index: layer, values: live.values.layers[safe: layer] ?? LiveValues.Layer(), select: { layer = $0 })
+            } else {
+                Text("Add a layer with +, or drag a generator or a video from the browser.")
+                    .font(Typo.ui()).foregroundStyle(t.fg3).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onAppear { live.follow(subject) }
+    }
+
+    // The zone's own values: Intensity goes into the programmer, the rest is the zone's.
+    private var settings: some View {
+        // One row when the column is wide enough, else name and intensity above the rest (never clipped).
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { settingsHead; settingsRest; Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 12) { settingsHead; Spacer(minLength: 0) }
+                HStack(spacing: 12) { settingsRest; Spacer(minLength: 0) }
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 4).frame(minHeight: 34)
     }
 
     @ViewBuilder private var settingsHead: some View {
