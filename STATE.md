@@ -7,11 +7,10 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 ## Now
 - Phase 1: a well-working general DMX console. Its finish line is a real Sunday service on CMDMX (VS4-03).
 - The church keeps running on Lightkey until Christmas, then on CMDMX (owner, 2026-11-06).
-- IDEA-35 batches D, E, F, G, I (behaviour that differs from Titan) and J are complete; schema 15 holds batch I's keys.
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
-1. Easy on a tablet (IDEA-06, `remote.md`): the engine serves it; WRB-03..05 next; then the service candidate (REL-26).
+1. The service candidate (REL-26), with Easy on a tablet in it (IDEA-06; the owner's iPads: WRB-05 below).
 2. The first service on it (VS4-07, VS4-03 below), a volunteer perhaps in Easy (IDEA-83); 1.0 if it goes well.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. The timeline and timecode (IDEA-05, phase 2, `timeline.md`): TLB-01 first, LTC after it; no release waits for it.
@@ -30,6 +29,7 @@ Runs only the owner can do (gate 3):
 - XTR-07 patching by RDM (`tests/hardware/rdm.md`): buy an RDM-enabled Art-Net node first (the Eurolite has no RDM).
 - MCU-01 the BCF2000 over DIN MIDI through the H4MIDI-WC (`tests/hardware/bcf2000.md`, *Behind a MIDI interface*):
   power-cycle it with faders up; remove its entry from `state.json`, enable it again, then power-cycle it.
+- WRB-05 Easy on a tablet on the old iPad mini and a current one (`tests/hardware/easy-tablet.md`), at home, any show.
 - LNK-05 the owner's Mac on the church Mac's console, Art-Net only, *Kerk* (`tests/hardware/two-macs.md`).
 - HWB-01 the USB-MIDI box (`tests/hardware/hw-box.md`): the parts are in; wire it as its Wiring section shows.
 - HWB-10 the screen flap (`tests/hardware/flap.md`): print it (`cad/klep/README.md`); the rest needs the screen.

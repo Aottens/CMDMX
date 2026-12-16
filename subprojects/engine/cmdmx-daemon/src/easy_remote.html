@@ -2,10 +2,564 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CMDMX Easy">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="/easy/icon.png">
 <title>CMDMX Easy</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: rgba(0,0,0,0); }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: #121314; color: #d8dadc; font: 16px/1.25 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+#top { position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 30; display: flex; align-items: center; padding: 0 12px; overflow: hidden;
+  white-space: nowrap; background: #121314; border-bottom: 1px solid #2a2c2f; font-size: 14px; color: #8a8e93; }
+#show { flex: 1 1 0%; min-width: 0; margin-right: 12px; overflow: hidden; text-overflow: ellipsis; font-size: 17px; font-weight: 700; color: #d8dadc; }
+#dots { flex: none; display: flex; }
+.od { margin-left: 12px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 5px; background: #55595e; }
+.dn { margin-left: 6px; }
+.ok { background: #46a758; } .degraded { background: #f5a524; } .stopped { background: #e5484d; }
+#conn { flex: none; margin: 0 12px; font-weight: 600; }
+#conn.up { color: #46a758; } #conn.down { color: #e5484d; }
+#clk { flex: none; font-family: Menlo, monospace; }
+@media (max-width: 599px) { .dn { display: none; } }
+#msg { display: none; position: fixed; top: 44px; left: 0; right: 0; z-index: 40; padding: 8px 12px; pointer-events: none; font-size: 14px; color: #f5a524;
+  background: rgba(18,19,20,0.95); border-bottom: 1px solid #f5a524; }
+#tiles { margin: 0 12px; padding: 44px 0 2px; }
+h2 { margin: 16px 0 8px; font-size: 15px; font-weight: 600; color: #8a8e93; }
+.row { display: flex; flex-wrap: wrap; margin-right: -10px; }
+.tile { position: relative; display: block; min-height: 110px; margin: 0 10px 10px 0; padding: 10px; border: 0; border-radius: 8px; overflow: hidden;
+  background: #1a1c1e; color: #d8dadc; text-align: left; font: inherit; -webkit-appearance: none; touch-action: manipulation;
+  -webkit-user-select: none; -webkit-touch-callout: none; }
+.tile.down { background: #2f3236; }
+.ol, .strip, .halo, .fill, .cap { position: absolute; pointer-events: none; }
+.ol { top: 0; left: 0; right: 0; bottom: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px #55595e; }
+.on .ol { box-shadow: inset 0 0 0 2px #46a758; } .fading .ol { box-shadow: inset 0 0 0 2px #f5a524; } .am .ol { box-shadow: inset 0 0 0 2px #f5a524; }
+.strip { left: 0; right: 0; bottom: 0; height: 4px; display: none; }
+.on .strip { display: block; background: #46a758; } .fading .strip, .am .strip { display: block; background: #f5a524; }
+.halo { left: 0; right: 0; top: 0; height: 3px; }
+.leg { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; word-wrap: break-word; font-size: 22px; font-weight: 600; line-height: 1.15; }
+.am .leg { color: #f5a524; }
+.list { min-height: 120px; }
+.list .txt { margin-right: 120px; }
+.list .lg { font-size: 14px; font-weight: 600; color: #8a8e93; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cue { font-size: 22px; font-weight: 600; color: #46a758; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cue.none { color: #55595e; }
+.nx { font-size: 13px; color: #8a8e93; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fd { font-size: 13px; color: #f5a524; }
+.btns { position: absolute; top: 10px; right: 10px; width: 110px; }
+.b { display: block; width: 100%; border: 0; border-radius: 6px; font: inherit; font-weight: 600; -webkit-appearance: none; touch-action: manipulation;
+  color: #d8dadc; background: #2a2c2f; }
+.b.back { height: 44px; } .b.back.down { background: #3a3d41; }
+.b.go { height: 50px; margin-bottom: 6px; color: #0b130d; background: #46a758; } .b.go.down { background: #8fd69c; }
+.bar { touch-action: none; }
+.fill { left: 0; right: 0; bottom: 0; height: 0; background: #34454f; }
+.cap { right: 0; width: 24px; height: 2px; margin-bottom: -1px; background: #f5a524; }
+.in { position: relative; }
+.pct { margin-top: 6px; font-size: 34px; font-weight: 600; }
+.pct.w { color: #f5a524; }
+.mx { font-size: 12px; color: #8a8e93; }
+#cover { display: none; position: fixed; top: 44px; left: 0; right: 0; bottom: 0; z-index: 20; padding: 24px; text-align: center;
+  flex-direction: column; align-items: center; justify-content: center; background: rgba(18,19,20,0.96); }
+#c1 { font-size: 24px; font-weight: 600; } #c2 { margin-top: 8px; font-size: 15px; color: #8a8e93; }
+#lg { display: none; position: fixed; top: 44px; left: 0; right: 0; bottom: 0; z-index: 25; padding: 24px; align-items: center; justify-content: center; background: #121314; }
+#lf { width: 280px; max-width: 100%; }
+#pw { display: block; width: 100%; height: 48px; padding: 0 12px; font-size: 17px; color: #d8dadc; background: #1a1c1e; border: 1px solid #3a3d41;
+  border-radius: 8px; -webkit-appearance: none; -webkit-user-select: text; user-select: text; }
+#lb { display: block; width: 100%; height: 48px; margin-top: 12px; border: 0; border-radius: 8px; font: inherit; font-weight: 600; color: #0b130d; background: #46a758; -webkit-appearance: none; }
+#lerr { min-height: 40px; margin-top: 10px; font-size: 14px; color: #e5484d; text-align: center; }
+</style>
+<script>
+window.onerror = function (m, u, l, c) {
+  var b = document.getElementById('err');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'err';
+    b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99;padding:8px;background:#e5484d;color:#fff;font:13px monospace;white-space:pre-wrap';
+    (document.body || document.documentElement).appendChild(b);
+  }
+  b.textContent = m + ' (line ' + l + ', column ' + c + ')';
+};
+</script>
 </head>
 <body>
-<p>The Easy page comes with the next build.</p>
+<div id="top"><div id="show"></div><div id="dots"></div><div id="conn"></div><div id="clk"></div></div>
+<div id="msg"></div>
+<div id="tiles"></div>
+<div id="cover"><div id="c1"></div><div id="c2"></div></div>
+<div id="lg"><form id="lf"><input id="pw" type="password" autocomplete="current-password" placeholder="Password"><button id="lb" type="submit">Log in</button><div id="lerr"></div></form></div>
+<script>
+(function () {
+  var VERSION = '{{VERSION}}';
+  var TOKEN_KEY = 'cmdmx-easy-token', RELOAD_KEY = 'cmdmx-easy-reload';
+  function $(id) { return document.getElementById(id); }
+  var ct = $('tiles'), coverEl = $('cover');
+  var token = '', pw = '', st = 'off', sock = null, needPw = false, failed = false, reason = '', lerr = '';
+  var gotBeat = false, gotPage = false, beatN = 0, beatAt = 0, attemptAt = 0, nextTry = 0, lastTick = Date.now();
+  var model = null, rev = null, locked = false, coverUp = false, tmap = {}, heads = {};
+  var fing = {}, lastScroll = 0, touchAt = 0, act = 0, msgT = 0;
+  try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+  if (!token) { needPw = true; nextTry = Infinity; }
+
+  function r3(l) { return Math.round(l * 1000) / 1000; }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    e.className = cls;
+    if (text !== undefined) { e.textContent = text; }
+    return e;
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function pctText(l) { return Math.round(l * 100) + ' %'; }
+
+  // RMT-22: as many equal tiles to a row as fit, written as one rule.
+  var wst = document.createElement('style');
+  wst.id = 'w';
+  document.getElementsByTagName('head')[0].appendChild(wst);
+  function widths() {
+    var n = Math.max(1, Math.floor((ct.clientWidth + 10) / 170));
+    function p(k) { return Math.floor(100000 * Math.min(k, n) / n) / 1000; }
+    wst.textContent = '.tile{width:calc(' + p(1) + '% - 10px)}.tile.wide{width:calc(' + p(2) + '% - 10px)}';
+  }
+
+  // ---- drawing ----
+  function shown(t) { return t.drag ? t.drag.lv : t.hold ? t.hold.l : (t.d.level || 0); }
+  function capOf(t) { return t.d.max === undefined || t.d.max === null ? 1 : t.d.max; }
+  function paintLevel(t) {
+    var r = t.r, l = shown(t), cap = capOf(t);
+    r.fill.style.height = l * 100 + '%';
+    r.pct.textContent = pctText(l);
+    r.pct.className = t.kind === 'grand_master' && l < 0.995 ? 'pct w' : 'pct';
+    t.el.setAttribute('aria-valuenow', String(Math.round(l * 100)));
+    r.mx.textContent = '';
+    if (cap < 1) {
+      r.mx.textContent = 'max ' + Math.round(cap * 100) + ' %';
+      r.cap.style.display = 'block';
+      r.cap.style.bottom = cap * 100 + '%';
+    } else { r.cap.style.display = 'none'; }
+  }
+  function paint(t) {
+    var d = t.d, r = t.r, k = t.kind, dn = t.el._c && t.el._c.dn ? ' down' : '';
+    r.leg.textContent = d.legend || '';
+    if (k === 'look') {
+      var s = d.state === 'on' ? ' on' : d.state === 'fading' ? ' fading' : '';
+      t.el.className = 'tile look' + s + dn;
+      t.el.setAttribute('aria-pressed', s ? 'true' : 'false');
+      r.halo.style.background = d.halo ? 'rgb(' + Math.round(d.halo.r * 255) + ',' + Math.round(d.halo.g * 255) + ',' + Math.round(d.halo.b * 255) + ')' : '';
+    } else if (k === 'list') {
+      t.el.className = 'tile list wide' + (d.state && d.state !== 'off' ? ' on' : '');
+      r.cue.textContent = d.cue || '—';
+      r.cue.className = d.cue ? 'cue' : 'cue none';
+      r.nx.textContent = d.next ? 'Next: ' + d.next : '';
+      var lv = d.level === undefined || d.level === null ? 1 : d.level;
+      r.fd.textContent = lv >= 0.995 ? '' : Math.round(lv * 100) === 0 ? 'fader 0 % · no output' : 'fader ' + pctText(lv);
+    } else if (k === 'fader' || k === 'grand_master') {
+      t.el.setAttribute('aria-label', d.legend || '');
+      paintLevel(t);
+    } else if (k === 'blackout') {
+      t.el.className = 'tile bo' + (d.on ? ' am' : '') + dn;
+      t.el.setAttribute('aria-pressed', d.on ? 'true' : 'false');
+    }
+  }
+  function mk(s, i, d) {
+    var t = { s: s, i: i, d: d, kind: d.kind, r: {} }, r = t.r, e;
+    var k = d.kind;
+    if (k === 'look' || k === 'blackout') {
+      e = el('button', 'tile');
+      e.type = 'button';
+      e._c = { t: t, el: e, b: null, dn: false };
+      if (k === 'look') { r.halo = el('div', 'halo'); e.appendChild(r.halo); }
+      r.leg = el('div', 'leg');
+      e.appendChild(r.leg);
+    } else if (k === 'list') {
+      e = el('div', 'tile');
+      r.leg = el('div', 'lg');
+      r.cue = el('div', 'cue');
+      r.nx = el('div', 'nx');
+      r.fd = el('div', 'fd');
+      var txt = el('div', 'txt'), btns = el('div', 'btns');
+      txt.appendChild(r.leg); txt.appendChild(r.cue); txt.appendChild(r.nx); txt.appendChild(r.fd);
+      var names = [['go', 'Go', 'b go'], ['back', 'Back', 'b back']];
+      for (var n = 0; n < 2; n++) {
+        var b = el('button', names[n][2], names[n][1]);
+        b.type = 'button';
+        b._c = { t: t, el: b, b: names[n][0], dn: false, base: names[n][2] };
+        btns.appendChild(b);
+      }
+      e.appendChild(txt); e.appendChild(btns);
+    } else if (k === 'fader' || k === 'grand_master') {
+      e = el('div', 'tile bar');
+      e.setAttribute('role', 'slider');
+      e.setAttribute('aria-valuemin', '0');
+      e.setAttribute('aria-valuemax', '100');
+      e._c = { t: t, el: e, bar: true };
+      r.fill = el('div', 'fill'); r.cap = el('div', 'cap');
+      var inn = el('div', 'in');
+      r.leg = el('div', 'leg'); r.pct = el('div', 'pct'); r.mx = el('div', 'mx');
+      inn.appendChild(r.leg); inn.appendChild(r.pct); inn.appendChild(r.mx);
+      e.appendChild(r.fill); e.appendChild(r.cap); e.appendChild(inn);
+    } else {
+      e = el('div', 'tile');
+      r.leg = el('div', 'leg');
+      e.appendChild(r.leg);
+    }
+    e.appendChild(el('div', 'strip'));
+    e.appendChild(el('div', 'ol'));
+    t.el = e;
+    paint(t);
+    return t;
+  }
+  function build(m) {
+    forget();
+    ct.textContent = '';
+    tmap = {}; heads = {};
+    for (var s = 0; s < m.sections.length; s++) {
+      var sec = m.sections[s];
+      if (!sec.tiles || !sec.tiles.length) { continue; }
+      heads[s] = el('h2', '', sec.name || '');
+      heads[s].style.display = sec.name ? '' : 'none';
+      var row = el('div', 'row');
+      for (var i = 0; i < sec.tiles.length; i++) {
+        var t = mk(s, i, sec.tiles[i]);
+        tmap[s + ',' + i] = t;
+        row.appendChild(t.el);
+      }
+      ct.appendChild(heads[s]); ct.appendChild(row);
+    }
+    widths();
+  }
+  function repaint(m) {
+    for (var s = 0; s < m.sections.length; s++) {
+      var sec = m.sections[s];
+      if (heads[s]) { heads[s].textContent = sec.name || ''; heads[s].style.display = sec.name ? '' : 'none'; }
+      for (var i = 0; sec.tiles && i < sec.tiles.length; i++) {
+        var t = tmap[s + ',' + i];
+        if (t) { t.d = sec.tiles[i]; paint(t); }
+      }
+    }
+  }
+  function hasTiles() { for (var k in tmap) { return true; } return false; }
+  var KINDS = { artnet: 'Art-Net', sacn: 'sACN', serial: 'Serial' };
+  function paintBar() {
+    $('show').textContent = model ? model.show || '—' : '';
+    var box = $('dots');
+    box.textContent = '';
+    // Offline the last known dots would say more than the page knows.
+    var o = st === 'in' && model && model.outputs ? model.outputs : [];
+    for (var i = 0; i < o.length; i++) {
+      var w = el('span', 'od');
+      w.appendChild(el('span', 'dot ' + o[i].state));
+      w.appendChild(el('span', 'dn', (KINDS[o[i].kind] || o[i].kind) + ' ' + o[i].nodes));
+      box.appendChild(w);
+    }
+    $('conn').textContent = st === 'in' ? 'Online' : failed ? 'Offline' : '';
+    $('conn').className = st === 'in' ? 'up' : 'down';
+  }
+  // RMT-23, 25: what covers the tiles, offline before locked before no view.
+  function paintCover() {
+    var a = '', b = '';
+    if (needPw) { a = ''; }
+    else if (st !== 'in') {
+      if (failed) { a = 'Console offline: the lights stay as they are'; b = reason || 'Trying again…'; } else { a = 'Connecting…'; }
+    } else if (!gotPage) { a = 'Connecting…'; }
+    else if (locked) { a = 'Console locked'; }
+    else if (!hasTiles()) { a = (model && model.show ? model.show : 'This show') + ' has no Easy view.'; }
+    var was = coverUp;
+    coverUp = needPw || !!a;
+    if (coverUp && !was) { forget(); }
+    $('c1').textContent = a; $('c2').textContent = b;
+    coverEl.style.display = a ? 'flex' : 'none';
+    $('lg').style.display = needPw ? 'flex' : 'none';
+    $('lerr').textContent = lerr;
+    paintBar();
+  }
+  function showMsg(text) {
+    var m = $('msg');
+    m.textContent = text;
+    m.style.display = 'block';
+    clearTimeout(msgT);
+    msgT = setTimeout(function () { m.style.display = 'none'; }, 4000);
+  }
+
+  // ---- connection (RMT-23) ----
+  function drop() {
+    var ws = sock;
+    sock = null;
+    if (!ws) { return; }
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    try { ws.close(); } catch (e) {}
+  }
+  function lose(now) {
+    var t = Date.now(), was = st === 'in' && t - attemptAt > 2000;
+    drop();
+    st = 'off'; failed = true;
+    forget();
+    if (needPw && pw) { pw = ''; lerr = 'Cannot reach the console.'; }
+    nextTry = needPw ? Infinity : was || now ? 0 : t + 2000;
+    paintCover();
+    if (nextTry === 0) { connect(); }
+  }
+  function connect() {
+    drop();
+    var ws;
+    st = 'try'; attemptAt = Date.now(); gotBeat = false; gotPage = false;
+    try { ws = new WebSocket('ws://' + location.host + '/ws'); } catch (e) { lose(false); return; }
+    sock = ws;
+    ws.onopen = function () {
+      if (ws !== sock) { return; }
+      reason = '';
+      var m = { v: 1, cmd: 'login', page: 'easy' };
+      if (token) { m.token = token; } else { m.password = pw; }
+      try { ws.send(JSON.stringify(m)); } catch (e) {}
+    };
+    ws.onmessage = function (e) {
+      if (ws !== sock) { return; }
+      var m;
+      try { m = JSON.parse(e.data); } catch (x) { return; }
+      onmsg(m);
+    };
+    ws.onclose = ws.onerror = function () { if (ws === sock) { lose(false); } };
+    paintCover();
+  }
+  function refuse(e) {
+    var wrong = e === 'Wrong username or password';
+    pw = '';
+    if (token && !wrong) { reason = e; return; }
+    if (token) {
+      token = '';
+      try { localStorage.removeItem(TOKEN_KEY); } catch (x) {}
+      lerr = 'Log in again: the console has a new password or turned this page off.';
+    } else { lerr = wrong ? 'Wrong password, or the page is turned off on the console.' : e; }
+    needPw = true;
+  }
+  function onmsg(m) {
+    if (m.type === 'login') {
+      if (m.error) { refuse(m.error); paintCover(); return; }
+      token = m.token; pw = ''; needPw = false; lerr = ''; reason = ''; st = 'in';
+      try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {}
+      // RMT-28: another engine than the page's own: load the page again, once per version.
+      if (m.version && m.version !== VERSION) {
+        try {
+          if (sessionStorage.getItem(RELOAD_KEY) !== m.version) { sessionStorage.setItem(RELOAD_KEY, m.version); location.reload(); }
+        } catch (e) {}
+      }
+      paintCover();
+    } else if (m.type === 'beat') {
+      gotBeat = true; beatN = m.n; beatAt = Date.now();
+      try { sock.send(JSON.stringify({ v: 1, cmd: 'beat', n: m.n })); } catch (e) {}
+    } else if (m.type === 'easy_page') {
+      model = m; locked = !!m.locked;
+      if (!gotPage || m.rev !== rev) { build(m); } else { repaint(m); }
+      rev = m.rev; gotPage = true; failed = false;
+      paintCover();
+    } else if (m.type === 'easy_tiles' && m.tiles) {
+      for (var i = 0; i < m.tiles.length; i++) {
+        var u = m.tiles[i], t = tmap[u.section + ',' + u.tile];
+        if (!t) { continue; }
+        for (var f in u) { if (f !== 'section' && f !== 'tile') { t.d[f] = u[f]; } }
+        paint(t);
+      }
+    } else if (m.type === 'warning' || m.type === 'error') {
+      showMsg(m.message || '');
+    }
+  }
+  function send(cmd, t, extra) {
+    if (st !== 'in' || !sock) { return; }
+    var m = { v: 1, cmd: cmd, section: t.s, tile: t.i, beat: beatN, rev: rev };
+    for (var k in extra) { m[k] = extra[k]; }
+    try { sock.send(JSON.stringify(m)); } catch (e) {}
+  }
+  function tick() {
+    var now = Date.now(), gap = now - lastTick;
+    lastTick = now;
+    var d = new Date();
+    $('clk').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    if (gap > 3000 && st !== 'off') { lose(true); }
+    else if (st === 'in' && gotBeat && now - beatAt > 3000) { lose(false); }
+    else if (st !== 'off' && !(st === 'in' && gotBeat && gotPage) && now - attemptAt > 5000) { lose(false); }
+    else if (st === 'off' && now >= nextTry) { connect(); }
+  }
+  function wake() {
+    if (st === 'off' && !needPw) { nextTry = 0; }
+    tick();
+  }
+  setInterval(tick, 250);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { wake(); } }, false);
+  window.addEventListener('pageshow', wake, false);
+  window.addEventListener('focus', wake, false);
+  window.addEventListener('online', wake, false);
+  $('lf').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('pw').value;
+    if (!v) { return; }
+    token = ''; pw = v; lerr = '';
+    try { localStorage.removeItem(TOKEN_KEY); } catch (x) {}
+    connect();
+  }, false);
+
+  // ---- fingers (RMT-22, 24) ----
+  function live() { return st === 'in' && !coverUp; }
+  function ctrlOf(n) {
+    while (n && n !== ct) { if (n._c) { return n._c; } n = n.parentNode; }
+    return null;
+  }
+  function setDown(c, on) {
+    c.dn = on;
+    if (c.t.el === c.el) { paint(c.t); } else { c.el.className = c.base + (on ? ' down' : ''); }
+  }
+  function endHold(t) { t.hold = null; paintLevel(t); }
+  function push(f) {
+    if (f.timer) { return; }
+    var wait = 50 - (Date.now() - f.at);
+    if (wait <= 0) { flush(f); } else { f.timer = setTimeout(function () { f.timer = 0; flush(f); }, wait); }
+  }
+  function flush(f) {
+    var l = r3(f.lv);
+    // Waiting while the view was rebuilt: the tile at this place may be another one.
+    if (f.dead || l === f.sent || tmap[f.t.s + ',' + f.t.i] !== f.t) { return; }
+    f.sent = l; f.at = Date.now();
+    send('easy.level', f.t, { level: l });
+  }
+  function release(f) {
+    var t = f.t;
+    t.drag = null;
+    t.hold = { l: f.lv };
+    clearTimeout(t.holdT);
+    t.holdT = setTimeout(function () { endHold(t); }, 500);
+  }
+  function down(id, x, y, target) {
+    if (!live()) { return; }
+    var c = ctrlOf(target);
+    if (!c) { return; }
+    if (c.bar) {
+      var t = c.t;
+      if (t.drag) { return; }
+      clearTimeout(t.holdT);
+      var l = shown(t);
+      t.hold = null;
+      t.drag = fing[id] = { t: t, y: y, l0: l, lv: l, sent: r3(l), h: Math.max(1, t.el.offsetHeight), at: 0, timer: 0, dead: false };
+      return;
+    }
+    if (Date.now() - lastScroll < 150) { return; }
+    setDown(c, true);
+    fing[id] = { c: c, y0: window.pageYOffset };
+  }
+  function move(id, x, y) {
+    var f = fing[id];
+    if (!f) { return; }
+    if (f.t) {
+      f.lv = Math.max(0, Math.min(capOf(f.t), f.l0 + (f.y - y) / f.h));
+      paintLevel(f.t);
+      push(f);
+    } else if (Math.abs(window.pageYOffset - f.y0) > 3) { cancel(id); }
+  }
+  function up(id, x, y) {
+    var f = fing[id];
+    if (!f) { return false; }
+    delete fing[id];
+    if (f.t) { push(f); release(f); return false; }
+    setDown(f.c, false);
+    if (Math.abs(window.pageYOffset - f.y0) > 3) { return false; }
+    var under = document.elementFromPoint(x, y), c = under ? ctrlOf(under) : null;
+    if (!c || c.el !== f.c.el) { return false; }
+    fire(c);
+    return true;
+  }
+  function cancel(id) {
+    var f = fing[id];
+    if (!f) { return; }
+    delete fing[id];
+    if (f.t) { clearTimeout(f.timer); f.dead = true; release(f); } else { setDown(f.c, false); }
+  }
+  // The pending last level is not sent from a cancelled or forgotten drag.
+  function forget() {
+    for (var id in fing) {
+      var f = fing[id];
+      if (f.t) {
+        clearTimeout(f.timer); clearTimeout(f.t.holdT);
+        f.dead = true; f.t.drag = f.t.hold = null;
+        paintLevel(f.t);
+      } else { setDown(f.c, false); }
+    }
+    fing = {};
+  }
+  function fire(c) { send('easy.tap', c.t, c.b ? { button: c.b } : {}); }
+
+  ct.addEventListener('touchstart', function (e) {
+    touchAt = act = Date.now();
+    // Apple Pencil and Android pens send pointer and touch events for one press: the touch takes over.
+    for (var p in fing) { if (p.charAt(0) === 'n') { cancel(p); } }
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i], c = ctrlOf(t.target);
+      down('t' + t.identifier, t.clientX, t.clientY, t.target);
+      if (c && c.bar) { e.preventDefault(); }
+    }
+  }, false);
+  ct.addEventListener('touchmove', function (e) {
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i], id = 't' + t.identifier;
+      if (fing[id] && fing[id].t) { e.preventDefault(); }
+      move(id, t.clientX, t.clientY);
+    }
+  }, false);
+  ct.addEventListener('touchend', function (e) {
+    var fired = false;
+    touchAt = act = Date.now();
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i];
+      if (up('t' + t.identifier, t.clientX, t.clientY)) { fired = true; }
+    }
+    if (fired) { e.preventDefault(); }
+  }, false);
+  ct.addEventListener('touchcancel', function (e) {
+    touchAt = act = Date.now();
+    for (var i = 0; i < e.changedTouches.length; i++) { cancel('t' + e.changedTouches[i].identifier); }
+  }, false);
+
+  // Pen and mouse; a touch is the touch events' business where the browser has them.
+  var hasTouch = 'ontouchstart' in window;
+  function pid(e) { return (e.pointerType === 'pen' ? 'n' : 'p') + e.pointerId; }
+  function skip(e) { return e.pointerType === 'touch' && hasTouch; }
+  if (window.PointerEvent) {
+    ct.addEventListener('pointerdown', function (e) {
+      act = Date.now();
+      if (skip(e) || e.button !== 0) { return; }
+      down(pid(e), e.clientX, e.clientY, e.target);
+    }, false);
+    window.addEventListener('pointermove', function (e) { if (!skip(e)) { move(pid(e), e.clientX, e.clientY); } }, false);
+    window.addEventListener('pointerup', function (e) { act = Date.now(); if (!skip(e)) { up(pid(e), e.clientX, e.clientY); } }, false);
+    window.addEventListener('pointercancel', function (e) { if (!skip(e)) { cancel(pid(e)); } }, false);
+  } else {
+    ct.addEventListener('mousedown', function (e) {
+      act = Date.now();
+      if (e.button !== 0 || act - touchAt < 1000) { return; }
+      down('m', e.clientX, e.clientY, e.target);
+    }, false);
+    window.addEventListener('mousemove', function (e) { if (Date.now() - touchAt >= 1000) { move('m', e.clientX, e.clientY); } }, false);
+    window.addEventListener('mouseup', function (e) { act = Date.now(); if (Date.now() - touchAt >= 1000) { up('m', e.clientX, e.clientY); } }, false);
+  }
+  // A click without any touch or pointer just before it: keyboard, VoiceOver.
+  ct.addEventListener('click', function (e) {
+    if (Date.now() - act < 1000 || !live()) { return; }
+    var c = ctrlOf(e.target);
+    if (c && !c.bar) { fire(c); }
+  }, false);
+  window.addEventListener('scroll', function () {
+    lastScroll = Date.now();
+    for (var id in fing) { if (!fing[id].t && Math.abs(window.pageYOffset - fing[id].y0) > 3) { cancel(id); } }
+  }, false);
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, false);
+  ct.addEventListener('contextmenu', function (e) { e.preventDefault(); }, false);
+  window.addEventListener('resize', widths, false);
+  window.addEventListener('orientationchange', widths, false);
+
+  widths();
+  paintCover();
+  if (!needPw) { connect(); }
+}());
+</script>
 </body>
 </html>

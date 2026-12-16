@@ -7,11 +7,14 @@ renumbering fixtures stay on the console.
 
 ## The Remote screen
 
-Click **Remote** in the rail to open it.
+Click **Remote** in the rail to open it. It has two parts under one **Port**: *Patch on a phone*, described here, and *Easy
+on a tablet*, which puts the show's Easy view on an iPad ([Easy on a tablet](easy-tablet.md)). Each has its own
+password and its own switch, and neither login opens the other.
 
+- **Port**: 7320 unless you choose another (1024 to 65535). Both parts share it, so a new port disconnects every phone
+  and tablet.
 - **Username** and **Password**: the login for the phone, 1 to 64 characters each. The password shows
   as dots and is never shown again, so type it each time you turn the remote on.
-- **Port**: 7320 unless you choose another (1024 to 65535).
 - **Turn on** starts the remote with this login, and applies a changed login while it runs. It is
   refused with an empty field. **Turn off** stops it and closes every phone.
 
@@ -35,7 +38,7 @@ and the remote stays off: choose another port.
 
 ## Walking the patch from a phone
 
-1. Turn the remote on in the **Remote** screen and scan its QR code with the phone's camera; the phone must be on
+1. Turn **Patch on a phone** on in the **Remote** screen and scan its QR code with the phone's camera; the phone must be on
    the same network as the Mac. The page needs no internet, so it also works on a venue Wi-Fi without it.
 2. Log in with the username and password from the Remote screen. The phone remembers the login: a reload, or the
    phone waking up, opens the patch again without asking. After the engine restarts it asks once more.

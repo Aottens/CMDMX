@@ -1951,3 +1951,348 @@ fn rmt_25_the_lock_another_show_and_no_view() {
     t.tap(1, 1);
     assert_eq!(t.tile(1, 1, "on"), true);
 }
+
+/// What stands between `open` and `close` in the page, each time.
+fn between<'a>(page: &'a str, open: &str, close: &str) -> Vec<&'a str> {
+    page.split(open)
+        .skip(1)
+        .map(|rest| {
+            rest.split_once(close)
+                .unwrap_or_else(|| panic!("{open} without {close}"))
+                .0
+        })
+        .collect()
+}
+
+/// Script without its comments, and every string emptied, so only code is scanned.
+fn bare_script(script: &str) -> String {
+    let (mut out, mut chars) = (String::new(), script.chars().peekable());
+    while let Some(c) = chars.next() {
+        match (c, chars.peek()) {
+            ('/', Some('/')) => while chars.next_if(|&c| c != '\n').is_some() {},
+            ('/', Some('*')) => {
+                let mut last = ' ';
+                chars.next();
+                for c in chars.by_ref() {
+                    if last == '*' && c == '/' {
+                        break;
+                    }
+                    last = c;
+                }
+                out.push(' ');
+            }
+            ('\'' | '"', _) => {
+                out.push(c);
+                while let Some(s) = chars.next() {
+                    match s {
+                        '\\' => drop(chars.next()),
+                        s if s == c => break,
+                        _ => {}
+                    }
+                }
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// RMT-27: what iOS 9.3's Safari cannot run or draw, found in a page's script and style.
+// ponytail: a word list, not a parser: object shorthand and `NodeList.forEach` slip through; the
+// run on a real old iPad is the proof.
+fn too_new_for_ios_9(page: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for script in between(page, "<script>", "</script>") {
+        let code = bare_script(script);
+        for sign in ["`", "=>", "...", "**", "??", "?."] {
+            if code.contains(sign) {
+                found.push(sign.to_string());
+            }
+        }
+        let word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
+        for w in code.split(|c| !word(c)) {
+            if [
+                "let",
+                "const",
+                "class",
+                "extends",
+                "super",
+                "async",
+                "await",
+                "yield",
+                "of",
+                "import",
+                "export",
+                "fetch",
+                "Promise",
+                "Symbol",
+                "Proxy",
+                "Reflect",
+                "Map",
+                "Set",
+                "WeakMap",
+                "WeakSet",
+                "URLSearchParams",
+                "AbortController",
+                "IntersectionObserver",
+                "ResizeObserver",
+                "globalThis",
+                "queueMicrotask",
+                "structuredClone",
+            ]
+            .contains(&w)
+            {
+                found.push(w.to_string());
+            }
+        }
+        let tight: String = code.split_whitespace().collect();
+        for part in [
+            ".assign(",
+            ".includes(",
+            ".find(",
+            ".findIndex(",
+            ".startsWith(",
+            ".endsWith(",
+            ".padStart(",
+            ".padEnd(",
+            ".repeat(",
+            ".from(",
+            ".entries(",
+            ".values(",
+            ".fill(",
+            ".flat(",
+            ".flatMap(",
+            ".at(",
+            ".replaceAll(",
+            ".matchAll(",
+            ".append(",
+            ".prepend(",
+            ".before(",
+            ".after(",
+            ".replaceWith(",
+            ".replaceChildren(",
+            ".closest(",
+            ".toggleAttribute(",
+            ".isInteger(",
+            ".isNaN(",
+            ".key)",
+            ".key=",
+            ".key;",
+            ".code=",
+            ".finally(",
+            ".setPointerCapture(",
+            ",)",
+            "var{",
+            "var[",
+        ] {
+            // The plain `isNaN(` is ES3; only `Number.isNaN(` is not.
+            let hit = match part {
+                ".isNaN(" => tight.contains("Number.isNaN("),
+                _ => tight.contains(part),
+            };
+            if hit {
+                found.push(part.to_string());
+            }
+        }
+        // Default and destructured parameters.
+        for head in tight.split("function").skip(1) {
+            let params = head
+                .split_once('(')
+                .and_then(|(_, r)| r.split_once(')'))
+                .map_or("", |(p, _)| p);
+            if params.contains(['=', '{', '[']) {
+                found.push(format!("function({params})"));
+            }
+        }
+    }
+    for style in between(page, "<style>", "</style>") {
+        let mut css = String::new();
+        for part in style.split("/*") {
+            css.push_str(part.split_once("*/").map_or(part, |(_, rest)| rest));
+        }
+        let css: String = css.to_lowercase().split_whitespace().collect();
+        for part in [
+            "grid",
+            "gap:",
+            "var(",
+            "--",
+            "inset:",
+            "inset-",
+            "clamp(",
+            "min(",
+            "max(",
+            "env(",
+            "dvh",
+            "svh",
+            "lvh",
+            "aspect-ratio",
+            ":is(",
+            ":where(",
+            ":has(",
+            ":focus-",
+            "sticky",
+            "place-",
+            "space-evenly",
+            "@layer",
+            "@container",
+            "conic-gradient",
+            "backdrop-filter",
+            "color-mix",
+            "oklch",
+            "display:contents",
+            "display:flow-root",
+            "overflow:clip",
+            "&",
+        ] {
+            if css.contains(part) {
+                found.push(part.to_string());
+            }
+        }
+        // `#rrggbbaa` and `#rgba` came with iOS 10; a colour stands after a `:` value.
+        for value in css.split(':').skip(1) {
+            let value = value.split([';', '}']).next().unwrap_or_default();
+            for colour in value.split('#').skip(1) {
+                let digits = colour.chars().take_while(char::is_ascii_hexdigit).count();
+                if digits != 3 && digits != 6 && !value.contains('{') {
+                    found.push(format!("#{colour}"));
+                }
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn rmt_27_the_scan_sees_what_ios_9_lacks() {
+    let script = |s: &str| too_new_for_ios_9(&format!("<script>{s}</script>"));
+    let style = |s: &str| too_new_for_ios_9(&format!("<style>{s}</style>"));
+    for new in [
+        "let a = 1;",
+        "const a = 1;",
+        "f(() => 1)",
+        "var a = `x`;",
+        "for (var a of b) {}",
+        "fetch('/')",
+        "new Promise(f)",
+        "Object.assign({}, a)",
+        "f(a, )",
+        "function f(a = 1) {}",
+        "var { a } = b;",
+        "if (e.key === 'Enter') f();",
+    ] {
+        assert!(!script(new).is_empty(), "{new}");
+    }
+    for new in [
+        "a { display: grid }",
+        "a { gap : 4px }",
+        "a { color: var(--x) }",
+        "a { background: #11223344 }",
+        "a:focus-visible { color: red }",
+    ] {
+        assert!(!style(new).is_empty(), "{new}");
+    }
+    let old = "var a = 'let => `x`'; // const\n/* async */ function f(a, b) { return isNaN(a) ? [b] : {a: 1}; }";
+    assert_eq!(script(old), Vec::<String>::new());
+    assert_eq!(
+        style("a#feed:active { color: #fff; /* gap: 1px */ margin: 0 }"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn rmt_27_the_easy_page_holds_nothing_ios_9_lacks() {
+    let (_d, _ipc, port, _app, _) = easy_console("rmt27");
+    let answer = get(port, "/easy");
+    let (_, page) = answer.split_once("\r\n\r\n").unwrap();
+    assert!(page.trim_end().ends_with("</html>"), "served whole");
+    assert_eq!(too_new_for_ios_9(page), Vec::<String>::new());
+
+    // One page, nothing from outside but its own icon (RMT-22, as RMT-09).
+    let own = page.replace("href=\"/easy/icon.png\"", "");
+    for outside in [
+        "http:", "https:", "src=", "href=", "@import", "url(", "//cdn",
+    ] {
+        assert!(!own.contains(outside), "the page holds {outside:?}");
+    }
+    // Every script is inline and plain, so the scan above saw it.
+    assert_eq!(
+        page.matches("<script").count(),
+        page.matches("<script>").count()
+    );
+    assert_eq!(
+        page.matches("<style").count(),
+        page.matches("<style>").count()
+    );
+    // Touch, pen and mouse.
+    for event in ["touchstart", "touchcancel", "pointerdown", "mousedown"] {
+        assert!(page.contains(event), "{event}");
+    }
+    // A script error shows on the page: the handler stands in a script of its own before the
+    // page's, so it catches one that does not even parse.
+    let scripts = between(page, "<script>", "</script>");
+    assert_eq!(scripts.len(), 2);
+    assert!(scripts[0].contains("window.onerror"));
+    assert!(!scripts[1].contains("window.onerror"));
+}
+
+#[test]
+fn rmt_28_the_home_screen_tags_and_icon() {
+    let (_d, _ipc, port, mut app, _) = easy_console("rmt28");
+    let answer = get(port, "/easy");
+    let (head, page) = answer.split_once("\r\n\r\n").unwrap();
+    for tag in [
+        "<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">",
+        "<meta name=\"mobile-web-app-capable\" content=\"yes\">",
+        "<meta name=\"apple-mobile-web-app-title\" content=\"CMDMX Easy\">",
+        "<meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black\">",
+        "<link rel=\"apple-touch-icon\" href=\"/easy/icon.png\">",
+        "<title>CMDMX Easy</title>",
+    ] {
+        assert!(page.contains(tag), "{tag}");
+    }
+    // Never older than the engine: not kept by the browser, no service worker.
+    assert!(
+        head.to_lowercase().contains("cache-control: no-store"),
+        "{head}"
+    );
+    assert!(!page.to_lowercase().contains("serviceworker"));
+
+    // The icon: a PNG of 180 x 180, whole.
+    let icon = |port: u16| {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        s.write_all(b"GET /easy/icon.png HTTP/1.1\r\nHost: x\r\n\r\n")
+            .unwrap();
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out);
+        let end = out.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+        let body = out.split_off(end);
+        (String::from_utf8(out).unwrap().to_lowercase(), body)
+    };
+    let (head, png) = icon(port);
+    assert!(head.starts_with("http/1.1 200"), "{head}");
+    assert!(head.contains("content-type: image/png"), "{head}");
+    assert!(
+        head.contains(&format!("content-length: {}\r", png.len())),
+        "{head}"
+    );
+    assert_eq!(png[..8], *b"\x89PNG\r\n\x1a\n");
+    assert_eq!(png[16..24], [0, 0, 0, 180, 0, 0, 0, 180]);
+
+    // The page knows the engine it came from, and the login says which engine answers.
+    let version = env!("CARGO_PKG_VERSION");
+    assert!(page.contains(&format!("var VERSION = '{version}';")));
+    assert_eq!(
+        easy_login(port, "password", EASY).1["version"],
+        json!(version)
+    );
+
+    // Off with its page, also while the patch page keeps the listener on.
+    turn_on(&mut app, port);
+    send(&mut app, json!({"cmd": "remote.easy_off"}));
+    until(&mut app, "the Easy page off", |m| {
+        m["type"] == "remote" && m["remote"]["easy"]["on"] == false
+    });
+    assert!(icon(port).0.starts_with("http/1.1 404"));
+}

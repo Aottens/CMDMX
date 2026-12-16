@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-16 (ZDB-03)_
+_Last updated: 2026-12-16 (WRB-04)_
 
 ## Current step
+WRB-04 (2026-12-16, RMT-31): `RemoteView.swift` has the Port on top and two parts, *Patch on a phone* and *Easy on a tablet*
+(shared `RemoteStatus`, `RemoteAddresses`); `RemoteState.easy` from the snapshot and the `remote` delta,
+`setRemoteEasy(password:port:)` and `remoteEasyOff()`. Without a view the Easy part says so, with *Edit Easy view*. UI-70: idle
+2.6 %, `--demo` 4.8 %. Run `tests/manual/runs/2026-12-16-WRB-03-05.md`.
+
 ZDB-03 (2026-12-16, ZON-26, 27): `PlanSide` {top, front, side} and `PlanZoneMap` (`PlanZones.swift`) turn places and
 zones into view coordinates and back; `PlanCanvas` works in those only. `PlanView` keeps `side` per window, not
 remembered. A `Tilted` zone is drawn from the engine's `corners` (moved here, sized on *Top*); a volume's box shows in
