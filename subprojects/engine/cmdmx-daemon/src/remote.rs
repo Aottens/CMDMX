@@ -1137,10 +1137,10 @@ impl Remote {
         }
     }
 
-    /// RMT-21: a tablet gets the page first. It is the first one served when no other client of
-    /// the page is left (the count includes this one).
+    /// RMT-21: a tablet gets the page first. The page is rendered afresh only when no tablet is
+    /// being served, since the others still need what changed since the last message.
     pub fn connect_easy(&mut self, tx: SyncSender<String>, view: &View) {
-        let first = (self.door(Page::Easy)).is_none_or(|d| d.clients.load(Ordering::Relaxed) <= 1);
+        let first = self.tablets.is_empty();
         if tx.try_send(self.feed.joined(view, first)).is_ok() {
             self.tablets.push(tx);
         }
@@ -1293,6 +1293,55 @@ mod tests {
         }
         assert_eq!(auth.login(ip, &right, now), Err(TOO_MANY));
         assert!(auth.login(ip, &right, now + LOCK_OUT).is_ok());
+    }
+
+    /// FIX-116: a tablet whose login is handled after it has gone again leaves the one being
+    /// served with the values it was sent, so a level that moved in between still reaches it.
+    #[test]
+    fn rmt_21_a_tablet_that_left_again_never_costs_the_others_a_change() {
+        use cmdmx_core::easy::{Section, Tile, TileKind};
+        use cmdmx_core::engine::Settings;
+        let mut e = Engine::new(Settings::default());
+        e.set_easy(vec![Section {
+            name: "Master".into(),
+            solo: false,
+            tiles: vec![Tile {
+                kind: TileKind::GrandMaster,
+                playback: None,
+                max: None,
+                legend: None,
+            }],
+        }])
+        .unwrap();
+        fn view(engine: &Engine) -> View<'_> {
+            View {
+                engine,
+                outputs: &[],
+                show: "Sunday",
+                locked: false,
+                show_gen: 0,
+            }
+        }
+        let file = format!("cmdmx-fix116-{}.json", std::process::id());
+        let (mut remote, _) = Remote::load(std::env::temp_dir().join(file));
+        let login = hash_login(Page::Easy, "", "zondag2026").unwrap();
+        let door = Arc::new(Door::new(Page::Easy, &login));
+        remote.swap(Page::Easy, Some(door.clone()));
+
+        door.clients.store(1, Ordering::Relaxed);
+        let (tx, stays) = sync_channel(8);
+        remote.connect_easy(tx, &view(&e));
+        assert!(stays.try_recv().unwrap().contains("easy_page"));
+
+        // The second one's thread has ended, so it is out of the count and its queue is dead.
+        e.set_grand_master(0.3).unwrap();
+        let (tx, gone) = sync_channel(8);
+        drop(gone);
+        remote.connect_easy(tx, &view(&e));
+
+        remote.publish_easy(&view(&e), 1.0);
+        let msg: Value = serde_json::from_str(&stays.try_recv().expect("the change")).unwrap();
+        assert_eq!(msg["tiles"][0]["level"], json!(0.3));
     }
 
     /// RMT-29: a peer outside the local network gets nothing on any path, not even an answer; the
