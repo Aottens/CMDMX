@@ -960,3 +960,98 @@ fn vis_20_the_shutter_of_a_part_does_not_close_the_lamp() {
         Shutter::Closed
     );
 }
+
+#[test]
+fn vis_20_strobe_and_shutter_themselves_read_their_ranges_as_any_other_shutter() {
+    // FIX-106: the names as the QLC+ set and GDTF files have them.
+    for name in ["Strobe", "Shutter"] {
+        let s = |slots: &[(&str, u8, u8)], b| shutter_at(name, slots, b);
+        let fast = ("Strobe slow to fast", 10, 255);
+        for rest in [
+            "No strobe",
+            "Strobe open",
+            "Strobe off",
+            "Strobe off (open)",
+            "Strobe effect off",
+            "Open (no strobe)",
+            "No strobe (open)",
+            "Full brightness, no strobe effect",
+            "Off",
+        ] {
+            assert_eq!(s(&[(rest, 0, 9), fast], 5), Shutter::Open, "{name}: {rest}");
+        }
+        for dark in [
+            "Closed",
+            "Shutter closed",
+            "Blackout",
+            "Black-out",
+            "No function (shutter close)",
+        ] {
+            assert_eq!(
+                s(&[(dark, 0, 9), fast], 5),
+                Shutter::Closed,
+                "{name}: {dark}"
+            );
+        }
+        for flash in [
+            "Strobe",
+            "Slow to fast",
+            "1 - 20 Hz",
+            "Speed",
+            "Random open and close",
+            "Random effect from slow to fast with synchronised colours",
+            "Slow open - fast close",
+            "Fast close, slow open",
+            "Pulse closed speed 1 min",
+            "Shutter1Strobe 2",
+            "Shutter1StrobePulseClose 4",
+            "Shutter1StrobePulseOpen 3",
+        ] {
+            let got = s(&[("Open", 0, 9), (flash, 10, 255)], 255);
+            assert!(close(hz(got), 20.0), "{name}: {flash}: {got:?}");
+        }
+        // "Off" is the strobe's where "on" is the strobe itself, the lamp's where "on" is light.
+        let own = [("Off", 0, 0), ("On (Slow-Fast)", 1, 255)];
+        assert_eq!(s(&own, 0), Shutter::Open, "{name}");
+        assert!(close(hz(s(&own, 255)), 20.0), "{name}");
+        let lamp = [("LED off", 0, 31), ("LED on", 32, 63), ("Strobe", 64, 255)];
+        assert_eq!(s(&lamp, 5), Shutter::Closed, "{name}");
+        assert_eq!(s(&lamp, 40), Shutter::Open, "{name}");
+    }
+}
+
+#[test]
+fn vis_20_a_range_about_another_movement_or_the_lamp_leaves_the_light_on() {
+    // FIX-106: each was open before the exact names were read by the rule.
+    for open in [
+        "Open, slow gobo change",
+        "Cycle color - slow to fast",
+        "Zone effects+rainbow effects speed control, slow--> fast",
+        "Pan / Tilt in black-out",
+        "Colours / Gobo in black-out",
+        "Shaking slow to fast",
+        "Shutter OFF or ON depending on the firmware (see manual)",
+        "Fade on/off",
+        "Power Off",
+        "Lamp OFF (5sec)",
+    ] {
+        let slots = [("Open", 0, 9), ("Strobe", 10, 99), (open, 100, 255)];
+        for name in ["Strobe", "Shutter", "Shutter/Strobe"] {
+            assert_eq!(
+                shutter_at(name, &slots, 200),
+                Shutter::Open,
+                "{name}: {open}"
+            );
+        }
+    }
+}
+
+#[test]
+fn vis_20_one_strobe_range_over_the_whole_channel_flashes_above_0() {
+    // FIX-106: a GDTF channel with one named set; as a channel without slots.
+    for name in ["Strobe", "Shutter", "Strobe effect"] {
+        let s = |b| shutter_at(name, &[("Strobe", 0, 255)], b);
+        assert_eq!(s(0), Shutter::Open, "{name}");
+        assert!(close(hz(s(255)), 20.0), "{name}");
+    }
+}

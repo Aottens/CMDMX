@@ -119,39 +119,6 @@ fn wheel(dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Option<[f32; 3]> {
     )
 }
 
-pub(crate) fn shutter(dmx: &[u8], base: usize, a: &AttributeDef) -> Shutter {
-    let b = byte(dmx, base, a.channel);
-    if a.slots.is_empty() {
-        let k = f32::from(b.saturating_sub(1)) / 254.0;
-        return if b == 0 {
-            Shutter::Open
-        } else {
-            Shutter::Strobe(1.0 + 19.0 * k)
-        };
-    }
-    let Some(s) = a.slots.iter().find(|s| (s.from..=s.to).contains(&b)) else {
-        return Shutter::Open;
-    };
-    // ponytail: this reads slot names; GDTF bodies (V4) bring real shutter values as the upgrade.
-    let n = s.name.to_lowercase();
-    if ["closed", "close", "blackout"]
-        .iter()
-        .any(|w| n.contains(w))
-    {
-        Shutter::Closed
-    } else if ["strobe", "pulse", "random"].iter().any(|w| n.contains(w)) {
-        let span = f32::from(s.to - s.from);
-        let k = if span == 0.0 {
-            0.0
-        } else {
-            f32::from(b - s.from) / span
-        };
-        Shutter::Strobe(1.0 + 19.0 * k)
-    } else {
-        Shutter::Open
-    }
-}
-
 /// Pan, tilt, zoom and shutter an attribute list has; `None` for the ones it lacks. VIS-20: a
 /// list without `Strobe` reads its `Shutter`, whose strobe ranges count as strobe.
 fn motion(mode: &Mode, dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Motion {
