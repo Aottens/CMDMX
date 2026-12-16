@@ -1,6 +1,6 @@
-//! The remote listener on the real binary (RMT-01..08): `specs/modules/remote.md`. Runs the daemon on
+//! The remote listener on the real binary (RMT-01..08, RMT-17..19, 26): `specs/modules/remote.md`. Runs the daemon on
 //! a temp `HOME` and `--show-dir` (the Demo show), drives it from an app client on the IPC port and
-//! from phone clients on the remote port over loopback (the listener is on every interface).
+//! from phone and tablet clients on the remote port over loopback (the listener is on every interface).
 
 #![cfg(unix)]
 #![allow(
@@ -339,8 +339,8 @@ fn rmt_02_the_password_is_a_salted_hash_and_never_leaves_the_daemon() {
     let keys: Vec<_> = remote.as_object().unwrap().keys().cloned().collect();
     assert_eq!(
         keys.len(),
-        5,
-        "only on, username, port, addresses, clients: {remote}"
+        6,
+        "only on, username, port, addresses, clients, easy: {remote}"
     );
     for a in remote["addresses"].as_array().unwrap() {
         let ip: Ipv4Addr = a.as_str().unwrap().parse().unwrap();
@@ -862,4 +862,543 @@ fn rmt_13_park_unpark_and_park_and_move_from_the_phone() {
     for cmd in ["patch.park", "patch.unpark", "park_conflicting"] {
         assert!(page.contains(cmd), "the page lacks {cmd}");
     }
+}
+
+// ---- The Easy page: access (RMT-17..19, 26, WRB-01). RMT-29's public address is a unit test in
+// `src/remote.rs`: every peer over loopback is a local one.
+
+const EASY: &str = "zondag2026";
+const WRONG: &str = "Wrong username or password";
+
+/// `remote.set_easy`, then wait until the new password is in `state.json` (written after the page
+/// is on) and the app sees the page on.
+fn easy_on(app: &mut Ws, dir: &Path, password: &str, port: Option<u16>) {
+    let salt = |dir: &Path| {
+        let text = std::fs::read_to_string(dir.join("Shows/state.json")).unwrap_or_default();
+        serde_json::from_str::<Value>(&text).unwrap_or_default()["remote"]["easy"]["salt"].clone()
+    };
+    let before = salt(dir);
+    let mut cmd = json!({"cmd": "remote.set_easy", "password": password});
+    if let Some(p) = port {
+        cmd["port"] = json!(p);
+    }
+    send(app, cmd);
+    until(app, "the Easy page on", |m| {
+        m["type"] == "remote" && m["remote"]["easy"]["on"] == true
+    });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while salt(dir) == before {
+        assert!(Instant::now() < deadline, "the password was never saved");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A tablet's login on the Easy page with `password` or `token`; the socket and the answer.
+fn easy_login(port: u16, key: &str, value: &str) -> (Ws, Value) {
+    let mut ws = phone(port);
+    send(&mut ws, json!({"cmd": "login", "page": "easy", key: value}));
+    let reply = recv(&mut ws);
+    assert_eq!(reply["type"], "login", "{reply}");
+    (ws, reply)
+}
+
+fn tablet(port: u16) -> (Ws, String) {
+    let (ws, reply) = easy_login(port, "password", EASY);
+    let token = reply["token"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{reply}"))
+        .to_string();
+    (ws, token)
+}
+
+/// The connection is served: a command no page knows is answered with an `error`.
+fn alive(ws: &mut Ws) -> bool {
+    let cmd = json!({"v": 1, "cmd": "no.such"}).to_string();
+    if ws.send(Message::Text(cmd.into())).is_err() {
+        return false;
+    }
+    loop {
+        match ws.read() {
+            Ok(Message::Text(t)) => {
+                let m: Value = serde_json::from_str(&t).unwrap();
+                if m["type"] == "error" {
+                    return true;
+                }
+            }
+            Ok(Message::Close(_)) | Err(_) => return false,
+            Ok(_) => {}
+        }
+    }
+}
+
+fn served(port: u16, path: &str) -> bool {
+    let r = get(port, path);
+    assert!(
+        r.starts_with("HTTP/1.1 200") || r.starts_with("HTTP/1.1 404"),
+        "{r}"
+    );
+    r.starts_with("HTTP/1.1 200")
+}
+
+#[test]
+fn rmt_17_the_easy_page_has_its_own_switch_and_password() {
+    let dir = folder("rmt17");
+    let (ipc, port) = (free_port(), free_port());
+    let first = daemon(&dir, ipc);
+    let mut app = connect(ipc);
+    let snap = recv(&mut app);
+    assert_eq!(
+        snap["remote"]["easy"],
+        json!({"on": false, "clients": 0}),
+        "off until it is set"
+    );
+
+    for bad in [
+        json!({"cmd": "remote.set_easy", "port": port}),
+        json!({"cmd": "remote.set_easy", "password": "7chars!", "port": port}),
+        json!({"cmd": "remote.set_easy", "password": "a".repeat(65), "port": port}),
+        json!({"cmd": "remote.set_easy", "password": EASY, "port": 80}),
+    ] {
+        send(&mut app, bad);
+        until(&mut app, "an error", |m| m["type"] == "error");
+    }
+    assert!(!listening(port));
+
+    easy_on(&mut app, &dir, EASY, Some(port));
+    assert!(served(port, "/easy"));
+    assert!(get(port, "/easy")
+        .to_lowercase()
+        .contains("content-type: text/html; charset=utf-8"));
+    assert!(!served(port, "/"), "the patch page is off");
+    assert!(!served(port, "/easy/"));
+    assert!(!served(port, "/easy/state.json"));
+
+    // Kept as RMT-02 keeps the phone's: a salt and a hash, nothing else, nowhere the password.
+    let text = std::fs::read_to_string(dir.join("Shows/state.json")).unwrap();
+    assert!(!text.contains(EASY), "{text}");
+    let saved = state_json(&dir)["remote"].clone();
+    assert_eq!(saved["on"], false);
+    assert_eq!(saved["port"], port);
+    let keys: Vec<_> = saved["easy"].as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["hash", "on", "salt"]);
+    assert_eq!(saved["easy"]["on"], true);
+    assert_eq!(saved["easy"]["salt"].as_str().unwrap().len(), 32);
+    assert_eq!(saved["easy"]["hash"].as_str().unwrap().len(), 64);
+
+    // Counted apart from the phones, and never a secret in what the app gets.
+    let (mut ws, token) = tablet(port);
+    until(&mut app, "one tablet", |m| {
+        m["type"] == "remote"
+            && m["remote"]["easy"] == json!({"on": true, "clients": 1})
+            && m["remote"]["on"] == false
+            && m["remote"]["clients"] == 0
+    });
+    let mut fresh = connect(ipc);
+    let wire = recv(&mut fresh).to_string();
+    for secret in [
+        EASY,
+        token.as_str(),
+        saved["easy"]["salt"].as_str().unwrap(),
+        saved["easy"]["hash"].as_str().unwrap(),
+    ] {
+        assert!(!wire.contains(secret), "the snapshot holds {secret}");
+    }
+
+    // Off passes the lock, closes the tablet and, with the patch page off too, the port.
+    send(
+        &mut app,
+        json!({"cmd": "lock.set", "on": true, "code": "1"}),
+    );
+    send(&mut app, json!({"cmd": "remote.easy_off"}));
+    until(&mut app, "the Easy page off", |m| {
+        m["type"] == "remote" && m["remote"]["easy"] == json!({"on": false, "clients": 0})
+    });
+    assert!(closed(&mut ws));
+    assert!(!listening(port));
+
+    // On again, also while locked; a restart brings it back.
+    easy_on(&mut app, &dir, EASY, Some(port));
+    drop(app);
+    drop(first);
+    let ipc2 = free_port();
+    let _second = daemon(&dir, ipc2);
+    let info = remote_info(ipc2);
+    assert_eq!(info["on"], false);
+    assert_eq!(info["port"], port);
+    assert_eq!(info["easy"]["on"], true);
+    tablet(port);
+}
+
+#[test]
+fn rmt_17_the_two_pages_are_switched_apart_on_one_port() {
+    let dir = folder("rmt17-apart");
+    let (ipc, port) = (free_port(), free_port());
+    let _daemon = daemon(&dir, ipc);
+    let mut app = connect(ipc);
+    recv(&mut app);
+    turn_on(&mut app, port);
+    let (mut patch, _, _) = logged_in(port);
+
+    // No `port`: the running listener's, and the phone stays on.
+    easy_on(&mut app, &dir, EASY, None);
+    assert_eq!(state_json(&dir)["remote"]["port"], port);
+    assert!(served(port, "/") && served(port, "/easy"));
+    let (mut easy, _) = tablet(port);
+    assert!(alive(&mut patch), "set_easy closed the phone");
+
+    // A new password closes the tablets, not the phone.
+    easy_on(&mut app, &dir, EASY, None);
+    assert!(closed(&mut easy));
+    assert!(alive(&mut patch));
+    let (mut easy, _) = tablet(port);
+
+    // The patch page off: its phone closes, its path is gone, the tablet stays.
+    send(&mut app, json!({"cmd": "remote.off"}));
+    until(&mut app, "the patch page off", |m| {
+        m["type"] == "remote" && m["remote"]["on"] == false && m["remote"]["easy"]["on"] == true
+    });
+    assert!(closed(&mut patch));
+    assert!(!served(port, "/") && served(port, "/easy"));
+    assert!(alive(&mut easy), "remote.off closed the tablet");
+
+    // Back on without a `port`: the same one, the tablet stays.
+    send(
+        &mut app,
+        json!({"cmd": "remote.set_login", "username": "aernout", "password": "kerst2026"}),
+    );
+    until(&mut app, "the patch page on", |m| {
+        m["type"] == "remote" && m["remote"]["on"] == true && m["remote"]["port"] == port
+    });
+    assert!(alive(&mut easy), "set_login closed the tablet");
+    let (mut patch, _, _) = logged_in(port);
+
+    // The Easy page off: the phone stays.
+    send(&mut app, json!({"cmd": "remote.easy_off"}));
+    until(&mut app, "the Easy page off", |m| {
+        m["type"] == "remote" && m["remote"]["easy"]["on"] == false
+    });
+    assert!(closed(&mut easy));
+    assert!(served(port, "/") && !served(port, "/easy"));
+    assert!(alive(&mut patch), "easy_off closed the phone");
+}
+
+#[test]
+fn rmt_17_a_new_port_closes_all_and_a_port_in_use_leaves_the_other_page_on() {
+    let dir = folder("rmt17-port");
+    let (ipc, port, other, busy) = (free_port(), free_port(), free_port(), free_port());
+    let _daemon = daemon(&dir, ipc);
+    let mut app = connect(ipc);
+    recv(&mut app);
+    turn_on(&mut app, port);
+    let (mut patch, token, _) = logged_in(port);
+
+    easy_on(&mut app, &dir, EASY, Some(other));
+    assert!(closed(&mut patch), "a new port closes all");
+    assert!(!listening(port));
+    assert!(served(other, "/") && served(other, "/easy"));
+    // RMT-04: the phone's login did not change, so its token still counts.
+    let mut patch = phone(other);
+    send(&mut patch, json!({"cmd": "login", "token": token}));
+    assert_eq!(recv(&mut patch)["token"], token);
+
+    // A port in use: a warning, the Easy page is off, the patch page runs on where it was.
+    let _taken = TcpListener::bind((Ipv4Addr::UNSPECIFIED, busy)).unwrap();
+    let (mut easy, _) = tablet(other);
+    send(
+        &mut app,
+        json!({"cmd": "remote.set_easy", "password": EASY, "port": busy}),
+    );
+    let w = until(&mut app, "the port warning", |m| m["type"] == "warning");
+    assert!(
+        w["message"].as_str().unwrap().contains(&busy.to_string()),
+        "{w}"
+    );
+    assert!(closed(&mut easy), "the old password is gone");
+    let info = remote_info(ipc);
+    assert_eq!(info["on"], true, "{info}");
+    assert_eq!(info["port"], other, "{info}");
+    assert_eq!(info["easy"]["on"], false, "{info}");
+    assert!(alive(&mut patch));
+    let saved = state_json(&dir)["remote"].clone();
+    assert_eq!(saved["port"], other, "{saved}");
+    assert_eq!(saved["easy"]["on"], false, "{saved}");
+}
+
+#[test]
+fn rmt_18_one_login_never_opens_the_other_page() {
+    let dir = folder("rmt18");
+    let (ipc, port) = (free_port(), free_port());
+    let _daemon = daemon(&dir, ipc);
+    let mut app = connect(ipc);
+    recv(&mut app);
+    turn_on(&mut app, port);
+    // The same password on both pages: a token still belongs to its own.
+    easy_on(&mut app, &dir, "kerst2026", None);
+    let (_a, patch_token, _) = logged_in(port);
+    let (_b, reply) = easy_login(port, "password", "kerst2026");
+    let easy_token = reply["token"].as_str().unwrap().to_string();
+
+    let wrong = |cmd: Value| {
+        let mut ws = phone(port);
+        send(&mut ws, cmd.clone());
+        assert_eq!(
+            recv(&mut ws),
+            json!({"v": 1, "type": "login", "error": WRONG}),
+            "{cmd}"
+        );
+        assert!(closed(&mut ws));
+    };
+    wrong(json!({"cmd": "login", "page": "easy", "token": patch_token}));
+    wrong(json!({"cmd": "login", "token": easy_token}));
+
+    // Different passwords: neither opens the other.
+    easy_on(&mut app, &dir, EASY, None);
+    wrong(json!({"cmd": "login", "page": "easy", "password": "kerst2026"}));
+    wrong(json!({"cmd": "login", "username": "aernout", "password": EASY}));
+    wrong(json!({"cmd": "login", "username": "", "password": EASY}));
+    tablet(port);
+    logged_in(port);
+
+    // Anything else first, a page that does not exist included, closes without an answer.
+    for first in [
+        json!({"cmd": "easy.tap", "section": 0, "tile": 0}),
+        json!({"cmd": "login", "page": "easy"}),
+        json!({"cmd": "login", "page": "patch", "username": "aernout", "password": "kerst2026"}),
+        json!({"cmd": "login", "page": 1, "password": EASY}),
+    ] {
+        let mut ws = phone(port);
+        send(&mut ws, first.clone());
+        assert!(
+            matches!(ws.read(), Ok(Message::Close(_)) | Err(_)),
+            "{first} was answered"
+        );
+    }
+}
+
+#[test]
+fn rmt_18_a_page_that_is_off_takes_no_login_and_its_tokens_are_dead() {
+    let dir = folder("rmt18-off");
+    let (ipc, port) = (free_port(), free_port());
+    let _daemon = daemon(&dir, ipc);
+    let mut app = connect(ipc);
+    recv(&mut app);
+    turn_on(&mut app, port);
+    easy_on(&mut app, &dir, EASY, None);
+    let (_a, patch_token, _) = logged_in(port);
+    let (_b, easy_token) = tablet(port);
+
+    // Only the Easy page on.
+    send(&mut app, json!({"cmd": "remote.off"}));
+    until(&mut app, "the patch page off", |m| {
+        m["type"] == "remote" && m["remote"]["on"] == false
+    });
+    for cmd in [
+        json!({"cmd": "login", "token": patch_token}),
+        json!({"cmd": "login", "username": "aernout", "password": "kerst2026"}),
+    ] {
+        let mut ws = phone(port);
+        send(&mut ws, cmd);
+        assert_eq!(recv(&mut ws)["error"], WRONG);
+        assert!(closed(&mut ws));
+    }
+
+    // Only the patch page on; its token from before the switch is dead.
+    turn_on(&mut app, port);
+    send(&mut app, json!({"cmd": "remote.easy_off"}));
+    until(&mut app, "the Easy page off", |m| {
+        m["type"] == "remote" && m["remote"]["easy"]["on"] == false
+    });
+    let mut ws = phone(port);
+    send(&mut ws, json!({"cmd": "login", "token": patch_token}));
+    assert_eq!(recv(&mut ws)["error"], WRONG);
+    for (key, value) in [("token", easy_token.as_str()), ("password", EASY)] {
+        let (mut ws, reply) = easy_login(port, key, value);
+        assert_eq!(reply["error"], WRONG);
+        assert!(closed(&mut ws));
+    }
+
+    // On again with the same password: the old token stays dead.
+    easy_on(&mut app, &dir, EASY, None);
+    assert_eq!(easy_login(port, "token", &easy_token).1["error"], WRONG);
+    tablet(port);
+}
+
+#[test]
+fn rmt_18_the_easy_token_survives_a_restart_and_dies_with_its_password() {
+    let dir = folder("rmt18-restart");
+    let (ipc, port) = (free_port(), free_port());
+    let mut now = daemon(&dir, ipc);
+    let mut app = connect(ipc);
+    recv(&mut app);
+    turn_on(&mut app, port);
+    easy_on(&mut app, &dir, EASY, None);
+    let (_a, patch_token, _) = logged_in(port);
+    let (_b, token) = tablet(port);
+    assert!(
+        !std::fs::read_to_string(dir.join("Shows/state.json"))
+            .unwrap()
+            .contains(&token),
+        "the token is in state.json"
+    );
+
+    for _restart in 0..2 {
+        drop(now);
+        let ipc = free_port();
+        now = daemon(&dir, ipc);
+        app = connect(ipc);
+        recv(&mut app);
+        let (mut ws, reply) = easy_login(port, "token", &token);
+        assert_eq!(reply["token"], token, "{reply}");
+        assert!(alive(&mut ws));
+        // RMT-04: the phone's token dies with the engine, as before.
+        let mut ws = phone(port);
+        send(&mut ws, json!({"cmd": "login", "token": patch_token}));
+        assert_eq!(recv(&mut ws)["error"], WRONG);
+    }
+
+    // A new password shuts every tablet out; so does the same one set again.
+    let (mut on, _) = easy_login(port, "token", &token);
+    easy_on(&mut app, &dir, "zondag2027", None);
+    assert!(closed(&mut on));
+    assert_eq!(easy_login(port, "token", &token).1["error"], WRONG);
+    assert_eq!(easy_login(port, "password", EASY).1["error"], WRONG);
+    assert!(easy_login(port, "password", "zondag2027").1["token"].is_string());
+}
+
+#[test]
+fn rmt_18_the_tries_are_counted_per_page() {
+    let dir = folder("rmt18-tries");
+    let (ipc, port) = (free_port(), free_port());
+    let _daemon = daemon(&dir, ipc);
+    let mut app = connect(ipc);
+    recv(&mut app);
+    turn_on(&mut app, port);
+    easy_on(&mut app, &dir, EASY, None);
+    let (_a, easy_token) = tablet(port);
+
+    for _ in 0..5 {
+        assert_eq!(easy_login(port, "password", "verkeerd").1["error"], WRONG);
+    }
+    for (key, value) in [("password", EASY), ("token", easy_token.as_str())] {
+        assert_eq!(
+            easy_login(port, key, value).1["error"],
+            "Too many tries, wait 30 s"
+        );
+    }
+    logged_in(port);
+}
+
+#[test]
+fn rmt_19_only_the_tiles_may_be_touched() {
+    let dir = folder("rmt19");
+    let (ipc, port) = (free_port(), free_port());
+    let _daemon = daemon(&dir, ipc);
+    let mut app = connect(ipc);
+    let before = recv(&mut app);
+    easy_on(&mut app, &dir, EASY, Some(port));
+    let (mut ws, _) = tablet(port);
+
+    for cmd in [
+        json!({"cmd": "easy.leave", "code": "68340"}),
+        json!({"cmd": "easy.set", "sections": []}),
+        json!({"cmd": "easy.code", "code": "1"}),
+        json!({"cmd": "fader.set", "playback": 1, "level": 1.0}),
+        json!({"cmd": "grand_master.set", "level": 0.0}),
+        json!({"cmd": "lock.set", "on": true, "code": "1"}),
+        json!({"cmd": "programmer.clear"}),
+        json!({"cmd": "patch.name", "id": 1, "name": "Sneaky"}),
+        json!({"cmd": "patch.move", "id": 1, "universe": 4, "address": 1}),
+        json!({"cmd": "remote.highlight", "id": 1}),
+        json!({"cmd": "remote.easy_off"}),
+        json!({"cmd": "remote.set_easy", "password": "andere-code"}),
+        json!({"cmd": "show.new", "name": "Gone"}),
+        json!({"cmd": "show.list"}),
+        json!({"cmd": "hello", "client": "assistant"}),
+        json!({"cmd": "login", "page": "easy", "password": EASY}),
+        json!({"cmd": "undo"}),
+        json!({"cmd": "no.such"}),
+        json!({"cmd": "beat"}),
+        json!({"cmd": "beat", "n": "1"}),
+        json!({"n": 1}),
+    ] {
+        send(&mut ws, cmd.clone());
+        let m = until(&mut ws, &format!("the error for {cmd}"), |m| {
+            assert_ne!(
+                m["type"], "snapshot",
+                "an Easy client sees no patch (RMT-06)"
+            );
+            m["type"] == "error"
+        });
+        assert!(m["message"].is_string(), "{m}");
+    }
+    let after = recv(&mut connect(ipc));
+    for key in [
+        "easy",
+        "locked",
+        "fixtures",
+        "show",
+        "dbo",
+        "grand_master",
+        "playbacks",
+        "programmer",
+    ] {
+        // The autosave's age moves by itself.
+        if key == "show" {
+            assert_eq!(after[key]["name"], before[key]["name"]);
+        } else {
+            assert_eq!(after[key], before[key], "{key}");
+        }
+    }
+
+    // The tiles: the demo show's first look and its Grand Master.
+    let look = before["easy"]["sections"][0]["tiles"][0]["playback"].clone();
+    send(&mut ws, json!({"cmd": "easy.tap", "section": 0, "tile": 0}));
+    until(&mut app, "the look at full", |m| {
+        m["type"] == "playback" && m["id"] == look && m["level"] == 1.0
+    });
+    send(
+        &mut ws,
+        json!({"cmd": "easy.level", "section": 1, "tile": 0, "level": 0.5}),
+    );
+    until(&mut app, "the Grand Master", |m| {
+        m["type"] == "grand_master" && m["level"] == 0.5
+    });
+
+    // What the engine refuses reaches the tablet and the app.
+    send(&mut ws, json!({"cmd": "easy.tap", "section": 7, "tile": 0}));
+    for client in [&mut ws, &mut app] {
+        let w = until(client, "the refusal", |m| m["type"] == "warning");
+        assert!(w["message"].as_str().unwrap().contains("No such Easy tile"));
+    }
+}
+
+#[test]
+fn rmt_26_eight_tablets_and_a_ninth_is_told() {
+    let dir = folder("rmt26");
+    let (ipc, port) = (free_port(), free_port());
+    let _daemon = daemon(&dir, ipc);
+    let mut app = connect(ipc);
+    recv(&mut app);
+    turn_on(&mut app, port);
+    easy_on(&mut app, &dir, EASY, None);
+    // A phone on the patch page does not take a tablet's place.
+    let _phone = logged_in(port);
+    let mut tablets: Vec<Ws> = (0..8).map(|_| tablet(port).0).collect();
+
+    let (mut ninth, reply) = easy_login(port, "password", EASY);
+    assert_eq!(
+        reply,
+        json!({"v": 1, "type": "login", "error": "Too many devices"})
+    );
+    assert!(closed(&mut ninth));
+    assert_eq!(remote_info(ipc)["easy"]["clients"], 8);
+    assert!(tablets.iter_mut().all(alive));
+    logged_in(port);
+
+    // It is no wrong try, and a tablet that leaves makes room.
+    tablets.pop();
+    until(&mut app, "seven tablets", |m| {
+        m["type"] == "remote" && m["remote"]["easy"]["clients"] == 7
+    });
+    tablet(port);
 }

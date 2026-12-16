@@ -330,6 +330,8 @@ fn ast_06_the_show_file_output_rdm_remote_and_lock_families_are_refused_even_whi
         json!({"cmd": "rdm.identify", "uid": "0000:00000001", "on": true}),
         json!({"cmd": "remote.off"}),
         json!({"cmd": "remote.set_login", "username": "a", "password": "b"}),
+        json!({"cmd": "remote.set_easy", "password": "zondag2026"}),
+        json!({"cmd": "remote.easy_off"}),
         json!({"cmd": "lock.set", "on": true, "code": "1234"}),
         json!({"cmd": "lock.save_code", "code": "1234"}),
         json!({"cmd": "assistant.allow", "on": false}),

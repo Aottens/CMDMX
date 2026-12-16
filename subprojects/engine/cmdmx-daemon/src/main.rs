@@ -949,9 +949,9 @@ fn main() {
         // RMT-04, 07: phones that logged in, and their commands; they run like the app's.
         while let Some(event) = remote.next_event() {
             match event {
-                remote::RemoteEvent::Connected(tx) => {
+                remote::RemoteEvent::Connected(tx, page) => {
                     let snap = remote::snapshot(&engine, &autosave.state().name, lock.is_on());
-                    remote.connect(tx, &snap);
+                    remote.connect(tx, page, &snap);
                 }
                 remote::RemoteEvent::Command { cmd, reply } => {
                     let result = if lock.is_on() {
@@ -1707,7 +1707,12 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         // Handled on the client thread and the tick (AST-04, AST-05).
         Hello { .. } | AssistantAllow { .. } => Ok(()),
         // RMT-01, 02: hashed and handled before the tick; they never get here.
-        RemoteSetLogin { .. } | RemoteOff | LinkSet { .. } | LinkOff => Ok(()),
+        RemoteSetLogin { .. }
+        | RemoteOff
+        | RemoteSetEasy { .. }
+        | RemoteEasyOff
+        | LinkSet { .. }
+        | LinkOff => Ok(()),
         // RMT-08: the phone's pick replaces the selection; `select_item` refuses a parked one (PAT-30).
         RemoteHighlight { id: Some(id) } => {
             if engine.blind() {
@@ -2230,6 +2235,8 @@ fn class(cmd: &ipc::Command) -> Class {
         | LockSaveCode { .. }
         | RemoteSetLogin { .. }
         | RemoteOff
+        | RemoteSetEasy { .. }
+        | RemoteEasyOff
         | LinkSet { .. }
         | LinkOff
         | ControlMapping { .. }
@@ -5165,6 +5172,12 @@ mod tests {
             Class::Neutral,
         ),
         (r#"{"v":1,"cmd":"remote.off"}"#, Class::Neutral),
+        // RMT-17
+        (
+            r#"{"v":1,"cmd":"remote.set_easy","password":"zondag2026"}"#,
+            Class::Neutral,
+        ),
+        (r#"{"v":1,"cmd":"remote.easy_off"}"#, Class::Neutral),
         // LNK-05
         (
             r#"{"v":1,"cmd":"link.set","password":"kerst2026"}"#,
