@@ -25,6 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod merge;
 mod mvr;
+mod timeline;
 mod zones;
 
 use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
@@ -3863,6 +3864,8 @@ impl Engine {
             }
         }
         engine.playback_next_id = engine.playback_next_id.max(show.playbacks.next_id);
+        // TML-04: they name playbacks, so after all of those are in.
+        engine.check_timelines(&mut warnings);
         // EZY-01: a tile whose playback the file lacks is left out, with one warning.
         engine.easy = show.easy.clone();
         let mut dropped = 0;
@@ -4036,6 +4039,19 @@ impl Engine {
                     return None;
                 }
             }
+        }
+        if playback.kind == PlaybackKind::Timeline {
+            if playback.timeline.is_none() {
+                warnings.push(format!(
+                    "playback {id} left out: it is a timeline without its options"
+                ));
+                return None;
+            }
+            playback.cues.clear(); // TML-01: a timeline has no cues
+        } else if playback.timeline.take().is_some() {
+            warnings.push(format!(
+                "playback {id}: only a timeline has timeline options, left out"
+            ));
         }
         if playback.chase.check().is_err() {
             warnings.push(format!(
@@ -4480,6 +4496,9 @@ impl Engine {
     fn button_pair(&self, playback: &Playback) -> [Button; 2] {
         let kind = button_kind(playback);
         let best = kind.best_practice();
+        if playback.kind == PlaybackKind::Timeline {
+            return best;
+        }
         match &self.settings.handle_buttons {
             HandleButtons::BestPractice => best,
             HandleButtons::Titan => match kind {
@@ -4826,6 +4845,8 @@ impl Engine {
                     "playback {id} is a master: Flash, Swop and Latch are not for it"
                 ))),
             },
+            // TML-01: Play and Stop on its handle come with the transport.
+            Some(p) if p.kind == PlaybackKind::Timeline && on => refuse_timeline(p),
             _ => Ok(()),
         }
     }
@@ -4836,7 +4857,9 @@ impl Engine {
     /// list with `KillAtZero` (CUE-15) or a chase (CUE-31).
     fn settle(&mut self, id: PlaybackId) {
         // CUE-37, GRM-03: a master never fires.
-        if (self.playbacks.get(&id)).is_some_and(|p| p.kind.is_master()) {
+        // TML-08: nor does a timeline; its fader only sets its level.
+        let silent = |p: &Playback| p.kind.is_master() || p.kind == PlaybackKind::Timeline;
+        if (self.playbacks.get(&id)).is_some_and(silent) {
             return;
         }
         let trigger = self.settings.ltp_trigger_level;
@@ -5165,6 +5188,9 @@ impl Engine {
         let playback = (self.playbacks.get(&id))
             .filter(|_| !hidden(id))
             .ok_or(CoreError::UnknownPlayback(id))?;
+        if playback.kind == PlaybackKind::Timeline {
+            return refuse_timeline(playback);
+        }
         if !is_list(playback) {
             let holds = if playback.kind.is_master() {
                 "a master"
@@ -5487,6 +5513,14 @@ impl Engine {
                 slot,
                 master: master.to_string(),
             });
+        }
+        if let Some(p) = held.filter(|p| p.kind == PlaybackKind::Timeline) {
+            return refuse_timeline(p);
+        }
+        if record.kind == Some(PlaybackKind::Timeline) {
+            return Err(CoreError::TimelineRefused(
+                "A timeline is made with Timeline, not recorded".into(),
+            ));
         }
         if record.add.is_some() && (record.mode.is_some() || record.cue.is_some()) {
             return Err(CoreError::InvalidCommand(
@@ -6139,6 +6173,7 @@ impl Engine {
             }
             run.edited = true;
         }
+        self.timeline_follow_cues(id, |n| (n != cue).then_some(n)); // TML-03
         Ok(())
     }
 
@@ -6182,6 +6217,7 @@ impl Engine {
             run.renumbered(|n| if n == cue { to } else { n }); // CUE-08
             run.edited = true;
         }
+        self.timeline_follow_cues(id, |n| Some(if n == cue { to } else { n })); // TML-03
         Ok(())
     }
 
@@ -6206,6 +6242,14 @@ impl Engine {
             run.renumbered(|n| to(n).copied().unwrap_or(n)); // CUE-08
             run.edited = true;
         }
+        self.timeline_follow_cues(id, |n| {
+            Some(
+                (old.iter().position(|&o| o == n))
+                    .and_then(|i| numbers.get(i))
+                    .copied()
+                    .unwrap_or(n),
+            )
+        }); // TML-03
         Ok(())
     }
 
@@ -6339,7 +6383,11 @@ impl Engine {
             if let Some(run) = self.states.get_mut(&id).map(|s| &mut s.run) {
                 run.renumbered(|n| map.get(&n).copied().unwrap_or(n));
             }
+            // TML-03
+            self.timeline_follow_cues(id, |n| Some(map.get(&n).copied().unwrap_or(n)));
         } else if !copy {
+            // TML-03
+            self.timeline_follow_cues(id, |n| (!block.contains(&n)).then_some(n));
             // The cue after a moved-out next cue is next (as `delete_cue`).
             let after =
                 (self.playbacks.get(&id)).zip(self.states.get(&id).and_then(|s| s.run.next));
@@ -6744,6 +6792,7 @@ impl Engine {
             .remove(&id)
             .ok_or(CoreError::UnknownPlayback(id))?;
         self.states.remove(&id);
+        self.timeline_forget(id); // TML-03
         if self.unfold.is_some_and(|(list, _)| list == id) {
             self.leave_unfold(); // CUE-73
         }
@@ -6790,6 +6839,9 @@ impl Engine {
                         let Some(p) = tile.playback.and_then(|id| self.playbacks.get(&id)) else {
                             return bad("A tile needs a playback that exists");
                         };
+                        if p.kind == PlaybackKind::Timeline {
+                            return bad("A timeline cannot be on a tile yet");
+                        }
                         if kind == TileKind::List && !is_list(p) {
                             return bad("A list tile needs a cue list or a chase");
                         }
@@ -7094,6 +7146,12 @@ impl Engine {
             .ok_or(CoreError::UnknownPlayback(id))?;
         let slot = playback.slot;
         if let Some(kind) = change.kind {
+            let timeline = PlaybackKind::Timeline;
+            if kind != playback.kind && (kind == timeline || playback.kind == timeline) {
+                return Err(CoreError::TimelineRefused(
+                    "A timeline keeps its kind, and nothing becomes one".into(),
+                ));
+            }
             if kind != playback.kind && (kind.is_master() || playback.kind.is_master()) {
                 return Err(CoreError::InvalidOption(
                     "kind (a master stays one, and a playback cannot become one)".into(),
@@ -12715,6 +12773,14 @@ fn whole_fixtures(items: &[Item]) -> Vec<FixtureId> {
         .collect()
 }
 
+/// TML-01: what Record, Unfold, Flash, Swop and Latch say of a timeline.
+fn refuse_timeline<T>(playback: &Playback) -> Result<T, CoreError> {
+    Err(CoreError::TimelineRefused(format!(
+        "{}.{} holds a timeline",
+        playback.page, playback.slot
+    )))
+}
+
 /// CUE-26: a cue list or a chase.
 fn is_list(playback: &Playback) -> bool {
     playback.is_cue_list() || playback.kind == PlaybackKind::Chase
@@ -12756,7 +12822,7 @@ fn button_kind(playback: &Playback) -> ButtonKind {
         PlaybackKind::GroupMaster => ButtonKind::GroupMaster,
         PlaybackKind::SizeMaster => ButtonKind::SizeMaster,
         PlaybackKind::Cues if playback.is_cue_list() => ButtonKind::CueList,
-        PlaybackKind::Cues => ButtonKind::Memory,
+        PlaybackKind::Cues | PlaybackKind::Timeline => ButtonKind::Memory,
     }
 }
 

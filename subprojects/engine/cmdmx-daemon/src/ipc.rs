@@ -12213,7 +12213,7 @@ mod tests {
             r#"{"v":1,"cmd":"playback.bpm","id":3}"#,
             r#"{"v":1,"cmd":"playback.record","page":1,"slot":2,"mode":"Append","cue":3}"#,
             r#"{"v":1,"cmd":"playback.record","page":1,"slot":2,"update_mode":"Sideways"}"#,
-            r#"{"v":1,"cmd":"playback.options","id":2,"kind":"Timeline"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":2,"kind":"Song"}"#,
             r#"{"v":1,"cmd":"playback.options","id":3,"chase":{"direction":"Sideways"}}"#,
             r#"{"v":1,"cmd":"playback.options","id":3,"list":"Loop"}"#,
             r#"{"v":1,"cmd":"cue.times","id":2,"fade_in":3}"#,

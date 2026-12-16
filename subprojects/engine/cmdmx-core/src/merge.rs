@@ -203,7 +203,9 @@ pub fn contents(open: &Engine, other: &Show) -> Contents {
         })
         .collect();
     palettes.sort_by_key(|p| p.number);
+    // TML-04: timelines are not offered yet.
     let mut playbacks: Vec<_> = (other.playbacks.playbacks.iter())
+        .filter(|p| p.kind != Kind::Timeline)
         .map(|p| ContentsPlayback {
             page: p.page,
             slot: p.slot,

@@ -176,6 +176,7 @@ pub fn render(show: &Show, time: &str) -> String {
             Kind::RateMaster => "Rate master",
             Kind::GroupMaster => "Group master",
             Kind::SizeMaster => "Size master",
+            Kind::Timeline => "Timeline",
         };
         let mut row = vec![
             p.page.to_string(),

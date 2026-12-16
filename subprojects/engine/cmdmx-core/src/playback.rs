@@ -24,6 +24,7 @@ use crate::effect::{Entry, Stack};
 use crate::palette::{RecordBy, RecordMode};
 use crate::patch::FixtureId;
 use crate::programmer::{GroupId, Item};
+use crate::timeline::Timeline;
 use crate::value::{Stored, Value};
 use crate::{CoreError, Timestamp};
 
@@ -440,6 +441,8 @@ pub enum Kind {
     GroupMaster,
     /// FX-54: masters the size of the effects that follow it.
     SizeMaster,
+    /// TML-01: tracks of clips and cue events over time; it has no cues.
+    Timeline,
 }
 
 impl Kind {
@@ -993,6 +996,9 @@ pub struct Playback {
     /// CUE-35, CUE-36: on a speed master only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub master: Option<Master>,
+    /// TML-01, 02: on a timeline only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeline: Option<Timeline>,
     /// In cue-number order (CUE-02); the merge reads the first until VS3-03. None on a master.
     pub cues: Vec<Cue>,
 }
@@ -1024,6 +1030,7 @@ impl Playback {
             list: ListOptions::default(),
             chase: ChaseOptions::default(),
             master: None,
+            timeline: None,
             cues: vec![Cue::new(values)],
         }
     }

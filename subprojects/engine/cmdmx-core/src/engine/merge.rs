@@ -274,6 +274,7 @@ impl Engine {
         let by_number: BTreeMap<u32, &Palette> = pal_list.iter().map(|p| (p.number, *p)).collect();
         let by_id: BTreeMap<PaletteId, &Palette> = pal_list.iter().map(|p| (p.id, *p)).collect();
         let at: BTreeMap<(u16, u16), &Playback> = (other.playbacks.playbacks.iter())
+            .filter(|p| p.kind != crate::playback::Kind::Timeline) // TML-04: not offered yet
             .map(|p| ((p.page, p.slot), p))
             .collect();
 
