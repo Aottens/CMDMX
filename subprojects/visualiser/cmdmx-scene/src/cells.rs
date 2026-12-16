@@ -42,7 +42,7 @@ pub struct CellLens {
 }
 
 /// Which light a beam or lens carries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Source {
     Body,
     Cell(usize),

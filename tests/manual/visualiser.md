@@ -368,6 +368,27 @@ pictures (`--mvr`). The house light at 0 % for the pictures. This part counts it
 - [ ] Stap 117: the owner judges the shafts, the floor, the stand-ins and the movement; the manual's *What it shows*
       matches.
 
+## V3l: beams cut by trusses (VIS-103..108)
+CMDMXVIZ on its own, a show of the run only, Art-Net to 127.0.0.1 only, the house light at 0 % for the pictures. The
+scenes: a fan of twelve movers behind a truss; 36 spots on three trusses; a pipe in a beam; a lamp aimed up through the truss it
+hangs from; a beam along a truss; the bench rig (200 fixtures) with two trusses in its beams. This part counts its own
+steps: Stap 1/9 is Stap 118.
+- [ ] Stap 118: the fan at haze 50 and 100 %, from the front, from below and in Top: each chord, diagonal and the pipe
+      a dark line through the beam, going on into its own shadow on the floor. Screenshots, beside the approved look
+      (`docs/screenshots/visualiser-v3l-proposal.jpg`).
+- [ ] Stap 119: a lamp aimed up through its own truss, and a beam along a truss: no beam that blinks out or turns hard.
+- [ ] Stap 120: the same pictures with gobos in: shafts and shadows together, on the deck and on the floor in
+      front of it.
+- [ ] Stap 121: the fan sweeping slowly past the truss, filmed and compared frame by frame, in *Full* and *Fast*: no
+      jump, no flicker, no grain.
+- [ ] Stap 122: *Full* against *Fast*: the same floor, and lines in the air in both.
+- [ ] Stap 123: no truss, this build against the one before V3l: the same picture.
+- [ ] Stap 124: frame times off the screen, waiting for the GPU (a window's own rate says little on macOS): one view
+      (60 in *Full*), four views (at least 30), gobos in, and the bench rig in *Fast*; many slanted lamps without
+      trusses against the build before the pools changed (FIX-98). Write the numbers down.
+- [ ] Stap 125: the time of picking the tubes with the bench rig: at most 2 ms a frame.
+- [ ] Stap 126: the owner judges the shadows in the air and on the floor; the manual's *What it shows* matches.
+
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
       the test bundle, its UserDefaults and the temp folder removed.

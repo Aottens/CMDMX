@@ -12,6 +12,7 @@
 
 mod beam;
 mod camera;
+mod cuts;
 mod edit;
 mod gobo;
 mod net;
@@ -516,6 +517,7 @@ fn main() {
             }),
             FrameTimeDiagnosticsPlugin::default(),
             beam::BeamPlugin,
+            cuts::CutPlugin,
         ))
         .insert_resource(ClearColor(Color::srgb(0.01, 0.01, 0.015)))
         .insert_resource(GlobalAmbientLight {
@@ -542,6 +544,13 @@ fn main() {
         .add_systems(
             Update,
             gobo::dress.after(rig::aim_beams).before(rig::relight),
+        )
+        .add_systems(
+            Update,
+            cuts::cut
+                .after(rig::aim_beams)
+                .before(rig::relight)
+                .run_if(resource_changed::<Current>),
         )
         .add_systems(
             Startup,

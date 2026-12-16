@@ -319,8 +319,8 @@ so, for example **line 2: no data for 5 s**.
 - **Light**: a lit lens glows in the fixture's colour, brighter with its level. At full it shines brighter than white
   and blooms over its surroundings, as a camera sees a lamp; at a low level it only glows. It blooms most when it
   faces you and least seen from the side, and not at all when something stands in front of it. A lit fixture draws a beam that leaves the lens as wide as
-  the lens and widens from there. It ends on the first part of the stage it meets (a wall, a screen, a deck, a truss),
-  or on the floor, with a pool lying on that surface; a beam that lands at an angle makes a long pool, brightest near
+  the lens and widens from there. It ends on the first part of the stage it meets (a wall, a screen, a deck), but goes
+  on past a truss or a pipe (see *Trusses in a beam*), or on the floor, with a pool lying on that surface; a beam that lands at an angle makes a long pool, brightest near
   the lamp. Overlapping beams add up. An imported model does not stop light
   yet. Lens, beam and pool have one colour, the one the fixture has in CMDMX's Plan; a fixture without colour shows
   warm white. Master, grand master and blackout darken it as they darken the output. The light is what the lamp gets,
@@ -365,6 +365,13 @@ so, for example **line 2: no data for 5 s**.
     after twelve they start again. The beam is cut as a gobo would cut it, but not by the lamp's own pattern. The
     inspector's *Gobo* row names the slot and says "(stand-in)" when the picture is one of these, or "no slots" when the
     profile has a gobo channel without slots: then no gobo is drawn.
+- **Trusses in a beam**: a beam goes on past a truss or a pipe, and each tube in it, chords, diagonals and the pipe
+  itself, throws its shadow: a dark line through the beam in the haze and on the floor, the decks and the parts the
+  light lands on. A tube close to the lens takes a little light from the whole beam; one far from the lens draws a
+  sharp line. The shadows move with the lamp, the truss and the zoom, and a lamp hung under its truss and aimed down
+  is not touched by it. In the air a beam shows its four strongest tubes;
+  on the floor and the parts it shows all of them, up to 64. A truss or support from an MVR is an imported model and
+  cuts nothing yet, and a deck, a wall or a set piece ends a beam without a shadow of its edge.
 - **Zoom and strobe**: the beam widens and narrows with Zoom over the profile's zoom range; a strobe flashes, from
   1 to 20 flashes a second over its range; a closed shutter is dark. A profile that calls its strobe channel Shutter
   (the Phantom 25, the beamZ Fuze) flashes the same. Values show as they arrive, without smoothing.

@@ -1433,13 +1433,14 @@ It amends VIS-29 and builds on VIS-36, 80, 83, 99 and 100. It needs no CMDMX cha
   thicker than the lens; in front of the tube 0; past its end 0; two tubes; a lens inside a tube.
 - **VIS-105** **Dark rays in the haze** (amends VIS-80, VIS-83, VIS-99). The light of a beam is lowered by the shade of
   its tubes, worked out along each view ray in one go, so without steps or grain. Per beam the tubes with the strongest
-  shade count: eight in *Full*, four in *Fast*, each a constant. With a gobo in, both show.
+  shade count: four in *Full* (eight until the run of VZB-45, by VIS-108's rule) and four in *Fast*, each a constant. With a gobo in, both show.
   - A tube's strength, by which it is picked, starts at 0 at the beam's rim and grows as the tube comes further in.
   - A picked tube fades in and out at that limit: it has its full shade when it is twice as strong as the strongest tube
     left out, none when it is just as strong, and evenly in between. With no tube left out all have their full shade.
 
   Tests `vis_105_…` on the shader's twin in `cmdmx-scene`: along a ray the same as the mean of VIS-104 over 1000 points
-  of it, at most 0.02 off; the strongest tubes are picked; a tube outside the beam is not; a tube as strong as the
+  of it, at most 0.02 off for one tube; for the tubes of a beam together at most 0.02 on 97 % of the rays and never more
+  than 0.06 (owner, 2026-12-16); the strongest tubes are picked; a tube outside the beam is not; a tube as strong as the
   strongest left out, one and a half times and twice as strong.
 - **VIS-106** **The truss's pattern on the stage** (amends VIS-100). The floor and every part the visualiser draws itself
   (VIS-30), trusses too, lose a lamp's light by the shade of its tubes at that point; another lamp's light there stays.

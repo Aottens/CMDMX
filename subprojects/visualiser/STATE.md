@@ -1,6 +1,6 @@
 # visualiser — State
 
-_Last updated: 2026-12-16 (FIX-98)_
+_Last updated: 2026-12-16 (VZB-43..45)_
 
 ## Current step
 CMDMXVIZ V1 (`specs/modules/visualiser.md`) is built: VIS-01..14 met, the hand run in
@@ -301,10 +301,24 @@ V3k's gobos, VZB-40 + VZB-41 + VZB-42 (VIS-97..102):
 - The run: `tests/manual/runs/2026-12-15-VZB-40-42.md`. A window's frame rate says little on macOS (60 or 30, less when
   covered): compare builds by drawing off the screen and waiting for the GPU.
 
+V3l's truss shadows, VZB-43 + VZB-44 + VZB-45 (VIS-103..108):
+- `cmdmx-scene/src/shadow.rs`: `Part::tubes` gives the bars of a Truss or Pipe, `Shadow` a bar seen from a lens (two
+  planes and a length), `Shadow::shade` how much of the lens it hides at a point. `Tubes::meeting` finds the bars in a
+  beam, `pick` the strongest with their fade: `AIR_FULL` 4 (eight cost 2 ms more in four views), `AIR_FAST` 4,
+  `FLOOR_TUBES` 64.
+- The shade of a bar goes to 0 from 1.25 times its radius off the lens middle to the bar itself, so a head that turns
+  past its own truss does not blink (VIS-104).
+- Air: `cut_air` is `beam.wesl`'s twin: per bar the dark stretch of the view ray by five half lines, its mean by four
+  Gauss points, spread over the ray's quarters. Stage: `lit.wesl`, `StandardMaterial` less the light the bars hide, on
+  the room floor and every part `rig.rs` draws itself; bodies and models keep `StandardMaterial`.
+- `cmdmx-viz/src/cuts.rs` writes one buffer of a fixed size. A beam finds its rows by `cut.x`, its light by
+  `SpotLight.shadow_depth_bias`, which Bevy reads only with shadow maps; turn those on and this needs another place.
+- `lit.wesl` copies a part of Bevy 0.20's lighting (the cluster loop): look at it again when Bevy goes up.
+- The run: `tests/manual/runs/2026-12-16-VZB-43-45.md`.
+
 ## Next
 CMDMXVIZ ships in the service candidate as a preview (DECISIONS 2026-12-13); the site's landing page has a CMDMXVIZ
-block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i to V3k are built. Next: V3l, beams
-cut by trusses (VIS-103..108, VZB-43..45), approved by the owner; the trial is in `docs/research/beam-trusses.md`.
+block (WEB-38); IDEA-78's showcase show will give it a better screenshot. V4 and V3i to V3l are built. Next: FIX-103.
 FIX-66 waits on the owner (VIS-56).
 
 ## Good to know
@@ -331,8 +345,8 @@ FIX-66 waits on the owner (VIS-56).
   `subprojects/engine`) or set `CMDMX_DAEMON` to its path. CI builds it in the same job.
 - A debug build with Bevy is about 6 GB of `target/`; `cargo clean` after a task (the disk is tight).
 - Stage choices the spec leaves open: a Screen is 0.02 m deep and an LedWall 0.1 m, both behind their front face;
-  Stairs rise from the front edge to the back; a Truss stops light on its square envelope and a Pipe on its side
-  only (no end caps); a Room is met only from the inside. Every number must be finite and a Mesh's scale above 0,
+  Stairs rise from the front edge to the back; a Truss and a Pipe stop no light (VIS-103); a click still finds them by
+  their envelope; a Room is met only from the inside. Every number must be finite and a Mesh's scale above 0,
   since JSON cannot hold an infinity. A `.gltf` is copied in alone, so one with external buffers will not open.
 - Choices of VZB-10: a bar cell's lens is the distance between its cells (one cell: 0.04 m); the pool's light sits at
   the lens, so nothing behind it is lit (FIX-55; angle 0.5–170°); `Stage::deck()` takes Rooms and Decks only, 0 without; V1's deck

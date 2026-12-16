@@ -43,7 +43,7 @@ plan, effect layers and pixel effects, zones with video and NDI in planes and vo
 programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), a volunteer
 perhaps in Easy mode; the Plan's views (ZDB-03); a second Mac on the console, built, its run on two Macs
 (LNK-05). Beside it run the open-hardware desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next
-release that opens MVR plots and draws gobos ([spec](specs/modules/visualiser.md)).
+release that opens MVR plots, draws gobos and cuts beams with trusses ([spec](specs/modules/visualiser.md)).
 [`STATE.md`](STATE.md), [`BACKLOG.md`](BACKLOG.md), [manual](https://aottens.github.io/CMDMX/).
 
 ## What works today
@@ -425,6 +425,8 @@ drag onto a card.*
 - Gobos: a gobo cuts the beam into shafts in the haze and lies as a picture in the pool; it shakes, turns, zooms and its
   wheel runs as the DMX says. The picture comes from the GDTF file or the QLC+ library, else one of twelve stand-ins,
   which the inspector names; 60 fps with 34 spots and every gobo in on a MacBook Air.
+- Trusses in a beam: a beam goes on past a truss or a pipe, and each of its tubes throws a shadow, a dark line through
+  the haze and on the floor and the parts behind it, that moves smoothly with the head.
 - Every change to the stage is one undo step: ⌘Z and ⇧⌘Z in the window, the last 100; a change is written at once
   when CMDMXVIZ quits.
 - Tools: Select (**V**), Orbit (**O**), Pan (**H**, or Space held), Zoom (**Z**) and Frame (**F**), each with its
