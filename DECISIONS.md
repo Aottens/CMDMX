@@ -5,6 +5,20 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-16 — An ecosystem of apps that each run alone (IDEA-87, owner)
+
+**Decision:** The owner wants an ecosystem: CMDMX, CMDMXVIZ and later a presentation app (IDEA-87). Each is a complete app that
+runs without the others, so a user adopts the whole system or only a part of it. The presentation app is a track of its own that
+starts after the first service on CMDMX.
+
+**Alternatives considered:** presentation as a part of CMDMX; a suite whose apps need each other or a shared server; keeping
+ProPresenter and only linking to it.
+
+**Reasoning:** CMDMXVIZ already works this way. A church can start with one app and keep what it has for the rest, and an app
+that stops takes no other down. Nothing in CMDMX has to change for it now.
+
+**Reversal trigger:** the apps turn out to be used only together, so that running apart costs more than it gives.
+
 ## 2026-12-16 — The README stays one screen (owner)
 
 **Decision:** `README.md` is a landing page of at most 100 lines. A new feature goes in the manual and no longer gets a bullet

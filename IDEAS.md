@@ -112,6 +112,7 @@ the backlog, not the whole idea.
 | IDEA-84 | Before a spec is written, the harness judges whether field research is needed; if so, research agents report on how others solve it first | built (RSB-01); spec `research.md` RSC-01..09 | harness, now (owner, 2026-12-14) | RSC: the harness (`CLAUDE.md`), `docs/research/` |
 | IDEA-85 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md`; V3j VIS-92..96 (VIZ-14), research `docs/research/beam-look.md`; V3k VIS-97..102, gobos, built (VIZ-15), research `docs/research/beam-gobos.md`; V3l VIS-103..108, beams cut by trusses, built (VIZ-16), research `docs/research/beam-trusses.md` | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
 | IDEA-86 | Placing parts in CMDMXVIZ feels vague (a click adds at once): navigation tools first, then a place button and a ghost to place with | specced: `visualiser.md` VIS-86..91 (VIZ-13; approved 2026-12-14); research `docs/research/visualiser-tools.md` | CMDMXVIZ track, now (owner 2026-12-14) | VIS-12, 37, 38, 41, 63, 69 (`ui.rs`, `window.rs`) |
+| IDEA-87 | A presentation app of our own, as ProPresenter: songs, layouts, several screens, NDI, Blackmagic, corner pin and edge blend; runs fully without CMDMX, and together they form an ecosystem | triaged | a track of its own, after the first service (owner 2026-12-16) | a new product with its own brief; MED, CTL, TML, LNK and BRD as touch points |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1524,3 +1525,44 @@ now; research `docs/research/visualiser-tools.md`, spec V3i, `visualiser.md` VIS
 **What it touches now:** VIS-41 (a click adds at the middle of the view), VIS-63 (the sidebar's groups), VIS-12 and 69
 (navigation), V3b's question 1 (no edit mode).
 **Open:** a truss snapping end to end; turning while placing; a menu bar with Insert.
+
+### IDEA-87 — A presentation app of our own, and an ecosystem (2026-12-16)
+**Owner's intent:** "een ProPresenter achtige applicatie [...] die onze look and feel heeft. Belangrijk voor mij zijn
+Blackmagic integratie, NDI, meerdere schermen, 1 centrale database aan nummers, schermopmaak, layouts, bediengemak,
+snelheid, bij beamers edge blend en aanpassen van losse projectoren (corner pin enzo). Integratie met CMDMX"; "Ding is
+inderdaad dat ik een ecosysteem wil ontwikkelen"; "het wordt een volledig eigen app die los kan draaien van de rest, dus
+je kan ervoor kiezen om het systeem volledig te adopteren, of slechts een gedeelte."
+**Shape, as decided by the owner:**
+- An app of its own, complete without CMDMX or CMDMXVIZ. A user adopts the whole system or only a part of it.
+- Together they know each other; the look and feel is the same.
+**What follows from that (proposed):**
+- No app needs another one to start, to open its files or to run a service; one that stops takes no other down.
+- Each app keeps its own data. Connected, they refer to each other's songs and cues; there is no shared database that
+  one of them must host. The central song library belongs to the presentation app and serves its own Macs.
+- The links also work with other makers' products, over MIDI, OSC and NDI: CMDMX beside ProPresenter, our presentation
+  app beside another console.
+- Code is shared when the second app needs it, not as a platform built in advance.
+**Triage:**
+- Phase: a track of its own, after the first service on CMDMX (owner, 2026-12-16). A brief comes first, as
+  `specs/visualiser-brief.md` did, with field research (ProPresenter, FreeShow, OpenLP and others).
+- Proposed order: (1) songs, service list, layouts, audience and stage screens, NDI out, the link with CMDMX;
+  (2) video, Blackmagic out, a second Mac; (3) corner pin, then edge blend.
+**What it touches now:** nothing forced. Reusable: the media library's model (MED), the NDI loader (ZON-14, receiving
+only), the login and Bonjour (LNK), the app's theme. Not reusable: `cmdmx-media`'s video, at most 256 px (ZON-13).
+A timeline per song (TML) can refer to a song of this app in a later schema.
+**Found so far (2026-12-16, first look, not field research):**
+- CCLI takes no new partners for the SongSelect API (<https://documenter.gw.postman.com/view/metadata/TzseGkmA>).
+- DeckLink Duo 2 and Quad 2 need a Mac Pro; UltraStudio Express HD gives fill and key
+  (<https://www.blackmagicdesign.com/products/decklink/techspecs>,
+  <https://www.blackmagicdesign.com/products/ultrastudio/techspecs>). Nothing tried on hardware.
+- NDI's SDK is royalty-free, with terms on naming, linking and the EULA when its library is shipped
+  (<https://docs.ndi.video/all/developing-with-ndi/sdk/licensing>).
+**Open questions:**
+- Licence and price for the whole: IDEA-21's free universe says nothing for this app or CMDMXVIZ. Free apart and paid
+  together, a price per app, or one licence?
+- Its name: "DMX" does not fit; is Colourmotion the name over all of them?
+- How songs get in without the API: pasted text, files from SongSelect, an import from ProPresenter; which formats.
+- What the song library is on two Macs: one that serves with a copy on the other, or files that sync.
+- Who holds the service list when CMDMX and this app run together, and what *Next* does when one of them is gone.
+- Whether screens on one Mac stay in step well enough for an edge blend with moving video; try it before promising it.
+- macOS only, as CMDMX's app, or also Windows, where many churches run their presentation.
