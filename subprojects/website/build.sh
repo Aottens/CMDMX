@@ -7,7 +7,7 @@ site=$here/_site
 rm -rf "$site"; mkdir -p "$site/screenshots"
 cp "$here/index.html" "$here/style.css" "$site/"
 cp -R "$here/brand" "$site/brand"
-cp "$root"/docs/screenshots/*.png "$site/screenshots/"
+cp "$root"/docs/screenshots/*.png "$root"/docs/screenshots/visualiser-show-*.jpg "$site/screenshots/"
 if [ -f "$here/CNAME" ]; then cp "$here/CNAME" "$site/CNAME"; fi
 
 err=$(mktemp); trap 'rm -f "$err"' EXIT

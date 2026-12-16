@@ -25,10 +25,14 @@ macOS 15+.
 The goal is a well-working general DMX console for any venue and any operator. Its first proof is a full live show
 run on it from start to finish: moving-head washes, mixed RGBW / RGB+Lime / RGB pars and theatre spots.
 
-![The main screen: fixtures, groups, gel colour palettes, the programmer, function keys, keypad, softkeys and playback faders](docs/screenshots/main-screen.png)
+![The main screen: groups, gel colour, position and gobo palettes, function keys, keypad, softkeys and playback faders](docs/screenshots/main-screen.png)
 
-*The main screen on a copy of a real show: LEE gel palettes, five pars in the programmer (red) at 80 % on L164
-Flame Red, four playbacks up on page 1.*
+*The main screen on a test show of 62 fixtures: groups, LEE gel, position and gobo palettes, twelve spots in the
+programmer (red) on L126 Mauve, and the cue list running by itself.*
+
+![CMDMXVIZ: the same show in 3D, magenta and light blue spots in haze over a stage with three trusses](docs/screenshots/visualiser-show-colour-run.jpg)
+
+*The same show at the same cue in CMDMXVIZ, our 3D visualiser, lit from the DMX each lamp gets.*
 
 ![The Plan window: a rig from above in its live colours, with two zones drawn as frames](docs/screenshots/plan-window.png)
 
