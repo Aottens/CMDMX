@@ -314,6 +314,9 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
 - **SHW-50** **The next schema: the Easy view** (SHW-04 migration; P2-18, IDEA-83). The show may carry `easy`, as
   `easy.md` EZY-01 says; an older show loads with none. The build that merges first takes the lower number. Tests
   `shw_50_…`.
+- **SHW-51** **The next schema: a dimmer's range** (SHW-04 migration; LIB-49, proposed 2026-12-16). A profile's Dimmer may carry
+  `range {dark, from, to}`. The migration only raises the schema: a profile in an older show stays as it is until
+  Update profile (PAT-42). The build that merges first takes the lower number. Tests `shw_51_…`.
 
 ## Schema sketch (v1)
 
