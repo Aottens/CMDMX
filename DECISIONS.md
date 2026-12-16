@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-16 — More goes into 0.13.0 before it is cut, the web remote first (owner)
+
+**Decision:** 0.13.0 is not cut yet: the owner wants more in it, and picked the web remote on an iPad as the next spec
+(IDEA-06, P2-19, `remote.md` RMT-17..33). Proposed with that spec, approved when its PR is merged: the first service
+(VS4-03) runs on 0.13.0 in place of 0.12.0 (REL-26), and the tablet shows the Easy view only, behind a password of its own.
+
+**Alternatives considered:** cut 0.13.0 now and ship the web remote in a later release; the first service on 0.12.0, as
+REL-26 said; a page with all playbacks and faders on the tablet.
+
+**Reasoning:** Easy mode was finished on 2026-12-14, after 0.12.0 was cut, and the owner wants it usable at the first
+service; a volunteer may stand away from the Mac. The Easy view already says what a volunteer may do, and the engine
+already does what a tap means, so the page needs no logic of its own.
+
+**Reversal trigger:** a service planned before the web remote is done: then 0.13.0 is cut without it.
+
 ## 2026-12-16 — The Plan's views and zones in them: what ZDB-03 chose where the criteria were silent (ZON-26, 27)
 
 **Decision:** The app maps places and zones to a view's two coordinates and back; the engine keeps every zone rule.

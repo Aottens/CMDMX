@@ -11,19 +11,20 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
-1. The first service (VS4-07, VS4-03 below), a volunteer perhaps in Easy mode (IDEA-83); 1.0 if it goes well (REL-26).
-2. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
-3. Zones (IDEA-63, IDEA-65) play video, NDI and the media library, stand in space and fill volumes, set in the app.
-4. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
-5. CMDMXVIZ ships in the service candidate as a preview, gobos and truss shadows included; next FIX-110.
-6. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
-7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
+1. Easy on a tablet (IDEA-06, `remote.md`): WRB-01 + WRB-02, then WRB-03..05; then the service candidate (REL-26).
+2. The first service on it (VS4-07, VS4-03 below), a volunteer perhaps in Easy (IDEA-83); 1.0 if it goes well.
+3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
+4. Zones (IDEA-63, IDEA-65) play video, NDI and the media library, stand in space and fill volumes, set in the app.
+5. Fixture extras wait on XTR-07's run below; a deck key's ⌥-drop while unfolded waits on the Stream Deck lines below.
+6. CMDMXVIZ ships in the service candidate as a preview, gobos and truss shadows included; next FIX-110.
+7. A second Mac on the console (IDEA-77) is built; the release with it waits on LNK-05 below.
+8. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):
 - VS4-03 the first service on CMDMX, Lightkey as fallback: pick a Sunday. It needs VS4-07 first and the programming
   below (`tests/hardware/church.md`); the same run checks FIL-03 on the Eurolite (Open keeps this Mac's output).
-- VS4-07 the service candidate's DMG on the church Mac, not in the week of a service (`tests/hardware/release.md`).
+- VS4-07 the service candidate's DMG, once cut, on the church Mac, not in a service week (`tests/hardware/release.md`).
   VS8-01 rides along: the shows move from the old folder to `~/Documents/CMDMX/Shows` there (BRD-08).
 - SPF-03 a real sleep during a running fade on the Eurolite and Art-Net (`tests/hardware/sleep.md`).
 - VS8-08 the notarised install (`tests/hardware/release.md`): needs the Apple Developer account first.
@@ -55,7 +56,7 @@ Programming and small checks:
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
 - VIS-16: light a lamp with only a shutter (77 QLC+ fixtures)? Follow a real master dimmer beside a virtual one?
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
-- REL-26 names no patch series for the release installed now (`specs/modules/release.md:41`, #327): name one or none.
+- REL-26 names no patch series for the release installed now (`specs/modules/release.md:48`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
 - Apple Developer Program: when, and as Colourmotion or as an individual; unlocks VS8-08 and VS8-10.
 - The dashboard's port: it shares 7320 with the phone remote's default (TRB-03). The website's domain name. Find the

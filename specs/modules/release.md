@@ -37,16 +37,18 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   with a message naming the tag. Cargo crate versions are not the product version and are not
   changed by a release.
 - **REL-26** *(amended 2026-11-14, owner: releases go by milestone; 2026-11-16, owner: 1.0.0 after the service;
-  2026-12-05, owner: the service runs on 0.11.0; 2026-12-09, owner (P2-12): the service runs on 0.12.0; 2026-12-13, owner (P2-17, approved): 0.13.0 adds a second Mac)* A
+  2026-12-05, owner: the service runs on 0.11.0; 2026-12-09, owner (P2-12): the service runs on 0.12.0; 2026-12-13, owner (P2-17, approved): 0.13.0 adds a second
+  Mac; 2026-12-16, owner: more is built into 0.13.0 before it is cut; proposed with P2-19, approved by merging its PR: the
+  service runs on 0.13.0)* A
   release goes out only when there is something to install, on the owner's word; a finished batch alone is no
-  reason. The release the first service runs on (VS4-03) is **0.12.0**, the service candidate, cut from `main` after
-  the assistant build (`assistant.md`, MCP-01..03) so a show the assistant programmed opens on it; 0.11.0 is never
-  installed on the church Mac. Until then batches land on `main` without a tag. **0.13.0** follows 0.12.0, cut from `main` after the
-  second-Mac builds (`link.md`, LNK-01..05), so a second Mac can operate the console. **1.0.0** follows when that service
-  has gone well, with the fixes of its gap review and P1-38 measured. A patch (`0.12.y`, then `1.0.y`) goes out only
+  reason. The release the first service runs on (VS4-03) is **0.13.0**, the service candidate, cut from `main`, on the
+  owner's word, after the web remote's builds (`remote.md` RMT-17..33, WRB-01..05). It carries what 0.12.0 lacks: Easy
+  mode (`easy.md`), Easy on a tablet and operating from a second Mac (`link.md`). 0.11.0 and 0.12.0 are not installed on
+  the church Mac. Until then batches land on `main` without a tag. **1.0.0** follows when that service
+  has gone well, with the fixes of its gap review and P1-38 measured. A patch (`0.13.y`, then `1.0.y`) goes out only
   for a defect that hits someone on an installed release; other fixes wait for the next release. *(Was: a sub-release per finished batch, a patch for everything
   else; then 1.0.0 as the release the service runs on; then 0.10.0, which was never installed and cannot open a
-  schema 16 show.)* After each milestone release comes a gap
+  schema 16 show; then 0.11.0; then 0.12.0, which has no Easy mode.)* After each milestone release comes a gap
   review from a new angle, with the app running as well as the code read; an angle that gives no daily
   points any more is dropped (owner, 2026-11-02, DECISIONS).
 - **REL-02** The app's `Info.plist` carries `CFBundleShortVersionString` = the version and

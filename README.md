@@ -40,10 +40,10 @@ wave with a ripple on top) colour the fixtures inside their frames.*
 Phase 1, under active development, not yet trusted for a full show. CMDMX has driven a real 56-fixture rig through a USB
 interface: fades comparable with Lightkey, and `kill -9` mid-show dropped no DMX frame. Phase 2 is well along: the rig
 plan, effect layers and pixel effects, zones with video and NDI in planes and volumes, the media library, and
-programming by asking an assistant. Next: the first full show on CMDMX (VS4-07 with VS8-01, then VS4-03), a volunteer
-perhaps in Easy mode; a second Mac on the console, built, its run on two Macs (LNK-05). Beside it run the open-hardware
-desk (HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next release that opens MVR plots, draws gobos
-and cuts beams with trusses ([spec](specs/modules/visualiser.md)).
+programming by asking an assistant. Next: Easy mode on a tablet (WRB-01..05), then the first full show on CMDMX (VS4-07
+with VS8-01, then VS4-03); a second Mac on the console, built, its run on two Macs (LNK-05). Beside it run the desk
+(HWB-10, HWB-11) and CMDMXVIZ, our 3D visualiser, a preview in the next release that opens MVR plots, draws gobos and
+cuts beams with trusses ([spec](specs/modules/visualiser.md)).
 [`STATE.md`](STATE.md), [`BACKLOG.md`](BACKLOG.md), [manual](https://aottens.github.io/CMDMX/).
 
 ## What works today
