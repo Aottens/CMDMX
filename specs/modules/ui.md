@@ -190,7 +190,7 @@ control sends an existing command (CLAUDE.md). Nothing in this spec adds lightin
   header.
   - Main context: Set Legend works on palettes and handles (PAL-29, PBK-38); Playback Options
     and Edit Times open the Playback Options screen for the last tapped handle (PBK-39);
-    Shapes & Effects (phase 2) and Timecode (phase 3) are disabled; Lock works (UI-38); Undo
+    Shapes & Effects and Timecode (both phase 2; Timecode opens the Timeline window from `timeline.md` TML-28 on) are disabled; Lock works (UI-38); Undo
     (G, also in the Selection context) undoes the newest step, its label under the name, disabled
     while there is none (amended 2026-10-22, VS5-03; `undo.md` UNDO-18).
   - Selection context (when something is selected): Next and Previous (Fix ±1), All

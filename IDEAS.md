@@ -30,7 +30,7 @@ the backlog, not the whole idea.
 | IDEA-02 | Colour picking in several models: RGB, CMY, HSL/HSI, gel numbers (LEE first) | basic picker done (VS2-06); gels specified 2026-10-28 (P1-23, #164; VS2-48, VS2-49 and VS2-50 done) | 1 (owner 2026-10-28, gels too) | PRG, PAL, IPC, UI |
 | IDEA-03 | Colour calibration so different fixtures match each other | triaged | 2 | LIB, PAT, core |
 | IDEA-04 | Phase 1 = programming the building blocks of any show (robust programmer); cue lists and busking both run on them | accepted 2026-10-17 | 1 | PRD, PRG, new `cuelists.md` |
-| IDEA-05 | Timeline synced to Ableton; drag presets onto it for easy timecoded shows | triaged | 3 | new `timeline.md` |
+| IDEA-05 | Timecode: a timeline per song on our own audio player or on LTC; drag cues, looks and presets onto it, or record them with Go | specified 2026-12-16 (P2-20, `timeline.md` TML-01..38; waits for the owner) | 2 (owner 2026-12-16; was 3) | `timeline.md`, MED, IPC, SHW, UI, REL |
 | IDEA-06 | Own web remote: anyone on the network with a password, from an iPad or the Mac's browser (replaces TouchOSC) | specced: `remote.md` RMT-17..33 (P2-19), the Easy view on a tablet | 2 (OSC bridge in 1); 0.13.0 (owner, 2026-12-16) | IPC, CTL, RMT, EZY |
 | IDEA-07 | Double-click a wheel to take that one attribute out of the programmer (release instead of recording 0) | done (VS2-05, #66) | 1 | PRG, IPC, app |
 | IDEA-08 | Browse the library by manufacturer, then model | done (P1-14; VS2-23 #86, VS2-25 #88) | 1 | LIB, IPC, app |
@@ -154,6 +154,17 @@ the backlog, not the whole idea.
 **Triage:** phase 3 (timelines are out of scope for now in `PROJECT.md`; "software first"). Sync options to choose later: MIDI Time Code or LTC (absolute time), MIDI clock or Ableton Link (tempo and beat, no absolute position). Builds on cue lists (IDEA-04) and palettes.
 **Open questions:** sync to song position (timecode) or to the beat, or both?
 **Research (2026-11-09):** the LG Lighting Smart 5 records running cues against an audio file, edits them on a waveform and plays shows from a list, with MIDI and LTC on the same recorder; a workflow to weigh when this idea is planned (`docs/research/smart5-console.md`). Phase unchanged.
+**Owner's words (2026-12-16):** "Idee, timecode, dat wil ik er redelijk snel in hebben. LTC, maar ook een timeline dat je
+zelf playback kan doen vanuit CMDMX."
+**Read back by Claude, the same day:** one timeline per song or show, with cues, looks and presets put on it by dragging or
+recorded live with Go while the music runs; two clocks for the same timeline: internal (CMDMX plays the audio file with
+play, pause and seek, and shows its waveform) and LTC (the time comes in as an audio signal, from Ableton for example).
+When LTC drops out it runs on briefly and then holds. The owner answered "Ja, spec starten".
+**Phase:** 3 → 2 (owner, 2026-12-16; DECISIONS). It does not hold up the release for the first service.
+**Answered:** the open question of 2026-10-17 (song position or beat): song position. Following Ableton's beat stays
+IDEA-16, which no longer waits for or precedes this one: they share no code.
+**Spec:** `timeline.md` TML-01..38 and ADR-016 (P2-20), with its questions for the owner; builds TLB-01..09 in `BACKLOG.md`;
+field research in `docs/research/timecode-timeline.md`.
 
 ### IDEA-06 — Own web remote with a password (2026-10-17)
 **Owner's intent:** in the church a TouchOSC layout on an old iPad mini in another room is the remote today. Rather: our own web app, usable by anyone on the network who has the password, from an iPad or the browser on the Mac there. Hardware control (BCF2000 or similar) in the church is wanted too.
@@ -333,7 +344,7 @@ Criteria: `programmer.md` PRG-71..84 (PRG-05/06 amended), `ipc.md` IPC-48, `ui.m
 **Owner's intent:** besides Tap and typing, a BPM master can sync to Ableton and run chases at
 subdivisions or multiples of Ableton's tempo ("isn't that a sick new feature?").
 **Triage:**
-- Proposed phase 2 (busking depth), before the Ableton timeline of IDEA-05 (phase 3), which
+- Proposed phase 2 (busking depth), before the Ableton timeline of IDEA-05 (phase 3; phase 2 since 2026-12-16), which
   needs the same link. Owner to confirm or pull it into phase 1.
 - Touches now: only the shape of the BPM master. `cuelists.md` CUE-35 gives it a tempo set by
   Tap or typing plus a multiplier (/4 … ×4); a sync source would be a third way to set that

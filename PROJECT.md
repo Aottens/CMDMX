@@ -3,7 +3,7 @@
 Open-source, native macOS lighting console built on the Avolites Titan operating
 model (handles, programmer, IPCGBES palettes, fader modes, release masks, playback
 groups), built around a robust programmer: program the building blocks once, then run
-them as cue lists, busking pages or (later) a timeline.
+them as cue lists, busking pages or (specced, phase 2) a timeline.
 
 ## Client / Stakeholder
 - Owner: Aernout Ottens (Colourmotion). Product owner, reviewer, hardware tester.
@@ -22,8 +22,8 @@ them as cue lists, busking pages or (later) a timeline.
   - Output: Art-Net, sACN, ENTTEC-Pro-compatible USB (Eurolite USB-DMX512 PRO MK2 as reference)
   - Input: a general MIDI and OSC control layer (any device, Learn, feedback, portable mappings); Mackie Control (BCF2000 in MC mode, X-Touch) and the church TouchOSC remote are a profile and a client on it
   - Show file: one readable JSON file, autosave, git-friendly
-- Phase 2: show-running depth (tracking views, Move In Dark, …), shape generator, fader mode 3, nested/time palettes, align (fan moved to phase 1, IDEA-27), virtual faders, scene master, gel picker + colour calibration (IDEA-02/03), more USB interfaces (IDEA-01)
-- Phase 3: multi-user support (IDEA-34), timeline synced to Ableton/timecode (IDEA-05)
+- Phase 2: show-running depth (tracking views, Move In Dark, …), shape generator, fader mode 3, nested/time palettes, align (fan moved to phase 1, IDEA-27), virtual faders, scene master, gel picker + colour calibration (IDEA-02/03), more USB interfaces (IDEA-01), a timeline per song on our own audio player or LTC (IDEA-05, `specs/modules/timeline.md`; phase 3 until 2026-12-16)
+- Phase 3: multi-user support (IDEA-34)
 - CMDMXVIZ, our own 3D visualiser (IDEA-41): a program of its own that runs standalone or inside CMDMX, a track beside
   phase 1 since 2026-12-11 (`specs/visualiser-brief.md`)
 - Phases 3–9, not yet placed: pixel mapper, key frame shapes, set list, sACN input

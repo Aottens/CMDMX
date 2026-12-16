@@ -5,6 +5,19 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-16 — Timecode and the timeline move from phase 3 to phase 2 (IDEA-05, owner)
+
+**Decision:** The owner wants timecode "redelijk snel": LTC, and a timeline CMDMX plays by itself. IDEA-05 moves from phase
+3 to phase 2 and is specced now (P2-20, `timeline.md`; structure in ADR-016, proposed). Phase 3 keeps multi-user support
+(IDEA-34). The release the first service runs on does not wait for it (REL-26 is unchanged).
+
+**Alternatives considered:** leave it in phase 3, after the first service; LTC alone, with times on the cues of a list.
+
+**Reasoning:** the building blocks it plays (cue lists, looks, palettes, effects) are done, so it needs no other phase 3
+work. Following Ableton's beat (IDEA-16) stays apart: it gives a tempo, not a place in the song.
+
+**Reversal trigger:** the first service needs the time: then its builds wait, the spec stays.
+
 ## 2026-12-16 — The Easy page's token is derived, not stored, and its wire says what to show (RMT-18, 21; WRB-01, 02)
 
 **Decision:** The Easy token is a SHA-256 over a fixed text and the stored password hash, the same for every tablet.

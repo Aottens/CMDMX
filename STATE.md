@@ -14,7 +14,7 @@ fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
 1. Easy on a tablet (IDEA-06, `remote.md`): the engine serves it; WRB-03..05 next; then the service candidate (REL-26).
 2. The first service on it (VS4-07, VS4-03 below), a volunteer perhaps in Easy (IDEA-83); 1.0 if it goes well.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
-4. Zones (IDEA-63, IDEA-65) play video, NDI and the media library, stand in space and fill volumes, set in the app.
+4. The timeline and timecode (IDEA-05, phase 2, `timeline.md`): TLB-01 first, LTC after it; no release waits for it.
 5. Blackout on lamps that dim and strobe on one channel: DIM-03..05. Fixture extras wait on XTR-07's run below.
 6. The service candidate also carries CMDMXVIZ as a preview (next FIX-114) and a second Mac (IDEA-77; LNK-05 below).
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.

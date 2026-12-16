@@ -766,7 +766,7 @@ per-attribute or per-fixture times; per-step times, fixture overlap and speed mu
 on chases; LocalClock and Edge Sync; Ableton or MIDI-clock sync (IDEA-16, phase 2); the Rate
 Grand Master; cycle counts on a chase (`effects.md` FX-58 counts an effect's cycles); key profiles per user and
 beyond the two handle buttons (CUE-25); a Cue / Connect key on the keypad; Quick Build and Record Stage; autoloads, macros and timecode / MIDI triggers in cues
-(phase 3 for timecode); Blind editing; the set list. With Unfold (P1-46): opening on the cue page of the live cue, two lists unfolded at once,
+(timecode is `timeline.md`, phase 2); Blind editing; the set list. With Unfold (P1-46): opening on the cue page of the live cue, two lists unfolded at once,
 Unfold on the phone remote, and Titan's chase Insert Step by a typed number (Record to a cue number, CUE-04, does that).
 
 ## Owner decisions (P1-46, Unfold, 2026-12-03: every recommendation accepted)
