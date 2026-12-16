@@ -101,6 +101,49 @@ struct ZoneRect: Decodable, Equatable {
     var json: [String: Any] { ["x": x, "y": y, "z": z, "w": w, "h": h, "rot": rot] }
 }
 
+/// ZON-21: the plane a zone's canvas stands on. Unknown wire values read as `Top`.
+enum ZonePlane: Decodable, Equatable {
+    case top, front, side, volume
+    case tilted(pan: Double, tilt: Double)
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let s = try? c.decode(String.self) {
+            switch s { case "Front": self = .front; case "Side": self = .side; case "Volume": self = .volume; default: self = .top }
+        } else if let o = try? c.decode([String: [String: Double]].self), let t = o["Tilted"] {
+            self = .tilted(pan: t["pan"] ?? 0, tilt: t["tilt"] ?? 0)
+        } else { self = .top }
+    }
+
+    /// The wire form, for `zone.set`, `zone.create` and `zone.from_selection`.
+    var json: Any {
+        switch self {
+        case .top: return "Top"
+        case .front: return "Front"
+        case .side: return "Side"
+        case .volume: return "Volume"
+        case .tilted(let pan, let tilt): return ["Tilted": ["pan": pan, "tilt": tilt]]
+        }
+    }
+}
+
+/// ZON-22: the depth range of a flat zone; either end may be absent.
+struct ZoneDepth: Decodable, Equatable {
+    var near: Double?, far: Double?
+    var json: [String: Any] {
+        var f: [String: Any] = [:]
+        if let near { f["near"] = near }
+        if let far { f["far"] = far }
+        return f
+    }
+}
+
+/// ZON-23: a volume's box: centre (x, y, z), size w across, d deep, h high, and rot about the vertical.
+struct ZoneBox: Decodable, Equatable {
+    var x = 0.0, y = 0.0, z = 0.0, w = 1.0, d = 1.0, h = 1.0, rot = 0.0
+    var json: [String: Any] { ["x": x, "y": y, "z": z, "w": w, "d": d, "h": h, "rot": rot] }
+}
+
 struct ZoneLayer: Decodable, Equatable {
     var contents: [ZoneContent] = []
     var blend = "Over"
@@ -162,8 +205,14 @@ struct ZoneInfo: Decodable, Identifiable, Equatable {
     var fixture = -1
     var layers: [ZoneLayer] = []
     var status: [String] = []
+    // ZON-21..24: where the canvas stands. `corners` (x, y, z) of a Tilted zone only.
+    var plane = ZonePlane.top
+    var depth = ZoneDepth()
+    var box: ZoneBox?
+    var slice = "Front"
+    var corners: [[Double]]?
 
-    private enum CodingKeys: String, CodingKey { case id, name, handle, rect, order, members, exclude, bpm, output, top, gamma, fixture, layers, status }
+    private enum CodingKeys: String, CodingKey { case id, name, handle, rect, order, members, exclude, bpm, output, top, gamma, fixture, layers, status, plane, depth, box, slice, corners }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
@@ -180,6 +229,11 @@ struct ZoneInfo: Decodable, Identifiable, Equatable {
         fixture = (try? c.decode(Int.self, forKey: .fixture)) ?? -1
         layers = (try? c.decode([Tolerant<ZoneLayer>].self, forKey: .layers))?.compactMap(\.value) ?? []
         status = (try? c.decode([String].self, forKey: .status)) ?? []
+        plane = (try? c.decode(ZonePlane.self, forKey: .plane)) ?? .top
+        depth = (try? c.decode(ZoneDepth.self, forKey: .depth)) ?? ZoneDepth()
+        box = try? c.decode(ZoneBox.self, forKey: .box)
+        slice = (try? c.decode(String.self, forKey: .slice)) ?? "Front"
+        corners = try? c.decode([[Double]].self, forKey: .corners)
     }
 }
 

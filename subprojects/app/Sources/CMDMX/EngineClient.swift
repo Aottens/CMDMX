@@ -2633,8 +2633,13 @@ final class EngineClient: ObservableObject {
     }
     /// PLN-27: the metres between a bar's cells (0.01...2).
     func patchPlace(ids: [Int], cellPitch: Double) { patch("patch.place", ["ids": ids, "cell_pitch": cellPitch]) }
-    func patchPlaceEach(_ places: [(id: Int, x: Double, y: Double)]) {
-        patch("patch.place_each", ["places": places.map { ["id": $0.id, "x": $0.x, "y": $0.y] as [String: Any] }])
+    /// ZON-26: `z` is given by a drag in Front or Side.
+    func patchPlaceEach(_ places: [(id: Int, x: Double, y: Double, z: Double?)]) {
+        patch("patch.place_each", ["places": places.map { p -> [String: Any] in
+            var f: [String: Any] = ["id": p.id, "x": p.x, "y": p.y]
+            if let z = p.z { f["z"] = z }
+            return f
+        }])
     }
     func patchUnplace(ids: [Int]) { patch("patch.unplace", ["ids": ids]) }
     func patchArrange(ids: [Int], shape: String, fields: [String: Any]) {
@@ -2647,25 +2652,32 @@ final class EngineClient: ObservableObject {
     func settingsPlan(grid: Double) { patch("settings.plan", ["plan_grid": grid]) }
 
     // ZON-01..19: zones. Edits like `patch.place`; `zone.preview` is not an edit and goes through `liveZones`.
-    func zoneCreate(name: String, rect: ZoneRect? = nil, template: String? = nil, media: Int? = nil, ndi: String? = nil) {
+    func zoneCreate(name: String, rect: ZoneRect? = nil, plane: ZonePlane? = nil, template: String? = nil, media: Int? = nil, ndi: String? = nil) {
         var f: [String: Any] = ["name": name]
         if let rect { f["rect"] = rect.json }
+        if let plane, plane != .top { f["plane"] = plane.json }
         if let template { f["template"] = template }
         if let media { f["media"] = media }
         if let ndi { f["ndi"] = ndi }
         patch("zone.create", f)
     }
-    func zoneFromSelection(name: String, template: String? = nil, ndi: String? = nil) {
+    func zoneFromSelection(name: String, plane: ZonePlane? = nil, template: String? = nil, ndi: String? = nil) {
         var f: [String: Any] = ["name": name]
+        if let plane, plane != .top { f["plane"] = plane.json }
         if let template { f["template"] = template }
         if let ndi { f["ndi"] = ndi }
         patch("zone.from_selection", f)
     }
     /// One `zone.set` carries the given fields only (a drag on the Plan is one undo step).
-    func zoneSet(_ zone: Int, rect: ZoneRect? = nil, bpm: Double? = nil, output: String? = nil, top: Double? = nil,
+    func zoneSet(_ zone: Int, rect: ZoneRect? = nil, plane: ZonePlane? = nil, depth: [String: Any]? = nil, box: ZoneBox? = nil,
+                 slice: String? = nil, bpm: Double? = nil, output: String? = nil, top: Double? = nil,
                  gamma: Double? = nil, intensity: Double? = nil) {
         var f: [String: Any] = ["zone": zone]
         if let rect { f["rect"] = rect.json }
+        if let plane { f["plane"] = plane.json }
+        if let depth { f["depth"] = depth }
+        if let box { f["box"] = box.json }
+        if let slice { f["slice"] = slice }
         if let bpm { f["bpm"] = bpm }
         if let output { f["output"] = output == "Auto" ? NSNull() : output }   // "Auto" is the engine's null
         if let top { f["top"] = top }

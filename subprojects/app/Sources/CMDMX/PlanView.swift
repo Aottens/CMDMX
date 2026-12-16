@@ -24,6 +24,8 @@ struct PlanWindow: View {
     @State private var gridText = ""
     /// ZON-17: Zone is on; the next drag on an empty plan draws a zone.
     @State private var drawZone = false
+    /// ZON-26: which view of the rig the canvas shows; per window, not remembered.
+    @State private var side = PlanSide.top
 
     var body: some View {
         let programmer = engine.programmer
@@ -50,8 +52,11 @@ struct PlanWindow: View {
             a.handle != b.handle ? a.handle < b.handle : a.f.number < b.f.number
         }
         // PLN-23: drawn in handle order, a later one on top.
-        let symbols: [PlanSymbol] = placedList.sorted { before(($0.handle, $0.f), ($1.handle, $1.f)) }.map {
-            PlanSymbol(id: $0.f.id, number: $0.f.number, x: $0.p.x, y: $0.p.y, rot: $0.p.rot, cells: $0.f.cells, kind: $0.f.kind, parked: $0.f.parked)
+        // ZON-26: the canvas gets view coordinates, whatever the view.
+        let symbols: [PlanSymbol] = placedList.sorted { before(($0.handle, $0.f), ($1.handle, $1.f)) }.map { item -> PlanSymbol in
+            let v = side.view(x: item.p.x, y: item.p.y, z: item.p.z)
+            return PlanSymbol(id: item.f.id, number: item.f.number, x: v.a, y: v.b, rot: side.symbolRot(item.p.rot), cells: item.f.cells,
+                              kind: item.f.kind, parked: item.f.parked)
         }
         let strip: [PlanUnplaced] = unplaced.sorted(by: before)
             .map { PlanUnplaced(id: $0.f.id, number: $0.f.number, cells: $0.f.cells, kind: $0.f.kind, parked: $0.f.parked) }
@@ -62,8 +67,8 @@ struct PlanWindow: View {
                                   bg: NSColor(t.bg).cgColor)
         let placed = symbols.count
         let selectedItems = Set(programmer.selection)
-        let planZones: [PlanZone] = engine.zones.sorted { $0.order < $1.order }.map {
-            PlanZone(id: $0.id, fixture: $0.fixture, name: $0.name, rect: $0.rect, selected: selectedItems.contains(Item(fixture: $0.fixture)))
+        let planZones: [PlanZone] = engine.zones.sorted { $0.order < $1.order }.compactMap {
+            PlanZoneMap.zone($0, side: side, selected: selectedItems.contains(Item(fixture: $0.fixture)))
         }
 
         return PanelWindow(
@@ -75,6 +80,12 @@ struct PlanWindow: View {
                 // its room at the usual widths.
                 HStack(spacing: 8) {
                     if !popOut, let switcher { WindowSwitch(view: switcher) }
+                    // ZON-26: Top, Front or Side.
+                    HStack(spacing: 2) {
+                        ForEach(PlanSide.allCases, id: \.self) { s in
+                            Button(s.rawValue) { side = s }.buttonStyle(FlatButton(fill: side == s ? .blue : nil, compact: true))
+                        }
+                    }.fixedSize()
                     // PLN-13: Edit unlocks the plan; it changes nothing in the programmer.
                     Button("Edit") { if popOut { ui.planWindowEdit = !editing } else { ui.planEdit = editing ? nil : workspace } }
                         .buttonStyle(FlatButton(fill: editing ? .blue : nil, compact: true))
@@ -83,7 +94,7 @@ struct PlanWindow: View {
                         if editing {
                             // ZON-17: draw a zone with a drag, or make one around the selection.
                             Toggle("Draw Zone", isOn: $drawZone)
-                            Button("Zone from Selection") { engine.zoneFromSelection(name: nextZoneName()) }
+                            Button("Zone from Selection") { engine.zoneFromSelection(name: nextZoneName(), plane: side.plane) }
                                 .disabled(programmer.selection.isEmpty)
                             // PLN-16: the plan grid; it only matters while placing, so it shows in Edit.
                             Menu("Grid \(planNumber(engine.planGrid)) m") {
@@ -115,13 +126,13 @@ struct PlanWindow: View {
         ) {
             ZStack {
                 PlanCanvas(symbols: symbols, unplaced: strip, marks: marks, colours: colours, fitRequest: fitRequest,
-                           edit: editing, grid: engine.planGrid,
+                           edit: editing, grid: engine.planGrid, side: side,
                            zones: planZones, previews: engine.liveZones, zoneDraw: editing && drawZone,
-                           onZoneTap: zoneTap, onZoneSet: { engine.zoneSet($0, rect: $1) },
-                           onZoneCreate: { r in drawZone = false; engine.zoneCreate(name: nextZoneName(), rect: r) },
+                           onZoneTap: zoneTap, onZoneSet: zoneSet,
+                           onZoneCreate: zoneCreate,
                            cell: { engine.live.cell($0) }, onTap: tap, onBox: box,
-                           onMove: { engine.patchPlaceEach($0) }, onUnplace: { engine.patchUnplace(ids: $0) },
-                           onPlace: { engine.patchPlace(ids: [$0], x: $1, y: $2) })
+                           onMove: move, onUnplace: { engine.patchUnplace(ids: $0) },
+                           onPlace: place)
                 if placed == 0 {
                     // Above the strip, which is 44 pt high when it shows.
                     Text("No fixture is placed yet.").font(Typo.ui()).foregroundStyle(t.fg3).allowsHitTesting(false)
@@ -143,6 +154,42 @@ struct PlanWindow: View {
             if ui.planEdit == workspace { ui.planEdit = nil }
             if ui.planExpand == workspace { ui.planExpand = nil }
         }
+    }
+
+    /// ZON-26: a drag in a view changes the two coordinates it shows; the third is the fixture's own.
+    private func move(_ places: [(id: Int, x: Double, y: Double)]) {
+        let own = Dictionary(engine.fixtures.compactMap { f in f.place.map { (f.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        engine.patchPlaceEach(places.map { p in
+            let o = own[p.id]
+            switch side {
+            case .top: return (id: p.id, x: p.x, y: p.y, z: nil)
+            case .front: return (id: p.id, x: p.x, y: o?.y ?? 0, z: p.y)
+            case .side: return (id: p.id, x: o?.x ?? 0, y: p.x, z: p.y)
+            }
+        })
+    }
+
+    /// ZON-26: from the strip: only the two coordinates of the view; the engine keeps the third at 0.
+    private func place(_ id: Int, _ a: Double, _ b: Double) {
+        switch side {
+        case .top: engine.patchPlace(ids: [id], x: a, y: b)
+        case .front: engine.patchPlace(ids: [id], x: a, z: b)
+        case .side: engine.patchPlace(ids: [id], y: a, z: b)
+        }
+    }
+
+    /// ZON-26: a zone drawn in a view stands on its plane, 0 on the third coordinate.
+    private func zoneCreate(_ r: ZoneRect) {
+        drawZone = false
+        let o = side.back(a: r.x, b: r.y, x: 0, y: 0, z: 0)
+        engine.zoneCreate(name: nextZoneName(), rect: ZoneRect(x: o.x, y: o.y, z: o.z, w: r.w, h: r.h, rot: r.rot), plane: side.plane)
+    }
+
+    /// ZON-26: an edit of a zone as the view shows it, turned into the zone's own rect or box.
+    private func zoneSet(_ id: Int, _ r: ZoneRect) {
+        guard let z = engine.zones.first(where: { $0.id == id }) else { return }
+        let change = PlanZoneMap.back(z, r, side: side)
+        if let box = change.box { engine.zoneSet(id, box: box) } else if let rect = change.rect { engine.zoneSet(id, rect: rect) }
     }
 
     /// ZON-17: "Zone N", N the lowest number no zone is named so.
@@ -209,6 +256,7 @@ struct PlanCanvas: NSViewRepresentable {
     let fitRequest: Int
     let edit: Bool
     let grid: Double
+    let side: PlanSide
     let zones: [PlanZone]
     let previews: LiveZones
     let zoneDraw: Bool
@@ -229,7 +277,7 @@ struct PlanCanvas: NSViewRepresentable {
         v.onZoneTap = onZoneTap; v.onZoneSet = onZoneSet; v.onZoneCreate = onZoneCreate
         v.previews = previews
         v.update(symbols, unplaced: unplaced, marks: marks, colours: colours, fitRequest: fitRequest, edit: edit, grid: grid,
-                 zones: zones, zoneDraw: zoneDraw)
+                 side: side, zones: zones, zoneDraw: zoneDraw)
     }
 }
 
@@ -468,6 +516,7 @@ final class PlanCanvasView: NSView {
     private var stripScroll: CGFloat = 0
     private var edit = false
     private var grid = 0.5
+    private var side = PlanSide.top
     private var marks: [Int: PlanMarks] = [:]
     /// PLN-13: places (metres) shown while dragging and until the engine's delta arrives.
     private var local: [Int: CGPoint] = [:]
@@ -522,7 +571,7 @@ final class PlanCanvasView: NSView {
         stripLayer.addSublayer(stripLine)
         layer?.addSublayer(stripLayer)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Plan")
+        setAccessibilityLabel("Plan, top view")
     }
     required init?(coder: NSCoder) { nil }
 
@@ -550,8 +599,15 @@ final class PlanCanvasView: NSView {
     // MARK: Update from SwiftUI
 
     func update(_ symbols: [PlanSymbol], unplaced: [PlanUnplaced], marks: [Int: PlanMarks], colours: PlanColours,
-                fitRequest: Int, edit: Bool, grid: Double, zones: [PlanZone], zoneDraw: Bool) {
+                fitRequest: Int, edit: Bool, grid: Double, side: PlanSide, zones: [PlanZone], zoneDraw: Bool) {
         CATransaction.begin(); CATransaction.setDisableActions(true)
+        // ZON-26: another view: what was local, being dragged or placed was in the old one's coordinates; fit again below.
+        let sideChanged = side != self.side
+        if sideChanged {
+            self.side = side
+            local = [:]; localZone = [:]; moving = [:]; placing = nil; drag = nil
+            setAccessibilityLabel("Plan, \(side.rawValue.lowercased()) view")
+        }
         self.marks = marks; self.edit = edit; self.grid = grid; self.zoneDraw = zoneDraw
         updateZones(zones)
         let ids = Set(symbols.map(\.id))
@@ -597,7 +653,7 @@ final class PlanCanvasView: NSView {
         boxLayer.fillColor = colours.blue.copy(alpha: 0.12)
         boxLayer.strokeColor = colours.blue
         // PLN-10: fit once when there is something to fit and a size, and when Fit is pressed.
-        if fitRequest != lastFit { lastFit = fitRequest; fit() } else if !didFit { fit() }
+        if fitRequest != lastFit { lastFit = fitRequest; fit() } else if !didFit || sideChanged { fit() }   // after the nodes took their new places
         reposition()
         CATransaction.commit()
         if structureChanged { NSAccessibility.post(element: self, notification: .layoutChanged) }
