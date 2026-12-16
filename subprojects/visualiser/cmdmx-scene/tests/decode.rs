@@ -1147,3 +1147,92 @@ fn vis_16_a_shutter_is_no_dimmer_beside_one_or_without_a_dimming_range() {
         "a virtual dimmer"
     );
 }
+
+#[test]
+fn vis_16_hue_and_saturation_colour_the_beam() {
+    // FIX-108: the names as the QLC+ set and GDTF files have them; the level is the dimmer's.
+    for (hue, sat, group) in [
+        ("Hue", "Saturation", "I"),
+        ("Hue (coarse)", "Saturation", "I"),
+        ("Hue (colour variations)", "Colour Saturation", "I"),
+        ("Color Hue", "Color saturation", "I"),
+        ("Group A Hue", "Group A Saturation", "I"),
+        ("HSB_Hue", "HSB_Saturation", "C"),
+    ] {
+        let a = |name: &str, ch: u16| {
+            format!(r#"{{"name":"{name}","group":"{group}","kind":"Ltp","channel":{ch}}}"#)
+        };
+        // A fine channel the importer left on its own is not the hue.
+        let m = mode_with(
+            4,
+            &[
+                a("Hue fine", 4),
+                a(sat, 2),
+                a(hue, 1),
+                i_channel("Value", "Ltp", 3, &[]),
+            ]
+            .join(","),
+            "",
+        );
+        for (h, s, rgb) in [
+            (0, 0, [1.0, 1.0, 1.0]),
+            (0, 255, [1.0, 0.0, 0.0]),
+            (85, 255, [0.0, 1.0, 0.0]),
+            (170, 255, [0.0, 0.0, 1.0]),
+            (170, 51, [0.8, 0.8, 1.0]),
+            (255, 255, [1.0, 0.0, 0.0]),
+        ] {
+            let d = at(1, &m, &[(1, h), (2, s), (3, 51), (4, 99)]);
+            assert_close3(d.head.rgb, rgb, &format!("{hue} {h}, {s}"));
+            assert!(close(d.head.i, 0.2), "{hue}: {}", d.head.i);
+        }
+    }
+    let fine = r#"{"name":"Hue","group":"I","kind":"Ltp","channel":2,"fine_channel":3},
+                  {"name":"Saturation","group":"I","kind":"Ltp","channel":4}"#;
+    let m = mode_with(4, &format!("{DIMMER},{fine}"), "");
+    let d = at(1, &m, &[(1, 255), (2, 0x2A), (3, 0xAB), (4, 255)]);
+    assert_close3(d.head.rgb, [1.0, 1.0, 0.0], "16 bit, a sixth is yellow");
+    let bare = mode_with(4, fine, "");
+    assert_eq!(at(1, &bare, &[]).head.i, 1.0, "colour but no intensity");
+}
+
+#[test]
+fn vis_16_rgb_goes_before_hue_and_saturation_and_a_hue_alone_is_no_colour() {
+    // FIX-108: ETC's "Plus 7" modes have both; a Hue without a Saturation shifts a white's tint.
+    let hs = r#"{"name":"Hue","group":"I","kind":"Ltp","channel":5},
+                {"name":"Saturation","group":"I","kind":"Ltp","channel":6}"#;
+    let both = mode_with(6, &format!("{DIMMER},{hs}"), RGB_2);
+    let d = at(1, &both, &[(1, 255), (3, 255), (6, 255)]);
+    assert_close3(d.head.rgb, [0.0, 1.0, 0.0], "RGB");
+    for alone in ["Hue", "Saturation"] {
+        let m = mode_with(
+            2,
+            &format!("{DIMMER},{}", i_channel(alone, "Ltp", 2, &[])),
+            "",
+        );
+        assert_close3(at(1, &m, &[(2, 255)]).head.rgb, WARM_WHITE, alone);
+    }
+}
+
+#[test]
+fn vis_16_cells_take_their_own_hue_and_saturation_else_the_fixtures() {
+    // FIX-108.
+    let hs = |ch: u16| {
+        format!(
+            r#"{{"name":"Hue","group":"I","kind":"Ltp","channel":{ch}}},
+               {{"name":"Saturation","group":"I","kind":"Ltp","channel":{}}}"#,
+            ch + 1
+        )
+    };
+    let m = mode_with(
+        5,
+        &format!("{DIMMER},{}", hs(2)),
+        &format!(
+            r#""cells":[{{"attributes":[{}]}},{{"attributes":[]}}]"#,
+            hs(4)
+        ),
+    );
+    let d = at(1, &m, &[(1, 255), (2, 85), (3, 255), (4, 170), (5, 255)]);
+    assert_close3(d.cells[0].rgb, [0.0, 0.0, 1.0], "its own");
+    assert_close3(d.cells[1].rgb, [0.0, 1.0, 0.0], "the fixture's");
+}

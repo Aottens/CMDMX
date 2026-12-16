@@ -4,8 +4,8 @@
 use crate::gobo::{self, Gobo};
 use crate::intensity;
 use crate::{Kind, WARM_WHITE};
-use cmdmx_core::attribute::{is_colour_wheel, AttributeDef, AttributeGroup};
-use cmdmx_core::colour::rgb_equivalent;
+use cmdmx_core::attribute::{hue_saturation, is_colour_wheel, AttributeDef, AttributeGroup};
+use cmdmx_core::colour::{rgb_equivalent, TargetColour};
 use cmdmx_core::profile::{ColourMixing, ColourSystem, FixtureKind, Mode};
 use serde::Serialize;
 
@@ -90,6 +90,11 @@ fn mix(dmx: &[u8], base: usize, mixing: &ColourMixing, atts: &[AttributeDef]) ->
     if mixing.system == ColourSystem::Cmy {
         rgb = rgb.map(|c| 1.0 - c);
     }
+    emitters(rgb, dmx, base, atts)
+}
+
+/// `rgb` plus every emitter with a known CIE point, clamped.
+fn emitters(mut rgb: [f32; 3], dmx: &[u8], base: usize, atts: &[AttributeDef]) -> [f32; 3] {
     for a in atts.iter().filter(|a| a.emitter) {
         if let Some(eq) = a.cie.and_then(rgb_equivalent) {
             let v = value(dmx, base, a);
@@ -99,6 +104,13 @@ fn mix(dmx: &[u8], base: usize, mixing: &ColourMixing, atts: &[AttributeDef]) ->
         }
     }
     rgb.map(|c| c.clamp(0.0, 1.0))
+}
+
+/// VIS-16, FIX-108: the colour of the Hue and Saturation channels at full level (the dimmer's).
+fn hue_sat(dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Option<[f32; 3]> {
+    let (h, s) = hue_saturation(atts.iter())?;
+    let c = TargetColour::from_hsv(value(dmx, base, h), value(dmx, base, s), 1.0);
+    Some(emitters([c.r, c.g, c.b], dmx, base, atts))
 }
 
 /// VIS-16: the colour in the light of the first wheel with coloured slots (a fine or a rotation
@@ -152,10 +164,12 @@ pub fn decode(mode: &Mode, address: u16, dmx: &[u8]) -> Decoded {
 pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> Decoded {
     let base = usize::from(address).saturating_sub(1);
     let dimmer = intensity::dimmer(dmx, base, &mode.attributes, mode.virtual_dimmer);
-    let wheel_rgb = wheel(dmx, base, &mode.attributes);
+    // What colours a mode without RGB or CMY: hue and saturation, else a wheel.
+    let other_rgb =
+        hue_sat(dmx, base, &mode.attributes).or_else(|| wheel(dmx, base, &mode.attributes));
     let rgb = match &mode.colour {
         Some(m) => mix(dmx, base, m, &mode.attributes),
-        None => wheel_rgb.unwrap_or(WARM_WHITE),
+        None => other_rgb.unwrap_or(WARM_WHITE),
     };
     // VIS-16: "no intensity at all but colour": a dimmer by another name ("Master dimmer",
     // "Dimmer/Strobe") is an intensity we do not read, so a wheel does not light that lamp.
@@ -165,7 +179,7 @@ pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> De
             a.group == AttributeGroup::I && ["dim", "intensity"].iter().any(|w| n.contains(w))
         })
     };
-    let lit = mode.virtual_dimmer || mode.has_colour() || (wheel_rgb.is_some() && !other_dimmer());
+    let lit = mode.virtual_dimmer || mode.has_colour() || (other_rgb.is_some() && !other_dimmer());
     let m = motion(mode, dmx, base, &mode.attributes);
     let kind = match mode.kind() {
         FixtureKind::Mover => Kind::Mover,
@@ -194,8 +208,9 @@ pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> De
                 i: own * dimmer.unwrap_or(1.0),
                 rgb: c.colour.as_ref().map_or_else(
                     || {
-                        wheel(dmx, base, &c.attributes)
-                            .or(wheel_rgb)
+                        hue_sat(dmx, base, &c.attributes)
+                            .or_else(|| wheel(dmx, base, &c.attributes))
+                            .or(other_rgb)
                             .unwrap_or(WARM_WHITE)
                     },
                     |m| mix(dmx, base, m, &c.attributes),
