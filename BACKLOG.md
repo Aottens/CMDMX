@@ -839,8 +839,8 @@ one M). No CMDMX task.
 V3k spec `visualiser.md` VIS-97..102, gobos in the beam and on the floor, with LIB-46 (VIZ-15, IDEA-85; research
 `docs/research/beam-gobos.md`). Builds: VZE-13 alone (S, first, the CMDMX session); VZB-40 + VZB-41 + VZB-42 (the
 decoder and stand-ins, then pictures, shader and pool, then the manual and the run; VZB-41 is the one M; needs VZE-13).
-V3l spec `visualiser.md` VIS-103..108, beams cut by trusses (VIZ-16, IDEA-85; research `docs/research/beam-trusses.md`).
-Builds: VZB-43 + VZB-44 + VZB-45 (the tubes and their shade, then the shadows in the air and on the stage, then the
+V3l spec `visualiser.md` VIS-103..108, beams cut by trusses (VIZ-16, IDEA-85; research `docs/research/beam-trusses.md`;
+approved by owner 2026-12-16). Builds: VZB-43 + VZB-44 + VZB-45 (the tubes and their shade, then the shadows in the air and on the stage, then the
 manual and the run; VZB-44 is the one M; needs VIZ-16). No CMDMX task.
 V4 spec `visualiser.md` VIS-44..47 with LIB-44, 45, IPC-76, PAT-53, SHW-49 (VIZ-06). Builds: VZE-07 alone (S, first);
 VZE-08 alone (M); VZE-09 alone (M); VZE-10 + VZE-11 (export, then the app's Import and Export; VZE-10 is the one M) for
@@ -920,8 +920,8 @@ is the one M).
 | VZB-41 | `cmdmx-scene` and `cmdmx-viz`: the pictures from GDTF, the QLC+ set or a stand-in, averaged along the ray in the beam shader, and on the pool through the light's texture; tests `vis_98_…` to `vis_100_…`. Needs VZB-40. | VIS-98..100 | M | done (2026-12-15, #551) |
 | VZB-42 | The manual's gobos under *What it shows*, `tests/manual/visualiser.md` extended, the run with the owner and the frame rates. Needs VZB-41. | VIS-102 | S | done (2026-12-15, #551) |
 | VIZ-16 | Write the module spec for beams cut by trusses in CMDMXVIZ (`docs/research/beam-trusses.md` with a trial build measured on the owner's Mac, and a picture of today against the proposal), with the `Builds:` line; the owner approves. | IDEA-85 | S | done (2026-12-15, #555) |
-| VZB-43 | `cmdmx-scene`: a beam goes on past a truss or a pipe, the tubes of both, and how much of the lens a tube hides; tests `vis_103_…`, `vis_104_…`. Needs VIZ-16. | VIS-103, 104 | S | todo |
-| VZB-44 | `cmdmx-scene` and `cmdmx-viz`: the picking of the tubes with its fade, the shader's twin, and the tubes' shadows in the beam shader and on the floor and parts, eight tubes in *Full* and four in *Fast* in the air, no jumps, nothing without trusses; tests `vis_105_…` to `vis_107_…`. Needs VZB-43. | VIS-105..107 | M | todo |
+| VZB-43 | `cmdmx-scene`: a beam goes on past a truss or a pipe, the tubes of both, how much of the lens a tube hides, and which tubes meet a beam; tests `vis_103_…`, `vis_104_…`. Needs VIZ-16. | VIS-103, 104 | S | todo |
+| VZB-44 | `cmdmx-scene` and `cmdmx-viz`: the shader's twin, picking the strongest tubes and their fade, and the tubes' shadows in the beam shader and on the floor and parts, eight tubes in *Full* and four in *Fast* in the air, no jumps, nothing without trusses; tests `vis_105_…` to `vis_107_…`. Needs VZB-43. | VIS-105..107 | M | todo |
 | VZB-45 | The manual's trusses in the beam under *What it shows*, `tests/manual/visualiser.md` extended, the run with the owner and the frame rates. Needs VZB-44. | VIS-108 | S | todo |
 
 ### Align, more forms, Move In Dark (IDEA-33 part 1; spec P2-05)

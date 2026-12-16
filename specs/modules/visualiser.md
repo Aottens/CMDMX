@@ -1483,8 +1483,8 @@ Each comes with a recommendation.
 ### Builds (V3l)
 There is no CMDMX task.
 - **VZB-43 + VZB-44 + VZB-45**, one build, VZB-44 the one M:
-  - VZB-43: the tubes and their shade, pure, and beams that go on (VIS-103, 104).
-  - VZB-44: the picking with its fade and the shader's twin, pure, then the shadows in the air and on the stage
+  - VZB-43: the tubes, their shade and which tubes meet a beam, pure, and beams that go on (VIS-103, 104).
+  - VZB-44: the shader's twin, picking the strongest tubes and their fade, pure, then the shader and the stage
     (VIS-105..107).
   - VZB-45: the manual and the run (VIS-108).
   - Needs VIZ-16. One build, because beams that go on without a shadow would look worse than today.
