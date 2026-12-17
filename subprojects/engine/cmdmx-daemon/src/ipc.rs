@@ -305,6 +305,13 @@ pub enum Command {
     },
     /// ZON-14: handed to the main loop as `Event::NdiSources`, never applied.
     NdiSources,
+    /// TML-18: the output (`Some(None)` is the default one) and the offset in ms of the song.
+    TimecodeSet {
+        output: Option<Option<crate::sound::Output>>,
+        offset: Option<i32>,
+    },
+    /// TML-18: handed to the main loop as `Event::TimecodeDevices`, never applied.
+    TimecodeDevices,
     /// ZON-15: handed to the tick as `Event::Preview`, never applied.
     ZonePreview {
         zone: ZoneId,
@@ -1343,6 +1350,8 @@ pub enum Event {
     },
     /// ZON-14: a client wants the NDI sources for 10 s more.
     NdiSources,
+    /// TML-18: a client wants the sound outputs for 10 s more.
+    TimecodeDevices,
     /// ZON-15: this client's preview of a zone, on or off.
     Preview {
         client: u64,
@@ -1518,6 +1527,43 @@ fn unit(v: &serde_json::Value, key: &str) -> Result<f32, String> {
         .map(|n| n as f32)
         .filter(|n| (0.0..=1.0).contains(n))
         .ok_or_else(|| format!("missing or invalid \"{key}\" (expected 0.0 to 1.0)"))
+}
+
+/// TML-18: `timecode.set {output?: {uid, name}|null, offset?: whole ms}`; at least one of the two,
+/// nothing else. The range of the offset is the sound's to refuse.
+fn parse_timecode_set(v: &serde_json::Value) -> Result<Command, String> {
+    for key in v.as_object().into_iter().flat_map(|o| o.keys()) {
+        if !matches!(key.as_str(), "v" | "cmd" | "confirm" | "output" | "offset") {
+            return Err(format!("unknown field \"{key}\""));
+        }
+    }
+    let output = match v.get("output") {
+        None => None,
+        Some(serde_json::Value::Null) => Some(None),
+        Some(o) => {
+            let uid = string(o, "uid").map_err(|e| format!("output: {e}"))?;
+            let name = opt_string(o, "name")
+                .map_err(|e| format!("output: {e}"))?
+                .unwrap_or_default();
+            if !(1..=256).contains(&uid.chars().count()) || name.chars().count() > 256 {
+                return Err(
+                    "output: a uid of 1 to 256 characters and a name of at most 256".into(),
+                );
+            }
+            Some(Some(crate::sound::Output { uid, name }))
+        }
+    };
+    let offset = match v.get("offset") {
+        None => None,
+        Some(n) => Some(
+            (n.as_i64().and_then(|n| i32::try_from(n).ok()))
+                .ok_or("\"offset\" is a whole number of milliseconds")?,
+        ),
+    };
+    if output.is_none() && offset.is_none() {
+        return Err("send an \"output\", an \"offset\" or both".into());
+    }
+    Ok(Command::TimecodeSet { output, offset })
 }
 
 /// A string field.
@@ -2328,6 +2374,8 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             plane: zone_plane(&v)?,
         }),
         Some("ndi.sources") => Ok(Command::NdiSources),
+        Some("timecode.set") => parse_timecode_set(&v),
+        Some("timecode.devices") => Ok(Command::TimecodeDevices),
         Some("zone.preview") => match v.get("on") {
             Some(serde_json::Value::Bool(on)) => Ok(Command::ZonePreview {
                 zone: uint(&v, "zone")?,
@@ -4522,6 +4570,8 @@ struct Snapshot<'a> {
     remote: &'a serde_json::Value,
     /// LNK-04: `Link::info`; never the password.
     link: &'a serde_json::Value,
+    /// TML-18: the song's output and offset; deltas follow as `timecode`.
+    timecode: &'a serde_json::Value,
 }
 
 /// OUT-33: one output node with its fields, state and detail.
@@ -4986,6 +5036,7 @@ pub fn snapshot(
         locked,
         remote,
         &serde_json::Value::Null,
+        &serde_json::Value::Null,
         lock_code_saved,
         (false, 0),
     )
@@ -5004,6 +5055,7 @@ pub fn snapshot_with_assistant(
     locked: bool,
     remote: &serde_json::Value,
     link: &serde_json::Value,
+    timecode: &serde_json::Value,
     lock_code_saved: bool,
     assistant: (bool, u32),
 ) -> String {
@@ -5047,6 +5099,7 @@ pub fn snapshot_with_assistant(
         lock_code_saved,
         remote,
         link,
+        timecode,
     })
 }
 
@@ -6856,6 +6909,11 @@ impl Context {
                     }
                     Ok(Command::NdiSources) => {
                         if events.send(Event::NdiSources).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::TimecodeDevices) => {
+                        if events.send(Event::TimecodeDevices).is_err() {
                             return;
                         }
                     }
@@ -12406,6 +12464,55 @@ mod tests {
         );
         let v = parse(&usage(&e, &Usage::Playback(5), vec![]).unwrap());
         assert_eq!((&v["places"], &v["timelines"]), (&json!(2), &json!(1)));
+    }
+
+    #[test]
+    fn ipc_78_timecode_commands_parse() {
+        let set = |line: &str| parse_command(line);
+        assert_eq!(
+            set(r#"{"v":1,"cmd":"timecode.set","offset":-120}"#).unwrap(),
+            Command::TimecodeSet {
+                output: None,
+                offset: Some(-120)
+            }
+        );
+        assert_eq!(
+            set(r#"{"v":1,"cmd":"timecode.set","output":null}"#).unwrap(),
+            Command::TimecodeSet {
+                output: Some(None),
+                offset: None
+            }
+        );
+        let usb = crate::sound::Output {
+            uid: "usb".into(),
+            name: "USB Interface".into(),
+        };
+        assert_eq!(
+            set(r#"{"v":1,"cmd":"timecode.set","output":{"uid":"usb","name":"USB Interface"},"offset":0}"#)
+                .unwrap(),
+            Command::TimecodeSet {
+                output: Some(Some(usb)),
+                offset: Some(0)
+            }
+        );
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"timecode.devices"}"#).unwrap(),
+            Command::TimecodeDevices
+        );
+        let long = "x".repeat(257);
+        for line in [
+            r#"{"v":1,"cmd":"timecode.set"}"#.to_string(),
+            r#"{"v":1,"cmd":"timecode.set","offset":"x"}"#.into(),
+            r#"{"v":1,"cmd":"timecode.set","offset":1.5}"#.into(),
+            r#"{"v":1,"cmd":"timecode.set","output":"usb"}"#.into(),
+            r#"{"v":1,"cmd":"timecode.set","output":{"uid":""}}"#.into(),
+            format!(r#"{{"v":1,"cmd":"timecode.set","output":{{"uid":"{long}"}}}}"#),
+            format!(r#"{{"v":1,"cmd":"timecode.set","output":{{"uid":"a","name":"{long}"}}}}"#),
+            r#"{"v":1,"cmd":"timecode.set","follow":true}"#.into(),
+            r#"{"v":1,"cmd":"timecode.nonsense"}"#.into(),
+        ] {
+            assert!(parse_command(&line).is_err(), "{line}");
+        }
     }
 
     #[test]

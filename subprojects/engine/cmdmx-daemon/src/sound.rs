@@ -769,9 +769,8 @@ impl Sound {
     }
 }
 
-/// What the wire will use (next step).
-#[allow(dead_code)] // the wire, next commit
 impl Sound {
+    #[cfg(test)]
     pub fn pid(&self) -> Option<u32> {
         self.helper.as_ref().and_then(|h| h.pid)
     }

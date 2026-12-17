@@ -287,6 +287,7 @@ fn main() {
     let mut published = ipc::Published::new(&engine, outputs.statuses(), &autosave.state());
     let mut feed = live::Feed::new(&engine);
     let mut timeline_feed = live::PositionFeed::new(&engine);
+    let mut timecode_feed = live::TimecodeFeed::new(sound.info());
     let mut watchers = live::Watchers::default();
     let mut previews = preview::Previews::default();
 
@@ -366,6 +367,7 @@ fn main() {
                             lock.is_on(),
                             &remote.info(),
                             &link.info(),
+                            &sound.info(),
                             lock.code_saved(),
                             (
                                 assistant_allowed.load(std::sync::atomic::Ordering::Relaxed),
@@ -638,6 +640,19 @@ fn main() {
                 // ZON-14: passes the lock; the finder runs 10 s more.
                 ipc::Event::NdiSources => {
                     ndi_finder.request(now);
+                    continue;
+                }
+                // TML-18: passes the lock; the helper runs 10 s more and lists the outputs.
+                ipc::Event::TimecodeDevices => {
+                    sound.request(now);
+                    continue;
+                }
+                // TML-18: neutral, kept on this Mac; the lock refused it above. At once to every client.
+                ipc::Event::Command(ipc::Command::TimecodeSet { output, offset }) => {
+                    if let Err(e) = sound.set(output, offset) {
+                        warn(&mut clients, &e);
+                    }
+                    timecode_feed.ask();
                     continue;
                 }
                 // ZON-15: passes the lock (it changes nothing); an unknown zone is a warning.
@@ -918,6 +933,7 @@ fn main() {
                         published = ipc::Published::new(&engine, outputs.statuses(), &state);
                         feed = live::Feed::new(&engine);
                         timeline_feed = live::PositionFeed::new(&engine);
+                        timecode_feed = live::TimecodeFeed::new(sound.info());
                         // The snapshot below carries the labels; no `undo` delta for them.
                         let _ = published.undo_delta(&undo_info(&history));
                         clients.broadcast(&ipc::snapshot_with_assistant(
@@ -930,6 +946,7 @@ fn main() {
                             lock.is_on(),
                             &remote.info(),
                             &link.info(),
+                            &sound.info(),
                             lock.code_saved(),
                             (
                                 assistant_allowed.load(std::sync::atomic::Ordering::Relaxed),
@@ -1267,6 +1284,10 @@ fn main() {
             clients.broadcast(&msg);
         }
         for msg in timeline_feed.delta(&engine, now) {
+            clients.broadcast(&msg);
+        }
+        // TML-18: the song's output and state, at most 10 times a second.
+        if let Some(msg) = timecode_feed.delta(&sound, now) {
             clients.broadcast(&msg);
         }
         watchers.send(&engine, now);
@@ -2196,9 +2217,14 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         // Answered through `Event::CueView` (IPC-24).
         CueView { .. } => Ok(()),
         // Answered through `Event::Usage` (IPC-54).
-        Usage(_) | Why(_) | OutputWatch(_) | ZonePreview { .. } | NdiSources | UpdateTargets => {
-            Ok(())
-        }
+        Usage(_)
+        | Why(_)
+        | OutputWatch(_)
+        | ZonePreview { .. }
+        | NdiSources
+        | UpdateTargets
+        | TimecodeSet { .. }
+        | TimecodeDevices => Ok(()),
         // Answered through `Event::RdmDiscover`, and handed to the worker (IPC-69).
         RdmDiscover { .. } | Rdm { .. } => Ok(()),
         // PAT-51: all or nothing, so a clash (PAT-03) patches none of them.
@@ -2354,6 +2380,8 @@ fn class(cmd: &ipc::Command) -> Class {
         | OutputWatch(_)
         | ZonePreview { .. }
         | NdiSources
+        | TimecodeSet { .. }
+        | TimecodeDevices
         | SurfaceFollow { .. }
         | SurfaceArmed { .. }
         | UpdateTargets
@@ -5342,6 +5370,8 @@ mod tests {
             Class::Neutral,
         ),
         (r#"{"v":1,"cmd":"link.off"}"#, Class::Neutral),
+        (r#"{"v":1,"cmd":"timecode.set","offset":0}"#, Class::Neutral),
+        (r#"{"v":1,"cmd":"timecode.devices"}"#, Class::Neutral),
         (
             r#"{"v":1,"cmd":"output.add","line":2,"kind":"sacn"}"#,
             Class::Edit,
