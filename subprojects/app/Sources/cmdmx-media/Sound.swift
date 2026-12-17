@@ -134,6 +134,7 @@ func waveform(_ path: String) -> Never {
 /// One start of a song. It has its file to itself until it is silent: two nodes reading one AVAudioFile would move each other's place.
 final class Voice {
     let node = AVAudioPlayerNode(), file: AVAudioFile, key: String
+    var fades = 0  // the newest fade wins
     var start = 0.0  // the file position of its first scheduled frame
     init(_ f: AVAudioFile, _ k: String) { file = f; key = k }
 }
@@ -146,7 +147,7 @@ final class Sound {
     var seq = 0, state = "starting", why: String?, pos: Double?, at: Int64?
     // q only
     var uid: String?, eng: AVAudioEngine?, bound = AudioDeviceID(0), observer: NSObjectProtocol?
-    var cur: Voice?, spare: [AVAudioFile] = [], spareKey = "", lastTry: Int64 = 0, outs: [[String: String]] = []
+    var cur: Voice?, fading: [Voice] = [], spare: [AVAudioFile] = [], spareKey = "", lastTry: Int64 = 0, outs: [[String: String]] = []
     // The engine renders the first sample no sooner than ~35 ms after play(at:) (measured, warm); a host time nearer than that
     // is kept late, but the player's clock still says it was on time. So the start is 50 ms ahead.
     let lead: Int64 = 50_000_000
@@ -236,7 +237,7 @@ final class Sound {
     }
 
     func stopEngine() {
-        cur = nil
+        cur = nil; fading = []
         if let o = observer { NotificationCenter.default.removeObserver(o); observer = nil }
         eng?.stop(); eng = nil; bound = 0
     }
@@ -247,7 +248,9 @@ final class Sound {
         let d = outputDevice(uid: uid)
         guard d != 0 else { stopEngine(); return set("no_output", why: uid == nil ? "no output device" : "device not found") }
         if !force, bound == d, eng?.isRunning == true { return }
+        let played = cur != nil
         stopEngine()
+        if played { set("starting") }  // a slow device may take seconds: nothing is `playing` meanwhile
         let e = AVAudioEngine()
         var dev = d
         // The device goes on the output unit before anything is connected or started; it is checked again after the start.
@@ -286,6 +289,7 @@ final class Sound {
     /// The voice is silent: its node goes, its file is free again.
     func drop(_ v: Voice, _ e: AVAudioEngine) {
         v.node.stop(); e.detach(v.node)
+        fading.removeAll { $0 === v }
         if v.key == spareKey { spare.append(v.file) }
     }
 
@@ -294,6 +298,7 @@ final class Sound {
         guard let e = eng, e.isRunning else { return bump(s) }
         let (opened, w) = openFile(path)
         guard let v = opened else { return set("no_file", seq: s, why: w) }
+        for old in fading where old.key == v.key { fade(old, 0.01) }  // never the same song twice at once (Release, then Play)
         let f = v.file
         let rate = f.processingFormat.sampleRate, lat = Int64(max(0, min(e.outputNode.presentationLatency, 1)) * 1e9)
         e.attach(v.node)
@@ -323,8 +328,11 @@ final class Sound {
     func fade(_ v: Voice?, _ secs: Double) {
         guard let v = v, let e = eng else { return }
         let secs = max(secs, 0.01), n = min(Int(secs / 0.005), 200), v0 = v.node.volume
+        v.fades += 1
+        let mine = v.fades
+        if !fading.contains(where: { $0 === v }) { fading.append(v) }
         func step(_ i: Int) {
-            guard eng === e else { return }
+            guard eng === e, v.fades == mine else { return }
             if i >= n { return drop(v, e) }
             v.node.volume = v0 * Float(1 - Double(i + 1) / Double(n))
             q.asyncAfter(deadline: .now() + secs / Double(n)) { step(i + 1) }

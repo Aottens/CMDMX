@@ -638,6 +638,32 @@ fn tml_15_a_song_for_a_timeline_that_is_gone_is_still_imported() {
     }
 }
 
+#[test]
+fn tml_15_a_song_that_comes_in_after_another_show_was_opened_is_not_put_on_its_timeline() {
+    let dir = folder("song-late");
+    let port = free_port();
+    let _daemon = daemon_with_helper(&dir, port, "ok;slow=2");
+    let mut app = connect(port);
+    let snap = recv(&mut app);
+    let (id, _, _) = with_timeline(&mut app, &snap);
+    let file = dir.join("Opening.wav");
+    std::fs::write(&file, b"sound").unwrap();
+    send(
+        &mut app,
+        json!({"cmd": "media.import", "paths": [file], "timeline": id}),
+    );
+    // A copy under another name: the same ids, another show.
+    send(&mut app, json!({"cmd": "show.save_as", "name": "Other"}));
+    until(&mut app, "the other show", |m| m["type"] == "snapshot");
+    until(&mut app, "the warning", |m| {
+        m["type"] == "warning" && m["message"].as_str().unwrap().contains("without a song")
+    });
+    let fresh = fresh_snapshot(port);
+    assert!(entry(&fresh["playbacks"], &id)["timeline"]
+        .get("song")
+        .is_none());
+}
+
 // ---- TML-16..19, 27: the sound helper under the real daemon --------------------------------------
 
 /// A daemon with `fake-sound.py` in `options`, and a timeline of a minute with an imported song.

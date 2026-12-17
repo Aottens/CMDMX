@@ -442,10 +442,11 @@ fn main() {
                 }
                 // ZON-12: a 2 GB copy never holds up the tick; the worker answers on `media_done`.
                 ipc::Event::Command(ipc::Command::MediaImport { paths, timeline }) => {
-                    let (dir, helper, tx) = (
+                    let (dir, helper, tx, show) = (
                         cli.media_dir.clone(),
                         media_helper_cmd.clone(),
                         media_tx.clone(),
+                        show_gen,
                     );
                     std::thread::spawn(move || {
                         let (added, warnings) = media::import_many(&paths, &dir, &helper);
@@ -453,8 +454,7 @@ fn main() {
                             drop(tx.send(Worked::Command(Err(w))));
                         }
                         if !added.is_empty() {
-                            let cmd = ipc::Command::MediaAddedMany(added, timeline);
-                            drop(tx.send(Worked::Command(Ok(cmd))));
+                            drop(tx.send(Worked::Imported(show, added, timeline)));
                         }
                     });
                     continue;
@@ -1099,21 +1099,27 @@ fn main() {
         // ZON-12: what the media workers finished, as an undo step like the image commands.
         while let Ok(done) = media_done.try_recv() {
             match done {
-                Worked::Command(Ok(mut cmd)) => {
+                Worked::Imported(show, added, timeline) => {
                     undimmed_check = true;
-                    // TML-15: the timeline the files were dropped on is gone: import them anyway.
-                    if let ipc::Command::MediaAddedMany(_, timeline) = &mut cmd {
-                        let there = timeline
-                            .and_then(|id| engine.playback(id))
-                            .is_some_and(|p| p.timeline.is_some());
-                        if timeline.is_some() && !there {
-                            warn(
-                                &mut clients,
-                                "the timeline is gone: imported without a song",
-                            );
-                            *timeline = None;
-                        }
+                    // TML-15: the timeline the files were dropped on is gone, or another show is open
+                    // (the same id is another timeline there): import them anyway.
+                    let there = timeline.filter(|id| {
+                        show == show_gen
+                            && (engine.playback(*id)).is_some_and(|p| p.timeline.is_some())
+                    });
+                    if timeline.is_some() && there.is_none() {
+                        warn(
+                            &mut clients,
+                            "the timeline is gone: imported without a song",
+                        );
                     }
+                    let cmd = ipc::Command::MediaAddedMany(added, there);
+                    if let Err(e) = run(&mut engine, &mut history, cmd, now) {
+                        warn(&mut clients, &e.to_string());
+                    }
+                }
+                Worked::Command(Ok(cmd)) => {
+                    undimmed_check = true;
                     if let Err(e) = run(&mut engine, &mut history, cmd, now) {
                         warn(&mut clients, &e.to_string());
                     }
@@ -1715,6 +1721,13 @@ fn rdm_targets(
 enum Worked {
     /// An import or relink: a command to run (one undo step), or a warning.
     Command(Result<ipc::Command, String>),
+    /// MED-01, TML-15: the files that came in, for the show with this number and the timeline they
+    /// were dropped on.
+    Imported(
+        u64,
+        Vec<cmdmx_core::zone::Media>,
+        Option<cmdmx_core::playback::PlaybackId>,
+    ),
     /// MED-02: a still's pixels (fitted to 512), for the show with this number.
     Still {
         show: u64,

@@ -146,8 +146,14 @@ impl Engine {
         zone::check_name(&m.name)?;
         Self::media_check(&m)?;
         if !m.sha256.is_empty() {
-            if let Some(same) = self.media.iter().find(|o| o.sha256 == m.sha256) {
-                return Ok(same.id);
+            if let Some(same) = self.media.iter_mut().find(|o| o.sha256 == m.sha256) {
+                let id = same.id;
+                // TML-15: a missing song that is dropped in again is there again.
+                if same.kind == MediaKind::Audio && self.media_missing.remove(&id) {
+                    same.file = m.file;
+                    self.media_changed();
+                }
+                return Ok(id);
             }
         }
         m.id = self.media_next();

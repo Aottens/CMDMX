@@ -718,3 +718,56 @@ fn tml_18_the_outputs_are_listed_when_a_client_asks() {
     assert_eq!(r.s.pid(), None, "10 s after the last question");
     assert_eq!(r.s.info()["outputs"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn tml_18_an_offset_set_in_the_tick_of_a_pause_leaves_nothing_playing() {
+    let mut r = Rig::new("offset-pause", "");
+    r.play();
+    r.s.set(None, Some(100)).unwrap();
+    r.e.timeline_pause(r.id, 0.0).unwrap();
+    r.run(0.4);
+    assert_eq!(r.log().last().unwrap()["op"], "stop");
+    assert_eq!(r.s.info()["sound"], "ready");
+    // Past the song's own end by the new offset: it stops too.
+    r.e.timeline_seek(r.id, 12.3, 0.0).unwrap();
+    r.start_now();
+    r.tick();
+    r.s.set(None, Some(-400)).unwrap();
+    r.run(0.4);
+    assert_eq!(r.log().last().unwrap()["op"], "stop");
+}
+
+#[test]
+fn tml_18_a_dragged_offset_is_not_written_at_every_step() {
+    let mut r = Rig::new("offset-drag", "");
+    let kept = |r: &Rig| {
+        let text = std::fs::read_to_string(r.dir.join("state.json")).unwrap();
+        serde_json::from_str::<Value>(&text).unwrap()["sound"]["offset"].clone()
+    };
+    for ms in 1..=100 {
+        r.s.set(None, Some(ms)).unwrap();
+        assert_eq!(r.s.info()["offset"], ms);
+    }
+    assert_eq!(kept(&r), 1, "the first at once");
+    r.run(1.3);
+    assert_eq!(kept(&r), 100, "the last within a second");
+}
+
+#[test]
+fn tml_06_the_song_fades_also_when_its_timeline_is_deleted() {
+    let mut r = Rig::new("deleted", "");
+    r.play();
+    let pid = r.s.pid().unwrap();
+    let id = r.id;
+    r.e.delete_playback(id).unwrap();
+    let end = r.now() + 1.5;
+    while r.now() < end {
+        std::thread::sleep(TICK);
+        let now = r.now();
+        r.s.before(&mut r.e, now);
+        r.e.tick(now);
+        r.s.after(&r.e, now);
+    }
+    assert_eq!(r.ops("stop").pop().unwrap()["fade"], 2.0);
+    assert_eq!(r.s.pid(), Some(pid), "still fading");
+}

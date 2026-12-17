@@ -261,3 +261,16 @@ fn tml_12_loop_goes_round_on_the_songs_clock_and_holds_on_another() {
         assert_eq!(live.running, after.1);
     }
 }
+
+#[test]
+fn tml_15_a_missing_song_dropped_in_again_is_there_again() {
+    let (mut e, id, m) = with_song(20.0);
+    e.media_mark_missing(&[m]);
+    let mut again = audio("opening", 20.0);
+    again.file = "opening-2.wav".into();
+    again.sha256 = e.media()[0].sha256.clone();
+    assert_eq!(e.media_add(again).unwrap(), m);
+    assert!(!e.media_missing(m));
+    assert_eq!(e.media()[0].file, "opening-2.wav");
+    assert_eq!(timeline(&e, id).song, Some(m));
+}

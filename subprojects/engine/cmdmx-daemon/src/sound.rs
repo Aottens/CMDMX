@@ -225,6 +225,11 @@ pub struct Sound {
     pos: f64,
     last_now: f64,
     rejoined: f64,
+    /// The offset changed: the song is asked for again, at the light.
+    again: bool,
+    /// The settings wait to be written, and when the last write was.
+    dirty: bool,
+    written: f64,
     /// The song that should sound now.
     expect: Option<MediaId>,
     /// What is silent: (it is the output, why).
@@ -426,6 +431,9 @@ impl Sound {
             pos: 0.0,
             last_now: 0.0,
             rejoined: f64::NEG_INFINITY,
+            again: false,
+            dirty: false,
+            written: f64::NEG_INFINITY,
             expect: None,
             problem: None,
             warned: None,
@@ -464,6 +472,7 @@ impl Sound {
     pub fn before(&mut self, e: &mut Engine, now: f64) {
         self.drain(now);
         self.supervise(e, now);
+        self.keep(now);
         let dt = (now - self.last_now).max(0.0);
         self.last_now = now;
         let goes_on = self.seen.as_ref().is_some_and(|s| {
@@ -547,7 +556,13 @@ impl Sound {
         // The sound is far from the light: ask for it again, at the light's position.
         let far = self.target(now).is_some_and(|t| (t - self.pos).abs() > FAR);
         if far && self.sounding.is_some() && now - self.rejoined >= REJOIN {
-            (self.sounding, self.rejoined) = (None, now);
+            (self.again, self.rejoined) = (true, now);
+        }
+        if std::mem::take(&mut self.again) && self.sounding.is_some() {
+            if self.pos - off >= m.duration {
+                self.stop(0.0, now);
+            }
+            self.sounding = None;
         }
         // Past the song's own end there is nothing to ask for; the light goes on.
         if self.sounding.is_none() && self.pos - off < m.duration {
@@ -558,8 +573,7 @@ impl Sound {
 
     /// Nothing should sound: stop what does, as a Release fades it and as a pause does not.
     fn nothing(&mut self, e: &Engine, now: f64) {
-        self.seen = None;
-        self.expect = None;
+        (self.seen, self.expect, self.again) = (None, None, false);
         // A helper that is not there stays a problem: the next Play names it at once.
         if self.helper.is_some() && self.problem.as_ref().is_some_and(|p| !p.0) {
             self.problem = None;
@@ -620,6 +634,8 @@ impl Sound {
         if self.helper.is_some() {
             self.seq += 1;
             self.tell(&json!({"op": "stop", "seq": self.seq, "fade": fade}), now);
+            // It fades to the end also when no timeline has a song any more.
+            self.asked_until = self.asked_until.max(now + fade + 0.1);
         }
         self.sounding = None;
     }
@@ -801,9 +817,6 @@ impl Sound {
             return Err("That output is not one of the list".into());
         }
         let offset = offset.unwrap_or(self.offset);
-        let value = json!({"output": output, "offset": offset});
-        crate::shows::update_state(&self.state_file, "sound", value)
-            .map_err(|e| format!("Cannot keep the sound settings: {e}"))?;
         let output_changed = output != self.output;
         self.output = output;
         if output_changed {
@@ -811,11 +824,25 @@ impl Sound {
         }
         if offset != self.offset {
             // The song is asked for again at the light's position, which stays.
-            self.offset = offset;
-            self.sounding = None;
+            (self.offset, self.again) = (offset, true);
             self.helper.iter_mut().for_each(|h| h.heard = None);
         }
+        self.dirty = true;
+        self.keep(self.last_now);
         Ok(())
+    }
+
+    /// Writes the settings, at most once a second: a dragged offset must not hold up the tick.
+    // ponytail: a tiny write on the tick, as `last_show` is.
+    fn keep(&mut self, now: f64) {
+        if !self.dirty || now - self.written < 1.0 {
+            return;
+        }
+        (self.dirty, self.written) = (false, now);
+        let value = json!({"output": self.output, "offset": self.offset});
+        if let Err(e) = crate::shows::update_state(&self.state_file, "sound", value) {
+            (self.warnings).push(format!("Cannot keep the sound settings: {e}"));
+        }
     }
 
     /// TML-18: `{output, offset, outputs, sound, why}`; `sound` is `off`, `starting`, `ready`,

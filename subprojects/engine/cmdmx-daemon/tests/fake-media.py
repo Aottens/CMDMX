@@ -10,6 +10,7 @@ The first argument after `--fake` sets how it behaves:
   malformed      its first frame says it is 999 pixels wide
   probe:<codec>  for --probe: the codec it reports (default h264)
   sound:<codec>:<seconds>  for --probe-sound: what it reports (default lpcm, 12.5)
+  …;slow=<s>     for --probe-sound: it takes this long
   wave=<path>;<per second>:<base64>  for --waveform: what it reports (default 100:AAECAw==), after
                  a line added to the file <path>
   ndi:<a;b>      for --ndi-find: the NDI sources it finds, `;` between names; `ndi:none` is no
@@ -54,6 +55,8 @@ def probe_sound(args):
     for a in args:
         if a.startswith("sound:"):
             _, codec, seconds = a.split(":", 2)
+        if ";slow=" in a:
+            time.sleep(float(a.split(";slow=")[1].split(";")[0]))
     if not os.path.isfile(args[-1]):
         print(f"cannot open {args[-1]}", file=sys.stderr)
         sys.exit(1)
