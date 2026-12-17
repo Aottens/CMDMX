@@ -445,3 +445,118 @@ fn med_06_a_missing_sound_is_found_by_its_hash_or_named() {
     assert_eq!(warned.len(), 1);
     assert!(warned[0].message.contains("moved.wav"));
 }
+
+// ---------- TML-19: the waveform ----------
+//
+// API: `waveform(media: &Media, media_dir: &Path, cache_dir: &Path, helper: &[String]) ->
+// Result<Waveform, String>` with `Waveform { per_second: f64, peaks: String }`, the peaks as base64 of
+// one byte each (0..=255, the loudest sample of any channel in that piece). Made by the helper's
+// `--waveform <path>` (one JSON line `{"per_second", "peaks"}`) and kept as
+// `cache_dir/<sha256>.json`; calls wait for each other, so a file is never read twice. The fake
+// writes a line to the file `wave=<path>` names, each time it is run so.
+
+fn counted(dir: &Path, facts: &str) -> (Vec<String>, PathBuf) {
+    let runs = dir.join("runs");
+    (
+        sound_helper(&format!("wave={};{facts}", runs.display())),
+        runs,
+    )
+}
+
+fn count(runs: &Path) -> usize {
+    std::fs::read_to_string(runs)
+        .unwrap_or_default()
+        .lines()
+        .count()
+}
+
+#[test]
+fn tml_19_a_waveform_is_made_once_per_file_and_kept() {
+    let dir = tmp("wave");
+    let (media, cache) = (dir.join("Media"), dir.join("Caches"));
+    let (helper, runs) = counted(&dir, "100:AAECAw==");
+    std::fs::write(dir.join("song.wav"), b"sound").unwrap();
+    let m = import_sound(&dir.join("song.wav"), &media, &fake_helper()).unwrap();
+    let both = std::thread::scope(|s| {
+        let ask = || s.spawn(|| waveform(&m, &media, &cache, &helper).unwrap());
+        let (a, b) = (ask(), ask());
+        (a.join().unwrap(), b.join().unwrap())
+    });
+    for w in [both.0, both.1] {
+        assert_eq!((w.per_second, w.peaks.as_str()), (100.0, "AAECAw=="));
+    }
+    assert_eq!(count(&runs), 1, "two askers, one reading");
+    assert!(cache.join(format!("{}.json", m.sha256)).is_file());
+    // The song itself is not needed any more.
+    std::fs::remove_file(media.join(&m.file)).unwrap();
+    assert!(waveform(&m, &media, &cache, &helper).is_ok());
+    assert_eq!(count(&runs), 1);
+}
+
+#[test]
+fn tml_19_a_broken_cache_is_made_again_and_one_that_cannot_be_written_is_no_error() {
+    let dir = tmp("wave-cache");
+    let (media, cache) = (dir.join("Media"), dir.join("Caches"));
+    let (helper, runs) = counted(&dir, "100:AAECAw==");
+    std::fs::write(dir.join("song.wav"), b"sound").unwrap();
+    let m = import_sound(&dir.join("song.wav"), &media, &fake_helper()).unwrap();
+    std::fs::create_dir_all(&cache).unwrap();
+    for broken in [
+        "{",
+        "{}",
+        r#"{"per_second":0,"peaks":"AA=="}"#,
+        r#"{"per_second":100,"peaks":"?"}"#,
+    ] {
+        std::fs::write(cache.join(format!("{}.json", m.sha256)), broken).unwrap();
+        let w = waveform(&m, &media, &cache, &helper).unwrap();
+        assert_eq!(w.peaks, "AAECAw==", "{broken}");
+    }
+    assert_eq!(count(&runs), 4);
+    let file = dir.join("a-file");
+    std::fs::write(&file, b"x").unwrap();
+    assert!(waveform(&m, &media, &file, &helper).is_ok());
+}
+
+#[test]
+fn tml_19_what_is_no_sound_or_no_name_of_ours_is_refused() {
+    let dir = tmp("wave-bad");
+    let (media, cache) = (dir.join("Media"), dir.join("Caches"));
+    std::fs::write(dir.join("song.wav"), b"sound").unwrap();
+    let m = import_sound(&dir.join("song.wav"), &media, &fake_helper()).unwrap();
+    let (helper, runs) = counted(&dir, "100:AAECAw==");
+    for bad in [
+        Media {
+            kind: MediaKind::Video,
+            ..m.clone()
+        },
+        Media {
+            file: "../song.wav".into(),
+            ..m.clone()
+        },
+        Media {
+            sha256: "../../evil".into(),
+            ..m.clone()
+        },
+        Media {
+            sha256: String::new(),
+            ..m.clone()
+        },
+    ] {
+        assert!(waveform(&bad, &media, &cache, &helper).is_err(), "{bad:?}");
+    }
+    assert_eq!(count(&runs), 0);
+    // More than 120 000 peaks, none, no base64, a senseless rate: an error, and nothing is kept.
+    let long = data_encoding::BASE64.encode(&vec![1u8; 120_001]);
+    let facts = [
+        format!("100:{long}"),
+        "100:".into(),
+        "100:??".into(),
+        "-1:AA==".into(),
+        "101:AA==".into(),
+    ];
+    for f in &facts {
+        let (helper, _) = counted(&dir, f);
+        assert!(waveform(&m, &media, &cache, &helper).is_err());
+    }
+    assert!(!cache.join(format!("{}.json", m.sha256)).exists());
+}

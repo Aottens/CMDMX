@@ -16,6 +16,9 @@
 //! - `cmdmx-media --probe-sound <path>` (TML-15): prints one JSON line `{"duration", "codec"}` (the
 //!   length in seconds, the codec such as `lpcm`, `mp3`, `aac`, `flac`) and exits 0; or a message
 //!   on stderr and exits non-zero. The daemon waits at most 60 s for it, then kills it.
+//! - `cmdmx-media --waveform <path>` (TML-19): prints one JSON line `{"per_second", "peaks"}`: the
+//!   peaks of a sound file, one byte each (0..255, the loudest sample of any channel), as base64, at
+//!   most 100 a second and 120,000 in all. The daemon waits at most 120 s for it, then kills it.
 //! - `cmdmx-media`: reads JSON lines on stdin and exits when stdin closes:
 //!   - `{"op":"open","stream":N,"ring":"/abs/path","source":{"kind":"file","path":"/abs"},
 //!     "max_side":256}`; `source.kind` is `file` or `ndi` (`{"kind":"ndi","name":…}`, ZON-14).
@@ -868,6 +871,82 @@ pub fn import_sound(src: &Path, media_dir: &Path, helper: &[String]) -> Result<M
         codec: codec.unwrap_or("unknown").to_string(),
         ..Media::default()
     })
+}
+
+/// TML-19: the peaks of a song, `per_second` of them a second, one byte each, as base64.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Waveform {
+    pub per_second: f64,
+    pub peaks: String,
+}
+
+/// TML-19: how long the helper may take to read a song; a cache file is far smaller than this.
+const WAVEFORM_SECS: u64 = 120;
+const MAX_PEAKS: usize = 120_000;
+const MAX_CACHE_BYTES: u64 = 256 * 1024;
+
+/// What the helper or the cache says, or why it is no waveform.
+fn waveform_of(v: &serde_json::Value) -> Result<Waveform, String> {
+    let per_second = (v.get("per_second").and_then(|n| n.as_f64()))
+        .filter(|n| n.is_finite() && *n > 0.0 && *n <= 100.0)
+        .ok_or("the waveform has no rate")?;
+    let peaks = v.get("peaks").and_then(|p| p.as_str()).unwrap_or_default();
+    let bytes = data_encoding::BASE64
+        .decode(peaks.as_bytes())
+        .map_err(|_| "the waveform is not base64")?;
+    if !(1..=MAX_PEAKS).contains(&bytes.len()) {
+        return Err("the waveform has no peaks or too many".into());
+    }
+    Ok(Waveform {
+        per_second,
+        peaks: peaks.to_string(),
+    })
+}
+
+/// TML-19: the waveform of a song, from the cache folder (`<sha256>.json`) or made by the helper
+/// and kept there. Only for a sound whose file is a plain name and whose hash is 64 hex digits,
+/// which is checked before anything is run or read. A cache that cannot be written is no error.
+// ponytail: one lock around look-and-make, so a file is never read twice; a song that takes the
+// helper its 120 s holds the other askers up that long. Per-hash locks when that is felt.
+pub fn waveform(
+    media: &Media,
+    media_dir: &Path,
+    cache_dir: &Path,
+    helper: &[String],
+) -> Result<Waveform, String> {
+    static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let name = &media.name;
+    if media.kind != MediaKind::Audio {
+        return Err(format!("{name} is no sound"));
+    }
+    if Path::new(&media.file).file_name() != Some(media.file.as_ref()) {
+        return Err(format!("{}: not a file name", media.file));
+    }
+    if media.sha256.len() != 64 || !media.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!("{name} has no hash"));
+    }
+    let _one_at_a_time = MAKING.lock().unwrap_or_else(|p| p.into_inner());
+    let kept = cache_dir.join(format!("{}.json", media.sha256.to_ascii_lowercase()));
+    let cached = std::fs::File::open(&kept).ok().and_then(|f| {
+        let mut text = Vec::new();
+        f.take(MAX_CACHE_BYTES).read_to_end(&mut text).ok()?;
+        waveform_of(&serde_json::from_slice(&text).ok()?).ok()
+    });
+    if let Some(w) = cached {
+        return Ok(w);
+    }
+    let limit = Some(Duration::from_secs(WAVEFORM_SECS));
+    let made = probe(&media_dir.join(&media.file), helper, "--waveform", limit)?;
+    let w = waveform_of(&made).map_err(|e| format!("{name}: {e}"))?;
+    let line = serde_json::json!({"per_second": w.per_second, "peaks": w.peaks}).to_string();
+    let part = kept.with_extension(format!("json.{}.part", std::process::id()));
+    let written = std::fs::create_dir_all(cache_dir)
+        .and_then(|()| std::fs::write(&part, line))
+        .and_then(|()| std::fs::rename(&part, &kept));
+    if written.is_err() {
+        drop(std::fs::remove_file(&part));
+    }
+    Ok(w)
 }
 
 /// ZON-12: put a found file back as `media.file`, if it is the same file; returns the name.

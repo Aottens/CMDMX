@@ -642,6 +642,16 @@ fn main() {
                     ndi_finder.request(now);
                     continue;
                 }
+                // TML-19: passes the lock (it changes nothing); a worker makes it, the asker gets it.
+                ipc::Event::Waveform { media, reply } => {
+                    waveform(
+                        engine.media().iter().find(|m| m.id == media).cloned(),
+                        media,
+                        (&cli.media_dir, &cli.cache_dir, &media_helper_cmd),
+                        reply,
+                    );
+                    continue;
+                }
                 // TML-18: passes the lock; the helper runs 10 s more and lists the outputs.
                 ipc::Event::TimecodeDevices => {
                     sound.request(now);
@@ -1563,6 +1573,54 @@ fn export_mvr(
     }
 }
 
+/// TML-19: the answer to the asker: the waveform, or why there is none.
+fn waveform_message(
+    id: cmdmx_core::zone::MediaId,
+    made: Result<media::Waveform, String>,
+) -> String {
+    let head = serde_json::json!({"v": ipc::PROTOCOL, "type": "waveform", "media": id});
+    let tail = match made {
+        Ok(w) => serde_json::json!({"per_second": w.per_second, "peaks": w.peaks}),
+        Err(e) => serde_json::json!({"error": e}),
+    };
+    let (mut m, tail) = (head, tail.as_object().cloned().unwrap_or_default());
+    if let Some(o) = m.as_object_mut() {
+        o.extend(tail);
+    }
+    m.to_string()
+}
+
+/// TML-19: made on a thread of its own, off the tick and off the client's reader; the asker gets it.
+fn waveform(
+    entry: Option<cmdmx_core::zone::Media>,
+    id: cmdmx_core::zone::MediaId,
+    (media_dir, cache_dir, helper): (&Path, &Path, &[String]),
+    reply: std::sync::mpsc::SyncSender<String>,
+) {
+    let Some(entry) = entry else {
+        let m = waveform_message(id, Err("There is no such sound in the library".into()));
+        return drop(reply.try_send(m));
+    };
+    let (media_dir, cache_dir, helper) = (
+        media_dir.to_path_buf(),
+        cache_dir.to_path_buf(),
+        helper.to_vec(),
+    );
+    let answer = reply.clone();
+    let work = move || {
+        let made =
+            std::panic::catch_unwind(|| media::waveform(&entry, &media_dir, &cache_dir, &helper))
+                .unwrap_or_else(|_| Err("internal error".into()));
+        drop(answer.try_send(waveform_message(id, made)));
+    };
+    if let Err(e) = std::thread::Builder::new()
+        .name("waveform".into())
+        .spawn(work)
+    {
+        drop(reply.try_send(waveform_message(id, Err(e.to_string()))));
+    }
+}
+
 /// IPC-53: a release of a Flash or Swop that was held when the lock came.
 fn lets_go(engine: &Engine, c: &ipc::Command) -> bool {
     use ipc::Command::*;
@@ -2224,7 +2282,8 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         | NdiSources
         | UpdateTargets
         | TimecodeSet { .. }
-        | TimecodeDevices => Ok(()),
+        | TimecodeDevices
+        | TimelineWaveform { .. } => Ok(()),
         // Answered through `Event::RdmDiscover`, and handed to the worker (IPC-69).
         RdmDiscover { .. } | Rdm { .. } => Ok(()),
         // PAT-51: all or nothing, so a clash (PAT-03) patches none of them.
@@ -2382,6 +2441,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | NdiSources
         | TimecodeSet { .. }
         | TimecodeDevices
+        | TimelineWaveform { .. }
         | SurfaceFollow { .. }
         | SurfaceArmed { .. }
         | UpdateTargets
@@ -3041,6 +3101,8 @@ struct Cli {
     control_dir: PathBuf,
     /// ZON-12: the video files; `<show-dir>/Media` with `--show-dir`.
     media_dir: PathBuf,
+    /// TML-19: where the waveforms are kept.
+    cache_dir: PathBuf,
     /// `--media-helper <path>` (ZON-13); none: `cmdmx-media` beside this executable.
     media_helper: Option<PathBuf>,
     /// `--show-dir` / `--profiles-dir` were given: BRD-08 leaves those paths alone.
@@ -3069,6 +3131,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Cli, String> {
         state_file: home.join("Library/Application Support/CMDMX/state.json"),
         control_dir: home.join("Library/Application Support/CMDMX/control"),
         media_dir: home.join("Documents/CMDMX/Media"),
+        cache_dir: home.join("Library/Caches/CMDMX/waveforms"),
         media_helper: None,
         show_dir_flag: false,
         profiles_dir_flag: false,
@@ -3124,6 +3187,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 cli.trash_dir = cli.show_dir.join("Trash");
                 cli.control_dir = cli.show_dir.join("control");
                 cli.media_dir = cli.show_dir.join("Media");
+                cli.cache_dir = cli.show_dir.join("Caches/waveforms");
                 cli.show_dir_flag = true;
             }
             other => return Err(format!("unknown argument '{other}'")),
@@ -5372,6 +5436,10 @@ mod tests {
         (r#"{"v":1,"cmd":"link.off"}"#, Class::Neutral),
         (r#"{"v":1,"cmd":"timecode.set","offset":0}"#, Class::Neutral),
         (r#"{"v":1,"cmd":"timecode.devices"}"#, Class::Neutral),
+        (
+            r#"{"v":1,"cmd":"timeline.waveform","media":1}"#,
+            Class::Neutral,
+        ),
         (
             r#"{"v":1,"cmd":"output.add","line":2,"kind":"sacn"}"#,
             Class::Edit,

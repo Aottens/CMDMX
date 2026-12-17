@@ -312,6 +312,10 @@ pub enum Command {
     },
     /// TML-18: handed to the main loop as `Event::TimecodeDevices`, never applied.
     TimecodeDevices,
+    /// TML-19: handed to the main loop as `Event::Waveform`, never applied.
+    TimelineWaveform {
+        media: cmdmx_core::zone::MediaId,
+    },
     /// ZON-15: handed to the tick as `Event::Preview`, never applied.
     ZonePreview {
         zone: ZoneId,
@@ -1352,6 +1356,11 @@ pub enum Event {
     NdiSources,
     /// TML-18: a client wants the sound outputs for 10 s more.
     TimecodeDevices,
+    /// TML-19: the waveform of a song, made by a worker and answered to `reply`.
+    Waveform {
+        media: cmdmx_core::zone::MediaId,
+        reply: SyncSender<String>,
+    },
     /// ZON-15: this client's preview of a zone, on or off.
     Preview {
         client: u64,
@@ -2376,6 +2385,9 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
         Some("ndi.sources") => Ok(Command::NdiSources),
         Some("timecode.set") => parse_timecode_set(&v),
         Some("timecode.devices") => Ok(Command::TimecodeDevices),
+        Some("timeline.waveform") => Ok(Command::TimelineWaveform {
+            media: uint(&v, "media")?,
+        }),
         Some("zone.preview") => match v.get("on") {
             Some(serde_json::Value::Bool(on)) => Ok(Command::ZonePreview {
                 zone: uint(&v, "zone")?,
@@ -6909,6 +6921,12 @@ impl Context {
                     }
                     Ok(Command::NdiSources) => {
                         if events.send(Event::NdiSources).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Command::TimelineWaveform { media }) => {
+                        let reply = reply.clone();
+                        if events.send(Event::Waveform { media, reply }).is_err() {
                             return;
                         }
                     }
@@ -12499,6 +12517,11 @@ mod tests {
             parse_command(r#"{"v":1,"cmd":"timecode.devices"}"#).unwrap(),
             Command::TimecodeDevices
         );
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"timeline.waveform","media":3}"#).unwrap(),
+            Command::TimelineWaveform { media: 3 }
+        );
+        assert!(parse_command(r#"{"v":1,"cmd":"timeline.waveform"}"#).is_err());
         let long = "x".repeat(257);
         for line in [
             r#"{"v":1,"cmd":"timecode.set"}"#.to_string(),
