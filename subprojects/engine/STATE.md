@@ -1,8 +1,27 @@
 # engine — State
 
-_Last updated: 2026-12-16 (WRB-03)_
+_Last updated: 2026-12-17 (TLB-01)_
 
 ## Current step
+TLB-01 (2026-12-17, TML-01..14, 34, 35, SHW-52, IPC-78): timelines, engine side, on their own clock; show schema 33. Data and limits in
+`cmdmx-core/src/timeline.rs`, edits in `src/engine/timeline.rs`, playing in `src/engine/timeline_run.rs`, the wire in
+`ipc.rs` and `live.rs` (`PositionFeed`), described in `INTERFACE.md`.
+- **Playing.** `timeline_advance` does each event of a span at its own moment, in the order of `Key`: a clip's start fires its playback, its
+  points are lines for the fader, its end is the fader at 0, a cue event is *Go to cue*. Links of a driven list run on the timeline's time
+  (`take_link`). `PlaybackState.over` is the timeline's fader over a driven playback.
+- **Jumps** are that same code: reset the tracks, put the LTP values back to what they were at Play, replay from 0 to T. `jump_plan`
+  replays a `BUDGET` of work in full and of what is older only what the state needs. `timeline_settle_to` gives `held` the value it would have had.
+  An edit, undo or unmute does this for the changed tracks only (`timeline_edited`).
+- **For TLB-02 (the song):** give `Engine::timeline_reading(Some(Reading {position, running}))` before each tick while the helper has a position,
+  `None` for the own clock; the daemon calls it nowhere yet. A reading more than 250 ms ahead or 100 ms back is a jump, a smaller step back waits.
+  With a reading, Loop holds at the end (TML-12).
+- **For TLB-03 (the window):** everything is on the wire; `timeline_live` has the position. The position comes 10 times a second: run on from it in between.
+- **Cost** (TML-34; M4, release, `cargo test --release -p cmdmx-core --test timeline_jump -- --ignored --nocapture`): at 64 tracks and
+  5000 items of 20 lamps a tick while playing is 5.3 ms, 5.9 with the same playbacks up by hand (limit: 2 ms more). A jump costs 11.7 ms more at the median and
+  15.1 at 99 % (limit 10: FIX-124), the whole tick 17.6 and at most 22; with 20 tracks and 500 items 13.7 and at most 22.
+- **Known:** in 6 of 6000 random shows a jump still differs from playing by some steps during a fade (FIX-125). `tml_09_over_many_shows` is the wide check.
+Run `tests/manual/runs/2026-12-17-TLB-01.md`.
+
 WRB-03 (2026-12-16, RMT-22..25, 27, 28): `src/easy_remote.html` is the Easy page, one file for iOS 9.3 Safari: ES5, flexbox
 without gap, no grid or custom properties; `rmt_27_…` scans it for what that browser lacks. Two inline scripts, the first only
 `window.onerror`, so an error in the second shows on the page. Tiles are painted in place on `easy_tiles` and rebuilt on another
