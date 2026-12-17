@@ -8,7 +8,7 @@
 //! ranges are LIB-30, cells from geometry LIB-31, emitter CIE colours LIB-32, failures LIB-33.
 //! Nothing here panics: the crate's panicking helpers (`name()` of channels) are not used.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::io::Cursor;
 
 use ::gdtf::dmx_mode::{ChannelFunction, DmxBreak, DmxChannel, DmxMode, LogicalChannel};
@@ -21,8 +21,9 @@ use ::gdtf::GdtfFile;
 
 use super::qlcplus::{build_scope, mode_of_scopes, Entry, Role};
 pub use super::qlcplus::{Import, ImportReport, ReportLine};
-use crate::attribute::{AttributeGroup, AttributeKind};
+use crate::attribute::{AttributeGroup, AttributeKind, DimRange};
 use crate::colour::TargetColour;
+use crate::intensity::{dim_range, part, passes, Part};
 use crate::profile::{hold_of, Cell, Macro, Mode, Profile, Slot};
 use crate::CoreError;
 
@@ -74,6 +75,24 @@ struct Chan<'a> {
 
 /// The mode, or `None` (with a warning) when it cannot be imported.
 fn convert_mode(ft: &FixtureType, m: &DmxMode, rep: &mut ImportReport) -> Option<Mode> {
+    let (lines, warnings) = (rep.channels.len(), rep.warnings.len());
+    read_mode(ft, m, rep, true).unwrap_or_else(|Clash| {
+        rep.channels.truncate(lines);
+        rep.warnings.truncate(warnings);
+        read_mode(ft, m, rep, false).unwrap_or_default()
+    })
+}
+
+/// A split channel's Dimmer is not the only one of its scope: numbered ones have no `range`
+/// (LIB-02), so the mode is read again without splitting.
+struct Clash;
+
+fn read_mode(
+    ft: &FixtureType,
+    m: &DmxMode,
+    rep: &mut ImportReport,
+    may_split: bool,
+) -> Result<Option<Mode>, Clash> {
     let name = m.name.as_deref().unwrap_or_default();
     let breaks = m.dmx_channels.iter().map(|c| c.dmx_break);
     if breaks
@@ -83,7 +102,7 @@ fn convert_mode(ft: &FixtureType, m: &DmxMode, rep: &mut ImportReport) -> Option
         rep.warnings.push(format!(
             "mode '{name}' skipped: it uses a DMX break other than 1 (one fixture = one footprint)"
         ));
-        return None;
+        return Ok(None);
     }
     let start = rep.channels.len();
     let mut chans = Vec::new();
@@ -96,13 +115,36 @@ fn convert_mode(ft: &FixtureType, m: &DmxMode, rep: &mut ImportReport) -> Option
     let mut physical = Physical::default();
     let mut entries: Vec<(String, Entry)> = Vec::new();
     // Plain channels that run down or hold more than one function stay as they are (LIB-48).
-    let mut skip = BTreeSet::new();
+    let mut skip = BTreeMap::new();
     for c in &chans {
+        // LIB-51: a Dimmer function on part of the bytes, or one that runs down, is a split channel.
+        if let Some(split) = split_of(ft, c).filter(|_| may_split) {
+            entries.extend(split.into_iter().map(|e| (c.geometry.clone(), e)));
+            continue;
+        }
         let role = classify(ft, c.lc);
         if matches!(role, Role::Plain(..))
             && (c.func.physical_from > c.func.physical_to || c.dmx.logical_channels.len() > 1)
         {
-            skip.extend(c.offsets.first().copied());
+            // LIB-51: a lone function that runs down says it, so a dimmer by its name gets its range.
+            let lone = c.dmx.logical_channels.len() == 1 && c.lc.channel_functions.len() == 1;
+            let down = Slot {
+                name: "100-0%".into(),
+                from: 0,
+                to: 255,
+                colour: None,
+                r#macro: None,
+                hold: None,
+                picture: None,
+                passes: false,
+            };
+            let said = match &role {
+                Role::Plain(_, I, _) if lone && c.func.physical_from > c.func.physical_to => {
+                    vec![down]
+                }
+                _ => Vec::new(),
+            };
+            skip.extend(c.offsets.first().map(|o| (*o, said)));
         }
         physical.take(&role, c.func);
         let colour = matches!(role, Role::Comp(_) | Role::Attr { emitter: true, .. });
@@ -121,7 +163,9 @@ fn convert_mode(ft: &FixtureType, m: &DmxMode, rep: &mut ImportReport) -> Option
         e.highlight = c.dmx.highlight.map(unit);
         e.slots = slots_of(
             ft,
-            c.lc,
+            &c.lc.channel_functions.iter().collect::<Vec<_>>(),
+            attribute_name(c.lc),
+            2,
             matches!(&e.role, Role::Attr { name, .. } if name.starts_with("Colour Wheel")),
         );
         if colour {
@@ -158,6 +202,13 @@ fn convert_mode(ft: &FixtureType, m: &DmxMode, rep: &mut ImportReport) -> Option
             None => loose.push(e),
         }
     }
+    let clash = |es: &Vec<Entry>| {
+        let is_dimmer = |e: &&Entry| matches!(&e.role, Role::Attr { name, .. } if name == "Dimmer");
+        es.iter().any(|e| e.range.is_some()) && es.iter().filter(is_dimmer).count() > 1
+    };
+    if clash(&loose) || per_cell.iter().any(clash) {
+        return Err(Clash);
+    }
     let scope = build_scope(loose, "", name, rep);
     let cells: Vec<Cell> = per_cell
         .into_iter()
@@ -181,7 +232,7 @@ fn convert_mode(ft: &FixtureType, m: &DmxMode, rep: &mut ImportReport) -> Option
     mode.tilt_degrees = physical.tilt;
     mode.zoom_degrees = physical.zoom;
     super::dimmers::settle(&mut mode, &skip, rep);
-    Some(mode)
+    Ok(Some(mode))
 }
 
 /// The instances of one DMX channel: itself, or once per geometry reference when its break is
@@ -402,7 +453,10 @@ fn known_role(a: &str) -> Option<Role> {
 
 /// The role of a logical channel; an unknown attribute is a plain channel with a warning.
 fn classify(ft: &FixtureType, lc: &LogicalChannel) -> Role {
-    let a = attribute_name(lc);
+    classify_attr(ft, attribute_name(lc))
+}
+
+fn classify_attr(ft: &FixtureType, a: &str) -> Role {
     if let Some(role) = known_role(a) {
         return role;
     }
@@ -441,21 +495,24 @@ fn coarse(v: DmxValue) -> u8 {
     v.to_u8()
 }
 
-/// Named channel sets, else one slot per function (two or more); ranges end where the next begins.
-/// `wheel` slots take their colour from the wheel (LIB-30).
-fn slots_of(ft: &FixtureType, lc: &LogicalChannel, wheel: bool) -> Vec<Slot> {
+/// Named channel sets of `funcs`, else one slot per function (`min` or more); ranges end where
+/// the next begins. `name` stands for a function without one. `wheel` slots take their colour
+/// from the wheel (LIB-30).
+fn slots_of(
+    ft: &FixtureType,
+    funcs: &[&ChannelFunction],
+    name: &str,
+    min: usize,
+    wheel: bool,
+) -> Vec<Slot> {
     let mut raw: Vec<(u8, String, Option<TargetColour>, Option<Macro>)> = Vec::new();
-    for f in &lc.channel_functions {
+    for f in funcs.iter().copied() {
         let wheel_of = f.wheel(ft).filter(|_| wheel);
         // LIB-43: a lamp or reset function; its sets (or itself) are macro slots.
         let attr = f.attribute.first().map_or("", |n| &**n);
         let reset = matches!(attr, "FixtureGlobalReset" | "ResetDevice");
         let lamp = attr == "LampControl";
-        let named = f
-            .channel_sets
-            .iter()
-            .any(|s| s.name.as_deref().is_some_and(|n| !n.is_empty()));
-        if reset && !named {
+        if reset && !has_names(f) {
             let name = f.name.as_deref().unwrap_or(attr);
             raw.push((coarse(f.dmx_from), name.into(), None, Some(Macro::Reset)));
             continue;
@@ -490,13 +547,10 @@ fn slots_of(ft: &FixtureType, lc: &LogicalChannel, wheel: bool) -> Vec<Slot> {
         }
     }
     // No named set anywhere: one slot per function, a reset function still a reset (LIB-43).
-    let any_set = (lc.channel_functions.iter())
-        .flat_map(|f| &f.channel_sets)
-        .any(|s| s.name.as_deref().is_some_and(|n| !n.is_empty()));
-    if !any_set && lc.channel_functions.len() >= 2 {
+    if !funcs.iter().any(|f| has_names(f)) && funcs.len() >= min {
         raw.clear();
-        for f in &lc.channel_functions {
-            let name = f.name.as_deref().unwrap_or_else(|| attribute_name(lc));
+        for f in funcs.iter().copied() {
+            let name = f.name.as_deref().unwrap_or(name);
             let attr = f.attribute.first().map_or("", |n| &**n);
             let reset = matches!(attr, "FixtureGlobalReset" | "ResetDevice");
             raw.push((
@@ -515,7 +569,7 @@ fn slots_of(ft: &FixtureType, lc: &LogicalChannel, wheel: bool) -> Vec<Slot> {
     // LIB-43: a macro slot also ends where the next function starts (functions without
     // named sets add nothing to `raw`).
     let next_fn = |from: u8| {
-        (lc.channel_functions.iter())
+        (funcs.iter())
             .map(|f| coarse(f.dmx_from))
             .filter(|&s| s > from)
             .min()
@@ -535,9 +589,133 @@ fn slots_of(ft: &FixtureType, lc: &LogicalChannel, wheel: bool) -> Vec<Slot> {
                 colour,
                 r#macro,
                 picture: None,
+                passes: false,
             }
         })
         .collect()
+}
+
+fn has_names(f: &ChannelFunction) -> bool {
+    (f.channel_sets.iter()).any(|s| s.name.as_deref().is_some_and(|n| !n.is_empty()))
+}
+
+fn func_attr(f: &ChannelFunction) -> &str {
+    f.attribute.first().map_or("", |n| &**n)
+}
+
+/// LIB-51: the entries of a DMX channel whose one Dimmer function covers part of its bytes
+/// (the Dimmer with its `range`, then its partner), or whose only function runs down (the
+/// Dimmer with its `range`). `None`: the channel is read as before.
+fn split_of(ft: &FixtureType, c: &Chan) -> Option<Vec<Entry>> {
+    let all: Vec<(&LogicalChannel, &ChannelFunction)> = (c.dmx.logical_channels.iter())
+        .flat_map(|lc| lc.channel_functions.iter().map(move |f| (lc, f)))
+        .collect();
+    let mut dims = all.iter().filter(|(_, f)| func_attr(f) == "Dimmer");
+    let (lc, d) = *dims.next()?;
+    if dims.next().is_some() {
+        return None;
+    }
+    // Its bytes: up to one below the next function of its logical channel.
+    let lo = coarse(d.dmx_from);
+    let next = (lc.channel_functions.iter()).map(|f| coarse(f.dmx_from));
+    let hi = next.filter(|&s| s > lo).min().map_or(255, |s| s - 1);
+    let down = d.physical_from > d.physical_to;
+    let alone = (all.iter()).all(|(_, f)| std::ptr::eq(*f, d) || func_attr(f) == "NoFeature");
+    let all_bytes = lo == 0 && hi == 255;
+    if hi == 255 && if alone { !down } else { all_bytes } {
+        return None;
+    }
+    let (from, to) = if down { (hi, lo) } else { (lo, hi) };
+    let number = c.offsets.first().map_or(0, |o| o.saturating_sub(1));
+    let dimmer_role = Role::Attr {
+        name: "Dimmer".into(),
+        group: I,
+        kind: AttributeKind::Htp,
+        emitter: false,
+    };
+    let mut dimmer = Entry::new(number, c.name.clone(), dimmer_role);
+    dimmer.fine = c.offsets.get(1).copied();
+    if all_bytes {
+        dimmer.range = Some(DimRange {
+            dark: from,
+            from,
+            to,
+        });
+        dimmer.default = unit(d.default);
+        dimmer.highlight = c.dmx.highlight.map(unit);
+        return Some(vec![dimmer]);
+    }
+
+    // The partner: named from its first function, with the slots of the others.
+    let macros = ["FixtureGlobalReset", "ResetDevice", "LampControl"];
+    let name = (all.iter())
+        .map(|(_, f)| func_attr(f))
+        .find(|a| !matches!(*a, "Dimmer" | "NoFeature") && !macros.contains(a))
+        .and_then(|a| match classify_attr(ft, a) {
+            Role::Attr { name, .. } | Role::Plain(name, ..) => Some(name),
+            _ => None,
+        })
+        .unwrap_or_else(|| "Strobe".into());
+    let funcs: Vec<&ChannelFunction> = (all.iter())
+        .map(|(_, f)| *f)
+        .filter(|f| !std::ptr::eq(*f, d) && (func_attr(f) != "NoFeature" || has_names(f)))
+        .collect();
+    let mut slots = slots_of(ft, &funcs, &name, 1, false);
+    if lo != hi {
+        // One slot over the dimming range: the partner's own set when it reads as dimming there,
+        // else "Dimmer". What lies in the range is not the partner's.
+        let own = (slots.iter())
+            .find(|s| s.from == lo && part(&slots, s) == Part::Dim)
+            .map(|s| s.name.clone());
+        slots = (slots.into_iter())
+            .filter_map(|mut s| match (s.from < lo, s.from <= hi) {
+                (true, _) => {
+                    s.to = s.to.min(lo.saturating_sub(1));
+                    Some(s)
+                }
+                (_, true) => (s.to > hi).then(|| {
+                    s.from = hi.saturating_add(1);
+                    s
+                }),
+                _ => Some(s),
+            })
+            .collect();
+        slots.push(Slot {
+            name: own.unwrap_or_else(|| "Dimmer".into()),
+            from: lo,
+            to: hi,
+            colour: None,
+            r#macro: None,
+            hold: None,
+            picture: None,
+            passes: false,
+        });
+        slots.sort_by_key(|s| s.from);
+    }
+    let dark = (dim_range(&slots).map(|r| r.dark))
+        .or_else(|| {
+            let dark = slots.iter().filter(|s| part(&slots, s) == Part::Dark);
+            dark.map(|s| s.from).min()
+        })
+        .unwrap_or(from);
+    dimmer.range = Some(DimRange { dark, from, to });
+    // A lamp nobody told to strobe dims: the default byte never lies where the partner passes.
+    let byte = (unit(c.func.default) * 255.0).round() as u8;
+    let role = Role::Attr {
+        name,
+        group: I,
+        kind: AttributeKind::Ltp,
+        emitter: false,
+    };
+    let mut partner = Entry::new(number, c.name.clone(), role);
+    partner.default = if passes(&slots, byte) {
+        f32::from(from) / 255.0
+    } else {
+        unit(c.func.default)
+    };
+    partner.highlight = c.dmx.highlight.map(unit);
+    partner.slots = slots;
+    Some(vec![dimmer, partner])
 }
 
 /// CIE xy (Y = 1) to a target colour: linear sRGB (D65), negatives clipped, largest scaled to 1.

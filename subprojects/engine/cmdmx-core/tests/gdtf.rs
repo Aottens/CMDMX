@@ -791,3 +791,274 @@ fn lib_43_a_macro_slot_ends_where_its_own_function_ends() {
         ]
     );
 }
+
+// ---- LIB-51: a Dimmer on part of the bytes --------------------------------------------------
+
+/// A DMX channel 1 with these logical channels: `(attribute, [(function attribute, from, physical
+/// from and to, named sets)])`.
+type Functions<'a> = &'a [(&'a str, u8, [f32; 2], &'a [(&'a str, u8)])];
+fn logical(channels: &[(&str, Functions)]) -> String {
+    let lcs: String = (channels.iter())
+        .map(|(a, fs)| {
+            let fs: String = (fs.iter().enumerate())
+                .map(|(i, (f, from, [lo, hi], sets))| {
+                    let sets: String = (sets.iter())
+                        .map(|(n, b)| format!(r#"<ChannelSet Name="{n}" DMXFrom="{b}/1"/>"#))
+                        .collect();
+                    format!(
+                        r#"<ChannelFunction Name="{f} {}" Attribute="{f}" OriginalAttribute="" DMXFrom="{from}/1" Default="{from}/1" PhysicalFrom="{lo}" PhysicalTo="{hi}" RealFade="0" RealAcceleration="0">{sets}</ChannelFunction>"#,
+                        i + 1
+                    )
+                })
+                .collect();
+            format!(
+                r#"<LogicalChannel Attribute="{a}" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">{fs}</LogicalChannel>"#
+            )
+        })
+        .collect();
+    mode_xml(
+        "M",
+        &format!(
+            r#"<DMXChannel DMXBreak="1" Offset="1" Highlight="None" Geometry="Body">{lcs}</DMXChannel>"#
+        ),
+    )
+}
+
+/// The Dimmer's range and, of its partner, the name, the default byte and the slots.
+type Split = ([u8; 3], Option<(String, u8, Vec<(String, u8, u8)>)>);
+fn split(m: &Mode) -> Option<Split> {
+    let d = m.attributes.iter().find(|a| a.name == "Dimmer")?;
+    assert_eq!((d.group, d.kind), (AttributeGroup::I, AttributeKind::Htp));
+    let r = d.range?;
+    let p = (m.attributes.iter()).find(|a| a.name != "Dimmer" && a.channel == d.channel);
+    let p = p.map(|p| {
+        assert_eq!((p.group, p.kind), (AttributeGroup::I, AttributeKind::Ltp));
+        let slots = p.slots.iter().map(|s| (s.name.clone(), s.from, s.to));
+        (
+            p.name.clone(),
+            (p.default * 255.0).round() as u8,
+            slots.collect(),
+        )
+    });
+    Some(([r.dark, r.from, r.to], p))
+}
+
+/// What the lamp gets at this Dimmer and this partner byte.
+fn out(i: &Import, dimmer: f32, partner: u8) -> u8 {
+    use cmdmx_core::engine::{Engine, Settings};
+    let mut e = Engine::new(Settings::default());
+    e.add_profile("L", i.profile.clone()).unwrap();
+    let f = r#"{"id":1,"name":"","profile":"L","universe":1,"address":1}"#;
+    e.patch(serde_json::from_str(f).unwrap()).unwrap();
+    e.set_programmer_value(1, "Dimmer", dimmer).unwrap();
+    let partner_name = only_mode(i).attributes[1].name.clone();
+    e.set_programmer_value(1, &partner_name, f32::from(partner) / 255.0)
+        .unwrap();
+    e.tick(0.0);
+    e.frame(1).and_then(|f| f.channel(1)).unwrap()
+}
+
+const NONE: [f32; 2] = [0.0, 1.0];
+
+#[test]
+fn lib_51_two_logical_channels_become_the_pair() {
+    // As GDTF files have them: NoFeature over the other's range, few names or none.
+    let i = ok(
+        &gdtf(&logical(&[
+            (
+                "Dimmer",
+                &[
+                    ("Dimmer", 0, [0.0, 1.0], &[]),
+                    ("NoFeature", 140, NONE, &[]),
+                ],
+            ),
+            (
+                "Shutter1",
+                &[
+                    ("NoFeature", 0, NONE, &[]),
+                    (
+                        "Shutter1Strobe",
+                        140,
+                        [1.0, 20.0],
+                        &[("Strobe slow", 140), ("Strobe fast", 229)],
+                    ),
+                    ("Shutter1", 230, [1.0, 1.0], &[("Open", 230)]),
+                ],
+            ),
+        ])),
+        "two",
+    );
+    let slot = |n: &str, a, b| (n.to_string(), a, b);
+    let (range, partner) = split(only_mode(&i)).unwrap();
+    assert_eq!(range, [0, 0, 139]);
+    let (name, default, slots) = partner.unwrap();
+    assert_eq!((name.as_str(), default), ("Strobe", 0));
+    assert_eq!(
+        slots[1..],
+        [
+            slot("Strobe slow", 140, 228),
+            slot("Strobe fast", 229, 229),
+            slot("Open", 230, 255)
+        ]
+    );
+    assert_eq!((slots[0].1, slots[0].2), (0, 139), "{:?}", slots[0]);
+    assert!(
+        report_text(&i)
+            .contains("attribute Dimmer (I, Htp) and attribute Strobe (I, Ltp) on one channel"),
+        "{}",
+        report_text(&i)
+    );
+    for (dimmer, strobe, want) in [
+        (0.0, 180, 0),
+        (0.5, 0, 70),
+        (0.5, 180, 180),
+        (1.0, 0, 139),
+        (1.0, 240, 139),
+    ] {
+        assert_eq!(out(&i, dimmer, strobe), want, "{dimmer} {strobe}");
+    }
+}
+
+#[test]
+fn lib_51_the_order_of_the_logical_channels_does_not_matter() {
+    let i = ok(
+        &gdtf(&logical(&[
+            (
+                "Shutter1",
+                &[
+                    ("Shutter1", 0, [0.0, 0.0], &[("Closed", 0)]),
+                    ("NoFeature", 8, NONE, &[]),
+                    ("Shutter1", 200, [1.0, 1.0], &[("Open", 200)]),
+                ],
+            ),
+            (
+                "Dimmer",
+                &[
+                    ("NoFeature", 0, NONE, &[]),
+                    ("Dimmer", 8, [1.0, 0.0], &[("100 %", 8), ("0 %", 199)]),
+                    ("NoFeature", 200, NONE, &[]),
+                ],
+            ),
+        ])),
+        "order",
+    );
+    let (range, partner) = split(only_mode(&i)).unwrap();
+    assert_eq!(range, [0, 199, 8], "closed is dark, and it runs down");
+    let (name, default, slots) = partner.unwrap();
+    assert_eq!((name.as_str(), default, slots.len()), ("Strobe", 0, 3));
+    assert_eq!(out(&i, 0.0, 255), 0);
+    assert_eq!(out(&i, 1.0, 255), 8);
+}
+
+#[test]
+fn lib_51_a_dimmer_over_part_of_its_only_logical_channel_gets_its_range() {
+    // Dimmer over 0–139; what lies above is nobody's, so full must not land in it.
+    let i = ok(
+        &gdtf(&logical(&[(
+            "Dimmer",
+            &[
+                ("Dimmer", 0, [0.0, 1.0], &[]),
+                ("NoFeature", 140, NONE, &[]),
+            ],
+        )])),
+        "one",
+    );
+    let (range, partner) = split(only_mode(&i)).unwrap();
+    assert_eq!(range, [0, 0, 139]);
+    assert_eq!(partner.unwrap().0, "Strobe");
+    assert_eq!(out(&i, 1.0, 0), 139);
+    // The strobe in the same logical channel.
+    let i = ok(
+        &gdtf(&logical(&[(
+            "Dimmer",
+            &[
+                ("Dimmer", 0, [0.0, 1.0], &[]),
+                ("Shutter1Strobe", 140, [1.0, 20.0], &[]),
+            ],
+        )])),
+        "same",
+    );
+    assert_eq!(split(only_mode(&i)).unwrap().0, [0, 0, 139]);
+    assert_eq!(out(&i, 0.5, 200), 200);
+    assert_eq!(out(&i, 0.5, 0), 70);
+}
+
+#[test]
+fn lib_51_a_dimmer_that_runs_down_over_all_bytes_has_a_range_and_no_partner() {
+    let i = ok(
+        &gdtf(&logical(&[("Dimmer", &[("Dimmer", 0, [1.0, 0.0], &[])])])),
+        "down",
+    );
+    assert_eq!(split(only_mode(&i)), Some(([255, 255, 0], None)));
+}
+
+#[test]
+fn lib_51_any_other_dimmer_is_read_as_before() {
+    let plain: &[(&str, &[(&str, Functions)])] = &[
+        ("whole", &[("Dimmer", &[("Dimmer", 0, [0.0, 1.0], &[])])]),
+        (
+            "nothing below it: LIB-48",
+            &[(
+                "Dimmer",
+                &[("NoFeature", 0, NONE, &[]), ("Dimmer", 8, [0.0, 1.0], &[])],
+            )],
+        ),
+        (
+            "two curves: which one dims is not said",
+            &[(
+                "Dimmer",
+                &[
+                    ("Dimmer", 0, [0.0, 1.0], &[]),
+                    ("Dimmer", 128, [0.0, 1.0], &[]),
+                ],
+            )],
+        ),
+    ];
+    for (what, channels) in plain {
+        let i = ok(&gdtf(&logical(channels)), what);
+        let m = only_mode(&i);
+        assert_eq!(m.attributes.len(), 1, "{what}");
+        let d = attr(m, "Dimmer");
+        assert_eq!((d.kind, d.range), (AttributeKind::Htp, None), "{what}");
+    }
+}
+
+#[test]
+fn lib_51_a_dimmer_over_every_byte_keeps_the_channel() {
+    // The other logical channel claims the same bytes: there is no part to give a range to.
+    let i = ok(
+        &gdtf(&logical(&[
+            ("Dimmer", &[("Dimmer", 0, [0.0, 1.0], &[])]),
+            ("Shutter1", &[("Shutter1", 0, [0.0, 1.0], &[])]),
+        ])),
+        "whole, shared",
+    );
+    let m = only_mode(&i);
+    assert_eq!(m.attributes.len(), 1);
+    assert_eq!(attr(m, "Dimmer").range, None);
+}
+
+#[test]
+fn lib_51_two_channels_with_a_dimmer_are_read_as_before() {
+    // Numbered split channels are not in the spec: the file still imports, both are HTP.
+    let part: &[(&str, Functions)] = &[(
+        "Dimmer",
+        &[
+            ("Dimmer", 0, [0.0, 1.0], &[]),
+            ("NoFeature", 140, NONE, &[]),
+        ],
+    )];
+    let one = logical(part);
+    let (from, to) = (one.find("<DMXChannel ").unwrap(), "</DMXChannel>");
+    let end = one.find(to).unwrap() + to.len();
+    let second = one[from..end].replace(r#"Offset="1""#, r#"Offset="2""#);
+    let two = format!("{}{second}{}", &one[..end], &one[end..]);
+    let i = ok(&gdtf(&two), "two");
+    let m = only_mode(&i);
+    let got: Vec<_> = (m.attributes.iter())
+        .map(|a| (a.channel, a.kind, a.range))
+        .collect();
+    let htp = AttributeKind::Htp;
+    assert_eq!(got, [(1, htp, None), (2, htp, None)]);
+    assert_eq!(i.report.channels.len(), 2);
+}

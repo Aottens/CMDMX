@@ -67,6 +67,15 @@ pub enum AttributeKind {
     Ltp,
 }
 
+/// LIB-49: where a Dimmer's byte lies on a channel it shares with another attribute, in DMX values.
+/// `from` is the dim end (the dimmer's 0 %), `to` the bright end; `from > to` runs down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DimRange {
+    pub dark: u8,
+    pub from: u8,
+    pub to: u8,
+}
+
 /// One controllable attribute of a fixture profile.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AttributeDef {
@@ -104,6 +113,9 @@ pub struct AttributeDef {
     /// Named DMX ranges: wheel slots, macros (LIB-15).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub slots: Vec<Slot>,
+    /// LIB-49: a Dimmer that shares its channel with one other attribute (ENG-27), or runs down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<DimRange>,
     /// ZNB-02: a colour-valued attribute under a name other than Colour (the zone's `Ln Tint`).
     /// Made by the engine only: never read from or written to a file.
     #[serde(skip)]
@@ -149,8 +161,23 @@ impl AttributeDef {
             cie: None,
             output: 1.0,
             slots: Vec::new(),
+            range: None,
             colour: false,
         }
+    }
+
+    /// LIB-49: `partner` is the one attribute that may share this Dimmer's channel.
+    pub fn pairs_with(&self, partner: &AttributeDef) -> bool {
+        self.range.is_some()
+            && self.name == crate::profile::DIMMER
+            && self.group == AttributeGroup::I
+            && self.kind == AttributeKind::Htp
+            && partner.channel == self.channel
+            && partner.group == AttributeGroup::I
+            && partner.kind == AttributeKind::Ltp
+            && partner.range.is_none()
+            && partner.fine_channel.is_none()
+            && !partner.emitter
     }
 
     /// Convert a normalised value (0.0..=1.0) to the coarse and optional fine

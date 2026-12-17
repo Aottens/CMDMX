@@ -566,3 +566,66 @@ fn lib_02_a_typo_gets_a_precise_message() {
         other => panic!("expected InvalidProfile, got {other:?}"),
     }
 }
+
+// ---- LIB-49: two attributes on one channel (LIB-02) -----------------------------------------
+
+const DIM: &str = r#"{ "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1, "range": { "dark": 0, "from": 8, "to": 134 } }"#;
+const STROBE_1: &str = r#"{ "name": "Strobe", "group": "I", "kind": "Ltp", "channel": 1 }"#;
+
+#[test]
+fn lib_49_a_dimmer_with_a_range_shares_its_channel_with_one_partner() {
+    let ok = |attributes: &str| {
+        Profile::from_json(&one_mode(attributes, ""))
+            .unwrap_or_else(|e| panic!("{attributes}: {e}"))
+    };
+    ok(&format!("{DIM}, {STROBE_1}"));
+    ok(&format!("{STROBE_1}, {DIM}"));
+    // LIB-48: without a partner only one that runs down.
+    ok(
+        r#"{ "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1, "range": { "dark": 255, "from": 255, "to": 0 } }"#,
+    );
+}
+
+#[test]
+fn lib_49_what_is_not_such_a_pair_is_rejected() {
+    let reject =
+        |attributes: &str, needle: &str| assert_rejected(&one_mode(attributes, ""), needle);
+    let dim = |from: &str, to: &str| DIM.replace(from, to);
+    let plain = dim(r#", "range": { "dark": 0, "from": 8, "to": 134 }"#, "");
+    reject(&format!("{plain}, {STROBE_1}"), "already used");
+    reject(
+        &format!("{DIM}, {}", STROBE_1.replace("Ltp", "Htp")),
+        "already used",
+    );
+    reject(
+        &format!("{DIM}, {}", STROBE_1.replace(r#""I""#, r#""B""#)),
+        "already used",
+    );
+    reject(
+        &format!(
+            "{DIM}, {STROBE_1}, {}",
+            STROBE_1.replace("Strobe", "Shutter")
+        ),
+        "already used",
+    );
+    reject(
+        &format!(
+            "{DIM}, {}",
+            STROBE_1.replace(r#""channel": 1"#, r#""channel": 1, "fine_channel": 2"#)
+        ),
+        "already used",
+    );
+    reject(DIM, "range");
+    reject(&format!("{}, {STROBE_1}", dim("Dimmer", "Level")), "range");
+    reject(&format!("{}, {STROBE_1}", dim("Htp", "Ltp")), "range");
+    let e = Profile::from_json(&one_mode(&format!("{}, {STROBE_1}", dim("134", "256")), ""));
+    assert!(e.unwrap_err().to_string().contains("256"));
+}
+
+#[test]
+fn lib_49_a_partner_in_another_cell_is_no_partner() {
+    let cells = format!(
+        r#", "cells": [ {{ "attributes": [ {DIM} ] }}, {{ "attributes": [ {STROBE_1} ] }} ]"#
+    );
+    assert_rejected(&one_mode("", &cells), "range");
+}

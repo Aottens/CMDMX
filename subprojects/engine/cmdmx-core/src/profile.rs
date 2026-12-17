@@ -57,7 +57,7 @@ struct ProfileRepr {
 
 impl From<ProfileRepr> for Profile {
     fn from(repr: ProfileRepr) -> Self {
-        match repr.modes {
+        let mut profile = match repr.modes {
             Some(modes) => Profile {
                 manufacturer: repr.manufacturer,
                 model: repr.model,
@@ -66,7 +66,9 @@ impl From<ProfileRepr> for Profile {
                 modes,
             },
             None => Profile::from_attributes(repr.attributes),
-        }
+        };
+        profile.mark_passes();
+        profile
     }
 }
 
@@ -192,6 +194,10 @@ pub struct Slot {
     /// QLC+ importer only, never written.
     #[serde(skip)]
     pub picture: Option<String>,
+    /// ENG-27: the partner of a split Dimmer passes its own byte on this slot (a strobe, a reset).
+    /// Set when a profile enters the engine (`Profile::mark_passes`), never read from a file.
+    #[serde(skip)]
+    pub passes: bool,
 }
 
 /// LIB-46: equality ignores `picture`, so a fresh import equals the show's copy (PAT-42, LIB-44).
@@ -206,6 +212,7 @@ impl PartialEq for Slot {
             r#macro,
             hold,
             picture: _,
+            passes: _,
         } = self;
         *name == other.name
             && *from == other.from
@@ -303,6 +310,27 @@ impl Profile {
                 tilt_degrees: None,
                 zoom_degrees: None,
             }],
+        }
+    }
+
+    /// ENG-27: flag the slots the partner of a split Dimmer passes on, so the tick need not read names.
+    pub fn mark_passes(&mut self) {
+        let lists = self.modes.iter_mut().flat_map(|m| {
+            std::iter::once(&mut m.attributes).chain(m.cells.iter_mut().map(|c| &mut c.attributes))
+        });
+        for atts in lists {
+            let partners: Vec<usize> = (atts.iter())
+                .filter_map(|d| atts.iter().position(|p| d.pairs_with(p)))
+                .collect();
+            for i in partners {
+                let Some(p) = atts.get_mut(i) else { continue };
+                let flags: Vec<bool> = (p.slots.iter())
+                    .map(|s| crate::intensity::part(&p.slots, s) == crate::intensity::Part::Other)
+                    .collect();
+                for (s, f) in p.slots.iter_mut().zip(flags) {
+                    s.passes = f;
+                }
+            }
         }
     }
 
@@ -646,9 +674,27 @@ fn check_cie(what: &str, cie: Option<[f32; 2]>) -> Result<(), String> {
 /// Channels, unit-range values and emitter rules for one attribute list (mode or cell).
 fn check_attributes(attributes: &[AttributeDef], claim: &mut Claim) -> Result<(), String> {
     let mut emitters: BTreeSet<&str> = BTreeSet::new();
-    for a in attributes {
+    let mut shared: BTreeSet<u16> = BTreeSet::new();
+    for (i, a) in attributes.iter().enumerate() {
         let name = &a.name;
-        claim(name, a.channel)?;
+        // LIB-49: two attributes share a channel only as a ranged Dimmer and one partner; a range
+        // without a partner is a Dimmer that runs down (LIB-48).
+        if let Some(r) = a.range {
+            if name != DIMMER || a.group != AttributeGroup::I || a.kind != AttributeKind::Htp {
+                return Err(format!("{name}: a range is only for a Dimmer (I, HTP)"));
+            }
+            // (another attribute on the channel that is no partner is "already used" below)
+            let alone = (attributes.iter()).all(|p| std::ptr::eq(p, a) || p.channel != a.channel);
+            if r.from <= r.to && alone {
+                return Err(format!(
+                    "{name}: a range needs a partner attribute on its channel, or must run down"
+                ));
+            }
+        }
+        let second = (attributes.iter().take(i)).any(|b| b.pairs_with(a) || a.pairs_with(b));
+        if !(second && shared.insert(a.channel)) {
+            claim(name, a.channel)?;
+        }
         if let Some(fine) = a.fine_channel {
             claim(&format!("{name} fine channel"), fine)?;
         }

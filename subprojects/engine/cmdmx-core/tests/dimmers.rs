@@ -10,7 +10,7 @@
 
 use std::io::{Cursor, Read, Write};
 
-use cmdmx_core::attribute::{AttributeDef, AttributeGroup, AttributeKind};
+use cmdmx_core::attribute::{AttributeDef, AttributeGroup, AttributeKind, DimRange};
 use cmdmx_core::engine::{Engine, Settings};
 use cmdmx_core::library::channel_list::{build, ChannelList, ChannelType};
 use cmdmx_core::library::gdtf;
@@ -47,6 +47,7 @@ const B: Ch = Ch("Blue", "IntensityBlue", "", &[]);
 fn file(channels: &[Ch], heads: &[&[u16]]) -> Import {
     let defs: String = (channels.iter())
         .map(|Ch(name, preset, group, ranges)| {
+            let name = name.replace('&', "&amp;");
             let preset = match *preset {
                 "" => String::new(),
                 p => format!(r#" Preset="{p}""#),
@@ -68,7 +69,12 @@ fn file(channels: &[Ch], heads: &[&[u16]]) -> Import {
         })
         .collect();
     let used: String = (channels.iter().enumerate())
-        .map(|(n, c)| format!(r#"<Channel Number="{n}">{}</Channel>"#, c.0))
+        .map(|(n, c)| {
+            format!(
+                r#"<Channel Number="{n}">{}</Channel>"#,
+                c.0.replace('&', "&amp;")
+            )
+        })
         .collect();
     let heads: String = (heads.iter())
         .map(|h| {
@@ -299,7 +305,7 @@ fn lib_47_a_gdtf_files_own_dimmer_attribute_is_read_the_same_way() {
     assert_eq!(levels(&m.attributes), [("Dimmer", Htp)]);
     let m = gdtf_of("Background Dimmer", |xml| xml);
     assert_eq!(levels(&m.attributes), [("Background Dimmer", Ltp)]);
-    // One that runs down is not LIB-48's (DIM-03).
+    // One that runs down has LIB-48's range.
     let m = gdtf_of("Master Dimmer", |xml| {
         let up = r#"PhysicalFrom="0" PhysicalTo="1""#;
         let down = r#"PhysicalFrom="1" PhysicalTo="0""#;
@@ -307,7 +313,9 @@ fn lib_47_a_gdtf_files_own_dimmer_attribute_is_read_the_same_way() {
         assert_ne!(turned, xml, "the export writes {up}");
         turned
     });
-    assert_eq!(levels(&m.attributes), [("Master Dimmer", Ltp)]);
+    assert_eq!(levels(&m.attributes), [("Dimmer", Htp)]);
+    let (dark, from, to) = (255, 255, 0);
+    assert_eq!(m.attributes[0].range, Some(DimRange { dark, from, to }));
 }
 
 // ---- LIB-48: a channel that only dims is the Dimmer -----------------------------------------
@@ -428,15 +436,6 @@ fn lib_48_ranges_from_dark_at_0_to_full_at_the_top_are_a_dimmer() {
 fn lib_48_any_other_channel_stays_as_it_is() {
     let other: &[(&str, Ranges)] = &[
         (
-            "JB iRock 5C runs down",
-            &[(0, 255, "Dimmer (Bright to dark)")],
-        ),
-        ("down by its numbers", &[(0, 255, "100-0%")]),
-        (
-            "down between its ends",
-            &[(0, 7, "Closed"), (8, 247, "100-0%"), (248, 255, "Open")],
-        ),
-        (
             "Futurelight DJ-Color200 goes up and down",
             &[
                 (0, 0, "Blackout"),
@@ -451,38 +450,9 @@ fn lib_48_any_other_channel_stays_as_it_is() {
             &[(0, 127, "Spot 0-100%"), (128, 255, "Wash 0-100%")],
         ),
         (
-            "Proel Dreamlight opens first",
-            &[
-                (0, 5, "Close"),
-                (6, 59, "Open"),
-                (60, 255, "Dimmer (0 to 100%)"),
-            ],
-        ),
-        (
             "Chauvet Mega Strobe III is full at 0",
             &[(0, 255, "Low <-> high (0 for Blinder effect)")],
         ),
-        (
-            "Contest irLED64 strobes",
-            &[
-                (0, 189, "Dimmer"),
-                (190, 250, "Strobe (slow>fast)"),
-                (251, 255, "Full"),
-            ],
-        ),
-        (
-            "a programme at the top",
-            &[
-                (0, 9, "Off"),
-                (10, 250, "Dimmer 0-100%"),
-                (251, 255, "Music mode"),
-            ],
-        ),
-        (
-            "not up to the top",
-            &[(0, 9, "Off"), (10, 200, "Dimmer 0-100%")],
-        ),
-        ("open at 0", &[(0, 9, "Open"), (10, 255, "Dimmer")]),
         (
             "beamZ MHL108 says not where it strobes",
             &[(0, 10, "Close"), (11, 255, "Dimmer & Strobe")],
@@ -493,7 +463,7 @@ fn lib_48_any_other_channel_stays_as_it_is() {
         let m = mode(&f);
         let a = &m.attributes[0];
         assert_eq!((a.name.as_str(), a.kind), ("Dimmer", Ltp), "{what}");
-        // Until DIM-03 nothing changes: a channel of this exact name never had a virtual one beside it.
+        // Nothing changes: a channel of this exact name never had a virtual one beside it.
         assert!(!m.virtual_dimmer, "{what}");
     }
 }
@@ -591,8 +561,11 @@ fn lib_48_a_real_dimmer_takes_the_virtual_ones_place() {
         &[],
     );
     assert!(!mode(&f).virtual_dimmer);
-    // A channel that is not LIB-48's leaves it (DIM-03).
-    let f = file(&[R, G, B, i("Master Dimmer", &[(0, 255, "100-0%")])], &[]);
+    // A channel that cannot be read leaves it.
+    let f = file(
+        &[R, G, B, i("Master Dimmer", &[(0, 255, "Dimmer & Strobe")])],
+        &[],
+    );
     assert!(mode(&f).virtual_dimmer);
     // Eurolite LED KLS-2500: every head mixes colour and has its own dimmer.
     let spot = |r, g, b, d| {
@@ -667,4 +640,533 @@ fn lib_48_the_masters_dbo_and_the_keypad_reach_it() {
     e.execute_command(&["1", "@", "50", "Enter"]).unwrap();
     e.tick(0.3);
     assert_eq!(out(&e, 7), 128);
+}
+
+#[test]
+fn lib_48_a_channel_that_only_dims_but_runs_down_is_a_dimmer_with_a_range() {
+    let down: &[(&str, Ranges, [u8; 3])] = &[
+        (
+            "JB iRock 5C",
+            &[(0, 255, "Dimmer (Bright to dark)")],
+            [255, 255, 0],
+        ),
+        ("by its numbers", &[(0, 255, "100-0%")], [255, 255, 0]),
+        (
+            "between its ends",
+            &[(0, 7, "Closed"), (8, 247, "100-0%"), (248, 255, "Open")],
+            [0, 247, 8],
+        ),
+    ];
+    for (what, ranges, [dark, from, to]) in down {
+        let (dark, from, to) = (*dark, *from, *to);
+        let f = file(&[i("Dimmer", ranges), R, G, B], &[]);
+        let m = mode(&f);
+        assert_eq!(levels(&m.attributes), [("Dimmer", Htp)], "{what}");
+        assert_eq!(
+            m.attributes[0].range,
+            Some(DimRange { dark, from, to }),
+            "{what}"
+        );
+        assert!(!m.virtual_dimmer, "{what}");
+        assert_eq!(
+            became(&f, 1),
+            "attribute Dimmer (I, Htp), runs down",
+            "{what}"
+        );
+        let (mut e, id) = rig(&f.profile);
+        e.tick(0.0);
+        assert_eq!(out(&e, 1), dark, "{what}: dark at rest");
+        e.set_programmer_value(id, "Dimmer", Value::Level(1.0))
+            .unwrap();
+        e.tick(0.1);
+        assert_eq!(out(&e, 1), to, "{what}: full");
+        e.set_dbo(true);
+        e.tick(0.2);
+        assert_eq!(out(&e, 1), dark, "{what}: DBO");
+    }
+}
+
+// ---- LIB-49: a channel that dims and does more is split -------------------------------------
+
+/// The Dimmer's range, and the name and the default byte of its partner.
+fn split(atts: &[AttributeDef]) -> Option<([u8; 3], &str, u8)> {
+    let d = atts.iter().find(|a| a.range.is_some())?;
+    let r = d.range?;
+    assert_eq!(
+        (d.name.as_str(), d.group, d.kind, d.slots.len()),
+        ("Dimmer", AttributeGroup::I, Htp, 0)
+    );
+    let p = atts
+        .iter()
+        .find(|a| a.channel == d.channel && a.name != d.name)?;
+    assert_eq!(
+        (p.group, p.kind, p.range),
+        (AttributeGroup::I, Ltp, None),
+        "{}",
+        p.name
+    );
+    let default = (p.default * 255.0).round() as u8;
+    Some(([r.dark, r.from, r.to], &p.name, default))
+}
+
+#[test]
+fn lib_49_a_channel_that_dims_and_strobes_becomes_a_dimmer_and_a_strobe() {
+    let cases: &[(&str, &str, Ranges, [u8; 3], u8)] = &[
+        (
+            "Chauvet MiN Wash, falling",
+            "Dimmer/Strobe",
+            &[
+                (0, 7, "Closed"),
+                (8, 134, "100-0%"),
+                (135, 239, "Strobe (slow → fast)"),
+                (240, 255, "Open"),
+            ],
+            [0, 134, 8],
+            0,
+        ),
+        (
+            "ADJ Jellydome, rising",
+            "Dimmer/Strobe",
+            &[
+                (0, 7, "Closed"),
+                (8, 199, "0 to 100 %"),
+                (200, 247, "Strobe fast to slow"),
+                (248, 255, "Open"),
+            ],
+            [0, 8, 199],
+            0,
+        ),
+        (
+            "Venue Tetra 6, no dark range and full by a number",
+            "Dimmer/Strobe",
+            &[
+                (0, 127, "Master Dimmer"),
+                (128, 227, "Strobe (128=Slow/227=Max speed, 23Hz)"),
+                (228, 255, "Master Dimmer at 100%, Strobe off"),
+            ],
+            [0, 0, 127],
+            0,
+        ),
+        (
+            "Proel PLLEDSP, the dimming at the top",
+            "Dimmer / Strobe",
+            &[
+                (0, 0, "OFF"),
+                (1, 127, "Strobe effect (slow to fast)"),
+                (128, 255, "Dimmer effect"),
+            ],
+            [0, 128, 255],
+            0,
+        ),
+        (
+            "no dark range and a default in the strobe: it rests at its dimmest",
+            "Dimmer/Strobe",
+            &[(0, 127, "Strobe"), (128, 255, "Dimmer")],
+            [128, 128, 255],
+            128,
+        ),
+        (
+            "Audibax Iowa 70: nothing below the dimming is dark",
+            "Dimming / Strobe",
+            &[
+                (0, 7, "No Effect"),
+                (8, 134, "Dimming"),
+                (135, 239, "Strobe from slow to fast"),
+                (240, 255, "Light on"),
+            ],
+            [0, 8, 134],
+            0,
+        ),
+        (
+            "Electroconcept PAR 56, the exact name",
+            "Dimmer",
+            &[
+                (0, 126, "Intensity"),
+                (127, 249, "Strobe"),
+                (250, 255, "Light ON"),
+            ],
+            [0, 0, 126],
+            0,
+        ),
+        (
+            "Proel Dreamlight 250, open below its dimming",
+            "Dimmer",
+            &[
+                (0, 5, "Close"),
+                (6, 59, "Open"),
+                (60, 255, "Dimmer (0 to 100%)"),
+            ],
+            [0, 60, 255],
+            0,
+        ),
+        (
+            "a programme at the top",
+            "Dimmer",
+            &[
+                (0, 9, "Off"),
+                (10, 250, "Dimmer 0-100%"),
+                (251, 255, "Music mode"),
+            ],
+            [0, 10, 250],
+            0,
+        ),
+        (
+            "Martin MX-1",
+            "Dimmer, strobe, reset",
+            &[
+                (0, 4, "Light off"),
+                (5, 154, "Dimmer intensity"),
+                (155, 169, "Dimmer full open"),
+                (170, 229, "Strobe speed fast to slow"),
+                (230, 239, "Stand-alone, music trigger"),
+                (240, 249, "Stand-alone, auto trigger"),
+                (250, 255, "Reset"),
+            ],
+            [0, 5, 154],
+            0,
+        ),
+    ];
+    for (lamp, name, ranges, want, default) in cases {
+        let f = file(&[i(name, ranges), p("Pan", "PositionPan")], &[]);
+        let m = mode(&f);
+        assert_eq!(
+            split(&m.attributes),
+            Some((*want, "Strobe", *default)),
+            "{lamp}"
+        );
+        assert_eq!(
+            levels(&m.attributes),
+            [("Dimmer", Htp), ("Strobe", Ltp)],
+            "{lamp}"
+        );
+        assert_eq!(m.attributes[1].slots.len(), ranges.len(), "{lamp}: slots");
+        assert!(!m.undimmed(), "{lamp}");
+        let line = became(&f, 1);
+        assert_eq!(
+            line, "attribute Dimmer (I, Htp) and attribute Strobe (I, Ltp) on one channel",
+            "{lamp}"
+        );
+    }
+}
+
+#[test]
+fn lib_49_a_shutter_that_dims_is_split_under_its_own_name() {
+    // Pro-Lights Fury FY250W, PR Lighting Pilot 150, Martin EFX 700.
+    let shutter = i(
+        "Shutter",
+        &[
+            (0, 7, "Closed"),
+            (8, 132, "Dimmer 75% - 0"),
+            (133, 134, "Closed"),
+            (135, 239, "Strobe Slow > Fast"),
+            (240, 255, "Open"),
+        ],
+    );
+    let f = file(&[shutter], &[]);
+    let got = split(&mode(&f).attributes);
+    assert_eq!(got, Some(([0, 132, 8], "Shutter", 0)));
+    let f = file(
+        &[i(
+            "Strobe",
+            &[
+                (0, 21, "Black-out"),
+                (22, 110, "Open gradually from black to full open (dimming)"),
+                (111, 135, "Open"),
+                (
+                    136,
+                    247,
+                    "Strobe adjust from slow to fast (1-7 flashes/sec)",
+                ),
+                (248, 255, "Open"),
+            ],
+        )],
+        &[],
+    );
+    let got = split(&mode(&f).attributes);
+    assert_eq!(got, Some(([0, 22, 110], "Strobe", 0)));
+    let f = file(
+        &[i(
+            "Strobe",
+            &[
+                (0, 4, "Blackout"),
+                (5, 122, "Dimmer intensity, lamp on"),
+                (123, 129, "Shutter open"),
+                (130, 189, "Strobe fast to slow"),
+                (190, 199, "Shutter closed"),
+                (240, 249, "RESET (5sec)"),
+                (250, 255, "Lamp OFF (5sec)"),
+            ],
+        )],
+        &[],
+    );
+    let got = split(&mode(&f).attributes);
+    assert_eq!(got, Some(([0, 5, 122], "Strobe", 0)));
+}
+
+#[test]
+fn lib_49_a_shutter_by_any_of_its_names_that_dims_is_split() {
+    // Robe Spot 160 XT, Starway Axis 250: named as LIB-50's shutters are.
+    const ROBE: Ranges = &[
+        (0, 0, "Shutter closed"),
+        (1, 63, "Light intensity from 0 to 100%"),
+        (64, 95, "Shutter open"),
+        (
+            96,
+            127,
+            "Strobe effect from slow to fast (max. 8 flashes/s)",
+        ),
+        (128, 139, "Reset, shutter closed"),
+        (140, 159, "Shutter closed"),
+        (160, 255, "Shutter open"),
+    ];
+    let f = file(&[i("Shutter, Strobe, Reset", ROBE)], &[]);
+    let got = split(&mode(&f).attributes);
+    assert_eq!(got, Some(([0, 1, 63], "Strobe", 0)));
+    // The exact name goes first; one with a word nothing knows is not read.
+    let f = file(&[i("Shutter, Strobe", ROBE), i("Shutter", ROBE)], &[]);
+    assert_eq!(split(&mode(&f).attributes).unwrap().1, "Shutter");
+    let f = file(&[i("Shutter 2", ROBE), i("Laser Shutter", ROBE)], &[]);
+    assert!(split(&mode(&f).attributes).is_none());
+}
+
+#[test]
+fn lib_49_the_name_strobe_goes_to_the_channel_that_has_it() {
+    const R4: Ranges = &[
+        (0, 7, "Closed"),
+        (8, 134, "Dimmer"),
+        (135, 239, "Strobe"),
+        (240, 255, "Open"),
+    ];
+    let strobe = || Ch("Strobe", "", "Shutter", &[]);
+    let f = file(&[i("Dimmer/Strobe", R4), strobe()], &[]);
+    let got = split(&mode(&f).attributes).unwrap().1;
+    assert_eq!(got, "Dimmer/Strobe");
+    let f = file(&[i("Dimmer", R4), strobe()], &[]);
+    let got = split(&mode(&f).attributes).unwrap().1;
+    assert_eq!(got, "Strobe 2", "two Dimmers in one mode cannot be");
+}
+
+#[test]
+fn lib_49_the_split_dimmer_takes_the_virtual_ones_place() {
+    const R4: Ranges = &[
+        (0, 7, "Closed"),
+        (8, 134, "100-0%"),
+        (135, 239, "Strobe"),
+        (240, 255, "Open"),
+    ];
+    // Varytec Easy Move XS Wash: RGB and one channel that dims and strobes.
+    let f = file(&[R, G, B, i("Dimmer/Strobe", R4)], &[]);
+    assert!(!mode(&f).virtual_dimmer);
+    assert!(split(&mode(&f).attributes).is_some());
+    // Venue Tetra Bar: every head has its own.
+    let head = |r, g, b, d| {
+        [
+            p(r, "IntensityRed"),
+            p(g, "IntensityGreen"),
+            p(b, "IntensityBlue"),
+            i(d, R4),
+        ]
+    };
+    let both: Vec<Ch> = (head("R1", "G1", "B1", "Dimmer/Strobe 1").into_iter())
+        .chain(head("R2", "G2", "B2", "Dimmer/Strobe 2"))
+        .collect();
+    let f = file(&both, &[&[0, 1, 2, 3], &[4, 5, 6, 7]]);
+    let m = mode(&f);
+    assert!(!m.virtual_dimmer);
+    for c in &m.cells {
+        assert_eq!(split(&c.attributes), Some(([0, 134, 8], "Strobe", 0)));
+    }
+}
+
+#[test]
+fn lib_49_what_cannot_be_split_stays_as_it_is() {
+    const R4: Ranges = &[
+        (0, 7, "Closed"),
+        (8, 134, "Dimmer"),
+        (135, 239, "Strobe"),
+        (240, 255, "Open"),
+    ];
+    // Two numbered ones (Contest Tri4U) are not in this spec; a part's is not the lamp's.
+    for names in [
+        vec!["Dimmer & Strobe #1", "Dimmer & Strobe #2"],
+        vec!["Green Laser Dimmer/Strobe"],
+    ] {
+        let f = file(&names.iter().map(|n| i(n, R4)).collect::<Vec<_>>(), &[]);
+        assert!(split(&mode(&f).attributes).is_none(), "{names:?}");
+    }
+    // A mode with a Dimmer keeps its shutter, in the mode and in a head: two dimmers on one lamp
+    // would dim it twice.
+    let dimmer = || p("Dimmer", "IntensityMasterDimmer");
+    let f = file(&[dimmer(), i("Shutter", R4)], &[]);
+    assert!(split(&mode(&f).attributes).is_none());
+    let f = file(&[dimmer(), i("Shutter", R4), R], &[&[1, 2], &[]]);
+    assert!(split(&mode(&f).cells[0].attributes).is_none());
+    // Equinox Fusion 50 Mkii dims in two ranges: which one is the dimmer is not said.
+    let f = file(
+        &[i(
+            "Master Dimmer / Strobe",
+            &[
+                (0, 134, "Master Dimmer (0 - 90%)"),
+                (135, 239, "Strobe"),
+                (240, 255, "Master Dimmer (90-100%)"),
+            ],
+        )],
+        &[],
+    );
+    assert!(split(&mode(&f).attributes).is_none());
+}
+
+#[test]
+fn lib_49_a_range_round_trips_through_json_and_an_older_profile_has_none() {
+    let f = file(
+        &[i(
+            "Dimmer/Strobe",
+            &[(0, 127, "Strobe"), (128, 255, "Dimmer")],
+        )],
+        &[],
+    );
+    let json = f.profile.to_json();
+    assert!(
+        json.replace(char::is_whitespace, "")
+            .contains(r#""range":{"dark":128,"from":128,"to":255}"#),
+        "{json}"
+    );
+    assert_eq!(Profile::from_json(&json).unwrap(), f.profile);
+    let f = file(&[i("Dimmer", &[])], &[]);
+    assert!(!f.profile.to_json().contains("range"));
+}
+
+// ---- LIB-50: a lamp with only a shutter -----------------------------------------------------
+
+/// The lamp, its channel and ranges; the Dimmer's range, the partner's name and default byte.
+type Shut = (
+    &'static str,
+    &'static str,
+    Ranges,
+    [u8; 3],
+    &'static str,
+    u8,
+);
+
+#[test]
+fn lib_50_a_lamp_with_only_a_shutter_gets_a_dimmer_that_opens_it() {
+    let cases: &[Shut] = &[
+        (
+            "Eurolite TS-250",
+            "Shutter, strobe",
+            &[
+                (0, 14, "Closed"),
+                (15, 29, "Open"),
+                (30, 250, "Strobe slow to fast"),
+                (251, 255, "Shutter open"),
+            ],
+            [0, 15, 15],
+            "Strobe",
+            0,
+        ),
+        (
+            "GLP PocketScan, open at the top",
+            "Shutter",
+            &[
+                (0, 15, "Closed"),
+                (16, 239, "Shutter speed, slow to fast"),
+                (240, 255, "Shutter open"),
+            ],
+            [0, 240, 240],
+            "Shutter",
+            0,
+        ),
+        (
+            "Chauvet Intimidator Spot LED 260, off and on",
+            "Strobe",
+            &[
+                (0, 3, "Off"),
+                (4, 7, "On"),
+                (8, 215, "Strobe, slow to fast"),
+                (216, 255, "On"),
+            ],
+            [0, 4, 4],
+            "Strobe",
+            0,
+        ),
+        // The first closed range puts the lamp out after a minute: blackout must not.
+        (
+            "GLP Junior Scan 1",
+            "Shutter",
+            &[
+                (0, 8, "Shutter closed, Lamp off after 1min"),
+                (9, 15, "Shutter closed"),
+                (16, 239, "Strobe, slow -> fast"),
+                (240, 255, "Shutter open"),
+            ],
+            [9, 240, 240],
+            "Shutter",
+            240,
+        ),
+        (
+            "Clay Paky Mini Scan, a dimmer by its name only",
+            "Dimmer / Stopper / Strobe",
+            &[
+                (0, 127, "Close"),
+                (128, 139, "Open"),
+                (140, 243, "Strobe Slow to Fast"),
+                (244, 255, "Open"),
+            ],
+            [0, 128, 128],
+            "Strobe",
+            0,
+        ),
+    ];
+    for (lamp, name, ranges, want, partner, default) in cases {
+        let f = file(&[p("Pan", "PositionPan"), i(name, ranges)], &[]);
+        let m = mode(&f);
+        assert_eq!(
+            split(&m.attributes),
+            Some((*want, *partner, *default)),
+            "{lamp}"
+        );
+        assert!(
+            became(&f, 2).ends_with("on one channel: opens and closes, does not dim"),
+            "{lamp}: {}",
+            became(&f, 2)
+        );
+    }
+}
+
+#[test]
+fn lib_50_no_dimmer_for_a_shutter_that_cannot_close_or_a_mode_that_dims_otherwise() {
+    const R3: Ranges = &[(0, 7, "Closed"), (8, 15, "Open"), (16, 255, "Strobe")];
+    const NO_STROBE: Ranges = &[(0, 9, "No strobe"), (10, 255, "Strobe slow to fast")];
+    for (what, ranges) in [
+        ("no strobe", NO_STROBE),
+        (
+            "Involight AX470 never says it opens",
+            &[(0, 9, "Blackout"), (10, 255, "Strobe slow to fast")],
+        ),
+        (
+            "ADJ DJ Spot 300",
+            &[
+                (0, 130, "Shutter open"),
+                (131, 253, "Strobe"),
+                (254, 255, "Shutter open"),
+            ],
+        ),
+        ("no ranges", &[]),
+    ] {
+        let f = file(&[i("Shutter", ranges)], &[]);
+        assert_eq!(levels(&mode(&f).attributes), [("Shutter", Ltp)], "{what}");
+    }
+    let f = file(&[i("Shutter", R3), R, G, B], &[]);
+    assert!(
+        mode(&f).virtual_dimmer,
+        "colour mixing keeps the virtual one"
+    );
+    assert!(split(&mode(&f).attributes).is_none());
+    let f = file(
+        &[i("Shutter", R3), i("Dimmer 1", &[]), i("Dimmer 2", &[])],
+        &[],
+    );
+    assert!(split(&mode(&f).attributes).is_none(), "dimmers by number");
+    let f = file(&[i("Shutter", R3), i("Background Dimmer", &[])], &[]);
+    assert!(split(&mode(&f).attributes).is_none(), "a part's dimmer");
 }

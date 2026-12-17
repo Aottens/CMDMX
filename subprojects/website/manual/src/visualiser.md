@@ -326,7 +326,8 @@ so, for example **line 2: no data for 5 s**.
   saturation shows that colour too, and one without colour shows warm white. Master, grand master and blackout darken it as they darken the output. The light is what the lamp gets,
   so output curves, inverts and limits on a fixture show too. The dimmer and the shutter are found by name, however the
   profile spells them: "Master Dimmer", "Intensity", "Dimmer/Strobe" or "Shutter, strobe" work as "Dimmer" and "Strobe" do.
-  On a lamp without a dimmer, a shutter channel with a dimming range dims it.
+  On a lamp without a dimmer, a shutter channel with a dimming range dims it. A lamp that dims and strobes on one channel strobes
+  at full light, as the real one does.
   A cell's own level may name the part it is of, as in "Group A Value" or "Block 1 Dimmer".
 - **Cells**: a fixture with cells shows them on its lens as it is built, and its body keeps its kind's size (only a
   bar grows with its cells). A bar has its cells in a line, and each cell throws its own beam. A mover or a wash has
@@ -441,7 +442,8 @@ CMDMXVIZ shows where the lamps hang and point, their colour, level, zoom and str
 - **Each type's own pan and tilt without a GDTF file.** A fixture with no GDTF file turns the same way round as every
   other; a lamp that pans the other way shows mirrored.
 - **A fixture without a dimmer.** A lamp whose profile has no colour and no channel that is a dimmer by its name, such as
-  one with only a shutter, stays dark.
+  a laser, stays dark. A lamp with only a shutter has a Dimmer that opens it; in a show from before that, click **Update from
+  library** first.
 - **3DS models.** A stage object with only a 3DS model is left out, and a GDTF part with one is a box.
 - **Groups in an MVR moved as a whole.** An object or fixture inside a group that the file moves or turns stands
   where it would without the group's move.

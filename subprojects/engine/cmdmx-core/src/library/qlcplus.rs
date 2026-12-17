@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
+use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind, DimRange};
 use crate::colour::TargetColour;
 use crate::intensity::only_dims;
 use crate::library::{dimmers, EntryMode};
@@ -273,22 +273,25 @@ fn convert_mode(def: &Def, m: &ModeDef, rep: &mut ImportReport) -> Result<Mode, 
     }
     let physical = m.physical.as_ref().or(def.physical.as_ref());
     let mut mode = assemble(&m.name, footprint, &items, &m.heads, physical, rep);
-    // A channel with one range shows no slot (LIB-18): a range that is not LIB-48's keeps it out.
+    // A channel with one range shows no slot (LIB-18): a range that is not LIB-48's keeps it out,
+    // and its range goes along, so that one that runs down (LIB-48) can still be read.
     let skip = (items.iter())
         .filter(|i| i.ch.caps.len() == 1)
-        .filter(|i| {
-            let slot = i.ch.caps.iter().map(|c| Slot {
-                name: c.text.trim().into(),
-                from: c.min.min(255) as u8,
-                to: c.max.min(255) as u8,
-                colour: None,
-                r#macro: macro_of(c),
-                hold: None,
-                picture: None,
-            });
-            !only_dims(&slot.collect::<Vec<_>>())
+        .filter_map(|i| {
+            let slots: Vec<Slot> = (i.ch.caps.iter())
+                .map(|c| Slot {
+                    name: c.text.trim().into(),
+                    from: c.min.min(255) as u8,
+                    to: c.max.min(255) as u8,
+                    colour: None,
+                    r#macro: macro_of(c),
+                    hold: None,
+                    picture: None,
+                    passes: false,
+                })
+                .collect();
+            (!only_dims(&slots)).then_some((i.number.saturating_add(1), slots))
         })
-        .map(|i| i.number.saturating_add(1))
         .collect();
     dimmers::settle(&mut mode, &skip, rep);
     Ok(mode)
@@ -548,6 +551,9 @@ pub(super) struct Entry {
     pub(super) cie: Option<[f32; 2]>,
     /// Added to the report line, e.g. that a colour channel has no CIE colour.
     pub(super) note: String,
+    /// LIB-51: the range of a Dimmer that GDTF gave part of a channel; its partner is the entry
+    /// with the same number.
+    pub(super) range: Option<DimRange>,
 }
 
 impl Entry {
@@ -565,6 +571,7 @@ impl Entry {
             slots: Vec::new(),
             cie: None,
             note: String::new(),
+            range: None,
         }
     }
 
@@ -713,6 +720,7 @@ pub(super) fn build_scope(
                     emitter,
                     cie: e.cie.filter(|_| emitter),
                     slots: e.slots.clone(),
+                    range: e.range,
                     ..AttributeDef::new(name, group, kind, e.channel())
                 },
             ))
@@ -755,7 +763,16 @@ pub(super) fn build_scope(
     };
     for (k, e) in entries.iter().enumerate() {
         let def = defs.iter().find(|(i, _)| *i == k).map(|(_, d)| d);
+        // LIB-51: a split channel has one line, the Dimmer's; its partner has none.
+        let twin = (entries.iter().enumerate()).find(|(i, o)| {
+            *i != k && o.number == e.number && o.range.is_some() != e.range.is_some()
+        });
         let became = match (e.fine_of, def, &e.role) {
+            _ if twin.is_some() && e.range.is_none() => continue,
+            _ if twin.is_some() => format!(
+                "attribute Dimmer (I, Htp) and attribute {} (I, Ltp) on one channel",
+                twin.map_or(String::new(), |(i, _)| name_of(i))
+            ),
             (Some(c), _, _) => format!("fine channel of {}", name_of(c)),
             (_, Some(d), Role::Plain(_, _, reason)) => {
                 if let Some(reason) = reason {
@@ -827,6 +844,7 @@ fn slots_of(ch: &Chan) -> Vec<Slot> {
                 to: c.max.min(255) as u8,
                 colour: colour_of(c),
                 picture: picture_of(c),
+                passes: false,
                 hold: r#macro.map(|_| hold_of(&name)),
                 r#macro,
                 name,

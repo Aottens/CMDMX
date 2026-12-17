@@ -136,9 +136,9 @@ fn view() -> Vec<Section> {
 
 #[test]
 fn shw_50_the_schema_is_32_and_an_older_show_names_the_step() {
-    assert_eq!(SCHEMA_VERSION, 33);
+    assert_eq!(SCHEMA_VERSION, 34);
     let mut json = rig().to_show(meta("Kerk")).to_json();
-    json = json.replace("\"schema_version\": 33", "\"schema_version\": 31");
+    json = json.replace("\"schema_version\": 34", "\"schema_version\": 31");
     let (show, migrations) = Show::from_json(&json).unwrap();
     assert!(show.easy.is_empty());
     assert!(
@@ -152,7 +152,7 @@ fn shw_50_a_newer_schema_is_refused() {
     let json = rig()
         .to_show(meta("Kerk"))
         .to_json()
-        .replace("\"schema_version\": 33", "\"schema_version\": 34");
+        .replace("\"schema_version\": 34", "\"schema_version\": 35");
     assert!(Show::from_json(&json).is_err());
 }
 

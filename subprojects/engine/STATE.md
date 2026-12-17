@@ -1,8 +1,20 @@
 # engine — State
 
-_Last updated: 2026-12-17 (TLB-02)_
+_Last updated: 2026-12-17 (DIM-04)_
 
 ## Current step
+DIM-03 + DIM-04 (2026-12-17, LIB-02, 48..51, ENG-27, PAT-54, SHW-51, IPC-58): one DMX channel may hold a Dimmer with `range {dark, from, to}`
+and one LTP partner; show schema 34, only the number. `AttributeDef::pairs_with` is the pair, `cmdmx_core::intensity` its rules and bytes.
+- **The byte.** `Frame::set_attribute` skips a ranged Dimmer; `settle_split` in `engine.rs` makes the byte after merge, masters, auto-mix and PAT-45,
+  and in `init_held`. `Slot.passes` (not saved) is worked out once by `Profile::mark_passes`, so the tick reads no names. `split_level` is the way
+  back, for the Plan's `i` (`live.rs` `dimmer_level`) and CMDMXVIZ.
+- **The import.** `library/dimmers.rs` `split` and `shutter_only` (QLC+), `library/gdtf.rs` `split_of` (one Dimmer function on part of the bytes; a mode
+  with two Dimmers in a scope is read again without splitting). The export writes the pair as two logical channels.
+- **Update profile** (`check_fit`) is refused while stored content holds the old attribute of a channel that gets a Dimmer, also under the same name.
+- 134 fixtures of the QLC+ set changed; blackout passes 151 by, from 268 (FIX-127). The tick costs the same (100 split lamps 40 µs; *Demo
+  Festival* and *Kerk* unchanged, with the same bytes).
+Run `tests/manual/runs/2026-12-17-DIM-03-05.md`.
+
 TLB-02 (2026-12-17, TML-15..19, 27, 35, MED-01): CMDMX plays the timeline's song and the light follows it. Media kind `Audio` and `Timeline.song`
 in the core; `cmdmx-media --sound`, `--probe-sound` and `--waveform` (`subprojects/app/Sources/cmdmx-media/Sound.swift`); the daemon's side and the
 protocol in `cmdmx-daemon/src/sound.rs`; the wire in `INTERFACE.md`.

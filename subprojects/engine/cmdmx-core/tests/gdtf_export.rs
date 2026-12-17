@@ -383,6 +383,7 @@ fn maintenance() -> Profile {
         r#macro: m,
         hold: m.map(|_| hold_of(name)),
         picture: None,
+        passes: false,
     };
     let mut p = Profile::from_json(RGBW_PAR).unwrap();
     let mut control = p.modes[0].attributes[0].clone();
@@ -440,4 +441,161 @@ fn lib_45_every_channel_set_lies_in_its_function_and_functions_do_not_share_a_st
             }
         }
     }
+}
+
+// ---- LIB-51: a split channel (LIB-49, LIB-50) -----------------------------------------------
+
+/// A one-channel mode: a Dimmer with this `range` and its partner with these slots.
+fn pair(range: [u8; 3], partner: &str, default: u8, slots: &[(&str, u8, u8)]) -> String {
+    let slots: Vec<String> = (slots.iter())
+        .map(|(n, a, b)| format!(r#"{{"name":"{n}","from":{a},"to":{b}}}"#))
+        .collect();
+    let [dark, from, to] = range;
+    format!(
+        r#"{{"name":"Dimmer","group":"I","kind":"Htp","channel":1,"range":{{"dark":{dark},"from":{from},"to":{to}}}}},
+           {{"name":"{partner}","group":"I","kind":"Ltp","channel":1,"default":{},"slots":[{}]}}"#,
+        f32::from(default) / 255.0,
+        slots.join(",")
+    )
+}
+
+fn lamp(footprint: u16, attributes: &str, extra: &str) -> Profile {
+    Profile::from_json(&format!(
+        r#"{{"manufacturer":"T","model":"Lamp","modes":[{{"name":"M","footprint":{footprint},"attributes":[{attributes}]{extra}}}]}}"#
+    ))
+    .unwrap()
+}
+
+const MIN_WASH: [(&str, u8, u8); 4] = [
+    ("Closed", 0, 7),
+    ("100-0%", 8, 134),
+    ("Strobe (slow to fast)", 135, 239),
+    ("Open", 240, 255),
+];
+
+#[test]
+fn lib_51_a_split_channel_round_trips() {
+    let falling = pair([0, 134, 8], "Strobe", 0, &MIN_WASH);
+    let rising = pair(
+        [0, 8, 199],
+        "Shutter",
+        255,
+        &[
+            ("Closed", 0, 7),
+            ("0 to 100 %", 8, 199),
+            ("Strobe fast to slow", 200, 247),
+            ("Open", 248, 255),
+        ],
+    );
+    let no_dark = pair(
+        [128, 128, 255],
+        "Strobe",
+        128,
+        &[("Strobe", 0, 127), ("Dimmer", 128, 255)],
+    );
+    let from_0 = pair(
+        [0, 0, 189],
+        "Strobe",
+        0,
+        &[("Dimmer", 0, 189), ("Strobe", 190, 250), ("Full", 251, 255)],
+    );
+    let shutter = pair(
+        [0, 15, 15],
+        "Shutter",
+        0,
+        &[
+            ("Closed", 0, 14),
+            ("Open", 15, 29),
+            ("Strobe", 30, 250),
+            ("Open", 251, 255),
+        ],
+    );
+    for (what, attributes) in [
+        ("falling", &falling),
+        ("rising, its own name and default", &rising),
+        ("no dark range", &no_dark),
+        ("dims from 0", &from_0),
+        ("only a shutter", &shutter),
+        (
+            "runs down alone",
+            &r#"{"name":"Dimmer","group":"I","kind":"Htp","channel":1,"range":{"dark":255,"from":255,"to":0}}"#.into(),
+        ),
+    ] {
+        round_trip(what, &lamp(1, attributes, ""));
+    }
+    // Beside a Strobe of its own, with a reset, and one per cell.
+    let mut busy = lamp(
+        2,
+        &format!(
+            r#"{},{{"name":"Strobe","group":"I","kind":"Ltp","channel":2}}"#,
+            pair([0, 134, 8], "Dimmer/Strobe", 0, &MIN_WASH)
+        ),
+        "",
+    );
+    let reset = cmdmx_core::profile::Slot {
+        name: "Reset".into(),
+        from: 250,
+        to: 255,
+        colour: None,
+        r#macro: Some(cmdmx_core::profile::Macro::Reset),
+        hold: Some(cmdmx_core::profile::hold_of("Reset")),
+        ..busy.modes[0].attributes[1].slots[3].clone()
+    };
+    let slots = &mut busy.modes[0].attributes[1].slots;
+    slots[3].to = 249;
+    slots.push(reset);
+    round_trip("beside a strobe, with a reset", &busy);
+    let cell = |first: u16| {
+        format!(
+            r#"{{"colour":{{"system":"RGB","components":[{{"channel":{}}},{{"channel":{}}},{{"channel":{}}}]}},"attributes":[{}]}}"#,
+            first + 1,
+            first + 2,
+            first + 3,
+            falling.replace(r#""channel":1"#, &format!(r#""channel":{first}"#))
+        )
+    };
+    let cells = format!(r#","cells":[{},{}]"#, cell(1), cell(5));
+    round_trip("in cells", &lamp(8, "", &cells));
+}
+
+#[test]
+fn lib_51_a_split_channel_is_one_dmx_channel_with_two_logical_ones() {
+    let f = parsed(&lamp(1, &pair([0, 134, 8], "Strobe", 0, &MIN_WASH), ""));
+    let channels = &f.description.fixture_types[0].dmx_modes[0].dmx_channels;
+    assert_eq!(channels.len(), 1, "one byte, one DMX channel");
+    let functions: Vec<(String, Vec<(String, u8)>)> = (channels[0].logical_channels.iter())
+        .map(|lc| {
+            let of =
+                |n: &::gdtf::values::Node| n.first().map(|n| n.to_string()).unwrap_or_default();
+            let fs = (lc.channel_functions.iter())
+                .map(|f| (of(&f.attribute), f.dmx_from.to_u8()))
+                .collect();
+            (of(&lc.attribute), fs)
+        })
+        .collect();
+    let want = |a: &str, fs: &[(&str, u8)]| {
+        let fs = fs.iter().map(|(n, b)| ((*n).to_string(), *b)).collect();
+        (a.to_string(), fs)
+    };
+    // Each says NoFeature over the other's range.
+    assert_eq!(
+        functions,
+        [
+            want(
+                "Dimmer",
+                &[("NoFeature", 0), ("Dimmer", 8), ("NoFeature", 135)]
+            ),
+            want(
+                "Shutter1",
+                &[("Shutter1", 0), ("NoFeature", 8), ("Shutter1", 135)]
+            ),
+        ]
+    );
+    let dims = &channels[0].logical_channels[0].channel_functions[1];
+    assert!(
+        dims.physical_from > dims.physical_to,
+        "it runs down: {} to {}",
+        dims.physical_from,
+        dims.physical_to
+    );
 }

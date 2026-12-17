@@ -40,6 +40,9 @@ Wheel +5, Gobo +8, so 201's Colour Wheel is channel 114).
 - [ ] + adds "Channel 12" (S, LTP, 0) at the end; ▲▼ move it and the Ch column renumbers;
       − removes it
 - [ ] Change something, then Cancel: one question "Discard changes?"; No stays, Yes leaves
+- [ ] Chauvet MiN Wash, 5 Channel: channel 3 has two rows, Dimmer (HTP) and Strobe (LTP). A click picks one row, not both; the Dimmer
+      shows "Range: dark at 0, dims from 134 to 8" without a field, both name the attribute they share the channel with. ▲▼ move
+      both, − removes both and the list is one channel shorter (LIB-49)
 
 ## C. Slots (LIB-24)
 - [ ] Colour Wheel has no slots: + Slot makes one slot 0–255; the bar under the table shows it
