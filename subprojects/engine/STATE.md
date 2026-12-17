@@ -1,8 +1,24 @@
 # engine — State
 
-_Last updated: 2026-12-17 (TLB-01)_
+_Last updated: 2026-12-17 (TLB-02)_
 
 ## Current step
+TLB-02 (2026-12-17, TML-15..19, 27, 35, MED-01): CMDMX plays the timeline's song and the light follows it. Media kind `Audio` and `Timeline.song`
+in the core; `cmdmx-media --sound`, `--probe-sound` and `--waveform` (`subprojects/app/Sources/cmdmx-media/Sound.swift`); the daemon's side and the
+protocol in `cmdmx-daemon/src/sound.rs`; the wire in `INTERFACE.md`.
+- **The clock.** The helper reports (position, host time) as the sound card has it. `Sound::before` moves its own `pos` by the tick's time, pulled
+  towards the sound by at most 10 %, and gives that as `Reading {song: true}`; `Sound::after` sees from the core's position whether the song goes
+  on or must begin again (jump, Loop, other song), which is a `play` at the light's position. The light is never moved for the sound.
+- **A start** is heard 50 to 80 ms after the command, as AVAudioEngine needs 50 ms ahead; the light does not wait for it and slides those
+  50 ms back within the first second. A jump needs no slide: the song starts at the place that belongs to the moment it is heard.
+- **Loss.** Exit, 1 s without a line, 2 s `playing` at the same place, or 10 s without taking up a command: killed and started again after
+  `media::backoff`. A chosen output that goes is silence until it is back; the helper never opens another one.
+- **For TLB-03 (the window):** `timecode` (snapshot and delta) has output, offset, list and state; send `timecode.devices` when the list of outputs
+  opens and every 5 s while it is open. `media.import {paths, timeline}` is the drop on a timeline. `timeline.waveform` answers only its asker; ask
+  once per song and keep it. On Mac 2 the sound comes out of Mac 1 (TML-36). The **test tone** of TML-33 is not there: it needs an op of its own
+  in the helper and a command. `tests/hardware/sound.md` can be run once the settings exist.
+Run `tests/manual/runs/2026-12-17-TLB-02.md`.
+
 TLB-01 (2026-12-17, TML-01..14, 34, 35, SHW-52, IPC-78): timelines, engine side, on their own clock; show schema 33. Data and limits in
 `cmdmx-core/src/timeline.rs`, edits in `src/engine/timeline.rs`, playing in `src/engine/timeline_run.rs`, the wire in
 `ipc.rs` and `live.rs` (`PositionFeed`), described in `INTERFACE.md`.
@@ -12,9 +28,8 @@ TLB-01 (2026-12-17, TML-01..14, 34, 35, SHW-52, IPC-78): timelines, engine side,
 - **Jumps** are that same code: reset the tracks, put the LTP values back to what they were at Play, replay from 0 to T. `jump_plan`
   replays a `BUDGET` of work in full and of what is older only what the state needs. `timeline_settle_to` gives `held` the value it would have had.
   An edit, undo or unmute does this for the changed tracks only (`timeline_edited`).
-- **For TLB-02 (the song):** give `Engine::timeline_reading(Some(Reading {position, running}))` before each tick while the helper has a position,
-  `None` for the own clock; the daemon calls it nowhere yet. A reading more than 250 ms ahead or 100 ms back is a jump, a smaller step back waits.
-  With a reading, Loop holds at the end (TML-12).
+- **A reading** (`Engine::timeline_reading`, the song or later LTC) more than 250 ms ahead or 100 ms back is a jump, a smaller step back waits. With
+  one that is not the song's own, Loop holds at the end (TML-12).
 - **For TLB-03 (the window):** everything is on the wire; `timeline_live` has the position. The position comes 10 times a second: run on from it in between.
 - **Cost** (TML-34; M4, release, `cargo test --release -p cmdmx-core --test timeline_jump -- --ignored --nocapture`): at 64 tracks and
   5000 items of 20 lamps a tick while playing is 5.3 ms, 5.9 with the same playbacks up by hand (limit: 2 ms more). A jump costs 11.7 ms more at the median and
