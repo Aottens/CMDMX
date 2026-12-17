@@ -1,8 +1,12 @@
 # app — State
 
-_Last updated: 2026-12-16 (WRB-04)_
+_Last updated: 2026-12-17 (DIM-05)_
 
 ## Current step
+DIM-05 (2026-12-17, LIB-23, 49): `AttributeDoc.range` (kept on saving, not edited). The profile editor picks a row by `selCh` and `selRef`, as two
+attributes can share a channel; **−** takes the channel with both. `rangeNotes` shows the range and the attribute beside it; the DMX view names both.
+app-cpu: idle 1.5 %, demo 3.4 %; DMX view idle 2.6 %, demo 5.1 %. Run `tests/manual/runs/2026-12-17-DIM-03-05.md`.
+
 WRB-04 (2026-12-16, RMT-31): `RemoteView.swift` has the Port on top and two parts, *Patch on a phone* and *Easy on a tablet*
 (shared `RemoteStatus`, `RemoteAddresses`); `RemoteState.easy` from the snapshot and the `remote` delta,
 `setRemoteEasy(password:port:)` and `remoteEasyOff()`. Without a view the Easy part says so, with *Edit Easy view*. UI-70: idle

@@ -24,6 +24,13 @@ struct SlotDoc: Codable, Equatable, Identifiable {
     private enum CodingKeys: String, CodingKey { case name, from, to, colour, macro, hold }
 }
 
+/// LIB-49: where a dimmer sharing its channel with a partner is dark, and where it dims from and to.
+struct DimRangeDoc: Codable, Equatable {
+    var dark: Int
+    var from: Int
+    var to: Int
+}
+
 struct AttributeDoc: Codable, Equatable {
     var name: String
     /// "I" "P" "C" "G" "B" "E" "S" "FX"
@@ -40,20 +47,22 @@ struct AttributeDoc: Codable, Equatable {
     var cie: [Double]?
     /// LIB-38: brightness relative to the RGB equivalent (auto-mix); nil = 1.0, which the engine omits.
     var output: Double?
+    /// LIB-49: read-only here; absent on every attribute but a split channel's dimmer.
+    var range: DimRangeDoc?
     var slots: [SlotDoc]
 
     private enum CodingKeys: String, CodingKey {
-        case name, group, kind, channel, locate, highlight, emitter, cie, output, slots
+        case name, group, kind, channel, locate, highlight, emitter, cie, output, range, slots
         case fineChannel = "fine_channel", defaultLevel = "default"
     }
 
     init(name: String, group: String, kind: String, channel: Int, fineChannel: Int? = nil, defaultLevel: Double = 0,
          locate: Double? = nil, highlight: Double? = nil, emitter: Bool = false, cie: [Double]? = nil,
-         output: Double? = nil, slots: [SlotDoc] = []) {
+         output: Double? = nil, range: DimRangeDoc? = nil, slots: [SlotDoc] = []) {
         self.name = name; self.group = group; self.kind = kind; self.channel = channel
         self.fineChannel = fineChannel; self.defaultLevel = defaultLevel
         self.locate = locate; self.highlight = highlight; self.emitter = emitter; self.slots = slots
-        self.cie = cie; self.output = output
+        self.cie = cie; self.output = output; self.range = range
     }
 
     init(from decoder: Decoder) throws {
@@ -69,6 +78,7 @@ struct AttributeDoc: Codable, Equatable {
         emitter = try c.decodeIfPresent(Bool.self, forKey: .emitter) ?? false
         cie = try c.decodeIfPresent([Double].self, forKey: .cie)
         output = try c.decodeIfPresent(Double.self, forKey: .output)
+        range = try c.decodeIfPresent(DimRangeDoc.self, forKey: .range)
         slots = try c.decodeIfPresent([SlotDoc].self, forKey: .slots) ?? []
     }
 }

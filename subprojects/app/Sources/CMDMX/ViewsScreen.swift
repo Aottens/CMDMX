@@ -334,7 +334,9 @@ private struct DMXTab: View {
         guard let mode = doc.modes.first(where: { $0.name == f.mode }) else { return nil }
         let parts = [("", mode.attributes, mode.colour)] + mode.cells.enumerated().map { ("cell \($0 + 1) ", $1.attributes, $1.colour) }
         for (prefix, attributes, colour) in parts {
-            if let a = attributes.first(where: { $0.channel == n }) { return prefix + a.name }
+            // LIB-49: a split channel carries two attributes.
+            let here = attributes.filter { $0.channel == n }
+            if !here.isEmpty { return prefix + here.map(\.name).joined(separator: " / ") }
             if let a = attributes.first(where: { $0.fineChannel == n }) { return prefix + a.name + " fine" }
             if let c = colour, let i = c.components.firstIndex(where: { $0.channel == n || $0.fineChannel == n }),
                let role = c.roles[safe: i] { return prefix + role }

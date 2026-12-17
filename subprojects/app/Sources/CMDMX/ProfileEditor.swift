@@ -130,6 +130,8 @@ private struct ProfileDocEditor: View {
     @State private var original: ProfileDoc?
     @State private var modeName = ""
     @State private var selCh: Int?
+    /// LIB-49: which row of a split channel is picked; nil = the channel's first.
+    @State private var selRef: ChannelEntry.Ref?
     @State private var selSlot: UUID?
     @State private var testOn = false
     @State private var askDiscard = false
@@ -203,7 +205,8 @@ private struct ProfileDocEditor: View {
 
     private var selectedEntry: ChannelEntry? {
         guard let selCh, let m = mode else { return nil }
-        return m.entries.first { $0.channel == selCh }
+        return m.entries.first { $0.channel == selCh && (selRef == nil || $0.ref == selRef) }
+            ?? m.entries.first { $0.channel == selCh }
     }
 
     private func attrBinding<V>(_ i: Int, _ kp: WritableKeyPath<AttributeDoc, V>, _ fallback: V) -> Binding<V> {
@@ -295,25 +298,28 @@ private struct ProfileDocEditor: View {
             m.footprint = n
         }
         selCh = mode?.footprint
+        selRef = nil
         selSlot = nil
     }
 
     private func removeChannel() {
-        guard let ch = selCh else { return }
+        guard let ch = selCh, let e = selectedEntry else { return }
         edit { m in
-            guard let e = m.entries.first(where: { $0.channel == ch }), case let .attr(i) = e.ref,
-                  m.attributes.indices.contains(i) else { return }
+            guard case let .attr(i) = e.ref, m.attributes.indices.contains(i) else { return }
             var freed = [ch]
             if e.fine {
                 m.attributes[i].fineChannel = nil
             } else {
-                if let f = m.attributes[i].fineChannel { freed.append(f) }
-                m.attributes.remove(at: i)
+                // LIB-49: the channel goes with every attribute on it.
+                let gone = m.attributes.indices.filter { m.attributes[$0].channel == ch }
+                freed += gone.compactMap { m.attributes[$0].fineChannel }
+                for g in gone.reversed() { m.attributes.remove(at: g) }
             }
             for c in freed.sorted(by: >) { m.mapChannels { $0 > c ? $0 - 1 : $0 } }
             m.footprint = max(0, m.footprint - freed.count)
         }
         selCh = nil
+        selRef = nil
         selSlot = nil
     }
 
@@ -469,7 +475,7 @@ private struct ProfileDocEditor: View {
             original = p.doc
             modeName = p.doc.modes.contains { $0.name == target.mode } ? target.mode : (p.doc.modes.first?.name ?? "")
         }
-        .onChange(of: modeName) { _, _ in selCh = nil; selSlot = nil; incompleteCie = [] }
+        .onChange(of: modeName) { _, _ in selCh = nil; selRef = nil; selSlot = nil; incompleteCie = [] }
         .onChange(of: selCh) { _, _ in incompleteCie = [] }
         .onChange(of: engine.emitterInfo) { _, infos in fillDefaultCie(infos) }
         .onChange(of: testNumbers.isEmpty) { _, empty in if empty { testOn = false } }
@@ -551,7 +557,8 @@ private struct ProfileDocEditor: View {
     }
 
     private func channelRow(_ m: ModeDoc, _ r: Row) -> some View {
-        let selected = selCh == r.channel
+        let picked = selectedEntry
+        let selected = r.entry != nil && picked?.channel == r.channel && picked?.ref == r.entry?.ref
         let a = r.entry.flatMap { attribute(m, $0) }
         let coarse = r.entry.map { !$0.fine } ?? false
         let tag: String? = !coarse ? nil : (a?.group ?? (r.entry.flatMap { role(m, $0) } != nil ? "C" : nil))
@@ -573,7 +580,7 @@ private struct ProfileDocEditor: View {
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(selected ? t.blue.opacity(0.3) : Color.clear)
         .contentShape(Rectangle())
-        .onTapGesture { if r.entry != nil { selCh = r.channel; selSlot = nil } }
+        .onTapGesture { if let e = r.entry { selCh = r.channel; selRef = e.ref; selSlot = nil } }
     }
 
     // MARK: Right pane
@@ -621,6 +628,7 @@ private struct ProfileDocEditor: View {
             LevelRow(label: "Default", optional: false, value: defaultBinding(i))
             LevelRow(label: "Locate", optional: true, value: levelBinding(i, \.locate))
             LevelRow(label: "Highlight", optional: true, value: levelBinding(i, \.highlight))
+            rangeNotes(m, e, a)
             if m.automix && a.emitter { emitterSection(i, a) }
         } else if let r = role(m, e) {
             Text(verbatim: "Channel \(e.channel): \(r) (colour component)").font(Typo.ui(Typo.large, .medium))
@@ -629,6 +637,29 @@ private struct ProfileDocEditor: View {
             Text(verbatim: "Channel \(e.channel): \(label(m, e))").font(Typo.ui(Typo.large, .medium))
             Text("\(a.group) · \(a.kind == "Htp" ? "HTP" : "LTP") · cells are read-only here.")
                 .font(Typo.ui(11)).foregroundStyle(t.fg2)
+            rangeNotes(m, e, a)
+        }
+    }
+
+    private func sharing(_ m: ModeDoc, _ e: ChannelEntry, _ a: AttributeDoc) -> [String] {
+        var siblings = m.attributes
+        if case let .cellAttr(c, _) = e.ref { siblings = m.cells[safe: c]?.attributes ?? [] }
+        return siblings.filter { $0.channel == a.channel && $0.name != a.name }.map(\.name)
+    }
+
+    /// LIB-49: the dimmer's range (read-only) and the partner it shares the channel with.
+    @ViewBuilder
+    private func rangeNotes(_ m: ModeDoc, _ e: ChannelEntry, _ a: AttributeDoc) -> some View {
+        if let r = a.range {
+            labelled("Range") {
+                Text(r.from == r.to ? "dark at \(r.dark), opens at \(r.to)" : "dark at \(r.dark), dims from \(r.from) to \(r.to)")
+                    .font(Typo.ui(11))
+            }
+        }
+        let others = sharing(m, e, a)
+        if !others.isEmpty {
+            Text(verbatim: "Shares channel \(a.channel) with \(others.joined(separator: ", ")).")
+                .font(Typo.ui(Typo.small)).foregroundStyle(t.fg2)
         }
     }
 

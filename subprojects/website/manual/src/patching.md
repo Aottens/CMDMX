@@ -59,8 +59,16 @@ Blackout, the Grand Master, the group masters and a playback's fader work on a l
 definition gives it another name, such as *Master Dimmer*, *Intensity* or *Value*, and calls it **Dimmer**. A lamp that mixes colour and
 has no dimmer channel gets a virtual one. A pack with several numbered dimmers keeps their names, and the masters reach each of them.
 
-Some lamps have none: a strobe, a laser, a lamp that dims and strobes on one channel, one with only a shutter. CMDMX says so once per type
-and mode when you patch such a lamp or open a show that has it:
+Two kinds of lamp share one DMX channel between two attributes, the **Dimmer** and the strobe or shutter beside it:
+
+- **A lamp that dims and strobes on one channel**, for example 8–134 dims and 135–239 strobes. The Dimmer stays inside the dimming
+  range, so a fader, a fade and the Grand Master never push the lamp through its strobe. Set **Strobe** to a strobe range and the
+  lamp strobes at full whatever the Dimmer says, except at 0, where it is dark. Some of these lamps run down (134 dark, 8 full); the
+  Dimmer still goes up from dark to full.
+- **A lamp with only a shutter.** It cannot dim, so its Dimmer opens it: 0 is dark and anything above is open.
+
+Some lamps have none: a strobe without an open position, a laser, a fog machine. CMDMX says so once per type and mode when you patch such
+a lamp or open a show that has it:
 
 > SlimPAR 38, 7 channel (101–108): blackout and the masters do not darken it: its profile has no dimmer.
 
@@ -68,8 +76,8 @@ Nothing is refused, but close such a lamp yourself at the end of a look: put its
 
 An older show can hold a copy of a type from before CMDMX found its dimmer. Then the message ends with *Update from library mends it*:
 select a fixture of that type and click [**Update from library**](#updating-a-type-from-the-library). When a cue, a palette or the programmer
-still uses the channel under its old name the update would be refused, and the message names where. Take the value out there, update, and
-record it again on the Dimmer.
+still uses the channel under its old name, or the strobe of a channel that gets a Dimmer, the update would be refused, and the message
+names where. Take the value out there, update, and record it again on the Dimmer.
 
 ## The profile editor
 
@@ -87,6 +95,9 @@ for a lamp that is not in the library.
   them. **+** adds a channel, **−** removes one, and the arrows move it. A fine channel belongs to
   its coarse channel and has no settings of its own. Colour mixing channels such as Red, Green
   and Blue keep their role; only their name can change.
+- **Two attributes on one channel.** A lamp that dims and strobes on one channel has two rows with the same number: the Dimmer and, say,
+  Strobe. Select either one. The Dimmer's **Range** says which values it uses, such as *dark at 0, dims from 8 to 134*; it comes from the
+  import and cannot be changed here. The arrows and **−** work on the channel, so on both.
 - **New channels.** In a new profile, **+** offers the channel types: Dimmer, Pan, Tilt, the colour
   components, an *Emitter* (an extra colour such as Lime, with its name) or *Other* (with a name,
   group and default).

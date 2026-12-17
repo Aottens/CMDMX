@@ -450,6 +450,11 @@ eleven are in two of these. The script had 73 and 33. It went by name, so it als
 to full at the top (JB iRock 5C, Futurelight DJ-Color200, Proel Dreamlight 250, Chauvet Mega Strobe III) and, in the 33, channels
 that also strobe, which are DIM-03's.
 
+**What DIM-03 changed** (the same count, on top of DIM-01): 134 fixtures, 180 modes; no mode lost a channel and the others are the same.
+75 fixtures (109 modes) have a split channel, 58 (70) a Dimmer that opens their only shutter, the iRock 5C one that runs down; 23 (29) lost
+the virtual dimmer for the real one. Fixtures with a mode blackout passes by: 151, from 268; most are strobes without an open position, lasers and
+fog machines, thirteen have a channel that could do it (FIX-127).
+
 By the script the first three rows were 193 fixtures together, as two have one mode in the first and another in the third. A second count,
 by what CMDMXVIZ's decoder lights instead of by name, found 122 where the script's first two rows gave 126. Beside these, 25
 fixtures have two or more channels with QLC+'s dimmer preset: those clash, keep their channel names and are HTP, so blackout,

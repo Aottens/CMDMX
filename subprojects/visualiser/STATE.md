@@ -1,8 +1,11 @@
 # visualiser — State
 
-_Last updated: 2026-12-16 (FIX-121)_
+_Last updated: 2026-12-17 (DIM-03)_
 
 ## Current step
+DIM-03 (2026-12-17, VIS-16): `cmdmx-scene/src/intensity.rs` `dimmer` reads a Dimmer with a `range` back with `cmdmx_core::intensity::split_level`:
+its place in the dimming range, 0 in the dark one, else full with the shutter its partner's slot names. Run `tests/manual/runs/2026-12-17-DIM-03-05.md`.
+
 FIX-121 (2026-12-16, VIS-13): many beams in the picture are drawn together. `cmdmx-viz/src/wide.rs` `plan` counts each frame
 how many beams 60 rays of each view meet (`cmdmx-scene/src/wide.rs`); above ten million pixels of beams it hides the lit
 cones without a gobo and `draw` sums them at 1/N of the view (N at most 8) with `beam.wesl`'s `WIDE` variant, between the
