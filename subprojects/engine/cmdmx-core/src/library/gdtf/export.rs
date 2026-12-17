@@ -14,10 +14,10 @@ use quick_xml::escape::escape;
 use zip::write::SimpleFileOptions;
 
 use super::{known_role, EMITTERS, NUMBERED};
-use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind};
+use crate::attribute::{AttributeDef, AttributeGroup, AttributeKind, DimRange};
 use crate::colour::TargetColour;
 use crate::library::qlcplus::{comp_name, Role};
-use crate::profile::{ColourMixing, ColourSystem, FixtureKind, Macro, Mode, Profile, Slot};
+use crate::profile::{ColourMixing, ColourSystem, FixtureKind, Macro, Mode, Profile, Slot, DIMMER};
 use crate::CoreError;
 
 const M: &str = "{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}";
@@ -125,6 +125,8 @@ struct Item<'a> {
     cie: Option<[f32; 2]>,
     wheel: bool,
     physical: (f64, f64),
+    /// LIB-51: the range of the Dimmer that shares this channel (this item is its partner).
+    range: Option<DimRange>,
 }
 
 /// CIE xy of a target colour (linear sRGB, D65), the inverse of the importer's `target_of`.
@@ -182,12 +184,32 @@ fn channel(defs: &mut Defs, it: &Item) -> String {
         Some(Macro::LampOn | Macro::LampOff) => "LampControl",
         Some(Macro::Reset) => "FixtureGlobalReset",
     };
+    // LIB-51: over the range of a Dimmer beside it, the partner's function is `NoFeature`.
+    let (lo, hi) = (it.range).map_or((1, 0), |r| (r.from.min(r.to), r.from.max(r.to)));
+    let mut marks: Vec<(u8, &str, String)> = (sets.iter())
+        .map(|(s, set)| {
+            let k = if (lo..=hi).contains(&s.from) {
+                "NoFeature"
+            } else {
+                kind(s)
+            };
+            (s.from, k, set.clone())
+        })
+        .collect();
+    if lo <= hi {
+        if !marks.iter().any(|m| m.0 == lo) {
+            marks.push((lo, "NoFeature", String::new()));
+        }
+        if hi < 255 && !marks.iter().any(|m| m.0 == hi + 1) {
+            marks.push((hi + 1, a.as_str(), String::new()));
+        }
+        marks.sort_by_key(|m| m.0);
+    }
     let mut runs: Vec<(u8, &str, String)> = Vec::new();
-    for (s, set) in &sets {
-        let k = kind(s);
+    for (from, k, set) in marks {
         match runs.last_mut() {
-            Some((_, last, sets)) if *last == k => sets.push_str(set),
-            _ => runs.push((s.from, k, set.clone())),
+            Some((_, last, sets)) if *last == k => sets.push_str(&set),
+            _ => runs.push((from, k, set)),
         }
     }
     match runs.first() {
@@ -219,6 +241,35 @@ fn channel(defs: &mut Defs, it: &Item) -> String {
         );
     }
     let initial = runs.first().map_or(a.as_str(), |r| r.1);
+    // LIB-51: the Dimmer is the first logical channel, with `NoFeature` outside its range.
+    let mut first = a.as_str();
+    let mut dimmer = String::new();
+    if let Some(r) = it.range {
+        first = DIMMER;
+        defs.attribute(DIMMER, DIMMER, feature(AttributeGroup::I));
+        defs.attribute("NoFeature", "NoFeature", "Control.Control");
+        let down = if r.from > r.to {
+            (1.0, 0.0)
+        } else {
+            (0.0, 1.0)
+        };
+        let func = |name: &str, attr: &str, from: u8, p: (f64, f64)| {
+            format!(
+                r#"<ChannelFunction Name="{name}" Attribute="{attr}" OriginalAttribute="" DMXFrom="{from}/1" Default="{from}/1" PhysicalFrom="{}" PhysicalTo="{}" RealFade="0" RealAcceleration="0"/>"#,
+                p.0, p.1
+            )
+        };
+        if lo > 0 {
+            dimmer += &func("NoFeature D1", "NoFeature", 0, (0.0, 1.0));
+        }
+        dimmer += &func("Dimmer D1", DIMMER, lo, down);
+        if hi < 255 {
+            dimmer += &func("NoFeature D2", "NoFeature", hi + 1, (0.0, 1.0));
+        }
+        dimmer = format!(
+            r#"<LogicalChannel Attribute="{DIMMER}" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">{dimmer}</LogicalChannel>"#
+        );
+    }
     let offset = match (it.coarse, it.fine) {
         (Some(c), Some(f)) => format!("{c},{f}"),
         (Some(c), None) => c.to_string(),
@@ -226,7 +277,7 @@ fn channel(defs: &mut Defs, it: &Item) -> String {
     };
     let highlight = it.highlight.map_or("None".into(), dmx);
     format!(
-        r#"<DMXChannel DMXBreak="1" Offset="{offset}" InitialFunction="{g}_{a}.{a}.{initial} 1" Highlight="{highlight}" Geometry="{g}"><LogicalChannel Attribute="{a}" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">{functions}</LogicalChannel></DMXChannel>"#,
+        r#"<DMXChannel DMXBreak="1" Offset="{offset}" InitialFunction="{g}_{first}.{a}.{initial} 1" Highlight="{highlight}" Geometry="{g}">{dimmer}<LogicalChannel Attribute="{a}" Snap="No" Master="None" MibFade="0" DMXChangeTimeLimit="0">{functions}</LogicalChannel></DMXChannel>"#,
         g = it.geometry
     )
 }
@@ -261,11 +312,21 @@ fn scope(
                     cie: comp.cie,
                     wheel: false,
                     physical: (0.0, 1.0),
+                    range: None,
                 },
             ));
         }
     }
-    for a in attributes {
+    for (i, a) in attributes.iter().enumerate() {
+        // LIB-51: a Dimmer with a range is written with the attribute it shares its channel with.
+        let beside = |p: &(usize, &AttributeDef)| p.0 != i && p.1.channel == a.channel;
+        let twin = attributes.iter().enumerate().find(beside);
+        if a.range.is_some() && twin.is_some() {
+            continue;
+        }
+        let dimmer = twin
+            .map(|t| t.1)
+            .filter(|d| d.name == DIMMER && d.range.is_some());
         let name = mapped(a).unwrap_or_else(|| {
             let known = defs
                 .custom
@@ -284,6 +345,8 @@ fn scope(
             "Pan" => half(mode.pan_degrees),
             "Tilt" => half(mode.tilt_degrees),
             "Zoom" => (mode.zoom_degrees).map_or((0.0, 1.0), |[a, b]| (f64::from(a), f64::from(b))),
+            // LIB-51: a lone Dimmer that runs down.
+            _ if a.range.is_some_and(|r| r.from > r.to) => (1.0, 0.0),
             _ => (0.0, 1.0),
         };
         let geometry = match name.as_str() {
@@ -296,7 +359,7 @@ fn scope(
             &Item {
                 geometry,
                 coarse: Some(a.channel),
-                fine: a.fine_channel,
+                fine: dimmer.map_or(a.fine_channel, |d| d.fine_channel),
                 default: a.default,
                 highlight: a.highlight,
                 slots: &a.slots,
@@ -304,6 +367,7 @@ fn scope(
                 wheel: name.starts_with("Color") && a.name.starts_with("Colour Wheel"),
                 attribute: name,
                 physical,
+                range: dimmer.and_then(|d| d.range),
             },
         ));
     }

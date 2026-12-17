@@ -305,7 +305,7 @@ fn lib_47_a_gdtf_files_own_dimmer_attribute_is_read_the_same_way() {
     assert_eq!(levels(&m.attributes), [("Dimmer", Htp)]);
     let m = gdtf_of("Background Dimmer", |xml| xml);
     assert_eq!(levels(&m.attributes), [("Background Dimmer", Ltp)]);
-    // One that runs down is LIB-51's (DIM-04).
+    // One that runs down has LIB-48's range.
     let m = gdtf_of("Master Dimmer", |xml| {
         let up = r#"PhysicalFrom="0" PhysicalTo="1""#;
         let down = r#"PhysicalFrom="1" PhysicalTo="0""#;
@@ -313,7 +313,9 @@ fn lib_47_a_gdtf_files_own_dimmer_attribute_is_read_the_same_way() {
         assert_ne!(turned, xml, "the export writes {up}");
         turned
     });
-    assert_eq!(levels(&m.attributes), [("Master Dimmer", Ltp)]);
+    assert_eq!(levels(&m.attributes), [("Dimmer", Htp)]);
+    let (dark, from, to) = (255, 255, 0);
+    assert_eq!(m.attributes[0].range, Some(DimRange { dark, from, to }));
 }
 
 // ---- LIB-48: a channel that only dims is the Dimmer -----------------------------------------
