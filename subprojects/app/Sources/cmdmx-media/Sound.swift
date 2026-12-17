@@ -71,18 +71,18 @@ func unitDevice(_ au: AudioUnit) -> AudioDeviceID {
 func isRegular(_ path: String) -> Bool { var st = stat(); return stat(path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFREG }
 
 func probeSound(_ path: String) -> Never {
-    guard isRegular(path) else { warn("not a file: \(path)"); exit(1) }
+    guard isRegular(path) else { warn("not a file"); exit(1) }
     do {
         let f = try AVAudioFile(forReading: URL(fileURLWithPath: path))
         let rate = f.fileFormat.sampleRate
-        guard rate > 0, f.length > 0, f.fileFormat.channelCount > 0 else { warn("no audio in \(path)"); exit(1) }
+        guard rate > 0, f.length > 0, f.fileFormat.channelCount > 0 else { warn("there is no sound in it"); exit(1) }
         let id = (f.fileFormat.settings[AVFormatIDKey] as? NSNumber)?.uint32Value ?? 0
         var codec = fourcc(id).trimmingCharacters(in: .whitespaces)
         if codec == ".mp3" || codec == ".mp2" { codec = "mp3" } else if codec.hasPrefix("aac") { codec = "aac" }
         let j: [String: Any] = ["duration": Double(f.length) / rate, "codec": codec]
         print(String(data: (try? JSONSerialization.data(withJSONObject: j, options: [.sortedKeys])) ?? Data(), encoding: .utf8) ?? "{}")
         exit(0)
-    } catch { warn("cannot read \(path): \(error.localizedDescription)"); exit(1) }
+    } catch { warn("not a sound macOS can play (\((error as NSError).code))"); exit(1) }
 }
 
 // MARK: - --waveform (TML-19)
@@ -90,11 +90,11 @@ func probeSound(_ path: String) -> Never {
 /// One JSON line `{per_second, peaks}`: per piece of the song one byte, the largest |sample| of any channel, 0...255.
 /// Read once in blocks, so memory stays flat for an hour of audio.
 func waveform(_ path: String) -> Never {
-    guard isRegular(path) else { warn("not a file: \(path)"); exit(1) }
+    guard isRegular(path) else { warn("not a file"); exit(1) }
     do {
         let f = try AVAudioFile(forReading: URL(fileURLWithPath: path))
         let rate = f.fileFormat.sampleRate, total = Int(f.length), ch = Int(f.fileFormat.channelCount)
-        guard rate > 0, total > 0, (1...8).contains(ch) else { warn("no audio in \(path)"); exit(1) }
+        guard rate > 0, total > 0, (1...8).contains(ch) else { warn("there is no sound in it"); exit(1) }
         let dur = Double(total) / rate
         // Over 20 minutes the resolution drops so that the whole file stays within 120,000 peaks.
         let long = dur > 1200
@@ -126,7 +126,7 @@ func waveform(_ path: String) -> Never {
         let j: [String: Any] = ["per_second": perSecond, "peaks": Data(peaks).base64EncodedString()]
         print(String(data: (try? JSONSerialization.data(withJSONObject: j, options: [.sortedKeys])) ?? Data(), encoding: .utf8) ?? "{}")
         exit(0)
-    } catch { warn("cannot read \(path): \(error.localizedDescription)"); exit(1) }
+    } catch { warn("not a sound macOS can play (\((error as NSError).code))"); exit(1) }
 }
 
 // MARK: - --sound
