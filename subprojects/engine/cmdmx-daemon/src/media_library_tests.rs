@@ -344,3 +344,104 @@ fn med_07_a_collected_show_finds_its_files_in_its_own_folder() {
     assert!(!loaded.media_missing(id));
     assert!(other.join("Logo.png").is_file());
 }
+
+// ---------- TML-15: sound files ----------
+//
+// API: `import_sound(src, media_dir, helper) -> Result<Media, String>`: WAV, AIFF, MP3, M4A and
+// FLAC (`wav`, `aif`, `aiff`, `mp3`, `m4a`, `flac`, case ignored), at most 500 MB
+// (`MAX_SOUND_BYTES`), read by the helper's `--probe-sound <path>` (one JSON line `{"duration":
+// seconds, "codec": …}`); `import_many` sends these files through it.
+
+fn sound_helper(facts: &str) -> Vec<String> {
+    let mut h = fake_helper();
+    if let Some(mode) = h.last_mut() {
+        *mode = facts.into();
+    }
+    h
+}
+
+#[test]
+fn med_01_a_sound_is_copied_and_described() {
+    let dir = tmp("sound");
+    let (src, media) = (dir.join("in"), dir.join("Media"));
+    std::fs::create_dir_all(&src).unwrap();
+    for (i, name) in ["a.wav", "b.AIF", "c.aiff", "d.mp3", "e.M4A", "f.flac"]
+        .iter()
+        .enumerate()
+    {
+        std::fs::write(src.join(name), vec![i as u8; 10 + i]).unwrap();
+    }
+    let paths: Vec<String> = ["a.wav", "b.AIF", "c.aiff", "d.mp3", "e.M4A", "f.flac"]
+        .iter()
+        .map(|f| src.join(f).to_string_lossy().into_owned())
+        .collect();
+    let (added, warnings) = import_many(&paths, &media, &fake_helper());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(added.len(), 6);
+    assert!(added.iter().all(|m| m.kind == MediaKind::Audio));
+    let a = &added[0];
+    assert_eq!((a.name.as_str(), a.file.as_str()), ("a", "a.wav"));
+    assert_eq!((a.duration, a.codec.as_str(), a.bytes), (12.5, "lpcm", 10));
+    assert_eq!((a.width, a.height, a.fps), (0, 0, 0.0));
+    assert_eq!(a.sha256.len(), 64);
+    assert_eq!(added[4].file, "e.M4A");
+    assert!(media.join("e.M4A").is_file());
+    let mut e = Engine::new(Settings::default());
+    for m in added {
+        e.media_add(m).unwrap();
+    }
+}
+
+#[test]
+fn tml_15_a_sound_that_is_no_sound_is_one_warning_and_no_copy() {
+    let dir = tmp("no-sound");
+    let media = dir.join("Media");
+    let path = dir.join("x.mp3");
+    std::fs::write(&path, b"abc").unwrap();
+    let paths = [path.to_string_lossy().into_owned()];
+    for facts in [
+        "sound:lpcm:0",
+        "sound:lpcm:-3",
+        "sound:lpcm:NaN",
+        "sound:lpcm:\"x\"",
+        "sound:lpcm:null",
+    ] {
+        let (added, warnings) = import_many(&paths, &media, &sound_helper(facts));
+        assert!(added.is_empty(), "{facts}");
+        assert_eq!(warnings.len(), 1, "{facts}");
+        assert!(warnings[0].contains("x.mp3"), "{warnings:?}");
+    }
+    let gone = [dir.join("gone.wav").to_string_lossy().into_owned()];
+    assert_eq!(import_many(&gone, &media, &fake_helper()).1.len(), 1);
+    assert!(!media.join("x.mp3").exists(), "nothing copied");
+}
+
+#[test]
+fn tml_15_a_sound_is_at_most_500_mb() {
+    let dir = tmp("big-sound");
+    let path = dir.join("big.wav");
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(500 * 1024 * 1024 + 1).unwrap(); // sparse: takes no room
+    drop(file);
+    let e = import_sound(&path, &dir.join("Media"), &fake_helper()).unwrap_err();
+    assert!(e.contains("500 MB"), "{e}");
+}
+
+#[test]
+fn med_06_a_missing_sound_is_found_by_its_hash_or_named() {
+    let dir = tmp("sound-missing");
+    let media = dir.join("Media");
+    std::fs::write(dir.join("song.wav"), b"sound").unwrap();
+    let m = import_sound(&dir.join("song.wav"), &media, &fake_helper()).unwrap();
+    let mut e = Engine::new(Settings::default());
+    let id = e.media_add(m).unwrap();
+    std::fs::rename(media.join("song.wav"), media.join("moved.wav")).unwrap();
+    resolve(&mut e, None, &media);
+    assert_eq!(e.media()[0].file, "moved.wav");
+    std::fs::remove_file(media.join("moved.wav")).unwrap();
+    resolve(&mut e, None, &media);
+    assert!(e.media_missing(id));
+    let warned = e.drain_warnings();
+    assert_eq!(warned.len(), 1);
+    assert!(warned[0].message.contains("moved.wav"));
+}

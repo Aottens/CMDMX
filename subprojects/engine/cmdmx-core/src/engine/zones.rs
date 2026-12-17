@@ -2,6 +2,7 @@
 //! the live members and composites a tick keeps, and the show conversion. The maths is `zone.rs`.
 
 use super::*;
+use crate::timeline::song_length;
 use crate::zone::{
     self, content_index, layer_attribute, split_attribute, Box3, Content, Frame, Layer, LayerSet,
     Live, Media, MediaId, MediaKind, MediaUser, Member, Pick, Placed, Plane, Rect, Template,
@@ -121,6 +122,12 @@ impl Engine {
                     && m.fps > 0.0
             }
             MediaKind::Source => (1..=256).contains(&m.ndi_name.chars().count()),
+            MediaKind::Audio => {
+                !m.file.trim().is_empty()
+                    && !m.sha256.is_empty()
+                    && m.duration.is_finite()
+                    && m.duration > 0.0
+            }
         };
         if sane {
             return Ok(());
@@ -129,6 +136,7 @@ impl Engine {
             MediaKind::Still => "still (a file, a hash and sizes over 0)".into(),
             MediaKind::Video => "media (a file name, sizes, duration and fps over 0)".into(),
             MediaKind::Source => "NDI name (1 to 256 characters)".into(),
+            MediaKind::Audio => "sound (a file, a hash and a duration over 0)".into(),
         }))
     }
 
@@ -247,6 +255,22 @@ impl Engine {
                 }
             }
         }
+        if m.kind == MediaKind::Audio {
+            // TML-15: the timelines that have it as their song, in playback order.
+            for pb in self.playbacks.values() {
+                if pb.timeline.as_ref().is_some_and(|t| t.song == Some(id)) {
+                    let label = if pb.legend.is_empty() {
+                        format!("timeline {}.{}", pb.page, pb.slot)
+                    } else {
+                        format!("timeline {:?}", pb.legend)
+                    };
+                    out.push(MediaUser {
+                        playback: Some(pb.id),
+                        ..user(UserKind::Timeline, label)
+                    });
+                }
+            }
+        }
         if m.kind != MediaKind::Still {
             return out;
         }
@@ -311,6 +335,7 @@ impl Engine {
     /// MED-05: a new file for an entry of the same kind; the id, name and tags stay.
     pub fn media_replace(&mut self, id: MediaId, new: Media) -> Result<(), CoreError> {
         Self::media_check(&new)?;
+        let new_duration = new.duration;
         let m = self.media_find(id)?;
         if m.kind != new.kind {
             return Err(CoreError::InvalidOption(
@@ -324,6 +349,13 @@ impl Engine {
             ..new
         };
         self.media_missing.remove(&id);
+        // MED-05, TML-15: a replaced song gives its length again, where none was typed.
+        let length = song_length(new_duration);
+        for t in (self.playbacks.values_mut()).filter_map(|p| p.timeline.as_mut()) {
+            if t.song == Some(id) && !t.length_typed {
+                t.length = length;
+            }
+        }
         self.media_changed();
         Ok(())
     }

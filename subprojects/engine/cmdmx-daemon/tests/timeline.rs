@@ -515,3 +515,125 @@ fn tml_04_a_timeline_is_in_the_file_after_a_restart() {
         "nothing starts by itself"
     );
 }
+
+// ---- TML-15: the song ------------------------------------------------------------------------
+
+/// The daemon of `daemon` with the fake helper in `mode` beside it.
+fn daemon_with_helper(dir: &Path, port: u16, mode: &str) -> Daemon {
+    use std::os::unix::fs::PermissionsExt;
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-media.py");
+    let helper = dir.join("helper.sh");
+    let text = format!("#!/bin/sh\nexec {script:?} --fake {mode:?} \"$@\"\n");
+    std::fs::write(&helper, text).unwrap();
+    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    Daemon(
+        Command::new(env!("CARGO_BIN_EXE_cmdmx-daemon"))
+            .env("HOME", dir)
+            .args([
+                "--no-artnet",
+                "--no-sacn",
+                "--no-serial",
+                "--ipc-port",
+                &port.to_string(),
+            ])
+            .arg("--show-dir")
+            .arg(dir.join("Shows"))
+            .arg("--media-helper")
+            .arg(&helper)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    )
+}
+
+#[test]
+fn tml_15_a_file_dropped_on_a_timeline_is_imported_and_is_its_song_in_one_step() {
+    let dir = folder("song");
+    let port = free_port();
+    let _daemon = daemon_with_helper(&dir, port, "ok");
+    let mut app = connect(port);
+    let snap = recv(&mut app);
+    let (id, _, _) = with_timeline(&mut app, &snap);
+    assert!(entry(&fresh_snapshot(port)["playbacks"], &id)["timeline"]
+        .get("song")
+        .is_none());
+    let file = dir.join("Opening.wav");
+    std::fs::write(&file, b"sound").unwrap();
+    let notes = dir.join("notes.txt");
+    std::fs::write(&notes, b"x").unwrap();
+    send(
+        &mut app,
+        json!({"cmd": "media.import", "paths": [notes, file], "timeline": id}),
+    );
+    let m = until(&mut app, "the song", |m| {
+        m["type"] == "playbacks" && entry(&m["playbacks"], &id)["timeline"]["song"].is_number()
+    });
+    let t = entry(&m["playbacks"], &id)["timeline"].clone();
+    assert_eq!(t["length"], 12_500, "the song's own length");
+    assert!(t.get("length_typed").is_none(), "not the client's business");
+    let fresh = fresh_snapshot(port);
+    let media = &fresh["media"][0];
+    assert_eq!(
+        (&media["kind"], &media["id"]),
+        (&json!("Audio"), &t["song"])
+    );
+    assert_eq!(media["users"][0]["kind"], "Timeline");
+    assert_eq!(media["users"][0]["playback"], id);
+
+    send(&mut app, json!({"cmd": "undo"}));
+    until(&mut app, "back", |m| {
+        m["type"] == "playbacks"
+            && entry(&m["playbacks"], &id)["timeline"]
+                .get("song")
+                .is_none()
+    });
+    assert_eq!(fresh_snapshot(port)["media"], json!([]), "one step");
+    send(&mut app, json!({"cmd": "redo"}));
+    until(&mut app, "the song again", |m| {
+        m["type"] == "playbacks" && entry(&m["playbacks"], &id)["timeline"]["song"].is_number()
+    });
+
+    let l = edit(
+        &mut app,
+        json!({"cmd": "timeline.set", "id": id, "song": null}),
+        "Timeline options",
+    );
+    assert!(entry(&l, &id)["timeline"].get("song").is_none());
+    let l = edit(
+        &mut app,
+        json!({"cmd": "timeline.set", "id": id, "song": t["song"]}),
+        "",
+    );
+    assert_eq!(entry(&l, &id)["timeline"]["song"], t["song"]);
+    send(
+        &mut app,
+        json!({"cmd": "timeline.set", "id": id, "song": 99}),
+    );
+    until(&mut app, "refused", |m| m["type"] == "warning");
+    send(
+        &mut app,
+        json!({"cmd": "timeline.set", "id": id, "song": "x"}),
+    );
+    until(&mut app, "not a number", |m| m["type"] == "error");
+}
+
+#[test]
+fn tml_15_a_song_for_a_timeline_that_is_gone_is_still_imported() {
+    let dir = folder("song-gone");
+    let port = free_port();
+    let _daemon = daemon_with_helper(&dir, port, "ok");
+    let mut app = connect(port);
+    recv(&mut app);
+    let file = dir.join("Opening.wav");
+    std::fs::write(&file, b"sound").unwrap();
+    send(
+        &mut app,
+        json!({"cmd": "media.import", "paths": [file], "timeline": 999}),
+    );
+    until(&mut app, "the warning", |m| m["type"] == "warning");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while fresh_snapshot(port)["media"] == json!([]) {
+        assert!(Instant::now() < deadline, "never imported");
+    }
+}

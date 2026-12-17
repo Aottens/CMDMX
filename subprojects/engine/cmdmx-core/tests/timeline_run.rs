@@ -199,6 +199,7 @@ fn tml_05_a_reading_gives_the_position_and_one_a_little_behind_makes_it_wait() {
         r.e.timeline_reading(Some(Reading {
             position,
             running: true,
+            song: false,
         }));
         r.tick();
     };
@@ -225,6 +226,7 @@ fn tml_05_a_reading_gives_the_position_and_one_a_little_behind_makes_it_wait() {
     r.e.timeline_reading(Some(Reading {
         position: 2.145,
         running: false,
+        song: false,
     }));
     r.go(1.0);
     near(r.position(), 2.145);

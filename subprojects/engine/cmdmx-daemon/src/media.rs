@@ -13,6 +13,9 @@
 //! - `cmdmx-media --probe <path>`: prints one JSON line `{"width", "height", "duration", "fps",
 //!   "codec"}` (codec `h264`, `hevc` or `prores`, else what the file has) and exits 0; or a message
 //!   on stderr and exits non-zero.
+//! - `cmdmx-media --probe-sound <path>` (TML-15): prints one JSON line `{"duration", "codec"}` (the
+//!   length in seconds, the codec such as `lpcm`, `mp3`, `aac`, `flac`) and exits 0; or a message
+//!   on stderr and exits non-zero. The daemon waits at most 60 s for it, then kills it.
 //! - `cmdmx-media`: reads JSON lines on stdin and exits when stdin closes:
 //!   - `{"op":"open","stream":N,"ring":"/abs/path","source":{"kind":"file","path":"/abs"},
 //!     "max_side":256}`; `source.kind` is `file` or `ndi` (`{"kind":"ndi","name":…}`, ZON-14).
@@ -68,6 +71,10 @@ const HANG_SECS: f64 = 2.0;
 /// A helper that ran this long counts as healthy: the backoff starts over.
 const HEALTHY_SECS: f64 = 30.0;
 const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// TML-15: the largest sound file.
+const MAX_SOUND_BYTES: u64 = 500 * 1024 * 1024;
+/// TML-15: how long a sound's probe may take; a helper that hangs on a hostile file is killed.
+const SOUND_PROBE_SECS: u64 = 60;
 
 /// ZON-13: seconds to wait before start number `failures + 1`: 1, 2, 4 … 30.
 pub fn backoff(failures: u32) -> f64 {
@@ -673,20 +680,62 @@ fn copy_into(src: &Path, dst: &Path) -> Result<(), String> {
     })
 }
 
-fn probe(src: &Path, helper: &[String]) -> Result<serde_json::Value, String> {
+/// Runs the helper with `flag` (`--probe`, `--probe-sound`) on `src`; with a `limit` a helper
+/// that is still running by then is killed and that is an error.
+fn probe(
+    src: &Path,
+    helper: &[String],
+    flag: &str,
+    limit: Option<Duration>,
+) -> Result<serde_json::Value, String> {
     let (prog, args) = helper.split_first().ok_or("no media helper")?;
-    let out = Command::new(prog)
+    let mut child = Command::new(prog)
         .args(args)
-        .arg("--probe")
+        .arg(flag)
         .arg(src)
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("cannot run the media helper: {e}"))?;
-    if !out.status.success() {
-        let why = String::from_utf8_lossy(&out.stderr);
+    // Both pipes are read on threads, so a full pipe never keeps the helper from exiting.
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut p) = pipe {
+                drop(p.read_to_end(&mut buf));
+            }
+            buf
+        })
+    };
+    let out = drain(child.stdout.take().map(|p| Box::new(p) as _));
+    let err = drain(child.stderr.take().map(|p| Box::new(p) as _));
+    let deadline = limit.map(|l| Instant::now() + l);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if deadline.is_some_and(|d| Instant::now() >= d) => {
+                drop(child.kill());
+                drop(child.wait());
+                return Err(format!(
+                    "cannot read {}: the helper took too long",
+                    src.display()
+                ));
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            Err(e) => return Err(format!("cannot run the media helper: {e}")),
+        }
+    };
+    let (out, err) = (
+        out.join().unwrap_or_default(),
+        err.join().unwrap_or_default(),
+    );
+    if !status.success() {
+        let why = String::from_utf8_lossy(&err);
         return Err(format!("cannot read {}: {}", src.display(), why.trim()));
     }
-    serde_json::from_slice(&out.stdout).map_err(|e| format!("the media helper's answer: {e}"))
+    serde_json::from_slice(&out)
+        .map_err(|e| format!("{}: the media helper's answer: {e}", src.display()))
 }
 
 fn file_stem(p: &Path) -> String {
@@ -739,7 +788,7 @@ pub fn import(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, 
     if size > MAX_FILE_BYTES {
         return Err(format!("{}: over 2 GB", src.display()));
     }
-    let facts = probe(src, helper)?;
+    let facts = probe(src, helper, "--probe", None)?;
     let codec = facts
         .get("codec")
         .and_then(|c| c.as_str())
@@ -784,6 +833,39 @@ pub fn import(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, 
         thumbnail: (facts.get("thumbnail").and_then(|t| t.as_str()))
             .unwrap_or_default()
             .to_string(),
+        ..Media::default()
+    })
+}
+
+/// TML-15: copy a sound file into the media folder and describe it.
+pub fn import_sound(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, String> {
+    let named = |why: &str| format!("{}: {why}", src.display());
+    let size = std::fs::metadata(src)
+        .map_err(|e| named(&e.to_string()))?
+        .len();
+    if size > MAX_SOUND_BYTES {
+        return Err(named("over 500 MB"));
+    }
+    let limit = Some(Duration::from_secs(SOUND_PROBE_SECS));
+    let facts = probe(src, helper, "--probe-sound", limit)?;
+    let duration = (facts.get("duration").and_then(|v| v.as_f64()))
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .ok_or_else(|| named("the helper could not read its length"))?;
+    let codec = facts.get("codec").and_then(|c| c.as_str());
+    let sha256 = sha256_hex(src)?;
+    let stem = file_stem(src);
+    let ext = (src.extension())
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let file = place(src, &stem, &ext, &sha256, media_dir)?;
+    Ok(Media {
+        kind: MediaKind::Audio,
+        name: stem,
+        file,
+        sha256,
+        bytes: size,
+        duration,
+        codec: codec.unwrap_or("unknown").to_string(),
         ..Media::default()
     })
 }
@@ -957,8 +1039,11 @@ pub fn import_many(
         let done = match ext.as_str() {
             "png" | "jpg" | "jpeg" | "heic" | "tif" | "tiff" => import_still(src, media_dir),
             "mov" | "mp4" | "m4v" => import(src, media_dir, helper),
+            "wav" | "aif" | "aiff" | "mp3" | "m4a" | "flac" => {
+                import_sound(src, media_dir, helper)
+            }
             _ => Err(format!(
-                "{path}: only PNG, JPEG, HEIC, TIFF, MOV, MP4 and M4V files"
+                "{path}: only PNG, JPEG, HEIC, TIFF, MOV, MP4, M4V, WAV, AIFF, MP3, M4A and FLAC files"
             )),
         };
         match done {

@@ -431,7 +431,7 @@ fn main() {
                     continue;
                 }
                 // ZON-12: a 2 GB copy never holds up the tick; the worker answers on `media_done`.
-                ipc::Event::Command(ipc::Command::MediaImport { paths }) => {
+                ipc::Event::Command(ipc::Command::MediaImport { paths, timeline }) => {
                     let (dir, helper, tx) = (
                         cli.media_dir.clone(),
                         media_helper_cmd.clone(),
@@ -443,7 +443,7 @@ fn main() {
                             drop(tx.send(Worked::Command(Err(w))));
                         }
                         if !added.is_empty() {
-                            let cmd = ipc::Command::MediaAddedMany(added);
+                            let cmd = ipc::Command::MediaAddedMany(added, timeline);
                             drop(tx.send(Worked::Command(Ok(cmd))));
                         }
                     });
@@ -1064,8 +1064,21 @@ fn main() {
         // ZON-12: what the media workers finished, as an undo step like the image commands.
         while let Ok(done) = media_done.try_recv() {
             match done {
-                Worked::Command(Ok(cmd)) => {
+                Worked::Command(Ok(mut cmd)) => {
                     undimmed_check = true;
+                    // TML-15: the timeline the files were dropped on is gone: import them anyway.
+                    if let ipc::Command::MediaAddedMany(_, timeline) = &mut cmd {
+                        let there = timeline
+                            .and_then(|id| engine.playback(id))
+                            .is_some_and(|p| p.timeline.is_some());
+                        if timeline.is_some() && !there {
+                            warn(
+                                &mut clients,
+                                "the timeline is gone: imported without a song",
+                            );
+                            *timeline = None;
+                        }
+                    }
                     if let Err(e) = run(&mut engine, &mut history, cmd, now) {
                         warn(&mut clients, &e.to_string());
                     }
@@ -2038,13 +2051,27 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         MediaImport { .. } | MediaRelink { .. } | MediaReplace { .. } => Err(
             CoreError::InvalidOption("media (copied on a worker thread, not here)".into()),
         ),
-        MediaAddedMany(list) => {
+        MediaAddedMany(list, timeline) => {
             // One undo step for the whole drop; a refused entry is a warning, not the drop's end.
-            let (mut added, mut refused) = (0, None);
+            // TML-15: the first sound is the song of the timeline it was dropped on, in that step.
+            let (mut added, mut refused, mut song) = (0, None, None);
             for m in list {
+                let sound = m.kind == cmdmx_core::zone::MediaKind::Audio;
                 match engine.media_add(m) {
-                    Ok(_) => added += 1,
+                    Ok(id) => {
+                        added += 1;
+                        song = song.or(sound.then_some(id));
+                    }
                     Err(e) => refused = Some(e),
+                }
+            }
+            if let (Some(id), Some(song)) = (timeline, song) {
+                let change = cmdmx_core::timeline::TimelineChange {
+                    song: Some(Some(song)),
+                    ..Default::default()
+                };
+                if let Err(e) = engine.timeline_set(id, &change) {
+                    refused = Some(e);
                 }
             }
             match refused {
@@ -2371,7 +2398,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | MediaRemoveUnused
         | MediaReplace { .. }
         | MediaRelink { .. }
-        | MediaAddedMany(_)
+        | MediaAddedMany(..)
         | MediaReplaced { .. }
         | MediaRelinked { .. }
         | MediaRename { .. }
@@ -2589,7 +2616,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         ImageImport { .. } => ("Import image".into(), None),
         ImageRename { .. } => ("Rename image".into(), None),
         ImageRemove { .. } => ("Remove image".into(), None),
-        MediaImport { .. } | MediaAddedMany(_) => ("Import media".into(), None),
+        MediaImport { .. } | MediaAddedMany(..) => ("Import media".into(), None),
         MediaRelink { .. } | MediaRelinked { .. } => ("Relink media".into(), None),
         MediaReplace { .. } | MediaReplaced { .. } => ("Replace media".into(), None),
         MediaSourceAdd { .. } => ("Add source".into(), None),

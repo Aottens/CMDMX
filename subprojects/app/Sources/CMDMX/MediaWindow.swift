@@ -204,7 +204,7 @@ private struct MediaWindow: View {
                         ZStack(alignment: .topTrailing) {
                             Group {
                                 if let img = thumb(m) { Image(nsImage: img).resizable().scaledToFit() }
-                                else { Image(systemName: m.kind == "Source" ? "dot.radiowaves.left.and.right" : "photo").foregroundStyle(t.fg3) }
+                                else { Image(systemName: m.kind == "Source" ? "dot.radiowaves.left.and.right" : m.kind == "Audio" ? "music.note" : "photo").foregroundStyle(t.fg3) }
                             }
                             .frame(width: 96, height: 96).background(Color.black)
                             if let (text, colour) = badge(m) {
@@ -228,7 +228,7 @@ private struct MediaWindow: View {
             TableColumn("Name") { m in Text(m.name) }
             TableColumn("Kind") { m in Text(m.kind) }.width(60)
             TableColumn("Size") { m in Text(sizeText(m)) }.width(90)
-            TableColumn("Length") { m in Text(m.kind == "Video" ? clock(m.duration) : "") }.width(60)
+            TableColumn("Length") { m in Text(m.kind == "Video" || m.kind == "Audio" ? clock(m.duration) : "") }.width(60)
             TableColumn("Used by") { m in Text(m.users.isEmpty ? "" : String(m.users.count)) }.width(60)
         } rows: {
             ForEach(visible) { m in TableRow(m).itemProvider { drag(m) } }
@@ -240,6 +240,7 @@ private struct MediaWindow: View {
         switch m.kind {
         case "Video": content = ComposerContent.video(m.id)
         case "Source": content = ComposerContent.ndi(m.ndiName)
+        case "Audio": return NSItemProvider()
         default: content = ComposerContent.generator("Image", image: m.id)
         }
         return NSItemProvider(object: ComposerContent.json(content) as NSString)
@@ -312,7 +313,7 @@ private struct MediaWindow: View {
         let rows: [(String, String)] = [
             ("Kind", m.kind), ("File", m.file), ("Size", m.bytes > 0 ? sizeText(m) : ""),
             ("W × H", m.width > 0 ? "\(m.width) × \(m.height)" : ""),
-            ("Length", m.kind == "Video" ? clock(m.duration) : ""), ("fps", m.fps > 0 ? String(format: "%g", m.fps) : ""),
+            ("Length", m.kind == "Video" || m.kind == "Audio" ? clock(m.duration) : ""), ("fps", m.fps > 0 ? String(format: "%g", m.fps) : ""),
             ("Codec", m.codec), ("NDI name", m.ndiName), ("sha256", String(m.sha256.prefix(12))),
         ].filter { !$0.1.isEmpty }
         return VStack(alignment: .leading, spacing: 2) {
@@ -387,8 +388,11 @@ private struct MediaWindow: View {
     private func replace(_ m: MediaInfo) {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = m.kind == "Video" ? [.quickTimeMovie, .mpeg4Movie, UTType("com.apple.m4v-video")].compactMap { $0 }
-                                                       : [.png, .jpeg, .heic, .tiff]
+        switch m.kind {
+        case "Video": panel.allowedContentTypes = [.quickTimeMovie, .mpeg4Movie, UTType("com.apple.m4v-video")].compactMap { $0 }
+        case "Audio": panel.allowedContentTypes = [.wav, .aiff, .mp3, .mpeg4Audio, UTType("org.xiph.flac")].compactMap { $0 }
+        default: panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff]
+        }
         if panel.runModal() == .OK, let u = panel.url { engine.mediaReplace(m.id, path: u.path) }
     }
 }

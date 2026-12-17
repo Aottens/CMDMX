@@ -244,6 +244,8 @@ pub enum Command {
     /// MED-01: the files of one drop; a worker thread imports them, one undo step.
     MediaImport {
         paths: Vec<String>,
+        /// TML-15: a timeline the files were dropped on; the first sound becomes its song.
+        timeline: Option<cmdmx_core::playback::PlaybackId>,
     },
     /// MED-03: a library entry for an NDI source.
     MediaSourceAdd {
@@ -272,7 +274,10 @@ pub enum Command {
         path: String,
     },
     /// MED-01: what the worker made of `MediaImport`; not from the wire.
-    MediaAddedMany(Vec<cmdmx_core::zone::Media>),
+    MediaAddedMany(
+        Vec<cmdmx_core::zone::Media>,
+        Option<cmdmx_core::playback::PlaybackId>,
+    ),
     /// MED-05: what the worker made of `MediaReplace`; not from the wire.
     MediaReplaced {
         media: cmdmx_core::zone::MediaId,
@@ -2427,6 +2432,7 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 None => vec![string(&v, "path")?],
                 Some(p) => string_list(p, "paths")?,
             },
+            timeline: opt_uint(&v, "timeline")?,
         }),
         Some("media.source_add") => Ok(Command::MediaSourceAdd {
             ndi_name: string(&v, "ndi_name")?,
@@ -3116,6 +3122,7 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             id: uint(&v, "id")?,
             change: TimelineChange {
                 length: opt_uint::<u32>(&v, "length")?.map(|ms| f64::from(ms) / 1000.0),
+                song: nullable(&v, "song", "a media id or null")?,
                 grid: nullable::<Grid>(&v, "grid", "{bpm, first_beat} or null")?,
                 at_end: opt_field::<AtEnd>(&v, "at_end", "Hold, Release or Loop")?,
             },
@@ -3712,6 +3719,8 @@ struct PlaybackEntry<'a> {
 #[derive(Serialize)]
 struct TimelineWire<'a> {
     length: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    song: Option<cmdmx_core::zone::MediaId>,
     tracks: &'a [cmdmx_core::timeline::Track],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     markers: &'a [Marker],
@@ -3724,6 +3733,7 @@ impl<'a> From<&'a Timeline> for TimelineWire<'a> {
     fn from(t: &'a Timeline) -> Self {
         TimelineWire {
             length: t.length,
+            song: t.song,
             tracks: &t.tracks,
             markers: &t.markers,
             grid: t.grid,
@@ -15515,7 +15525,8 @@ mod tests {
         assert_eq!(
             ok(r#"{"v":1,"cmd":"media.import","path":"/tmp/a.mov"}"#),
             Command::MediaImport {
-                paths: vec!["/tmp/a.mov".into()]
+                paths: vec!["/tmp/a.mov".into()],
+                timeline: None
             }
         );
         assert_eq!(
@@ -15625,13 +15636,15 @@ mod tests {
         assert_eq!(
             ok(r#"{"v":1,"cmd":"media.import","paths":["/tmp/a.png","/tmp/b.mov"]}"#),
             Command::MediaImport {
-                paths: vec!["/tmp/a.png".into(), "/tmp/b.mov".into()]
+                paths: vec!["/tmp/a.png".into(), "/tmp/b.mov".into()],
+                timeline: None
             }
         );
         assert_eq!(
             ok(r#"{"v":1,"cmd":"media.import","path":"/tmp/a.mov"}"#),
             Command::MediaImport {
-                paths: vec!["/tmp/a.mov".into()]
+                paths: vec!["/tmp/a.mov".into()],
+                timeline: None
             }
         );
         assert_eq!(
