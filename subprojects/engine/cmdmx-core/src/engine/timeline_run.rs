@@ -26,6 +26,9 @@ const LEAP: f64 = 0.25;
 /// is the dial (measured on the limits show: the plan's minimum, not the budget, sets the cost below it).
 const BUDGET: usize = 150_000;
 const FIXED: usize = 50;
+/// One tick of what the ticks between two events would have done, and how many at most.
+const STEP: f64 = 0.025;
+const STEPS: usize = 64;
 /// A link chain that has run this many links without an event is looked at for a loop.
 const CHAIN: usize = 64;
 
@@ -856,8 +859,11 @@ impl Engine {
         if let Ok(mut m) = run.pairs.0.lock() {
             m.clear();
         }
-        // The ticks that were not there let the releases that are over go.
-        self.timeline_expire(run, now);
+        // The ticks that were not there let the releases that are over go; one that ends at
+        // `now` still merges in this tick (PBK-20).
+        self.timeline_substeps(run, t, now);
+        self.timeline_late_kills(run, now);
+        self.timeline_expire(run, now - EPS);
     }
 
     /// TML-34: a list that loops by its links, in a jump: after `CHAIN` links without an event
@@ -1139,6 +1145,13 @@ impl Engine {
         let tl = self.playbacks.get(&run.id)?.timeline.as_ref()?;
         let muted = self.timeline_muted.get(&run.id);
         let trigger = self.settings.ltp_trigger_level;
+        // TML-12: where the last state holds, a clip drawn up to the end does not end there.
+        let holds = match tl.at_end {
+            AtEnd::Hold => true,
+            AtEnd::Loop => self.timeline_reading.is_some(),
+            AtEnd::Release => false,
+        };
+        let last = secs(tl.length) - EPS;
         let mut best: Option<(Key, Thing)> = None;
         for (ti, tr) in run.tracks.iter().enumerate() {
             if muted.is_some_and(|m| m.contains(&tr.playback)) || run.skip.get(ti) == Some(&true) {
@@ -1233,6 +1246,9 @@ impl Engine {
                     }
                 }
                 let thing = if j + 1 == points.len() {
+                    if holds && end >= last {
+                        break;
+                    }
                     (5, Thing::End)
                 } else {
                     (3, Thing::Point(j))
@@ -1248,6 +1264,10 @@ impl Engine {
     /// One thing, at the moment `s`.
     fn timeline_do(&mut self, run: &mut TimelineRun, key: Key, thing: Thing, s: Timestamp) {
         let ti = key.track;
+        if run.jumping {
+            self.timeline_substeps(run, key.pos, s);
+            self.timeline_late_kills(run, s);
+        }
         self.timeline_lines(run, key.pos);
         self.timeline_expire(run, s);
         let Some(t) = run.tracks.get(ti) else {
@@ -1509,6 +1529,98 @@ impl Engine {
         }
     }
 
+    /// A look under a falling line in Mode 1 follows it with a master that falls no faster than
+    /// its fade out, which depends on where the ticks were; between two events the ticks that
+    /// were not there are done in at most `STEPS` steps (the line is read at each).
+    fn timeline_substeps(&mut self, run: &TimelineRun, pos: f64, s: Timestamp) {
+        let Some(tl) = (self.playbacks.get(&run.id)).and_then(|p| p.timeline.as_ref()) else {
+            return;
+        };
+        let mut steps: Vec<(PlaybackId, f32, Timestamp)> = Vec::new();
+        for (ti, t) in run.tracks.iter().enumerate() {
+            let (Some(state), Some(p)) = (
+                self.states.get(&t.playback),
+                self.playbacks.get(&t.playback),
+            ) else {
+                continue;
+            };
+            let Some(clip) =
+                (t.clip.filter(|_| !t.hand)).and_then(|c| find_clip(tl.tracks.get(ti)?, c))
+            else {
+                continue;
+            };
+            let Some(moved) = state.moved.filter(|m| s - m > 2.0 * STEP) else {
+                continue;
+            };
+            let slow = p.fader_mode == FaderMode::Mode1 && p.times().fade_out > 0.0;
+            let falling = level_at(clip, pos - (s - moved)).0 > level_at(clip, pos).0;
+            if is_list(p) || !slow || !falling || state.over.is_none() || !state.is_active() {
+                continue;
+            }
+            let n = (((s - moved) / STEP).ceil() as usize).clamp(2, STEPS);
+            // Where its fade in begins and ends the master changes its way: a step on each.
+            let times = p.times();
+            let kinks = state.fired_at.into_iter().flat_map(|f| {
+                let begin = f + f64::from(times.delay);
+                [begin, begin + f64::from(times.fade_in)]
+            });
+            let kinks = kinks.filter(|u| *u > moved && *u < s);
+            let even = (1..n).map(|k| moved + (s - moved) * k as f64 / n as f64);
+            for u in even.chain(kinks) {
+                let (level, rising) = level_at(clip, pos - (s - u));
+                let level = if level <= 0.0 && rising { TINY } else { level };
+                steps.push((t.playback, level, u));
+            }
+        }
+        steps.sort_by(|a, b| a.2.total_cmp(&b.2));
+        for (id, level, u) in steps {
+            let mut settled = false;
+            if let Some(state) = self.states.get_mut(&id) {
+                // The master only moves, which reads nothing, unless it starts or ends here.
+                settled = level > 0.0 && state.triggered.is_some();
+                state.level = level;
+            }
+            if !settled {
+                self.timeline_settle_to(id, u, None, run);
+            }
+            self.update_one(id, u);
+        }
+    }
+
+    /// A look whose fader fell to 0 slowly (Mode 1) is killed when its master reaches 0, which the
+    /// ticks between the events would have seen: it is updated at that moment, with the level
+    /// the last event left (the line is read for the new event after this).
+    fn timeline_late_kills(&mut self, run: &TimelineRun, s: Timestamp) {
+        let mut late: Vec<(Timestamp, PlaybackId)> = Vec::new();
+        for t in &run.tracks {
+            let (Some(state), Some(p)) = (
+                self.states.get(&t.playback),
+                self.playbacks.get(&t.playback),
+            ) else {
+                continue;
+            };
+            let slow = f64::from(p.times().fade_out);
+            if is_list(p) || slow <= 0.0 || state.over.is_none() || !state.is_active() {
+                continue;
+            }
+            if state.effective_level() > 0.0 || state.master <= 0.0 {
+                continue;
+            }
+            let at = match (state.fall, state.moved) {
+                (Some((since, from)), _) => Some(since + f64::from(from) * slow),
+                (None, Some(m)) => Some(m + f64::from(state.master) * slow),
+                _ => None,
+            };
+            late.extend(at.filter(|at| *at <= s).map(|at| (at, t.playback)));
+        }
+        late.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (at, id) in late {
+            self.timeline_expire(run, at); // what ended before it, in its order
+            self.timeline_settle_to(id, at, None, run);
+            self.update_one(id, at);
+        }
+    }
+
     /// What a tick does to a release that is over: its end value goes into `held` and it is
     /// dropped. For the playbacks of the tracks at the moment an event happens, each at the
     /// moment its release ended.
@@ -1530,6 +1642,13 @@ impl Engine {
         over.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (end, id) in over {
             self.timeline_settle_to(id, end, None, run);
+            // It has had its last tick: a later settle must not see it again.
+            if let Some(state) = self.states.get_mut(&id) {
+                if state.release.as_ref().is_some_and(|r| r.finished(s)) {
+                    state.release = None;
+                }
+                state.falls.retain(|f| !f.finished(s));
+            }
         }
     }
 

@@ -662,6 +662,31 @@ fn tml_12_hold_keeps_the_last_state_until_release() {
 }
 
 #[test]
+fn tml_12_a_clip_drawn_up_to_the_end_holds_too() {
+    // Look 2's clip now ends on the last moment, where an edge snaps to.
+    let mut r = short("Hold");
+    let (start, id) = {
+        let t = r.e.playback(TL).unwrap().timeline.as_ref().unwrap();
+        let c = &t.tracks.iter().find(|t| t.playback == 2).unwrap().clips[0];
+        (f64::from(c.start) / 1000.0, c.id)
+    };
+    let clip = Put {
+        playback: 2,
+        id: Some(id),
+        start,
+        points: Some(vec![(0.0, 1.0), (5.0 - start, 1.0)]),
+        cue: None,
+    };
+    r.e.timeline_put(TL, &[clip]).unwrap();
+    r.go(8.0);
+    assert_eq!(r.lit(), [0, 255, 0]);
+    r.e.timeline_seek(TL, 1.0, r.now).unwrap();
+    r.e.timeline_seek(TL, 5.0, r.now).unwrap();
+    r.go(1.0);
+    assert_eq!(r.lit(), [0, 255, 0], "a jump onto the end too");
+}
+
+#[test]
 fn tml_12_release_releases() {
     let mut r = short("Release");
     r.go(8.0);

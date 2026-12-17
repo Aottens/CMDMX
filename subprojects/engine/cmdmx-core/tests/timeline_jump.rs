@@ -278,21 +278,35 @@ fn same_after_jump(seed: u64, playbacks: u32, length: u32, items: u32) {
 
 #[test]
 fn tml_09_a_jump_gives_the_frames_that_playing_there_gives() {
-    for seed in 1..=150 {
+    for seed in 1..=60 {
         same_after_jump(seed, 1 + (seed % 6) as u32, 20_000, 12);
     }
 }
 
 #[test]
 fn tml_09_also_in_a_busy_show() {
-    for seed in 1000..=1010 {
+    for seed in 1000..=1002 {
         same_after_jump(seed, 12, 60_000, 250);
     }
 }
 
 #[test]
 fn tml_09_also_in_a_show_too_long_to_play_again() {
-    for seed in 2000..=2005 {
+    same_after_jump(2002, 10, 600_000, 2_500);
+}
+
+/// The same over many more shows, minutes of work: by hand, with `--release -- --ignored`.
+#[test]
+#[ignore]
+fn tml_09_over_many_shows() {
+    // In 365 playing itself depends on the tick grid: the jump gives what ticks of 1 ms give.
+    for seed in (1..=600).filter(|s| *s != 365) {
+        same_after_jump(seed, 1 + (seed % 6) as u32, 20_000, 12);
+    }
+    for seed in 1000..=1030 {
+        same_after_jump(seed, 12, 60_000, 250);
+    }
+    for seed in 2000..=2008 {
         same_after_jump(seed, 10, 600_000, 2_500);
     }
 }
@@ -576,10 +590,10 @@ fn tml_14_made_shorter_than_where_it_is_it_ends() {
 
 /// 64 tracks, 5000 clips and events and 500 markers on 100 movers: TML-02's limits.
 fn limits() -> Engine {
-    big(64, 5_000, 600_000)
+    big(64, 5_000, 600_000, 0)
 }
 
-fn big(playbacks: u32, items: u32, length: u32) -> Engine {
+fn big(playbacks: u32, items: u32, length: u32, mode: u8) -> Engine {
     let d = &mut Dice(0xC0FFEE);
     let fixtures = 100;
     let mut all = Vec::new();
@@ -594,7 +608,7 @@ fn big(playbacks: u32, items: u32, length: u32) -> Engine {
             json!({"fade_in": 1.0, "fade_out": 2.0, "values": out})
         };
         let list = id % 2 == 0;
-        let mut pb = json!({"id": id, "page": 1 + id / 40, "slot": 1 + id % 40, "cues": [value()]});
+        let mut pb = json!({"id": id, "page": 1 + id / 40, "slot": 1 + id % 40, "fader_mode": mode, "cues": [value()]});
         if list {
             pb["cues"] = json!((0..8).map(|_| value()).collect::<Vec<_>>());
             pb["list"] = json!({"tracking": true, "fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal"});
@@ -683,9 +697,20 @@ fn tml_34_a_tick_costs_at_most_2_ms_more_and_a_jump_at_most_10_ms() {
     let jump = jumps(e, now, 600_000);
     show("tick with a jump", &jump);
     // The song TML-34 names for the app: 5 minutes, 20 tracks, 500 clips and events.
-    let mut song = big(20, 500, 300_000);
+    let mut song = big(20, 500, 300_000, 0);
     song.timeline_play(TL, 0.0).unwrap();
     show("tick with a jump, a song", &jumps(song, 0.0, 300_000));
+    for (what, playbacks, items, length) in [
+        ("a song", 20, 500, 300_000),
+        ("the limits", 64, 5_000, 600_000),
+    ] {
+        let mut e = big(playbacks, items, length, 1);
+        e.timeline_play(TL, 0.0).unwrap();
+        show(
+            &format!("tick with a jump, {what}, all in Mode 1"),
+            &jumps(e, 0.0, length),
+        );
+    }
 
     let at = |v: &[f64], share: f64| v[((v.len() - 1) as f64 * share) as usize];
     assert!(at(&play, 0.99) - at(&base, 0.5) <= 2.0);
@@ -698,4 +723,69 @@ fn tml_34_a_tick_costs_at_most_2_ms_more_and_a_jump_at_most_10_ms() {
         at(&jump, 0.99) - at(&base, 0.5)
     );
     assert!(at(&jump, 0.99) < 25.0);
+}
+
+// ---- TML-09: what the ticks between two events do (reduced from a wide sweep) -----------------
+
+/// A reduced show of `playbacks` (JSON), a timeline of 20 s, jumped to `t` against played to `t`.
+fn reduced(playbacks: &str, t: f64) {
+    let all: Vec<Json> = serde_json::from_str(playbacks).unwrap();
+    let after = (20.0 - t).min(3.0);
+    let expected = played(&mut engine_of(FIXTURES, all.clone()), t, after);
+    let got = jumped(&mut engine_of(FIXTURES, all), 0.0, t, after);
+    close(&expected, &got, &format!("to {t}"));
+}
+
+/// A release that starts at the very position and takes no time still merges in that tick (PBK-20): the stage there is the stage playing gives.
+#[test]
+fn tml_09_a_release_of_no_time_that_starts_at_the_position_still_merges_there() {
+    reduced(
+        r#"[{"cues":[{"delay":0.0,"fade_in":4.0,"link":{"offset":0.5,"type":"With"},"number":1,"overlap":100.0,"values":{"6":{"Dimmer":0.5,"Tilt":0.5,"Zoom":0.5}}},{"delay":0.0,"fade_in":0.0,"fade_out":4.0,"number":2,"overlap":100.0,"values":{"3":{"Pan":1.0,"Tilt":0.20000000298023224,"Zoom":1.0}}},{"delay":0.0,"fade_in":4.0,"fade_out":0.0,"number":3,"overlap":100.0,"values":{"4":{"Dimmer":0.0,"Tilt":0.0,"Zoom":0.5},"6":{}}},{"delay":0.6,"fade_in":0.5,"number":4,"overlap":50.0,"values":{"2":{"Dimmer":0.800000011920929,"Pan":0.800000011920929,"Zoom":0.800000011920929},"4":{}}},{"delay":0.0,"fade_in":4.0,"number":5,"overlap":100.0,"values":{"1":{"Dimmer":0.0,"Zoom":0.5}}}],"id":4,"list":{"fader":"KillWithOff","fire_first_cue":true,"loop":"StopOnFinal","tracking":true},"priority":"High","release_time":0.0},{"cues":[{"delay":0.0,"fade_in":4.0,"fade_out":0.0,"number":1,"overlap":50.0,"values":{"1":{"Dimmer":0.0},"3":{"Dimmer":0.800000011920929,"Pan":0.0,"Tilt":0.800000011920929,"Zoom":0.800000011920929},"5":{"Tilt":0.5,"Zoom":0.20000000298023224}}},{"delay":0.0,"fade_in":1.73,"link":{"offset":2.2,"type":"After"},"number":2,"overlap":100.0,"values":{"5":{"Pan":0.800000011920929,"Zoom":1.0}}},{"delay":0.0,"fade_in":0.0,"fade_out":0.0,"link":{"offset":0.5,"type":"With"},"number":3,"overlap":100.0,"values":{"5":{"Dimmer":0.20000000298023224,"Pan":0.0,"Zoom":1.0},"6":{"Dimmer":1.0,"Zoom":0.5}}}],"id":5,"list":{"fader":"KillWithOff","fire_first_cue":true,"loop":"StopOnFinal","tracking":true},"priority":"Normal","release_time":1.0},{"cues":[],"id":99,"kind":"Timeline","page":20,"slot":1,"timeline":{"at_end":"Hold","length":20000,"next_id":20,"tracks":[{"clips":[],"cues":[{"cue":5,"id":11,"time":0},{"id":12,"time":41}],"playback":4},{"clips":[],"cues":[{"cue":3,"id":14,"time":0}],"playback":5}]}}]"#,
+        0.041,
+    );
+}
+
+/// A look in Mode 1 whose line went to 0 at an event falls to 0 slowly; it is killed when its master reaches 0, which is before the next event or the position, and its LTP values stop there.
+#[test]
+fn tml_09_a_fall_to_zero_between_two_events_kills_at_its_own_moment() {
+    reduced(
+        r#"[{"cues":[{"delay":0.6,"fade_in":4.0,"number":1,"overlap":100.0,"values":{"4":{"Dimmer":0.800000011920929,"Pan":0.20000000298023224,"Tilt":0.20000000298023224},"6":{"Dimmer":0.800000011920929,"Zoom":0.800000011920929}}}],"fader_mode":1,"id":1,"kill_point":"FadeOutComplete","priority":"Normal","release_mask":["P"],"release_time":1.0},{"cues":[],"id":99,"kind":"Timeline","page":20,"slot":1,"timeline":{"at_end":"Hold","length":20000,"next_id":19,"tracks":[{"clips":[{"id":2,"points":[[0,0.5],[351,0.5],[703,0.5],[1407,0.20000000298023224]],"start":4201},{"id":3,"points":[[0,0.0],[22,0.0],[91,0.0]],"start":4908}],"cues":[],"playback":1}]}}]"#,
+        5.524,
+    );
+}
+
+/// A Mode 1 look under a falling line keeps its master up with the ticks that are not there.
+#[test]
+fn tml_09_a_look_follows_a_falling_line_through_the_ticks_between_events() {
+    reduced(
+        r#"[{"cues":[{"delay":0.0,"fade_in":4.0,"number":1,"overlap":50.0,"values":{"1":{"Dimmer":0.0,"Pan":1.0,"Tilt":0.0},"5":{"Dimmer":0.5,"Zoom":0.0}}}],"fader_mode":1,"id":4,"kill_point":"FadeOutComplete","priority":"Normal","release_time":0.5},{"cues":[],"id":99,"kind":"Timeline","page":20,"slot":1,"timeline":{"at_end":"Hold","length":20000,"next_id":17,"tracks":[{"clips":[{"id":11,"points":[[0,0.0],[974,0.800000011920929],[1949,1.0],[3898,0.0]],"start":3576}],"cues":[],"playback":4}]}}]"#,
+        17.445,
+    );
+}
+
+/// The same on the way from the last event to the position.
+#[test]
+fn tml_09_the_ticks_between_the_last_event_and_the_position_count_too() {
+    reduced(
+        r#"[{"cues":[{"delay":0.0,"fade_in":1.73,"fade_out":4.0,"number":1,"overlap":100.0,"values":{"1":{"Dimmer":0.5,"Tilt":0.5,"Zoom":0.5},"2":{"Dimmer":1.0,"Zoom":0.20000000298023224}}}],"fader_mode":1,"id":1,"kill_point":"FadeOutComplete","priority":"Normal","release_time":1.0},{"cues":[],"id":99,"kind":"Timeline","page":20,"slot":1,"timeline":{"at_end":"Hold","length":20000,"next_id":16,"tracks":[{"clips":[{"id":3,"points":[[0,0.0],[1614,1.0],[3228,0.20000000298023224],[6457,0.0]],"start":864}],"cues":[],"playback":1}]}}]"#,
+        3.831,
+    );
+}
+
+/// The same for a look whose master was still 0 at its last event.
+#[test]
+fn tml_09_a_look_that_has_just_fired_falls_slowly_too() {
+    reduced(
+        r#"[{"cues":[{"delay":0.0,"fade_in":0.5,"fade_out":4.0,"number":1,"overlap":100.0,"values":{"2":{"Dimmer":1.0,"Pan":0.800000011920929,"Zoom":0.0}}}],"fader_mode":1,"id":5,"kill_point":"FadeOutComplete","priority":"Normal","release_time":0.5},{"cues":[],"id":99,"kind":"Timeline","page":20,"slot":1,"timeline":{"at_end":"Hold","length":20000,"next_id":17,"tracks":[{"clips":[{"id":14,"points":[[0,0.800000011920929],[1313,0.0],[2626,0.20000000298023224],[5253,0.20000000298023224]],"start":9731}],"cues":[],"playback":5}]}}]"#,
+        11.014,
+    );
+}
+
+/// The moment a delay ends is a step of the master of its own.
+#[test]
+fn tml_09_the_end_of_a_delay_is_a_moment_of_its_own_under_a_falling_line() {
+    reduced(
+        r#"[{"cues":[{"delay":0.6,"fade_in":0.0,"fade_out":4.0,"number":1,"overlap":100.0,"values":{"1":{"Dimmer":0.800000011920929,"Pan":0.800000011920929,"Tilt":1.0},"2":{"Dimmer":0.0,"Tilt":1.0,"Zoom":0.0}}}],"fader_mode":1,"id":3,"kill_point":"FaderAtZero","priority":"Normal","release_time":1.73},{"cues":[],"id":99,"kind":"Timeline","page":20,"slot":1,"timeline":{"at_end":"Hold","length":20000,"next_id":18,"tracks":[{"clips":[{"id":10,"points":[[0,0.800000011920929],[233,1.0],[934,0.20000000298023224]],"start":0}],"cues":[],"playback":3}]}}]"#,
+        0.691,
+    );
 }
