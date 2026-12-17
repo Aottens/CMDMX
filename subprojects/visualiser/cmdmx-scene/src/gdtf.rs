@@ -421,6 +421,7 @@ fn gobos_inner(bytes: &[u8], mode: Option<&str>) -> Result<Gobos, String> {
                         r#macro: None,
                         hold: None,
                         picture: None,
+                        passes: false,
                     },
                 ));
             }

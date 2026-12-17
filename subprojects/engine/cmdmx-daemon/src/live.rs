@@ -10,6 +10,7 @@ use std::sync::mpsc::{SyncSender, TrySendError};
 use cmdmx_core::attribute::{hue_saturation, AttributeDef, AttributeGroup, AttributeKind};
 use cmdmx_core::colour::{rgb_equivalent, TargetColour};
 use cmdmx_core::engine::{Base, Engine, Explanation, Modifier, Source};
+use cmdmx_core::intensity;
 use cmdmx_core::patch::FixtureId;
 use cmdmx_core::playback::PlaybackId;
 use cmdmx_core::value::Value;
@@ -129,21 +130,49 @@ fn intensity<'a>(own: &[&'a Explanation], defs: &[&AttributeDef]) -> Option<&'a 
         .max_by(|a, b| by(a).total_cmp(&by(b)))
 }
 
+/// LIB-49, ENG-27, VIS-16: the level of a Dimmer. One with a `range` shares its channel with a
+/// partner: the byte that leaves (before the fixture's behaviour) is read back as VIS-16 reads it,
+/// so a strobe or an opened shutter is 1. `defs` hold the Dimmer's definition, else `cell` do.
+fn dimmer_level(
+    d: &Explanation,
+    own: &[&Explanation],
+    defs: &[&AttributeDef],
+    cell: &[&AttributeDef],
+) -> f32 {
+    let l = level(&d.value);
+    let all = || defs.iter().chain(cell);
+    let Some(def) = all().find(|a| a.name == d.name && a.range.is_some()) else {
+        return l;
+    };
+    let Some(range) = def.range else { return l };
+    let partner = all().find(|p| def.pairs_with(p));
+    let slots = partner.map_or(&[][..], |p| &p.slots[..]);
+    let byte = |p: &&AttributeDef| {
+        let x = own.iter().find(|x| x.name == p.name);
+        (x.map_or(p.default, |x| level(&x.value)).clamp(0.0, 1.0) * 255.0).round() as u8
+    };
+    let passes = partner.map(byte).filter(|&b| intensity::passes(slots, b));
+    let (byte, _) = intensity::split_bytes(range, l, passes, false);
+    intensity::split_level(range, slots, byte)
+}
+
 /// One entry from the explanations of a fixture or cell. A cell (`parent` is the fixture's
-/// Dimmer) outputs its own Dimmer (full without) times the fixture's (full without); its label
-/// comes from its own Dimmer unless that is dark by default.
+/// Dimmer, and that Dimmer again when it dims the cells) outputs its own Dimmer (full without) times
+/// the one that dims it; its label comes from its own Dimmer unless that is dark by default.
 fn entry(
     engine: &Engine,
     id: Id,
     own: &[&Explanation],
-    parent: Option<Option<&Explanation>>,
+    parent: Option<(Option<&Explanation>, Option<&Explanation>)>,
     defs: &[&AttributeDef],
+    cell: &[&AttributeDef],
 ) -> Entry {
     let mine = intensity(own, defs);
+    let read = |d: &Explanation| dimmer_level(d, own, defs, cell);
     let (i, shown) = match parent {
-        None => (mine.map_or(0.0, |d| level(&d.value)), mine),
-        Some(p) => (
-            mine.map_or(1.0, |d| level(&d.value)) * p.map_or(1.0, |d| level(&d.value)),
+        None => (mine.map_or(0.0, read), mine),
+        Some((p, over)) => (
+            mine.map_or(1.0, read) * over.map_or(1.0, |d| level(&d.value)),
             mine.filter(|d| d.base.source != Source::Default).or(p),
         ),
     };
@@ -177,8 +206,16 @@ pub fn entries(engine: &Engine) -> Vec<Entry> {
         let mode = engine.fixture_mode(f.id);
         let own: Vec<_> = all.iter().filter(|x| x.cell.is_none()).collect();
         let defs: Vec<_> = mode.iter().flat_map(|m| &m.attributes).collect();
-        let fixture = entry(engine, Id::Fixture(f.id), &own, None, &defs);
+        // A Dimmer that lives in the cells only is read from the first cell's definition.
+        let first: Vec<_> = (mode.and_then(|m| m.cell(1)).iter())
+            .flat_map(|c| &c.attributes)
+            .collect();
+        let fixture = entry(engine, Id::Fixture(f.id), &own, None, &defs, &first);
         let parent = intensity(&own, &defs);
+        // A Dimmer the cells alone have is not dimmed twice: a cell's own value stands for it (PRG-51).
+        let over = parent.filter(|d| {
+            mode.is_some_and(|m| m.attribute(&d.name).is_some() || m.has_virtual_dimmer())
+        });
         let in_play: BTreeSet<_> = all.iter().filter_map(|x| x.cell).collect();
         out.push(fixture.clone());
         for n in (1..=mode.map_or(0, |m| m.cells.len())).filter_map(|n| u16::try_from(n).ok()) {
@@ -194,7 +231,7 @@ pub fn entries(engine: &Engine) -> Vec<Entry> {
             let defs: Vec<_> = (mode.and_then(|m| m.cell(n)).iter())
                 .flat_map(|c| &c.attributes)
                 .collect();
-            out.push(entry(engine, id, &own, Some(parent), &defs));
+            out.push(entry(engine, id, &own, Some((parent, over)), &defs, &[]));
         }
     }
     out
@@ -694,6 +731,107 @@ mod tests {
         assert_eq!(
             (&held[0]["i"], &held[0]["source"]),
             (&json!(0.0), &json!("DBO"))
+        );
+    }
+
+    /// LIB-49, ENG-27: what its one byte gives, read as VIS-16 reads it.
+    #[test]
+    fn ipc_58_a_split_channel_is_read_from_its_byte() {
+        const WASH: &str = r#"{ "attributes": [
+            { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1,
+              "range": { "dark": 0, "from": 134, "to": 8 } },
+            { "name": "Strobe", "group": "I", "kind": "Ltp", "channel": 1, "default": 0.94509804, "slots": [
+              { "name": "Closed", "from": 0, "to": 7 }, { "name": "100-0%", "from": 8, "to": 134 },
+              { "name": "Strobe", "from": 135, "to": 239 }, { "name": "Open", "from": 240, "to": 255 } ] } ] }"#;
+        let mut e = Engine::new(Settings::default());
+        e.add_profile("wash", serde_json::from_str(WASH).unwrap())
+            .unwrap();
+        e.patch(fixture(1, "wash", 1, 1)).unwrap();
+        e.tick(0.0);
+        assert_eq!(json_of(&entries(&e))[0]["i"], json!(0.0), "nobody lit it");
+        e.set_programmer_value(1, "Dimmer", 0.5).unwrap();
+        e.tick(0.1);
+        let half = json_of(&entries(&e));
+        assert_eq!(
+            (&half[0]["i"], &half[0]["source"]),
+            (&json!(0.5), &json!("Programmer"))
+        );
+        // Output behaviour is in the byte that leaves, not in `i`.
+        let edit = cmdmx_core::patch::BehaviourEdit {
+            high: Some(0.5),
+            ..Default::default()
+        };
+        e.patch_behaviour(&[1], "Dimmer", &edit).unwrap();
+        e.tick(0.2);
+        assert_eq!(json_of(&entries(&e))[0]["i"], json!(0.5));
+        // A strobe runs at full, whatever the dimmer says; blackout wins and has its label.
+        e.set_programmer_value(1, "Strobe", 200.0 / 255.0).unwrap();
+        e.tick(0.3);
+        assert_eq!(json_of(&entries(&e))[0]["i"], json!(1.0));
+        e.set_dbo(true);
+        e.tick(0.4);
+        let held = json_of(&entries(&e));
+        assert_eq!(
+            (&held[0]["i"], &held[0]["source"]),
+            (&json!(0.0), &json!("DBO"))
+        );
+    }
+
+    /// LIB-50: the Dimmer opens the shutter, so the lamp is full from its first step.
+    #[test]
+    fn ipc_58_an_opened_shutter_is_1() {
+        const SCAN: &str = r#"{ "attributes": [
+            { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1,
+              "range": { "dark": 0, "from": 15, "to": 15 } },
+            { "name": "Shutter", "group": "I", "kind": "Ltp", "channel": 1, "slots": [
+              { "name": "Closed", "from": 0, "to": 14 }, { "name": "Open", "from": 15, "to": 255 } ] } ] }"#;
+        let mut e = Engine::new(Settings::default());
+        e.add_profile("scan", serde_json::from_str(SCAN).unwrap())
+            .unwrap();
+        e.patch(fixture(1, "scan", 1, 1)).unwrap();
+        e.tick(0.0);
+        assert_eq!(json_of(&entries(&e))[0]["i"], json!(0.0));
+        e.set_programmer_value(1, "Dimmer", 0.3).unwrap();
+        e.tick(0.1);
+        assert_eq!(json_of(&entries(&e))[0]["i"], json!(1.0));
+    }
+
+    /// A cell with a value of its own is read from its own byte, as it leaves (PRG-51).
+    #[test]
+    fn ipc_58_a_split_cell_is_read_from_its_own_byte() {
+        let cell = |n: u16| {
+            format!(
+                r#"{{ "attributes": [
+            {{ "name": "Dimmer", "group": "I", "kind": "Htp", "channel": {n},
+               "range": {{ "dark": 0, "from": 134, "to": 8 }} }},
+            {{ "name": "Strobe", "group": "I", "kind": "Ltp", "channel": {n}, "slots": [
+              {{ "name": "Closed", "from": 0, "to": 7 }}, {{ "name": "100-0%", "from": 8, "to": 134 }},
+              {{ "name": "Strobe", "from": 135, "to": 255 }} ] }} ] }}"#
+            )
+        };
+        let json = format!(
+            r#"{{ "manufacturer": "T", "model": "Bar", "modes": [ {{ "name": "M", "footprint": 2,
+                 "attributes": [], "cells": [ {}, {} ] }} ] }}"#,
+            cell(1),
+            cell(2)
+        );
+        let mut e = Engine::new(Settings::default());
+        e.add_profile("bar", serde_json::from_str(&json).unwrap())
+            .unwrap();
+        e.patch(fixture(1, "bar", 1, 1)).unwrap();
+        e.set_programmer_value(1, "Dimmer", 0.5).unwrap();
+        e.set_item_value(Item::cell(1, 1), "Strobe", 200.0 / 255.0)
+            .unwrap();
+        e.tick(0.0);
+        let f = e.frame(1).unwrap();
+        assert_eq!((f.channel(1), f.channel(2)), (Some(200), Some(71)));
+        let i: Vec<f64> = (json_of(&entries(&e)).as_array().unwrap().iter())
+            .map(|x| x["i"].as_f64().unwrap())
+            .collect();
+        assert_eq!(
+            i,
+            [0.5, 1.0, 0.5],
+            "the fixture, the cell that strobes, the other"
         );
     }
 

@@ -8,7 +8,7 @@
 //! ranges are LIB-30, cells from geometry LIB-31, emitter CIE colours LIB-32, failures LIB-33.
 //! Nothing here panics: the crate's panicking helpers (`name()` of channels) are not used.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::io::Cursor;
 
 use ::gdtf::dmx_mode::{ChannelFunction, DmxBreak, DmxChannel, DmxMode, LogicalChannel};
@@ -96,13 +96,13 @@ fn convert_mode(ft: &FixtureType, m: &DmxMode, rep: &mut ImportReport) -> Option
     let mut physical = Physical::default();
     let mut entries: Vec<(String, Entry)> = Vec::new();
     // Plain channels that run down or hold more than one function stay as they are (LIB-48).
-    let mut skip = BTreeSet::new();
+    let mut skip = BTreeMap::new();
     for c in &chans {
         let role = classify(ft, c.lc);
         if matches!(role, Role::Plain(..))
             && (c.func.physical_from > c.func.physical_to || c.dmx.logical_channels.len() > 1)
         {
-            skip.extend(c.offsets.first().copied());
+            skip.extend(c.offsets.first().map(|o| (*o, Vec::new())));
         }
         physical.take(&role, c.func);
         let colour = matches!(role, Role::Comp(_) | Role::Attr { emitter: true, .. });
@@ -535,6 +535,7 @@ fn slots_of(ft: &FixtureType, lc: &LogicalChannel, wheel: bool) -> Vec<Slot> {
                 colour,
                 r#macro,
                 picture: None,
+                passes: false,
             }
         })
         .collect()

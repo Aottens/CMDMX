@@ -273,22 +273,25 @@ fn convert_mode(def: &Def, m: &ModeDef, rep: &mut ImportReport) -> Result<Mode, 
     }
     let physical = m.physical.as_ref().or(def.physical.as_ref());
     let mut mode = assemble(&m.name, footprint, &items, &m.heads, physical, rep);
-    // A channel with one range shows no slot (LIB-18): a range that is not LIB-48's keeps it out.
+    // A channel with one range shows no slot (LIB-18): a range that is not LIB-48's keeps it out,
+    // and its range goes along, so that one that runs down (LIB-48) can still be read.
     let skip = (items.iter())
         .filter(|i| i.ch.caps.len() == 1)
-        .filter(|i| {
-            let slot = i.ch.caps.iter().map(|c| Slot {
-                name: c.text.trim().into(),
-                from: c.min.min(255) as u8,
-                to: c.max.min(255) as u8,
-                colour: None,
-                r#macro: macro_of(c),
-                hold: None,
-                picture: None,
-            });
-            !only_dims(&slot.collect::<Vec<_>>())
+        .filter_map(|i| {
+            let slots: Vec<Slot> = (i.ch.caps.iter())
+                .map(|c| Slot {
+                    name: c.text.trim().into(),
+                    from: c.min.min(255) as u8,
+                    to: c.max.min(255) as u8,
+                    colour: None,
+                    r#macro: macro_of(c),
+                    hold: None,
+                    picture: None,
+                    passes: false,
+                })
+                .collect();
+            (!only_dims(&slots)).then_some((i.number.saturating_add(1), slots))
         })
-        .map(|i| i.number.saturating_add(1))
         .collect();
     dimmers::settle(&mut mode, &skip, rep);
     Ok(mode)
@@ -827,6 +830,7 @@ fn slots_of(ch: &Chan) -> Vec<Slot> {
                 to: c.max.min(255) as u8,
                 colour: colour_of(c),
                 picture: picture_of(c),
+                passes: false,
                 hold: r#macro.map(|_| hold_of(&name)),
                 r#macro,
                 name,

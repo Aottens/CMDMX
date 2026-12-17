@@ -2,7 +2,7 @@
 
 use crate::head::{byte, find, value, Shutter};
 use cmdmx_core::attribute::{AttributeDef, AttributeKind};
-use cmdmx_core::intensity::{fog, has_strobe, numbers, range, Name, Range};
+use cmdmx_core::intensity::{fog, has_strobe, numbers, range, split_level, Name, Range};
 use cmdmx_core::profile::Slot;
 
 /// 0 at the start of the slot's range, 1 at its end.
@@ -58,6 +58,14 @@ pub(crate) fn dimmer(
     cell: bool,
 ) -> Option<f32> {
     if let Some(a) = find(atts, "Dimmer") {
+        // LIB-49: a Dimmer with a range is read from the byte, with its partner's slots beside it.
+        if let Some(r) = a.range {
+            let slots = atts
+                .iter()
+                .find(|p| a.pairs_with(p))
+                .map_or(&[][..], |p| &p.slots[..]);
+            return Some(split_level(r, slots, byte(dmx, base, a.channel)));
+        }
         return Some(value(dmx, base, a));
     }
     if virtual_dimmer {

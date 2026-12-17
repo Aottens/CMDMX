@@ -1302,3 +1302,110 @@ fn vis_16_cells_take_their_own_hue_and_saturation_else_the_fixtures() {
     assert_close3(d.cells[0].rgb, [0.0, 0.0, 1.0], "its own");
     assert_close3(d.cells[1].rgb, [0.0, 1.0, 0.0], "the fixture's");
 }
+
+// VIS-16: a split channel (LIB-49, LIB-50), read back through its range.
+
+/// Chauvet MiN Wash: closed, dims from 134 down to 8, strobes, open.
+const WASH: &str = r#"
+    {"name":"Dimmer","group":"I","kind":"Htp","channel":1,"range":{"dark":0,"from":134,"to":8}},
+    {"name":"Strobe","group":"I","kind":"Ltp","channel":1,"slots":[
+        {"name":"Closed","from":0,"to":7},{"name":"100-0%","from":8,"to":134},
+        {"name":"Strobe","from":135,"to":239},{"name":"Open","from":240,"to":255}]}"#;
+
+#[test]
+fn vis_16_a_split_channel_is_read_back_through_its_range() {
+    let m = mode_with(1, WASH, "");
+    for (byte, i, shutter) in [
+        (0, 0.0, Shutter::Closed),
+        (7, 0.0, Shutter::Closed),
+        (134, 0.0, Shutter::Open),
+        (71, 0.5, Shutter::Open),
+        (8, 1.0, Shutter::Open),
+        (135, 1.0, Shutter::Strobe(1.0)),
+        (239, 1.0, Shutter::Strobe(20.0)),
+        (255, 1.0, Shutter::Open),
+    ] {
+        let d = at(1, &m, &[(1, byte)]);
+        assert!(close(d.head.i, i), "{byte}: {}", d.head.i);
+        assert_eq!(d.head.shutter, shutter, "{byte}");
+    }
+}
+
+#[test]
+fn vis_16_a_split_channel_without_a_dark_range_is_dark_at_its_dim_end() {
+    let m = mode_with(
+        1,
+        r#"{"name":"Dimmer","group":"I","kind":"Htp","channel":1,"range":{"dark":128,"from":128,"to":255}},
+           {"name":"Strobe","group":"I","kind":"Ltp","channel":1,"slots":[
+               {"name":"Strobe","from":0,"to":127},{"name":"Dimmer","from":128,"to":255}]}"#,
+        "",
+    );
+    for (byte, i) in [(128, 0.0), (192, 64.0 / 127.0), (255, 1.0), (60, 1.0)] {
+        let d = at(1, &m, &[(1, byte)]);
+        assert!(close(d.head.i, i), "{byte}: {}", d.head.i);
+    }
+}
+
+#[test]
+fn vis_16_an_opened_shutter_is_full_outside_its_dark_range() {
+    let m = mode_with(
+        1,
+        r#"{"name":"Dimmer","group":"I","kind":"Htp","channel":1,"range":{"dark":0,"from":15,"to":15}},
+           {"name":"Shutter","group":"I","kind":"Ltp","channel":1,"slots":[
+               {"name":"Closed","from":0,"to":14},{"name":"Open","from":15,"to":99},
+               {"name":"Strobe","from":100,"to":255}]}"#,
+        "",
+    );
+    for (byte, i) in [(0, 0.0), (14, 0.0), (15, 1.0), (80, 1.0), (200, 1.0)] {
+        let d = at(1, &m, &[(1, byte)]);
+        assert!(close(d.head.i, i), "{byte}: {}", d.head.i);
+    }
+}
+
+#[test]
+fn vis_16_a_dimmer_that_runs_down_is_read_the_other_way() {
+    // LIB-48: the JB Systems iRock 5C, alone on its channel.
+    let m = mode_with(
+        1,
+        r#"{"name":"Dimmer","group":"I","kind":"Htp","channel":1,"range":{"dark":255,"from":255,"to":0}}"#,
+        "",
+    );
+    for (byte, i) in [(255, 0.0), (0, 1.0), (102, 0.6)] {
+        let d = at(1, &m, &[(1, byte)]);
+        assert!(close(d.head.i, i), "{byte}: {}", d.head.i);
+    }
+}
+
+#[test]
+fn vis_16_the_decoder_reads_back_what_the_engine_made_of_a_split_channel() {
+    use cmdmx_core::engine::{Engine, Settings};
+    let json = format!(
+        r#"{{"manufacturer":"T","model":"T","modes":[{{"name":"m","footprint":1,"attributes":[{WASH}]}}]}}"#
+    );
+    let mut e = Engine::new(Settings::default());
+    e.add_profile("wash", Profile::from_json(&json).unwrap())
+        .unwrap();
+    let f = r#"{"id":1,"name":"","profile":"wash","universe":1,"address":1}"#;
+    e.patch(serde_json::from_str(f).unwrap()).unwrap();
+    let m = mode(&json);
+    let mut now = 0.0;
+    for (strobe, level, want) in [
+        (255.0, 0.0, 0.0),
+        (255.0, 0.25, 0.25),
+        (255.0, 1.0, 1.0),
+        (200.0, 0.25, 1.0),
+        (200.0, 0.0, 0.0),
+    ] {
+        e.set_programmer_value(1, "Strobe", strobe / 255.0).unwrap();
+        e.set_programmer_value(1, "Dimmer", level).unwrap();
+        now += 0.1;
+        e.tick(now);
+        let d = decode(&m, 1, e.frame(1).unwrap().slots());
+        // One step of the 127 the lamp has.
+        assert!(
+            (d.head.i - want).abs() < 0.005,
+            "{strobe} {level}: {}",
+            d.head.i
+        );
+    }
+}

@@ -12,7 +12,9 @@
 
 use cmdmx_core::engine::{Engine, Settings};
 use cmdmx_core::patch::PatchAdd;
+use cmdmx_core::playback::PlaybackRecord;
 use cmdmx_core::profile::Profile;
+use cmdmx_core::programmer::Item;
 use cmdmx_core::value::Value;
 
 const KEY: &str = "T/Par";
@@ -152,4 +154,128 @@ fn pat_54_an_update_that_would_be_refused_gives_its_reason() {
              is used by the programmer."
         )
     );
+}
+
+// ---- PAT-54: a channel that becomes a Dimmer with a range (LIB-49, LIB-50; DIM-03) ----------
+
+/// The par with a shutter of this name on channel 1, as the import made it before DIM-03.
+fn shutter(name: &str) -> Profile {
+    par(
+        &format!(r#"{{ "name": "{name}", "group": "I", "kind": "Ltp", "channel": 1, {SLOTS} }}"#),
+        false,
+    )
+}
+
+const SLOTS: &str = r#""slots": [ { "name": "Closed", "from": 0, "to": 14 },
+    { "name": "Open", "from": 15, "to": 255 } ]"#;
+
+/// The same par as the import makes it now.
+fn split(partner: &str) -> Profile {
+    par(
+        &format!(
+            r#"{{ "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1,
+                  "range": {{ "dark": 0, "from": 15, "to": 15 }} }},
+               {{ "name": "{partner}", "group": "I", "kind": "Ltp", "channel": 1, {SLOTS} }}"#
+        ),
+        false,
+    )
+}
+
+#[test]
+fn pat_54_an_update_that_splits_a_channel_a_cue_holds_is_refused_under_the_same_name() {
+    let (mut e, ids) = rig(shutter("Shutter"));
+    e.set_programmer_value(ids[0], "Shutter", Value::Level(1.0))
+        .unwrap();
+    let by_programmer = e.update_profile(KEY, split("Shutter")).unwrap_err();
+    assert!(
+        by_programmer
+            .to_string()
+            .contains("Shutter is used by the programmer"),
+        "{by_programmer}"
+    );
+    // Only in a cue: its light would be gone, as nothing in it brings the new Dimmer up.
+    e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    e.clear();
+    e.clear();
+    let by_cue = e.update_profile(KEY, split("Shutter")).unwrap_err();
+    assert!(
+        by_cue
+            .to_string()
+            .contains("Shutter is used by cue 1 of list 1"),
+        "{by_cue}"
+    );
+    assert_eq!(e.profile(KEY), Some(&shutter("Shutter")), "nothing changed");
+    assert_eq!(
+        notice(&e, Some(&split("Shutter"))).unwrap(),
+        format!(
+            "Par, 7 channel (101–108): {PLAIN} Update from library would mend it, but Shutter is \
+             used by cue 1 of list 1."
+        )
+    );
+}
+
+#[test]
+fn pat_54_an_update_that_splits_a_channel_nothing_holds_goes_through() {
+    let (mut e, ids) = rig(shutter("Shutter"));
+    // A value for another channel does not stand in the way.
+    e.set_programmer_value(ids[0], "Red", Value::Level(1.0))
+        .unwrap();
+    assert_eq!(
+        notice(&e, Some(&split("Shutter"))).unwrap(),
+        format!("Par, 7 channel (101–108): {PLAIN} Update from library mends it.")
+    );
+    assert_eq!(e.update_profile(KEY, split("Shutter")), Ok(8));
+    assert!(e.undimmed().is_empty());
+    // Held by the new profile, it is the new Shutter's: a later update is not in its way.
+    e.set_programmer_value(ids[0], "Shutter", Value::Level(0.5))
+        .unwrap();
+    e.set_programmer_value(ids[0], "Dimmer", Value::Level(0.5))
+        .unwrap();
+    let mut next = split("Shutter");
+    next.modes[0].attributes[2].default = 0.5;
+    assert_eq!(e.update_profile(KEY, next), Ok(8));
+}
+
+#[test]
+fn pat_54_a_level_of_an_old_dimmer_that_also_strobed_holds_the_update_up() {
+    // The old "Dimmer" was the whole byte: its 100 % was the open range, its 60 % a strobe.
+    let (mut e, ids) = rig(shutter("Dimmer"));
+    e.set_programmer_value(ids[0], "Dimmer", Value::Level(0.6))
+        .unwrap();
+    let refused = e.update_profile(KEY, split("Strobe")).unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains("Dimmer is used by the programmer"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn pat_54_a_palette_that_holds_the_old_shutter_of_a_cell_counts() {
+    let cells = |a: &str| {
+        Profile::from_json(&format!(
+            r#"{{ "manufacturer": "T", "model": "Par", "source": "user", "modes": [
+  {{ "name": "7 channel", "footprint": 1, "attributes": [], "cells": [ {{ "attributes": [ {a} ] }} ] }} ] }}"#
+        ))
+        .unwrap()
+    };
+    let old = cells(&format!(
+        r#"{{ "name": "Shutter", "group": "I", "kind": "Ltp", "channel": 1, {SLOTS} }}"#
+    ));
+    let new = cells(&format!(
+        r#"{{ "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1,
+              "range": {{ "dark": 0, "from": 15, "to": 15 }} }},
+           {{ "name": "Shutter", "group": "I", "kind": "Ltp", "channel": 1, {SLOTS} }}"#
+    ));
+    for item in [Item::cell(1, 1), Item::fixture(1)] {
+        let (mut e, ids) = rig(old.clone());
+        let item = Item {
+            fixture: ids[0],
+            ..item
+        };
+        e.set_item_value(item, "Shutter", Value::Level(1.0))
+            .unwrap();
+        assert!(e.update_profile(KEY, new.clone()).is_err(), "{item:?}");
+    }
 }

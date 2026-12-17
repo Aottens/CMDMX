@@ -2,7 +2,7 @@
 //! is a dimmer or a shutter. The importers use it to make the Dimmer; the visualiser's scene, to
 //! read the DMX bytes of what the importers left alone.
 
-use crate::attribute::{AttributeDef, AttributeGroup};
+use crate::attribute::{AttributeDef, AttributeGroup, DimRange};
 use crate::profile::Slot;
 
 /// What a name says: a dimmer word, a shutter word, a number, and whether every other word is one
@@ -171,6 +171,17 @@ pub fn fog(slots: &[Slot]) -> bool {
 const DARK: [&str; 5] = ["dark", "black", "min", "low", "off"];
 const BRIGHT: [&str; 6] = ["bright", "light", "max", "high", "full", "on"];
 
+/// `Some(true)` when a (lowercase) range name rises, `Some(false)` when it falls, by its numbers or
+/// its dark and bright words; `None` when it says neither.
+fn rises(n: &str) -> Option<bool> {
+    if let [a, b, ..] = numbers(n).as_slice() {
+        (a != b).then_some(a < b)
+    } else {
+        let at = |ws: &[&str]| words(n).position(|x| ws.contains(&x));
+        at(&DARK).zip(at(&BRIGHT)).map(|(d, b)| d < b)
+    }
+}
+
 /// What `only_dims` reads of one range.
 struct Facts {
     dark: bool,
@@ -221,14 +232,7 @@ pub fn only_dims(ranges: &[Slot]) -> bool {
             || n.starts_with("no function")
             || n.starts_with("no effect");
         let dim = !dark && !open && (r == Range::Dim || words(&n).any(|x| x.starts_with("dim")));
-        let up = if dark || open {
-            None
-        } else if let [a, b, ..] = numbers(&n).as_slice() {
-            (a != b).then_some(a < b)
-        } else {
-            let at = |ws: &[&str]| words(&n).position(|x| ws.contains(&x));
-            at(&DARK).zip(at(&BRIGHT)).map(|(d, b)| d < b)
-        };
+        let up = if dark || open { None } else { rises(&n) };
         facts.push(Facts {
             dark,
             dim,
@@ -259,4 +263,137 @@ pub fn only_dims(ranges: &[Slot]) -> bool {
         && !facts.iter().skip(1).any(|f| f.dark)
         && facts.iter().filter(|f| f.up == Some(true)).count() <= 1
         && (fl.dim || fl.up == Some(true) || fl.open)
+}
+
+/// LIB-49, ENG-27: what a range of a split channel's partner is to the Dimmer beside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// Closed: the lamp is dark.
+    Dark,
+    /// Dimming: the Dimmer's own range.
+    Dim,
+    /// Open: the lamp is lit, nothing else says what it does.
+    Open,
+    /// A strobe, a reset, a programme, a lamp command, or a name nothing recognises: the byte
+    /// itself is wanted, and the lamp cannot dim it.
+    Other,
+}
+
+/// What a slot of the partner is, from its name (one copy for the importers, the engine, the
+/// daemon and CMDMXVIZ).
+pub fn part(slots: &[Slot], s: &Slot) -> Part {
+    let n = s.name.to_lowercase();
+    let word = |x: &str| words(&n).any(|y| y == x);
+    let r = range(slots, s, true);
+    if s.r#macro.is_some() || r == Range::Strobe {
+        return Part::Other;
+    }
+    if r == Range::Dim {
+        return Part::Dim; // "Dimmer intensity, lamp on" dims
+    }
+    let other = [
+        "sound", "music", "audio", "auto", "program", "trigger", "macro",
+    ];
+    if word("lamp") || word("reset") || other.iter().any(|w| n.contains(w)) {
+        return Part::Other;
+    }
+    let says_open = [
+        "open", "opened", "full", "on", "off", "none", "nothing", "normal", "neutral", "static",
+        "light",
+    ]
+    .iter()
+    .any(|w| word(w));
+    match r {
+        Range::Closed => Part::Dark,
+        _ if n.trim().is_empty() || says_open || n.starts_with("no ") || numbers(&n) == [100] => {
+            Part::Open
+        }
+        _ => Part::Other,
+    }
+}
+
+/// ENG-27: `byte` lies in a slot the partner passes on.
+pub fn passes(slots: &[Slot], byte: u8) -> bool {
+    (slots.iter()).any(|s| s.from <= byte && byte <= s.to && part(slots, s) == Part::Other)
+}
+
+/// LIB-49: the range of a channel with exactly one dimming slot, read from the slots: `from` is
+/// the dim end (the slot's high end when its name runs down); `dark` the first byte of the first
+/// dark slot, else the slot just below a rising dimming slot that says nothing happens there,
+/// else `from`.
+pub fn dim_range(slots: &[Slot]) -> Option<DimRange> {
+    let mut dims = slots.iter().filter(|s| part(slots, s) == Part::Dim);
+    let d = dims.next()?;
+    if dims.next().is_some() {
+        return None;
+    }
+    let up = rises(&d.name.to_lowercase()).unwrap_or(true);
+    let (from, to) = if up { (d.from, d.to) } else { (d.to, d.from) };
+    let nothing = |s: &Slot| {
+        let n = s.name.to_lowercase();
+        n.starts_with("no function")
+            || n.starts_with("no effect")
+            || words(&n).any(|w| ["nothing", "none", "off", "black"].contains(&w))
+    };
+    let dark = (slots.iter().filter(|s| part(slots, s) == Part::Dark))
+        .map(|s| s.from)
+        .min()
+        .or_else(|| {
+            let below = slots.iter().find(|s| s.to.checked_add(1) == Some(d.from));
+            below.filter(|s| up && nothing(s)).map(|s| s.from)
+        })
+        .unwrap_or(from);
+    Some(DimRange { dark, from, to })
+}
+
+/// ENG-27 step 3: the byte (and fine byte) of a dimmer at `level` inside its range; the coarse
+/// byte rounds, or with a fine byte is the floor and the fine byte the fraction.
+pub fn dim_byte(r: DimRange, level: f32, sixteen: bool) -> (u8, Option<u8>) {
+    let at = f32::from(r.from) + (f32::from(r.to) - f32::from(r.from)) * level.clamp(0.0, 1.0);
+    if sixteen {
+        let coarse = at.floor();
+        (
+            coarse as u8,
+            Some(((at - coarse) * 256.0).round().min(255.0) as u8),
+        )
+    } else {
+        (at.round() as u8, None)
+    }
+}
+
+/// ENG-27: the byte of a split channel. `passes` is the partner's own byte when it lies in a slot
+/// the partner passes on. Dimmer 0 is `dark`, then the partner's byte, then the dimming range.
+pub fn split_bytes(r: DimRange, level: f32, passes: Option<u8>, sixteen: bool) -> (u8, Option<u8>) {
+    let fine = sixteen.then_some(0);
+    match passes {
+        _ if level <= 0.0 => (r.dark, fine),
+        Some(b) => (b, fine),
+        None => dim_byte(r, level, sixteen),
+    }
+}
+
+/// VIS-16: the Dimmer's level 0..=1 a channel's `byte` stands for. `slots` are the partner's (none
+/// for a lone Dimmer that runs down). A byte inside the dimming range other than `dark` is its
+/// place in it; a dark slot, or the slot `dark` lies in, is 0; anything else is full.
+pub fn split_level(r: DimRange, slots: &[Slot], byte: u8) -> f32 {
+    if byte == r.dark {
+        return 0.0;
+    }
+    let (lo, hi) = (r.from.min(r.to), r.from.max(r.to));
+    if (lo..=hi).contains(&byte) {
+        return if r.from == r.to {
+            1.0
+        } else {
+            ((f32::from(byte) - f32::from(r.from)) / (f32::from(r.to) - f32::from(r.from)))
+                .clamp(0.0, 1.0)
+        };
+    }
+    let slot = slots.iter().find(|s| s.from <= byte && byte <= s.to);
+    let dark_slot = slots.iter().find(|s| s.from <= r.dark && r.dark <= s.to);
+    let dark = slot.is_some_and(|s| part(slots, s) == Part::Dark || Some(s) == dark_slot);
+    if dark {
+        0.0
+    } else {
+        1.0
+    }
 }

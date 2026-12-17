@@ -647,12 +647,12 @@ fn tml_03_a_renumbered_cue_keeps_its_events() {
 // ---- TML-04, SHW-52: the file ----------------------------------------------------------------
 
 #[test]
-fn shw_52_the_schema_is_33_and_an_older_show_names_the_step() {
-    assert_eq!(SCHEMA_VERSION, 33);
+fn shw_52_the_schema_is_33_or_later_and_an_older_show_names_the_step() {
+    assert_eq!(SCHEMA_VERSION, 34);
     let json = rig()
         .to_show(meta())
         .to_json()
-        .replace("\"schema_version\": 33", "\"schema_version\": 32");
+        .replace("\"schema_version\": 34", "\"schema_version\": 32");
     let (show, migrations) = Show::from_json(&json).unwrap();
     assert!(show
         .playbacks
@@ -663,7 +663,7 @@ fn shw_52_the_schema_is_33_and_an_older_show_names_the_step() {
         migrations.iter().any(|m| m.starts_with("32 -> 33")),
         "{migrations:?}"
     );
-    let newer = json.replace("\"schema_version\": 32", "\"schema_version\": 34");
+    let newer = json.replace("\"schema_version\": 32", "\"schema_version\": 35");
     assert!(Show::from_json(&newer).is_err());
 }
 

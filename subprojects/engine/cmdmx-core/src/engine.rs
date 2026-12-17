@@ -113,6 +113,10 @@ impl Frame {
 
     /// Write one attribute (coarse and optional fine byte) of a fixture at `address`.
     fn set_attribute(&mut self, address: u16, attr: &AttributeDef, value: f32) {
+        // ENG-27: the byte of a split Dimmer is made after the merge (`settle_split`).
+        if attr.range.is_some() {
+            return;
+        }
         let (coarse, fine) = attr.to_dmx(value);
         self.set_bytes(address, attr.channel, attr.fine_channel, coarse, fine);
     }
@@ -1134,6 +1138,7 @@ impl Engine {
         profile.validate()?;
         let mut profile = profile;
         profile.gdtf_file = None;
+        profile.mark_passes();
         self.profiles.insert(key, profile);
         Ok(())
     }
@@ -1175,6 +1180,7 @@ impl Engine {
             .filter(|f| f.profile == key)
             .collect();
         let mut modes: BTreeMap<FixtureId, &Mode> = BTreeMap::new();
+        let mut olds: BTreeMap<FixtureId, &Mode> = BTreeMap::new();
         for f in &users {
             let old = lookup_mode(&self.profiles, key, f.mode.as_deref())?;
             let same = profile
@@ -1192,13 +1198,39 @@ impl Engine {
                 )));
             };
             modes.insert(f.id, new);
+            olds.insert(f.id, old);
         }
         // PRG-53: a cell the new mode lacks is kept, so only a cell that stays can lose a name.
-        let gone = |item: &Item, name: &String| {
-            (modes.get(&item.fixture)).is_some_and(|m| {
-                item.cell.is_none_or(|c| m.cell(c).is_some())
-                    && m.item_logical(item.cell, name).is_none()
+        // PAT-54: a name that sat on a channel the new mode makes a ranged Dimmer's (LIB-49, 50)
+        // is gone too, unless it was a Dimmer there already: its old byte means something else.
+        let lists = |m: &'a Mode, cell: Option<u16>| -> Vec<&'a AttributeDef> {
+            match cell {
+                Some(c) => (m.cell(c).into_iter().flat_map(|c| &c.attributes)).collect(),
+                None => (m.attributes.iter())
+                    .chain(m.cells.iter().flat_map(|c| &c.attributes))
+                    .collect(),
+            }
+        };
+        let split = |item: &Item, name: &String| {
+            let (Some(new), Some(old)) = (modes.get(&item.fixture), olds.get(&item.fixture)) else {
+                return false;
+            };
+            let (old, new) = (lists(old, item.cell), lists(new, item.cell));
+            (old.iter().filter(|a| a.name == *name)).any(|a| {
+                let at = |o: &&&AttributeDef| o.channel == a.channel;
+                new.iter()
+                    .filter(|n| n.range.is_some())
+                    .any(|n| n.channel == a.channel)
+                    && !old.iter().filter(at).any(|o| o.range.is_some())
+                    && !(a.name == DIMMER && a.kind == AttributeKind::Htp)
             })
+        };
+        let gone = |item: &Item, name: &String| {
+            split(item, name)
+                || (modes.get(&item.fixture)).is_some_and(|m| {
+                    item.cell.is_none_or(|c| m.cell(c).is_some())
+                        && m.item_logical(item.cell, name).is_none()
+                })
         };
         let used = |name: &str, by: String| {
             Err(CoreError::ProfileInUse(format!("{name} is used by {by}")))
@@ -1247,6 +1279,7 @@ impl Engine {
         let ids: Vec<FixtureId> = self.check_fit(key, &profile)?.keys().copied().collect();
         let mut profile = profile;
         profile.gdtf_file = None;
+        profile.mark_passes();
         let old = self.profiles.insert(key.to_string(), profile);
         let old: BTreeMap<String, Profile> =
             old.map(|p| (key.to_string(), p)).into_iter().collect();
@@ -3216,6 +3249,13 @@ impl Engine {
             held.insert(l.name.to_string(), l.default);
             if !fixture.parked {
                 write_value(frame, fixture.address, mode, &l, l.default, scale);
+            }
+        }
+        // ENG-27: a split channel starts dark, whatever its partner's default says.
+        if !fixture.parked {
+            settle_split(frame, fixture.address, &mode.attributes, 0.0);
+            for cell in &mode.cells {
+                settle_split(frame, fixture.address, &cell.attributes, 0.0);
             }
         }
         Ok(())
@@ -12261,6 +12301,7 @@ impl Engine {
             // The virtual Dimmer comes first, so `scale` is known for what follows.
             let virtual_dimmer = mode.has_virtual_dimmer();
             let mut scale = 1.0;
+            let mut dim_level = 0.0;
             let mut mix = Mix::default();
             for l in mode.logical_attributes() {
                 let out = pass.fixture_value(fixture, mode, &l, round, held, None);
@@ -12288,6 +12329,9 @@ impl Engine {
                 let value = shaped(&fixture.behaviour, l.name, merged);
                 if virtual_dimmer && l.name == DIMMER {
                     scale = value.level();
+                }
+                if l.name == DIMMER {
+                    dim_level = value.level();
                 }
                 if mode.automix {
                     mix.record(&l, merged);
@@ -12321,6 +12365,12 @@ impl Engine {
                     );
                 }
             }
+            // ENG-27: the byte of a split channel, made of its Dimmer as it leaves and its partner's
+            // byte; a cell that is not in play follows the fixture's Dimmer.
+            settle_split(frame, fixture.address, &mode.attributes, dim_level);
+            for cell in &mode.cells {
+                settle_split(frame, fixture.address, &cell.attributes, dim_level);
+            }
             // FX-82: an effect on a cell item acts in `cell_value` while the cell is in play; the
             // cells of a map are always in play (`cells_in_play`).
             // PRG-51: a cell with a value, a located value or a clear fade of its own, or that
@@ -12335,6 +12385,7 @@ impl Engine {
                     continue;
                 };
                 let mut cell_scale = 1.0;
+                let mut cell_level = 0.0;
                 let mut cell_mix = Mix::default();
                 for l in mode.cell_attributes(c) {
                     let virtual_dimmer = l.name == DIMMER && mode.virtual_cell_dimmer(c);
@@ -12346,6 +12397,9 @@ impl Engine {
                     let value = shaped(&fixture.behaviour, l.name, merged);
                     if virtual_dimmer {
                         cell_scale = value.level();
+                    }
+                    if l.name == DIMMER {
+                        cell_level = value.level();
                     }
                     if mode.automix {
                         cell_mix.record(&l, merged);
@@ -12375,6 +12429,7 @@ impl Engine {
                         scale,
                     );
                 }
+                settle_split(frame, fixture.address, &cell.attributes, cell_level);
             }
             // PAT-50: a running lamp macro writes its raw slot value last, past behaviour,
             // freeze and the masters; an attribute the mode no longer has is skipped.
@@ -13252,6 +13307,24 @@ fn write_value(
                 frame.set_mixing(address, mixing, c);
             }
         }
+    }
+}
+
+/// ENG-27: the byte of each split Dimmer of `atts`, from its level as it leaves (masters, DBO and
+/// the fixture's behaviour in) and the partner's own byte, which the merge left in the frame.
+/// A lone Dimmer that runs down has no partner. Nothing allocates.
+fn settle_split(frame: &mut Frame, address: u16, atts: &[AttributeDef], level: f32) {
+    for d in atts {
+        let Some(range) = d.range else { continue };
+        let partner = atts.iter().find(|p| d.pairs_with(p));
+        let at = address.saturating_add(d.channel).saturating_sub(1);
+        let own = frame.channel(at).filter(|b| {
+            partner
+                .is_some_and(|p| (p.slots.iter()).any(|s| s.passes && s.from <= *b && *b <= s.to))
+        });
+        let (coarse, fine) =
+            crate::intensity::split_bytes(range, level, own, d.fine_channel.is_some());
+        frame.set_bytes(address, d.channel, d.fine_channel, coarse, fine);
     }
 }
 
