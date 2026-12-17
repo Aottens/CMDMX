@@ -52,6 +52,7 @@ mod remote;
 mod sacn_out;
 mod serial_out;
 mod shows;
+mod sound;
 mod undimmed;
 
 use std::collections::BTreeMap;
@@ -218,6 +219,13 @@ fn main() {
     let mut assistant_clients: u32 = 0;
     // The tick's clock; the client threads stamp taps and buttons on it (IPC-25).
     let started = Instant::now();
+    // TML-16..18: the helper that plays a timeline's song, the same program with `--sound`.
+    let mut sound = sound::Sound::load(
+        media_helper_cmd.clone(),
+        cli.media_dir.clone(),
+        shows.state_file().to_path_buf(),
+        started,
+    );
     let (events, ipc_addr, ipc_ctx) = match ipc::spawn_server_with(
         cli.ipc_port,
         library.clone(),
@@ -1162,7 +1170,12 @@ fn main() {
                 eprintln!("warning: {e}");
             }
         }
+        sound.before(&mut engine, now);
         engine.tick(now);
+        sound.after(&engine, now);
+        for w in sound.take_warnings() {
+            warn(&mut clients, &w);
+        }
         // CTL-21: feedback for what this frame shows; a gone MIDI thread drops it.
         for out in control.feedback(&engine) {
             if let Some(tx) = &midi_out {
