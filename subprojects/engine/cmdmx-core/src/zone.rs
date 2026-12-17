@@ -902,6 +902,8 @@ pub enum MediaKind {
     Video,
     /// An NDI source, kept by its NDI name (MED-03).
     Source,
+    /// TML-15: a sound file, the song of a timeline.
+    Audio,
 }
 
 fn is_zero_u32(n: &u32) -> bool {
@@ -960,6 +962,8 @@ pub enum UserKind {
     Layer,
     Mask,
     Effect,
+    /// TML-15: the song of a timeline; `playback` is the timeline.
+    Timeline,
 }
 
 /// MED-04: one place that uses an entry; only what applies to its kind is set.

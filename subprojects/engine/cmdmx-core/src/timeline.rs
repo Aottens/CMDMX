@@ -7,6 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::playback::{CueNumber, PlaybackId};
+use crate::zone::MediaId;
 
 /// Whole milliseconds from the start of the timeline or of a clip.
 pub type Ms = u32;
@@ -106,9 +107,26 @@ impl Track {
     }
 }
 
+/// TML-15: the length a song gives a timeline, seconds as whole milliseconds, 1 s to 6 h.
+pub fn song_length(seconds: f64) -> Ms {
+    ((seconds * 1000.0)
+        .round()
+        .clamp(f64::from(MIN_LENGTH), f64::from(MAX_LENGTH))) as Ms
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Timeline {
     pub length: Ms,
+    /// TML-15: the sound that plays with it; an `Audio` entry of the media library.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub song: Option<MediaId>,
+    /// TML-15: a length was typed, so a song does not set it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub length_typed: bool,
     pub tracks: Vec<Track>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub markers: Vec<Marker>,
@@ -126,6 +144,8 @@ impl Default for Timeline {
     fn default() -> Self {
         Timeline {
             length: DEFAULT_LENGTH,
+            song: None,
+            length_typed: false,
             tracks: Vec::new(),
             markers: Vec::new(),
             grid: None,
@@ -151,6 +171,8 @@ pub struct Put {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TimelineChange {
     pub length: Option<f64>,
+    /// TML-15: `Some(None)` takes the song away.
+    pub song: Option<Option<MediaId>>,
     pub grid: Option<Option<Grid>>,
     pub at_end: Option<AtEnd>,
 }
@@ -185,6 +207,20 @@ impl Timeline {
                 Some(n) if (MIN_LENGTH..=MAX_LENGTH).contains(&n) => t.length = n,
                 _ => t.left_out = true,
             }
+        }
+        match object.get("song") {
+            None | Some(Value::Null) => {}
+            Some(v) => match v.as_u64().and_then(|n| MediaId::try_from(n).ok()) {
+                Some(id) => t.song = Some(id),
+                None => t.left_out = true,
+            },
+        }
+        match object.get("length_typed") {
+            None => {}
+            Some(v) => match v.as_bool() {
+                Some(b) => t.length_typed = b,
+                None => t.left_out = true,
+            },
         }
         if let Some(v) = object.get("at_end") {
             match AtEnd::deserialize(v) {
@@ -280,6 +316,8 @@ pub struct Reading {
     /// Seconds from the start of the timeline.
     pub position: f64,
     pub running: bool,
+    /// TML-12, TML-15: the clock is the song's own, so *Loop* goes round at the end.
+    pub song: bool,
 }
 
 /// TML-06: the live state of a timeline, on or off.

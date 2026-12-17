@@ -1,7 +1,8 @@
 # Media
 
 The media library holds every picture a zone or a pixel effect can show: **stills** (PNG, JPEG, HEIC, TIFF),
-**videos** (MOV, MP4, M4V) and live **sources** (NDI, kept by name). One library serves the whole show: the Composer's
+**videos** (MOV, MP4, M4V) and live **sources** (NDI, kept by name). It also takes **sounds** (WAV, AIFF, MP3, M4A,
+FLAC, at most 500 MB), which stand under *All*. One library serves the whole show: the Composer's
 browser, the Effect editor's image picker and the Media window all show the same entries.
 
 Files live in the media folder, `~/Documents/CMDMX/Media`; the show refers to them. A show keeps the names, tags and

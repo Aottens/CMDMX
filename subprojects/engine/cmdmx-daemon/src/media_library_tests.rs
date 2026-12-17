@@ -344,3 +344,219 @@ fn med_07_a_collected_show_finds_its_files_in_its_own_folder() {
     assert!(!loaded.media_missing(id));
     assert!(other.join("Logo.png").is_file());
 }
+
+// ---------- TML-15: sound files ----------
+//
+// API: `import_sound(src, media_dir, helper) -> Result<Media, String>`: WAV, AIFF, MP3, M4A and
+// FLAC (`wav`, `aif`, `aiff`, `mp3`, `m4a`, `flac`, case ignored), at most 500 MB
+// (`MAX_SOUND_BYTES`), read by the helper's `--probe-sound <path>` (one JSON line `{"duration":
+// seconds, "codec": …}`); `import_many` sends these files through it.
+
+fn sound_helper(facts: &str) -> Vec<String> {
+    let mut h = fake_helper();
+    if let Some(mode) = h.last_mut() {
+        *mode = facts.into();
+    }
+    h
+}
+
+#[test]
+fn med_01_a_sound_is_copied_and_described() {
+    let dir = tmp("sound");
+    let (src, media) = (dir.join("in"), dir.join("Media"));
+    std::fs::create_dir_all(&src).unwrap();
+    for (i, name) in ["a.wav", "b.AIF", "c.aiff", "d.mp3", "e.M4A", "f.flac"]
+        .iter()
+        .enumerate()
+    {
+        std::fs::write(src.join(name), vec![i as u8; 10 + i]).unwrap();
+    }
+    let paths: Vec<String> = ["a.wav", "b.AIF", "c.aiff", "d.mp3", "e.M4A", "f.flac"]
+        .iter()
+        .map(|f| src.join(f).to_string_lossy().into_owned())
+        .collect();
+    let (added, warnings) = import_many(&paths, &media, &fake_helper());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(added.len(), 6);
+    assert!(added.iter().all(|m| m.kind == MediaKind::Audio));
+    let a = &added[0];
+    assert_eq!((a.name.as_str(), a.file.as_str()), ("a", "a.wav"));
+    assert_eq!((a.duration, a.codec.as_str(), a.bytes), (12.5, "lpcm", 10));
+    assert_eq!((a.width, a.height, a.fps), (0, 0, 0.0));
+    assert_eq!(a.sha256.len(), 64);
+    assert_eq!(added[4].file, "e.M4A");
+    assert!(media.join("e.M4A").is_file());
+    let mut e = Engine::new(Settings::default());
+    for m in added {
+        e.media_add(m).unwrap();
+    }
+}
+
+#[test]
+fn tml_15_a_sound_that_is_no_sound_is_one_warning_and_no_copy() {
+    let dir = tmp("no-sound");
+    let media = dir.join("Media");
+    let path = dir.join("x.mp3");
+    std::fs::write(&path, b"abc").unwrap();
+    let paths = [path.to_string_lossy().into_owned()];
+    for facts in [
+        "sound:lpcm:0",
+        "sound:lpcm:-3",
+        "sound:lpcm:NaN",
+        "sound:lpcm:\"x\"",
+        "sound:lpcm:null",
+    ] {
+        let (added, warnings) = import_many(&paths, &media, &sound_helper(facts));
+        assert!(added.is_empty(), "{facts}");
+        assert_eq!(warnings.len(), 1, "{facts}");
+        assert!(warnings[0].contains("x.mp3"), "{warnings:?}");
+    }
+    let gone = [dir.join("gone.wav").to_string_lossy().into_owned()];
+    assert_eq!(import_many(&gone, &media, &fake_helper()).1.len(), 1);
+    assert!(!media.join("x.mp3").exists(), "nothing copied");
+}
+
+#[test]
+fn tml_15_a_sound_is_at_most_500_mb() {
+    let dir = tmp("big-sound");
+    let path = dir.join("big.wav");
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(500 * 1024 * 1024 + 1).unwrap(); // sparse: takes no room
+    drop(file);
+    let e = import_sound(&path, &dir.join("Media"), &fake_helper()).unwrap_err();
+    assert!(e.contains("500 MB"), "{e}");
+}
+
+#[test]
+fn med_06_a_missing_sound_is_found_by_its_hash_or_named() {
+    let dir = tmp("sound-missing");
+    let media = dir.join("Media");
+    std::fs::write(dir.join("song.wav"), b"sound").unwrap();
+    let m = import_sound(&dir.join("song.wav"), &media, &fake_helper()).unwrap();
+    let mut e = Engine::new(Settings::default());
+    let id = e.media_add(m).unwrap();
+    std::fs::rename(media.join("song.wav"), media.join("moved.wav")).unwrap();
+    resolve(&mut e, None, &media);
+    assert_eq!(e.media()[0].file, "moved.wav");
+    std::fs::remove_file(media.join("moved.wav")).unwrap();
+    resolve(&mut e, None, &media);
+    assert!(e.media_missing(id));
+    let warned = e.drain_warnings();
+    assert_eq!(warned.len(), 1);
+    assert!(warned[0].message.contains("moved.wav"));
+}
+
+// ---------- TML-19: the waveform ----------
+//
+// API: `waveform(media: &Media, media_dir: &Path, cache_dir: &Path, helper: &[String]) ->
+// Result<Waveform, String>` with `Waveform { per_second: f64, peaks: String }`, the peaks as base64 of
+// one byte each (0..=255, the loudest sample of any channel in that piece). Made by the helper's
+// `--waveform <path>` (one JSON line `{"per_second", "peaks"}`) and kept as
+// `cache_dir/<sha256>.json`; calls wait for each other, so a file is never read twice. The fake
+// writes a line to the file `wave=<path>` names, each time it is run so.
+
+fn counted(dir: &Path, facts: &str) -> (Vec<String>, PathBuf) {
+    let runs = dir.join("runs");
+    (
+        sound_helper(&format!("wave={};{facts}", runs.display())),
+        runs,
+    )
+}
+
+fn count(runs: &Path) -> usize {
+    std::fs::read_to_string(runs)
+        .unwrap_or_default()
+        .lines()
+        .count()
+}
+
+#[test]
+fn tml_19_a_waveform_is_made_once_per_file_and_kept() {
+    let dir = tmp("wave");
+    let (media, cache) = (dir.join("Media"), dir.join("Caches"));
+    let (helper, runs) = counted(&dir, "100:AAECAw==");
+    std::fs::write(dir.join("song.wav"), b"sound").unwrap();
+    let m = import_sound(&dir.join("song.wav"), &media, &fake_helper()).unwrap();
+    let both = std::thread::scope(|s| {
+        let ask = || s.spawn(|| waveform(&m, &media, &cache, &helper).unwrap());
+        let (a, b) = (ask(), ask());
+        (a.join().unwrap(), b.join().unwrap())
+    });
+    for w in [both.0, both.1] {
+        assert_eq!((w.per_second, w.peaks.as_str()), (100.0, "AAECAw=="));
+    }
+    assert_eq!(count(&runs), 1, "two askers, one reading");
+    assert!(cache.join(format!("{}.json", m.sha256)).is_file());
+    // The song itself is not needed any more.
+    std::fs::remove_file(media.join(&m.file)).unwrap();
+    assert!(waveform(&m, &media, &cache, &helper).is_ok());
+    assert_eq!(count(&runs), 1);
+}
+
+#[test]
+fn tml_19_a_broken_cache_is_made_again_and_one_that_cannot_be_written_is_no_error() {
+    let dir = tmp("wave-cache");
+    let (media, cache) = (dir.join("Media"), dir.join("Caches"));
+    let (helper, runs) = counted(&dir, "100:AAECAw==");
+    std::fs::write(dir.join("song.wav"), b"sound").unwrap();
+    let m = import_sound(&dir.join("song.wav"), &media, &fake_helper()).unwrap();
+    std::fs::create_dir_all(&cache).unwrap();
+    for broken in [
+        "{",
+        "{}",
+        r#"{"per_second":0,"peaks":"AA=="}"#,
+        r#"{"per_second":100,"peaks":"?"}"#,
+    ] {
+        std::fs::write(cache.join(format!("{}.json", m.sha256)), broken).unwrap();
+        let w = waveform(&m, &media, &cache, &helper).unwrap();
+        assert_eq!(w.peaks, "AAECAw==", "{broken}");
+    }
+    assert_eq!(count(&runs), 4);
+    let file = dir.join("a-file");
+    std::fs::write(&file, b"x").unwrap();
+    assert!(waveform(&m, &media, &file, &helper).is_ok());
+}
+
+#[test]
+fn tml_19_what_is_no_sound_or_no_name_of_ours_is_refused() {
+    let dir = tmp("wave-bad");
+    let (media, cache) = (dir.join("Media"), dir.join("Caches"));
+    std::fs::write(dir.join("song.wav"), b"sound").unwrap();
+    let m = import_sound(&dir.join("song.wav"), &media, &fake_helper()).unwrap();
+    let (helper, runs) = counted(&dir, "100:AAECAw==");
+    for bad in [
+        Media {
+            kind: MediaKind::Video,
+            ..m.clone()
+        },
+        Media {
+            file: "../song.wav".into(),
+            ..m.clone()
+        },
+        Media {
+            sha256: "../../evil".into(),
+            ..m.clone()
+        },
+        Media {
+            sha256: String::new(),
+            ..m.clone()
+        },
+    ] {
+        assert!(waveform(&bad, &media, &cache, &helper).is_err(), "{bad:?}");
+    }
+    assert_eq!(count(&runs), 0);
+    // More than 120 000 peaks, none, no base64, a senseless rate: an error, and nothing is kept.
+    let long = data_encoding::BASE64.encode(&vec![1u8; 120_001]);
+    let facts = [
+        format!("100:{long}"),
+        "100:".into(),
+        "100:??".into(),
+        "-1:AA==".into(),
+        "101:AA==".into(),
+    ];
+    for f in &facts {
+        let (helper, _) = counted(&dir, f);
+        assert!(waveform(&m, &media, &cache, &helper).is_err());
+    }
+    assert!(!cache.join(format!("{}.json", m.sha256)).exists());
+}

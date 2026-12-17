@@ -52,6 +52,7 @@ mod remote;
 mod sacn_out;
 mod serial_out;
 mod shows;
+mod sound;
 mod undimmed;
 
 use std::collections::BTreeMap;
@@ -218,6 +219,13 @@ fn main() {
     let mut assistant_clients: u32 = 0;
     // The tick's clock; the client threads stamp taps and buttons on it (IPC-25).
     let started = Instant::now();
+    // TML-16..18: the helper that plays a timeline's song, the same program with `--sound`.
+    let mut sound = sound::Sound::load(
+        media_helper_cmd.clone(),
+        cli.media_dir.clone(),
+        shows.state_file().to_path_buf(),
+        started,
+    );
     let (events, ipc_addr, ipc_ctx) = match ipc::spawn_server_with(
         cli.ipc_port,
         library.clone(),
@@ -279,6 +287,7 @@ fn main() {
     let mut published = ipc::Published::new(&engine, outputs.statuses(), &autosave.state());
     let mut feed = live::Feed::new(&engine);
     let mut timeline_feed = live::PositionFeed::new(&engine);
+    let mut timecode_feed = live::TimecodeFeed::new(sound.info());
     let mut watchers = live::Watchers::default();
     let mut previews = preview::Previews::default();
 
@@ -358,6 +367,7 @@ fn main() {
                             lock.is_on(),
                             &remote.info(),
                             &link.info(),
+                            &sound.info(),
                             lock.code_saved(),
                             (
                                 assistant_allowed.load(std::sync::atomic::Ordering::Relaxed),
@@ -431,11 +441,12 @@ fn main() {
                     continue;
                 }
                 // ZON-12: a 2 GB copy never holds up the tick; the worker answers on `media_done`.
-                ipc::Event::Command(ipc::Command::MediaImport { paths }) => {
-                    let (dir, helper, tx) = (
+                ipc::Event::Command(ipc::Command::MediaImport { paths, timeline }) => {
+                    let (dir, helper, tx, show) = (
                         cli.media_dir.clone(),
                         media_helper_cmd.clone(),
                         media_tx.clone(),
+                        show_gen,
                     );
                     std::thread::spawn(move || {
                         let (added, warnings) = media::import_many(&paths, &dir, &helper);
@@ -443,8 +454,7 @@ fn main() {
                             drop(tx.send(Worked::Command(Err(w))));
                         }
                         if !added.is_empty() {
-                            let cmd = ipc::Command::MediaAddedMany(added);
-                            drop(tx.send(Worked::Command(Ok(cmd))));
+                            drop(tx.send(Worked::Imported(show, added, timeline)));
                         }
                     });
                     continue;
@@ -630,6 +640,29 @@ fn main() {
                 // ZON-14: passes the lock; the finder runs 10 s more.
                 ipc::Event::NdiSources => {
                     ndi_finder.request(now);
+                    continue;
+                }
+                // TML-19: passes the lock (it changes nothing); a worker makes it, the asker gets it.
+                ipc::Event::Waveform { media, reply } => {
+                    waveform(
+                        engine.media().iter().find(|m| m.id == media).cloned(),
+                        media,
+                        (&cli.media_dir, &cli.cache_dir, &media_helper_cmd),
+                        reply,
+                    );
+                    continue;
+                }
+                // TML-18: passes the lock; the helper runs 10 s more and lists the outputs.
+                ipc::Event::TimecodeDevices => {
+                    sound.request(now);
+                    continue;
+                }
+                // TML-18: neutral, kept on this Mac; the lock refused it above. At once to every client.
+                ipc::Event::Command(ipc::Command::TimecodeSet { output, offset }) => {
+                    if let Err(e) = sound.set(output, offset) {
+                        warn(&mut clients, &e);
+                    }
+                    timecode_feed.ask();
                     continue;
                 }
                 // ZON-15: passes the lock (it changes nothing); an unknown zone is a warning.
@@ -910,6 +943,7 @@ fn main() {
                         published = ipc::Published::new(&engine, outputs.statuses(), &state);
                         feed = live::Feed::new(&engine);
                         timeline_feed = live::PositionFeed::new(&engine);
+                        timecode_feed = live::TimecodeFeed::new(sound.info());
                         // The snapshot below carries the labels; no `undo` delta for them.
                         let _ = published.undo_delta(&undo_info(&history));
                         clients.broadcast(&ipc::snapshot_with_assistant(
@@ -922,6 +956,7 @@ fn main() {
                             lock.is_on(),
                             &remote.info(),
                             &link.info(),
+                            &sound.info(),
                             lock.code_saved(),
                             (
                                 assistant_allowed.load(std::sync::atomic::Ordering::Relaxed),
@@ -1064,6 +1099,25 @@ fn main() {
         // ZON-12: what the media workers finished, as an undo step like the image commands.
         while let Ok(done) = media_done.try_recv() {
             match done {
+                Worked::Imported(show, added, timeline) => {
+                    undimmed_check = true;
+                    // TML-15: the timeline the files were dropped on is gone, or another show is open
+                    // (the same id is another timeline there): import them anyway.
+                    let there = timeline.filter(|id| {
+                        show == show_gen
+                            && (engine.playback(*id)).is_some_and(|p| p.timeline.is_some())
+                    });
+                    if timeline.is_some() && there.is_none() {
+                        warn(
+                            &mut clients,
+                            "the timeline is gone: imported without a song",
+                        );
+                    }
+                    let cmd = ipc::Command::MediaAddedMany(added, there);
+                    if let Err(e) = run(&mut engine, &mut history, cmd, now) {
+                        warn(&mut clients, &e.to_string());
+                    }
+                }
                 Worked::Command(Ok(cmd)) => {
                     undimmed_check = true;
                     if let Err(e) = run(&mut engine, &mut history, cmd, now) {
@@ -1149,7 +1203,12 @@ fn main() {
                 eprintln!("warning: {e}");
             }
         }
+        sound.before(&mut engine, now);
         engine.tick(now);
+        sound.after(&engine, now);
+        for w in sound.take_warnings() {
+            warn(&mut clients, &w);
+        }
         // CTL-21: feedback for what this frame shows; a gone MIDI thread drops it.
         for out in control.feedback(&engine) {
             if let Some(tx) = &midi_out {
@@ -1241,6 +1300,10 @@ fn main() {
             clients.broadcast(&msg);
         }
         for msg in timeline_feed.delta(&engine, now) {
+            clients.broadcast(&msg);
+        }
+        // TML-18: the song's output and state, at most 10 times a second.
+        if let Some(msg) = timecode_feed.delta(&sound, now) {
             clients.broadcast(&msg);
         }
         watchers.send(&engine, now);
@@ -1516,6 +1579,54 @@ fn export_mvr(
     }
 }
 
+/// TML-19: the answer to the asker: the waveform, or why there is none.
+fn waveform_message(
+    id: cmdmx_core::zone::MediaId,
+    made: Result<media::Waveform, String>,
+) -> String {
+    let head = serde_json::json!({"v": ipc::PROTOCOL, "type": "waveform", "media": id});
+    let tail = match made {
+        Ok(w) => serde_json::json!({"per_second": w.per_second, "peaks": w.peaks}),
+        Err(e) => serde_json::json!({"error": e}),
+    };
+    let (mut m, tail) = (head, tail.as_object().cloned().unwrap_or_default());
+    if let Some(o) = m.as_object_mut() {
+        o.extend(tail);
+    }
+    m.to_string()
+}
+
+/// TML-19: made on a thread of its own, off the tick and off the client's reader; the asker gets it.
+fn waveform(
+    entry: Option<cmdmx_core::zone::Media>,
+    id: cmdmx_core::zone::MediaId,
+    (media_dir, cache_dir, helper): (&Path, &Path, &[String]),
+    reply: std::sync::mpsc::SyncSender<String>,
+) {
+    let Some(entry) = entry else {
+        let m = waveform_message(id, Err("There is no such sound in the library".into()));
+        return drop(reply.try_send(m));
+    };
+    let (media_dir, cache_dir, helper) = (
+        media_dir.to_path_buf(),
+        cache_dir.to_path_buf(),
+        helper.to_vec(),
+    );
+    let answer = reply.clone();
+    let work = move || {
+        let made =
+            std::panic::catch_unwind(|| media::waveform(&entry, &media_dir, &cache_dir, &helper))
+                .unwrap_or_else(|_| Err("internal error".into()));
+        drop(answer.try_send(waveform_message(id, made)));
+    };
+    if let Err(e) = std::thread::Builder::new()
+        .name("waveform".into())
+        .spawn(work)
+    {
+        drop(reply.try_send(waveform_message(id, Err(e.to_string()))));
+    }
+}
+
 /// IPC-53: a release of a Flash or Swop that was held when the lock came.
 fn lets_go(engine: &Engine, c: &ipc::Command) -> bool {
     use ipc::Command::*;
@@ -1610,6 +1721,13 @@ fn rdm_targets(
 enum Worked {
     /// An import or relink: a command to run (one undo step), or a warning.
     Command(Result<ipc::Command, String>),
+    /// MED-01, TML-15: the files that came in, for the show with this number and the timeline they
+    /// were dropped on.
+    Imported(
+        u64,
+        Vec<cmdmx_core::zone::Media>,
+        Option<cmdmx_core::playback::PlaybackId>,
+    ),
     /// MED-02: a still's pixels (fitted to 512), for the show with this number.
     Still {
         show: u64,
@@ -2038,13 +2156,27 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         MediaImport { .. } | MediaRelink { .. } | MediaReplace { .. } => Err(
             CoreError::InvalidOption("media (copied on a worker thread, not here)".into()),
         ),
-        MediaAddedMany(list) => {
+        MediaAddedMany(list, timeline) => {
             // One undo step for the whole drop; a refused entry is a warning, not the drop's end.
-            let (mut added, mut refused) = (0, None);
+            // TML-15: the first sound is the song of the timeline it was dropped on, in that step.
+            let (mut added, mut refused, mut song) = (0, None, None);
             for m in list {
+                let sound = m.kind == cmdmx_core::zone::MediaKind::Audio;
                 match engine.media_add(m) {
-                    Ok(_) => added += 1,
+                    Ok(id) => {
+                        added += 1;
+                        song = song.or(sound.then_some(id));
+                    }
                     Err(e) => refused = Some(e),
+                }
+            }
+            if let (Some(id), Some(song)) = (timeline, song) {
+                let change = cmdmx_core::timeline::TimelineChange {
+                    song: Some(Some(song)),
+                    ..Default::default()
+                };
+                if let Err(e) = engine.timeline_set(id, &change) {
+                    refused = Some(e);
                 }
             }
             match refused {
@@ -2156,9 +2288,15 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         // Answered through `Event::CueView` (IPC-24).
         CueView { .. } => Ok(()),
         // Answered through `Event::Usage` (IPC-54).
-        Usage(_) | Why(_) | OutputWatch(_) | ZonePreview { .. } | NdiSources | UpdateTargets => {
-            Ok(())
-        }
+        Usage(_)
+        | Why(_)
+        | OutputWatch(_)
+        | ZonePreview { .. }
+        | NdiSources
+        | UpdateTargets
+        | TimecodeSet { .. }
+        | TimecodeDevices
+        | TimelineWaveform { .. } => Ok(()),
         // Answered through `Event::RdmDiscover`, and handed to the worker (IPC-69).
         RdmDiscover { .. } | Rdm { .. } => Ok(()),
         // PAT-51: all or nothing, so a clash (PAT-03) patches none of them.
@@ -2314,6 +2452,9 @@ fn class(cmd: &ipc::Command) -> Class {
         | OutputWatch(_)
         | ZonePreview { .. }
         | NdiSources
+        | TimecodeSet { .. }
+        | TimecodeDevices
+        | TimelineWaveform { .. }
         | SurfaceFollow { .. }
         | SurfaceArmed { .. }
         | UpdateTargets
@@ -2371,7 +2512,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | MediaRemoveUnused
         | MediaReplace { .. }
         | MediaRelink { .. }
-        | MediaAddedMany(_)
+        | MediaAddedMany(..)
         | MediaReplaced { .. }
         | MediaRelinked { .. }
         | MediaRename { .. }
@@ -2589,7 +2730,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         ImageImport { .. } => ("Import image".into(), None),
         ImageRename { .. } => ("Rename image".into(), None),
         ImageRemove { .. } => ("Remove image".into(), None),
-        MediaImport { .. } | MediaAddedMany(_) => ("Import media".into(), None),
+        MediaImport { .. } | MediaAddedMany(..) => ("Import media".into(), None),
         MediaRelink { .. } | MediaRelinked { .. } => ("Relink media".into(), None),
         MediaReplace { .. } | MediaReplaced { .. } => ("Replace media".into(), None),
         MediaSourceAdd { .. } => ("Add source".into(), None),
@@ -2973,6 +3114,8 @@ struct Cli {
     control_dir: PathBuf,
     /// ZON-12: the video files; `<show-dir>/Media` with `--show-dir`.
     media_dir: PathBuf,
+    /// TML-19: where the waveforms are kept.
+    cache_dir: PathBuf,
     /// `--media-helper <path>` (ZON-13); none: `cmdmx-media` beside this executable.
     media_helper: Option<PathBuf>,
     /// `--show-dir` / `--profiles-dir` were given: BRD-08 leaves those paths alone.
@@ -3001,6 +3144,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Cli, String> {
         state_file: home.join("Library/Application Support/CMDMX/state.json"),
         control_dir: home.join("Library/Application Support/CMDMX/control"),
         media_dir: home.join("Documents/CMDMX/Media"),
+        cache_dir: home.join("Library/Caches/CMDMX/waveforms"),
         media_helper: None,
         show_dir_flag: false,
         profiles_dir_flag: false,
@@ -3056,6 +3200,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Cli, String> {
                 cli.trash_dir = cli.show_dir.join("Trash");
                 cli.control_dir = cli.show_dir.join("control");
                 cli.media_dir = cli.show_dir.join("Media");
+                cli.cache_dir = cli.show_dir.join("Caches/waveforms");
                 cli.show_dir_flag = true;
             }
             other => return Err(format!("unknown argument '{other}'")),
@@ -5302,6 +5447,12 @@ mod tests {
             Class::Neutral,
         ),
         (r#"{"v":1,"cmd":"link.off"}"#, Class::Neutral),
+        (r#"{"v":1,"cmd":"timecode.set","offset":0}"#, Class::Neutral),
+        (r#"{"v":1,"cmd":"timecode.devices"}"#, Class::Neutral),
+        (
+            r#"{"v":1,"cmd":"timeline.waveform","media":1}"#,
+            Class::Neutral,
+        ),
         (
             r#"{"v":1,"cmd":"output.add","line":2,"kind":"sacn"}"#,
             Class::Edit,

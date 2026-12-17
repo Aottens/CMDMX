@@ -13,6 +13,12 @@
 //! - `cmdmx-media --probe <path>`: prints one JSON line `{"width", "height", "duration", "fps",
 //!   "codec"}` (codec `h264`, `hevc` or `prores`, else what the file has) and exits 0; or a message
 //!   on stderr and exits non-zero.
+//! - `cmdmx-media --probe-sound <path>` (TML-15): prints one JSON line `{"duration", "codec"}` (the
+//!   length in seconds, the codec such as `lpcm`, `mp3`, `aac`, `flac`) and exits 0; or a message
+//!   on stderr and exits non-zero. The daemon waits at most 60 s for it, then kills it.
+//! - `cmdmx-media --waveform <path>` (TML-19): prints one JSON line `{"per_second", "peaks"}`: the
+//!   peaks of a sound file, one byte each (0..255, the loudest sample of any channel), as base64, at
+//!   most 100 a second and 120,000 in all. The daemon waits at most 120 s for it, then kills it.
 //! - `cmdmx-media`: reads JSON lines on stdin and exits when stdin closes:
 //!   - `{"op":"open","stream":N,"ring":"/abs/path","source":{"kind":"file","path":"/abs"},
 //!     "max_side":256}`; `source.kind` is `file` or `ndi` (`{"kind":"ndi","name":…}`, ZON-14).
@@ -68,6 +74,10 @@ const HANG_SECS: f64 = 2.0;
 /// A helper that ran this long counts as healthy: the backoff starts over.
 const HEALTHY_SECS: f64 = 30.0;
 const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// TML-15: the largest sound file.
+const MAX_SOUND_BYTES: u64 = 500 * 1024 * 1024;
+/// TML-15: how long a sound's probe may take; a helper that hangs on a hostile file is killed.
+const SOUND_PROBE_SECS: u64 = 60;
 
 /// ZON-13: seconds to wait before start number `failures + 1`: 1, 2, 4 … 30.
 pub fn backoff(failures: u32) -> f64 {
@@ -673,20 +683,62 @@ fn copy_into(src: &Path, dst: &Path) -> Result<(), String> {
     })
 }
 
-fn probe(src: &Path, helper: &[String]) -> Result<serde_json::Value, String> {
+/// Runs the helper with `flag` (`--probe`, `--probe-sound`) on `src`; with a `limit` a helper
+/// that is still running by then is killed and that is an error.
+fn probe(
+    src: &Path,
+    helper: &[String],
+    flag: &str,
+    limit: Option<Duration>,
+) -> Result<serde_json::Value, String> {
     let (prog, args) = helper.split_first().ok_or("no media helper")?;
-    let out = Command::new(prog)
+    let mut child = Command::new(prog)
         .args(args)
-        .arg("--probe")
+        .arg(flag)
         .arg(src)
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("cannot run the media helper: {e}"))?;
-    if !out.status.success() {
-        let why = String::from_utf8_lossy(&out.stderr);
+    // Both pipes are read on threads, so a full pipe never keeps the helper from exiting.
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut p) = pipe {
+                drop(p.read_to_end(&mut buf));
+            }
+            buf
+        })
+    };
+    let out = drain(child.stdout.take().map(|p| Box::new(p) as _));
+    let err = drain(child.stderr.take().map(|p| Box::new(p) as _));
+    let deadline = limit.map(|l| Instant::now() + l);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if deadline.is_some_and(|d| Instant::now() >= d) => {
+                drop(child.kill());
+                drop(child.wait());
+                return Err(format!(
+                    "cannot read {}: the helper took too long",
+                    src.display()
+                ));
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            Err(e) => return Err(format!("cannot run the media helper: {e}")),
+        }
+    };
+    let (out, err) = (
+        out.join().unwrap_or_default(),
+        err.join().unwrap_or_default(),
+    );
+    if !status.success() {
+        let why = String::from_utf8_lossy(&err);
         return Err(format!("cannot read {}: {}", src.display(), why.trim()));
     }
-    serde_json::from_slice(&out.stdout).map_err(|e| format!("the media helper's answer: {e}"))
+    serde_json::from_slice(&out)
+        .map_err(|e| format!("{}: the media helper's answer: {e}", src.display()))
 }
 
 fn file_stem(p: &Path) -> String {
@@ -739,7 +791,7 @@ pub fn import(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, 
     if size > MAX_FILE_BYTES {
         return Err(format!("{}: over 2 GB", src.display()));
     }
-    let facts = probe(src, helper)?;
+    let facts = probe(src, helper, "--probe", None)?;
     let codec = facts
         .get("codec")
         .and_then(|c| c.as_str())
@@ -786,6 +838,115 @@ pub fn import(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, 
             .to_string(),
         ..Media::default()
     })
+}
+
+/// TML-15: copy a sound file into the media folder and describe it.
+pub fn import_sound(src: &Path, media_dir: &Path, helper: &[String]) -> Result<Media, String> {
+    let named = |why: &str| format!("{}: {why}", src.display());
+    let size = std::fs::metadata(src)
+        .map_err(|e| named(&e.to_string()))?
+        .len();
+    if size > MAX_SOUND_BYTES {
+        return Err(named("over 500 MB"));
+    }
+    let limit = Some(Duration::from_secs(SOUND_PROBE_SECS));
+    let facts = probe(src, helper, "--probe-sound", limit)?;
+    let duration = (facts.get("duration").and_then(|v| v.as_f64()))
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .ok_or_else(|| named("the helper could not read its length"))?;
+    let codec = facts.get("codec").and_then(|c| c.as_str());
+    let sha256 = sha256_hex(src)?;
+    let stem = file_stem(src);
+    let ext = (src.extension())
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let file = place(src, &stem, &ext, &sha256, media_dir)?;
+    Ok(Media {
+        kind: MediaKind::Audio,
+        name: stem,
+        file,
+        sha256,
+        bytes: size,
+        duration,
+        codec: codec.unwrap_or("unknown").to_string(),
+        ..Media::default()
+    })
+}
+
+/// TML-19: the peaks of a song, `per_second` of them a second, one byte each, as base64.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Waveform {
+    pub per_second: f64,
+    pub peaks: String,
+}
+
+/// TML-19: how long the helper may take to read a song; a cache file is far smaller than this.
+const WAVEFORM_SECS: u64 = 120;
+const MAX_PEAKS: usize = 120_000;
+const MAX_CACHE_BYTES: u64 = 256 * 1024;
+
+/// What the helper or the cache says, or why it is no waveform.
+fn waveform_of(v: &serde_json::Value) -> Result<Waveform, String> {
+    let per_second = (v.get("per_second").and_then(|n| n.as_f64()))
+        .filter(|n| n.is_finite() && *n > 0.0 && *n <= 100.0)
+        .ok_or("the waveform has no rate")?;
+    let peaks = v.get("peaks").and_then(|p| p.as_str()).unwrap_or_default();
+    let bytes = data_encoding::BASE64
+        .decode(peaks.as_bytes())
+        .map_err(|_| "the waveform is not base64")?;
+    if !(1..=MAX_PEAKS).contains(&bytes.len()) {
+        return Err("the waveform has no peaks or too many".into());
+    }
+    Ok(Waveform {
+        per_second,
+        peaks: peaks.to_string(),
+    })
+}
+
+/// TML-19: the waveform of a song, from the cache folder (`<sha256>.json`) or made by the helper
+/// and kept there. Only for a sound whose file is a plain name and whose hash is 64 hex digits,
+/// which is checked before anything is run or read. A cache that cannot be written is no error.
+// ponytail: one lock around look-and-make, so a file is never read twice; a song that takes the
+// helper its 120 s holds the other askers up that long. Per-hash locks when that is felt.
+pub fn waveform(
+    media: &Media,
+    media_dir: &Path,
+    cache_dir: &Path,
+    helper: &[String],
+) -> Result<Waveform, String> {
+    static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let name = &media.name;
+    if media.kind != MediaKind::Audio {
+        return Err(format!("{name} is no sound"));
+    }
+    if Path::new(&media.file).file_name() != Some(media.file.as_ref()) {
+        return Err(format!("{}: not a file name", media.file));
+    }
+    if media.sha256.len() != 64 || !media.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!("{name} has no hash"));
+    }
+    let _one_at_a_time = MAKING.lock().unwrap_or_else(|p| p.into_inner());
+    let kept = cache_dir.join(format!("{}.json", media.sha256.to_ascii_lowercase()));
+    let cached = std::fs::File::open(&kept).ok().and_then(|f| {
+        let mut text = Vec::new();
+        f.take(MAX_CACHE_BYTES).read_to_end(&mut text).ok()?;
+        waveform_of(&serde_json::from_slice(&text).ok()?).ok()
+    });
+    if let Some(w) = cached {
+        return Ok(w);
+    }
+    let limit = Some(Duration::from_secs(WAVEFORM_SECS));
+    let made = probe(&media_dir.join(&media.file), helper, "--waveform", limit)?;
+    let w = waveform_of(&made).map_err(|e| format!("{name}: {e}"))?;
+    let line = serde_json::json!({"per_second": w.per_second, "peaks": w.peaks}).to_string();
+    let part = kept.with_extension(format!("json.{}.part", std::process::id()));
+    let written = std::fs::create_dir_all(cache_dir)
+        .and_then(|()| std::fs::write(&part, line))
+        .and_then(|()| std::fs::rename(&part, &kept));
+    if written.is_err() {
+        drop(std::fs::remove_file(&part));
+    }
+    Ok(w)
 }
 
 /// ZON-12: put a found file back as `media.file`, if it is the same file; returns the name.
@@ -957,8 +1118,11 @@ pub fn import_many(
         let done = match ext.as_str() {
             "png" | "jpg" | "jpeg" | "heic" | "tif" | "tiff" => import_still(src, media_dir),
             "mov" | "mp4" | "m4v" => import(src, media_dir, helper),
+            "wav" | "aif" | "aiff" | "mp3" | "m4a" | "flac" => {
+                import_sound(src, media_dir, helper)
+            }
             _ => Err(format!(
-                "{path}: only PNG, JPEG, HEIC, TIFF, MOV, MP4 and M4V files"
+                "{path}: only PNG, JPEG, HEIC, TIFF, MOV, MP4, M4V, WAV, AIFF, MP3, M4A and FLAC files"
             )),
         };
         match done {

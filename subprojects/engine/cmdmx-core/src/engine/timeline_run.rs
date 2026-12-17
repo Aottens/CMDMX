@@ -606,7 +606,7 @@ impl Engine {
                         self.timeline_release_run(run, now, None);
                         return;
                     }
-                    AtEnd::Loop if self.timeline_reading.is_none() => {
+                    AtEnd::Loop if self.timeline_reading.is_none_or(|r| r.song) => {
                         self.timeline_loop(&mut run, length, p1, now);
                     }
                     _ => (run.playing, run.position) = (false, length),
@@ -1147,7 +1147,7 @@ impl Engine {
         // TML-12: where the last state holds, a clip drawn up to the end does not end there.
         let holds = match tl.at_end {
             AtEnd::Hold => true,
-            AtEnd::Loop => self.timeline_reading.is_some(),
+            AtEnd::Loop => self.timeline_reading.is_some_and(|r| !r.song),
             AtEnd::Release => false,
         };
         let last = secs(tl.length) - EPS;

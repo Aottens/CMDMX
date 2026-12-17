@@ -4,6 +4,7 @@
 //! changes nothing.
 
 use super::*;
+use crate::timeline::song_length;
 use crate::timeline::{
     Clip, CueEvent, Marker, Ms, Put, Timeline, TimelineChange, Track, MAX_ITEMS, MAX_LENGTH,
     MAX_MARKERS, MAX_TRACKS, MIN_LENGTH,
@@ -115,13 +116,28 @@ impl Engine {
         id: PlaybackId,
         change: &TimelineChange,
     ) -> Result<(), CoreError> {
-        self.edit_timeline(id, |_, t| {
+        self.edit_timeline(id, |e, t| {
+            if let Some(song) = change.song {
+                if let Some(m) = song {
+                    let Some(m) = e
+                        .media
+                        .iter()
+                        .find(|x| x.id == m && x.kind == MediaKind::Audio)
+                    else {
+                        return refuse(format!("Media {m} is no sound of the library"));
+                    };
+                    if !t.length_typed {
+                        t.length = song_length(m.duration);
+                    }
+                }
+                t.song = song;
+            }
             if let Some(seconds) = change.length {
                 let length = ms(seconds)?;
                 if length < MIN_LENGTH {
                     return refuse("A timeline is 1 second to 6 hours long");
                 }
-                t.length = length;
+                (t.length, t.length_typed) = (length, true);
             }
             if let Some(grid) = change.grid {
                 if grid.is_some_and(|g| !g.valid()) {
@@ -424,6 +440,16 @@ impl Engine {
             let Some(mut t) = (self.playbacks.get_mut(&id)).and_then(|p| p.timeline.take()) else {
                 continue;
             };
+            // TML-15: a song that is no sound of the show is left out, like a track.
+            let broken = t.song.is_some_and(|s| {
+                !self
+                    .media
+                    .iter()
+                    .any(|m| m.id == s && m.kind == MediaKind::Audio)
+            });
+            if broken {
+                (t.song, t.left_out) = (None, true);
+            }
             let before = t.item_count() + t.tracks.len();
             t.tracks.retain_mut(|track| {
                 let Some(p) = self

@@ -327,6 +327,46 @@ impl PositionFeed {
     }
 }
 
+/// TML-18: the `timecode` delta (what `Sound::info` says). Looked at most every 100 ms, and at
+/// once after `ask`; sent only when it changed.
+pub struct TimecodeFeed {
+    last: serde_json::Value,
+    next: f64,
+}
+
+impl TimecodeFeed {
+    /// What the snapshot just told the clients.
+    pub fn new(info: serde_json::Value) -> Self {
+        TimecodeFeed {
+            last: info,
+            next: 0.0,
+        }
+    }
+
+    /// The next `delta` looks at once.
+    pub fn ask(&mut self) {
+        self.next = 0.0;
+    }
+
+    pub fn delta(&mut self, sound: &crate::sound::Sound, now: f64) -> Option<String> {
+        if now < self.next {
+            return None;
+        }
+        self.next = now + 0.1;
+        let info = sound.info();
+        if info == self.last {
+            return None;
+        }
+        let mut message = info.clone();
+        if let Some(m) = message.as_object_mut() {
+            m.insert("v".into(), PROTOCOL.into());
+            m.insert("type".into(), "timecode".into());
+        }
+        self.last = info;
+        Some(message.to_string())
+    }
+}
+
 /// IPC-59: what a client watches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {

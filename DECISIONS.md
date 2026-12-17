@@ -5,6 +5,18 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-17 — A jump on a timeline stays within 10 ms (TML-34, FIX-124, owner)
+
+**Decision:** The limit of TML-34 stays: a jump costs at most 10 ms more than a tick, also in the largest timeline. FIX-124 makes
+the engine meet it, before the Timeline window (TLB-03) is built.
+
+**Alternatives considered:** put the limit at what a tick leaves, as the largest timeline now takes 11.7 to 15.1 ms and no frame
+is late.
+
+**Reasoning:** Dragging the playhead makes many jumps after each other, and older Macs are slower than the one it was measured on.
+
+**Reversal trigger:** FIX-124 cannot get there without a second way of computing the state at a position.
+
 ## 2026-12-16 — An ecosystem of apps that each run alone (IDEA-87, owner)
 
 **Decision:** The owner wants an ecosystem: CMDMX, CMDMXVIZ and later a presentation app (IDEA-87). Each is a complete app that

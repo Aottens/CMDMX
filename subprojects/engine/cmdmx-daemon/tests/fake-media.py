@@ -9,6 +9,10 @@ The first argument after `--fake` sets how it behaves:
   hang_after:N   stops writing after N frames in all, but stays alive and reads stdin
   malformed      its first frame says it is 999 pixels wide
   probe:<codec>  for --probe: the codec it reports (default h264)
+  sound:<codec>:<seconds>  for --probe-sound: what it reports (default lpcm, 12.5)
+  …;slow=<s>     for --probe-sound: it takes this long
+  wave=<path>;<per second>:<base64>  for --waveform: what it reports (default 100:AAECAw==), after
+                 a line added to the file <path>
   ndi:<a;b>      for --ndi-find: the NDI sources it finds, `;` between names; `ndi:none` is no
                  NDI runtime (it prints `available` false once and exits)
 An NDI stream (ZON-14, `source.kind` "ndi") whose name has SILENT sends nothing: ring status 2 and
@@ -45,6 +49,37 @@ def probe(args):
     sys.exit(0)
 
 
+def probe_sound(args):
+    """TML-15: the length in seconds and the codec of a sound file."""
+    codec, seconds = "lpcm", "12.5"
+    for a in args:
+        if a.startswith("sound:"):
+            _, codec, seconds = a.split(":", 2)
+        if ";slow=" in a:
+            time.sleep(float(a.split(";slow=")[1].split(";")[0]))
+    if not os.path.isfile(args[-1]):
+        print(f"cannot open {args[-1]}", file=sys.stderr)
+        sys.exit(1)
+    print(json.dumps({"duration": json.loads(seconds), "codec": codec}))
+    sys.exit(0)
+
+
+def waveform(args):
+    """TML-19: the peaks of a sound file."""
+    facts = "100:AAECAw=="
+    for a in args:
+        if a.startswith("wave="):
+            log, facts = a[len("wave="):].split(";", 1)
+            with open(log, "a") as f:
+                f.write("read\n")
+    if not os.path.isfile(args[-1]):
+        print(f"cannot open {args[-1]}", file=sys.stderr)
+        sys.exit(1)
+    per_second, peaks = facts.split(":", 1)
+    print(json.dumps({"per_second": float(per_second), "peaks": peaks}))
+    sys.exit(0)
+
+
 def ndi_find(mode):
     if mode == "ndi:none":
         print(json.dumps({"available": False, "sources": []}), flush=True)
@@ -57,15 +92,22 @@ def ndi_find(mode):
 
 def main():
     args = sys.argv[1:]
+    if "--sound" in args:
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-sound.py")
+        os.execv(sys.executable, [sys.executable, script] + args)
     if "--probe" in args:
         probe(args)
+    if "--probe-sound" in args:
+        probe_sound(args)
+    if "--waveform" in args:
+        waveform(args)
     if "--ndi-find" in args:
         ndi_find(args[args.index("--fake") + 1] if "--fake" in args else "")
     mode = "ok"
     if "--fake" in args:
         mode = args[args.index("--fake") + 1]
     limit = None
-    if ":" in mode and not mode.startswith(("probe", "ndi")):
+    if ":" in mode and not mode.startswith(("probe", "ndi", "sound")):
         mode, n = mode.split(":", 1)
         limit = int(n)
     streams = {}  # id -> [mmap, next slot, last write]

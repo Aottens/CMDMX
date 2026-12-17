@@ -32,6 +32,12 @@ and samples it at the members' points. If the helper exits, hangs or writes a ma
 last frame, the daemon logs once and restarts it after 1, 2, 4 … 30 s. The protocol and ring layout are in
 `subprojects/engine/cmdmx-daemon/src/media.rs`.
 
+The same program runs a second time as `cmdmx-media --sound` while the show has a timeline with a song (TML-16), apart from
+the one for video, so a broken video never stops the music. It plays the file on the chosen output and reports ten times a
+second where the song is by the sound card's clock, with the moment of the Mac's own clock that belongs to it; the daemon
+carries that position forward and gives it to the core as the timeline's clock. No tick waits for it: when it stops, hangs or
+has no output the position runs on by itself. Protocol and rules: `subprojects/engine/cmdmx-daemon/src/sound.rs`.
+
 Why two processes: a UI hang or crash must never stop DMX output. The daemon keeps running, holds the last look, and the app reconnects and re-syncs state. A supervisor (later) restarts the daemon from the last autosave if the daemon itself dies.
 
 ## Subprojects
@@ -41,7 +47,7 @@ Why two processes: a UI hang or crash must never stop DMX output. The daemon kee
   - `cmdmx-control` — the general MIDI and OSC control layer as pure code: MIDI and OSC decode/encode, mappings, pickup, feedback, learn, and surface profiles on top (Mackie Control first). No CoreMIDI or sockets; the daemon owns MIDI ports and the OSC socket (`control-surfaces.md`).
   - `cmdmx-daemon` — the only crate with I/O: sockets, serial, MIDI, timers, IPC server, autosave.
 - `subprojects/app/` — SwiftPM package. Renders state, sends commands. Zero lighting logic. Its second executable,
-  `cmdmx-media`, is the daemon's media helper: decoding only, no show state, no lighting logic.
+  `cmdmx-media`, is the daemon's media helper: decoding and playing the song only, no show state, no lighting logic.
 
 ## Key external dependencies
 - Rust crates (kept minimal, each one a decision): `serde`/`serde_json` (show file, IPC, scenarios), `thiserror` (error types); daemon: `serialport` (ENTTEC Pro: USB product string + raw port, default features off), `tungstenite` (IPC WebSocket, sync, one thread per client — no async runtime). `midir` (MIDI, macOS only, VS7-02). `hidapi` (Stream Decks, macOS only, default features off, VS7-06) and `libc` (SIGINT/SIGTERM blank the decks, unix). Control: `fontdue` and `jpeg-encoder` (key images, VS7-05).
