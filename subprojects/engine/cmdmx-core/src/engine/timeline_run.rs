@@ -16,7 +16,7 @@ const MIN_LINK: f64 = 0.025;
 const TINY: f32 = 1e-6;
 /// TML-05: a reading this far behind the position makes it wait; further back is a jump.
 const WAIT: f64 = 0.1;
-/// TML-05: a reading or a tick this far ahead of what was expected is a jump.
+/// TML-09: a reading this far ahead of what was expected is a jump.
 const LEAP: f64 = 0.25;
 
 /// TML-09, 34: a jump replays the last events in full as far as their work adds up to `BUDGET`;
@@ -572,7 +572,6 @@ impl Engine {
         if run.playing && jump.is_none() {
             match self.timeline_reading.filter(|r| r.position.is_finite()) {
                 None if self.timeline_reading.is_some() => {}
-                None if dt > LEAP => jump = Some(run.position + dt),
                 None => p1 += dt,
                 Some(r) if !r.running => {}
                 Some(r) => {

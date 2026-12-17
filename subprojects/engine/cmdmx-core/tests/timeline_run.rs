@@ -149,6 +149,35 @@ fn tml_05_a_look_at_zero_comes_on_with_the_first_tick() {
 }
 
 #[test]
+fn tml_05_a_late_tick_is_time_and_no_jump() {
+    let step = |f: u32| json!({"values": {f.to_string(): {"Dimmer": 1.0}}});
+    let mut r = Run::new(engine(json!([
+        {"id": 1, "kind": "Chase", "cues": [step(1), step(2), step(3)]},
+        look(4, 4),
+        tl(json!([
+            {"playback": 1, "clips": [clip(1, 1_000, 30_000)]},
+            {"playback": 4, "clips": [clip(2, 0, 30_000)]}
+        ]))
+    ])));
+    r.play();
+    r.go(1.7);
+    r.e.set_fader(4, 0.5, r.now).unwrap();
+    r.tick();
+    assert_eq!((r.lit(), r.dmx(7)), ([0, 255, 0], 128));
+    // The daemon stalls for 0.4 s. The steps of a chase take 0.5 s.
+    let at = r.position();
+    r.now += 0.4 - TICK;
+    r.tick();
+    near(r.position(), at + 0.4);
+    assert_eq!(
+        r.lit(),
+        [0, 0, 255],
+        "the chase goes on, not back to its start"
+    );
+    assert_eq!(r.dmx(7), 128, "the hand keeps its look");
+}
+
+#[test]
 fn tml_05_every_event_runs_once_whatever_the_tick_length() {
     let mut r = Run::new(song());
     r.play();
