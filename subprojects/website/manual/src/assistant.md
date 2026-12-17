@@ -2,7 +2,7 @@
 
 The boring part of programming, before a service, can be done by asking. An assistant such as Claude, in
 Claude Desktop or Claude Code on the same Mac, reads the show and sends the same commands the console does:
-"make a group per fixture type", "a colour palette for every colour fixture", "a cue list *Kerst* from this
+"make a group per fixture type", "a colour palette for every colour fixture", "a cue list *Evening* from this
 running order". You check the result on the plan and the tiles, and step back with **Undo** what you do not
 want.
 
@@ -45,32 +45,192 @@ refuses everyone.
 
 ## What it can and cannot do
 
-It can read the patch, the groups, palettes, cue lists, playbacks, effects, the programmer and what each fixture
-outputs. Allowed, it can do what you do from the programmer and the windows: select fixtures, set values, record
-groups, palettes, cues and cue lists, set times and legends, patch fixtures, run cue lists. It can save a copy
-of the show (**Save copy**), never over the show itself.
+Reading works whether or not you allow changes. Everything under **Make**, **Change** and **Run** needs the
+switch. The examples are only examples: ask in your own words and in your own language.
 
-It can never open, start, rename, merge or delete a show, change the outputs, touch fixtures over RDM, set up
-the phone remote or lock the console: it hears "The assistant cannot do that: do it in CMDMX". Its work reaches
-the disk as yours does, by the autosave.
+It works through the programmer, as you do, so what it selects and sets lights the rig. Ask it to work in
+[Blind](programming.md#blind) when the stage must not change.
 
-Every change it makes is one Undo step, as from the app, so you can step back through what it did one change at
-a time. The engine's log names each change it made ("assistant: group.record …"); **Console › Show engine log**
-shows it.
+### Fixtures and patch
+
+| | You can ask for | For example |
+| --- | --- | --- |
+| **Read** | Every fixture with its number, name, type, mode, address and place on the plan, and which are parked. What one fixture can do, what it puts out now, and which playback or palette decides that. | "Why is fixture 201 blue?" |
+| **Make** | Find a type in the library and patch a number of them. Import a GDTF or MVR file that is on this Mac. Make a simple profile from a list of channels. | "Patch eight LED Par 56 in 6-channel mode on universe 2, from number 201." |
+| **Change** | Number, name, address, mode and type. Park and unpark, copy, swap addresses, remove. Invert, limits, offset and freeze. Places on the plan: by measurement, in a line, grid or circle, aligned or spread evenly. | "Put 201 to 208 in a line, one metre apart, 4 metres up." |
+| **Run** | Locate, highlight, and the lamp on, lamp off and reset of a fixture that has them. | "Locate the two movers on the left." |
+
+Fixtures on a universe the show did not use yet make CMDMX send that universe too, as when you patch them yourself.
+
+### Groups
+
+| | You can ask for | For example |
+| --- | --- | --- |
+| **Read** | Every group, its name and its fixtures in order. | "Which fixtures are in no group?" |
+| **Make** | A group of any fixtures, in the order you want. | "Make a group per fixture type, with the name of the type." |
+| **Change** | Name, number, contents, copy and delete. | "Take 208 out of the group Wash." |
+
+### Palettes
+
+| | You can ask for | For example |
+| --- | --- | --- |
+| **Read** | Every palette with its name, number, window and the kind of attributes it holds, and how often it is used. | "Which palettes does no cue use?" |
+| **Make** | Colour palettes from a name, a LEE gel number or a white, and palettes for position, gobo, beam and effects. | "Make palettes for LEE 021, LEE 119 and a warm white, for every fixture that mixes colour." |
+| **Change** | Contents, name, icon, number and place. Every cue that uses the palette follows. | "Make the palette Amber a little redder." |
+| **Run** | Put a palette on a group, with a fade time. | "Fade the wash to Blue in four seconds." |
+
+Positions depend on how your fixtures hang, so aim them yourself, or tell it step by step while you watch.
+
+### Cue lists and cues
+
+| | You can ask for | For example |
+| --- | --- | --- |
+| **Read** | Every cue list with the number, name, times and link of each cue, and what one cue does with each fixture. | "What does cue 3 do with the front light?" |
+| **Make** | A whole [cue list from a running order](#a-cue-list-from-a-running-order), a chase, or a cue at the end, in between or with a number of your own. | "Add a cue *Encore* between 6 and 7, like cue 3 but brighter." |
+| **Change** | Fade and delay, in and out, 0 to 600 seconds. Its own times per kind of attribute, such as colour slower than intensity. Overlap and fixture order. How a cue starts: on Go, a time after the cue before it has finished, or a time after that cue started. Name, number, tracking, contents, copy, move and delete. | "Give every cue a fade of 3 seconds, and the last one 8." |
+| **Run** | Go, Back, Stop, go to a cue, pick the next cue. | "Set cue 5 as the next one." |
+
+### Playbacks
+
+| | You can ask for | For example |
+| --- | --- | --- |
+| **Read** | What is on every handle, its level, its options and whether it runs. | "Which handles on page 2 are free?" |
+| **Make** | A single look on a handle. | "Put a look *Work light* on 2.8, the front at 60 %." |
+| **Change** | Name, icon and halo. Times, release, priority, fader mode and the options of a list or chase. Copy, move and delete. The name of a page, and the times new cues start with. | "Move everything on page 3 to page 4." |
+| **Run** | Faders, Flash, Swop, Latch and Release, the tempo of a chase, the page. | "Release everything on the other pages." |
+
+### Effects
+
+| | You can ask for | For example |
+| --- | --- | --- |
+| **Read** | The gallery of looks, the effects that run in the programmer, and the effects in a cue. | "Which effects are in cue 4?" |
+| **Make** | An effect from the gallery on a group, then recorded in a cue or a palette. | "Put a slow Breathe on the wash and record it in cue 4." |
+| **Change** | Size, speed, spread, direction, order, colours and the other settings of the Effect window, for an effect in the programmer. Take an effect out of a cue. | "Half the speed, and from the middle out." |
+| **Run** | Start, restart in step, stop, tap the tempo. | "Stop the effect on the movers." |
+
+### Zones and media
+
+| | You can ask for | For example |
+| --- | --- | --- |
+| **Read** | Not yet: it cannot list the zones and media of the show. | |
+| **Make** | A zone around the selected fixtures or with a size in metres, empty or from a template. Layers with a colour, a moving picture, a video or an NDI source. Import a picture or video that is on this Mac. | "Make a zone *Back wall* around the wash, with the colour wave template." |
+| **Change** | Place, size and depth of a zone, its fixtures, the order and settings of its layers. Name, tags and file of a media entry; remove what nothing uses. | "Leave fixture 204 out of the zone you just made." |
+| **Run** | The zone's Intensity and the opacity of its layers, set in the programmer and recorded in a cue as for a fixture. Tap the zone's name on the plan first: the assistant sees what you selected. | "Bring the zone I selected up to 70 % and record it in cue 4." |
+
+Since it cannot read zones back, ask only for changes to a zone it has just made, and check the result in the Composer
+yourself.
+
+### Masters
+
+| | You can ask for | For example |
+| --- | --- | --- |
+| **Read** | The level of every master and of the Grand Master. | "Is a master holding the front light down?" |
+| **Make** | A group, BPM, rate or size master on a handle. | "Put a group master for the front light on 1.8." |
+| **Change** | Which group it masters, its options, its name. | "Let the master on 1.8 work on the group Wash." |
+| **Run** | Their levels, the tempo, the Grand Master, blackout. | "Grand Master to 80 %." |
+
+### Easy
+
+| | You can ask for | For example |
+| --- | --- | --- |
+| **Read** | Not the Easy view you have now. | |
+| **Make** | A whole [Easy view](easy.md): sections, tiles, names, Solo and the highest level of a fader. | "Make an Easy view with the six looks of page 1, one at a time, and a Grand Master up to 80 %." |
+| **Change** | Only by making the whole view again: the new one takes the place of the old one. The code stays, and Undo brings the old view back. | "Make the Easy view again, now with the cue list Evening as well." |
+| **Run** | A tile or a level bar. | "Press Go on the list tile." |
+
+### Timeline
+
+CMDMX has no Timeline window yet, so there is nothing to check its work on. The assistant can already make an empty
+timeline on a handle and read one. Filling it is not in the list of commands it gets, so do not count on it.
+
+### The stage in CMDMXVIZ
+
+| | You can ask for | For example |
+| --- | --- | --- |
+| **Read** | Every part with its size and place, and a picture of the scene from the front, the top, the side or as you see it. | "Show me the stage from the side." |
+| **Make** | Rooms, decks, boxes, stairs, screens, LED walls, trusses and pipes by their size in metres, and a glTF model that is on this Mac. | "A deck of 8 by 6 metres, 60 cm high, with a truss above the front edge at 4.5 metres." |
+| **Change** | Size, place, turn, colour and name; remove, undo and redo. | "Raise both trusses by half a metre." |
+| **Run** | The view of the window. | "Look from the top." |
+
+It needs CMDMXVIZ open: see [Building the stage](#building-the-stage).
+
+### The show
+
+It can list the shows in the folder, save a copy of this one (**Save copy**) and write the show report. "Save a copy called *Before rehearsal*" is a good first request.
+
+### What it never does
+
+These stay yours, also while the assistant is allowed. It hears "The assistant cannot do that: do it in CMDMX":
+
+- make, open, rename, merge or delete a show, save it under another name, collect its media or export an MVR;
+- change the outputs;
+- anything over RDM;
+- set up the phone remote, Easy on a tablet or a second Mac;
+- lock or unlock the console, or set the Easy code;
+- choose the sound output of a timeline.
+
+It cannot allow itself to change the show either: only you can.
+
+And some things it has no way to do:
+
+- see the stage: it knows the values CMDMX sends and, with CMDMXVIZ open, a picture of the scene;
+- start a cue at a time of day, or when it hears something;
+- set up a control surface: that is not in the list of commands it gets, so do it on the [Control screen](controls.md#the-control-screen).
+
+### Undo and saving
+
+Every change to the show is one Undo step, as from the app, so you can step back through what it did one change at a
+time. A cue list takes many steps: save a copy first and you can always go back to that. Running the show, such as Go, a
+fader or blackout, is not an Undo step, and neither is a profile it makes or deletes in the fixture library. Its work
+reaches the disk as yours does, by the autosave.
+
+The engine's log names each change it made ("assistant: group.record …"); **Console › Show engine log** shows it.
+
+## A cue list from a running order
+
+A running order becomes a cue list when each moment says what the light does. Write down, per moment:
+
+| What | Why | If you leave it out |
+| --- | --- | --- |
+| **Name** | You read it in the cue list, up to 32 characters. | CMDMX names the cue after its groups and palettes. |
+| **Groups** | Which lights take part. Use the names of your groups. | The assistant guesses. |
+| **Level** | In %, per group. Say which groups go out, too. | The group stays as the cue before left it. |
+| **Look or colour** | A palette, a colour or an effect, per group. | It stays as the cue before left it. |
+| **Fade time** | In seconds; a fade out of its own if you want one. | The *New cue times* of Playback Options, 0 seconds in a new show. |
+| **What starts the next cue** | Go, or by itself: a time after this cue has finished, or after it started. | Go. |
+
+That a group stays as it was is [tracking](cuelists.md#tracking): you only write down what changes.
+
+Make the groups first, or ask for them in the same request, and say which handle the list goes on. A complete request:
+
+> Make a cue list *Autumn evening* on handle 4.1, with my groups Front, Wash and Back. Make the colour palettes Amber,
+> Blue and Magenta for Wash if they are not there. Work in Blind. Every cue waits for Go unless I say otherwise.
+>
+> 1. Doors: Front 20 %, Wash 40 % in Amber, Back out. Fade 5 seconds.
+> 2. Welcome: Front 80 %, Wash 30 %. Fade 3 seconds.
+> 3. Song: Front 30 %, Wash 70 % in Blue, Back 50 %. Fade 2 seconds.
+> 4. Song, part two: Wash to Magenta, the rest stays. Fade 8 seconds. Starts by itself, 1 second after cue 3 has
+>    finished.
+> 5. Speaker: Front 80 %, Wash 20 % in Blue, Back out. Fade 3 seconds.
+> 6. Finale: Front 50 %, Wash 80 % in Amber, Back 80 %. Fade 5 seconds.
+> 7. Dark: everything out. Fade 4 seconds.
+>
+> Clear the programmer when you are done, turn Blind off, and show me the list with its times.
+
+Then go through it yourself, as you would with someone else's programming: raise the fader, press Go through every
+cue, and look at the plan. If a cue does not light what the list says, look for values left in the programmer, since they
+go before every cue list, and press **Clear** twice. Put one cue right by asking: "Cue 5: Front at 70 %, and fade in 4
+seconds."
 
 ## Asking
 
-Program at home on Art-Net, where nothing lights, and check the result on the plan. A few requests that work
-well:
+Program on Art-Net with no rig connected, where nothing lights, and check the result on the plan.
 
-- "Maak voor elk type armatuur een groep, met de naam van het type."
-- "Make a colour palette for red, amber, warm white and blue, for every fixture that can mix colour."
-- "Maak een cuelijst *Kerst* op playback 1 met deze volgorde: inloop (warm, 50 %), lezing (front spreker vol),
-  lied (blauw met front band), preek (front spreker), zegen (warm vol). Vijf seconden fade."
-- "Which fixtures are parked, and which have no place on the plan?"
+- Say it as you would to a colleague: which fixtures, what they do, where it goes. Names of groups and palettes
+  work better than numbers.
+- Ask for one thing, look, then ask for the next.
+- Let it check its own work: "Read cue 3 back and tell me what each group does."
 - "Undo your last two changes."
-
-Read through the cues it made before the service, as you would for someone else's programming.
 
 ## Building the stage
 
