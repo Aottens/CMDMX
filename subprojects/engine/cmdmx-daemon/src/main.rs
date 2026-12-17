@@ -278,6 +278,7 @@ fn main() {
     let mut history = History::default();
     let mut published = ipc::Published::new(&engine, outputs.statuses(), &autosave.state());
     let mut feed = live::Feed::new(&engine);
+    let mut timeline_feed = live::PositionFeed::new(&engine);
     let mut watchers = live::Watchers::default();
     let mut previews = preview::Previews::default();
 
@@ -908,6 +909,7 @@ fn main() {
                         let state = autosave.state();
                         published = ipc::Published::new(&engine, outputs.statuses(), &state);
                         feed = live::Feed::new(&engine);
+                        timeline_feed = live::PositionFeed::new(&engine);
                         // The snapshot below carries the labels; no `undo` delta for them.
                         let _ = published.undo_delta(&undo_info(&history));
                         clients.broadcast(&ipc::snapshot_with_assistant(
@@ -1236,6 +1238,9 @@ fn main() {
         }
         // IPC-58, IPC-59: the output, outside the tick, at most 10 per second.
         if let Some(msg) = feed.delta(&engine, now) {
+            clients.broadcast(&msg);
+        }
+        for msg in timeline_feed.delta(&engine, now) {
             clients.broadcast(&msg);
         }
         watchers.send(&engine, now);
@@ -1976,6 +1981,22 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         PlaybackDelete { ids } => engine.delete_playbacks(&ids),
         PageLegend { page, legend } => engine.set_page_legend(page, &legend),
         EasySet { sections } => engine.set_easy(sections),
+        TimelineCreate { handle, name } => {
+            engine.timeline_create(handle, name.as_deref()).map(drop)
+        }
+        TimelineSet { id, change } => engine.timeline_set(id, &change),
+        TimelineTrack { id, playback, on } => engine.timeline_track(id, playback, on),
+        TimelinePut { id, puts } => engine.timeline_put(id, &puts),
+        TimelineRemove { id, items } => engine.timeline_remove(id, &items),
+        TimelineMove { id, items, by } => engine.timeline_move(id, &items, by),
+        TimelineMarkers { id, markers } => engine.timeline_markers(id, markers),
+        TimelineTransport { id, action } => match action {
+            ipc::Transport::Play => engine.timeline_play(id, now),
+            ipc::Transport::Pause => engine.timeline_pause(id, now),
+            ipc::Transport::Stop => engine.timeline_stop(id, now),
+        },
+        TimelineSeek { id, to } => engine.timeline_seek(id, to, now),
+        TimelineMute { id, playback, on } => engine.timeline_mute(id, playback, on),
         EasyCode { code } => engine.set_easy_code(code.as_deref()),
         EasyTap {
             section,
@@ -2263,6 +2284,9 @@ fn class(cmd: &ipc::Command) -> Class {
         | ChaseXfade { .. }
         | CuelistAction { .. }
         | CuelistConnect { .. }
+        | TimelineTransport { .. }
+        | TimelineSeek { .. }
+        | TimelineMute { .. }
         | AttributeGroup { .. }
         | Highlight { .. }
         | Blind { .. }
@@ -2428,6 +2452,13 @@ fn class(cmd: &ipc::Command) -> Class {
         | PlaybackDelete { .. }
         | PageLegend { .. }
         | EasySet { .. }
+        | TimelineCreate { .. }
+        | TimelineSet { .. }
+        | TimelineTrack { .. }
+        | TimelinePut { .. }
+        | TimelineRemove { .. }
+        | TimelineMove { .. }
+        | TimelineMarkers { .. }
         | EasyCode { .. }
         | SettingsPlayback(_)
         | PlaybackOptions { .. }
@@ -2696,6 +2727,24 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         PlaybackDelete { ids } => (list_label("Delete", "playback", ids, None), None),
         PageLegend { page, .. } => (format!("Page {page} legend"), None),
         EasySet { .. } => ("Edit Easy view".into(), None),
+        TimelineCreate { .. } => ("New timeline".into(), None),
+        TimelineSet { .. } => ("Timeline options".into(), None),
+        TimelineTrack { on: true, .. } => ("Add track".into(), None),
+        TimelineTrack { .. } => ("Remove track".into(), None),
+        // UNDO-05: a drag on an edge or a point is one step.
+        TimelinePut { id, puts } => (
+            "Edit timeline".into(),
+            puts.iter()
+                .map(|p| p.id)
+                .collect::<Option<Vec<_>>>()
+                .map(|ids| format!("timeline.put:{id}:{ids:?}")),
+        ),
+        TimelineRemove { .. } => ("Remove from timeline".into(), None),
+        TimelineMove { id, items, .. } => (
+            "Move on timeline".into(),
+            Some(format!("timeline.move:{id}:{items:?}")),
+        ),
+        TimelineMarkers { .. } => ("Timeline markers".into(), None),
         EasyCode { .. } => ("Set Easy code".into(), None),
         SettingsPlayback(_) => ("Playback settings".into(), None),
         CueEdit { .. } => ("Edit cue".into(), None),
@@ -5737,6 +5786,69 @@ mod tests {
         assert_eq!(undo.to_string(), "Nothing to undo");
         let redo = undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"redo"}"#).unwrap_err();
         assert_eq!(redo.to_string(), "Nothing to redo");
+    }
+
+    #[test]
+    fn ipc_78_timeline_edits_are_steps_and_transport_is_live() {
+        let line = |s: &str| ipc::parse_command(s).unwrap();
+        for (cmd, edit) in [
+            (r#"{"v":1,"cmd":"timeline.create"}"#, true),
+            (r#"{"v":1,"cmd":"timeline.set","id":1,"length":9000}"#, true),
+            (
+                r#"{"v":1,"cmd":"timeline.track","id":1,"playback":1,"on":true}"#,
+                true,
+            ),
+            (r#"{"v":1,"cmd":"timeline.put","id":1,"items":[]}"#, true),
+            (
+                r#"{"v":1,"cmd":"timeline.remove","id":1,"items":[1]}"#,
+                true,
+            ),
+            (
+                r#"{"v":1,"cmd":"timeline.move","id":1,"items":[1],"by":5}"#,
+                true,
+            ),
+            (
+                r#"{"v":1,"cmd":"timeline.markers","id":1,"markers":[]}"#,
+                true,
+            ),
+            (r#"{"v":1,"cmd":"timeline.play","id":1}"#, false),
+            (r#"{"v":1,"cmd":"timeline.pause","id":1}"#, false),
+            (r#"{"v":1,"cmd":"timeline.stop","id":1}"#, false),
+            (r#"{"v":1,"cmd":"timeline.seek","id":1,"to":0}"#, false),
+            (
+                r#"{"v":1,"cmd":"timeline.mute","id":1,"playback":1,"on":true}"#,
+                false,
+            ),
+        ] {
+            let class = class(&line(cmd));
+            assert_eq!(class, if edit { Class::Edit } else { Class::Live }, "{cmd}");
+        }
+    }
+
+    #[test]
+    fn undo_05_a_timeline_drag_coalesces_and_nothing_else_does() {
+        let key = |s: &str| label(&ipc::parse_command(s).unwrap()).1;
+        let mv = r#"{"v":1,"cmd":"timeline.move","id":1,"items":[2,3],"by":5}"#;
+        assert!(key(mv).is_some());
+        assert_eq!(
+            key(mv),
+            key(r#"{"v":1,"cmd":"timeline.move","id":1,"items":[2,3],"by":9}"#)
+        );
+        assert_ne!(
+            key(mv),
+            key(r#"{"v":1,"cmd":"timeline.move","id":1,"items":[2],"by":5}"#)
+        );
+        let drag = |ids: &str| {
+            key(&format!(
+                r#"{{"v":1,"cmd":"timeline.put","id":1,"items":[{{"playback":1,{ids}"start":0,"points":[[0,0.0],[9,1.0]]}}]}}"#
+            ))
+        };
+        assert!(drag(r#""id":4,"#).is_some());
+        assert_eq!(drag(""), None);
+        assert_eq!(
+            key(r#"{"v":1,"cmd":"timeline.set","id":1,"length":9000}"#),
+            None
+        );
     }
 
     #[test]

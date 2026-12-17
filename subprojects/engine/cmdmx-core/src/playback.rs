@@ -24,6 +24,7 @@ use crate::effect::{Entry, Stack};
 use crate::palette::{RecordBy, RecordMode};
 use crate::patch::FixtureId;
 use crate::programmer::{GroupId, Item};
+use crate::timeline::Timeline;
 use crate::value::{Stored, Value};
 use crate::{CoreError, Timestamp};
 
@@ -440,6 +441,8 @@ pub enum Kind {
     GroupMaster,
     /// FX-54: masters the size of the effects that follow it.
     SizeMaster,
+    /// TML-01: tracks of clips and cue events over time; it has no cues.
+    Timeline,
 }
 
 impl Kind {
@@ -874,6 +877,7 @@ pub enum ButtonKind {
     RateMaster,
     GroupMaster,
     SizeMaster,
+    Timeline,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -898,6 +902,7 @@ impl ButtonKind {
             ButtonKind::BpmMaster => [Button::None, Button::Tap],
             ButtonKind::RateMaster => [Button::None, Button::None],
             ButtonKind::GroupMaster | ButtonKind::SizeMaster => [Button::None, Button::Flash],
+            ButtonKind::Timeline => [Button::Go, Button::Stop],
         }
     }
 
@@ -917,6 +922,7 @@ impl ButtonKind {
                 | (ButtonKind::BpmMaster, Tap)
                 | (ButtonKind::GroupMaster, Flash | Swop)
                 | (ButtonKind::SizeMaster, Flash)
+                | (ButtonKind::Timeline, Go | Back | Stop | Release)
         )
     }
 }
@@ -993,6 +999,9 @@ pub struct Playback {
     /// CUE-35, CUE-36: on a speed master only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub master: Option<Master>,
+    /// TML-01, 02: on a timeline only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeline: Option<Timeline>,
     /// In cue-number order (CUE-02); the merge reads the first until VS3-03. None on a master.
     pub cues: Vec<Cue>,
 }
@@ -1024,6 +1033,7 @@ impl Playback {
             list: ListOptions::default(),
             chase: ChaseOptions::default(),
             master: None,
+            timeline: None,
             cues: vec![Cue::new(values)],
         }
     }
@@ -1043,24 +1053,7 @@ impl Playback {
     /// `at` (none when `at` is Block or Solo), skipping Cue Only and Solo cues; without, only `at`.
     pub(crate) fn cue_state(&self, at: usize) -> State {
         let mut state = State::new();
-        let Some(cue) = self.cues.get(at) else {
-            return state;
-        };
-        // A chase never tracks: a step is its own values (CUE-29).
-        let tracks = self.list.tracking && self.kind != Kind::Chase;
-        let first = if tracks && !matches!(cue.track, Track::Block | Track::Solo) {
-            let before = self.cues.get(..at).unwrap_or_default();
-            before
-                .iter()
-                .rposition(|c| c.track == Track::Block)
-                .unwrap_or(0)
-        } else {
-            at
-        };
-        for (i, c) in self.cues.iter().enumerate().take(at + 1).skip(first) {
-            if i < at && matches!(c.track, Track::CueOnly | Track::Solo) {
-                continue;
-            }
+        for (i, c) in self.state_cues(at) {
             for (fixture, attributes) in &c.values {
                 for (name, stored) in attributes {
                     (state.entry(*fixture).or_default()).insert(name.clone(), (*stored, i));
@@ -1068,6 +1061,32 @@ impl Playback {
             }
         }
         state
+    }
+
+    /// The (item, attribute) pairs `cue_state(at)` holds, with repeats and without copies.
+    pub(crate) fn state_keys(&self, at: usize) -> impl Iterator<Item = (Item, &str)> {
+        (self.state_cues(at)).flat_map(|(_, c)| {
+            (c.values.iter()).flat_map(|(i, a)| a.keys().map(move |n| (*i, n.as_str())))
+        })
+    }
+
+    /// The cues (with their index) whose values make up the state of the cue at `at`.
+    fn state_cues(&self, at: usize) -> impl Iterator<Item = (usize, &Cue)> {
+        let cue = self.cues.get(at);
+        // A chase never tracks: a step is its own values (CUE-29).
+        let tracks = self.list.tracking && self.kind != Kind::Chase;
+        let first = match cue {
+            Some(cue) if tracks && !matches!(cue.track, Track::Block | Track::Solo) => {
+                let before = self.cues.get(..at).unwrap_or_default();
+                (before.iter())
+                    .rposition(|c| c.track == Track::Block)
+                    .unwrap_or(0)
+            }
+            _ => at,
+        };
+        let last = if cue.is_some() { at + 1 } else { 0 };
+        (self.cues.iter().enumerate().take(last).skip(first))
+            .filter(move |(i, c)| *i >= at || !matches!(c.track, Track::CueOnly | Track::Solo))
     }
 
     /// FX-27: the effect entries running in the cue at `at`, per member and attribute. With
@@ -1499,9 +1518,24 @@ pub struct PlaybackState {
     pub(crate) takeover_prev: Option<f32>,
     /// GRM-10: the fixtures a Take Over master has put in the programmer.
     pub(crate) taken: BTreeSet<FixtureId>,
+    /// TML-08: the fader of the timeline that drives this playback; `None` is 1.
+    pub(crate) over: Option<f32>,
+    /// TML-09: when the intensity master was last moved, so that a timeline's fall in Mode 1
+    /// does not depend on where the ticks lie.
+    pub(crate) moved: Option<Timestamp>,
 }
 
 impl PlaybackState {
+    /// TML-08: the intensity master as the merge reads it, times the timeline's fader.
+    pub(crate) fn out_master(&self) -> f32 {
+        self.master * self.over.unwrap_or(1.0)
+    }
+
+    /// TML-08: `effective_level` times the timeline's fader, for the Mode 2 crossfade.
+    pub(crate) fn out_level(&self) -> f32 {
+        self.effective_level() * self.over.unwrap_or(1.0)
+    }
+
     /// In the merge.
     pub fn is_active(&self) -> bool {
         self.activated.is_some()

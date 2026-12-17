@@ -20,6 +20,7 @@
 //! - [`image`]      images in the show (`specs/modules/effects.md` FX-86)
 //! - [`effect`]     effects: shapes, member positions, phase, clock, looks (`specs/modules/effects.md`)
 //! - [`zone`]       zones: a composed picture over a rectangle of the plan (`specs/modules/zones.md`)
+//! - [`timeline`]   what a timeline holds (`specs/modules/timeline.md` TML-01..04)
 //! - [`engine`]     the merge (`specs/modules/engine-merge.md`)
 //! - [`scenario`]   JSON scenario format used by `tests/scenarios/*.json`
 
@@ -45,6 +46,7 @@ pub mod programmer;
 pub mod report;
 pub mod scenario;
 pub mod show;
+pub mod timeline;
 pub mod undo;
 pub mod value;
 pub mod zone;
@@ -312,6 +314,9 @@ pub enum CoreError {
     /// EZY-02, EZY-04: an Easy view or code that is refused, with the reason as plain text.
     #[error("{0}")]
     InvalidEasy(String),
+    /// TML-02: a timeline edit that is refused, with the sentence the operator reads.
+    #[error("{0}")]
+    TimelineRefused(String),
     /// OUT-28: an output node edit that is refused, with the reason as plain text.
     #[error("{0}")]
     InvalidOutput(String),

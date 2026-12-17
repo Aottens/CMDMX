@@ -48,6 +48,7 @@ use cmdmx_core::programmer::{
     serialize_wire_item, serialize_wire_items, ChannelLevels, ClearLtp, ClearPrecedence, FanCurve,
     GroupId, GroupRecordMode, Item, ProgrammerSettingsChange, ProgrammerView, Resolution,
 };
+use cmdmx_core::timeline::{AtEnd, Grid, Marker, Put, Timeline, TimelineChange};
 use cmdmx_core::value::{Stored, Value};
 use cmdmx_core::zone::{Content, LayerSet, Rect, ZoneId, ZoneSet};
 use cmdmx_core::CoreError;
@@ -76,9 +77,19 @@ pub enum Usage {
     /// IPC-66: a group or a playback, answered with the controls that name it.
     Group(u32),
     Playback(PlaybackId),
+    /// TML-03: the events of a timeline on these cues of a list.
+    PlaybackCues(PlaybackId, Vec<CueNumber>),
     Fixtures(Vec<FixtureId>),
     /// IPC-60: one fixture, with the cues, palettes and groups listed instead of counted.
     Detail(FixtureId),
+}
+
+/// TML-35: `timeline.play`, `.pause` and `.stop`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Transport {
+    Play,
+    Pause,
+    Stop,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -673,6 +684,52 @@ pub enum Command {
     /// EZY-02: replaces the Easy view's sections.
     EasySet {
         sections: Vec<cmdmx_core::easy::Section>,
+    },
+    /// TML-35: an empty timeline; both of `handle` or none.
+    TimelineCreate {
+        handle: Option<(u16, u16)>,
+        name: Option<String>,
+    },
+    TimelineSet {
+        id: PlaybackId,
+        change: TimelineChange,
+    },
+    TimelineTrack {
+        id: PlaybackId,
+        playback: PlaybackId,
+        on: bool,
+    },
+    TimelinePut {
+        id: PlaybackId,
+        puts: Vec<Put>,
+    },
+    TimelineRemove {
+        id: PlaybackId,
+        items: Vec<u32>,
+    },
+    /// `by` in seconds.
+    TimelineMove {
+        id: PlaybackId,
+        items: Vec<u32>,
+        by: f64,
+    },
+    TimelineMarkers {
+        id: PlaybackId,
+        markers: Vec<Marker>,
+    },
+    TimelineTransport {
+        id: PlaybackId,
+        action: Transport,
+    },
+    /// `to` in seconds.
+    TimelineSeek {
+        id: PlaybackId,
+        to: f64,
+    },
+    TimelineMute {
+        id: PlaybackId,
+        playback: PlaybackId,
+        on: bool,
     },
     /// EZY-04: sets or clears the Easy code.
     EasyCode {
@@ -1670,6 +1727,62 @@ fn update_playbacks(v: &serde_json::Value) -> Result<Vec<UpdateTarget>, String> 
                 id: uint(t, "id")?,
                 cue: cue_number(t, "cue")?,
             })
+        })
+        .collect()
+}
+
+/// TML-35: the items of `timeline.put`. Times are whole ms on the wire, seconds in the core.
+fn timeline_puts(v: &serde_json::Value) -> Result<Vec<Put>, String> {
+    let secs = |ms: u32| f64::from(ms) / 1000.0;
+    (v.get("items").and_then(|i| i.as_array()))
+        .ok_or("invalid \"items\" (expected an array of clips and events)")?
+        .iter()
+        .map(|item| {
+            let (playback, id) = (uint(item, "playback")?, opt_uint(item, "id")?);
+            if item.get("points").is_some() {
+                let points = (item.get("points").and_then(|p| p.as_array()))
+                    .and_then(|a| {
+                        a.iter()
+                            .map(|p| match p.as_array()?.as_slice() {
+                                [t, l] => {
+                                    Some((secs(t.as_u64()?.try_into().ok()?), l.as_f64()? as f32))
+                                }
+                                _ => None,
+                            })
+                            .collect::<Option<Vec<_>>>()
+                    })
+                    .ok_or("invalid \"points\" (expected [ms, level] pairs)")?;
+                return Ok(Put {
+                    playback,
+                    id,
+                    start: secs(uint(item, "start")?),
+                    points: Some(points),
+                    cue: None,
+                });
+            }
+            Ok(Put {
+                playback,
+                id,
+                start: secs(uint(item, "time")?),
+                points: None,
+                cue: Some(match item.get("cue") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(_) => Some(cue_number(item, "cue")?),
+                }),
+            })
+        })
+        .collect()
+}
+
+/// The cue numbers of a non-empty `cues` array.
+fn cue_list(list: &serde_json::Value) -> Result<Vec<CueNumber>, String> {
+    (list.as_array())
+        .filter(|a| !a.is_empty())
+        .ok_or("\"cues\" must be a non-empty array of cue numbers")?
+        .iter()
+        .map(|n| {
+            (n.as_f64().and_then(CueNumber::new))
+                .ok_or("invalid cue number in \"cues\" (0.001 to 9999.999)".into())
         })
         .collect()
 }
@@ -2991,6 +3104,65 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             sections: serde_json::from_value(v.get("sections").cloned().unwrap_or_default())
                 .map_err(|e| format!("easy.set: {e}"))?,
         }),
+        Some("timeline.create") => Ok(Command::TimelineCreate {
+            handle: match (opt_uint(&v, "page")?, opt_uint(&v, "slot")?) {
+                (Some(page), Some(slot)) => Some((page, slot)),
+                (None, None) => None,
+                _ => return Err("give \"page\" and \"slot\" together".into()),
+            },
+            name: opt_string(&v, "name")?,
+        }),
+        Some("timeline.set") => Ok(Command::TimelineSet {
+            id: uint(&v, "id")?,
+            change: TimelineChange {
+                length: opt_uint::<u32>(&v, "length")?.map(|ms| f64::from(ms) / 1000.0),
+                grid: nullable::<Grid>(&v, "grid", "{bpm, first_beat} or null")?,
+                at_end: opt_field::<AtEnd>(&v, "at_end", "Hold, Release or Loop")?,
+            },
+        }),
+        Some("timeline.track") => Ok(Command::TimelineTrack {
+            id: uint(&v, "id")?,
+            playback: uint(&v, "playback")?,
+            on: boolean(&v, "on")?,
+        }),
+        Some("timeline.put") => Ok(Command::TimelinePut {
+            id: uint(&v, "id")?,
+            puts: timeline_puts(&v)?,
+        }),
+        Some("timeline.remove") => Ok(Command::TimelineRemove {
+            id: uint(&v, "id")?,
+            items: uint_list(&v, "item", "items")?,
+        }),
+        Some("timeline.move") => Ok(Command::TimelineMove {
+            id: uint(&v, "id")?,
+            items: uint_list(&v, "item", "items")?,
+            by: (v.get("by").and_then(|n| n.as_i64()))
+                .map(|ms| ms as f64 / 1000.0)
+                .ok_or("missing or invalid \"by\" (expected whole milliseconds)")?,
+        }),
+        Some("timeline.markers") => Ok(Command::TimelineMarkers {
+            id: uint(&v, "id")?,
+            markers: field(&v, "markers", "an array of {time, name}")?,
+        }),
+        Some(cmd @ ("timeline.play" | "timeline.pause" | "timeline.stop")) => {
+            Ok(Command::TimelineTransport {
+                id: uint(&v, "id")?,
+                action: match cmd {
+                    "timeline.play" => Transport::Play,
+                    "timeline.pause" => Transport::Pause,
+                    _ => Transport::Stop,
+                },
+            })
+        }
+        Some("timeline.seek") => Ok(Command::TimelineSeek {
+            id: uint(&v, "id")?,
+            to: f64::from(uint::<u32>(&v, "to")?) / 1000.0,
+        }),
+        Some("timeline.mute") => Ok(Command::TimelineMute {
+            id: uint(&v, "id")?,
+            playback: uint(&v, "playback")?,
+            on: boolean(&v, "on")?,
+        }),
         Some("easy.code") => Ok(Command::EasyCode {
             code: match v.get("code") {
                 Some(serde_json::Value::Null) => None,
@@ -3095,18 +3267,11 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
                 Some(_) if v.get("cue").is_some() => {
                     Err("give \"cue\" or \"cues\", not both".into())
                 }
-                Some(list) => {
-                    let cues = (list.as_array())
-                        .filter(|a| !a.is_empty())
-                        .ok_or("\"cues\" must be a non-empty array of cue numbers")?
-                        .iter()
-                        .map(|n| {
-                            (n.as_f64().and_then(CueNumber::new))
-                                .ok_or("invalid cue number in \"cues\" (0.001 to 9999.999)")
-                        })
-                        .collect::<Result<Vec<_>, _>>()?;
-                    Ok(Command::CueTimes { id, cues, change })
-                }
+                Some(list) => Ok(Command::CueTimes {
+                    id,
+                    cues: cue_list(list)?,
+                    change,
+                }),
             }
         }
         Some("cue.legend") => Ok(Command::CueEdit {
@@ -3244,10 +3409,13 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
         }
         Some("usage") => match (v.get("palette"), v.get("fixtures")) {
             (None, None) if v.get("group").is_some() != v.get("playback").is_some() => {
-                Ok(Command::Usage(if v.get("group").is_some() {
-                    Usage::Group(uint(&v, "group")?)
-                } else {
-                    Usage::Playback(uint(&v, "playback")?)
+                Ok(Command::Usage(match (v.get("group"), v.get("cues")) {
+                    (Some(_), None) => Usage::Group(uint(&v, "group")?),
+                    (None, None) => Usage::Playback(uint(&v, "playback")?),
+                    (None, Some(cues)) => {
+                        Usage::PlaybackCues(uint(&v, "playback")?, cue_list(cues)?)
+                    }
+                    (Some(_), Some(_)) => return Err("\"cues\" goes with \"playback\"".into()),
                 }))
             }
             (Some(_), None)
@@ -3535,6 +3703,33 @@ struct PlaybackEntry<'a> {
     stored: &'a StoredInfo,
     #[serde(flatten)]
     live: LiveInfo,
+    /// TML-35: read from the engine, not kept in `StoredInfo`: it may hold 5000 clips.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timeline: Option<TimelineWire<'a>>,
+}
+
+/// TML-35: a timeline as clients see it, in whole ms; not the id counter.
+#[derive(Serialize)]
+struct TimelineWire<'a> {
+    length: u32,
+    tracks: &'a [cmdmx_core::timeline::Track],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    markers: &'a [Marker],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grid: Option<Grid>,
+    at_end: AtEnd,
+}
+
+impl<'a> From<&'a Timeline> for TimelineWire<'a> {
+    fn from(t: &'a Timeline) -> Self {
+        TimelineWire {
+            length: t.length,
+            tracks: &t.tracks,
+            markers: &t.markers,
+            grid: t.grid,
+            at_end: t.at_end,
+        }
+    }
 }
 
 /// PBK-35: the pages' legends.
@@ -4295,6 +4490,8 @@ struct Snapshot<'a> {
     outputs: Vec<OutputJson>,
     /// IPC-58: what each fixture and cell outputs; deltas follow as `output`.
     output: Vec<crate::live::Entry>,
+    /// TML-35: deltas follow as `timeline_position`.
+    timeline_positions: Vec<crate::live::Position>,
     show: &'a ShowState,
     undo: &'a UndoInfo,
     /// CTL-39
@@ -4501,12 +4698,15 @@ fn to_json(value: &impl Serialize) -> String {
 }
 
 /// The whole playback list, stored part and live part together.
-fn entries<'a>(stored: &'a [StoredInfo], engine: &Engine) -> Vec<PlaybackEntry<'a>> {
+fn entries<'a>(stored: &'a [StoredInfo], engine: &'a Engine) -> Vec<PlaybackEntry<'a>> {
     stored
         .iter()
         .map(|s| PlaybackEntry {
             live: live_info(engine, s.id),
             stored: s,
+            timeline: (engine.playback(s.id))
+                .and_then(|p| p.timeline.as_ref())
+                .map(TimelineWire::from),
         })
         .collect()
 }
@@ -4595,6 +4795,7 @@ fn assistant_refusal(cmd: &str) -> Option<&'static str> {
         || family("remote.")
         || family("link.")
         || family("lock.")
+        || family("timecode.")
         || cmd == "easy.code"
     {
         Some(CANNOT)
@@ -4824,6 +5025,7 @@ pub fn snapshot_with_assistant(
         effect_catalogue: effect_catalogue(),
         outputs: output_jsons(outputs),
         output: crate::live::entries(engine),
+        timeline_positions: crate::live::positions(engine),
         show,
         undo,
         control,
@@ -5082,7 +5284,17 @@ pub fn usage(
             (engine.playbacks().any(|p| p.id == *id))
                 .then_some(())
                 .ok_or(CoreError::UnknownPlayback(*id))?;
-            serde_json::json!({"v": PROTOCOL, "type": "usage", "playback": id, "controls": controls})
+            let (places, timelines) = engine.timeline_places(&[*id]);
+            serde_json::json!({"v": PROTOCOL, "type": "usage", "playback": id, "controls": controls,
+                "places": places, "timelines": timelines})
+        }
+        Usage::PlaybackCues(id, cues) => {
+            engine
+                .playback(*id)
+                .ok_or(CoreError::UnknownPlayback(*id))?;
+            let (places, timelines) = engine.timeline_cue_places(*id, cues);
+            serde_json::json!({"v": PROTOCOL, "type": "usage", "playback": id, "cues": cues,
+                "places": places, "timelines": timelines})
         }
         Usage::Fixtures(ids) => {
             let u = engine.fixture_usage(ids);
@@ -5333,6 +5545,9 @@ pub struct Published {
     values: Vec<Values>,
     /// CUE-59: the same for every cue's effect entries.
     effects: Vec<Vec<effect::Entry>>,
+    /// TML-35: compared in place, only when `Engine::edits` moved; cloned only on a change.
+    timelines: Vec<(PlaybackId, Timeline)>,
+    timelines_edits: u64,
     live: BTreeMap<PlaybackId, LiveInfo>,
     connected: Option<PlaybackId>,
     grand_master: f32,
@@ -5381,6 +5596,12 @@ fn cue_effects(engine: &Engine) -> impl Iterator<Item = &Vec<effect::Entry>> {
         .flat_map(|p| p.cues.iter().map(|c| &c.effects))
 }
 
+fn timelines(engine: &Engine) -> impl Iterator<Item = (PlaybackId, &Timeline)> {
+    engine
+        .playbacks()
+        .filter_map(|p| Some((p.id, p.timeline.as_ref()?)))
+}
+
 fn cue_values(engine: &Engine) -> impl Iterator<Item = &Values> {
     engine
         .playbacks()
@@ -5393,6 +5614,8 @@ impl Published {
             stored: stored_infos(engine),
             values: cue_values(engine).cloned().collect(),
             effects: cue_effects(engine).cloned().collect(),
+            timelines: timelines(engine).map(|(i, t)| (i, t.clone())).collect(),
+            timelines_edits: engine.edits(),
             live: engine
                 .playbacks()
                 .map(|p| (p.id, live_info(engine, p.id)))
@@ -5458,7 +5681,21 @@ impl Published {
         if effects_changed {
             self.effects = cue_effects(engine).cloned().collect();
         }
-        if values_changed || effects_changed || stored_changed(&self.stored, &stored) {
+        let timelines_changed = engine.edits() != self.timelines_edits
+            && !self
+                .timelines
+                .iter()
+                .map(|(i, t)| (*i, t))
+                .eq(timelines(engine));
+        self.timelines_edits = engine.edits();
+        if timelines_changed {
+            self.timelines = timelines(engine).map(|(i, t)| (i, t.clone())).collect();
+        }
+        if values_changed
+            || effects_changed
+            || timelines_changed
+            || stored_changed(&self.stored, &stored)
+        {
             out.push(to_json(&PlaybacksDelta {
                 v: PROTOCOL,
                 kind: "playbacks",
@@ -12033,6 +12270,141 @@ mod tests {
     }
 
     #[test]
+    fn ipc_78_timeline_commands_parse_in_whole_ms() {
+        let ok = |s: &str| parse_command(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"timeline.create","page":9,"slot":1,"name":"A"}"#),
+            Command::TimelineCreate {
+                handle: Some((9, 1)),
+                name: Some("A".into())
+            }
+        );
+        let Command::TimelineSet { change, .. } = ok(
+            r#"{"v":1,"cmd":"timeline.set","id":3,"length":225000,"grid":{"bpm":120.0,"first_beat":250},"at_end":"Loop"}"#,
+        ) else {
+            panic!("not a set");
+        };
+        assert_eq!(change.length, Some(225.0));
+        assert_eq!(change.at_end, Some(AtEnd::Loop));
+        assert!(matches!(change.grid, Some(Some(g)) if g.first_beat == 250));
+        let Command::TimelineSet { change, .. } =
+            ok(r#"{"v":1,"cmd":"timeline.set","id":3,"grid":null}"#)
+        else {
+            panic!("not a set");
+        };
+        assert_eq!(change.grid, Some(None));
+        let Command::TimelinePut { puts, .. } = ok(r#"{"v":1,"cmd":"timeline.put","id":3,"items":[
+                {"playback":1,"start":1500,"points":[[0,0.0],[500,1.0]]},
+                {"playback":2,"id":7,"time":2000,"cue":4},{"playback":2,"time":3000,"cue":null}]}"#)
+        else {
+            panic!("not a put");
+        };
+        assert_eq!(
+            (puts[0].start, puts[0].points.clone()),
+            (1.5, Some(vec![(0.0, 0.0), (0.5, 1.0)]))
+        );
+        assert_eq!((puts[1].id, puts[1].cue), (Some(7), Some(Some(q(4.0)))));
+        assert_eq!((puts[2].id, puts[2].cue), (None, Some(None)));
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"timeline.move","id":3,"items":[1,2],"by":-500}"#),
+            Command::TimelineMove {
+                id: 3,
+                items: vec![1, 2],
+                by: -0.5
+            }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"timeline.seek","id":3,"to":33000}"#),
+            Command::TimelineSeek { id: 3, to: 33.0 }
+        );
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"timeline.pause","id":3}"#),
+            Command::TimelineTransport {
+                id: 3,
+                action: Transport::Pause
+            }
+        );
+        for line in [
+            r#"{"v":1,"cmd":"timeline.track","id":3,"playback":1,"on":true}"#,
+            r#"{"v":1,"cmd":"timeline.remove","id":3,"items":[1]}"#,
+            r#"{"v":1,"cmd":"timeline.markers","id":3,"markers":[{"time":1,"name":"x"}]}"#,
+            r#"{"v":1,"cmd":"timeline.mute","id":3,"playback":1,"on":false}"#,
+            r#"{"v":1,"cmd":"timeline.play","id":3}"#,
+            r#"{"v":1,"cmd":"timeline.stop","id":3}"#,
+            r#"{"v":1,"cmd":"timeline.create"}"#,
+        ] {
+            ok(line);
+        }
+    }
+
+    #[test]
+    fn ipc_78_a_broken_timeline_command_is_an_error() {
+        for line in [
+            r#"{"v":1,"cmd":"timeline.create","page":9}"#,
+            r#"{"v":1,"cmd":"timeline.set","id":3,"at_end":"Explode"}"#,
+            r#"{"v":1,"cmd":"timeline.set","id":3,"length":1.5}"#,
+            r#"{"v":1,"cmd":"timeline.set","id":3,"grid":{"bpm":"x"}}"#,
+            r#"{"v":1,"cmd":"timeline.put","id":3,"items":"x"}"#,
+            r#"{"v":1,"cmd":"timeline.put","id":3,"items":[{"playback":1}]}"#,
+            r#"{"v":1,"cmd":"timeline.put","id":3,"items":[{"playback":1,"points":[[0,1]]}]}"#,
+            r#"{"v":1,"cmd":"timeline.put","id":3,"items":[{"playback":1,"time":5,"cue":"x"}]}"#,
+            r#"{"v":1,"cmd":"timeline.move","id":3,"items":[1]}"#,
+            r#"{"v":1,"cmd":"timeline.remove","id":3,"items":[]}"#,
+            r#"{"v":1,"cmd":"timeline.seek","id":3,"to":-1}"#,
+            r#"{"v":1,"cmd":"timeline.mute","id":3,"playback":1}"#,
+            r#"{"v":1,"cmd":"timeline.nonsense","id":3}"#,
+            r#"{"v":1,"cmd":"usage","playback":1,"cues":[]}"#,
+            r#"{"v":1,"cmd":"usage","group":1,"cues":[1]}"#,
+        ] {
+            assert!(parse_command(line).is_err(), "{line}");
+        }
+    }
+
+    #[test]
+    fn tml_03_usage_of_a_list_counts_the_events_on_its_cues() {
+        let mut e = mid_engine();
+        let id = e.timeline_create(Some((9, 1)), None).unwrap();
+        e.timeline_put(
+            id,
+            &[
+                Put {
+                    playback: 5,
+                    id: None,
+                    start: 1.0,
+                    points: None,
+                    cue: Some(Some(q(2.0))),
+                },
+                Put {
+                    playback: 5,
+                    id: None,
+                    start: 2.0,
+                    points: None,
+                    cue: Some(None),
+                },
+            ],
+        )
+        .unwrap();
+        let Command::Usage(query) =
+            parse_command(r#"{"v":1,"cmd":"usage","playback":5,"cues":[2]}"#).unwrap()
+        else {
+            panic!("not a usage");
+        };
+        let v = parse(&usage(&e, &query, vec![]).unwrap());
+        assert_eq!(
+            v,
+            json!({"v":1,"type":"usage","playback":5,"cues":[2.0],"places":1,"timelines":1})
+        );
+        let v = parse(&usage(&e, &Usage::Playback(5), vec![]).unwrap());
+        assert_eq!((&v["places"], &v["timelines"]), (&json!(2), &json!(1)));
+    }
+
+    #[test]
+    fn ipc_78_an_assistant_never_touches_the_timecode() {
+        assert_eq!(assistant_refusal("timecode.set"), Some(CANNOT));
+        assert_eq!(assistant_refusal("timeline.create"), None);
+    }
+
+    #[test]
     fn cue_79_snapshot_list_and_cues_carry_the_options() {
         let mut e = list_engine();
         let plain = parse(&snapshot(
@@ -12213,7 +12585,7 @@ mod tests {
             r#"{"v":1,"cmd":"playback.bpm","id":3}"#,
             r#"{"v":1,"cmd":"playback.record","page":1,"slot":2,"mode":"Append","cue":3}"#,
             r#"{"v":1,"cmd":"playback.record","page":1,"slot":2,"update_mode":"Sideways"}"#,
-            r#"{"v":1,"cmd":"playback.options","id":2,"kind":"Timeline"}"#,
+            r#"{"v":1,"cmd":"playback.options","id":2,"kind":"Song"}"#,
             r#"{"v":1,"cmd":"playback.options","id":3,"chase":{"direction":"Sideways"}}"#,
             r#"{"v":1,"cmd":"playback.options","id":3,"list":"Loop"}"#,
             r#"{"v":1,"cmd":"cue.times","id":2,"fade_in":3}"#,
