@@ -7,6 +7,7 @@
 use std::cmp::Ordering;
 
 use super::*;
+use crate::cuelist::ListRun;
 use crate::timeline::{AtEnd, Clip, Ms, Reading, Timeline, TimelineLive, Track};
 
 const EPS: f64 = 1e-9;
@@ -31,6 +32,14 @@ const STEP: f64 = 0.025;
 const STEPS: usize = 64;
 /// A link chain that has run this many links without an event is looked at for a loop.
 const CHAIN: usize = 64;
+/// TML-34: a list looping by its links, in a jump, is skipped by whole rounds only once a round
+/// ended as the one before did (`same_round`). ponytail: after `CREEP` links without that it is
+/// skipped anyway, so a jump stays bounded; a list that never settles may then differ from
+/// playing. Raise it or compare more if that shows.
+const CREEP: usize = 1024;
+/// TML-09: what is done at a moment of its own may sit this far after it or before a tick
+/// (float error of the subtraction that places it).
+const SLACK: f64 = 1e-6;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Wake {
@@ -53,6 +62,11 @@ struct TrackRun {
     list: bool,
     /// The links run since the last event while a jump replays: (cue, position).
     chain: Vec<(CueNumber, f64)>,
+    /// The cue of the last link that closed a round of a looping list, and the list as it was
+    /// then: the next round is skipped only if it ends the same (TML-34).
+    round: Option<(CueNumber, ListRun)>,
+    /// The links run in this loop since the rounds were last skipped (see `CREEP`).
+    links: usize,
 }
 
 impl TrackRun {
@@ -65,6 +79,8 @@ impl TrackRun {
             clip: None,
             list: false,
             chain: Vec::new(),
+            round: None,
+            links: 0,
         }
     }
 }
@@ -613,6 +629,7 @@ impl Engine {
                 }
             }
         }
+        self.timeline_between(&run, run.position, now);
         self.timeline_follow(&run);
         self.timeline = Some(run);
     }
@@ -860,17 +877,34 @@ impl Engine {
         }
         // The ticks that were not there let the releases that are over go; one that ends at
         // `now` still merges in this tick (PBK-20).
-        self.timeline_substeps(run, t, now);
-        self.timeline_late_kills(run, now);
-        self.timeline_expire(run, now - EPS);
+        self.timeline_between(run, t, now);
+    }
+
+    /// TML-09: what happens between the events at moments of its own: the master under a
+    /// falling line, looks whose master reaches 0, releases that end. Done at those moments
+    /// in a jump and in every playing tick alike, so playing does not depend on where its
+    /// ticks fall. `pos` is the position on the line at `now`.
+    fn timeline_between(&mut self, run: &TimelineRun, pos: f64, now: Timestamp) {
+        self.timeline_substeps(run, pos, now);
+        self.timeline_late_kills(run, pos, now);
+        self.timeline_expire(run, pos, now - EPS);
     }
 
     /// TML-34: a list that loops by its links, in a jump: after `CHAIN` links without an event
     /// it is where it was one round ago, so whole rounds are skipped (its list clock and its
     /// wake move along) up to a round before the next event of any track, or the end of the jump.
+    /// A round is skipped only once it ended as the one before (`same_round`), or after `CREEP`
+    /// links. `s` is the moment of the event, `pos` its position on the line.
     // ponytail: events of other tracks inside the skipped time see the list as it will be after
     // it; shorter rounds of skipping if that ever shows.
-    fn timeline_skip_rounds(&mut self, run: &mut TimelineRun, ti: usize, pos: f64, cue: CueNumber) {
+    fn timeline_skip_rounds(
+        &mut self,
+        run: &mut TimelineRun,
+        ti: usize,
+        pos: f64,
+        s: f64,
+        cue: CueNumber,
+    ) {
         let Some(track) = run.tracks.get_mut(ti) else {
             return;
         };
@@ -884,6 +918,20 @@ impl Engine {
         else {
             return;
         };
+        track.links += 1;
+        let Some(list) = self.states.get(&track.playback).map(|st| &st.run) else {
+            return;
+        };
+        if track.links < CREEP {
+            match &track.round {
+                Some((c, _)) if *c != cue => return,
+                Some((_, b)) if list.same_round(b, s, pos - before) => {}
+                _ => {
+                    track.round = Some((cue, list.clone()));
+                    return;
+                }
+            }
+        }
         let period = pos - before;
         let next = (self.playbacks.get(&run.id))
             .and_then(|p| p.timeline.as_ref())
@@ -902,6 +950,7 @@ impl Engine {
         }
         let by = rounds * period;
         track.chain.clear();
+        (track.round, track.links) = (None, 0);
         if let Some(w) = track.wake.as_mut() {
             w.0 += by;
         }
@@ -1118,7 +1167,13 @@ impl Engine {
             let s = if chase {
                 now // TML-09: a chase starts at its beginning
             } else {
-                now - (stamp_end - key.pos).max(0.0)
+                // An event on the moment of a tick happens exactly then: no float error left.
+                let behind = stamp_end - key.pos;
+                if behind > EPS {
+                    now - behind
+                } else {
+                    now
+                }
             };
             self.timeline_do(run, key, thing, s);
             after = Some(key);
@@ -1257,16 +1312,17 @@ impl Engine {
     /// One thing, at the moment `s`.
     fn timeline_do(&mut self, run: &mut TimelineRun, key: Key, thing: Thing, s: Timestamp) {
         let ti = key.track;
-        if run.jumping {
-            self.timeline_substeps(run, key.pos, s);
-            self.timeline_late_kills(run, s);
-        }
+        self.timeline_substeps(run, key.pos, s);
+        self.timeline_late_kills(run, key.pos, s);
+        self.timeline_expire(run, key.pos, s);
         self.timeline_lines(run, key.pos);
-        self.timeline_expire(run, s);
         let Some(t) = run.tracks.get(ti) else {
             return;
         };
         let (pb, hand, wake) = (t.playback, t.hand, t.wake);
+        if let Some(state) = self.states.get_mut(&pb) {
+            state.run.finish(s);
+        }
         let target = match (thing, wake) {
             (Thing::Cue(i), _) => (self.playbacks.get(&run.id))
                 .and_then(|p| p.timeline.as_ref())
@@ -1331,7 +1387,7 @@ impl Engine {
                 Some((_, Wake::Link(cue))) => {
                     self.cue_event(run, ti, key.pos, s, Some(cue));
                     if run.jumping {
-                        self.timeline_skip_rounds(run, ti, key.pos, cue);
+                        self.timeline_skip_rounds(run, ti, key.pos, s, cue);
                     }
                 }
                 Some((_, Wake::Fallen)) | None => {}
@@ -1517,19 +1573,20 @@ impl Engine {
             .map_or(0.0, |p| f64::from(p.times().fade_out));
         // The fall reaches 0 `from * fade_out` after it began, which can be before `s`.
         if let (Some((since, from)), Some(t)) = (fall, run.tracks.get_mut(ti)) {
-            let at = pos - (s - since) + f64::from(from) * fade_out + 1e-6;
+            let at = pos - (s - since) + f64::from(from) * fade_out + SLACK;
             t.wake = Some((at.max(pos), Wake::Fallen));
         }
     }
 
     /// A look under a falling line in Mode 1 follows it with a master that falls no faster than
     /// its fade out, which depends on where the ticks were; between two events the ticks that
-    /// were not there are done in at most `STEPS` steps (the line is read at each).
+    /// were not there are done in at most `STEPS` steps of a quarter of `STEP`, for any gap
+    /// since its master moved (the line is read at each).
     fn timeline_substeps(&mut self, run: &TimelineRun, pos: f64, s: Timestamp) {
         let Some(tl) = (self.playbacks.get(&run.id)).and_then(|p| p.timeline.as_ref()) else {
             return;
         };
-        let mut steps: Vec<(PlaybackId, f32, Timestamp)> = Vec::new();
+        let mut steps = std::mem::take(&mut self.timeline_steps);
         for (ti, t) in run.tracks.iter().enumerate() {
             let (Some(state), Some(p)) = (
                 self.states.get(&t.playback),
@@ -1542,7 +1599,7 @@ impl Engine {
             else {
                 continue;
             };
-            let Some(moved) = state.moved.filter(|m| s - m > 2.0 * STEP) else {
+            let Some(moved) = state.moved.filter(|m| s > *m) else {
                 continue;
             };
             let slow = p.fader_mode == FaderMode::Mode1 && p.times().fade_out > 0.0;
@@ -1550,7 +1607,7 @@ impl Engine {
             if is_list(p) || !slow || !falling || state.over.is_none() || !state.is_active() {
                 continue;
             }
-            let n = (((s - moved) / STEP).ceil() as usize).clamp(2, STEPS);
+            let n = (((s - moved) / (STEP / 4.0)).ceil() as usize).clamp(1, STEPS);
             // Where its fade in begins and ends the master changes its way: a step on each.
             let times = p.times();
             let kinks = state.fired_at.into_iter().flat_map(|f| {
@@ -1562,11 +1619,11 @@ impl Engine {
             for u in even.chain(kinks) {
                 let (level, rising) = level_at(clip, pos - (s - u));
                 let level = if level <= 0.0 && rising { TINY } else { level };
-                steps.push((t.playback, level, u));
+                steps.push((t.playback, level, u, steps.len()));
             }
         }
-        steps.sort_by(|a, b| a.2.total_cmp(&b.2));
-        for (id, level, u) in steps {
+        steps.sort_unstable_by(|a, b| a.2.total_cmp(&b.2).then(a.3.cmp(&b.3)));
+        for (id, level, u, _) in steps.drain(..) {
             let mut settled = false;
             if let Some(state) = self.states.get_mut(&id) {
                 // The master only moves, which reads nothing, unless it starts or ends here.
@@ -1578,12 +1635,15 @@ impl Engine {
             }
             self.update_one(id, u);
         }
+        self.timeline_steps = steps;
     }
 
     /// A look whose fader fell to 0 slowly (Mode 1) is killed when its master reaches 0, which the
     /// ticks between the events would have seen: it is updated at that moment, with the level
-    /// the last event left (the line is read for the new event after this).
-    fn timeline_late_kills(&mut self, run: &TimelineRun, s: Timestamp) {
+    /// the last event left (the line is read for the new event after this). Each is done at its
+    /// moment, with the lines of the other tracks as they were then (`pos` is the position
+    /// at `s`); `SLACK` keeps one that falls on `s` from being lost to float error.
+    fn timeline_late_kills(&mut self, run: &TimelineRun, pos: f64, s: Timestamp) {
         let mut late: Vec<(Timestamp, PlaybackId)> = Vec::new();
         for t in &run.tracks {
             let (Some(state), Some(p)) = (
@@ -1604,11 +1664,16 @@ impl Engine {
                 (None, Some(m)) => Some(m + f64::from(state.master) * slow),
                 _ => None,
             };
-            late.extend(at.filter(|at| *at <= s).map(|at| (at, t.playback)));
+            late.extend(
+                at.map(|at| at + SLACK)
+                    .filter(|at| *at <= s + 2.0 * SLACK)
+                    .map(|at| (at, t.playback)),
+            );
         }
         late.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (at, id) in late {
-            self.timeline_expire(run, at); // what ended before it, in its order
+            self.timeline_expire(run, pos - (s - at), at); // what ended before it, in its order
+            self.timeline_lines(run, pos - (s - at));
             self.timeline_settle_to(id, at, None, run);
             self.update_one(id, at);
         }
@@ -1616,8 +1681,9 @@ impl Engine {
 
     /// What a tick does to a release that is over: its end value goes into `held` and it is
     /// dropped. For the playbacks of the tracks at the moment an event happens, each at the
-    /// moment its release ended.
-    fn timeline_expire(&mut self, run: &TimelineRun, s: Timestamp) {
+    /// moment its release ended, with the lines of the other tracks as they were then (`pos` is
+    /// the position at `s`).
+    fn timeline_expire(&mut self, run: &TimelineRun, pos: f64, s: Timestamp) {
         // In the order they ended: a release that ends later was still merging with the others.
         let mut over: Vec<(Timestamp, PlaybackId)> = Vec::new();
         for t in &run.tracks {
@@ -1634,6 +1700,7 @@ impl Engine {
         }
         over.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (end, id) in over {
+            self.timeline_lines(run, pos - (s - end));
             self.timeline_settle_to(id, end, None, run);
             // It has had its last tick: a later settle must not see it again.
             if let Some(state) = self.states.get_mut(&id) {

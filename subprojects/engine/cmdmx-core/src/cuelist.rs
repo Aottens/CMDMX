@@ -25,6 +25,8 @@ use crate::Timestamp;
 
 /// Allowance for float error when a link falls due (CUE-20).
 const EPSILON: f64 = 1e-6;
+/// TML-34: two levels this close are the same when rounds of a list are compared.
+const LEVEL_NEAR: f32 = 1e-5;
 
 /// item → attribute → the list's value for it.
 type Fades = BTreeMap<Item, BTreeMap<String, ListFade>>;
@@ -328,6 +330,47 @@ impl ListRun {
     /// The (item, attribute) pairs the list has a fade for (PBK-47).
     pub(crate) fn attributes(&self) -> impl Iterator<Item = (Item, &str)> + '_ {
         (self.fades.iter()).flat_map(|(i, a)| a.keys().map(move |n| (*i, n.as_str())))
+    }
+
+    /// TML-09: a fade that ends within `EPSILON` of `now` ends at `now`: a link that falls due as
+    /// a delayed cut ends must see the fade as done, as a tick on that moment would.
+    pub(crate) fn finish(&mut self, now: Timestamp) {
+        let clock = self.clock(now);
+        for f in self.fades.values_mut().flat_map(|a| a.values_mut()) {
+            let end = f.start + f64::from(f.fade);
+            if (end - clock).abs() < EPSILON {
+                f.start -= end - clock;
+            }
+        }
+    }
+
+    /// TML-34: is this list at `now` where `before` was one `period` ago? Every fade must stand
+    /// at the same point of its way, with the same ends (a level within `LEVEL_NEAR`), and the
+    /// same release; then a round of the list's links has changed nothing and can be skipped.
+    pub(crate) fn same_round(&self, before: &ListRun, now: Timestamp, period: f64) -> bool {
+        let clock = self.clock(now);
+        // How far along its fade (in seconds, at most the fade) a fade stands at `at`.
+        let stand = |x: &ListFade, at: f64| (at - x.start).min(f64::from(x.fade));
+        let near = |a: Value, b: Value| match (a, b) {
+            (Value::Level(a), Value::Level(b)) => (a - b).abs() < LEVEL_NEAR,
+            _ => a == b,
+        };
+        let to = |a: Stored, b: Stored| {
+            a == b || matches!((a, b), (Stored::Value(a), Stored::Value(b)) if near(a, b))
+        };
+        let fade = |(n, x): (&String, &ListFade), (m, y): (&String, &ListFade)| {
+            n == m
+                && x.released == y.released
+                && (stand(x, clock) - stand(y, clock - period)).abs() < EPSILON
+                && near(x.from, y.from)
+                && to(x.to, y.to)
+        };
+        let item = |(i, a): (&Item, &BTreeMap<String, ListFade>),
+                    (j, b): (&Item, &BTreeMap<String, ListFade>)| {
+            i == j && a.len() == b.len() && a.iter().zip(b).all(|(x, y)| fade(x, y))
+        };
+        self.fades.len() == before.fades.len()
+            && (self.fades.iter().zip(&before.fades)).all(|(a, b)| item(a, b))
     }
 
     /// TML-09: a timeline skipped `by` seconds of whole rounds of this list; its own clock stays.

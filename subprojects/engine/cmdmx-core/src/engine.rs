@@ -451,6 +451,8 @@ pub struct Engine {
     timeline_start: BTreeMap<PlaybackId, f64>,
     /// TML-10: the muted tracks, by timeline.
     timeline_muted: BTreeMap<PlaybackId, BTreeSet<PlaybackId>>,
+    /// `timeline_substeps`' steps; the buffer is kept, so a playing tick allocates nothing.
+    timeline_steps: Vec<(PlaybackId, f32, Timestamp, usize)>,
 }
 
 /// CUE-72: ids from here on are the sources of unfolded cues; no user playback has one.
@@ -1111,6 +1113,7 @@ impl Engine {
             timeline_reading: None,
             timeline_start: BTreeMap::new(),
             timeline_muted: BTreeMap::new(),
+            timeline_steps: Vec::new(),
         }
     }
 
