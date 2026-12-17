@@ -385,6 +385,7 @@ pub(crate) fn stagger_ranks(
     items: impl IntoIterator<Item = (u32, Item)>,
 ) -> BTreeMap<Item, u32> {
     let mut items: Vec<(u32, Item)> = items.into_iter().collect();
+    items.dedup(); // the repeats of one item come together
     items.sort_unstable();
     items.dedup();
     let first = order.values().max().map_or(0, |m| m.saturating_add(1));
@@ -1051,23 +1052,26 @@ impl Playback {
     /// CUE-50, 51: the state of the cue at index `at`: per fixture and attribute its value and the
     /// index of the cue it is hard in. With tracking it looks back to the nearest Block cue before
     /// `at` (none when `at` is Block or Solo), skipping Cue Only and Solo cues; without, only `at`.
-    pub(crate) fn cue_state(&self, at: usize) -> State {
+    pub(crate) fn cue_state(&self, at: usize) -> State<'_> {
         let mut state = State::new();
         for (i, c) in self.state_cues(at) {
             for (fixture, attributes) in &c.values {
-                for (name, stored) in attributes {
-                    (state.entry(*fixture).or_default()).insert(name.clone(), (*stored, i));
+                let held = attributes.iter().map(|(n, s)| (n.as_str(), (*s, i)));
+                match state.get_mut(fixture) {
+                    Some(m) => m.extend(held),
+                    // The first to hold the item: its names are in order already.
+                    None => {
+                        state.insert(*fixture, held.collect());
+                    }
                 }
             }
         }
         state
     }
 
-    /// The (item, attribute) pairs `cue_state(at)` holds, with repeats and without copies.
-    pub(crate) fn state_keys(&self, at: usize) -> impl Iterator<Item = (Item, &str)> {
-        (self.state_cues(at)).flat_map(|(_, c)| {
-            (c.values.iter()).flat_map(|(i, a)| a.keys().map(move |n| (*i, n.as_str())))
-        })
+    /// The values of the cues that make up `cue_state(at)`, the earliest first.
+    pub(crate) fn state_values(&self, at: usize) -> impl Iterator<Item = &Values> {
+        (self.state_cues(at)).map(|(_, c)| &c.values)
     }
 
     /// The cues (with their index) whose values make up the state of the cue at `at`.
@@ -1148,7 +1152,11 @@ impl Playback {
         mode: UpdateMode,
         is_htp: impl Fn(Item, &str) -> Option<bool>,
     ) {
-        let old = self.cue_state(at);
+        // Owned: the cues change below.
+        let old: BTreeMap<Item, BTreeMap<String, (Stored, usize)>> =
+            (self.cue_state(at).into_iter())
+                .map(|(i, a)| (i, a.into_iter().map(|(n, v)| (n.to_string(), v)).collect()))
+                .collect();
         for (fixture, attributes) in values {
             for (name, stored) in attributes {
                 let before = old.get(&fixture).and_then(|a| a.get(&name));
@@ -1224,7 +1232,7 @@ pub struct UpdateTargets {
 pub type CueView = BTreeMap<Item, BTreeMap<String, CueValue>>;
 
 /// CUE-50: item → attribute → (value, index of the cue it is hard in).
-pub(crate) type State = BTreeMap<Item, BTreeMap<String, (Stored, usize)>>;
+pub(crate) type State<'a> = BTreeMap<Item, BTreeMap<&'a str, (Stored, usize)>>;
 
 /// FX-66: what a playback's shapes do when a later source (the programmer, another playback)
 /// sets the attribute they shape.

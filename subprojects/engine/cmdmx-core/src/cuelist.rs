@@ -138,9 +138,9 @@ pub(crate) struct Ctx<'a> {
 }
 
 /// A fade the transition starts, before the overlap stagger.
-struct Plan {
+struct Plan<'a> {
     item: Item,
-    name: String,
+    name: &'a str,
     ltp: bool,
     from: Value,
     to: Stored,
@@ -190,6 +190,8 @@ pub(crate) struct ListRun {
     duration: f32,
     progress: f32,
     fades: Fades,
+    /// No fade has a later LTP order than this (TML-34: a merge can pass the list by).
+    pub(crate) latest: u64,
     link: Option<Due>,
     /// CUE-75: the mode in force for the current cue, taken when its transition completed.
     mid_mode: Option<MoveInDark>,
@@ -341,6 +343,7 @@ impl ListRun {
                 fade.order = new.map_or(fade.order, |n| n.order);
             }
         }
+        self.latest = self.latest.max(from.latest);
     }
 
     /// TML-07: the armed link taken out as (cue, seconds left); a timeline keeps its time.
@@ -776,6 +779,7 @@ impl ListRun {
                             lag: 0.0,
                         });
                 }
+                self.latest = *cx.seq;
                 let fade = ListFade {
                     from,
                     to: *to,
@@ -854,7 +858,7 @@ impl ListRun {
             let target = (at + 1..pb.cues.len()).chain(wrap).find_map(|k| {
                 let state = pb.cue_state(k);
                 let lights = (state.get(&own)).is_some_and(|a| {
-                    let on = |(name, &(s, _)): (&String, &(Stored, usize))| {
+                    let on = |(name, &(s, _)): (&&str, &(Stored, usize))| {
                         is_i(mode, own, name)
                             && resolve_stored(env.palettes, own, fx, mode, name, s).level() > 0.0
                     };
@@ -879,10 +883,10 @@ impl ListRun {
                         continue;
                     };
                     let to = resolve_stored(env.palettes, item, fx, mode, name, stored);
-                    let old = self.fades.get(&item).and_then(|a| a.get(name));
+                    let old = self.fades.get(&item).and_then(|a| a.get(*name));
                     let same = old.is_some_and(|o| !o.released && o.to == stored);
                     if l.group != AttributeGroup::I && !same && to.same_kind(&l.default) {
-                        pairs.push((item, name.clone(), stored));
+                        pairs.push((item, name.to_string(), stored));
                     }
                 }
             }
@@ -921,6 +925,7 @@ impl ListRun {
         let state = cx.playback.cue_state(index);
         *cx.seq = cx.seq.saturating_add(1);
         let order = *cx.seq;
+        self.latest = order;
         let zero = Stored::Value(Value::Level(0.0));
         // CUE-29: a chase step fades over the crossfade of its step time, with no delay, group
         // times or stagger.
@@ -950,7 +955,12 @@ impl ListRun {
             };
             let resolve =
                 |s: Stored, name: &str| resolve_stored(env.palettes, item, fx, mode, name, s);
-            for (name, &(stored, _)) in attributes {
+            // The fades of the item and, for a cell, of its fixture: looked up once per item.
+            let item_fades = self.fades.get(&item);
+            let fixture_fades = item
+                .cell
+                .and_then(|_| self.fades.get(&Item::fixture(item.fixture)));
+            for (&name, &(stored, _)) in attributes {
                 // PRG-53: a cell the mode lacks has no attributes: kept in the cue, plays nothing.
                 let Some(l) = mode.item_logical(item.cell, name) else {
                     continue;
@@ -958,7 +968,7 @@ impl ListRun {
                 if self.mid_held(item, name) {
                     continue;
                 }
-                let old = self.fades.get(&item).and_then(|a| a.get(name));
+                let old = item_fades.and_then(|a| a.get(name));
                 let ltp = l.kind == AttributeKind::Ltp;
                 // CUE-13 amendment (VS2-40): a cell HTP the list does not hold comes in from where
                 // the cell is within the list: full for the virtual Dimmer, else its fixture's fade.
@@ -967,7 +977,7 @@ impl ListRun {
                         if name == DIMMER && mode.virtual_cell_dimmer(cell) {
                             l.default
                         } else {
-                            (self.fades.get(&Item::fixture(item.fixture)))
+                            (fixture_fades)
                                 .and_then(|a| a.get(name))
                                 .map_or(Value::Level(0.0), |o| o.value(clock, |s| resolve(s, name)))
                         }
@@ -998,7 +1008,7 @@ impl ListRun {
                 let (delay, fade) = times(l.group, ltp || to.level() >= current.level());
                 plans.push(Plan {
                     item,
-                    name: name.clone(),
+                    name: l.name,
                     ltp,
                     from: current,
                     to: stored,
@@ -1018,8 +1028,12 @@ impl ListRun {
                 continue;
             };
             let held_in_state = state.get(&item);
+            let fixture_state = item
+                .cell
+                .and_then(|_| state.get(&Item::fixture(item.fixture)));
             for (name, old) in attributes {
-                if held_in_state.is_some_and(|a| a.contains_key(name)) || self.mid_held(item, name)
+                if held_in_state.is_some_and(|a| a.contains_key(name.as_str()))
+                    || self.mid_held(item, name)
                 {
                     continue;
                 }
@@ -1034,8 +1048,8 @@ impl ListRun {
                     } else {
                         old.value(clock, resolve)
                     };
-                    let own = (state.get(&Item::fixture(item.fixture)))
-                        .and_then(|a| a.get(name))
+                    let own = (fixture_state)
+                        .and_then(|a| a.get(name.as_str()))
                         .map(|&(stored, _)| stored);
                     let to = if name == DIMMER && mode.virtual_cell_dimmer(cell) {
                         Stored::Value(l.default)
@@ -1046,7 +1060,7 @@ impl ListRun {
                     let (delay, fade) = times(l.group, ltp);
                     plans.push(Plan {
                         item,
-                        name: name.clone(),
+                        name: l.name,
                         ltp,
                         from: current,
                         to,
@@ -1065,7 +1079,7 @@ impl ListRun {
                     let current = env.held(item, name).unwrap_or(l.default);
                     plans.push(Plan {
                         item,
-                        name: name.clone(),
+                        name: l.name,
                         ltp: true,
                         from: current,
                         to: Stored::Value(current),
@@ -1079,7 +1093,7 @@ impl ListRun {
                     let (delay, fade) = times(l.group, false);
                     plans.push(Plan {
                         item,
-                        name: name.clone(),
+                        name: l.name,
                         ltp: false,
                         from: old.value(clock, resolve),
                         to: zero,
@@ -1117,12 +1131,14 @@ impl ListRun {
             }
             if p.ltp {
                 // PBK-20: a kill releases to what the attribute was before the list took it.
-                (cx.from.entry(p.item).or_default())
-                    .entry(p.name.clone())
-                    .or_insert(Origin {
+                let origins = cx.from.entry(p.item).or_default();
+                if !origins.contains_key(p.name) {
+                    let origin = Origin {
                         value: p.from,
                         lag: 0.0,
-                    });
+                    };
+                    origins.insert(p.name.to_string(), origin);
+                }
             }
             let fade = ListFade {
                 from: p.from,
@@ -1132,7 +1148,13 @@ impl ListRun {
                 order: p.order,
                 released: p.released,
             };
-            self.fades.entry(p.item).or_default().insert(p.name, fade);
+            let slot = self.fades.entry(p.item).or_default();
+            match slot.get_mut(p.name) {
+                Some(old) => *old = fade,
+                None => {
+                    slot.insert(p.name.to_string(), fade);
+                }
+            }
         }
         duration
     }

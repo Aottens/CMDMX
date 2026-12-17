@@ -684,45 +684,46 @@ fn tml_34_a_tick_costs_at_most_2_ms_more_and_a_jump_at_most_10_ms() {
     let play = sorted(play);
     show("tick, playing", &play);
 
-    let jumps = |mut e: Engine, mut now: f64, length: u32| {
+    let at = |v: &[f64], share: f64| v[((v.len() - 1) as f64 * share) as usize];
+    // A tick with a jump and, right after it, one without: what the jump adds, at the median and
+    // at 99 %, so that a busy machine weighs on both.
+    let jump_costs = |name: &str, mut e: Engine, mut now: f64, length: u32| {
         let d = &mut Dice(77);
-        let one = |_| {
+        let (mut jump, mut plain) = (Vec::new(), Vec::new());
+        for _ in 0..400 {
             now += TICK;
             e.timeline_seek(TL, f64::from(d.below(length)) / 1000.0, now)
                 .unwrap();
-            time(&mut || e.tick(now))
-        };
-        sorted((0..200).map(one).collect())
-    };
-    let jump = jumps(e, now, 600_000);
-    show("tick with a jump", &jump);
-    // The song TML-34 names for the app: 5 minutes, 20 tracks, 500 clips and events.
-    let mut song = big(20, 500, 300_000, 0);
-    song.timeline_play(TL, 0.0).unwrap();
-    show("tick with a jump, a song", &jumps(song, 0.0, 300_000));
-    for (what, playbacks, items, length) in [
-        ("a song", 20, 500, 300_000),
-        ("the limits", 64, 5_000, 600_000),
-    ] {
-        let mut e = big(playbacks, items, length, 1);
-        e.timeline_play(TL, 0.0).unwrap();
-        show(
-            &format!("tick with a jump, {what}, all in Mode 1"),
-            &jumps(e, 0.0, length),
+            jump.push(time(&mut || e.tick(now)));
+            now += TICK;
+            plain.push(time(&mut || e.tick(now)));
+        }
+        let (jump, plain) = (sorted(jump), sorted(plain));
+        show(&format!("tick with a jump, {name}"), &jump);
+        let more = |share| at(&jump, share) - at(&plain, 0.5);
+        println!(
+            "  the jump costs {:.1} ms at the median, {:.1} ms at 99 %",
+            more(0.5),
+            more(0.99)
         );
-    }
+        more(0.99)
+    };
+    let of = |name, playbacks, items, length, mode| {
+        let mut e = big(playbacks, items, length, mode);
+        e.timeline_play(TL, 0.0).unwrap();
+        jump_costs(name, e, 0.0, length)
+    };
+    // Only to see: the song TML-34 names for the app, 5 minutes with 20 tracks and 500 clips and
+    // events. Near its end a jump takes more than 10 ms (FIX-130).
+    of("a song", 20, 500, 300_000, 0);
+    of("a song, all in Mode 1", 20, 500, 300_000, 1);
+    let costs = [
+        jump_costs("the limits", e, now, 600_000),
+        of("the limits, all in Mode 1", 64, 5_000, 600_000, 1),
+    ];
 
-    let at = |v: &[f64], share: f64| v[((v.len() - 1) as f64 * share) as usize];
     assert!(at(&play, 0.99) - at(&base, 0.5) <= 2.0);
-    // TML-34 asks 10 ms for the jump. On an M4 it is 10 at the median and 13 to 15 at 99 %, most of
-    // it the LTP merges of 190 events on 20 lamps each (FIX row in BACKLOG.md). Checked here: the
-    // whole tick stays within its 25 ms, so no frame is late.
-    println!(
-        "a jump costs {:.1} ms more at the median, {:.1} ms at 99 %",
-        at(&jump, 0.5) - at(&base, 0.5),
-        at(&jump, 0.99) - at(&base, 0.5)
-    );
-    assert!(at(&jump, 0.99) < 25.0);
+    assert!(costs.iter().all(|c| *c <= 10.0), "{costs:?}");
 }
 
 // ---- TML-09: what the ticks between two events do (reduced from a wide sweep) -----------------

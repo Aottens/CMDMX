@@ -119,7 +119,7 @@ type ModeKey<'a> = (*const Mode, Option<u16>, &'a str);
 #[derive(Debug, Clone)]
 struct Ltp {
     item: Item,
-    name: String,
+    name: std::sync::Arc<str>,
     group: AttributeGroup,
     emitter: bool,
     sixteen_bit: bool,
@@ -913,13 +913,7 @@ impl Engine {
 
     /// How many (item, attribute) pairs the cues of a playback set between them.
     fn attribute_count(pb: &Playback) -> usize {
-        let mut all: Vec<(Item, &str)> = (pb.cues.iter())
-            .flat_map(|c| c.values.iter())
-            .flat_map(|(i, v)| v.keys().map(move |n| (*i, n.as_str())))
-            .collect();
-        all.sort_unstable();
-        all.dedup();
-        all.len()
+        sorted_keys(pb.cues.iter().map(|c| &c.values)).len()
     }
 
     /// TML-34: a jump replays the last events at or before `t` (a `BUDGET` of work) in full, and of the older
@@ -1657,18 +1651,12 @@ impl Engine {
         let Some(p) = self.playbacks.get(&id) else {
             return Vec::new();
         };
-        let mut keys: Vec<(Item, &str)> = Vec::new();
-        if is_list(p) {
+        let keys = if is_list(p) {
             let at = cue.and_then(|n| p.cues.iter().position(|c| c.number == n));
-            keys.extend(at.into_iter().flat_map(|at| p.state_keys(at)));
-        } else if let Some(values) = p.values() {
-            let names = values
-                .iter()
-                .flat_map(|(i, a)| a.keys().map(move |n| (*i, n.as_str())));
-            keys.extend(names);
-        }
-        keys.sort_unstable();
-        keys.dedup();
+            sorted_keys(at.into_iter().flat_map(|at| p.state_values(at)))
+        } else {
+            sorted_keys(p.values().into_iter())
+        };
         let mut out = Vec::with_capacity(keys.len());
         // What a mode says of a name is looked up once, not for every fixture.
         let mut memo: Vec<(ModeKey, Option<Ltp>)> = Vec::new();
@@ -1687,7 +1675,7 @@ impl Engine {
                         .filter(|l| l.kind == AttributeKind::Ltp);
                     let f = l.map(|l| Ltp {
                         item,
-                        name: name.to_string(),
+                        name: name.into(),
                         group: l.group,
                         emitter: l.emitter,
                         sixteen_bit: l.sixteen_bit,
@@ -1726,32 +1714,23 @@ impl Engine {
         let mut extra: Vec<(Item, &str)> = Vec::new();
         if let (Some(p), Some(state)) = (self.playbacks.get(&id), self.states.get(&id)) {
             if is_list(p) {
-                extra.extend(state.run.attributes());
+                lacking(&base, state.run.attributes(), &mut extra);
             }
-            for (i, a) in &state.from {
-                extra.extend(a.keys().map(|n| (*i, n.as_str())));
-            }
-            for (i, a) in state.release.iter().flat_map(|r| &r.entries) {
-                extra.extend(a.keys().map(|n| (*i, n.as_str())));
-            }
+            let from = state.from.iter();
+            lacking(&base, from.flat_map(attributes), &mut extra);
+            let entries = state.release.iter().flat_map(|r| &r.entries);
+            lacking(&base, entries.flat_map(attributes), &mut extra);
         }
-        let known = |&(i, n): &(Item, &str)| {
-            base.binary_search_by(|b| (b.item, b.name.as_str()).cmp(&(i, n)))
-                .is_ok()
-        };
-        extra.retain(|x| !known(x));
         extra.sort_unstable();
         extra.dedup();
-        let mut all: Vec<(Item, &str, Option<&Ltp>)> = base
-            .iter()
-            .map(|b| (b.item, b.name.as_str(), Some(b)))
-            .collect();
+        let mut all: Vec<(Item, &str, Option<&Ltp>)> =
+            base.iter().map(|b| (b.item, &*b.name, Some(b))).collect();
         all.extend(extra.into_iter().map(|(i, n)| (i, n, None)));
         // By fixture: the fixture, its mode and its holders are looked up once.
         let programmer = self.blind.as_ref().unwrap_or(&self.programmer);
-        let mut on: Vec<(PlaybackId, &Playback, &PlaybackState)> = Vec::new();
+        let (mut on, mut going): (Vec<Holder>, Vec<Holder>) = (Vec::new(), Vec::new());
         // The playbacks that can propose or release anything now.
-        let active: Vec<(PlaybackId, &Playback, &PlaybackState)> = (self.playbacks.iter())
+        let active: Vec<Holder> = (self.playbacks.iter())
             .filter_map(|(id, p)| Some((*id, p, self.states.get(id)?)))
             .filter(|(_, _, st)| st.activated.is_some() || st.release.is_some())
             .collect();
@@ -1768,41 +1747,69 @@ impl Engine {
             // Of the holders only those that can propose or release anything count.
             let holding = (run.holders.as_ref()).and_then(|h| h.get(&fixture.id));
             on.clear();
+            going.clear();
             // Both lists are in id order.
             let mut up = active.iter().peekable();
             for id in holding.into_iter().flatten() {
                 while up.next_if(|a| a.0 < *id).is_some() {}
                 if let Some(a) = up.next_if(|a| a.0 == *id) {
-                    on.push(*a);
+                    if a.2.activated.is_some() {
+                        on.push(*a);
+                    }
+                    if a.2.release.is_some() {
+                        going.push(*a);
+                    }
                 }
             }
+            // The latest first: the others are then passed by without a look at their values.
+            on.sort_by_key(|(_, p, st)| std::cmp::Reverse((p.priority, ltp_latest(p, st))));
             let src = MergeSources {
                 playbacks: &self.playbacks,
                 states: &self.states,
                 programmer,
                 palettes: &self.palettes,
                 swop_owner: self.swop_owner,
-                only: holding.map(|_| on.as_slice()),
+                only: holding.map(|_| (on.as_slice(), going.as_slice())),
             };
-            for &(item, name, known) in group {
-                let l = match known {
-                    Some(k) => LogicalAttribute {
-                        name,
-                        group: k.group,
-                        kind: AttributeKind::Ltp,
-                        emitter: k.emitter,
-                        sixteen_bit: k.sixteen_bit,
-                        default: k.default,
-                    },
-                    None => match mode.item_logical(item.cell, name) {
-                        Some(l) if l.kind == AttributeKind::Ltp => l,
-                        _ => continue,
-                    },
+            for run in group.chunk_by(|a, b| a.0 == b.0) {
+                let Some(&(item, ..)) = run.first() else {
+                    continue;
                 };
-                let held =
-                    merge_attribute(&src, fixture, mode, &l, s, (item.cell, &|_| false), None);
-                if let Some(h) = held {
-                    put_held(&mut self.held, item, name, h.value);
+                // The item's held attributes, fetched once (as `put_held`: a cell without an
+                // entry of its own is not written, a fixture's is made).
+                let mut inner = self.held.get_mut(&item);
+                for &(_, name, known) in run {
+                    let l = match known {
+                        Some(k) => LogicalAttribute {
+                            name,
+                            group: k.group,
+                            kind: AttributeKind::Ltp,
+                            emitter: k.emitter,
+                            sixteen_bit: k.sixteen_bit,
+                            default: k.default,
+                        },
+                        None => match mode.item_logical(item.cell, name) {
+                            Some(l) if l.kind == AttributeKind::Ltp => l,
+                            _ => continue,
+                        },
+                    };
+                    let held =
+                        merge_attribute(&src, fixture, mode, &l, s, (item.cell, &|_| false), None);
+                    let Some(h) = held else {
+                        continue;
+                    };
+                    if inner.is_none() && item.cell.is_none() {
+                        inner = Some(self.held.entry(item).or_default());
+                    }
+                    match inner.as_deref_mut().map(|a| a.get_mut(name)) {
+                        Some(Some(slot)) => *slot = h.value,
+                        Some(None) if item.cell.is_none() => {
+                            if let Some(a) = inner.as_deref_mut() {
+                                a.insert(name.to_string(), h.value);
+                            }
+                        }
+                        _ => {}
+                    }
                 }
             }
         }
@@ -1811,6 +1818,50 @@ impl Engine {
                 state.release = None;
             }
             state.falls.retain(|f| !f.finished(s));
+        }
+    }
+}
+
+/// The distinct (item, attribute) pairs of some value maps, sorted. The names are sorted per item
+/// (a few each), never all of them at once.
+fn sorted_keys<'a>(maps: impl Iterator<Item = &'a Values>) -> Vec<(Item, &'a str)> {
+    let mut per: BTreeMap<Item, Vec<&str>> = BTreeMap::new();
+    for (item, attributes) in maps.flatten() {
+        let names = per.entry(*item).or_default();
+        for n in attributes.keys() {
+            if !names.contains(&n.as_str()) {
+                names.push(n);
+            }
+        }
+    }
+    let sorted = per.into_iter().flat_map(|(item, mut names)| {
+        names.sort_unstable();
+        names.into_iter().map(move |n| (item, n))
+    });
+    sorted.collect()
+}
+
+/// The (item, attribute) pairs of an item's attribute map.
+fn attributes<'a, V>(
+    (item, a): (&Item, &'a BTreeMap<String, V>),
+) -> impl Iterator<Item = (Item, &'a str)> {
+    let item = *item;
+    a.keys().map(move |n| (item, n.as_str()))
+}
+
+/// Of `names` (sorted) those the sorted `base` lacks, walking the base once.
+fn lacking<'a>(
+    base: &[Ltp],
+    names: impl Iterator<Item = (Item, &'a str)>,
+    out: &mut Vec<(Item, &'a str)>,
+) {
+    let mut at = 0;
+    for (i, n) in names {
+        while base.get(at).is_some_and(|b| (b.item, &*b.name) < (i, n)) {
+            at += 1;
+        }
+        if base.get(at).is_none_or(|b| (b.item, &*b.name) != (i, n)) {
+            out.push((i, n));
         }
     }
 }
