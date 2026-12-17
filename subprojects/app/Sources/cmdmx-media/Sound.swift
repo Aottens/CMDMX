@@ -1,7 +1,8 @@
-// cmdmx-media --sound / --probe-sound (TML-16..18): plays the song of a timeline. Protocol: the doc comment at the top of
+// cmdmx-media --sound / --probe-sound / --waveform (TML-16..19): plays the song of a timeline. Protocol: the doc comment at the top of
 // subprojects/engine/cmdmx-daemon/src/sound.rs. Times are whole nanoseconds of CLOCK_UPTIME_RAW; a `position` is what is HEARD then.
 //   TML-16  start in step: a host time a little ahead, the position that belongs to the moment it is heard
 //   TML-17  the reported (position, at) is the sound card's own pair (lastRenderTime + output latency), never stamped "now"
+//   TML-19  --waveform: one JSON line of byte peaks (100 a second, at most 120,000 in all) for the timeline's song
 //   TML-18  the output is the chosen device or none: a lost device stops the engine and nothing falls back to another one
 import AVFoundation
 import CoreAudio
@@ -79,6 +80,50 @@ func probeSound(_ path: String) -> Never {
         var codec = fourcc(id).trimmingCharacters(in: .whitespaces)
         if codec == ".mp3" || codec == ".mp2" { codec = "mp3" } else if codec.hasPrefix("aac") { codec = "aac" }
         let j: [String: Any] = ["duration": Double(f.length) / rate, "codec": codec]
+        print(String(data: (try? JSONSerialization.data(withJSONObject: j, options: [.sortedKeys])) ?? Data(), encoding: .utf8) ?? "{}")
+        exit(0)
+    } catch { warn("cannot read \(path): \(error.localizedDescription)"); exit(1) }
+}
+
+// MARK: - --waveform (TML-19)
+
+/// One JSON line `{per_second, peaks}`: per piece of the song one byte, the largest |sample| of any channel, 0...255.
+/// Read once in blocks, so memory stays flat for an hour of audio.
+func waveform(_ path: String) -> Never {
+    guard isRegular(path) else { warn("not a file: \(path)"); exit(1) }
+    do {
+        let f = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+        let rate = f.fileFormat.sampleRate, total = Int(f.length), ch = Int(f.fileFormat.channelCount)
+        guard rate > 0, total > 0, (1...8).contains(ch) else { warn("no audio in \(path)"); exit(1) }
+        let dur = Double(total) / rate
+        // Over 20 minutes the resolution drops so that the whole file stays within 120,000 peaks.
+        let long = dur > 1200
+        let perSecond = long ? 120_000 / dur : 100
+        let n = max(1, min(120_000, Int((dur * perSecond).rounded(.up))))
+        // The boundaries come from the frame count, never from a summed step, so they cannot drift over an hour.
+        func edge(_ i: Int) -> Int { long ? Int(Double(i) * Double(total) / 120_000) : Int((Double(i) * rate / 100).rounded(.down)) }
+        var top = [Float](repeating: 0, count: n), p = 0, pos = 0
+        guard let buf = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 65_536) else { warn("no memory"); exit(1) }
+        // A read error or an early end keeps what was read; the rest stays 0.
+        while (try? f.read(into: buf)) != nil, buf.frameLength > 0, let data = buf.floatChannelData {
+            let m = Int(buf.frameLength), end = pos + m
+            var i = pos
+            while i < end && p < n {
+                while p < n && edge(p + 1) <= i { p += 1 }
+                if p >= n { break }
+                let stop = min(edge(p + 1), end)
+                var mx = top[p]
+                for c in 0..<min(ch, Int(buf.format.channelCount)) {
+                    let d = data[c]
+                    for k in (i - pos)..<(stop - pos) { let a = abs(d[k]); if a > mx { mx = a } }  // NaN never wins: it counts as 0
+                }
+                top[p] = mx
+                i = stop
+            }
+            pos = end
+        }
+        let peaks = top.map { UInt8((min($0, 1) * 255).rounded()) }
+        let j: [String: Any] = ["per_second": perSecond, "peaks": Data(peaks).base64EncodedString()]
         print(String(data: (try? JSONSerialization.data(withJSONObject: j, options: [.sortedKeys])) ?? Data(), encoding: .utf8) ?? "{}")
         exit(0)
     } catch { warn("cannot read \(path): \(error.localizedDescription)"); exit(1) }
