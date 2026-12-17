@@ -1,8 +1,7 @@
 # CMDMX — State
 
-The handoff, one screen: what is true now, what is next, what waits for whom. No history: what was built is in
-`BACKLOG.md`, what works in `README.md`. See it live with `scripts/dashboard.py`. `scripts/check-tracking.py`
-fails CI when this file drifts from `BACKLOG.md` (`specs/modules/tracking.md`).
+The handoff, one screen: what is true now, what is next, what waits for whom. What was built is in `BACKLOG.md`, what
+works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py` checks it in CI (`tracking.md`).
 
 ## Now
 - Phase 1: a well-working general DMX console. Its finish line is a real Sunday service on CMDMX (VS4-03).
@@ -56,6 +55,7 @@ Programming and small checks:
 - LIB-08: 41 lamps with only white or UV LEDs stay lit under blackout (`qlcplus.rs:388`): a virtual dimmer? Advice: yes.
 - LIB-31: is a GDTF part with only a dimmer, or with hue, also a cell? The MAC 401 and StrobeX lose theirs (LIB-45).
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
+- AST-02: the assistant cannot read zones, media or the Easy view, yet may change them: let it read them? Advice: yes.
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:48`, #327): name one or none.
 - Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
 - Apple Developer Program: when, and as Colourmotion or as an individual; unlocks VS8-08 and VS8-10.
