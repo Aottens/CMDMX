@@ -1057,11 +1057,11 @@ extension EngineClient {
     var videos: [MediaInfo] { media.filter { $0.kind == "Video" } }
 }
 
-/// Import… for the library: several files, any kind the library takes (a picker of stills only takes stills' types).
+/// Import… for the library: several files, any kind the library takes, sound too (a picker of stills only takes stills' types).
 @MainActor func importMedia(_ engine: EngineClient, stillsOnly: Bool = false) {
     let panel = NSOpenPanel()
     var types: [UTType] = [.png, .jpeg, .heic, .tiff]
-    if !stillsOnly { types += [.quickTimeMovie, .mpeg4Movie] + (UTType(filenameExtension: "m4v").map { [$0] } ?? []) }
+    if !stillsOnly { types += [.quickTimeMovie, .mpeg4Movie] + ["m4v", "wav", "aiff", "mp3", "m4a", "flac"].compactMap { UTType(filenameExtension: $0) } }
     panel.allowedContentTypes = types
     panel.allowsMultipleSelection = true
     if panel.runModal() == .OK { engine.mediaImport(paths: panel.urls.map(\.path)) }
