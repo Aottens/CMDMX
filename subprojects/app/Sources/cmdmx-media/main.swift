@@ -1,6 +1,8 @@
 // cmdmx-media (ZON-13): the daemon's video helper. Protocol and ring layout: the doc comment at the
 // top of subprojects/engine/cmdmx-daemon/src/media.rs.
 //   cmdmx-media --probe <path>   one JSON line with the file's facts
+//   cmdmx-media --sound          plays the song of a timeline (TML-16..18, Sound.swift)
+//   cmdmx-media --probe-sound <path>  one JSON line: duration and codec of an audio file
 //   cmdmx-media                  JSON lines on stdin (open / close); frames go into each stream's ring
 import AVFoundation
 import CoreVideo
@@ -397,6 +399,8 @@ final class Stream {
 
 let args = CommandLine.arguments
 if args.count >= 2 && args[1] == "--ndi-find" { ndiFind() }
+if args.count >= 2 && args[1] == "--sound" { soundMain() }
+if args.count >= 3 && args[1] == "--probe-sound" { probeSound(args[2]) }
 if args.count >= 3 && args[1] == "--probe" {
     guard let p = probe(path: args[2]) else { warn("cannot read a video track from \(args[2])"); exit(1) }
     var j: [String: Any] = ["width": p.width, "height": p.height, "duration": p.duration, "fps": p.fps, "codec": p.codec]
