@@ -5,6 +5,26 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-18 — One brand for the ecosystem, without the old logo (IDEA-88, owner)
+
+**Decision:** The owner accepted four recommendations. (1) Brand architecture is an endorsed family: CMDMX, CMDMXVIZ and
+CMVERSE each get a mark of their own, built on one shared grid, typeface and colour system, with Colourmotion as the maker
+("… by Colourmotion") and a maker mark of its own. (2) Claude does research, strategy, hand-constructed SVG marks and the
+system; at the refinement of the chosen mark the owner decides whether a human logo or type designer does a pass. (3) The
+brand lives in a public repo of its own (proposed `Aottens/colourmotion`: masters, brand book, the umbrella website); the
+product repos take their assets from it; its name is confirmed before it is made. (4) VS8-02 no longer waits for the old
+Colourmotion logo (amends `brand.md` owner decision 4).
+
+**Alternatives considered:** keep waiting for the old logo; one monolithic brand where the apps are only names under
+Colourmotion; separate brands per app with nothing shared; a logo bought or generated without a process.
+
+**Reasoning:** The old logo has not turned up in two months and the website still carries a placeholder. With three apps
+that run alone and together (DECISIONS 2026-12-16), each needs a face of its own and the family must still be seen as one.
+A research-led process with the owner picking at each step follows how the desk's form was found.
+
+**Reversal trigger:** the old logo turns up and the owner wants the family built on it; or a designer is hired for the
+whole brand.
+
 ## 2026-12-17 — A jump on a timeline stays within 10 ms (TML-34, FIX-124, owner)
 
 **Decision:** The limit of TML-34 stays: a jump costs at most 10 ms more than a tick, also in the largest timeline. FIX-124 makes

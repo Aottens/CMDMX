@@ -121,3 +121,6 @@ a new bundle id; merch, slide templates and the like.
    Mac in the week of a service (VS4-03).
 4. Colourmotion has a logo the owner calls timeless; it is not at hand yet. BRD-20's three concepts
    build on it (its mark, colours or letterforms), so VS8-02 starts when the owner has found it.
+   *Amended 2026-12-18 (IDEA-88, DECISIONS the same day):* no more waiting for the old logo. VS8-02 starts from the
+   ecosystem brand process (IDEA-88): an endorsed family for CMDMX, CMDMXVIZ and CMVERSE with a Colourmotion maker
+   mark; BRD-20's concepts come from that process's territories, research in `docs/research/brand-ecosystem.md`.
