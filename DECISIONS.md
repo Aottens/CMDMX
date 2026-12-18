@@ -5,6 +5,26 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-18 — The brand's direction is the gel book (IDEA-88, owner)
+
+**Decision:** Of three territories (board: https://claude.ai/artifact/H4jwqTwPKCUfjiaUxgiRgb) the owner chose **B, the gel
+book**: each app is one LEE gel swatch with a cut of its own (a fader slot for CMDMX, a lens hole for CMDMXVIZ, a screen
+window for CMVERSE), the maker mark stacks the three, and overlaps multiply as stacked filters do. Type: Schibsted Grotesk
+with Fragment Mono for numbers; colour from LEE gels (L115, L132, L110) on light-table white with ink. Phase 4 draws the
+marks in this direction (`specs/brand-brief.md` section 11).
+
+**Alternatives considered:** A, the instrument (fader, encoder and GO key of the desk); D, the key grid (letters of lit
+keys). A fourth, the plan from above in Kelvin whites, was cut by the critic round: it fell back into the field's dark
+look.
+
+**Reasoning:** The gel book stands furthest from the field on the positioning map (`docs/research/brand-ecosystem.md`):
+colour from a real, numbered source that every lighting person knows, on a light ground where nine of eleven peers are
+black. The critic's two objections (a family that differed only in colour; a fan that read as rays) were fixed before
+the pick by giving each swatch its own cut and stacking instead of fanning.
+
+**Reversal trigger:** in phase 4 the cuts do not stay distinct at 16 px in one colour, or three gels together keep
+reading as a rainbow (BAN-20, BAN-43).
+
 ## 2026-12-18 — One brand for the ecosystem, without the old logo (IDEA-88, owner)
 
 **Decision:** The owner accepted four recommendations. (1) Brand architecture is an endorsed family: CMDMX, CMDMXVIZ and
