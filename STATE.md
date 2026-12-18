@@ -49,6 +49,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- FIX-138: an assistant Merge into a live cue in Blind reads ok, stores nothing: patch now or later?
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - VIS-88: a truss hangs 4 m above the deck's top, or above the spot (`cmdmx-scene/src/tools.rs:287`, #542, plausible)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
@@ -57,8 +58,7 @@ Programming and small checks:
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - AST-02: the assistant cannot read zones, media or the Easy view, yet may change them: let it read them? Advice: yes.
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:48`, #327): name one or none.
-- Buy the HWB-10 flap screen: Waveshare 15.6" HDMI LCD (H), €170–240, Eckstein or Welectron (EU stock).
-- Apple Developer Program: when, and as Colourmotion or as an individual; unlocks VS8-08 and VS8-10.
+- Buy the HWB-10 screen (Waveshare 15.6" HDMI, €170–240)? Apple Developer Program: when, and as whom (VS8-08)?
 - The dashboard's port: it shares 7320 with the phone remote's default (TRB-03). The website's domain name. Find the
   Colourmotion logo (VS8-02). Phases of IDEA-10, 29, 30, 47, 49. Licence (`BACKLOG.md`, open questions; IDEA-21).
 
