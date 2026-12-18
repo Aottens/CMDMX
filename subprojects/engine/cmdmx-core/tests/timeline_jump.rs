@@ -931,3 +931,22 @@ fn tml_09_an_event_on_the_moment_of_a_tick_happens_at_that_moment() {
         3.001,
     );
 }
+
+/// Review of #581: paused on a falling line, a Mode 1 look settles at the line as it stands, as
+/// on a line that is flat there (TML-06: Pause holds the position).
+#[test]
+fn tml_09_paused_on_a_falling_line_the_master_settles_at_the_line() {
+    let paused = |points: &str| {
+        let show = format!(
+            r#"[{{"cues":[{{"fade_out":4.0,"values":{{"5":{{"Dimmer":1.0}}}}}}],"fader_mode":1,"id":1}},{{"id":99,"timeline":{{"length":20000,"tracks":[{{"clips":[{{"id":1,"points":{points},"start":3576}}],"playback":1}}]}}}}]"#
+        );
+        let mut e = engine_of(FIXTURES, serde_json::from_str(&show).unwrap());
+        played(&mut e, 4.676, 0.0);
+        let now = 100.0 + TICK + 4.676;
+        e.timeline_pause(TL, now).unwrap();
+        frames(&mut e, now + TICK, 10.0).pop().unwrap()
+    };
+    let falling = paused("[[0,1.0],[1000,1.0],[1200,0.0]]");
+    let flat = paused("[[0,1.0],[1000,1.0],[1050,0.5],[5000,0.5]]");
+    close(&[flat], &[falling], "paused 10 s");
+}

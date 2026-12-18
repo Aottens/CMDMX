@@ -600,6 +600,7 @@ impl Engine {
                 }
             }
         }
+        let moved = jump.is_some() || (run.playing && (p1 > run.position + EPS || run.inclusive));
         if let Some(t) = jump {
             let t = if t.is_finite() {
                 t.clamp(0.0, length)
@@ -629,7 +630,9 @@ impl Engine {
                 }
             }
         }
-        self.timeline_between(&run, run.position, now);
+        if moved {
+            self.timeline_between(&run, run.position, now);
+        }
         self.timeline_follow(&run);
         self.timeline = Some(run);
     }
@@ -882,8 +885,8 @@ impl Engine {
 
     /// TML-09: what happens between the events at moments of its own: the master under a
     /// falling line, looks whose master reaches 0, releases that end. Done at those moments
-    /// in a jump and in every playing tick alike, so playing does not depend on where its
-    /// ticks fall. `pos` is the position on the line at `now`.
+    /// in a jump and in every tick that moved the position alike (not paused or held), so playing
+    /// does not depend on where its ticks fall. `pos` is the position on the line at `now`.
     fn timeline_between(&mut self, run: &TimelineRun, pos: f64, now: Timestamp) {
         self.timeline_substeps(run, pos, now);
         self.timeline_late_kills(run, pos, now);
