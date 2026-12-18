@@ -196,10 +196,12 @@ fn played(e: &mut Engine, t: f64, after: f64) -> Vec<Vec<u8>> {
     now += TICK;
     e.timeline_play(TL, now).unwrap();
     let begin = now;
-    let mut position = 0.0;
-    while position < t {
+    // Counted, not summed: a sum ends a hair before `t` and would tick twice at that moment.
+    for position in (0..).map(|k| f64::from(k) * TICK) {
+        if position > t - 1e-9 {
+            break;
+        }
         e.tick(begin + position);
-        position += TICK;
     }
     frames(e, begin + t, after)
 }
@@ -295,20 +297,43 @@ fn tml_09_also_in_a_show_too_long_to_play_again() {
     same_after_jump(2002, 10, 600_000, 2_500);
 }
 
-/// The same over many more shows, minutes of work: by hand, with `--release -- --ignored`.
+/// The shows a wide sweep found different once, each reduced below by its cause.
+#[test]
+fn tml_09_in_the_shows_a_wide_sweep_once_found() {
+    for seed in [
+        365, 1539, 1822, 2794, 3200, 3923, 3944, 4556, 4634, 6274, 7094, 7404, 8067, 8266, 8501,
+        8680, 10149, 11041, 12647, 14801, 22904,
+    ] {
+        same_after_jump(seed, 1 + (seed % 6) as u32, 20_000, 12);
+    }
+}
+
+/// The same over many more shows, a minute or two on all cores: by hand, with
+/// `--release -- --ignored`. `FROM` and `TO` choose other seeds.
 #[test]
 #[ignore]
 fn tml_09_over_many_shows() {
-    // In 365 playing itself depends on the tick grid: the jump gives what ticks of 1 ms give.
-    for seed in (1..=600).filter(|s| *s != 365) {
-        same_after_jump(seed, 1 + (seed % 6) as u32, 20_000, 12);
-    }
-    for seed in 1000..=1030 {
-        same_after_jump(seed, 12, 60_000, 250);
-    }
-    for seed in 2000..=2008 {
-        same_after_jump(seed, 10, 600_000, 2_500);
-    }
+    let seed = |name: &str, or: u64| {
+        let set = std::env::var(name).ok();
+        set.map_or(or, |v| v.parse().unwrap())
+    };
+    let small = (seed("FROM", 1)..=seed("TO", 9_000)).map(|s| (s, 1 + (s % 6) as u32, 20_000, 12));
+    let busy = (1000..=1030).map(|s| (s, 12, 60_000, 250));
+    let long = (2000..=2008).map(|s| (s, 10, 600_000, 2_500));
+    let shows: Vec<_> = small.chain(busy).chain(long).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    std::thread::scope(|scope| {
+        for _ in 0..cores {
+            scope.spawn(|| loop {
+                let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(&(seed, playbacks, length, items)) = shows.get(k) else {
+                    break;
+                };
+                same_after_jump(seed, playbacks, length, items);
+            });
+        }
+    });
 }
 
 #[test]
@@ -684,45 +709,46 @@ fn tml_34_a_tick_costs_at_most_2_ms_more_and_a_jump_at_most_10_ms() {
     let play = sorted(play);
     show("tick, playing", &play);
 
-    let jumps = |mut e: Engine, mut now: f64, length: u32| {
+    let at = |v: &[f64], share: f64| v[((v.len() - 1) as f64 * share) as usize];
+    // A tick with a jump and, right after it, one without: what the jump adds, at the median and
+    // at 99 %, so that a busy machine weighs on both.
+    let jump_costs = |name: &str, mut e: Engine, mut now: f64, length: u32| {
         let d = &mut Dice(77);
-        let one = |_| {
+        let (mut jump, mut plain) = (Vec::new(), Vec::new());
+        for _ in 0..400 {
             now += TICK;
             e.timeline_seek(TL, f64::from(d.below(length)) / 1000.0, now)
                 .unwrap();
-            time(&mut || e.tick(now))
-        };
-        sorted((0..200).map(one).collect())
-    };
-    let jump = jumps(e, now, 600_000);
-    show("tick with a jump", &jump);
-    // The song TML-34 names for the app: 5 minutes, 20 tracks, 500 clips and events.
-    let mut song = big(20, 500, 300_000, 0);
-    song.timeline_play(TL, 0.0).unwrap();
-    show("tick with a jump, a song", &jumps(song, 0.0, 300_000));
-    for (what, playbacks, items, length) in [
-        ("a song", 20, 500, 300_000),
-        ("the limits", 64, 5_000, 600_000),
-    ] {
-        let mut e = big(playbacks, items, length, 1);
-        e.timeline_play(TL, 0.0).unwrap();
-        show(
-            &format!("tick with a jump, {what}, all in Mode 1"),
-            &jumps(e, 0.0, length),
+            jump.push(time(&mut || e.tick(now)));
+            now += TICK;
+            plain.push(time(&mut || e.tick(now)));
+        }
+        let (jump, plain) = (sorted(jump), sorted(plain));
+        show(&format!("tick with a jump, {name}"), &jump);
+        let more = |share| at(&jump, share) - at(&plain, 0.5);
+        println!(
+            "  the jump costs {:.1} ms at the median, {:.1} ms at 99 %",
+            more(0.5),
+            more(0.99)
         );
-    }
+        more(0.99)
+    };
+    let of = |name, playbacks, items, length, mode| {
+        let mut e = big(playbacks, items, length, mode);
+        e.timeline_play(TL, 0.0).unwrap();
+        jump_costs(name, e, 0.0, length)
+    };
+    // Only to see: the song TML-34 names for the app, 5 minutes with 20 tracks and 500 clips and
+    // events. Near its end a jump takes more than 10 ms (FIX-130).
+    of("a song", 20, 500, 300_000, 0);
+    of("a song, all in Mode 1", 20, 500, 300_000, 1);
+    let costs = [
+        jump_costs("the limits", e, now, 600_000),
+        of("the limits, all in Mode 1", 64, 5_000, 600_000, 1),
+    ];
 
-    let at = |v: &[f64], share: f64| v[((v.len() - 1) as f64 * share) as usize];
     assert!(at(&play, 0.99) - at(&base, 0.5) <= 2.0);
-    // TML-34 asks 10 ms for the jump. On an M4 it is 10 at the median and 13 to 15 at 99 %, most of
-    // it the LTP merges of 190 events on 20 lamps each (FIX row in BACKLOG.md). Checked here: the
-    // whole tick stays within its 25 ms, so no frame is late.
-    println!(
-        "a jump costs {:.1} ms more at the median, {:.1} ms at 99 %",
-        at(&jump, 0.5) - at(&base, 0.5),
-        at(&jump, 0.99) - at(&base, 0.5)
-    );
-    assert!(at(&jump, 0.99) < 25.0);
+    assert!(costs.iter().all(|c| *c <= 10.0), "{costs:?}");
 }
 
 // ---- TML-09: what the ticks between two events do (reduced from a wide sweep) -----------------
@@ -788,4 +814,139 @@ fn tml_09_the_end_of_a_delay_is_a_moment_of_its_own_under_a_falling_line() {
         r#"[{"cues":[{"delay":0.6,"fade_in":0.0,"fade_out":4.0,"number":1,"overlap":100.0,"values":{"1":{"Dimmer":0.800000011920929,"Pan":0.800000011920929,"Tilt":1.0},"2":{"Dimmer":0.0,"Tilt":1.0,"Zoom":0.0}}}],"fader_mode":1,"id":3,"kill_point":"FaderAtZero","priority":"Normal","release_time":1.73},{"cues":[],"id":99,"kind":"Timeline","page":20,"slot":1,"timeline":{"at_end":"Hold","length":20000,"next_id":18,"tracks":[{"clips":[{"id":10,"points":[[0,0.800000011920929],[233,1.0],[934,0.20000000298023224]],"start":0}],"cues":[],"playback":3}]}}]"#,
         0.691,
     );
+}
+
+// ---- TML-09: the causes a sweep over 24 000 shows found (FIX-125) ------------------------------
+
+/// `reduced`, and playing with ticks of 2 ms gives those frames too: what happens between two
+/// ticks happens at its own moment, so it does not matter where they lie.
+fn on_any_grid(playbacks: &str, t: f64) {
+    reduced(playbacks, t);
+    let all: Vec<Json> = serde_json::from_str(playbacks).unwrap();
+    let after = (20.0 - t).min(3.0);
+    let coarse = played(&mut engine_of(FIXTURES, all.clone()), t, after);
+    let e = &mut engine_of(FIXTURES, all);
+    e.tick(100.0);
+    e.timeline_play(TL, 100.025).unwrap();
+    for at in (0..).map(|k| f64::from(k) * 0.002) {
+        if at > t - 1e-9 {
+            break;
+        }
+        e.tick(100.025 + at);
+    }
+    close(
+        &frames(e, 100.025 + t, after),
+        &coarse,
+        &format!("to {t}, ticks of 2 ms and of 25 ms"),
+    );
+}
+
+/// Seeds 3923, 7094: a look in Mode 1 reaches 0 between two events while a Mode 2 line of another track moves the same attribute: its release starts from what that line gives then.
+#[test]
+fn tml_09_a_kill_between_two_events_finds_the_other_faders_where_they_are_then() {
+    on_any_grid(
+        r#"[{"cues":[{"fade_out":1,"values":{"2":{"Tilt":1.0}}}],"fader_mode":1,"id":1,"priority":"High","release_mask":["P"]},{"cues":[{"values":{"2":{"Tilt":0.0}}}],"fader_mode":2,"id":4,"priority":"High"},{"id":99,"timeline":{"tracks":[{"clips":[{"id":1,"points":[[0,0],[6000,1.0]],"start":5000}],"playback":1},{"clips":[{"id":0,"points":[[0,0],[1,1],[6000,0]],"start":8000}],"playback":4}]}}]"#,
+        12.0,
+    );
+    on_any_grid(
+        r#"[{"cues":[{"values":{"5":{"Pan":0.0}}}],"fader_mode":2,"id":1},{"cues":[{"fade_in":1,"values":{"5":{"Pan":1}}}],"fader_mode":1,"id":3,"release_mask":["P"]},{"id":99,"timeline":{"tracks":[{"clips":[{"id":5,"points":[[0,1],[1000,0]],"start":11000}],"playback":1},{"clips":[{"id":1,"points":[[0,1.0],[5000,0.0]],"start":7000},{"id":0,"points":[[0,0.0],[6000,0.0]],"start":11000}],"playback":3}]}}]"#,
+        12.0,
+    );
+}
+
+/// Seeds 4556, 3944: the link falls due at the very moment a cut that waited out its delay is done.
+#[test]
+fn tml_09_a_link_that_falls_due_as_a_delayed_cut_ends_finds_it_done() {
+    on_any_grid(
+        r#"[{"cues":[{"values":{}},{"values":{}},{"delay":1,"values":{"5":{"Dimmer":1.0}}},{"fade_in":1,"link":{"offset":0.0,"type":"After"},"values":{"5":{"Dimmer":0}}}],"id":1},{"id":99,"timeline":{"tracks":[{"cues":[{"cue":3,"id":0,"time":15890}],"playback":1}]}}]"#,
+        14.1,
+    );
+    on_any_grid(
+        r#"[{"cues":[{"delay":0.5,"link":{"offset":0.0,"type":"With"},"values":{}},{"delay":1,"link":{"offset":0.0,"type":"After"},"values":{"2":{"Dimmer":1.0}}},{"values":{}}],"id":1,"list":{"fader":"KillWithOff","fire_first_cue":true,"loop":"Loop","tracking":true}},{"id":99,"timeline":{"tracks":[{"cues":[{"cue":3,"id":0,"time":15725}],"playback":1}]}}]"#,
+        13.603,
+    );
+}
+
+/// Seeds 3200, 22904: a list that loops faster than its fades is not where it was a round ago.
+#[test]
+fn tml_09_a_loop_that_is_quicker_than_its_fades_is_not_skipped_before_they_are_done() {
+    on_any_grid(
+        r#"[{"cues":[{"link":{"offset":0.0,"type":"With"},"values":{}},{"fade_in":1,"link":{"offset":0.0,"type":"With"},"values":{"2":{"Pan":1}}}],"id":2,"list":{"fader":"KillWithOff","fire_first_cue":true,"loop":"Loop","tracking":true}},{"id":99,"timeline":{"tracks":[{"cues":[{"cue":1,"id":0,"time":0}],"playback":2}]}}]"#,
+        14.0,
+    );
+    on_any_grid(
+        r#"[{"cues":[{"link":{"offset":0.0,"type":"With"},"values":{"6":{"Pan":1}}},{"link":{"offset":0.0,"type":"With"},"values":{}},{"delay":1,"fade_in":1,"link":{"offset":0.0,"type":"After"},"values":{}}],"id":1,"list":{"fader":"KillWithOff","fire_first_cue":true,"loop":"Loop","tracking":true}},{"id":99,"timeline":{"tracks":[{"cues":[{"cue":3,"id":0,"time":0}],"playback":1}]}}]"#,
+        4.0,
+    );
+}
+
+/// Seeds 2794, 8266: a release that ends between two ticks is over at the second, and of two that end in one tick the first lets go first.
+#[test]
+fn tml_09_a_release_that_ends_between_two_ticks_ends_at_its_own_moment() {
+    on_any_grid(
+        r#"[{"cues":[{"values":{"4":{"Dimmer":1.0}}}, {"values":{}}],"id":1,"priority":"High","release_time":1.0},{"cues":[{"values":{"4":{"Dimmer":1}}}, {"values":{}}],"id":4},{"id":99,"timeline":{"tracks":[{"cues":[{"cue":1,"id":2,"time":0},{"id":1,"time":8755}],"playback":1},{"cues":[{"cue":1,"id":0,"time":0}],"playback":4}]}}]"#,
+        9.775,
+    );
+    on_any_grid(
+        r#"[{"cues":[{"values":{"2":{"Pan":1}}}],"id":2,"release_mask":["P"],"release_time":4.0},{"cues":[{"values":{"2":{"Pan":0}}},{"values":{}}],"id":5,"release_time":4.0},{"id":99,"timeline":{"tracks":[{"clips":[{"id":5,"points":[[0,1],[6655,0.0]],"start":0}],"playback":2},{"cues":[{"cue":1,"id":1,"time":0},{"id":0,"time":6675}],"playback":5}]}}]"#,
+        15.0,
+    );
+}
+
+/// Seeds 8680, 7404, 1539: a look in Mode 1 that reaches 0 between two ticks, or on one, stops its moving values at that moment and not a tick before it.
+#[test]
+fn tml_09_a_look_that_reaches_0_between_two_ticks_stops_its_fade_there() {
+    on_any_grid(
+        r#"[{"cues":[{"delay":0.5,"fade_in":1.0,"values":{"1":{"Pan":1.0}}}],"fader_mode":1,"id":1},{"id":99,"timeline":{"tracks":[{"clips":[{"id":0,"points":[[0,0],[1000,1]],"start":0}],"playback":1}]}}]"#,
+        2.0,
+    );
+    on_any_grid(
+        r#"[{"cues":[{"fade_in":0.5,"values":{"1":{"Pan":1.0}}}],"fader_mode":1,"id":1},{"id":99,"timeline":{"tracks":[{"clips":[{"id":1,"points":[[0,0.0],[2000,0]],"start":0},{"id":0,"points":[[0,0],[342,0.0],[500,1]],"start":1}],"playback":1}]}}]"#,
+        2.0,
+    );
+    on_any_grid(
+        r#"[{"cues":[{"fade_in":1.0,"values":{"4":{"Tilt":1.0}}}],"fader_mode":1,"id":4},{"id":99,"timeline":{"tracks":[{"clips":[{"id":0,"points":[[0,0.0],[462,1.0]],"start":1}],"playback":4}]}}]"#,
+        9.0,
+    );
+}
+
+/// Seeds 4634, 8067: under a steep line, and where the fade in ends between two ticks, the master turns between the ticks.
+#[test]
+fn tml_09_the_master_turns_at_its_own_moment_under_a_falling_line() {
+    on_any_grid(
+        r#"[{"cues":[{"fade_in":1,"values":{"4":{"Tilt":1}}}],"fader_mode":1,"id":1},{"id":99,"timeline":{"tracks":[{"clips":[{"id":0,"points":[[0,0],[20,1],[41,0.0]],"start":3217}],"playback":1}]}}]"#,
+        5.0,
+    );
+    on_any_grid(
+        r#"[{"cues":[{"delay":1,"fade_in":0.5,"fade_out":4.0,"values":{"4":{"Dimmer":1}}}],"fader_mode":1,"id":2},{"id":99,"timeline":{"tracks":[{"clips":[{"id":0,"points":[[0,0],[1000,1.0],[2000,0.5]],"start":8031}],"playback":2}]}}]"#,
+        11.0,
+    );
+}
+
+/// Seeds 10149, 12647, 14801: an event on the very moment of a tick happens in it, not a float's hair before it, so its fade in has not begun.
+#[test]
+fn tml_09_an_event_on_the_moment_of_a_tick_happens_at_that_moment() {
+    reduced(
+        r#"[{"cues":[{"values":{"5":{"Dimmer":1}}},{"values":{}}],"id":1},{"cues":[{"fade_in":1,"values":{"5":{"Dimmer":0}}}],"id":2,"priority":"High"},{"id":99,"timeline":{"tracks":[{"cues":[{"cue":1,"id":1,"time":0}],"playback":1},{"clips":[{"id":0,"points":[[0,1],[1,0]],"start":4701}],"playback":2}]}}]"#,
+        3.001,
+    );
+}
+
+/// Review of #581: paused on a falling line, a Mode 1 look settles at the line as it stands, as
+/// on a line that is flat there (TML-06: Pause holds the position).
+#[test]
+fn tml_09_paused_on_a_falling_line_the_master_settles_at_the_line() {
+    let paused = |points: &str| {
+        let show = format!(
+            r#"[{{"cues":[{{"fade_out":4.0,"values":{{"5":{{"Dimmer":1.0}}}}}}],"fader_mode":1,"id":1}},{{"id":99,"timeline":{{"length":20000,"tracks":[{{"clips":[{{"id":1,"points":{points},"start":3576}}],"playback":1}}]}}}}]"#
+        );
+        let mut e = engine_of(FIXTURES, serde_json::from_str(&show).unwrap());
+        played(&mut e, 4.676, 0.0);
+        let now = 100.0 + TICK + 4.676;
+        e.timeline_pause(TL, now).unwrap();
+        frames(&mut e, now + TICK, 10.0).pop().unwrap()
+    };
+    let falling = paused("[[0,1.0],[1000,1.0],[1200,0.0]]");
+    let flat = paused("[[0,1.0],[1000,1.0],[1050,0.5],[5000,0.5]]");
+    close(&[flat], &[falling], "paused 10 s");
 }

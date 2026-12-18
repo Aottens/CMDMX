@@ -12,7 +12,7 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 1. The service candidate (REL-26), with Easy on a tablet in it (IDEA-06; the owner's iPads: WRB-05 below).
 2. The first service on it (VS4-07, VS4-03 below), a volunteer perhaps in Easy (IDEA-83); 1.0 if it goes well.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
-4. The timeline and timecode (IDEA-05, `timeline.md`): FIX-124, then its window (TLB-03); no release waits for it.
+4. The timeline and timecode (IDEA-05, `timeline.md`): FIX-135 and 131, then its window (TLB-03); no release waits.
 5. The last lamps that stay lit under blackout: FIX-127. Fixture extras wait on XTR-07's run below.
 6. The service candidate carries CMDMXVIZ as a preview (next FIX-114, 123) and a second Mac (IDEA-77; LNK-05 below).
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.

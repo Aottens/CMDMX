@@ -451,6 +451,8 @@ pub struct Engine {
     timeline_start: BTreeMap<PlaybackId, f64>,
     /// TML-10: the muted tracks, by timeline.
     timeline_muted: BTreeMap<PlaybackId, BTreeSet<PlaybackId>>,
+    /// `timeline_substeps`' steps; the buffer is kept, so a playing tick allocates nothing.
+    timeline_steps: Vec<(PlaybackId, f32, Timestamp, usize)>,
 }
 
 /// CUE-72: ids from here on are the sources of unfolded cues; no user playback has one.
@@ -467,7 +469,10 @@ fn unfold_source(list: &Playback, at: usize, id: PlaybackId) -> Option<Playback>
     let mut values = Values::new();
     for (fixture, attributes) in list.cue_state(at) {
         for (name, (stored, _)) in attributes {
-            values.entry(fixture).or_default().insert(name, stored);
+            values
+                .entry(fixture)
+                .or_default()
+                .insert(name.to_string(), stored);
         }
     }
     let mut source = Playback::new(id, 0, 0, Values::new());
@@ -1108,6 +1113,7 @@ impl Engine {
             timeline_reading: None,
             timeline_start: BTreeMap::new(),
             timeline_muted: BTreeMap::new(),
+            timeline_steps: Vec::new(),
         }
     }
 
@@ -5033,25 +5039,41 @@ impl Engine {
         if self.timeline.as_ref().is_some_and(|t| t.id == id) {
             self.timeline_release(self.last_tick.unwrap_or_default());
         }
-        let (Some(state), Some(playback)) = (self.states.get(&id), self.playbacks.get(&id)) else {
+        let (Some(state), Some(playback)) = (self.states.get_mut(&id), self.playbacks.get(&id))
+        else {
             return;
         };
         if !state.is_active() {
             return;
         }
+        // Cleared below anyway: its names move into the release.
+        let from = std::mem::take(&mut state.from);
         let mask =
             (playback.release_mask.as_deref()).unwrap_or(self.settings.release_mask.as_slice());
         let mut entries: BTreeMap<Item, BTreeMap<String, (Value, Value)>> = BTreeMap::new();
-        for (item, attributes) in &state.from {
+        // The group of a name is looked up once per distinct name.
+        let mut groups: Vec<(String, AttributeGroup)> = Vec::new();
+        for (item, attributes) in from {
+            let mut kept = BTreeMap::new();
             for (name, origin) in attributes {
-                if !all && !mask.contains(&self.attribute_group(name)) {
-                    continue;
+                if !all {
+                    let group = match groups.iter().find(|(n, _)| *n == name) {
+                        Some(&(_, g)) => g,
+                        None => {
+                            let g = self.attribute_group(&name);
+                            groups.push((name.clone(), g));
+                            g
+                        }
+                    };
+                    if !mask.contains(&group) {
+                        continue;
+                    }
                 }
-                let current = held_value(&self.held, *item, name).unwrap_or(origin.value);
-                entries
-                    .entry(*item)
-                    .or_default()
-                    .insert(name.clone(), (current, origin.value));
+                let current = held_value(&self.held, item, &name).unwrap_or(origin.value);
+                kept.insert(name, (current, origin.value));
+            }
+            if !kept.is_empty() {
+                entries.insert(item, kept);
             }
         }
         let release = (!entries.is_empty()).then(|| Release {
@@ -5689,7 +5711,9 @@ impl Engine {
             let own = held.and_then(|p| p.cues.get(at)).map(|c| &c.values);
             values.retain(|fixture, attrs| {
                 attrs.retain(|name, _| match &state {
-                    Some(state) => (state.get(fixture)).is_some_and(|a| a.contains_key(name)),
+                    Some(state) => {
+                        (state.get(fixture)).is_some_and(|a| a.contains_key(name.as_str()))
+                    }
                     None => own
                         .and_then(|h| h.get(fixture))
                         .is_some_and(|h| h.contains_key(name)),
@@ -5886,7 +5910,7 @@ impl Engine {
             };
             let held: Vec<(Item, String, Stored)> = if p.is_cue_list() && p.list.tracking {
                 (p.cue_state(at).into_iter())
-                    .flat_map(|(i, a)| a.into_iter().map(move |(n, (s, _))| (i, n, s)))
+                    .flat_map(|(i, a)| a.into_iter().map(move |(n, (s, _))| (i, n.to_string(), s)))
                     .collect()
             } else {
                 (cue.values.iter())
@@ -6458,7 +6482,8 @@ impl Engine {
         for (fixture, attributes) in playback.cue_state(at) {
             for (name, (value, i)) in attributes {
                 let from = playback.cues.get(i).map_or(cue, |c| c.number);
-                (view.entry(fixture).or_default()).insert(name, CueValue { value, from });
+                (view.entry(fixture).or_default())
+                    .insert(name.to_string(), CueValue { value, from });
             }
         }
         Ok(view)
@@ -13432,6 +13457,15 @@ fn write_cell(
 /// A playback with its state, looked up once.
 type Holder<'a> = (PlaybackId, &'a Playback, &'a PlaybackState);
 
+/// The LTP order of a playback's latest change: no value it proposes has a later one.
+fn ltp_latest(playback: &Playback, state: &PlaybackState) -> Option<u64> {
+    match (is_list(playback), playback.fader_mode) {
+        (true, _) => Some(state.run.latest),
+        (_, FaderMode::Mode2) => state.activated,
+        _ => state.triggered,
+    }
+}
+
 /// What a merge reads: every source of attribute values.
 struct MergeSources<'a> {
     playbacks: &'a BTreeMap<PlaybackId, Playback>,
@@ -13440,9 +13474,10 @@ struct MergeSources<'a> {
     palettes: &'a BTreeMap<PaletteId, Palette>,
     /// PBK-27: the Swop that is held, if any; every other playback's HTP is silent.
     swop_owner: Option<PlaybackId>,
-    /// TML-34: when set, only these playbacks (sorted) are looked at for proposals: the ones a
-    /// jump found to hold the fixture.
-    only: Option<&'a [Holder<'a>]>,
+    /// TML-34: when set, only these playbacks are looked at, from the ones a jump found to hold
+    /// the fixture: those that can propose, the latest LTP change first, then those with a
+    /// release, in id order.
+    only: Option<(&'a [Holder<'a>], &'a [Holder<'a>])>,
 }
 
 /// GRM-06..10: the group masters, read while a tick merges.
@@ -14390,6 +14425,9 @@ fn origins(
         let Some(mode) = resolve_mode(profiles, fixture) else {
             continue;
         };
+        // The held maps of the item, and of its fixture for a cell, once per item.
+        let own = held.get(&id);
+        let fixture_held = id.cell.and_then(|_| held.get(&Item::fixture(id.fixture)));
         for name in attributes.keys() {
             let Some(l) = mode
                 .item_logical(id.cell, name)
@@ -14397,7 +14435,10 @@ fn origins(
             else {
                 continue;
             };
-            let value = held_value(held, id, l.name).unwrap_or(l.default);
+            let value = (own.and_then(|a| a.get(l.name)))
+                .or_else(|| fixture_held.and_then(|a| a.get(l.name)))
+                .copied()
+                .unwrap_or(l.default);
             let (_, fade) = playback.ltp_times(l.group);
             let stagger = if staggered {
                 fade * (1.0 - overlap / 100.0)
@@ -14439,8 +14480,13 @@ fn merge_attribute(
     let mut best: Option<Candidate> = None;
     let own_only = cell.is_some_and(|c| attr.name == DIMMER && mode.virtual_cell_dimmer(c));
     // The items that speak for this attribute in every source, the most specific first.
-    let items = (cell.map(|c| Item::cell(fixture.id, c)).into_iter())
-        .chain((!own_only).then_some(Item::fixture(fixture.id)));
+    let first = cell.map_or(Item::fixture(fixture.id), |c| Item::cell(fixture.id, c));
+    let both = [first, Item::fixture(fixture.id)];
+    let items = if own_only || cell.is_none() {
+        std::slice::from_ref(&first)
+    } else {
+        both.as_slice()
+    };
     // A reference gives what its palette resolves for the item, else its fallback (PAL-07,
     // PAL-11, PRG-52); a value of the wrong kind (a level for Colour, say) is ignored, not output.
     // ENG-25: the palette of the last reference resolved. ponytail: a fade between two
@@ -14456,7 +14502,7 @@ fn merge_attribute(
 
     let all = (src.only.is_none())
         .then(|| (src.playbacks.iter()).filter_map(|(id, p)| Some((*id, p, src.states.get(id)?))));
-    let some = src.only.into_iter().flatten().copied();
+    let some = src.only.map(|o| o.0).into_iter().flatten().copied();
     for (id, playback, state) in all
         .into_iter()
         .flatten()
@@ -14474,11 +14520,7 @@ fn merge_attribute(
                 continue;
             }
             beat = (playback.priority == b.priority).then_some(b.activated);
-            let order = match (is_list(playback), playback.fader_mode) {
-                (true, _) => None,
-                (_, FaderMode::Mode2) => Some(activated),
-                _ => state.triggered,
-            };
+            let order = ltp_latest(playback, state);
             if order.zip(beat).is_some_and(|(o, b)| o <= b) {
                 continue;
             }
@@ -14486,7 +14528,7 @@ fn merge_attribute(
         // A cue list or chase proposes what its fades give now (CUE-13); anything else its first cue.
         palette.set(None);
         let raw = if is_list(playback) {
-            let fade = items.clone().find_map(|item| {
+            let fade = items.iter().copied().find_map(|item| {
                 (state.run).fade_value_over(item, attr.name, now, beat, |s| resolve_for(item, s))
             });
             match fade {
@@ -14494,8 +14536,8 @@ fn merge_attribute(
                 _ => None,
             }
         } else {
-            items.clone().find_map(|item| {
-                let stored = (playback.values())?.get(&item)?.get(attr.name)?;
+            items.iter().copied().find_map(|item| {
+                let stored = playback.values()?.get(&item)?.get(attr.name)?;
                 Some((resolve_for(item, *stored), 0))
             })
         };
@@ -14516,7 +14558,8 @@ fn merge_attribute(
             AttributeKind::Ltp if is_list(playback) => (raw, list_order),
             AttributeKind::Ltp => {
                 let from = items
-                    .clone()
+                    .iter()
+                    .copied()
                     .find_map(|item| state.from.get(&item)?.get(attr.name));
                 match playback.fader_mode {
                     // PBK-17: crossfades with the fader from where it was, from the fire.
@@ -14565,7 +14608,8 @@ fn merge_attribute(
             }
             for fall in &state.falls {
                 let Some((from, _)) = items
-                    .clone()
+                    .iter()
+                    .copied()
                     .find_map(|item| fall.entries.get(&item)?.get(attr.name))
                     .copied()
                 else {
@@ -14592,7 +14636,7 @@ fn merge_attribute(
 
     // ENG-04: manual values are absolute and sit at Priority::Programmer.
     palette.set(None);
-    let proposal = items.clone().find_map(|item| {
+    let proposal = items.iter().copied().find_map(|item| {
         (src.programmer.stored_item(item, attr.name))
             .map(|s| resolve_for(item, s))
             .filter(|v| v.same_kind(&attr.default))
@@ -14624,7 +14668,8 @@ fn merge_attribute(
     // and the other sources wins (ENG-01). LTP: from the output then to what the other sources
     // give, else the default. A source of higher priority owns the attribute outright.
     if let Some(fade) = items
-        .clone()
+        .iter()
+        .copied()
         .find_map(|item| src.programmer.clearing(item, attr.name))
     {
         if !best
@@ -14666,13 +14711,14 @@ fn merge_attribute(
     if attr.kind == AttributeKind::Ltp {
         let all = (src.only.is_none())
             .then(|| (src.states.iter()).map(|(id, st)| (*id, src.playbacks.get(id), st)));
-        let some = (src.only.into_iter().flatten()).map(|(id, p, st)| (*id, Some(*p), *st));
+        let some = (src.only.into_iter().flat_map(|o| o.1)).map(|(id, p, st)| (*id, Some(*p), *st));
         for (id, playback, state) in all.into_iter().flatten().chain(some) {
             let Some(release) = &state.release else {
                 continue;
             };
             let Some((from, pre)) = items
-                .clone()
+                .iter()
+                .copied()
                 .find_map(|item| release.entries.get(&item)?.get(attr.name))
                 .copied()
             else {

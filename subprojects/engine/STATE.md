@@ -43,10 +43,12 @@ TLB-01 (2026-12-17, TML-01..14, 34, 35, SHW-52, IPC-78): timelines, engine side,
 - **A reading** (`Engine::timeline_reading`, the song or later LTC) more than 250 ms ahead or 100 ms back is a jump, a smaller step back waits. With
   one that is not the song's own, Loop holds at the end (TML-12).
 - **For TLB-03 (the window):** everything is on the wire; `timeline_live` has the position. The position comes 10 times a second: run on from it in between.
-- **Cost** (TML-34; M4, release, `cargo test --release -p cmdmx-core --test timeline_jump -- --ignored --nocapture`): at 64 tracks and
-  5000 items of 20 lamps a tick while playing is 5.3 ms, 5.9 with the same playbacks up by hand (limit: 2 ms more). A jump costs 11.7 ms more at the median and
-  15.1 at 99 % (limit 10: FIX-124), the whole tick 17.6 and at most 22; with 20 tracks and 500 items 13.7 and at most 22.
-- **Known:** in 6 of 6000 random shows a jump still differs from playing by some steps during a fade (FIX-125). `tml_09_over_many_shows` is the wide check.
+- **Cost** (TML-34; M4, release, `cargo test --release -p cmdmx-core --test timeline_jump -- --ignored --nocapture tml_34`, on its own): at 64 tracks
+  and 5000 items of 20 lamps a tick while playing is 5.2 ms, 5.6 with the same playbacks up by hand (limit: 2 ms more). A jump costs 7.3 ms more at the
+  median and 9.4 at 99 % (limit 10), 9.5 at most when each jump's best of 7 runs counts, so a run by hand fails on a busy Mac; with 20 tracks and 500 items
+  7.4 and 11.8 (FIX-130).
+- **Between two events** (`timeline_between`) the master under a falling line, a look whose master reaches 0 and a release that ends are done at their own
+  moment, in a jump and in every playing tick; add what else has a moment of its own there. `tml_09_over_many_shows` is the wide check (`FROM`, `TO`: seeds).
 Run `tests/manual/runs/2026-12-17-TLB-01.md`.
 
 WRB-03 (2026-12-16, RMT-22..25, 27, 28): `src/easy_remote.html` is the Easy page, one file for iOS 9.3 Safari: ES5, flexbox
