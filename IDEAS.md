@@ -114,6 +114,7 @@ the backlog, not the whole idea.
 | IDEA-86 | Placing parts in CMDMXVIZ feels vague (a click adds at once): navigation tools first, then a place button and a ghost to place with | specced: `visualiser.md` VIS-86..91 (VIZ-13; approved 2026-12-14); research `docs/research/visualiser-tools.md` | CMDMXVIZ track, now (owner 2026-12-14) | VIS-12, 37, 38, 41, 63, 69 (`ui.rs`, `window.rs`) |
 | IDEA-87 | A presentation app of our own, as ProPresenter: songs, layouts, several screens, NDI, Blackmagic, corner pin and edge blend; runs fully without CMDMX, and together they form an ecosystem | triaged | a project of its own, [CMVERSE](https://github.com/Aottens/CMVERSE); builds after the first service (owner 2026-12-16) | its own repo; MED, CTL, TML, LNK and BRD as touch points |
 | IDEA-88 | One brand for the ecosystem: a logo family and house style for Colourmotion, CMDMX, CMDMXVIZ and CMVERSE, research-led and without AI slop, for a new website and promo material | triaged; design process running, research `docs/research/brand-ecosystem.md` | design track, now (owner 2026-12-18); the Christmas build pause does not apply | BRD, WEB; CMVERSE; the desk (HWB) |
+| IDEA-89 | Send the open show from one CMDMX to another over the network (home Mac to church Mac), in place of copying the file by hand | triaged | proposed: the release after 0.13.0, on top of the link (LNK) | SHW, LNK, IPC |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1592,3 +1593,27 @@ Every round is checked by a critic that sees only the ban list and the field sca
 desk's colours (anthracite, walnut, off-white) as a source for the palette.
 **Open questions:** the repo name; the domain (STATE, *Owner to decide*); whether BRD-20..25 move to the brand repo.
 
+### IDEA-89 — Send a show to another CMDMX over the network (2026-12-18)
+**Owner's intent:** "Kunnen we vanuit CMDMX de show pushen naar een andere CMDMX over het netwerk? Dat is een mooie
+functie!" Seen while programming *Kerstmusical 2026* on the owner's Mac for the church Mac: each change had to be copied
+by hand (the `.cmdmx.json` with its `.mvr`), with the risk of overwriting what was changed at the church since.
+**Triage:**
+- Today: the link (IDEA-77, `link.md`) lets Mac 2 operate Mac 1's engine, but the show stays on Mac 1 (LNK-10: Mac 2
+  keeps no copy) and the transfer goes by hand.
+- Proposed shape: *File › Send Show to a Mac…* picks a CMDMX found by Bonjour (LNK), logs in with its Network password
+  (LNK-16) and sends the show with its side files; the receiving Mac stores it under the show's name in its show
+  folder and never opens it or overwrites the open show on its own. Its operator sees a notice and opens it when
+  they choose.
+- Phase: proposed the release after 0.13.0, as it reuses the link's listener, login and discovery. Not before
+  Christmas (the build pause).
+- Second form (owner, the same evening): push from the remote. While linked, today every change made on Mac 2 acts on
+  Mac 1's console at once (LNK-07: one programmer, one show). The wish is to edit on Mac 2 apart from the running show
+  and push the result when ready, e.g. program next week's cues while the church Mac plays. That needs a show of Mac
+  2's own beside the link, and pushing it back is IDEA-89's send; how the two meet (a whole show replaced, or only the
+  changed cues, groups and palettes merged in, as Merge does, SHW) is not decided. The owner: "Weet nog niet hoe dit
+  gaat werken."
+**What it touches now:** nothing; later SHW (show files, SHW-15 names), LNK-10 and LNK-16..18 (listener, password, the
+plain WebSocket: the show crosses the network readable), IPC (a new command), the manual's `remote.md`.
+**Open questions:** the push from the remote: a whole show, or a merge of what changed? A show with the same name on the receiving Mac: refuse, ask there, or keep both with a suffix? Send
+the media (video, images) as well, or only the show and the `.mvr`? Pull (fetch from the other Mac) as well as push?
+Refuse a receive while the receiving Mac is playing a show, or only never touch the open one?
