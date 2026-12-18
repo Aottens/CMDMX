@@ -1606,8 +1606,14 @@ by hand (the `.cmdmx.json` with its `.mvr`), with the risk of overwriting what w
   they choose.
 - Phase: proposed the release after 0.13.0, as it reuses the link's listener, login and discovery. Not before
   Christmas (the build pause).
+- Second form (owner, the same evening): push from the remote. While linked, today every change made on Mac 2 acts on
+  Mac 1's console at once (LNK-07: one programmer, one show). The wish is to edit on Mac 2 apart from the running show
+  and push the result when ready, e.g. program next week's cues while the church Mac plays. That needs a show of Mac
+  2's own beside the link, and pushing it back is IDEA-89's send; how the two meet (a whole show replaced, or only the
+  changed cues, groups and palettes merged in, as Merge does, SHW) is not decided. The owner: "Weet nog niet hoe dit
+  gaat werken."
 **What it touches now:** nothing; later SHW (show files, SHW-15 names), LNK-10 and LNK-16..18 (listener, password, the
 plain WebSocket: the show crosses the network readable), IPC (a new command), the manual's `remote.md`.
-**Open questions:** a show with the same name on the receiving Mac: refuse, ask there, or keep both with a suffix? Send
+**Open questions:** the push from the remote: a whole show, or a merge of what changed? A show with the same name on the receiving Mac: refuse, ask there, or keep both with a suffix? Send
 the media (video, images) as well, or only the show and the `.mvr`? Pull (fetch from the other Mac) as well as push?
 Refuse a receive while the receiving Mac is playing a show, or only never touch the open one?
