@@ -1,0 +1,94 @@
+# The brand: brief (IDEA-88, phase 2)
+
+Status: **draft, 2026-12-18; direction B (the gel book) chosen by the owner the same day (section 11).** A brief, not a spec: no criteria. It is what every later phase (territories,
+marks, system, applications) is checked against. Research: `docs/research/brand-ecosystem.md`. Decisions: DECISIONS
+2026-12-18. When the brand repo exists (proposed `Aottens/colourmotion`), this file moves there.
+
+## 1. In one paragraph
+Colourmotion makes three Mac apps for people who run light and pictures at live events: **CMDMX**, a lighting console;
+**CMDMXVIZ**, a 3D view of the rig; **CMVERSE**, a presentation program. Each runs alone and does its whole job; together
+they know each other. They are open, built to keep running when something fails, and made for the Mac. The brand has to
+say that in one look: tools you can trust on a Sunday morning and at a festival, made with care by someone who uses them.
+
+## 2. What we offer (the promises the brand carries)
+| Promise | What is true today | What the brand may claim |
+| --- | --- | --- |
+| **Show-proof** | The engine runs in its own process; killing the app mid-show dropped no DMX frame; output holds the last good frame on any error. | "It keeps running." Never "never fails". |
+| **Open** | Open source; GDTF, MVR, QLC+ fixtures; MIDI and OSC from any maker; works beside other makers' products. | Open formats, open code, no lock-in. |
+| **Mac-native** | SwiftUI app, Apple Silicon and Intel; CMVERSE also comes to Windows later. | Made for the Mac first. |
+| **A way of working** | CMDMX follows the workflow Titan operators know (descriptive mention only, BRD-25). | Familiar to people who learnt on a big desk. Never their name or look in the brand. |
+| **Alone and together** | Each app is complete without the others (DECISIONS 2026-12-16). | A family you can adopt in part. |
+| **Approachable** | Easy mode for volunteers; programming by asking the assistant; a manual in plain words. | Serious tools a volunteer can use. |
+
+## 3. Audience
+From the inside out:
+1. **The volunteer** at a church or small venue: runs the service in Easy mode or from one cue list. Wants calm, clear,
+   nothing that looks dangerous. Must not feel the brand is for someone else.
+2. **The technical lead** of a church, school or theatre: programs the show at home, sets up the rig, trains volunteers.
+   Chooses the software. Judges by trust and by how much time it saves.
+3. **The freelance or professional LD** on a Mac: knows Titan, grandMA or Onyx. Judges in seconds whether a tool is a toy.
+   The brand must pass that test, or the first two never hear about it from them.
+4. **The maker community**: people who build the open desk, contribute fixtures and code. Want to see the craft.
+
+## 4. Character: nuchter, precies, speels
+The same three words as the desk (`subprojects/hardware`), so the hardware and the software are one family.
+| Word | Means | Does not mean |
+| --- | --- | --- |
+| **Nuchter** (sober) | Plain words, few colours, nothing decorative, no hype; shows the product as it is. | Cold, grey, corporate, anonymous. |
+| **Precies** (precise) | Every form explainable on a grid; real values (gel numbers, Kelvin, channel numbers); tight type. | Technical noise, data as decoration, a spec sheet. |
+| **Speels** (playful) | One unexpected move per mark; light that moves when it may; a colour that is a real gel. | Cartoon, mascot, rainbow, jokes. |
+
+## 5. Architecture (decided 2026-12-18)
+- **Endorsed family.** CMDMX, CMDMXVIZ and CMVERSE each have a mark of their own, built on one grid, one typeface family and
+  one colour system. "… by Colourmotion" is the endorsement; Colourmotion has a maker mark of its own.
+- The names are written in capitals (BRD-01, BRD-26). The shared **CM** prefix is the family's spine; the marks may use it.
+- Each mark must work alone (an app icon in the Dock, 16 px in a menu) and next to the others (the website, a slide).
+
+## 6. Where form, colour and motion come from
+Real things, not a mood board of other brands:
+- **The desk:** anthracite body, walnut frame, off-white fader knobs, dark grey keys, a red grand-master knob, the group
+  row *I P C G B E S FX* (memory of the desk's form, `cad/`).
+- **Light itself:** LEE gel numbers and Kelvin whites (2700 K to 6500 K) as the source of colour; a gel's name and number
+  may appear with its colour.
+- **Time:** a fade, a crossfade, a cue going live: the products are about change over time, so the identity may move,
+  but only the way a fade moves (no bounce, no spin).
+- **The grid:** the fader pitch and the key grid of the desk as one possible module.
+
+## 7. Do and don't
+**Do:** explainable geometry; one typeface family with a monospace companion under an open licence; dark and light from
+the start; real product screenshots in real use; real numbers; a gel's colour with its name.
+**Don't:** see the ban list in `docs/research/brand-ecosystem.md` (generic AI and SaaS clichés; lighting and church
+clichés; anything near Avolites or Titan, BRD-25).
+
+## 8. How a proposal is judged
+1. Readable at 16 px and still itself at 1024 px; works in one colour, on dark and on light.
+2. Each of the three marks is recognisably its own app, and recognisably one family with the others.
+3. Its construction can be told in two sentences on a grid.
+4. It passes the critic (ban list and field scan only) and stands apart on the positioning map.
+5. A volunteer would not be put off by it; a pro LD would not take it for a toy.
+
+## 9. Deliverables (phases 4 to 7)
+Mark sketches as a family at 16/32/1024 px dark and light; refinement (and the owner's choice of a human designer's
+pass); the system (grid, type, colour, motion, icon rules for macOS 26) and a brand book; applications: the umbrella
+website, social images, a one-pager, slide template, the desk badge. Masters live in the brand repo; the product repos
+take their assets from it (BRD-21..24 for CMDMX).
+
+## 10. Open questions for the owner
+- The brand repo's name (`Aottens/colourmotion` proposed).
+- The domain for the umbrella website (see the research's domain table).
+- Is "speels" right, or is there a better third word? (Asked 2026-12-18, not answered yet; the brief keeps it.)
+
+## 11. The chosen direction: the gel book (owner, 2026-12-18)
+Board: https://claude.ai/artifact/H4jwqTwPKCUfjiaUxgiRgb. Not chosen: A, the instrument; D, the key grid; cut by the
+critic: the plan from above in Kelvin whites.
+- **Form:** a swatch from a LEE gel book, upright, with its rivet hole. Each app is one swatch with a cut of its own: a
+  fader slot (CMDMX), a lens hole (CMDMXVIZ), a screen window (CMVERSE). The cut makes the mark, so it works in one
+  colour; the gel and its number are the second signal. The maker mark stacks the three swatches with a fixed offset;
+  where they overlap, the colours multiply as stacked filters do.
+- **Type:** Schibsted Grotesk for words, Fragment Mono for numbers (gel numbers, cue numbers, values), both SIL OFL.
+- **Colour:** L115 Peacock Blue (CMDMX), L132 Medium Blue (CMDMXVIZ), L110 Middle Rose (CMVERSE): hue from the LEE
+  chromaticity in `subprojects/engine/gels/lee.json`, lightness set for use; light-table white (≈ RAL 9016) and ink
+  (≈ RAL 9005). Gels are fills with a label, never text colour. At most two gels in one view, except the maker mark.
+- **Motion:** a gel slides over another and the overlap changes with it, linear, as a crossfade.
+- **Phase 4 must prove:** the three cuts stay distinct at 16 and 32 px in one colour (BAN-43); three gels together do
+  not read as a rainbow (BAN-20); the swatch construction is told in two sentences on a grid (BAN-41).
