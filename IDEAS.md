@@ -113,6 +113,7 @@ the backlog, not the whole idea.
 | IDEA-85 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md`; V3j VIS-92..96 (VIZ-14), research `docs/research/beam-look.md`; V3k VIS-97..102, gobos, built (VIZ-15), research `docs/research/beam-gobos.md`; V3l VIS-103..108, beams cut by trusses, built (VIZ-16), research `docs/research/beam-trusses.md` | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
 | IDEA-86 | Placing parts in CMDMXVIZ feels vague (a click adds at once): navigation tools first, then a place button and a ghost to place with | specced: `visualiser.md` VIS-86..91 (VIZ-13; approved 2026-12-14); research `docs/research/visualiser-tools.md` | CMDMXVIZ track, now (owner 2026-12-14) | VIS-12, 37, 38, 41, 63, 69 (`ui.rs`, `window.rs`) |
 | IDEA-87 | A presentation app of our own, as ProPresenter: songs, layouts, several screens, NDI, Blackmagic, corner pin and edge blend; runs fully without CMDMX, and together they form an ecosystem | triaged | a project of its own, [CMVERSE](https://github.com/Aottens/CMVERSE); builds after the first service (owner 2026-12-16) | its own repo; MED, CTL, TML, LNK and BRD as touch points |
+| IDEA-88 | One brand for the ecosystem: a logo family and house style for Colourmotion, CMDMX, CMDMXVIZ and CMVERSE, research-led and without AI slop, for a new website and promo material | triaged; design process running, research `docs/research/brand-ecosystem.md` | design track, now (owner 2026-12-18); the Christmas build pause does not apply | BRD, WEB; CMVERSE; the desk (HWB) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1570,3 +1571,24 @@ A timeline per song (TML) can refer to a song of this app in a later schema.
 - Who holds the service list when CMDMX and this app run together, and what *Next* does when one of them is gone.
 - Whether screens on one Mac stay in step well enough for an edge blend with moving video; try it before promising it.
 - macOS only, as CMDMX's app, or also Windows, where many churches run their presentation.
+
+### IDEA-88 — One brand for the ecosystem (2026-12-18)
+**Owner's intent:** stop waiting for the old Colourmotion logo (VS8-02 waited for it since October) and start a proper,
+research-led design process for the whole ecosystem (IDEA-87): one serious logo family and a full house style for a new
+website and promo material, without AI slop, conveying what the products offer.
+**Decided (owner, 2026-12-18; DECISIONS the same day):**
+- Endorsed family: CMDMX, CMDMXVIZ and CMVERSE each get a mark of their own, all built on one grid, typeface and colour
+  system; Colourmotion is the maker ("… by Colourmotion") with a maker mark of its own.
+- Claude does research, strategy, hand-constructed SVG marks and the system; at the refinement of the chosen mark the
+  owner decides whether a human logo or type designer does a pass.
+- The brand lives in a public repo of its own (proposed `Aottens/colourmotion`: masters, brand book, the umbrella
+  website); the product repos take their assets from it. The name is confirmed before the repo is made.
+- No waiting for the old logo (amends `brand.md` owner decision 4).
+**Process (phases; the owner picks at the end of each):** 0 record; 1 research (field scan, ban list, craft, names and
+domains); 2 brief; 3 three or four territories as reference boards; 4 mark sketches on a grid as a family, 16/32/1024 px,
+dark and light; 5 refinement; 6 system and brand book; 7 applications (website, social, one-pager, slides, desk badge).
+Every round is checked by a critic that sees only the ban list and the field scan.
+**What it touches now:** VS8-02 (BRD-20..25), the website's placeholder files in `subprojects/website/brand/`, the
+desk's colours (anthracite, walnut, off-white) as a source for the palette.
+**Open questions:** the repo name; the domain (STATE, *Owner to decide*); whether BRD-20..25 move to the brand repo.
+
