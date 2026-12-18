@@ -49,6 +49,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- FIX-138: the assistant's Merge into a live cue in Blind reads `ok` and stores nothing (`cmdmx-mcp/src/main.rs:226`): patch 0.13.1 now, or after Christmas?
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - VIS-88: a truss hangs 4 m above the deck's top, or above the spot (`cmdmx-scene/src/tools.rs:287`, #542, plausible)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
