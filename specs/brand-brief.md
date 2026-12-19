@@ -75,7 +75,8 @@ take their assets from it (BRD-21..24 for CMDMX).
 
 ## 10. Open questions for the owner
 - ~~The brand repo's name~~: `Aottens/colourmotion`, public (owner, 2026-12-19).
-- The domain for the umbrella website (see the research's domain table).
+- ~~The domain~~: colourmotion.nl, the owner's (owner, 2026-12-19). Open: where the site is served, GitHub Pages or
+  the owner's Hetzner server, and what happens to the mail that runs on the current host.
 - Is "speels" right, or is there a better third word? (Asked 2026-12-18, not answered yet; the brief keeps it.)
 
 ## 11. The chosen direction: the gel book (owner, 2026-12-18)
@@ -146,5 +147,5 @@ file from the numbers in its `scripts/`. These rules amend sections 11 and 12:
 - **Motion:** one gel slides over another, linear, 400 to 800 ms; no bounce or spin; reduced motion keeps the still mark.
 - **Voice:** plain, precise, a little playful; say what happens with the number in it ("Go fades cue 12 in 3
   seconds"), never hype ("Unleash stunning lighting effects!").
-- **Not done yet:** the domain (section 10); a licence for the marks and scripts (the repo reserves all rights until
+- **Not done yet:** the site's hosting (section 10); a licence for the marks and scripts (the repo reserves all rights until
   one is chosen; IDEA-21); phase 7, the applications.

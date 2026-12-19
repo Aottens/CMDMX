@@ -1598,8 +1598,8 @@ cards side by side, and CMVERSE takes L128 Bright Pink for L110 (`specs/brand-br
 the cuts (two faders, the lens, now and next) and drew a one-card maker mark for 16 px (12.1).
 **System (owner, 2026-12-19):** no designer's pass; the masters, their scripts and the brand book are in the public repo
 `Aottens/colourmotion` (brief section 13). Phase 7, the applications, is next.
-**Open questions:** the domain (STATE, *Owner to decide*); a licence for the marks; whether BRD-20..25 move to the
-brand repo.
+**Open questions:** the site's hosting (the domain is colourmotion.nl); a licence for the marks;
+whether BRD-20..25 move to the brand repo.
 
 ### IDEA-89 — Send a show to another CMDMX over the network (2026-12-18)
 **Owner's intent:** "Kunnen we vanuit CMDMX de show pushen naar een andere CMDMX over het netwerk? Dat is een mooie
