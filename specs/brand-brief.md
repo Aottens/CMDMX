@@ -108,3 +108,15 @@ the window blur into one blob); Q, the tile (24 × 24: strongest at 16 px, but i
 - **Phase 5 (refinement) must:** make the three cuts the products' own, not stock shapes (they can read as camera,
   screen, toggle), e.g. a real fader slot's proportions and a 16 : 9 window; draw a one-card maker mark for 16 px
   (the row of three is too busy there); draw the wordmarks as paths; build the `.icns` and the layered macOS icon.
+
+### 12.1 The cuts, refined (owner, 2026-12-19; phase 5, round 1)
+Options: https://claude.ai/artifact/16LgxWqdtwM1nM7FmWtY3K. These replace the cuts above.
+- **CMDMX, two faders (F4):** two slots 4 × 16 at (11, 10) and (17, 10), each crossed by a fader knob of card colour,
+  4 × 2, at different heights: (11, 16) and (17, 20). At 16 px: two 2 × 8 slots with 1 px knobs.
+- **CMDMXVIZ, the lens (L1):** the hole Ø 12, now centred at (16, 14), clear of the rivet.
+- **CMVERSE, now and next (W2):** the current picture 12 × 6 at (10, 8) and the next one 6 × 4 at (10, 16), as in the
+  presenter view. At 16 px: 6 × 3 and 3 × 2.
+- **Maker mark at 16 and 32 px (M1):** the blank card in ink with a larger rivet hole, Ø 4 at (12, 8). Small, each app
+  has a cut and no hole, the maker a hole and no cut. From 64 px up the maker mark stays the three cards side by side.
+- **Dropped by the critic:** a slot with a wide knob (a cross), a hexagon (off the grid), a hole over a floor line (a
+  sun on the horizon), a picture over a bar (a monitor), two overlapping cards (the crop icon), three bands (a menu).

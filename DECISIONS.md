@@ -24,6 +24,10 @@ L110 rendered as brick-orange, close to Avolites' red and ProPresenter's orange;
 **Reversal trigger:** refinement cannot make the three cuts the products' own (they keep reading as camera, screen and
 toggle), or a one-card maker mark does not hold at 16 px.
 
+**Refined the same day (owner, phase 5 round 1):** the critic's pick of the refined cuts: two faders for CMDMX, the
+lens lowered for CMDMXVIZ, now-and-next windows for CMVERSE, and the blank card with a large rivet as the small maker
+mark (`specs/brand-brief.md` 12.1).
+
 ---
 
 ## 2026-12-18 — The brand's direction is the gel book (IDEA-88, owner)
