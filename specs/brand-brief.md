@@ -92,3 +92,33 @@ critic: the plan from above in Kelvin whites.
 - **Motion:** a gel slides over another and the overlap changes with it, linear, as a crossfade.
 - **Phase 4 must prove:** the three cuts stay distinct at 16 and 32 px in one colour (BAN-43); three gels together do
   not read as a rainbow (BAN-20); the swatch construction is told in two sentences on a grid (BAN-41).
+
+## 12. The chosen mark: the card (owner, 2026-12-19)
+Sketches: https://claude.ai/artifact/3i7spx8wtVJsQtB3qzUpXA. Not chosen: S, the strip (10–12 × 24: at 16 px the hole and
+the window blur into one blob); Q, the tile (24 × 24: strongest at 16 px, but it stops being a swatch).
+- **Construction:** a 32 grid in even units, so every edge lands on a whole pixel at 16 px. The card is 16 × 24 at
+  (8, 4), corner radius 2; the rivet hole Ø 2 at (11, 6), top left, as a swatch hangs on its pin; it drops below 24 px.
+- **Cuts:** fader slot 4 × 14 at (14, 6), round ends (CMDMX); lens hole Ø 12 centred at (16, 12) (CMDMXVIZ); screen
+  window 12 × 6 at (10, 10), square corners (CMVERSE). At 16 px: 2 × 7, Ø 6 and 6 × 3 pixels.
+- **Maker mark:** the three cards side by side, each with its cut, as a page of the book; the stack of section 11
+  read as the field's generic "layers" glyph and is dropped. Overlap and multiply stay for motion, not for the mark.
+- **Colour:** CMVERSE moves from L110 Middle Rose to **L128 Bright Pink** (#cd4f68 at OKLCH L 0.6): L110 turned
+  brick-orange, near Avolites' red and ProPresenter's orange. With L115 (#039773) and L132 (#0287d1) every gel is at
+  least 3.2 : 1 on light-table white, and at least 3.4 : 1 on ink and on the sketches' dark ground #24282b.
+- **Phase 5 (refinement) must:** make the three cuts the products' own, not stock shapes (they can read as camera,
+  screen, toggle), e.g. a real fader slot's proportions and a 16 : 9 window; draw a one-card maker mark for 16 px
+  (the row of three is too busy there); draw the wordmarks as paths; build the `.icns` and the layered macOS icon.
+
+### 12.1 The cuts, refined (owner, 2026-12-19; phase 5, round 1)
+Options: https://claude.ai/artifact/16LgxWqdtwM1nM7FmWtY3K. These replace the cuts above.
+- **CMDMX, two faders (F4):** two slots 4 × 16 at (10, 10) and (18, 10), each crossed by a fader knob of card colour,
+  4 × 2, at different heights: (10, 16) and (18, 20). Every edge is even, so at 16 px: two 2 × 8 slots with 1 px
+  knobs.
+- **CMDMXVIZ, the lens (L1):** the hole Ø 12, now centred at (16, 14), clear of the rivet.
+- **CMVERSE, now and next (W2):** the current picture 12 × 6 at (10, 8) and the next one 6 × 4 at (10, 16), as in the
+  presenter view. At 16 px: 6 × 3 and 3 × 2.
+- **Maker mark at 16 and 32 px (M1):** the blank card in ink with a larger rivet hole, Ø 4 at (12, 8). At 16 px each
+  app has a cut and no hole (the rivet drops below 24 px), the maker a hole and no cut. From 64 px up the maker mark
+  stays the three cards side by side.
+- **Dropped by the critic:** a slot with a wide knob (a cross), a hexagon (off the grid), a hole over a floor line (a
+  sun on the horizon), a picture over a bar (a monitor), two overlapping cards (the crop icon), three bands (a menu).
