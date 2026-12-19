@@ -5,6 +5,25 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-19 — The brand's system and its home (IDEA-88, owner)
+
+**Decision:** Phase 5 ends without a human designer's pass, and the brand lives in the public repo
+`Aottens/colourmotion`: masters, the scripts that build them, Schibsted Grotesk (OFL) and the brand book. Its first
+draft sets sizes, lockups, colour steps, type, icons, motion and voice (`specs/brand-brief.md` section 13). Two rules
+of section 12 move with it: the rivet shows from 32 px, not 24, and the maker row of three from 48 px, not 64.
+
+**Alternatives considered:** a designer's pass on the marks before the system (the owner chose to go on); the masters
+in `subprojects/website/brand/` in this repo, which would tie CMVERSE's brand to the console's repo.
+
+**Reasoning:** the marks are geometry on an even grid and the wordmarks are set from an open font, so they rebuild
+from numbers; a repo of their own serves all three apps alike. At 24 px the rivet lands on half pixels; between 32 and
+48 px the row of three is too small, so the one-card maker mark covers it, as the critic found.
+
+**Reversal trigger:** the marks fail in use at a real size (an About window, the Dock, a favicon), or a designer's
+review is wanted after all.
+
+---
+
 ## 2026-12-19 — The brand's mark is the card (IDEA-88, owner)
 
 **Decision:** Of three sketched variants of the gel-book mark (https://claude.ai/artifact/3i7spx8wtVJsQtB3qzUpXA) the

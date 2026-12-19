@@ -60,7 +60,7 @@ Programming and small checks:
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:48`, #327): name one or none.
 - Buy the HWB-10 screen (Waveshare 15.6" HDMI, €170–240)? Apple Developer Program: when, and as whom (VS8-08)?
 - The dashboard's port: it shares 7320 with the phone remote's default (TRB-03). The website's domain name.
-  Gel-book card, refined (IDEA-88). Phases of IDEA-10, 29, 30, 47, 49. Licence (`BACKLOG.md`, open questions; IDEA-21).
+  Brand book draft 1 (IDEA-88). Phases of IDEA-10, 29, 30, 47, 49. Licence (`BACKLOG.md`, open questions; IDEA-21).
 
 ## Good to know
 - *Kerk* (owner, 2026-12-11): deck 10 × 5 × 0.6 m (height assumed), trusses on both edges 4.5 m up, room ~16 × 20 × 4.5.
