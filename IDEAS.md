@@ -115,6 +115,7 @@ the backlog, not the whole idea.
 | IDEA-87 | A presentation app of our own, as ProPresenter: songs, layouts, several screens, NDI, Blackmagic, corner pin and edge blend; runs fully without CMDMX, and together they form an ecosystem | triaged | a project of its own, [CMVERSE](https://github.com/Aottens/CMVERSE); builds after the first service (owner 2026-12-16) | its own repo; MED, CTL, TML, LNK and BRD as touch points |
 | IDEA-88 | One brand for the ecosystem: a logo family and house style for Colourmotion, CMDMX, CMDMXVIZ and CMVERSE, research-led and without AI slop, for a new website and promo material | triaged; the gel book chosen 2026-12-18, its card mark and cuts 2026-12-19; brand book draft 1; the design work, brief and research moved to `Aottens/colourmotion` 2026-12-19 | design track, now (owner 2026-12-18); the Christmas build pause does not apply | BRD, WEB; CMVERSE; the desk (HWB) |
 | IDEA-89 | Send the open show from one CMDMX to another over the network (home Mac to church Mac), in place of copying the file by hand | triaged | proposed: the release after 0.13.0, on top of the link (LNK) | SHW, LNK, IPC |
+| IDEA-90 | Updates in the app: first a quiet notice when a newer release exists, later real auto-update (Sparkle) | triaged; phase 1 for the notice confirmed 2026-12-19 (owner); the Sparkle step waits for VS8-08 | 1 for the notice, after the Christmas build pause (owner 2026-12-19); Sparkle with the Apple Developer account | `release.md` (REL; Sparkle is *Out of scope* there), the app (`subprojects/app`), IDEA-20 |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1625,3 +1626,21 @@ plain WebSocket: the show crosses the network readable), IPC (a new command), th
 **Open questions:** the push from the remote: a whole show, or a merge of what changed? A show with the same name on the receiving Mac: refuse, ask there, or keep both with a suffix? Send
 the media (video, images) as well, or only the show and the `.mvr`? Pull (fetch from the other Mac) as well as push?
 Refuse a receive while the receiving Mac is playing a show, or only never touch the open one?
+
+### IDEA-90 — Updates in the app (2026-12-19)
+**Owner's intent:** after installing 0.13.0: "auto update in de app... zit er niet in, vet onlogisch". The app never
+tells its user that a newer release exists.
+**Triage:** two steps, both confirmed by the owner.
+- Step 1, phase 1 (after the Christmas build pause): an update check. At launch the app asks GitHub for the latest release
+  (`/repos/Aottens/CMDMX/releases/latest`); when it is newer than the running version it shows a quiet notice with the
+  version and a download button that opens the release page. It never shows during a show, it can be turned off, and
+  offline it says nothing. No Apple Developer account is needed.
+- Step 2, later, once the Apple Developer account exists (VS8-08, notarisation): real auto-update with Sparkle
+  (download, replace, restart with one click); it needs the signed, notarised build.
+- Links: `specs/modules/release.md` lists auto-update (Sparkle) under *Out of scope*, and IDEA-20 says "updates in the
+  app (Sparkle) come later"; step 2 changes both lines, step 1 fits beside them without touching them.
+**What it touches now:** nothing; later `release.md` (new criteria, the Out of scope line), the app (the notice, a
+setting to turn it off, the manual), and for step 2 VS8-08, the DMG build and the update feed.
+**Open questions:** where the notice sits (the status bar or the Show screen)? Check at every launch, or once a day?
+May an update be offered while a show is open but no cue is running? Step 1 gets its criteria and its task row when its
+build is planned.
