@@ -2,7 +2,8 @@
 
 Status: **draft, 2026-12-18; direction B (the gel book) chosen by the owner the same day (section 11).** A brief, not a spec: no criteria. It is what every later phase (territories,
 marks, system, applications) is checked against. Research: `docs/research/brand-ecosystem.md`. Decisions: DECISIONS
-2026-12-18. When the brand repo exists (proposed `Aottens/colourmotion`), this file moves there.
+2026-12-18. It stays here while IDEA-88 runs, beside the DECISIONS and IDEAS that track it; the masters and the brand
+book live in `Aottens/colourmotion` (section 13). It moves there when IDEA-88 is done.
 
 ## 1. In one paragraph
 Colourmotion makes three Mac apps for people who run light and pictures at live events: **CMDMX**, a lighting console;
