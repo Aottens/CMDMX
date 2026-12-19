@@ -2,7 +2,8 @@
 
 Status: **draft, 2026-12-18; direction B (the gel book) chosen by the owner the same day (section 11).** A brief, not a spec: no criteria. It is what every later phase (territories,
 marks, system, applications) is checked against. Research: `docs/research/brand-ecosystem.md`. Decisions: DECISIONS
-2026-12-18. When the brand repo exists (proposed `Aottens/colourmotion`), this file moves there.
+2026-12-18. It stays here while IDEA-88 runs, beside the DECISIONS and IDEAS that track it; the masters and the brand
+book live in `Aottens/colourmotion` (section 13). It moves there when IDEA-88 is done.
 
 ## 1. In one paragraph
 Colourmotion makes three Mac apps for people who run light and pictures at live events: **CMDMX**, a lighting console;
@@ -74,8 +75,9 @@ website, social images, a one-pager, slide template, the desk badge. Masters liv
 take their assets from it (BRD-21..24 for CMDMX).
 
 ## 10. Open questions for the owner
-- The brand repo's name (`Aottens/colourmotion` proposed).
-- The domain for the umbrella website (see the research's domain table).
+- ~~The brand repo's name~~: `Aottens/colourmotion`, public (owner, 2026-12-19).
+- ~~The domain~~: colourmotion.nl, the owner's (owner, 2026-12-19). Open: where the site is served, GitHub Pages or
+  the owner's Hetzner server, and what happens to the mail that runs on the current host.
 - Is "speels" right, or is there a better third word? (Asked 2026-12-18, not answered yet; the brief keeps it.)
 
 ## 11. The chosen direction: the gel book (owner, 2026-12-18)
@@ -97,7 +99,8 @@ critic: the plan from above in Kelvin whites.
 Sketches: https://claude.ai/artifact/3i7spx8wtVJsQtB3qzUpXA. Not chosen: S, the strip (10–12 × 24: at 16 px the hole and
 the window blur into one blob); Q, the tile (24 × 24: strongest at 16 px, but it stops being a swatch).
 - **Construction:** a 32 grid in even units, so every edge lands on a whole pixel at 16 px. The card is 16 × 24 at
-  (8, 4), corner radius 2; the rivet hole Ø 2 at (11, 6), top left, as a swatch hangs on its pin; it drops below 24 px.
+  (8, 4), corner radius 2; the rivet hole Ø 2 at (11, 6), top left, as a swatch hangs on its pin;
+  it shows from 32 px (section 13).
 - **Cuts:** fader slot 4 × 14 at (14, 6), round ends (CMDMX); lens hole Ø 12 centred at (16, 12) (CMDMXVIZ); screen
   window 12 × 6 at (10, 10), square corners (CMVERSE). At 16 px: 2 × 7, Ø 6 and 6 × 3 pixels.
 - **Maker mark:** the three cards side by side, each with its cut, as a page of the book; the stack of section 11
@@ -118,7 +121,34 @@ Options: https://claude.ai/artifact/16LgxWqdtwM1nM7FmWtY3K. These replace the cu
 - **CMVERSE, now and next (W2):** the current picture 12 × 6 at (10, 8) and the next one 6 × 4 at (10, 16), as in the
   presenter view. At 16 px: 6 × 3 and 3 × 2.
 - **Maker mark at 16 and 32 px (M1):** the blank card in ink with a larger rivet hole, Ø 4 at (12, 8). At 16 px each
-  app has a cut and no hole (the rivet drops below 24 px), the maker a hole and no cut. From 64 px up the maker mark
-  stays the three cards side by side.
+  app has a cut and no hole (the rivet shows from 32 px), the maker a hole and no cut. From 48 px up (13) the maker mark
+  is the three cards side by side.
 - **Dropped by the critic:** a slot with a wide knob (a cross), a hexagon (off the grid), a hole over a floor line (a
   sun on the horizon), a picture over a bar (a monitor), two overlapping cards (the crop icon), three bands (a menu).
+
+## 13. The system and the brand book (owner, 2026-12-19; phases 5 and 6)
+Phase 5 ends without a human designer's pass (owner). The masters, their scripts and the brand book live in the public
+repo https://github.com/Aottens/colourmotion (owner); the book is its `index.html`, viewable at
+https://claude.ai/artifact/8QPLwAEm9QCsXasnmwHLeD (draft 1). A master is never edited by hand: `build.sh` makes every
+file from the numbers in its `scripts/`. These rules amend sections 11 and 12:
+- **Sizes:** the mark's edges sit on even units, so they land on whole pixels at every multiple of 16 px. The rivet's
+  top and bottom sit on odd units: sharp at multiples of 32 px, half a pixel soft at 48 px, which is accepted. It
+  shows from 32 px; at 24 px it is 1.5 px across, too small to read as a hole. Below 48 px the maker mark is
+  the one blank card (M1), from 48 px the row of three, 2 units apart. Clear space: 4 units round the card or lockup.
+- **Wordmarks:** Schibsted Grotesk as paths, kerned from the font, tracking +0.02 em; names in 800 caps, "by
+  Colourmotion" and "Colourmotion" in 600 mixed case. The lockup puts the name (cap 9) and byline (cap 4.5) beside the
+  card, 6 units away, the text block centred on it; below 48 px high the short lockup drops the byline.
+- **Colour:** each gel in three steps at OKLCH L 0.93 (tint), 0.6 (gel) and 0.35 (deep), on paper #f1f0ea, ink
+  #0e0e10 and the dark ground #24282b. A gel is a fill, not body text; tint on ink and deep on paper carry text
+  (at least 9.5 : 1). In a product view at most two gels; one app, one gel, named by gel number, never by LEE's colour
+  name. On a photo a mark stands on a paper, ink or dark plate. Warnings use the system colours: the brand has no red.
+- **Type:** Schibsted Grotesk 800/600/400 for words, Fragment Mono for numbers, sizes 13 · 15 · 17 · 20 · 26 · 40 ·
+  64. The apps keep the system font (SF) as a chosen exception; the brand type is for the website, print and the
+  About windows. The brand repo carries Schibsted Grotesk's file; Fragment Mono's joins it before anything ships.
+- **App icons:** the mark on paper, flat, one background and one shape; macOS adds its own shape and glass. The `.icns`
+  is built with `iconutil`; the layered `.icon` waits for Icon Composer, which needs Xcode (not installed).
+- **Motion:** one gel slides over another, linear, 400 to 800 ms; no bounce or spin; reduced motion keeps the still mark.
+- **Voice:** plain, precise, a little playful; say what happens with the number in it ("Go fades cue 12 in 3
+  seconds"), never hype ("Unleash stunning lighting effects!").
+- **Not done yet:** the site's hosting (section 10); a licence for the marks and scripts (the repo reserves all rights until
+  one is chosen; IDEA-21); phase 7, the applications.
