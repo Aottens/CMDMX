@@ -5,6 +5,27 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-19 — The brand's mark is the card (IDEA-88, owner)
+
+**Decision:** Of three sketched variants of the gel-book mark (https://claude.ai/artifact/3i7spx8wtVJsQtB3qzUpXA) the
+owner chose **K, the card**: a 16 × 24 swatch on a 32 grid with the rivet hole top left and one cut per app (fader
+slot 4 × 14, lens hole Ø 12, screen window 12 × 6). Two changes from the critic round ride along: the maker mark is the
+three cards side by side instead of a stack, and CMVERSE takes L128 Bright Pink instead of L110 Middle Rose
+(`specs/brand-brief.md` section 12). Phase 5 refines it.
+
+**Alternatives considered:** S, the strip (10–12 × 24), the most literal swatch, whose hole and window merge at 16 px;
+Q, the tile (24 × 24), the strongest at 16 px, which as an app icon becomes a coloured square with a white shape and
+loses the swatch. For the maker mark: the stack of section 11, which read as a generic "layers" glyph.
+
+**Reasoning:** K is the only variant that still reads as a gel swatch and keeps three distinct shapes at 16 px in one
+colour (2 × 7, Ø 6 and 6 × 3 pixels), once every edge sits on even grid units; the independent critic ranked it first.
+L110 rendered as brick-orange, close to Avolites' red and ProPresenter's orange; L128 stays a pink.
+
+**Reversal trigger:** refinement cannot make the three cuts the products' own (they keep reading as camera, screen and
+toggle), or a one-card maker mark does not hold at 16 px.
+
+---
+
 ## 2026-12-18 — The brand's direction is the gel book (IDEA-88, owner)
 
 **Decision:** Of three territories (board: https://claude.ai/artifact/H4jwqTwPKCUfjiaUxgiRgb) the owner chose **B, the gel
