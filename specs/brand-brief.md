@@ -100,7 +100,7 @@ Sketches: https://claude.ai/artifact/3i7spx8wtVJsQtB3qzUpXA. Not chosen: S, the 
 the window blur into one blob); Q, the tile (24 × 24: strongest at 16 px, but it stops being a swatch).
 - **Construction:** a 32 grid in even units, so every edge lands on a whole pixel at 16 px. The card is 16 × 24 at
   (8, 4), corner radius 2; the rivet hole Ø 2 at (11, 6), top left, as a swatch hangs on its pin;
-  it shows from 32 px (section 13: at 24 px it falls on half pixels).
+  it shows from 32 px (section 13).
 - **Cuts:** fader slot 4 × 14 at (14, 6), round ends (CMDMX); lens hole Ø 12 centred at (16, 12) (CMDMXVIZ); screen
   window 12 × 6 at (10, 10), square corners (CMVERSE). At 16 px: 2 × 7, Ø 6 and 6 × 3 pixels.
 - **Maker mark:** the three cards side by side, each with its cut, as a page of the book; the stack of section 11
@@ -131,7 +131,9 @@ Phase 5 ends without a human designer's pass (owner). The masters, their scripts
 repo https://github.com/Aottens/colourmotion (owner); the book is its `index.html`, viewable at
 https://claude.ai/artifact/8QPLwAEm9QCsXasnmwHLeD (draft 1). A master is never edited by hand: `build.sh` makes every
 file from the numbers in its `scripts/`. These rules amend sections 11 and 12:
-- **Sizes:** whole pixels hold at 16, 32 and 64 px only, so the rivet shows from 32 px. Below 48 px the maker mark is
+- **Sizes:** the mark's edges sit on even units, so they land on whole pixels at every multiple of 16 px. The rivet's
+  top and bottom sit on odd units: sharp at multiples of 32 px, half a pixel soft at 48 px, which is accepted. It
+  shows from 32 px; at 24 px it is 1.5 px across, too small to read as a hole. Below 48 px the maker mark is
   the one blank card (M1), from 48 px the row of three, 2 units apart. Clear space: 4 units round the card or lockup.
 - **Wordmarks:** Schibsted Grotesk as paths, kerned from the font, tracking +0.02 em; names in 800 caps, "by
   Colourmotion" and "Colourmotion" in 600 mixed case. The lockup puts the name (cap 9) and byline (cap 4.5) beside the

@@ -16,8 +16,8 @@ of section 12 move with it: the rivet shows from 32 px, not 24, and the maker ro
 in `subprojects/website/brand/` in this repo, which would tie CMVERSE's brand to the console's repo.
 
 **Reasoning:** the marks are geometry on an even grid and the wordmarks are set from an open font, so they rebuild
-from numbers; a repo of their own serves all three apps alike. At 24 px the rivet lands on half pixels; between 32 and
-48 px the row of three is too small, so the one-card maker mark covers it, as the critic found.
+from numbers; a repo of their own serves all three apps alike. At 24 px the rivet is 1.5 px across, too small to read as
+a hole; between 32 and 48 px the row of three is too small, so the one-card maker mark covers it, as the critic found.
 
 **Reversal trigger:** the marks fail in use at a real size (an About window, the Dock, a favicon), or a designer's
 review is wanted after all.
