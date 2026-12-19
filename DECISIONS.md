@@ -5,6 +5,21 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-19 — The brand is designed in its own repo (IDEA-88, owner)
+
+**Decision:** From phase 7 the brand's design work (the website, social images, slides, the desk badge) happens in
+`Aottens/colourmotion`, in a Claude project of its own; the brief moved there (`docs/brief.md`), with a copy of the
+research. CMDMX keeps taking the assets into its apps and website (VS8-02, BRD-20..25) and the history of IDEA-88.
+
+**Alternatives considered:** going on here, where every brand change passes the console's review gate and tracking.
+
+**Reasoning:** the umbrella site and promo material serve three apps and none of them is the console's code; in this
+repo two review rounds went to a sentence about the rivet.
+
+**Reversal trigger:** none foreseen.
+
+---
+
 ## 2026-12-19 — The brand's system and its home (IDEA-88, owner)
 
 **Decision:** Phase 5 ends without a human designer's pass, and the brand lives in the public repo

@@ -113,7 +113,7 @@ the backlog, not the whole idea.
 | IDEA-85 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md`; V3j VIS-92..96 (VIZ-14), research `docs/research/beam-look.md`; V3k VIS-97..102, gobos, built (VIZ-15), research `docs/research/beam-gobos.md`; V3l VIS-103..108, beams cut by trusses, built (VIZ-16), research `docs/research/beam-trusses.md` | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
 | IDEA-86 | Placing parts in CMDMXVIZ feels vague (a click adds at once): navigation tools first, then a place button and a ghost to place with | specced: `visualiser.md` VIS-86..91 (VIZ-13; approved 2026-12-14); research `docs/research/visualiser-tools.md` | CMDMXVIZ track, now (owner 2026-12-14) | VIS-12, 37, 38, 41, 63, 69 (`ui.rs`, `window.rs`) |
 | IDEA-87 | A presentation app of our own, as ProPresenter: songs, layouts, several screens, NDI, Blackmagic, corner pin and edge blend; runs fully without CMDMX, and together they form an ecosystem | triaged | a project of its own, [CMVERSE](https://github.com/Aottens/CMVERSE); builds after the first service (owner 2026-12-16) | its own repo; MED, CTL, TML, LNK and BRD as touch points |
-| IDEA-88 | One brand for the ecosystem: a logo family and house style for Colourmotion, CMDMX, CMDMXVIZ and CMVERSE, research-led and without AI slop, for a new website and promo material | triaged; the gel book chosen 2026-12-18, its card mark and cuts 2026-12-19; brand book draft 1 in `Aottens/colourmotion`; research `docs/research/brand-ecosystem.md`, brief `specs/brand-brief.md` | design track, now (owner 2026-12-18); the Christmas build pause does not apply | BRD, WEB; CMVERSE; the desk (HWB) |
+| IDEA-88 | One brand for the ecosystem: a logo family and house style for Colourmotion, CMDMX, CMDMXVIZ and CMVERSE, research-led and without AI slop, for a new website and promo material | triaged; the gel book chosen 2026-12-18, its card mark and cuts 2026-12-19; brand book draft 1; the design work, brief and research moved to `Aottens/colourmotion` 2026-12-19 | design track, now (owner 2026-12-18); the Christmas build pause does not apply | BRD, WEB; CMVERSE; the desk (HWB) |
 | IDEA-89 | Send the open show from one CMDMX to another over the network (home Mac to church Mac), in place of copying the file by hand | triaged | proposed: the release after 0.13.0, on top of the link (LNK) | SHW, LNK, IPC |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
@@ -1597,7 +1597,8 @@ marks in it: one swatch per app with its own cut, the maker mark a stack of thre
 cards side by side, and CMVERSE takes L128 Bright Pink for L110 (`specs/brand-brief.md` section 12). Phase 5 refined
 the cuts (two faders, the lens, now and next) and drew a one-card maker mark for 16 px (12.1).
 **System (owner, 2026-12-19):** no designer's pass; the masters, their scripts and the brand book are in the public repo
-`Aottens/colourmotion` (brief section 13). Phase 7, the applications, is next.
+`Aottens/colourmotion` (brief section 13). Phase 7, the applications, is next, in that repo: its
+design work, brief and research moved there 2026-12-19 (owner); CMDMX keeps VS8-02 and BRD-20..25.
 **Open questions:** the site's hosting (the domain is colourmotion.nl); a licence for the marks;
 whether BRD-20..25 move to the brand repo.
 
