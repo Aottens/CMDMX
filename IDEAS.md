@@ -1599,8 +1599,7 @@ the cuts (two faders, the lens, now and next) and drew a one-card maker mark for
 **System (owner, 2026-12-19):** no designer's pass; the masters, their scripts and the brand book are in the public repo
 `Aottens/colourmotion` (brief section 13). Phase 7, the applications, is next, in that repo: its
 design work, brief and research moved there 2026-12-19 (owner); CMDMX keeps VS8-02 and BRD-20..25.
-**Open questions:** the site's hosting (the domain is colourmotion.nl); a licence for the marks;
-whether BRD-20..25 move to the brand repo.
+**Open questions:** the site's hosting (the domain is colourmotion.nl); a licence for the marks.
 
 ### IDEA-89 — Send a show to another CMDMX over the network (2026-12-18)
 **Owner's intent:** "Kunnen we vanuit CMDMX de show pushen naar een andere CMDMX over het netwerk? Dat is een mooie
