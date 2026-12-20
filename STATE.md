@@ -4,13 +4,13 @@ The handoff, one screen: what is true now, what is next, what waits for whom. Wh
 works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py` checks it in CI (`tracking.md`).
 
 ## Now
-- Phase 1: a well-working general DMX console. Its finish line is a real Sunday service on CMDMX (VS4-03).
-- The church keeps running on Lightkey until Christmas, then on CMDMX (owner, 2026-11-06).
+- Phase 1: a well-working general DMX console. A whole Sunday service ran on CMDMX (owner, 2026-12-20), no fallback.
+- The church runs on CMDMX; Lightkey stays installed there. Builds pause until after Christmas (owner).
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
 1. The service candidate (REL-26), with Easy on a tablet in it (IDEA-06; the owner's iPads: WRB-05 below).
-2. The first service on it (VS4-07, VS4-03 below), a volunteer perhaps in Easy (IDEA-83); 1.0 if it goes well.
+2. After the Christmas pause, on the owner's word: the 1.0 release; first FIX-139 (a second Mac dropped) and FIX-140.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. The timeline and timecode (IDEA-05, `timeline.md`): FIX-135 and 131, then its window (TLB-03); no release waits.
 5. The last lamps that stay lit under blackout: FIX-127. Fixture extras wait on XTR-07's run below.
@@ -19,10 +19,9 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):
-- VS4-03 the first service on CMDMX, Lightkey as fallback: pick a Sunday. It needs VS4-07 first and the programming
-  below (`tests/hardware/church.md`); the same run checks FIL-03 on the Eurolite (Open keeps this Mac's output).
-- VS4-07 the service candidate's DMG, once cut, on the church Mac, not in a service week (`tests/hardware/release.md`).
-  VS8-01 rides along: the shows move from the old folder to `~/Documents/CMDMX/Shows` there (BRD-08).
+- VS4-07 the rest of the DMG's run on the church Mac (`tests/hardware/release.md`): it is installed, the lines of the
+  first service are ticked. VS8-01 rides along: the shows move to `~/Documents/CMDMX/Shows` there (BRD-08).
+- FIL-03 on the Eurolite: Open keeps this Mac's output (`tests/hardware/church.md`); not reported in the first service.
 - SPF-03 a real sleep during a running fade on the Eurolite and Art-Net (`tests/hardware/sleep.md`).
 - VS8-08 the notarised install (`tests/hardware/release.md`): needs the Apple Developer account first.
 - XTR-07 patching by RDM (`tests/hardware/rdm.md`): buy an RDM-enabled Art-Net node first (the Eurolite has no RDM).
