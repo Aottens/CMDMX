@@ -20,7 +20,7 @@ first notarised tag instead; its prerequisites come first. The REL-15 part below
   old folders empty (FIX-06). Neither is the real move, so this box stays open. <!-- brand: old-name -->
 
 ## Install on the church Mac (REL-15)
-- [ ] Open the DMG, drag CMDMX to Applications, eject the DMG
+- [x] Open the DMG, drag CMDMX to Applications, eject the DMG — 2026-12-20, 0.13.0 DMG on the church Mac (owner, in chat; `runs/2026-12-20-VS4-03.md`). The Gatekeeper and Local Network lines below were not reported.
 - [ ] macOS 14: right-click › Open › Open. macOS 15 or later: double-click once, close the warning, System Settings › Privacy & Security › Open Anyway
 - [ ] The app opens; macOS 15+: it opens normally the second time without any warning
 - [ ] If asked: Local Network allowed, incoming connections allowed
