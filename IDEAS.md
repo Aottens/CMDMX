@@ -116,6 +116,7 @@ the backlog, not the whole idea.
 | IDEA-88 | One brand for the ecosystem: a logo family and house style for Colourmotion, CMDMX, CMDMXVIZ and CMVERSE, research-led and without AI slop, for a new website and promo material | triaged; the gel book chosen 2026-12-18, its card mark and cuts 2026-12-19; brand book draft 1; the design work, brief and research moved to `Aottens/colourmotion` 2026-12-19 | design track, now (owner 2026-12-18); the Christmas build pause does not apply | BRD, WEB; CMVERSE; the desk (HWB) |
 | IDEA-89 | Send the open show from one CMDMX to another over the network (home Mac to church Mac), in place of copying the file by hand | triaged | proposed: the release after 0.13.0, on top of the link (LNK) | SHW, LNK, IPC |
 | IDEA-90 | Updates in the app: first a quiet notice when a newer release exists, later real auto-update (Sparkle) | triaged; phase 1 for the notice confirmed 2026-12-19 (owner); the Sparkle step waits for VS8-08 | 1 for the notice, after the Christmas build pause (owner 2026-12-19); Sparkle with the Apple Developer account | `release.md` (REL; Sparkle is *Out of scope* there), the app (`subprojects/app`), IDEA-20 |
+| IDEA-91 | Built-in generative colour fields for zones (cosine palettes, noise, plasma, aurora, mesh gradients, swirl, liquid), computed in CMDMX and coloured from palettes and LEE gels | captured | 2 late (proposed, with IDEA-66) | `zones.md` ZON-18, `media.md`, PAL, CMDMXVIZ |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1647,3 +1648,29 @@ setting to turn it off, the manual), and for step 2 VS8-08, the DMG build and th
 **Open questions:** where the notice sits (the status bar or the Show screen)? Check at every launch, or once a day?
 May an update be offered while a show is open but no cue is running? Step 1 gets its criteria and its task row when its
 build is planned.
+
+### IDEA-91 — Built-in generative colour fields for zones (2026-12-20)
+**Owner's intent:** CMDMX ships its own moving colour fields as content for the Composer (ZON-18): cosine palettes,
+noise, plasma, aurora, mesh gradients, swirl, and liquid or particle-like fields. Each is parameterised (speed, scale,
+palette, direction). The fields are computed in CMDMX itself, so everything shipped is GPL-3.0-or-later.
+**Colour:** from palettes and from real gel colours (LEE gels, Kelvin whites), not RGB primaries: the gel direction of
+IDEA-02 and DECISIONS 2026-10-28 (gel numbers use LEE's published x, y; palettes store only the colour).
+**Where it came from, and a licence line:** the owner found huegrid.app (theblanck), a proprietary shader-gradient
+tool. Its licence forbids sublicensing and redistributing exports and presets, and its free tier is personal and
+non-commercial only. **Never bundle HueGrid output, presets, exports or code in CMDMX.** Only publicly known techniques
+(cosine palettes, noise, domain warping, mesh gradients) are inspiration, and each field is written from scratch.
+**Triage:** a narrower slice of IDEA-66 (built-in zone content), which stays the general library (fire, tunnels,
+bouncing shapes); this idea is the colour-field family and its gel-based colouring. Phase: 2 late, proposed with
+IDEA-66, where zones (P2-14) and the media library (P2-15) live. The owner confirms the phase.
+**What it touches now:** nothing. Later the Composer's media sources (`media.md`, FX-84's parameterised sources),
+palettes and gels (PAL, PRG-67..70), and the CMDMXVIZ preview, which must show the same picture the output gets.
+**Open questions:**
+- Where is it computed: in the engine (UI contains no lighting logic, so the engine renders) on the CPU, or on a GPU in
+  the app/CMDMXVIZ with the result sent back? Determinism, `cmdmx-core` having no I/O, and the hot-path no-allocation
+  rule all weigh on it.
+- Frame rate of the fields versus the DMX rate (a field at 30 or 60 fps against 44 Hz frames): sampled per tick, or
+  interpolated?
+- A media source (like a video loop) or an effect type (like FX generators)? It decides where it appears in the
+  Composer's browser and how a show stores it.
+- Which built-in set ships first (three or four fields), and does IDEA-66's "which ten first" become one list?
+- A field's palette: a reference to a palette id (so it follows palette edits) or a copy?
