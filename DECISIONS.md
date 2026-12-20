@@ -5,6 +5,24 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-20 — CMDMX is GPL-3.0-or-later, with an additional permission for NDI and Blackmagic (IDEA-21, owner)
+
+**Decision:** The software is licensed GPL-3.0-or-later (`LICENSE`) with an additional permission under GPL-3.0 section 7
+(`LICENSE-EXCEPTION.md`): CMDMX may be linked or combined with the NDI SDK/runtime (Vizrt NDI AB) and the Blackmagic
+Desktop Video/DeckLink SDK (Blackmagic Design), and their later versions, and the result conveyed, as long as the GPL is
+followed for CMDMX's own code. The hardware keeps its own licences (CERN-OHL-S, CC BY-SA; HWB-09). The wording is not legal
+advice; the owner may have it checked. The sister app CMVERSE gets the same licence and the same exception text.
+
+**Alternatives considered:** MIT; a source-available licence; closed source (IDEA-21's three options).
+
+**Reasoning:** It stays open source, and nobody can sell a closed fork. Colourmotion, as copyright holder, may still sell
+paid builds (IDEA-21; its model stays open). It fits Ableton Link's GPL option and the hardware's CERN-OHL-S. NDI is closed,
+and without the permission, loading `libndi` from a GPL program is unclear (ZNB-05); the same holds for DeckLink.
+**What follows:** outside contributions need a contributor agreement (a CLA with copyright assignment, or DCO plus a licence
+grant to Colourmotion) before code from others is accepted, if paid builds are to stay possible. Open owner question.
+
+**Reversal trigger:** a lawyer finds the exception does not hold; or paid builds are dropped (the contributor agreement can go).
+
 ## 2026-12-19 — The brand is designed in its own repo (IDEA-88, owner)
 
 **Decision:** From phase 7 the brand's design work (the website, social images, slides, the desk badge) happens in

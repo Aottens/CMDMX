@@ -1169,4 +1169,5 @@ TLB-08 is the one M; needs TLB-03 only, so it can go ahead of TLB-04). The owner
 Ideas waiting for their phase live in `IDEAS.md`. They get backlog rows when their phase is planned.
 
 ## Open questions (owner decides)
-- Licence: MIT or GPL-3.0? Reopened by IDEA-21 (paid above 1 universe): source-available, open source + paid builds, or closed?
+- Contributor agreement: a CLA with copyright assignment, or DCO plus a licence grant to Colourmotion? Needed before outside
+  code is accepted if paid builds (IDEA-21) are to stay possible. (The licence itself is decided: DECISIONS 2026-12-20.)
