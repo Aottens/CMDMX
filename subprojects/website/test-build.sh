@@ -76,7 +76,7 @@ if build "$tmp/a" FAKE_GH_JSON="$release"; then
   has "$page" "CMDMX by Colourmotion" "WEB-10 footer"
   has "$page" "$(date +%Y)" "WEB-10 year"
   has "$page" 'href="https://github.com/Aottens/CMDMX/issues"' "WEB-10 issues link"
-  has "$page" "all rights reserved" "WEB-14 licence line"
+  has "$page" "GPL-3.0-or-later" "WEB-14 licence line"
   grep -q "No release yet" "$page" && no "WEB-11: 'No release yet' shown although there is a release"
   grep -q "{{" "$page" && no "WEB-13: '{{' left in index.html"
   # WEB-02: nothing loaded from other hosts; outbound links only to GitHub.

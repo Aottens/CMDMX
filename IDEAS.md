@@ -46,7 +46,7 @@ the backlog, not the whole idea.
 | IDEA-18 | FX/shape generator as the best on the market: intuitive, fast, professional results | specified 2026-10-29 (P2-01, `effects.md` FX-01..44, ADR-011; FXB-01..04 done, FXB-05..06 todo) | 2 (flagship), now (owner 2026-10-29) | `effects.md`, ENG, PRG, CUE, PAL, IPC, UI |
 | IDEA-19 | Rebrand to CMDMX by Colourmotion | specified 2026-10-27 (P1-21, `brand.md` BRD-01..25; VS8-01 gate3, VS8-02 todo) | 1 (after VS6) | docs, app, README |
 | IDEA-20 | Website: the place to download CMDMX | specified 2026-10-27 (P1-21, `website.md` WEB-01..34; VS8-03 done) | 1 (owner 2026-10-27) | `website.md`, `release.md` |
-| IDEA-21 | Paid: 1 universe free (full feature set), more universes cost a little; licence model open | triaged | 1 (decision now) / end of 1 (build) | new `licensing.md`, OUT |
+| IDEA-21 | Paid: 1 universe free (full feature set), more universes cost a little; licence GPL-3.0-or-later (2026-12-20), paid model open | triaged | 1 (decision now) / end of 1 (build) | new `licensing.md`, OUT |
 | IDEA-22 | Elgato Stream Deck natively: link playbacks to keys intuitively, keys show legend, colour and state | specified 2026-10-25 (P1-19, CTL-44..58; VS7-05, VS7-06, VS7-07 and VS7-09 done) | late 1 (after VS7-04; owner 2026-10-23) | CTL, app |
 | IDEA-23 | Open-hardware maker desk: free build plans for a real desk (2× 15" touch, playback faders, buttons) with flight case, show-proof | specified 2026-10-25 (`hardware.md` HW-01..71; HW-01 done) | 10 (hardware; parallel track beside phase 1) | `hardware.md`, CTL, licence |
 | IDEA-24 | An info message type, so good news ("autosave works again") is not amber like a warning | specified 2026-12-04 (P1-47: SHW-13 note, UI-99; MSG-01), approved by the owner 2026-12-04 | 1 (owner 2026-12-04) | IPC, UI |
@@ -515,6 +515,9 @@ money. Not much, but something.
   (does the same universe sent to two nodes count once)?
 **Owner's answers (2026-10-22):**
 - Licence model: still open, the owner is thinking about it.
+- **Licence decided (2026-12-20):** GPL-3.0-or-later with an additional permission for NDI and Blackmagic (option 2: open
+  source + paid builds, `DECISIONS.md`). The paid model, tiers and price stay open; outside contributions need a
+  contributor agreement first (`BACKLOG.md`, open questions).
 - The **only** limit is the universe count. No features are held back: the free version is the
   full pro tool on one universe. Many churches and small venues are fully served by that; you pay
   only when you really need more.

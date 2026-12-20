@@ -73,4 +73,6 @@ Every feature starts as a spec with numbered criteria, then failing tests, then 
 review every pull request ([`autoreview.md`](specs/modules/autoreview.md)), and what touches hardware gets a checklist on
 the real gear. Details are in [`CLAUDE.md`](CLAUDE.md).
 
-Licence: to be decided.
+Licence: GPL-3.0-or-later with an additional permission for the NDI and Blackmagic libraries, see
+[`LICENSE`](LICENSE) and [`LICENSE-EXCEPTION.md`](LICENSE-EXCEPTION.md). Copyright (C) 2026 Colourmotion. The hardware
+(`subprojects/hardware`) has its own licence (CERN-OHL-S, CC BY-SA).

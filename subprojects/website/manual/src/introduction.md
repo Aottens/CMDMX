@@ -44,6 +44,6 @@ state.
   [Getting started](getting-started.md)).
 
 The code lives at [github.com/Aottens/CMDMX](https://github.com/Aottens/CMDMX). Its licence is
-"all rights reserved".
+GPL-3.0-or-later with an additional permission for the NDI and Blackmagic libraries (`LICENSE`, `LICENSE-EXCEPTION.md`).
 
 Next: [Getting started](getting-started.md), then [Concepts](concepts.md).

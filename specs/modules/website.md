@@ -64,7 +64,7 @@ nothing to run or patch on a server.
   in `index.html`. It fails when any `{{` is left in the output. Nothing on the page is fetched
   at view time.
 - **WEB-14** The licence line says what the `LICENSE` file says today and links to it. No price,
-  no purchase page and no "free forever" promise until IDEA-21 is decided; a pricing section is
+  no purchase page and no "free forever" promise (the licence is decided, IDEA-21's paid model is not); a pricing section is
   its own criterion then.
 
 ### Hosting and deploy
@@ -169,4 +169,4 @@ are the contact); hosting the hardware build plans (IDEA-23, later, as its own s
    line in `subprojects/website/CNAME` once named.
 3. The site may go live as a *preview* with the DMG not notarised and REL-15's right-click steps
    (WEB-12); notarisation is its own task (VS8-08), done before the site is announced anywhere.
-4. No price, no purchase page and no licence promise until IDEA-21 is decided (WEB-14).
+4. No price, no purchase page and no promise about the paid model until IDEA-21 is decided (WEB-14).
