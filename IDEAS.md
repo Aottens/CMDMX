@@ -357,7 +357,7 @@ subdivisions or multiples of Ableton's tempo ("isn't that a sick new feature?").
   on Ableton's beat; also used by Traktor, Rekordbox and many apps) or **MIDI clock** (24 pulses
   per beat over CoreMIDI/IAC, tempo only, no phase; the daemon gets MIDI anyway for CTL).
 - Open questions: Link's SDK is C++ and dual-licensed GPLv2+ or proprietary (check before
-  choosing), so with Link the open licence question (MIT or GPL-3.0, `BACKLOG.md`) leans to GPL;
+  choosing), so with Link the open licence question (MIT or GPL-3.0) leans to GPL, and GPL-3.0 was chosen on 2026-12-20;
   MIDI clock has no such tie. Should a chase step on the beat (phase), or only follow the tempo?
 **Outcome (2026-10-21):** owner: phase 2.
 
@@ -508,7 +508,8 @@ money. Not much, but something.
   keys; the site from IDEA-20 links to it. Pricing: a one-off price per universe count, or tiers
   (e.g. 1 free / 4 / unlimited).
 **Open questions:**
-- Licence model: 1, 2 or 3 above?
+- Licence model: decided 2026-12-20, GPL-3.0 (`DECISIONS.md`), option 2 in shape: GPL code, a paid limit would sit in
+  the official builds, which Colourmotion as copyright holder may sell. Whether the paid model happens stays open.
 - Tiers and price (per extra universe, or fixed tiers; one-off or with paid major updates)?
 - Does the church get a free full licence?
 - Is "universe" the counter: what about Art-Net/sACN output the engine sends to several nodes

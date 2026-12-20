@@ -5,6 +5,20 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-20 — CMDMX's software is GPL-3.0 (owner)
+
+**Decision:** The software (engine, app, visualiser, website, scripts) is licensed under GPL-3.0, as `GPL-3.0-only` (`license` in the Cargo manifests, the full text in `LICENSE`, "Copyright (C) 2026 Colourmotion" in the README). "Only", not "or later": nothing in the repo asked for "or later"; the owner can change it. The hardware under `subprojects/hardware` stays CERN-OHL-S / CC BY-SA (HWB-09).
+
+**Alternatives considered:** MIT; source-available (PolyForm, BSL); closed source.
+
+**Reasoning:** It stays open source and no one can sell a closed fork. Colourmotion, as copyright holder, may still sell paid builds (IDEA-21, still open). It fits Ableton Link's GPL option (IDEA-16) and the hardware's CERN-OHL-S. Dependencies checked: none is incompatible (Apache-2.0 fits GPL-3.0; the one MPL-2.0 crate, `serialport`, does too).
+
+**What follows:** if paid builds are to stay possible, code from others needs a contributor agreement (CLA, or DCO plus copyright assignment) before it is accepted; an open owner question in `STATE.md`. A licence cannot be taken back for versions already published.
+
+**Reversal trigger:** the owner wants "or later", or a paid model that GPL cannot carry.
+
+---
+
 ## 2026-12-19 — The brand is designed in its own repo (IDEA-88, owner)
 
 **Decision:** From phase 7 the brand's design work (the website, social images, slides, the desk badge) happens in

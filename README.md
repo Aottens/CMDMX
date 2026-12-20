@@ -73,4 +73,4 @@ Every feature starts as a spec with numbered criteria, then failing tests, then 
 review every pull request ([`autoreview.md`](specs/modules/autoreview.md)), and what touches hardware gets a checklist on
 the real gear. Details are in [`CLAUDE.md`](CLAUDE.md).
 
-Licence: to be decided.
+Licence: GPL-3.0-only, Copyright (C) 2026 Colourmotion ([`LICENSE`](LICENSE)). The hardware has its own (CERN-OHL-S, CC BY-SA).

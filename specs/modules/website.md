@@ -63,7 +63,7 @@ nothing to run or patch on a server.
   `gh release view --json tagName,publishedAt,assets,url` and replaces the `{{…}}` placeholders
   in `index.html`. It fails when any `{{` is left in the output. Nothing on the page is fetched
   at view time.
-- **WEB-14** The licence line says what the `LICENSE` file says today and links to it. No price,
+- **WEB-14** The licence line says what the `LICENSE` file says today (GPL-3.0) and links to it. No price,
   no purchase page and no "free forever" promise until IDEA-21 is decided; a pricing section is
   its own criterion then.
 

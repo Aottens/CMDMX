@@ -43,7 +43,7 @@ state.
 - The app is not notarised by Apple, so the first launch needs an extra step (see
   [Getting started](getting-started.md)).
 
-The code lives at [github.com/Aottens/CMDMX](https://github.com/Aottens/CMDMX). Its licence is
-"all rights reserved".
+The code lives at [github.com/Aottens/CMDMX](https://github.com/Aottens/CMDMX). It is free software under the
+GPL-3.0 (see the `LICENSE` file there).
 
 Next: [Getting started](getting-started.md), then [Concepts](concepts.md).

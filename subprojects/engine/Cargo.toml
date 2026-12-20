@@ -5,7 +5,7 @@ members = ["cmdmx-core", "cmdmx-protocols", "cmdmx-control", "cmdmx-daemon", "cm
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "TBD"
+license = "GPL-3.0-only"
 repository = "https://github.com/Aottens/CMDMX"
 
 [workspace.dependencies]
