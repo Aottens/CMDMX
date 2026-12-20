@@ -140,7 +140,7 @@ after the specs are added when each spec is approved (no sizing of code before i
 | GRP-03 | App: Delete (two-step, softkey A), Copy, Move and Set Legend on the Groups window, legends in the cells and on group master strips; `tests/manual/app-groups.md` and the manual's *Groups* section; owner run at home before the church service. Needs GRP-02. | PRG-90, 94, 95 | M | done (2026-11-01, #198; run `tests/manual/runs/2026-11-01-GRP-03.md`) |
 | GRP-04 | Daemon: the command line message of PRG-90 for a typed `Group 5 Enter` and a group selected from a control surface (GRP-03 shows it for a tap on the Groups window only; the engine sends no message for a successful select, and the app does not parse the line). Needs a small IPC decision: warnings are the only message type today. Also: `Group 5 Enter` on an empty group warns "nothing is selected" instead of naming the empty group (GRP-03 run). | PRG-85, 90, 96, IPC-49 | S | done (2026-11-01, #203; run `tests/manual/runs/2026-11-01-GRP-04.md`) |
 | GRP-05 | App: a strip with a legend and no icon of its own shows the legend in full width, so "Front spots" fits a group master's 92 pt strip instead of "Front sp…" (GRP-03 run). | GRM-16, PBK-37 | S | done (2026-11-01, #200) |
-| VS4-03 | One real Sunday morning service run entirely on CMDMX, Lightkey on standby as fallback; checklist ticked. | all phase 1 | — | done (2026-12-20, #PR) |
+| VS4-03 | One real Sunday morning service run entirely on CMDMX, Lightkey on standby as fallback; checklist ticked. | all phase 1 | — | done (2026-12-20, #591) |
 
 ### Show-proof (IDEA-35 batch A, spec P1-25)
 Order approved by owner 2026-11-01, as in this table: what can darken a show first, each task on its own PR.
