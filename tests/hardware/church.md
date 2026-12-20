@@ -158,4 +158,7 @@ Front fresnels (owner fills in once, then it is the same every week):
 ### After the service
 - [ ] All faders down, CMDMX quit; Lightkey ready for whoever runs the next service
 - [ ] Anything that felt slow or awkward written under *Open points* of the run file
+- [ ] A zone that gave no light in the first service (it works at home and in CMDMXVIZ): check the zone's own Intensity is open
+      (not only the layer's), the fixtures sit in that show's Plan inside the zone frame, Output is *Both* for movers, and try the
+      zone directly on the Mac mini, not only from the second Mac. What was it: ________
 
