@@ -117,6 +117,7 @@ the backlog, not the whole idea.
 | IDEA-89 | Send the open show from one CMDMX to another over the network (home Mac to church Mac), in place of copying the file by hand | triaged | proposed: the release after 0.13.0, on top of the link (LNK) | SHW, LNK, IPC |
 | IDEA-90 | Updates in the app: first a quiet notice when a newer release exists, later real auto-update (Sparkle) | triaged; phase 1 for the notice confirmed 2026-12-19 (owner); the Sparkle step waits for VS8-08 | 1 for the notice, after the Christmas build pause (owner 2026-12-19); Sparkle with the Apple Developer account | `release.md` (REL; Sparkle is *Out of scope* there), the app (`subprojects/app`), IDEA-20 |
 | IDEA-91 | Built-in generative colour fields for zones (cosine palettes, noise, plasma, aurora, mesh gradients, swirl, liquid), computed in CMDMX and coloured from palettes and LEE gels | captured | 2 late (proposed, with IDEA-66) | `zones.md` ZON-18, `media.md`, PAL, CMDMXVIZ |
+| IDEA-92 | An independent lighting designer tests every release candidate before its tag: a fresh agent with only a user's view (the manual, the app, CMDMXVIZ), a venue, a rig and a goal; where it gets stuck becomes a FIX row | specced: `ld-review.md` LDR-01..21 (LDB-01 and LDB-02 todo) | harness and tooling, used before each release from after Christmas 2026 (owner 2026-12-21); the Christmas build pause does not apply | `release.md` (REL-35), the skill `.claude/skills/ld/`, `check-tracking.py`, `tests/manual/runs/` |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1674,3 +1675,16 @@ palettes and gels (PAL, PRG-67..70), and the CMDMXVIZ preview, which must show t
   Composer's browser and how a show stores it.
 - Which built-in set ships first (three or four fields), and does IDEA-66's "which ten first" become one list?
 - A field's palette: a reference to a palette id (so it follows palette edits) or a copy?
+
+### IDEA-92 — An independent LD tests every release candidate (2026-12-21)
+**Owner's intent:** the first service on 0.13.0 (2026-12-20) showed usability gaps that the spec-driven tests and
+reviews had all missed (FIX-141..143: the Composer only in the Window menu, no visible way back from remote mode, a
+greyed item that looks broken). An independent lighting designer would have caught them. The owner wants an LD skill
+that takes over part of the testing with a different eye and runs just before each release tag.
+**Triage:** harness and tooling, not a product feature. The owner asked for it now, during the Christmas build pause,
+so it can be used before the first release after Christmas. Spec `specs/modules/ld-review.md` (LDR-01..21) and one
+criterion in `release.md` (REL-35); build LDB-01 (the skill, its scenarios, the check) and LDB-02 (a first trial run on
+the installed 0.13.0).
+**What it touches now:** the release steps (`release.md`), `check-tracking.py` (run files of an LD run), `BACKLOG.md`
+(*Fixes from reviews*, where its findings go). No app or engine code.
+**Open questions:** in the spec, *Owner questions* (which model plays the LD, the time box, rotation of scenarios).
