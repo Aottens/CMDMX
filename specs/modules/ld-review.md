@@ -3,7 +3,8 @@
 Owner: the project skill `.claude/skills/ld/` (the persona, the scenarios and the orchestration), the release steps
 (`release.md` REL-35), `scripts/check-tracking.py` (LDR-18). Tests: `scripts/test_tracking.py`.
 Status: asked for by the owner 2026-12-21 (IDEA-92), after the first service on 0.13.0 showed gaps that criteria,
-tests and reviews had all missed (FIX-141..143). **Draft, for the owner's approval.**
+tests and reviews had all missed (FIX-141..143). **LDR-01..21 approved by the owner 2026-12-21, with the advice on
+every owner question** ("Goedgekeurd, bouwen"; see *Owner decisions*).
 
 Spec-driven tests check what we wrote down; reviews read the code against the same criteria. Neither sees the app the
 way a newcomer does: the Composer that is only in the Window menu, the offline screen with no way back, the greyed item
@@ -132,9 +133,8 @@ Made by the build task (LDB-01) once this spec is approved. Under *Version*, aft
 Running the LD in CI (CI has no screen for computer use); real lamps or hardware (gate 3); CMDMXVIZ as a product of its
 own, beyond what the LD sees of the stage; the brand and the website; an LD run per feature PR (only before a tag).
 
-## Owner questions
-1. **Which model plays the LD?** Advice: the main model (Opus), not Sonnet: the value is in the judgement of a
-   seasoned LD, and a release run is two agents, not dozens.
-2. **Time box per scenario?** Advice: 45 minutes and 200 tool calls, set per scenario; the busking scenario may get more.
-3. **Rotation (LDR-07):** at least one scenario that was not in the previous run. Advice: yes, so the same path is not
-   tested forever while the rest drifts.
+## Owner decisions (2026-12-21: every advice accepted)
+1. **The LD is played by the main model** (Opus), not Sonnet: the value is in the judgement of a seasoned LD, and a
+   release run is two agents, not dozens.
+2. **Time box:** 45 minutes and 200 tool calls per scenario, set in the scenario file; busking from scratch may get more.
+3. **Rotation:** at least one scenario of a release run was not in the previous LD run (LDR-07).
