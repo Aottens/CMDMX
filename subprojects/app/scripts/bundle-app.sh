@@ -53,6 +53,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>nl.colourmotion.dmx</string>
   <key>CFBundleExecutable</key><string>CMDMX</string>
   <key>NSHumanReadableCopyright</key><string>© 2026 Colourmotion</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
@@ -64,8 +65,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
 PLIST
+cp ../website/brand/cmdmx.icns "$APP/Contents/Resources/AppIcon.icns"
 if [ -n "$VIZAPP" ]; then
-  mkdir -p "$VIZAPP/Contents/MacOS"
+  mkdir -p "$VIZAPP/Contents/MacOS" "$VIZAPP/Contents/Resources"
+  cp ../website/brand/cmdmxviz.icns "$VIZAPP/Contents/Resources/AppIcon.icns"
   cp "$VIZ_BIN" "$VIZAPP/Contents/MacOS/cmdmx-viz"
   cat > "$VIZAPP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -75,6 +78,7 @@ if [ -n "$VIZAPP" ]; then
   <key>CFBundleDisplayName</key><string>CMDMXVIZ</string>
   <key>CFBundleIdentifier</key><string>nl.colourmotion.dmx.viz</string>
   <key>CFBundleExecutable</key><string>cmdmx-viz</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>

@@ -11,7 +11,7 @@ fixture's profile. It changes nothing in the show.
 
 Choose **Window › CMDMXVIZ** in CMDMX. CMDMXVIZ comes with the app and opens on the show CMDMX has open; it watches
 the same console, so it needs nothing set. A window titled CMDMXVIZ opens; drag it to a second screen or make it full
-screen as any window. CMDMXVIZ is a program of its own, with its own name in the Dock and the menu bar:
+screen as any window. CMDMXVIZ is a program of its own, with its own name and icon (a blue card with a lens) in the Dock and the menu bar:
 
 - Choosing the item again brings the open window to the front; it never opens a second one.
 - ⌘Q in CMDMXVIZ quits only CMDMXVIZ. Quitting CMDMX quits CMDMXVIZ too.

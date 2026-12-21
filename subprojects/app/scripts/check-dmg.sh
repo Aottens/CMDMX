@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # REL-08: check a release DMG (layout REL-06, versions REL-02, universal binaries REL-04,
 # signature REL-05, the bundled daemon runs REL-10, Local Network text REL-18, the manual REL-29,
-# CMDMXVIZ in Contents/Helpers REL-32..34). Unmounts in every case.
+# CMDMXVIZ in Contents/Helpers REL-32..34, the app icons BRD-22, 27). Unmounts in every case.
 # --notarised adds REL-21: stapled tickets, Gatekeeper accepts, hardened runtime, Developer ID.
 # Usage: scripts/check-dmg.sh <dmg> <version> [--notarised]
 set -euo pipefail
@@ -34,6 +34,12 @@ VPLIST="$VIZ/Contents/Info.plist"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$VPLIST")" = nl.colourmotion.dmx.viz ] || fail "CMDMXVIZ's bundle id (REL-32)"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$VPLIST")" = "$short" ] || fail "CMDMXVIZ's version is not CMDMX's (REL-32)"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$VPLIST")" = "$build" ] || fail "CMDMXVIZ's build is not CMDMX's (REL-32)"
+# BRD-22, 27: each bundle names its icon and carries it.
+for pair in "$PLIST:BRD-22" "$VPLIST:BRD-27"; do
+  p="${pair%:*}" id="${pair##*:}"
+  [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$p" 2>/dev/null)" = AppIcon ] || fail "$p has no CFBundleIconFile AppIcon ($id)"
+  [ "$(head -c 4 "$(dirname "$p")/Resources/AppIcon.icns" 2>/dev/null)" = icns ] || fail "no Resources/AppIcon.icns beside $p ($id)"
+done
 for bin in CMDMX cmdmx-daemon cmdmx-mcp cmdmx-media Helpers/CMDMXVIZ.app/Contents/MacOS/cmdmx-viz; do
   [[ "$bin" == Helpers/* ]] && bin="../$bin"
   archs=$(lipo -archs "$APP/Contents/MacOS/$bin")

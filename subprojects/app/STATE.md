@@ -1,8 +1,12 @@
 # app — State
 
-_Last updated: 2026-12-21 (FIX-143, 146, 149)_
+_Last updated: 2026-12-21 (VS8-02)_
 
 ## Current step
+VS8-02 (2026-12-21, BRD-22, 27): `bundle-app.sh` copies `subprojects/website/brand/cmdmx.icns` to `CMDMX.app/Contents/Resources/AppIcon.icns`
+and `cmdmxviz.icns` into the CMDMXVIZ helper, both `Info.plist`s set `CFBundleIconFile` `AppIcon`; `check-dmg.sh` checks both. No Swift
+change. Run `tests/manual/runs/2026-12-21-VS8-02.md`.
+
 FIX-143, 146 (2026-12-21, UI-07, UI-73): the rail's greyed Pixelmapper is **Composer** · window (`openWindow(id: "composer")`,
 `RailItem` got an optional `help`); `PatchView.shownRows` also matches the whole `profile`, `FixturesWindow.matches` (UI-59) is
 unchanged. FIX-149's Dimmer-first is the engine's. app-cpu: idle 1.2 %, demo 11.7 % (a first run 4.8 % / 10.9 %, other load).

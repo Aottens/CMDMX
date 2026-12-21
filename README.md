@@ -1,4 +1,7 @@
-# CMDMX by Colourmotion
+<h1><picture>
+<source media="(prefers-color-scheme: dark)" srcset="subprojects/website/brand/lockup-dark.svg">
+<img src="subprojects/website/brand/lockup.svg" alt="CMDMX by Colourmotion" width="360">
+</picture></h1>
 
 An open-source lighting console for the Mac that works the way Avolites Titan operators expect: program groups,
 palettes and cues once, then run them as a cue list, as busking pages on a MIDI controller, or both.

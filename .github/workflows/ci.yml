@@ -29,6 +29,9 @@ jobs:
       - name: no old product name in living files (BRD-01)
         working-directory: .
         run: scripts/check-brand.sh
+      - name: brand files and where they are used (BRD-21..25, 27)
+        working-directory: .
+        run: scripts/check-brand-assets.sh
       - name: TouchOSC layout is up to date
         working-directory: .
         run: python3 touchosc/generate.py --check
