@@ -19,8 +19,9 @@ def load_dashboard():
     return module
 
 
-def check_with(state_edit, backlog_edit=lambda b: b, env=None):
-    """Run check-tracking.py on a copy of the repo's tracking files with STATE.md edited; return its output."""
+def check_with(state_edit, backlog_edit=lambda b: b, env=None, runs=None):
+    """Run check-tracking.py on a copy of the repo's tracking files with STATE.md edited and the run files of
+    `runs` ({path under tests/: text}) added; return its output."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         (tmp / "scripts").mkdir()
@@ -31,6 +32,9 @@ def check_with(state_edit, backlog_edit=lambda b: b, env=None):
         shutil.copytree(ROOT / "docs/research", tmp / "docs/research")
         (tmp / "BACKLOG.md").write_text(backlog_edit((ROOT / "BACKLOG.md").read_text()))
         (tmp / "STATE.md").write_text(state_edit((ROOT / "STATE.md").read_text()))
+        for name, text in (runs or {}).items():
+            (tmp / "tests" / name).parent.mkdir(parents=True, exist_ok=True)
+            (tmp / "tests" / name).write_text(text)
         env = {**os.environ, "PR_TITLE": "", "PR_BODY": "", **(env or {})}
         done = subprocess.run(
             [sys.executable, tmp / "scripts/check-tracking.py"], capture_output=True, text=True, env=env
@@ -188,6 +192,33 @@ def rsc_09_other_titles_need_no_research_section():
     assert "tracking ok" in out, out
 
 
+LD_SECTIONS = ["Build", "Scenarios", "What the LD tried", "Where it got stuck", "What it could not find",
+               "Manual and app disagree", "Safety", "Open points"]
+
+
+def ld_run(sections=LD_SECTIONS, name="manual/runs/2026-12-21-LD-0.13.0.md"):
+    return {name: "# LD run\n\n" + "".join(f"## {s}\n- none\n\n" for s in sections)}
+
+
+def ldr_18_ld_run_with_all_sections_passes():
+    assert "tracking ok" in check_with(lambda s: s, runs=ld_run())
+
+
+def ldr_18_ld_run_without_a_section_fails():
+    out = check_with(lambda s: s, runs=ld_run([s for s in LD_SECTIONS if s != "Safety"]))
+    assert "2026-12-21-LD-0.13.0.md" in out and "## Safety" in out, out
+
+
+def ldr_18_every_missing_section_is_named():
+    out = check_with(lambda s: s, runs=ld_run(["Build", "Open points"]))
+    for section in LD_SECTIONS[1:-1]:
+        assert f"## {section}" in out, (section, out)
+
+
+def ldr_18_other_run_files_need_no_ld_sections():
+    assert "tracking ok" in check_with(lambda s: s, runs=ld_run(["Open points"], "manual/runs/2026-12-21-FIX-99.md"))
+
+
 def trk_ui_70_app_cpu_daemon_sends_no_dmx():
     # UI-70 (#422 review): the measuring daemon may run beside a live app, so it sends nothing to any lamp.
     lines = [l for l in (ROOT / "scripts/app-cpu.sh").read_text().splitlines() if "cmdmx-daemon\"" in l]
@@ -197,7 +228,7 @@ def trk_ui_70_app_cpu_daemon_sends_no_dmx():
 
 
 if __name__ == "__main__":
-    tests = [(n, f) for n, f in list(globals().items()) if n.startswith(("trk_", "rsc_"))]
+    tests = [(n, f) for n, f in list(globals().items()) if n.startswith(("trk_", "rsc_", "ldr_"))]
     failed = 0
     for name, test in tests:
         try:

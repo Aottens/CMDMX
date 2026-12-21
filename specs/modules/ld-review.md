@@ -116,8 +116,8 @@ release steps (REL-35) and points here.
 - **LDR-21** **Not gate 3.** Real lamps, the Eurolite, control surfaces and a second Mac stay in `tests/hardware/`
   with the owner. The LD run replaces none of it and ticks nothing there.
 
-## Proposed change to `release.md`
-Made by the build task (LDB-01) once this spec is approved. Under *Version*, after REL-26:
+## The change to `release.md`
+Made by LDB-01. Under *Version*, after REL-26:
 
 > - **REL-35** **An LD run before the tag** (IDEA-92, `ld-review.md`). Before a release tag, the `ld` skill runs an
 >   independent lighting designer on the candidate DMG (LDR-09) with at least two scenarios; its findings are FIX rows
