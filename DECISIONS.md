@@ -5,6 +5,13 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-21 — Composer on the rail, Find in Patch on the maker, Dimmer first on I (FIX-143, 146, 149, owner)
+
+**Decision:** The rail's greyed "Pixelmapper" becomes a Composer item that opens its window (UI-07); Find in Patch matches
+the whole `manufacturer/model` (UI-73); on the I page the Dimmer is the first wheel (PRG-17). Owner in chat: "1. ja, klinkt
+goed! 2. ja 3. ja". **Alternatives:** remove the item; keep model-only find; keep the profile's channel order.
+**Reasoning:** the first service and the LD run met each as a defect. **Reversal trigger:** none foreseen.
+
 ## 2026-12-20 — CMDMX is GPL-3.0-or-later, with an additional permission for NDI and Blackmagic (IDEA-21, owner)
 
 **Decision:** The software is licensed GPL-3.0-or-later (`LICENSE`) with an additional permission under GPL-3.0 section 7
