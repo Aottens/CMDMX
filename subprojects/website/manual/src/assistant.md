@@ -49,7 +49,10 @@ Reading works whether or not you allow changes. Everything under **Make**, **Cha
 switch. The examples are only examples: ask in your own words and in your own language.
 
 It works through the programmer, as you do, so what it selects and sets lights the rig. Ask it to work in
-[Blind](programming.md#blind) when the stage must not change.
+[Blind](programming.md#blind) when the stage must not change. In Blind, a change to a cue that is live on a playback,
+or to a palette on stage, would show at once, so CMDMX refuses it and changes nothing, as it asks you on the Mac. The
+assistant gets that refusal with the cue's name and tells you; say whether the change may show, and it sends it again
+with its confirm.
 
 ### Fixtures and patch
 

@@ -244,6 +244,18 @@ fn command(link: &Link, args: &Value) -> (String, bool) {
                 };
                 message = v.g("message").as_str().map(str::to_string);
             }
+            // PRG-108: Blind refused a change to a live cue; nothing changed without `confirm: true`.
+            "on_stage" => {
+                result = "warning";
+                let s = v
+                    .g("message")
+                    .as_str()
+                    .unwrap_or("A live cue was not changed");
+                message = Some(format!(
+                    "{}. Nothing changed: send the command again with \"confirm\": true in its args, or leave Blind.",
+                    s.trim_end_matches('.')
+                ));
+            }
             "output" | "output_grid" | "output_dmx" => {}
             _ if state.contains(&kind) => {
                 if !changed.contains(&kind) {
