@@ -1049,7 +1049,7 @@ private struct Rail: View {
                 RailItem(title: "Assistant", small: "screen", on: ui.screen == .assistant) { ui.screen = ui.screen == .assistant ? nil : .assistant }
                 RailItem(title: "Media", small: "window") { openWindow(id: "media") }
                 divider
-                RailItem(title: "Pixelmapper", small: "later")
+                RailItem(title: "Composer", small: "window", help: "The Composer: zones and their pictures, CMDMX's pixel mapper (⌥⌘Z)") { openWindow(id: "composer") }
                 RailItem(title: "Keystone", small: "later")
                 Spacer(minLength: 0)
             }
@@ -1067,6 +1067,7 @@ private struct RailItem: View {
     let title: String
     let small: String
     var on = false
+    var help: String?
     var action: (() -> Void)?
 
     var body: some View {
@@ -1086,7 +1087,7 @@ private struct RailItem: View {
         .buttonStyle(.plain)
         .disabled(action == nil)
         .opacity(action == nil ? t.disabled : 1)
-        .help(action == nil ? "\(title) · \(small)" : title)
+        .help(action == nil ? "\(title) · \(small)" : help ?? title)
     }
 }
 
