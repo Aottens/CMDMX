@@ -10,7 +10,7 @@
 
 1. Download `CMDMX-<version>.dmg` from the
    [latest release](https://github.com/Aottens/CMDMX/releases/latest) on GitHub.
-2. Open the DMG, drag **CMDMX** onto **Applications**, then eject the DMG.
+2. Open the DMG, drag **CMDMX** (a green card with two fader slots) onto **Applications**, then eject the DMG.
 3. The app is not notarised by Apple yet, so macOS blocks the first open:
    - **macOS 14:** right-click the app in Applications, choose **Open**, then **Open** again.
    - **macOS 15 or later:** double-click the app once and close the warning. Then open **System
