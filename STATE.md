@@ -14,7 +14,7 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. The timeline and timecode (IDEA-05, `timeline.md`): FIX-135 and 131, then its window (TLB-03); no release waits.
 5. The last lamps that stay lit under blackout: FIX-127. Fixture extras wait on XTR-07's run below.
-6. The service candidate carries CMDMXVIZ as a preview (FIX-123 below) and a second Mac (IDEA-77; LNK-05 below).
+6. The service candidate carries CMDMXVIZ as a preview (60 fps measured with the Demo rig) and a second Mac (IDEA-77).
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
@@ -40,7 +40,7 @@ Programming and small checks:
 - Tick the open lines of `tests/manual/selection-orders.md`, Stap 2 and 10 of `tests/manual/plan.md` (⌘-drop,
   ⌥-pan, accessibility), *By hand* in `tests/manual/zones-3d.md` and, with a second screen, Stap 6 of
   `tests/manual/plan-window.md`; the next *Import GDTF* run in `tests/manual/app-patch.md` also checks the sheet fixes.
-- In CMDMXVIZ, Stap 90, 93, 94, 96, 97 and 99 (keys, Import) of `tests/manual/visualiser.md`.
+- In CMDMXVIZ, Stap 90, 93, 94, 96, 97, 99 (keys, Import) and 127 (**P**, Demo at full) of `tests/manual/visualiser.md`.
 - HWB-11 the top plate (`tests/hardware/top-plate.md`), the 1.5 mm engraving plate: on the first strip, now, which
   backing is stiff enough? The key steps wait for Laserlokaal's recut (acrylic's key windows): which MX hole clips?
 
@@ -49,7 +49,7 @@ Programming and small checks:
 
 ## Owner to decide
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
-- VIS-88: truss 4 m above the deck's top or the spot (`tools.rs:287`)? FIX-123: pool per bar (10 ms), 8 tubes (14 ms)
+- VIS-88: truss 4 m above the deck's top or the spot (`tools.rs:287`)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
 - LIB-08: 41 lamps with only white or UV LEDs stay lit under blackout (`qlcplus.rs:388`): a virtual dimmer? Advice: yes.
 - LIB-31: is a GDTF part with only a dimmer, or with hue, also a cell? The MAC 401 and StrobeX lose theirs (LIB-45).

@@ -47,6 +47,8 @@ pub enum Source {
     Body,
     Cell(usize),
     Rings,
+    /// VIS-36, VIS-92 (FIX-123): a bar's one pool, its cells' light mixed.
+    Bar,
 }
 
 /// A beam before it meets a surface (plan coordinates, `dir` unit, angles in degrees, `lens` m).
@@ -155,6 +157,23 @@ impl Scene {
         }
     }
 
+    /// VIS-36 (FIX-123): the pools a body throws: a bar with several cells one, else its `sources`.
+    pub fn pools(&self, index: usize) -> Vec<Source> {
+        match self.bodies.get(index) {
+            Some(b) if b.kind == Kind::Bar && self.cell_beams(index) > 1 => vec![Source::Bar],
+            _ => self.sources(index),
+        }
+    }
+
+    /// VIS-92 (FIX-123): a pool's part of its fixture's light: a bar's one pool has all of it.
+    pub fn pool_share(&self, index: usize, source: Source) -> f32 {
+        if source == Source::Bar {
+            1.0
+        } else {
+            self.share(index)
+        }
+    }
+
     /// VIS-93: each beam's part of its fixture's light: one over the beams the body throws.
     pub fn share(&self, index: usize) -> f32 {
         1.0 / self.cell_beams(index).max(1) as f32
@@ -188,6 +207,9 @@ impl Scene {
 
     /// VIS-72..74: the beam of `source` of body `index`, before it meets a surface.
     pub fn ray(&self, index: usize, source: Source) -> Option<Ray> {
+        if source == Source::Bar {
+            return self.bar_ray(index);
+        }
         let b = self.bodies.get(index)?;
         let n = b.cells.len();
         let f = self.fixture3d(b.id);
@@ -276,6 +298,38 @@ impl Scene {
         })
     }
 
+    /// VIS-36 (FIX-123): a bar's pool: from the middle of its cells, along their mean aim, as wide
+    /// as the row of them.
+    fn bar_ray(&self, index: usize) -> Option<Ray> {
+        if self.pools(index) != [Source::Bar] {
+            return None;
+        }
+        let rays: Vec<Ray> = (0..self.cell_beams(index))
+            .filter_map(|k| self.ray(index, Source::Cell(k)))
+            .collect();
+        let (first, last) = (rays.first()?, rays.last()?);
+        let dir = rays.iter().fold([0.0; 3], |a, r| {
+            [a[0] + r.dir[0], a[1] + r.dir[1], a[2] + r.dir[2]]
+        });
+        let len = dir.iter().map(|v| v * v).sum::<f32>().sqrt();
+        let [dx, dy, dz] = [
+            last.from[0] - first.from[0],
+            last.from[1] - first.from[1],
+            last.from[2] - first.from[2],
+        ];
+        let span = (dx * dx + dy * dy + dz * dz).sqrt();
+        Some(Ray {
+            from: along(first.from, [dx, dy, dz], 0.5),
+            dir: if len > 0.0 {
+                dir.map(|v| v / len)
+            } else {
+                first.dir
+            },
+            lens: span + first.lens,
+            ..*first
+        })
+    }
+
     /// VIS-73: the light `source` of body `index` shows at time `t`.
     pub fn light(&self, index: usize, source: Source, t: f64) -> Light {
         let Some(b) = self.bodies.get(index) else {
@@ -284,6 +338,29 @@ impl Scene {
         match source {
             Source::Body => b.light_at(t),
             Source::Cell(k) => b.cells.get(k).map_or(Light::DARK, |c| c.light_at(t)),
+            Source::Bar if self.pools(index) == [Source::Bar] => {
+                let n = b.cells.len() as f32;
+                let (i, c) =
+                    (b.cells.iter().map(|c| c.light_at(t))).fold((0.0, [0.0; 3]), |(i, c), l| {
+                        (
+                            i + l.i,
+                            [
+                                c[0] + l.i * l.rgb[0],
+                                c[1] + l.i * l.rgb[1],
+                                c[2] + l.i * l.rgb[2],
+                            ],
+                        )
+                    });
+                if i > 0.0 {
+                    Light {
+                        i: i / n,
+                        rgb: c.map(|v| v / i),
+                    }
+                } else {
+                    Light::DARK
+                }
+            }
+            Source::Bar => Light::DARK,
             Source::Rings => mix(&(b.cells.iter().map(|c| c.light_at(t))).collect::<Vec<_>>()),
         }
     }

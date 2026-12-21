@@ -1,12 +1,18 @@
 # visualiser — State
 
-_Last updated: 2026-12-21 (FIX-114, FIX-123)_
+_Last updated: 2026-12-21 (FIX-123)_
 
 ## Current step
+FIX-123 (2026-12-21, VIS-36 and VIS-92 amended by the owner): a bar with more than one cell throws one pool.
+`cmdmx-scene/src/cells.rs`: `Source::Bar`, `Scene::pools` (what `rig.rs` spawns pools for; cones still per `sources`),
+`pool_share` (1 for the bar's pool), `bar_ray` (the middle of the first and last cell, their mean aim, the row as lens) and
+the cells' light mixed in `light`. `cuts.rs` picks the bar pool's own tubes (it has no cone), with `rig::reach`. With all
+102 beams at full the worst camera went from 17.8 to 10.6 ms. Run `tests/manual/runs/2026-12-21-FIX-123.md`.
+
 FIX-114 (2026-12-21, VIS-20): `cmdmx-scene/src/intensity.rs` `shutter` takes `cell`; in a cell a shutter's name may carry
 FIX-110's part words (`cmdmx_core::intensity::Name::of` now lets them count for `ok_shutter`, only cells pass `true`) or a
 word another channel of the cell without a shutter word carries too (`shared`). FIX-123 in part (VIS-13): `lit.wesl`'s
-`hidden` skips a light whose surface faces away before it sums the tubes; the rest waits on the owner's choice. Run
+`hidden` skips a light whose surface faces away before it sums the tubes (the rest: one pool per bar, above). Run
 `tests/manual/runs/2026-12-21-FIX-114-123.md`; its harness (no window, frames to an image) is in the session notes only.
 
 DIM-03 (2026-12-17, VIS-16): `cmdmx-scene/src/intensity.rs` `dimmer` reads a Dimmer with a `range` back with `cmdmx_core::intensity::split_level`:

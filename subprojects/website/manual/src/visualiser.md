@@ -332,7 +332,9 @@ so, for example **line 2: no data for 5 s**.
   "Derby 2 Strobe", so that cell flashes and closes on its own. A strobe of one colour of a cell ("Strobe Rate for Red")
   is not the cell's shutter.
 - **Cells**: a fixture with cells shows them on its lens as it is built, and its body keeps its kind's size (only a
-  bar grows with its cells). A bar has its cells in a line, and each cell throws its own beam. A mover or a wash has
+  bar grows with its cells). A bar has its cells in a line, and each cell throws its own beam; together they throw one
+  pool, from the bar's middle and as long as the row of cells, in their light mixed, so cells in different colours
+  make one pool of their blend. A mover or a wash has
   them in rings: cell 1 a disc in the middle, each next cell a ring around it, each glowing in its own light; the
   rings shine through one lens, so they throw one beam, its colour the rings' light mixed by how much of the lens each
   takes. Every cell at full is the fixture at full. A dimmer or anything else has its cells in a grid on its lens,
