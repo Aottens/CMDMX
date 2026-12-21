@@ -1,8 +1,14 @@
 # visualiser — State
 
-_Last updated: 2026-12-17 (DIM-03)_
+_Last updated: 2026-12-21 (FIX-114, FIX-123)_
 
 ## Current step
+FIX-114 (2026-12-21, VIS-20): `cmdmx-scene/src/intensity.rs` `shutter` takes `cell`; in a cell a shutter's name may carry
+FIX-110's part words (`cmdmx_core::intensity::Name::of` now lets them count for `ok_shutter`, only cells pass `true`) or a
+word another channel of the cell without a shutter word carries too (`shared`). FIX-123 in part (VIS-13): `lit.wesl`'s
+`hidden` skips a light whose surface faces away before it sums the tubes; the rest waits on the owner's choice. Run
+`tests/manual/runs/2026-12-21-FIX-114-123.md`; its harness (no window, frames to an image) is in the session notes only.
+
 DIM-03 (2026-12-17, VIS-16): `cmdmx-scene/src/intensity.rs` `dimmer` reads a Dimmer with a `range` back with `cmdmx_core::intensity::split_level`:
 its place in the dimming range, 0 in the dark one, else full with the shutter its partner's slot names. Run `tests/manual/runs/2026-12-17-DIM-03-05.md`.
 

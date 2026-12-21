@@ -22,7 +22,8 @@ pub fn words(n: &str) -> impl Iterator<Item = &str> {
 
 impl Name {
     /// `None` when the attribute is not of group I or is an emitter. In a `cell`, the part a level
-    /// is of ("Group B", "Pixel 1", "Left COB") is a word a dimmer's name may have.
+    /// is of ("Group B", "Pixel 1", "Left COB") is a word a dimmer's or a shutter's name may have
+    /// (FIX-114).
     pub fn of(a: &AttributeDef, cell: bool) -> Option<Name> {
         if a.group != AttributeGroup::I || a.emitter {
             return None;
@@ -77,7 +78,7 @@ impl Name {
             // "Dimmer1" is numbered too.
             r.numbered |= digits || d && w.ends_with(|c: char| c.is_ascii_digit());
             r.ok_dimmer &= known || part;
-            r.ok_shutter &= known || extra;
+            r.ok_shutter &= known || extra || part;
         }
         Some(r)
     }

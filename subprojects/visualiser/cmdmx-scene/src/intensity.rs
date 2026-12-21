@@ -2,7 +2,7 @@
 
 use crate::head::{byte, find, value, Shutter};
 use cmdmx_core::attribute::{AttributeDef, AttributeKind};
-use cmdmx_core::intensity::{fog, has_strobe, numbers, range, split_level, Name, Range};
+use cmdmx_core::intensity::{fog, has_strobe, numbers, range, split_level, words, Name, Range};
 use cmdmx_core::profile::Slot;
 
 /// 0 at the start of the slot's range, 1 at its end.
@@ -96,16 +96,47 @@ pub(crate) fn dimmer(
     })
 }
 
-/// VIS-20 / FIX-101 / FIX-106: the shutter: "Strobe", else "Shutter", else the first un-numbered
-/// shutter name, else one with a dimmer word and a strobe range, else the only numbered one. All
-/// read their ranges by slot name; one without slots is open at 0 and strobes 1 to 20 Hz above.
-pub(crate) fn shutter(dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Option<Shutter> {
+/// FIX-114: a cell's shutter name, with the words another of its channels (one without a shutter
+/// word) carries too, as a name `Name::of` may now find fine.
+fn shared(a: &AttributeDef, atts: &[AttributeDef], n: Name) -> Name {
+    let name = a.name.to_lowercase();
+    let theirs: Vec<String> = atts
+        .iter()
+        .filter(|o| !std::ptr::eq(*o, a))
+        .map(|o| o.name.to_lowercase())
+        .filter(|o| !words(o).any(|w| w.starts_with("shut") || w.starts_with("strob")))
+        .collect();
+    let kept: Vec<&str> = words(&name)
+        .filter(|w| !theirs.iter().any(|t| words(t).any(|x| x == *w)))
+        .collect();
+    let mut c = a.clone();
+    c.name = kept.join(" ");
+    let ok = Name::of(&c, true).is_some_and(|m| m.ok_shutter);
+    Name {
+        ok_shutter: ok,
+        ..n
+    }
+}
+
+/// VIS-20 / FIX-101 / FIX-106 / FIX-114: the shutter: "Strobe", else "Shutter", else the first
+/// un-numbered shutter name (in a cell it may name its part), else one with a dimmer word and a
+/// strobe range, else the only numbered one. All read their ranges by slot name; one without slots
+/// is open at 0 and strobes 1 to 20 Hz above.
+pub(crate) fn shutter(
+    dmx: &[u8],
+    base: usize,
+    atts: &[AttributeDef],
+    cell: bool,
+) -> Option<Shutter> {
     let exact = exact_shutter(atts).map(|a| (a, false));
     let (mut plain, mut both, mut one, mut numbered) = (None, None, None, 0);
     for a in atts.iter().filter(|_| exact.is_none()) {
-        let Some(n) = Name::of(a, false) else {
+        let Some(mut n) = Name::of(a, cell) else {
             continue;
         };
+        if cell && n.shutter && !n.ok_shutter {
+            n = shared(a, atts, n);
+        }
         if !(n.shutter && n.ok_shutter) {
             continue;
         }

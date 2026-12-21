@@ -133,7 +133,7 @@ fn wheel(dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Option<[f32; 3]> {
 
 /// Pan, tilt, zoom and shutter an attribute list has; `None` for the ones it lacks. VIS-20: a
 /// list without `Strobe` reads its `Shutter`, whose strobe ranges count as strobe.
-fn motion(mode: &Mode, dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Motion {
+fn motion(mode: &Mode, dmx: &[u8], base: usize, atts: &[AttributeDef], cell: bool) -> Motion {
     let v = |n: &str| find(atts, n).map(|a| value(dmx, base, a));
     let zoom = match (v("Zoom"), mode.zoom_degrees) {
         (Some(z), Some([a, b])) => Some(a + z * (b - a)),
@@ -143,7 +143,7 @@ fn motion(mode: &Mode, dmx: &[u8], base: usize, atts: &[AttributeDef]) -> Motion
         pan: v("Pan").map(|p| (p - 0.5) * mode.pan_degrees.unwrap_or(540.0)),
         tilt: v("Tilt").map(|t| (t - 0.5) * mode.tilt_degrees.unwrap_or(270.0)),
         zoom,
-        shutter: intensity::shutter(dmx, base, atts),
+        shutter: intensity::shutter(dmx, base, atts, cell),
     }
 }
 
@@ -180,7 +180,7 @@ pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> De
         })
     };
     let lit = mode.virtual_dimmer || mode.has_colour() || (other_rgb.is_some() && !other_dimmer());
-    let m = motion(mode, dmx, base, &mode.attributes);
+    let m = motion(mode, dmx, base, &mode.attributes, false);
     let kind = match mode.kind() {
         FixtureKind::Mover => Kind::Mover,
         FixtureKind::Bar => Kind::Bar,
@@ -203,7 +203,7 @@ pub fn decode_at(mode: &Mode, address: u16, dmx: &[u8], rest: Option<f32>) -> De
         .map(|c| {
             let own = intensity::dimmer(dmx, base, &c.attributes, mode.virtual_dimmer, true)
                 .unwrap_or(1.0);
-            let cm = motion(mode, dmx, base, &c.attributes);
+            let cm = motion(mode, dmx, base, &c.attributes, true);
             Head {
                 i: own * dimmer.unwrap_or(1.0),
                 rgb: c.colour.as_ref().map_or_else(

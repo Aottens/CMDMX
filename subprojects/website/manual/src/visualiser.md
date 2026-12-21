@@ -328,7 +328,9 @@ so, for example **line 2: no data for 5 s**.
   profile spells them: "Master Dimmer", "Intensity", "Dimmer/Strobe" or "Shutter, strobe" work as "Dimmer" and "Strobe" do.
   On a lamp without a dimmer, a shutter channel with a dimming range dims it. A lamp that dims and strobes on one channel strobes
   at full light, as the real one does.
-  A cell's own level may name the part it is of, as in "Group A Value" or "Block 1 Dimmer".
+  A cell's own level and shutter may name the part they are of, as in "Group A Value", "Block 1 Dimmer" or
+  "Derby 2 Strobe", so that cell flashes and closes on its own. A strobe of one colour of a cell ("Strobe Rate for Red")
+  is not the cell's shutter.
 - **Cells**: a fixture with cells shows them on its lens as it is built, and its body keeps its kind's size (only a
   bar grows with its cells). A bar has its cells in a line, and each cell throws its own beam. A mover or a wash has
   them in rings: cell 1 a disc in the middle, each next cell a ring around it, each glowing in its own light; the
