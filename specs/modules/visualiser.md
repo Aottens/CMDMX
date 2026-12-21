@@ -306,6 +306,13 @@ to the back, z up from the deck top, metres.
   radius. Lens diameters by kind until GDTF bodies (V4) bring the real ones: mover 0.12 m, wash 0.20 m, dimmer 0.15 m,
   other 0.10 m, and a bar cell its cell pitch (PLN-27) or 0.04 m. The pool's size is computed in `cmdmx-scene` with
   VIS-29's end point. Tests `vis_36_…` (the pool's radius at a distance, each kind's lens, a bar cell).
+  Amended, owner 2026-12-21 (FIX-123): **a bar's cells throw one pool**, not one each. Its light sits in the bar's
+  middle, halfway between its first and last cell's lens, and points along their beams' mean direction, with the cells'
+  beam and field angle; its lens is the line of cells, from the first cell's outer edge to the last's (the distance
+  between their lenses plus one cell's lens). So the round pool reaches as far along the bar as the cells' pools
+  together. A bar with one cell, and every lamp that is not a bar, keep their pools; each cell keeps its own beam and
+  lens. Tests `vis_36_…` (a bar of four cells has one pool, its place, direction and width, also tilted and turned; a
+  bar of one cell and lamps that are not bars unchanged).
 - **VIS-30** **Drawing the parts.** Each kind is drawn as itself: a truss with its four chords and its diagonals, a
   pipe as a tube, a screen matte white (it takes the light), an LED wall black (media come in V5), a room's walls seen
   from the inside only (so the camera outside looks in), and the rest in plain colours, or a part's own `colour`. A
@@ -1216,6 +1223,10 @@ V3j builds on VIS-54, 56, 73, 80, 82 and 83. It needs no CMDMX change and adds n
   lens, beam and pool; half intensity is half the light; white stays white; the swatch of a deep blue.
   Amended by the owner in the run (2026-12-15): it first asked for a conversion from screen colour, which applied the
   curve twice and made warm washes orange and blue darker than in the Plan.
+  Amended, owner 2026-12-21 (FIX-123): a bar's one pool (VIS-36) carries its cells' light mixed, the mean of their
+  colours as sent times their intensity, with the whole fixture's light (VIS-93) instead of one cell's share. Cells all
+  alike give the pool their colour, and the pool as much light as their pools gave together. Tests `vis_92_…` (four
+  cells in four colours give their mean; four alike give their colour; the pool's light is the cells' together).
 - **VIS-93** **Every fixture sends out the same light** (amends VIS-80's fade; FIX-85). At full, each fixture has one
   amount of light, whatever its lens or angle, as its pool has (VIS-56):
   - The light in the beam falls with the square of the beam's width, instead of the power 1.5. The haze's extinction

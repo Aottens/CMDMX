@@ -8,8 +8,8 @@ use std::io::{Cursor, Write};
 
 use cmdmx_scene::gdtf::read;
 use cmdmx_scene::{
-    aim, lay_cells, mix, mover_lens, orient, CellLens, Deck, Head, Kind, Layout, LensShape, Light,
-    Ray, Scene, Shutter, Source,
+    aim, lay_cells, mix, mover_lens, orient, pool_radius, CellLens, Deck, Head, Kind, Layout,
+    LensShape, Light, Ray, Scene, Shutter, Source,
 };
 use serde_json::{json, Value};
 
@@ -457,4 +457,139 @@ fn vis_74_another_count_lays_the_kinds_layout_on_the_first_beam() {
     let (off, _) = mf.aim(0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
     assert_near(r.from, plus(AT, off), "from its Beam");
     assert!(close(r.angle, 20.0) && close(r.lens, 0.14));
+}
+
+// ---- VIS-36, VIS-92 amended (FIX-123): a bar's cells throw one pool ------------------------------
+
+fn mid(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        (a[0] + b[0]) / 2.0,
+        (a[1] + b[1]) / 2.0,
+        (a[2] + b[2]) / 2.0,
+    ]
+}
+
+#[test]
+fn vis_36_fix_123_a_bars_cells_throw_one_pool_from_its_middle() {
+    for rot in [0.0, 90.0] {
+        let mut s = scene_with("bar", 4, rot, json!({"cell_pitch": 0.1}));
+        for (pan, tilt) in [(0.0, 0.0), (0.0, 30.0)] {
+            turn_head(&mut s, pan, tilt, 10.0);
+            // The cells keep their beams; the pools are one.
+            assert_eq!(s.sources(0), (0..4).map(Source::Cell).collect::<Vec<_>>());
+            assert_eq!(s.pools(0), vec![Source::Bar]);
+            let (first, last, bar) = (
+                ray(&s, Source::Cell(0)),
+                ray(&s, Source::Cell(3)),
+                ray(&s, Source::Bar),
+            );
+            assert_near(
+                bar.from,
+                mid(first.from, last.from),
+                "from the bar's middle",
+            );
+            assert_near(bar.dir, first.dir, "along the cells' beams");
+            assert!(
+                close(bar.angle, first.angle) && close(bar.field, first.field),
+                "{bar:?}"
+            );
+            // From the first cell's outer edge to the last's: 3 pitches between them plus one cell.
+            assert!(close(bar.lens, 0.4), "{} wide", bar.lens);
+            assert_near(bar.right, first.right, "right");
+            assert_near(bar.up, first.up, "up");
+        }
+    }
+}
+
+#[test]
+fn vis_36_fix_123_the_bar_pool_reaches_as_far_as_its_cells_pools() {
+    let s = scene_with("bar", 10, 0.0, json!({"cell_pitch": 0.09}));
+    let (first, bar) = (ray(&s, Source::Cell(0)), ray(&s, Source::Bar));
+    let from_middle = |p: [f32; 3]| {
+        let d = [p[0] - bar.from[0], p[1] - bar.from[1], p[2] - bar.from[2]];
+        (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+    };
+    for d in [1.0, 4.0, 8.0] {
+        let cells = from_middle(first.from) + pool_radius(first.lens, first.angle, d);
+        let got = pool_radius(bar.lens, bar.angle, d);
+        assert!(
+            close(got, cells),
+            "at {d} m: {got}, the cells' pools reach {cells}"
+        );
+    }
+}
+
+#[test]
+fn vis_36_fix_123_a_one_cell_bar_and_lamps_that_are_not_bars_keep_their_pools() {
+    for (kind, cells) in [
+        ("bar", 1),
+        ("bar", 0),
+        ("mover", 0),
+        ("wash", 0),
+        ("wash", 3),
+        ("dimmer", 4),
+        ("other", 0),
+    ] {
+        let s = scene(kind, cells);
+        assert_eq!(s.pools(0), s.sources(0), "{kind} with {cells} cells");
+        assert_eq!(s.ray(0, Source::Bar), None, "{kind} with {cells} cells");
+        for source in s.sources(0) {
+            assert_eq!(s.pool_share(0, source), s.share(0), "{kind} {source:?}");
+        }
+    }
+    assert!(scene("bar", 3).pools(7).is_empty(), "no such body");
+}
+
+#[test]
+fn vis_92_fix_123_the_bar_pool_is_its_cells_light_mixed() {
+    let mut s = scene("bar", 4);
+    let rgb = [
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [1.0, 1.0, 0.0],
+    ];
+    let i = [1.0, 0.5, 1.0, 0.0];
+    output(
+        &mut s,
+        (0..4)
+            .map(|k| json!({"id": format!("1.{}", k + 1), "i": i[k], "rgb": rgb[k]}))
+            .collect(),
+    );
+    // The mean of the cells' colours times their intensity; the dark cell counts as dark.
+    let bar = s.light(0, Source::Bar, 0.0);
+    assert_near(bar.beam(), [0.25, 0.125, 0.25], "mixed");
+    // As much light as the cells' pools together: the whole fixture's share, not one cell's.
+    assert!(close(s.share(0), 0.25) && close(s.pool_share(0, Source::Cell(0)), 0.25));
+    assert!(close(s.pool_share(0, Source::Bar), 1.0));
+    let cells = (0..4).fold([0.0; 3], |a, k| {
+        plus(
+            a,
+            s.light(0, Source::Cell(k), 0.0)
+                .beam()
+                .map(|c| c * s.share(0)),
+        )
+    });
+    assert_near(
+        bar.beam().map(|c| c * s.pool_share(0, Source::Bar)),
+        cells,
+        "together",
+    );
+    // Four alike give their colour; four dark give no light.
+    let all = |s: &mut Scene, i: f32| {
+        output(
+            s,
+            (1..=4)
+                .map(|k| json!({"id": format!("1.{k}"), "i": i, "rgb": [0.2, 0.4, 1.0]}))
+                .collect(),
+        )
+    };
+    all(&mut s, 0.8);
+    let bar = s.light(0, Source::Bar, 0.0);
+    assert!(close(bar.i, 0.8), "{bar:?}");
+    assert_near(bar.rgb, [0.2, 0.4, 1.0], "their colour");
+    all(&mut s, 0.0);
+    assert!(!s.light(0, Source::Bar, 0.0).is_lit());
+    // Not a bar: no mixed light.
+    assert_eq!(scene("wash", 0).light(0, Source::Bar, 0.0), Light::DARK);
 }

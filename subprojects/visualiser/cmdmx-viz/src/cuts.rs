@@ -107,6 +107,25 @@ pub fn cut(
             }
         }
     }
+    // VIS-36 (FIX-123): a bar's pool has no cone; its reach is the beam's own.
+    for (e, _) in &pools {
+        if numbers.contains_key(&(e.body, e.source)) {
+            continue;
+        }
+        let n = match (scene.ray(e.body, e.source), &*kept) {
+            (Some(ray), Some((_, tubes))) if has_tubes => {
+                let beam = crate::rig::beam_of(scene, &current.stage, e);
+                let reach = beam.map_or(0.0, |b| crate::rig::reach(&b));
+                let n = list.add(pick_cuts(tubes.meeting(&ray, reach), quality));
+                if n.is_some() {
+                    heads.push(to_bevy(ray.from).extend(ray.lens / 2.0).to_array());
+                }
+                n
+            }
+            _ => None,
+        };
+        numbers.insert((e.body, e.source), n.map_or(0.0, |n| (n + 1) as f32));
+    }
     for (e, mut light) in &mut pools {
         let want = numbers.get(&(e.body, e.source)).copied().unwrap_or(0.0);
         // `shadow_depth_bias` has no use without shadow maps, which we never turn on, so it carries the

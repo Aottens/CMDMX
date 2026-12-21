@@ -532,6 +532,13 @@ fn spawn_body(
             source,
         })
         .collect();
+    // VIS-36 (FIX-123): a bar's cells keep their cones; its pools are one.
+    let pools: Vec<Emit> = (scene.pools(index).into_iter())
+        .map(|source| Emit {
+            body: index,
+            source,
+        })
+        .collect();
     let mut root = commands.spawn((Rig, root, Visibility::default()));
     root.with_children(|c| {
         if let Some(f) = gdtf {
@@ -666,6 +673,8 @@ fn spawn_body(
             Transform::default(),
             Visibility::Hidden,
         ));
+    }
+    for emit in pools {
         commands.spawn((
             Rig,
             Pool,
@@ -712,7 +721,7 @@ fn spawn_body(
 
 /// Where an emitter's beam starts (plan), where it points (plan, unit), its length, the normal of
 /// the surface it ends on, its full angle and its lens diameter.
-struct Beam {
+pub(crate) struct Beam {
     from: [f32; 3],
     dir: [f32; 3],
     len: f32,
@@ -727,7 +736,7 @@ fn light_of(scene: &Scene, e: &Emit, t: f64) -> Light {
     scene.light(e.body, e.source, t)
 }
 
-fn beam_of(scene: &Scene, stage: &Stage, e: &Emit) -> Option<Beam> {
+pub(crate) fn beam_of(scene: &Scene, stage: &Stage, e: &Emit) -> Option<Beam> {
     let r = scene.ray(e.body, e.source)?;
     let (len, normal) = stage.end(r.from, r.dir);
     Some(Beam {
@@ -739,6 +748,14 @@ fn beam_of(scene: &Scene, stage: &Stage, e: &Emit) -> Option<Beam> {
         field: r.field,
         lens: r.lens,
     })
+}
+
+/// VIS-80: how far along its axis a beam reaches: the farthest the cut-off's edge rays go.
+pub(crate) fn reach(b: &Beam) -> f32 {
+    beam_edges(b.from, b.dir, b.lens, cut_off(b.field), b.len, b.normal, 8)
+        .iter()
+        .map(|(_, end)| (Vec3::from(*end) - Vec3::from(b.from)).dot(Vec3::from(b.dir)))
+        .fold(b.len, f32::max)
 }
 
 /// VIS-23: the yoke turns with pan, the head with tilt (0 without a head); no smoothing.
@@ -807,10 +824,7 @@ pub fn aim_beams(
         if shape.key != Some(key) {
             // VIS-80: the cone reaches the farthest the cut-off's edge rays go, so the surface
             // (through the depth) clips it and not the cone's own end.
-            let reach = beam_edges(b.from, b.dir, b.lens, cut_off(b.field), b.len, b.normal, 8)
-                .iter()
-                .map(|(_, end)| (Vec3::from(*end) - Vec3::from(b.from)).dot(Vec3::from(b.dir)))
-                .fold(b.len, f32::max);
+            let reach = reach(&b);
             let u = BeamUniform::new(
                 to_bevy(b.from),
                 to_bevy(b.dir),
@@ -949,7 +963,7 @@ pub fn relight(
         let l = light_of(scene, e, t);
         let c = l.beam();
         let [r, g, b] = c;
-        let k = cmdmx_scene::lift(c) * scene.share(e.body) * dim;
+        let k = cmdmx_scene::lift(c) * scene.pool_share(e.body, e.source) * dim;
         let (color, intensity) = (Color::linear_rgb(r, g, b), POOL_LUMENS * power.0 * k);
         if s.color != color {
             s.color = color;
@@ -1202,6 +1216,65 @@ mod tests {
 
     fn near(a: [f32; 3], b: [f32; 3]) -> bool {
         a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3)
+    }
+
+    /// VIS-92 amended (FIX-123): a bar's one pool carries the light of its four cells' pools together.
+    #[test]
+    fn vis_92_fix_123_a_bars_pool_has_its_cells_light_together() {
+        use bevy::ecs::system::RunSystemOnce;
+        let light = Light {
+            i: 1.0,
+            rgb: [0.2, 0.4, 1.0],
+        };
+        let cell = |x: f32| cmdmx_scene::Cell {
+            at: [x, 2.0, 4.0],
+            light,
+            head: None,
+        };
+        let mut s = Scene::new(Deck::default());
+        s.bodies.push(Body {
+            kind: Kind::Bar,
+            placed: true,
+            at: [0.0, 2.0, 4.0],
+            light,
+            cells: vec![cell(-0.15), cell(-0.05), cell(0.05), cell(0.15)],
+            ..body()
+        });
+        assert_eq!(s.pools(0), vec![Source::Bar]);
+        let mut w = World::new();
+        w.insert_resource(Current {
+            scene: Some(s),
+            connected: true,
+            ..default()
+        });
+        w.init_resource::<Time>();
+        w.insert_resource(crate::split::Split::new(&Deck::default()));
+        w.init_resource::<Assets<StandardMaterial>>();
+        w.init_resource::<Assets<BeamMaterial>>();
+        let pool = |w: &mut World, source| {
+            let emit = Emit { body: 0, source };
+            let p = (
+                Pool,
+                emit,
+                SpotLight::default(),
+                PoolPower(1.0),
+                Visibility::Hidden,
+            );
+            w.spawn(p).id()
+        };
+        let (bar, one) = (pool(&mut w, Source::Bar), pool(&mut w, Source::Cell(0)));
+        w.run_system_once(relight).unwrap();
+        let (bar, one) = (
+            w.get::<SpotLight>(bar).unwrap(),
+            w.get::<SpotLight>(one).unwrap(),
+        );
+        assert_eq!(bar.color, one.color, "the cells' colour");
+        assert!(
+            (bar.intensity / one.intensity - 4.0).abs() < 1e-3,
+            "{} against {}",
+            bar.intensity,
+            one.intensity
+        );
     }
 
     #[test]
