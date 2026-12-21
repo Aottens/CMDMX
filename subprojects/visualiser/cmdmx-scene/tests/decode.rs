@@ -1031,6 +1031,87 @@ fn vis_20_the_shutter_of_a_part_does_not_close_the_lamp() {
     );
 }
 
+/// One cell under a "Dimmer" on channel 1: its group I channels from 2 on, then its others (S).
+fn one_cell(shutters: &[&str], others: &[&str]) -> Mode {
+    let closed = [("Blackout", 0, 9), ("Strobe slow to fast", 10, 255)];
+    let mut atts: Vec<String> = (shutters.iter().zip(2..))
+        .map(|(n, ch)| i_channel(n, "Ltp", ch, &closed))
+        .collect();
+    let next = 2 + shutters.len() as u16;
+    atts.extend(
+        (others.iter().zip(next..))
+            .map(|(n, ch)| format!(r#"{{"name":"{n}","group":"S","kind":"Ltp","channel":{ch}}}"#)),
+    );
+    let cells = format!(r#""cells":[{{"attributes":[{}]}}]"#, atts.join(","));
+    mode_with(next + others.len() as u16, DIMMER, &cells)
+}
+
+#[test]
+fn vis_20_a_cells_shutter_may_name_the_part_it_is_of() {
+    // FIX-114: the QLC+ set's cells (StrobeX, Contest Evora, Cameo Multi FX Bar, MAC Aura XIP,
+    // i-Pix BB4, Robe Tetra, Eurolite Twin Scan Bar): the part's own words, or words its other
+    // channels carry too.
+    for (name, others) in [
+        ("Block 4 Strobe", &[][..]),
+        ("Left head Shutter and Strobe", &[][..]),
+        ("Strobe cell 1", &[][..]),
+        ("Derby 2 Strobe", &["Derby 2 Rotate"][..]),
+        (
+            "Aura Strobe / Shutter",
+            &["Aura CTC", "Aura Color Wheel"][..],
+        ),
+        (
+            "Background - Shutter/Strobe",
+            &["Background - Virtual colour wheel", "White"][..],
+        ),
+        (
+            "Strobe effects [Scanner 1]",
+            &["Scanner color wheel [Scanner 1]"][..],
+        ),
+    ] {
+        let m = one_cell(&[name], others);
+        let d = at(1, &m, &[(1, 255), (2, 5)]);
+        assert_eq!(d.cells[0].shutter, Shutter::Closed, "{name} at 5");
+        assert_eq!(d.head.shutter, Shutter::Open, "{name}: not the fixture's");
+        let d = at(1, &m, &[(1, 255), (2, 99)]);
+        assert!(matches!(d.cells[0].shutter, Shutter::Strobe(_)), "{name}");
+    }
+}
+
+#[test]
+fn vis_20_a_strobe_of_one_colour_or_a_program_is_no_cells_shutter() {
+    // FIX-114: Event Lighting StrobeX RGB, Cameo Multi FX Bar's lasers, Chauvet Swarm 4 FX.
+    for (shutters, others) in [
+        (
+            &[
+                "Strobe Rate for Red 4",
+                "Strobe Rate for Green 4",
+                "Strobe Rate for Blue 4",
+            ][..],
+            &[][..],
+        ),
+        (
+            &["Laser Red Strobe", "Laser Green Strobe"][..],
+            &["Laser Rotation"][..],
+        ),
+        (&["Strobe Program"][..], &["Strobe Program Speed"][..]),
+    ] {
+        let m = one_cell(shutters, others);
+        let all: Vec<(u16, u8)> = (2..2 + shutters.len() as u16).map(|c| (c, 5)).collect();
+        let d = at(1, &m, &[&[(1, 255)][..], &all].concat());
+        assert_eq!(d.cells[0].shutter, Shutter::Open, "{shutters:?}");
+    }
+    // The cell's own rate beside its program is its shutter.
+    let m = one_cell(
+        &["Strobe Program", "Strobe Rate"],
+        &["Strobe Program Speed"],
+    );
+    let rate = at(1, &m, &[(1, 255), (2, 5), (3, 99)]).cells[0].shutter;
+    assert!(matches!(rate, Shutter::Strobe(_)), "{rate:?}");
+    let rate = at(1, &m, &[(1, 255), (2, 99), (3, 5)]).cells[0].shutter;
+    assert_eq!(rate, Shutter::Closed);
+}
+
 #[test]
 fn vis_20_strobe_and_shutter_themselves_read_their_ranges_as_any_other_shutter() {
     // FIX-106: the names as the QLC+ set and GDTF files have them.
