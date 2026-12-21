@@ -300,6 +300,7 @@ func labelled<Content: View>(_ label: String, @ViewBuilder _ content: () -> Cont
 private struct AddPanel: View {
     @AppStorage("patchAutoGroups") private var autoGroups = false   // PAT-43
     @EnvironmentObject private var engine: EngineClient
+    @EnvironmentObject private var ui: UIState
     /// A model saved in the profile editor: shown and picked here once the library lists it (LIB-26).
     @Binding var pendingPick: SavedPick?
     @Binding var exchange: ExchangeTarget?
@@ -398,6 +399,7 @@ private struct AddPanel: View {
                 TextField("Search library, e.g. showtec par 56", text: $query)
                     .textFieldStyle(.roundedBorder)
                     .focused($focus, equals: .search)
+                    .onChange(of: focus) { old, now in if old == .search, now != .search, ui.fieldEscaped { query = "" } }   // FIX-145, UI-44: Esc empties it
                     .onSubmit { if canAdd { add() } }
                     .onKeyPress(.downArrow) {
                         focus = .manufacturer
