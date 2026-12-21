@@ -30,7 +30,8 @@ picture. Tap the name to select the zone.
 
 ## The Composer
 
-Press **Composer** in the Plan's title row, or ⌥⌘Z, to open the Composer window. It reopens where you left it.
+Press **Composer** in the Plan's title row, next to Fit (in its **⋯** menu when the row is too narrow, so the title
+stays whole), or ⌥⌘Z, or choose Window › Composer, to open the Composer window. It reopens where you left it.
 
 - **Left:** the zones, each with its live picture. **New zone** makes an empty zone or one from a template (below).
 - **Middle:** the chosen zone's layers as cards, the bottom layer on the left. Each card shows its own picture, its

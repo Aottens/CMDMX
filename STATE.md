@@ -10,8 +10,7 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 
 ## Next
 1. The service candidate (REL-26), with Easy on a tablet in it (IDEA-06; the owner's iPads: WRB-05 below).
-2. On the owner's word: 1.0; first FIX-141..143, FIX-139 and 140, then an LD run on its candidate (REL-35). Whether the
-   assistant's Blind fix ships as a patch for the release installed now is the owner's call (REL-26).
+2. On the owner's word: 1.0; first FIX-139 and 140, then an LD run on its candidate (REL-35); a patch: REL-26 below.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. The timeline and timecode (IDEA-05, `timeline.md`): FIX-135 and 131, then its window (TLB-03); no release waits.
 5. The last lamps that stay lit under blackout: FIX-127. Fixture extras wait on XTR-07's run below.
@@ -58,6 +57,7 @@ Programming and small checks:
 - AST-02: the assistant cannot read zones, media or the Easy view, yet may change them: let it read them? Advice: yes.
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:48`, #327): name one or none.
 - Buy the HWB-10 screen (Waveshare 15.6" HDMI, €170–240)? Apple Developer Program: when, and as whom (VS8-08)?
+- FIX-143: grey rail item Pixelmapper looks broken (UI-07: "later"): make it Composer, a window as Media? Advice: yes
 - FIX-149: an LD expects Dimmer as the first I wheel; PRG-17 keeps the profile's order (MAC Aura: shutter). Change it?
 - Port 7320: dashboard, phone remote (TRB-03). IDEA-88: hosting, mail, brand phase 7. Phases: IDEA-10, 29, 30, 47, 49.
 - Contributor agreement (`BACKLOG.md`, open questions): CLA with assignment, or DCO plus a grant? Before outside code.

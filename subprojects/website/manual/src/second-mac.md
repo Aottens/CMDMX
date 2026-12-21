@@ -40,7 +40,7 @@ that it connected.
 
 Mac 2 keeps the password in its Keychain, and the next launch connects to the same console again by itself.
 **File › Use this Mac's engine** ends it: Mac 2 disconnects and starts its own engine again, and the next launch
-starts on it.
+starts on it. While Mac 1 cannot be reached, the status bar has a **Use this Mac's engine** button that does the same.
 
 ## One console, two Macs
 
@@ -85,7 +85,8 @@ Mac 1 carries on: its show, its output and its cues keep running, and its messag
 
 Mac 2's status bar reads Mac 1's name and **offline: retrying**. It tries again every 2 seconds and logs in again
 with the Keychain's password, and then shows the console as it is now. It does not start its own engine meanwhile,
-so the lamps never get a second source. A Flash or Swop key held on Mac 2 when the network went stays held: let it go
+so the lamps never get a second source. To stop waiting and work on this Mac's own show instead, press **Use this
+Mac's engine** in the status bar. A Flash or Swop key held on Mac 2 when the network went stays held: let it go
 on Mac 1.
 
 **Quit** on Mac 2 asks first and says that Mac 1 keeps running. It never stops Mac 1's engine.
