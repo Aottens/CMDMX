@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-21 (VS8-02)_
+_Last updated: 2026-12-21 (FIX-137, 147, 150)_
 
 ## Current step
+FIX-137, 147 (2026-12-21, SHW-16, SHW-17): `ShowLabel`'s name has one line, a tail ellipsis and a 52 pt minimum width.
+File gets **Open…** and **Save As…** (`ShowFileItems` in `CMDMXApp.swift`), which set `ui.screen = .show` as the rail and Disk do,
+off while locked or in Easy. FIX-150 was the manual only. app-cpu: idle 3.6 %, demo 11.0 %. Run
+`tests/manual/runs/2026-12-21-FIX-137-147-150.md`.
+
 VS8-02 (2026-12-21, BRD-22, 27): `bundle-app.sh` copies `subprojects/website/brand/cmdmx.icns` to `CMDMX.app/Contents/Resources/AppIcon.icns`
 and `cmdmxviz.icns` into the CMDMXVIZ helper, both `Info.plist`s set `CFBundleIconFile` `AppIcon`; `check-dmg.sh` checks both. No Swift
 change. Run `tests/manual/runs/2026-12-21-VS8-02.md`.

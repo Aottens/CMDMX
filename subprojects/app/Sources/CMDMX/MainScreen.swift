@@ -977,8 +977,12 @@ private struct ShowLabel: View {
         let show = engine.show
         let online = engine.connection == .online
         HStack(spacing: 8) {
+            // SHW-16 (FIX-137): one line, tail ellipsis, and a minimum width so a short name like "Kerk"
+            // is never squeezed to one letter; a long name still gives way before the age and dots.
             Text(show.name.isEmpty ? "—" : show.name).font(Typo.legend(Typo.body, .semibold))
                 .foregroundStyle(online ? t.fg : t.fg3)
+                .lineLimit(1).truncationMode(.tail)
+                .frame(minWidth: 52, alignment: .leading)
             if online {
                 LayerClock(text: { show.ageText(now: $0) }, font: .systemFont(ofSize: 11), color: NSColor(show.autosaveOk ? t.fg2 : t.amber))
             }

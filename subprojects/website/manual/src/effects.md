@@ -13,7 +13,7 @@ Main softkeys. It has four windows:
 
 - **Looks**, the gallery you start effects from;
 - **Effect**, the editor of the current effect;
-- **Fixtures**, to select what the effect runs on (the tiles do not show output yet);
+- **Fixtures**, to select what the effect runs on;
 - **Effects**, the effects in the programmer, with a tab for the effect palettes.
 
 When the workspace opens, the encoders are the **effect wheels** (see below).

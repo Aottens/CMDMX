@@ -39,6 +39,8 @@ struct CMDMXApp: App {
             ConsoleCommands(ui: ui, line: line, engine: engine)
             // LNK-13, LNK-14: operate another Mac's console.
             CommandGroup(after: .newItem) {
+                ShowFileItems(engine: engine, ui: ui)
+                Divider()
                 Button("Connect to a Mac…") { ui.linkPrefill = nil; ui.linkOpen = true }
                 UseLocalEngineItem(engine: engine)
                 Divider()
@@ -109,6 +111,16 @@ private struct UseLocalEngineItem: View {
     @ObservedObject var engine: EngineClient
     var body: some View {
         Button("Use this Mac's engine") { engine.useLocalEngine() }.disabled(engine.linkConsole == nil)
+    }
+}
+
+// SHW-17 (FIX-147): File › Open… and Save As… open the Show screen, as Show on the rail and Disk do.
+private struct ShowFileItems: View {
+    @ObservedObject var engine: EngineClient
+    @ObservedObject var ui: UIState
+    var body: some View {
+        Button("Open…") { ui.screen = .show }.disabled(engine.locked || ui.easy)
+        Button("Save As…") { ui.screen = .show }.disabled(engine.locked || ui.easy)
     }
 }
 

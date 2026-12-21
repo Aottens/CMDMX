@@ -7,8 +7,8 @@ links to the full chapter.
 
 ## Which show is open
 
-The status bar shows the open show and how long ago it was saved. To see the others, press **Show**
-in the rail on the left, or the **Disk** function key. The open show is marked `open` in the list.
+The status bar shows the open show and how long ago it was saved. To see the others, press **Show** in the rail,
+the **Disk** key or **File › Open…**. The open show is marked `open` in the list.
 
 To open another: select it in the list, press **Open**, then press **Open** again to confirm.
 **(stage)** The stage changes to that show. **Save Copy** keeps a copy under a new name and changes

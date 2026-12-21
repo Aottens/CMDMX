@@ -18,7 +18,8 @@ When the engine starts, it opens the show that was open last. If that show is go
 
 ## The Show screen
 
-Open **Show** in the rail.
+Open **Show** in the rail, press the **Disk** function key, or choose **File › Open…** or **File › Save As…**: all
+four open this screen, where you pick the show or type the new name.
 
 ![The Show screen: the open show Sunday service, saved 18 seconds ago, and the list of three shows with their modified times](images/show-screen.png)
 

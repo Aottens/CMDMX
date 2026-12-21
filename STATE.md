@@ -33,8 +33,7 @@ Runs only the owner can do (gate 3):
 - HWB-10 the screen flap (`tests/hardware/flap.md`): print it (`cad/klep/README.md`); the rest needs the screen.
 
 Programming and small checks:
-- Upload `subprojects/website/brand/social-preview.png` as the repo's social preview (GitHub › Settings › General);
-  in the next DMG, tick *App icons* in `tests/hardware/release.md` (CMDMX and CMDMXVIZ in the Dock).
+- In the next DMG, tick *App icons* in `tests/hardware/release.md` (CMDMX and CMDMXVIZ in the Dock).
 - Program the service in *Kerk* at home on Art-Net as `tests/hardware/church.md` asks (steady looks, *Front band*,
   *Front spreker*), by asking the assistant, and say which fresnels are band and speaker.
 - With a Stream Deck or the BCF2000 on the desk, tick *Programming from a surface* and *Lock from a surface* in
