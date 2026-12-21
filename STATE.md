@@ -40,8 +40,7 @@ Programming and small checks:
 - Tick the open lines of `tests/manual/selection-orders.md`, Stap 2 and 10 of `tests/manual/plan.md` (⌘-drop,
   ⌥-pan, accessibility), *By hand* in `tests/manual/zones-3d.md` and, with a second screen, Stap 6 of
   `tests/manual/plan-window.md`; the next *Import GDTF* run in `tests/manual/app-patch.md` also checks the sheet fixes.
-- In CMDMXVIZ, Stap 90, 93, 94, 96, 97 and 99 (keys, Import) of `tests/manual/visualiser.md`; and **P** with the Demo
-  show all at full on the cameras of `tests/manual/runs/2026-12-21-FIX-123.md` (60 fps?).
+- In CMDMXVIZ, Stap 90, 93, 94, 96, 97, 99 (keys, Import) and 127 (**P**, Demo at full) of `tests/manual/visualiser.md`.
 - HWB-11 the top plate (`tests/hardware/top-plate.md`), the 1.5 mm engraving plate: on the first strip, now, which
   backing is stiff enough? The key steps wait for Laserlokaal's recut (acrylic's key windows): which MX hole clips?
 

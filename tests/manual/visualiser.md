@@ -388,6 +388,9 @@ steps: Stap 1/9 is Stap 118.
       trusses against the build before the pools changed (FIX-98). Write the numbers down.
 - [ ] Stap 125: the time of picking the tubes with the bench rig: at most 2 ms a frame.
 - [ ] Stap 126: the owner judges the shadows in the air and on the floor; the manual's *What it shows* matches.
+- [ ] Stap 127 (FIX-123, VIS-13): a copy of the *Demo Festival* show, all at full (`101 Thro 606 @ @ Enter`), in a
+      1440 × 900 window: **P** shows at least 60 fps on the cameras of `tests/manual/runs/2026-12-21-FIX-123.md`, 2 m
+      up and 6 m before the stage the slowest; a bar's cells light one pool, the rainbow of cue 4 a blend per bar.
 
 ## After
 - [ ] Screenshots for the PR; the daemon log has no panic; CMDMXVIZ's stderr has no panic; the run's processes stopped,
