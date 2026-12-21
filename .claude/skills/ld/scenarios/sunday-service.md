@@ -9,7 +9,7 @@ you program the show this week and will not be there.
 | Qty | Fixture | Mode | DMX (universe 1) | Where |
 |---|---|---|---|---|
 | 6 | ETC ColorSource Fresnel V | 8 channel (or the nearest mode) | 1, 9, 17, 25, 33, 41 | front truss, left to right: 1–4 on the band, 5–6 on the lectern |
-| 4 | Stairville LED PAR 64 RGBW | 8 channel (or the nearest mode) | 101, 109, 117, 125 | floor, back of the stage, as uplight on the back wall |
+| 4 | Stairville LED PAR64 MKII RGBW | 8 channel (or the nearest mode) | 101, 109, 117, 125 | floor, back of the stage, as uplight on the back wall |
 | 2 | Chauvet Rogue R2 Spot | the standard mode | 201, 221 | back truss, left and right |
 
 ## Ready when you start

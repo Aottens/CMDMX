@@ -8,7 +8,7 @@ was hung this afternoon; the show file is empty, and doors open in two hours.
 | Qty | Fixture | Mode | DMX (universe 1) | Where |
 |---|---|---|---|---|
 | 4 | Martin MAC Aura | the standard mode | 1, 21, 41, 61 | front truss, evenly spread |
-| 6 | Stairville LED PAR 64 RGBW | 8 channel (or the nearest mode) | 101–141 by 8 | floor, uplight on the drapes behind the stage |
+| 6 | Stairville LED PAR64 MKII RGBW | 8 channel (or the nearest mode) | 101–141 by 8 | floor, uplight on the drapes behind the stage |
 | 2 | ETC ColorSource Spot | the standard mode | 201, 211 | front of house, on the lectern |
 
 ## Ready when you start

@@ -8,7 +8,7 @@ cue lists per song.
 | Qty | Fixture | Mode | DMX (universe 1) | Where |
 |---|---|---|---|---|
 | 6 | Chauvet Rogue R2 Spot | the standard mode | 1, 21, 41, 61, 81, 101 | back truss, evenly spread |
-| 8 | Stairville LED PAR 64 RGBW | 8 channel (or the nearest mode) | 201–257 by 8 | front truss, a wash |
+| 8 | Stairville LED PAR64 MKII RGBW | 8 channel (or the nearest mode) | 201–257 by 8 | front truss, a wash |
 | 4 | Showtec Pixel Bar 12 RGBW | the mode with every cell | 301, 351, 401, 451 | upstage floor, standing upright as an LED wall of four bars side by side |
 
 ## Ready when you start
