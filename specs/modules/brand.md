@@ -127,8 +127,8 @@ so nothing has to be renamed twice, and before the website (`website.md`) is bui
 - BRD-02: `swift build` and the `workflow_dispatch` DMG checked on the owner's Mac (About panel), in
   `tests/hardware/release.md`.
 - BRD-21..25, 27: `scripts/check-brand-assets.sh` in CI's engine job (the files, their sizes, the bundle script, the
-  site's links, the README, the colours); BRD-22, 27 also in `check-dmg.sh`. The icons in Finder, the Dock and the
-  DMG: screenshots in `tests/manual/runs/2026-12-21-VS8-02.md`.
+  site's links, the README, the colours); BRD-22, 27 also in `check-dmg.sh`. The icons in Finder and the DMG:
+  screenshots in `tests/manual/runs/2026-12-21-VS8-02.md`; in the Dock: a line in `tests/hardware/release.md`.
 - BRD-10: the owner renames the repo; `check-brand.sh` covers the links.
 
 ## Out of scope
