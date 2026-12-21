@@ -235,6 +235,16 @@ fn serve(stream: TcpStream, seen: &Mutex<Seen>) {
                 json!({"v": 1, "type": "warning",
                        "message": "The assistant may not change the show: allow it in CMDMX"}),
             ),
+            // PRG-108 in Blind: a change to a live cue needs `confirm` (IPC-67's `on_stage` reply).
+            "playback.record" if cmd["confirm"] != json!(true) => reply(
+                &mut ws,
+                json!({"v": 1, "type": "on_stage",
+                       "message": "Cue 0.5 is live on playback 1: the change shows now"}),
+            ),
+            "playback.record" => reply(
+                &mut ws,
+                json!({"v": 1, "type": "playbacks", "playbacks": []}),
+            ),
             "no.such" => reply(
                 &mut ws,
                 json!({"v": 1, "type": "error", "message": "unknown cmd \"no.such\""}),
@@ -493,6 +503,39 @@ fn ast_03_command_passes_one_ipc_command_and_answers_what_the_daemon_said() {
         .unwrap()
         .commands
         .contains(&json!({"v": 1, "cmd": "undo"})));
+}
+
+/// FIX-138: an `on_stage` refusal (PRG-108) is a refusal, never `ok`, and says how to do it.
+#[test]
+fn ast_03_an_on_stage_refusal_is_not_ok_and_says_to_confirm_or_leave_blind() {
+    let (mut mcp, _seen) = connected();
+
+    let (text, is_error) = mcp.call(
+        "command",
+        json!({"cmd": "playback.record", "args": {"id": 1, "cue": 0.5, "mode": "Merge"}}),
+    );
+    assert!(is_error, "{text}");
+    let answer: Value = serde_json::from_str(&text).unwrap();
+    assert_ne!(answer["result"], "ok", "{text}");
+    let message = answer["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains("Cue 0.5 is live on playback 1: the change shows now"),
+        "{text}"
+    );
+    assert!(
+        message.contains("confirm") && message.contains("Blind"),
+        "{text}"
+    );
+
+    // Sent again with `confirm: true` it is done.
+    let (text, is_error) = mcp.call(
+        "command",
+        json!({"cmd": "playback.record",
+               "args": {"id": 1, "cue": 0.5, "mode": "Merge", "confirm": true}}),
+    );
+    assert!(!is_error, "{text}");
+    let answer: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(answer["result"], "ok", "{text}");
 }
 
 #[test]
