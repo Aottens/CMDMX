@@ -10,12 +10,11 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 
 ## Next
 1. The service candidate (REL-26), with Easy on a tablet in it (IDEA-06; the owner's iPads: WRB-05 below).
-2. On the owner's word: 1.0; first FIX-141..143, FIX-139 and 140, then an LD run on its candidate (REL-35). Whether the
-   assistant's Blind fix ships as a patch for the release installed now is the owner's call (REL-26).
+2. On the owner's word: 1.0; first FIX-141..143, FIX-139 and 140, then an LD run on its candidate (REL-35).
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. The timeline and timecode (IDEA-05, `timeline.md`): FIX-135 and 131, then its window (TLB-03); no release waits.
 5. The last lamps that stay lit under blackout: FIX-127. Fixture extras wait on XTR-07's run below.
-6. The service candidate carries CMDMXVIZ as a preview (next FIX-114, 123) and a second Mac (IDEA-77; LNK-05 below).
+6. The service candidate carries CMDMXVIZ as a preview (FIX-123 below) and a second Mac (IDEA-77; LNK-05 below).
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
@@ -49,6 +48,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- FIX-123: sunstrip cells' pools: one per bar, cells' light mixed (10 ms), 8 tubes a cell (14), or keep 18 ms?
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - VIS-88: a truss hangs 4 m above the deck's top, or above the spot (`cmdmx-scene/src/tools.rs:287`, #542, plausible)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
@@ -56,7 +56,7 @@ Programming and small checks:
 - LIB-31: is a GDTF part with only a dimmer, or with hue, also a cell? The MAC 401 and StrobeX lose theirs (LIB-45).
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - AST-02: the assistant cannot read zones, media or the Easy view, yet may change them: let it read them? Advice: yes.
-- REL-26 names no patch series for the release installed now (`specs/modules/release.md:48`, #327): name one or none.
+- REL-26 names no patch series for the release installed now (`release.md:48`, #327): one or none (the Blind fix)?
 - Buy the HWB-10 screen (Waveshare 15.6" HDMI, €170–240)? Apple Developer Program: when, and as whom (VS8-08)?
 - FIX-149: an LD expects Dimmer as the first I wheel; PRG-17 keeps the profile's order (MAC Aura: shutter). Change it?
 - Port 7320: dashboard, phone remote (TRB-03). IDEA-88: hosting, mail, brand phase 7. Phases: IDEA-10, 29, 30, 47, 49.
