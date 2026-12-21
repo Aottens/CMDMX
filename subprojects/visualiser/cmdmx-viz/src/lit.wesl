@@ -86,6 +86,8 @@ fn hidden(in: PbrInput) -> vec3<f32> {
         dir.y = sqrt(max(0.0, 1.0 - dir.x * dir.x - dir.z * dir.z));
         if ((*light).flags & mesh_view_types::POINT_LIGHT_FLAGS_SPOT_LIGHT_Y_NEGATIVE) != 0u { dir.y = -dir.y; }
         if dot(dir, normalize(to)) * (*light).light_custom_data.z + (*light).light_custom_data.w <= 0.0 { continue; }
+        // FIX-123: a surface turned away from the lamp gets none of its light, so none to hide.
+        if dot(in.N, to) >= 0.0 { continue; }
         let dark = 1.0 - cut_at(id, in.world_position.xyz);
         if dark > 0.001 {
             sum += dark * lighting::spot_light(light_id, &li, true);
