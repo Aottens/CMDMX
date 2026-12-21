@@ -8,6 +8,7 @@
 - A task status named in an IDEAS index row ("VS2-26 todo") matches its BACKLOG row.
 - A run file from 2026-10-24 on has `## Open points`: `- none`, or one line per point ending in
   `→ <where it went>` (a BACKLOG id, an IDEA id or an existing file in backticks).
+- A run file with `-LD-` in its name has every section of LD_SECTIONS (LDR-18).
 - README.md's `## Status` has at most STATUS_MAX_LINES lines of STATUS_MAX_WIDTH characters, no version
   number (link the latest release), and names a not-yet-done BACKLOG id (what is next), none done.
 - STATE.md (TRK-01..03): exactly STATE_SECTIONS, at most STATE_MAX_LINES lines of STATUS_MAX_WIDTH characters, no
@@ -40,6 +41,8 @@ RUNS_FROM = "2026-10-24"
 STATUS_MAX_LINES = 8
 STATUS_MAX_WIDTH = 120
 STATE_MAX_LINES = 70
+LD_SECTIONS = ["Build", "Scenarios", "What the LD tried", "Where it got stuck", "What it could not find",
+               "Manual and app disagree", "Safety", "Open points"]
 STATE_SECTIONS = ["Now", "Next", "Waiting on the owner", "Blocked", "Owner to decide", "Good to know"]
 errors = []
 
@@ -102,7 +105,12 @@ for run in sorted(ROOT.glob("tests/*/runs/*.md")):
     if run.name[:10] < RUNS_FROM:
         continue
     where = run.relative_to(ROOT)
-    points = open_points(run.read_text())
+    text = run.read_text()
+    if "-LD-" in run.name:
+        for section in LD_SECTIONS:
+            if not re.search(rf"^## {re.escape(section)}[ \t]*$", text, re.M):
+                errors.append(f"{where}: an LD run needs a `## {section}` section (LDR-18)")
+    points = open_points(text)
     if points is None:
         errors.append(f"{where}: needs a `## Open points` section (`- none` when there are none)")
         continue

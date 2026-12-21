@@ -15,6 +15,7 @@ the website, DECISIONS 2026-10-27 *own website*), IPC-01/08 (`ipc.md`), SHW-11
 REL-24, REL-25 and the amendment of REL-13: approved by owner 2026-11-01 (IDEA-35 batch A, P1-25).
 REL-26..28 and their amendment of REL-25: approved by owner 2026-11-02 (IDEA-35 batch A2, P1-26).
 REL-32..34 (CMDMXVIZ in the bundle, VZE-04): **approved by owner 2026-12-11 (every recommendation accepted)**.
+REL-35 (an LD run before the tag, `ld-review.md`): approved by owner 2026-12-21 (IDEA-92).
 REL-31 (take over when the other engine goes): **approved by owner 2026-12-04 (P1-47, every recommendation accepted)** (IDEA-37).
 
 ## Purpose
@@ -51,6 +52,10 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   schema 16 show; then 0.11.0; then 0.12.0, which has no Easy mode.)* After each milestone release comes a gap
   review from a new angle, with the app running as well as the code read; an angle that gives no daily
   points any more is dropped (owner, 2026-11-02, DECISIONS).
+- **REL-35** **An LD run before the tag** (IDEA-92, `ld-review.md`; approved by owner 2026-12-21). Before a release
+  tag, the `ld` skill runs an independent lighting designer on the candidate DMG (LDR-09) with at least two scenarios;
+  its findings are FIX rows and the owner decides whether the tag waits for any of them (LDR-19, LDR-20). It does not
+  replace gate 3.
 - **REL-02** The app's `Info.plist` carries `CFBundleShortVersionString` = the version and
   `CFBundleVersion` = the GitHub run number. `CMDMX › About CMDMX` (the
   standard macOS About panel, no own code) shows `Version <version> (<run number>)`.
