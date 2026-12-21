@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-17 (DIM-05)_
+_Last updated: 2026-12-21 (FIX-141, 142)_
 
 ## Current step
+FIX-141, 142 (2026-12-21, ZON-18, LNK-14): `PlanView`'s row is built twice in a `ViewThatFits` (`accessoryRow(composerInRow:)`,
+`.layoutPriority(1)`): with a **Composer** button when the row fits with the title whole, else Composer in ⋯. The status bar
+carries **Use this Mac's engine** (`engine.useLocalEngine()`) beside "<name> offline: retrying" while `linkConsole` is set.
+app-cpu: idle 2.7 %, demo 6.2 %; Plan idle 2.3 %, demo 11.7 %. Run `tests/manual/runs/2026-12-21-FIX-141-142.md`.
+
 DIM-05 (2026-12-17, LIB-23, 49): `AttributeDoc.range` (kept on saving, not edited). The profile editor picks a row by `selCh` and `selRef`, as two
 attributes can share a channel; **−** takes the channel with both. `rangeNotes` shows the range and the attribute beside it; the DMX view names both.
 app-cpu: idle 1.5 %, demo 3.4 %; DMX view idle 2.6 %, demo 5.1 %. Run `tests/manual/runs/2026-12-17-DIM-03-05.md`.
