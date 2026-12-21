@@ -2,7 +2,8 @@
 
 Owner: the product name wherever a user sees it (app bundle, DMG, release, sACN/MIDI names,
 data folders, docs) and the brand assets in `subprojects/website/brand/`.
-Status: **BRD-01..25 approved by owner 2026-10-27** (P1-21; answers under *Owner decisions*). Takes up IDEA-19
+Status: **BRD-01..25 approved by owner 2026-10-27** (P1-21; answers under *Owner decisions*); BRD-20..22 amended and
+BRD-27 added 2026-12-21 with VS8-02, to follow the brand process (DECISIONS 2026-12-21). Takes up IDEA-19
 (brand "CMDMX by Colourmotion", owner 2026-10-22). Open questions at the end.
 Builds on `release.md` (REL-02..09, the DMG and release job), `output-protocols.md` (sACN source
 name), `showfile.md` (show folder), `control-surfaces.md` (control folder, CTL-23).
@@ -73,6 +74,10 @@ so nothing has to be renamed twice, and before the website (`website.md`) is bui
   `by Colourmotion` line), shown to the owner as one page with each on dark and light, at app-icon
   size (1024 px and 32 px) and as a website header. The owner picks one (or asks for a round of
   changes) before any asset below is made. Not a PR: the pick is recorded in DECISIONS.
+  *Amended 2026-12-21:* done in the ecosystem brand process (IDEA-88): the owner picked the gel book of three
+  territories (DECISIONS 2026-12-18) and the card of three marks (DECISIONS 2026-12-19). The masters are made and kept
+  in the brand repo `Aottens/colourmotion` (`masters/`, built by its `build.sh`; DECISIONS 2026-12-19); this repo
+  takes copies and draws none of its own.
 - **BRD-21** Masters in `subprojects/website/brand/`, hand-made SVG (no embedded raster, text
   converted to paths so no font is needed to render it):
   `mark.svg` (the symbol alone, square), `wordmark.svg` (`CMDMX`), `lockup.svg` (mark + wordmark +
@@ -80,11 +85,20 @@ so nothing has to be renamed twice, and before the website (`website.md`) is bui
   backgrounds. A `README.md` there gives the colours (hex, with the contrast ratio against the two
   backgrounds, ≥ 4.5:1 for text), the clear space and the minimum size, and the typeface (open
   licence, SIL OFL) with its licence file.
+  *Amended 2026-12-21 (the masters live in the brand repo, BRD-20):* `subprojects/website/brand/` holds copies of the
+  masters this repo uses, unchanged, under these names: `favicon.svg` ← `cmdmx-16.svg`, `lockup.svg` ←
+  `lockup-cmdmx.svg`, `lockup-dark.svg` ← `lockup-cmdmx-paper.svg`, `cmdmx.icns` and `cmdmxviz.icns` as they are;
+  the brand system has no stacked lockup and nothing here uses a lone wordmark. `make-images.sh` there copies them
+  from a checkout of the brand repo and renders the PNGs of BRD-23 (macOS only; its output is committed). The
+  `README.md` names the brand repo's commit, the colours with their contrast ratios, the clear space, the minimum
+  sizes, and the typeface (Schibsted Grotesk, SIL OFL), whose font and licence file stay in the brand repo.
 - **BRD-22** App icon: `brand/AppIcon.icns` built from `brand/app-icon.svg` (macOS icon grid,
   1024 px master) by `brand/make-icons.sh` with `iconutil` (in the Command Line Tools); the exported
   PNGs are committed so CI needs no SVG renderer. `bundle-app.sh` copies it to
   `Contents/Resources/AppIcon.icns` and sets `CFBundleIconFile`; `check-dmg.sh` checks it is there.
   Lifts "an app icon" from `release.md`'s out-of-scope list.
+  *Amended 2026-12-21:* the `.icns` is the brand repo's `cmdmx.icns` (the mark on paper, flat; built there with
+  `iconutil`), committed as `brand/cmdmx.icns`, so neither this repo nor CI renders an SVG for it.
 - **BRD-23** Web and social: `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` (180 px),
   `og-image.png` (1200×630, lockup on the brand background) for the website, and
   `social-preview.png` (1280×640) that the owner uploads as the GitHub repo's social preview.
@@ -98,6 +112,11 @@ so nothing has to be renamed twice, and before the website (`website.md`) is bui
   `cmdmx-viz`, the library `cmdmx-scene`. Its window title and its manual page say CMDMXVIZ (`visualiser.md` VIS-12,
   VIS-14). A logo of its own is not in this criterion.
 
+- **BRD-27** CMDMXVIZ's bundle (REL-32, `Contents/Helpers/CMDMXVIZ.app`) carries its own icon: the brand repo's
+  `cmdmxviz.icns` (the CMDMXVIZ mark, DECISIONS 2026-12-19), committed as `brand/cmdmxviz.icns`, copied to its
+  `Contents/Resources/AppIcon.icns` with `CFBundleIconFile` set; `check-dmg.sh` checks it. Added 2026-12-21 with
+  VS8-02: the family gives every app a mark of its own (DECISIONS 2026-12-18).
+
 ## Tests
 - BRD-01: `scripts/check-brand.sh` in CI; it fails on today's tree.
 - BRD-04: `check-dmg.sh` (REL-08 amended) in the release job and on `workflow_dispatch`.
@@ -105,10 +124,12 @@ so nothing has to be renamed twice, and before the website (`website.md`) is bui
   checks the page name.
 - BRD-07/08: daemon tests `brd_08_migrates_old_folders`, `brd_08_both_exist_warns`,
   `brd_08_flag_paths_untouched`, `brd_08_rename_failure_is_warning` (temp home).
-- BRD-02, 22: `swift build` and the `workflow_dispatch` DMG checked on the owner's Mac (About panel
-  and the Dock icon), added to `tests/hardware/release.md`.
+- BRD-02: `swift build` and the `workflow_dispatch` DMG checked on the owner's Mac (About panel), in
+  `tests/hardware/release.md`.
+- BRD-21..25, 27: `scripts/check-brand-assets.sh` in CI's engine job (the files, their sizes, the bundle script, the
+  site's links, the README, the colours); BRD-22, 27 also in `check-dmg.sh`. The icons in Finder, the Dock and the
+  DMG: screenshots in `tests/manual/runs/2026-12-21-VS8-02.md`.
 - BRD-10: the owner renames the repo; `check-brand.sh` covers the links.
-- BRD-21..24: reviewed by the owner in the PR (rendered on GitHub).
 
 ## Out of scope
 A trademark registration; renaming the crates or the binary (already `cmdmx-*`); a DMG background;

@@ -5,6 +5,22 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-21 — CMDMX takes the brand repo's masters as they are (VS8-02, BRD-20..22, 27)
+
+**Decision:** VS8-02 builds on the owner's picks in the brand process instead of a fresh round of concepts: BRD-20 is
+met by the gel book (2026-12-18) and the card (2026-12-19). `subprojects/website/brand/` holds unchanged copies of the
+brand repo's masters (`Aottens/colourmotion`, `masters/`) under the names the site already uses, plus the PNGs rendered
+from them (`make-images.sh`, macOS, committed); BRD-21's lone wordmark and stacked lockup are dropped, as the brand
+system has neither. The app icon is the brand repo's `cmdmx.icns`; CMDMXVIZ's bundle gets `cmdmxviz.icns` (BRD-27, new).
+The owner said "Ja, start VS8-02" (2026-12-21).
+**Alternatives:** draw the BRD-21 set again in this repo; build the `.icns` here from the SVG; leave CMDMXVIZ without an icon.
+**Reasoning:** the brand lives in its own repo (DECISIONS 2026-12-19) and every master is built there from numbers; a
+second copy drawn here would drift. Each app has a mark of its own (DECISIONS 2026-12-18), so the bundled CMDMXVIZ shows
+its own in the Dock.
+**Reversal trigger:** the brand repo changes a master: run `make-images.sh` again and commit the copies.
+
+---
+
 ## 2026-12-21 — Composer on the rail, Find in Patch on the maker, Dimmer first on I (FIX-143, 146, 149, owner)
 
 **Decision:** The rail's greyed "Pixelmapper" becomes a Composer item that opens its window (UI-07); Find in Patch matches

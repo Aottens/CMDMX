@@ -294,7 +294,7 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
 
 ## Out of scope (this spec)
 The Mac App Store and the App Sandbox; a Developer ID Installer (`.pkg`); auto-update (Sparkle);
-a DMG background or icon; an app icon; a launchd agent that runs the daemon without the app;
+a DMG background or icon; an app icon (lifted by `brand.md` BRD-22, 27); a launchd agent that runs the daemon without the app;
 showing the daemon's own version; bumping the Cargo versions; distributing to anyone besides the
 owner (IDEA-20).
 
