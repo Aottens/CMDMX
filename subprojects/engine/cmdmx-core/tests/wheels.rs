@@ -97,6 +97,53 @@ fn prg_17_wheel_layout_merges_attributes_of_mixed_targets() {
     assert_eq!(e.wheel_layout(), s(&["Pan", "Tilt"]));
 }
 
+/// A spot whose profile gives its shutter the first channel and its dimmer the second, as the
+/// QLC+ MAC Aura does; fixture 401 at address 101.
+fn with_shutter_first(e: &mut Engine) {
+    use cmdmx_core::attribute::{AttributeDef, AttributeKind::*};
+    use cmdmx_core::patch::Fixture;
+    use cmdmx_core::profile::Profile;
+    e.add_profile(
+        "aura",
+        Profile::from_attributes(vec![
+            AttributeDef::new("Shutter", I, Ltp, 1),
+            AttributeDef::new("Dimmer", I, Htp, 2),
+            AttributeDef::new("Pan", P, Ltp, 3),
+            AttributeDef::new("Strobe", I, Ltp, 4),
+        ]),
+    )
+    .unwrap();
+    e.patch(Fixture {
+        parked: false,
+        behaviour: Default::default(),
+        swap_pan_tilt: false,
+        frozen_cells: Default::default(),
+        place: None,
+        uuid: None,
+        id: 401,
+        number: 0,
+        name: String::new(),
+        handle: None,
+        profile: "aura".into(),
+        mode: None,
+        universe: 1,
+        address: 101,
+    })
+    .unwrap();
+}
+
+#[test]
+fn prg_17_dimmer_is_the_first_wheel_on_i() {
+    let mut e = church();
+    with_shutter_first(&mut e);
+    select(&mut e, &[401]);
+    e.set_active_group(I);
+    assert_eq!(e.wheel_layout(), s(&["Dimmer", "Shutter", "Strobe"]));
+    // Other groups keep the profile's order.
+    e.set_active_group(P);
+    assert_eq!(e.wheel_layout(), s(&["Pan"]));
+}
+
 // ---- PRG-18 -----------------------------------------------------------------
 
 #[test]
