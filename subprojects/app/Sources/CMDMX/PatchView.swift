@@ -55,9 +55,13 @@ struct PatchView: View {
         .sheet(item: $gdtfReport) { GdtfReportSheet(report: $0) }
     }
 
-    /// UI-73: the rows that match the find field, in number order.
+    /// UI-73: the rows that match the find field, in number order: number, name or the whole profile as the row shows
+    /// it (`manufacturer/model`). Only this table matches the maker; UI-59's tiles keep number, name and model.
     private var shownRows: [FixtureInfo] {
-        engine.fixtures.filter { FixturesWindow.matches($0, find) }.sorted { $0.number < $1.number }
+        let q = find.trimmingCharacters(in: .whitespaces)
+        return engine.fixtures.filter {
+            FixturesWindow.matches($0, find) || (!q.isEmpty && $0.profile.localizedCaseInsensitiveContains(q))
+        }.sorted { $0.number < $1.number }
     }
 
     private var tabPicker: some View {
