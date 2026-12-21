@@ -869,6 +869,11 @@ struct StatusBar: View {
                     ?? (engine.linkConsole.map { engine.linkError ?? "\($0.name) offline: retrying" })   // LNK-14
                     ?? (engine.connection == .connecting ? "Connecting to engine…" : "Engine offline — faders are not driving output"))
                     .foregroundStyle(t.amber)
+                // LNK-14 (FIX-142): the way back, on the offline state itself; same as File › Use this Mac's engine.
+                if engine.linkConsole != nil {
+                    Button("Use this Mac's engine") { engine.useLocalEngine() }.buttonStyle(FlatButton(compact: true))
+                        .help("Leave the other Mac and start this Mac's own engine (File › Use this Mac's engine)")
+                }
             }
             if let note = daemon.note { Text(note).foregroundStyle(t.amber) }
 
