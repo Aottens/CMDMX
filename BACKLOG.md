@@ -560,8 +560,8 @@ alone (found in the trial run; harness only).
 
 | Id | Task (one sentence, verifiable) | Spec | Size | Status |
 |---|---|---|---|---|
-| LDB-01 | The project skill `.claude/skills/ld/SKILL.md` with the fixed persona and four scenario files beside it (service, theatre, band gig, busking from scratch), orchestrating a fresh LD subagent per scenario on the candidate as LDR-01..17 say; `check-tracking.py` fails an LD run file without LDR-15's sections (`ldr_18_…` tests); REL-35 added to `release.md`. | LDR-01..18, REL-35 | M | todo |
-| LDB-02 | A first trial run of the skill on the installed `/Applications/CMDMX.app` (0.13.0) with one scenario: run file `tests/manual/runs/<date>-LD-0.13.0.md`, each finding a FIX row, nothing fixed. Needs LDB-01. | LDR-09..17 | S | todo |
+| LDB-01 | The project skill `.claude/skills/ld/SKILL.md` with the fixed persona and four scenario files beside it (service, theatre, band gig, busking from scratch), orchestrating a fresh LD subagent per scenario on the candidate as LDR-01..17 say; `check-tracking.py` fails an LD run file without LDR-15's sections (`ldr_18_…` tests); REL-35 added to `release.md`. | LDR-01..18, REL-35 | M | done (2026-12-21, #597) |
+| LDB-02 | A first trial run of the skill on the installed `/Applications/CMDMX.app` (0.13.0) with one scenario: run file `tests/manual/runs/<date>-LD-0.13.0.md`, each finding a FIX row, nothing fixed. Needs LDB-01. | LDR-09..17 | S | done (2026-12-21, #597) |
 | LDB-03 | The LD runs as a fresh session started in the run folder, not as a subagent of the repo session, with a run-only `cmdmx-ld` MCP registration on the run's port: so the assistant is among its means (LDR-10) and no project instructions reach it (LDR-01); found in the trial run (`tests/manual/runs/2026-12-21-LD-0.13.0.md`). | LDR-01, LDR-10 | S | todo |
 
 ### Auto-review: the harness merges what is safe (spec `autoreview.md`, IDEA-57; approved by the owner 2026-11-13)
