@@ -36,7 +36,8 @@ The Add panel has one search field and three columns: **Manufacturer**, **Model*
   you picked, for example *6 Channel · 6 channels · QLC+*.
 
 You can stay on the keyboard: the down arrow goes from the search field into the columns, the
-arrow keys move within and between them, and Return adds the fixture.
+arrow keys move within and between them, and Return adds the fixture. Esc empties the search field, as it does
+the table's Find.
 
 ### Importing GDTF
 

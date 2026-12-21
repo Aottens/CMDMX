@@ -1,8 +1,11 @@
 # app — State
 
-_Last updated: 2026-12-21 (FIX-141, 142)_
+_Last updated: 2026-12-21 (FIX-144, 145)_
 
 ## Current step
+FIX-144, 145 (2026-12-21, PAT-10, LIB-14, UI-44): a mouse click on a library row picks it (FIX-144 no defect). `AddPanel`'s
+search empties on Esc (`ui.fieldEscaped` when focus leaves `.search`). app-cpu: idle 1.6 %, demo 2.4 %. Run `tests/manual/runs/2026-12-21-FIX-144-145.md`.
+
 FIX-141, 142 (2026-12-21, ZON-18, LNK-14): `PlanView`'s row is built twice in a `ViewThatFits` (`accessoryRow(composerInRow:)`,
 `.layoutPriority(1)`): with a **Composer** button when the row fits with the title whole, else Composer in ⋯. The status bar
 carries **Use this Mac's engine** (`engine.useLocalEngine()`) beside "<name> offline: retrying" while `linkConsole` is set.
