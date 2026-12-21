@@ -5,12 +5,13 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 
 ## Now
 - Phase 1: a well-working general DMX console. A whole Sunday service ran on CMDMX (owner, 2026-12-20), no fallback.
-- The church runs on CMDMX; Lightkey stays installed there. Builds pause until after Christmas (owner).
+- The church runs on CMDMX; Lightkey stays installed there. Builds resumed (owner, 2026-12-21).
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
 1. The service candidate (REL-26), with Easy on a tablet in it (IDEA-06; the owner's iPads: WRB-05 below).
-2. After the Christmas pause, on the owner's word: 1.0; first FIX-139 and 140, then an LD run on its candidate (REL-35).
+2. On the owner's word: 1.0; first FIX-141..143, FIX-139 and 140, then an LD run on its candidate (REL-35). Whether the
+   assistant's Blind fix ships as a patch for the release installed now is the owner's call (REL-26).
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. The timeline and timecode (IDEA-05, `timeline.md`): FIX-135 and 131, then its window (TLB-03); no release waits.
 5. The last lamps that stay lit under blackout: FIX-127. Fixture extras wait on XTR-07's run below.
@@ -48,7 +49,6 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- FIX-138: an assistant Merge into a live cue in Blind reads ok, stores nothing: patch now or later?
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - VIS-88: a truss hangs 4 m above the deck's top, or above the spot (`cmdmx-scene/src/tools.rs:287`, #542, plausible)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
