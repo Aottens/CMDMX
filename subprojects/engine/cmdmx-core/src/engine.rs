@@ -10263,6 +10263,13 @@ impl Engine {
                 }
             }
         }
+        // PRG-17: on I the Dimmer is the first wheel, whatever channel the profile gives it.
+        if self.active_group == AttributeGroup::I {
+            if let Some(i) = names.iter().position(|n| n == DIMMER) {
+                let d = names.remove(i);
+                names.insert(0, d);
+            }
+        }
         if colour {
             let wheels = self.colour_model.wheels().iter().map(|w| w.to_string());
             names.splice(0..0, wheels);

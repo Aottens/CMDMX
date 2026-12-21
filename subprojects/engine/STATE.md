@@ -1,8 +1,11 @@
 # engine — State
 
-_Last updated: 2026-12-17 (DIM-04)_
+_Last updated: 2026-12-21 (FIX-149)_
 
 ## Current step
+FIX-149 (2026-12-21, PRG-17): `Engine::wheel_layout` moves `DIMMER` to the front on I (the QLC+ MAC Aura starts with its
+shutter); test `prg_17_dimmer_is_the_first_wheel_on_i`. The programmer view and the daemon's surfaces read the same layout.
+
 DIM-03 + DIM-04 (2026-12-17, LIB-02, 48..51, ENG-27, PAT-54, SHW-51, IPC-58): one DMX channel may hold a Dimmer with `range {dark, from, to}`
 and one LTP partner; show schema 34, only the number. `AttributeDef::pairs_with` is the pair, `cmdmx_core::intensity` its rules and bytes.
 - **The byte.** `Frame::set_attribute` skips a ranged Dimmer; `settle_split` in `engine.rs` makes the byte after merge, masters, auto-mix and PAT-45,

@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-21 (FIX-144, 145)_
+_Last updated: 2026-12-21 (FIX-143, 146, 149)_
 
 ## Current step
+FIX-143, 146 (2026-12-21, UI-07, UI-73): the rail's greyed Pixelmapper is **Composer** · window (`openWindow(id: "composer")`,
+`RailItem` got an optional `help`); `PatchView.shownRows` also matches the whole `profile`, `FixturesWindow.matches` (UI-59) is
+unchanged. FIX-149's Dimmer-first is the engine's. app-cpu: idle 1.2 %, demo 11.7 % (a first run 4.8 % / 10.9 %, other load).
+Run `tests/manual/runs/2026-12-21-FIX-143-146-149.md`.
+
 FIX-144, 145 (2026-12-21, PAT-10, LIB-14, UI-44): a mouse click on a library row picks it (FIX-144 no defect). `AddPanel`'s
 search empties on Esc (`ui.fieldEscaped` when focus leaves `.search`). app-cpu: idle 1.6 %, demo 2.4 %. Run `tests/manual/runs/2026-12-21-FIX-144-145.md`.
 

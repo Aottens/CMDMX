@@ -160,7 +160,8 @@ The table lists every fixture, sorted by number: number, name, profile, mode, ad
 `universe.address` (for example `1.45`) and footprint. A mode that mixes colour without a dimmer
 channel says *virtual dimmer*: CMDMX gives it a dimmer of its own.
 
-The **Find** field in the title of the table narrows it as you type, on number, name or model, and the
+The **Find** field in the title of the table narrows it as you type, on number, name or profile (maker
+and model as the row shows them, so typing a maker such as "stairville" finds all of its fixtures), and the
 title counts what is left (`12 of 254`). A selected fixture that drops out of the table also drops out
 of the selection, so an edit never reaches a row you cannot see. Return selects every row shown. Esc
 empties the field.

@@ -57,8 +57,6 @@ Programming and small checks:
 - AST-02: the assistant cannot read zones, media or the Easy view, yet may change them: let it read them? Advice: yes.
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:48`, #327): name one or none.
 - Buy the HWB-10 screen (Waveshare 15.6" HDMI, €170–240)? Apple Developer Program: when, and as whom (VS8-08)?
-- FIX-143: grey rail item Pixelmapper looks broken (UI-07: "later"): make it Composer, a window as Media? Advice: yes
-- LD run: Find in Patch matches the maker too (FIX-146, UI-73; advice: yes)? Dimmer first on I (FIX-149, PRG-17)?
 - Port 7320: dashboard, phone remote (TRB-03). IDEA-88: hosting, mail, brand phase 7. Phases: IDEA-10, 29, 30, 47, 49.
 - Contributor agreement (`BACKLOG.md`, open questions): CLA with assignment, or DCO plus a grant? Before outside code.
 

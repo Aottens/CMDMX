@@ -111,7 +111,9 @@ editing the line (Back, Exit) stays in the client.
 ### Wheels
 - **PRG-17** The wheel layout for the active group lists the attributes of that group that at
   least one target has, in the profile's attribute order (first target fixture first, then
-  attributes only later targets add). Colour group: the model's wheels (HSI: Hue, Saturation;
+  attributes only later targets add). On I the Dimmer comes first, as on Titan, whatever channel
+  the profile gives it; the other wheels follow in that order (owner, 2026-12-21, FIX-149). A MAC
+  Aura whose profile starts with its shutter → `[Dimmer, Shutter, …]`. Colour group: the model's wheels (HSI: Hue, Saturation;
   RGB: Red, Green, Blue; CMY: Cyan, Magenta, Yellow), then the direct emitters any target has.
   Targets 201 (RGBW) + 211 (RGB+Lime), group C, model HSI → `[Hue, Saturation, White, Lime]`.
 - **PRG-18** If the active group has no attribute in the new targets, the engine switches to the

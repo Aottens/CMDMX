@@ -165,7 +165,8 @@ The keypad's **Odd/Even** key stays as it was.
 ## The attribute bar and the wheels
 
 The attribute bar shows the groups **I P C G B E S FX**. A group is available when the selected
-fixtures have attributes in it. Pick one and the wheels show its attributes; the encoders on a
+fixtures have attributes in it. Pick one and the wheels show its attributes in the order of the
+fixture's profile, except that on **I** the Dimmer is always the first wheel; the encoders on a
 connected controller follow the same page.
 
 Drag a wheel up or down to change its value on every target: each point is one step, so a drag of about 255 points
