@@ -554,6 +554,14 @@ Builds: RSB-01 alone (a checker rule, its tests and one line in `CLAUDE.md`, S).
 |---|---|---|---|---|
 | RSB-01 | `check-tracking.py` fails a `specs:` PR without a `## Research` section that names an existing research file or says `none needed: <why>`; `rsc_09_…` tests in `scripts/test_tracking.py`, the two `trk_10_specs_…` tests follow; `CLAUDE.md` loop step 1 gets the sentence of `research.md`. | RSC-08, RSC-09 | S | done (2026-12-15, #552) |
 
+### An independent LD before each release (spec `ld-review.md`, IDEA-92)
+Builds: LDB-01 + LDB-02 (one build: the trial run shows the skill works, and needs it; no app or engine code).
+
+| Id | Task (one sentence, verifiable) | Spec | Size | Status |
+|---|---|---|---|---|
+| LDB-01 | The project skill `.claude/skills/ld/SKILL.md` with the fixed persona and four scenario files beside it (service, theatre, band gig, busking from scratch), orchestrating a fresh LD subagent per scenario on the candidate as LDR-01..17 say; `check-tracking.py` fails an LD run file without LDR-15's sections (`ldr_18_…` tests); REL-35 added to `release.md`. | LDR-01..18, REL-35 | M | todo |
+| LDB-02 | A first trial run of the skill on the installed `/Applications/CMDMX.app` (0.13.0) with one scenario: run file `tests/manual/runs/<date>-LD-0.13.0.md`, each finding a FIX row, nothing fixed. Needs LDB-01. | LDR-09..17 | S | todo |
+
 ### Auto-review: the harness merges what is safe (spec `autoreview.md`, IDEA-57; approved by the owner 2026-11-13)
 Builds: ARB-01 + ARB-02 (one behaviour, review then gate: the gate reads the review's findings); ARB-03 alone (it changes
 gate 2, may have to be reverted alone, and waits for five PRs in shadow);
