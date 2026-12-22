@@ -1,8 +1,18 @@
 # engine — State
 
-_Last updated: 2026-12-22 (FIX-131, FIX-135)_
+_Last updated: 2026-12-22 (FIX-132, FIX-133, FIX-154)_
 
 ## Current step
+FIX-132, FIX-133, FIX-154 (2026-12-22, TML-07, 09, PBK-25, FX-82): three more things a jump did not do as playing does, all in `timeline_do`:
+- **Map effects.** An event of a playback in `TimelineRun::maps` starts its cue's runs (`start_cue_runs`) at the event's moment, so `map_cells`
+  knows which cells they keep in play; one that fades out ends in `timeline_let_go`. After a jump the clocks start at their beginning, the
+  fades of the effects go on. Effects of cues without a map are still built by the tick after the jump, as before.
+- **Groups.** The active mates of a playback that may fire are settled before the event, and their release counts from it. A wake of a
+  playback that is off does nothing.
+- **Lists on clips** (a look that became a list). Around a clip's event the link goes back into the list and is taken out again (`give_link`,
+  `take_link`), so the list itself keeps, replaces or drops it. Only a cue event puts the fader at full.
+- **Tests.** Shows from seed `MAPS`, `GROUPS` and `CLIP_LISTS` on; each has its `tml_09_over_many_shows_with_…` sweep.
+
 FIX-135 (2026-12-22, IPC-07): a place in a client's queue is all that one tick's diff says (`Clients::broadcast_all`, a `Vec<String>`), still
 64 places and still one WebSocket message per item. A tick of 64 changes no longer drops every client.
 

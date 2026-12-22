@@ -121,6 +121,9 @@ pub(super) struct TimelineRun {
     other_cells: std::sync::OnceLock<BTreeSet<Item>>,
     /// Whether any fixture has cells, as of this tick: without, nothing is done for them.
     cells: bool,
+    /// The tracks' playbacks with a pixel-map effect in a cue, as of this tick: an event of
+    /// theirs starts the effects at its own moment (none without cells).
+    maps: BTreeSet<PlaybackId>,
 }
 
 type PairKey = (PlaybackId, Option<CueNumber>);
@@ -366,6 +369,7 @@ impl Engine {
             until: 0.0,
             other_cells: Default::default(),
             cells: false,
+            maps: BTreeSet::new(),
         });
         self.timeline_up(id);
         Ok(())
@@ -573,6 +577,13 @@ impl Engine {
             .fixtures
             .values()
             .any(|f| resolve_mode(&self.profiles, f).is_some_and(|m| !m.cells.is_empty()));
+        let mapped = |id: &PlaybackId| {
+            let cues = self.playbacks.get(id).into_iter().flat_map(|p| &p.cues);
+            cues.flat_map(|c| &c.effects).any(|e| e.map.is_some())
+        };
+        run.maps = (tl.tracks.iter().map(|t| t.playback))
+            .filter(|id| run.cells && mapped(id))
+            .collect();
         if run.seen != tl.tracks || !run.touch.is_empty() {
             self.timeline_edited(&mut run, now);
         }
@@ -877,7 +888,14 @@ impl Engine {
         // The ticks that were not there let the releases that are over go; one that ends at
         // `now` still merges in this tick (PBK-20).
         self.timeline_between(run, t, now);
-        self.timeline_let_go(run, now);
+        // TML-09: effects start at their beginning, not as if they had run since their event.
+        for t in run.tracks.iter().filter(|t| t.driven) {
+            if let Some(fx) = self.cue_fx.get_mut(&t.playback) {
+                for r in &mut fx.runs {
+                    r.last = r.last.max(now);
+                }
+            }
+        }
     }
 
     /// TML-09: what happens between the events at moments of its own: the master under a
@@ -888,6 +906,7 @@ impl Engine {
         self.timeline_substeps(run, pos, now);
         self.timeline_late_kills(run, pos, now);
         self.timeline_expire(run, pos, now - EPS);
+        self.timeline_let_go(run, now);
     }
 
     /// TML-34: a list that loops by its links, in a jump: after `CHAIN` links without an event
@@ -939,7 +958,12 @@ impl Engine {
                 let after = |t: Ms| secs(t) > pos + EPS;
                 let first = |track: &Track| {
                     let cue = track.cues.iter().map(|e| e.time).find(|t| after(*t));
-                    let clip = track.clips.iter().map(|c| c.start).find(|t| after(*t));
+                    let start = track.clips.iter().map(|c| c.start).find(|t| after(*t));
+                    let points = track.clips.iter().filter_map(|c| {
+                        let mut at = c.points.iter().map(|p| c.start.saturating_add(p.0));
+                        at.find(|t| after(*t))
+                    });
+                    let clip = start.into_iter().chain(points).min();
                     cue.into_iter().chain(clip).map(secs).min_by(f64::total_cmp)
                 };
                 (tl.tracks.iter().filter_map(first)).fold(f64::INFINITY, f64::min)
@@ -957,6 +981,10 @@ impl Engine {
         let pb = track.playback;
         if let Some(state) = self.states.get_mut(&pb) {
             state.run.skip_time(by);
+        }
+        let runs = self.cue_fx.get_mut(&pb).into_iter();
+        for r in runs.flat_map(|f| &mut f.runs) {
+            r.skip_time(by);
         }
     }
 
@@ -1318,14 +1346,46 @@ impl Engine {
             return;
         };
         let (pb, hand, wake) = (t.playback, t.hand, t.wake);
+        let active = self.states.get(&pb).is_some_and(PlaybackState::is_active);
+        let clip = !matches!(thing, Thing::Wake | Thing::Cue(_));
+        // PBK-25: the wake of a playback that was killed since goes with it.
+        if matches!(thing, Thing::Wake) && !active {
+            if let Some(t) = run.tracks.get_mut(ti) {
+                t.wake = None;
+            }
+            return;
+        }
+        // PBK-25: the event may fire it and so kill its group mates; what they have at `s` is
+        // settled first, as the ticks would have.
+        let mates = if active {
+            Vec::new()
+        } else {
+            self.active_group_mates(pb)
+        };
+        for &mate in &mates {
+            self.timeline_settle_to(mate, s, None, run);
+        }
         if let Some(state) = self.states.get_mut(&pb) {
             state.run.finish(s);
+        }
+        // TML-07: a clip event finds the link in the list, as the ticks would; a list that was
+        // killed since has none.
+        if let (true, false, Some((at, Wake::Link(cue)))) = (clip, hand, wake) {
+            if let Some(state) = self.states.get_mut(&pb).filter(|_| active) {
+                state.run.give_link(cue, (at - key.pos).max(0.0), s);
+            }
+            if let Some(t) = run.tracks.get_mut(ti) {
+                t.wake = None;
+            }
         }
         let target = match (thing, wake) {
             (Thing::Cue(i), _) => (self.playbacks.get(&run.id))
                 .and_then(|p| p.timeline.as_ref())
                 .and_then(|tl| tl.tracks.get(ti)?.cues.get(i)?.cue),
             (Thing::Wake, Some((_, Wake::Link(cue)))) => Some(cue),
+            // A clip fires an inactive list into the cue Go would start.
+            _ if clip && !active => (self.playbacks.get(&pb).filter(|p| is_list(p)))
+                .and_then(|p| self.states.get(&pb)?.run.next_cue(p)),
             _ => None,
         };
         // What `held` says at this moment, for what the event reads and for a kill; then what
@@ -1364,6 +1424,9 @@ impl Engine {
             Thing::Cue(_) => {
                 if let Some(cue) = event {
                     self.take_track(run, ti, true);
+                    if let Some(state) = self.states.get_mut(&pb).filter(|_| cue.is_some()) {
+                        state.level = 1.0; // a link leaves the level as it is
+                    }
                     self.cue_event(run, ti, key.pos, s, cue);
                 }
             }
@@ -1398,6 +1461,33 @@ impl Engine {
             Thing::Cross => self.set_line(pb, self.settings.ltp_trigger_level, s),
             Thing::End => self.clip_end(run, ti, key.pos, s, true),
         }
+        if clip && run.tracks.get(ti).is_some_and(|t| t.driven) {
+            self.take_link(run, ti, key.pos, s);
+        }
+        if run.maps.contains(&pb) && run.tracks.get(ti).is_some_and(|t| t.driven) {
+            let mut fx = std::mem::take(&mut self.cue_fx);
+            if let Some(playback) = self.playbacks.get(&pb) {
+                self.start_cue_runs(&mut fx, pb, playback, s);
+            }
+            self.cue_fx = fx;
+        }
+        for mate in mates {
+            if !self.states.get(&mate).is_some_and(PlaybackState::is_active) {
+                self.update_one(mate, s); // its release counts from `s`
+            }
+        }
+    }
+
+    /// The other active playbacks of a playback's group (PBK-25); nothing without a group.
+    fn active_group_mates(&self, id: PlaybackId) -> Vec<PlaybackId> {
+        let Some(group) = self.playbacks.get(&id).and_then(|p| p.group) else {
+            return Vec::new();
+        };
+        let active = |other| self.states.get(other).is_some_and(PlaybackState::is_active);
+        (self.playbacks.iter())
+            .filter(|(other, p)| **other != id && p.group == Some(group) && active(other))
+            .map(|(other, _)| *other)
+            .collect()
     }
 
     /// A clip start or a cue event takes the track back from a hand.
@@ -1407,7 +1497,7 @@ impl Engine {
             return;
         };
         (t.driven, t.hand) = (true, false);
-        if wake_goes {
+        if wake_goes || matches!(t.wake, Some((_, Wake::Fallen))) {
             t.wake = None;
         }
         if let Some(state) = self.states.get_mut(&t.playback) {
@@ -1444,7 +1534,6 @@ impl Engine {
             return;
         };
         if let Some(state) = self.states.get_mut(&pb) {
-            state.level = 1.0;
             state.blocked = false;
             if list {
                 state.run.pending.push(ListAction::Goto(n));
@@ -1452,9 +1541,16 @@ impl Engine {
         }
         self.fire(pb);
         self.update_one(pb, s);
-        // CUE-20: the link the cue armed is the timeline's, so it stands still while it is paused.
-        let link = self.states.get_mut(&pb).and_then(|st| st.run.take_link(s));
-        if let (Some((cue, left)), Some(t)) = (link, run.tracks.get_mut(ti)) {
+        self.take_link(run, ti, pos, s);
+    }
+
+    /// CUE-20: an armed link is the timeline's, so it stands still while it is paused.
+    fn take_link(&mut self, run: &mut TimelineRun, ti: usize, pos: f64, s: Timestamp) {
+        let Some(t) = run.tracks.get_mut(ti) else {
+            return;
+        };
+        let link = (self.states.get_mut(&t.playback)).and_then(|st| st.run.take_link(s));
+        if let Some((cue, left)) = link {
             t.wake = Some((pos + left.max(MIN_LINK), Wake::Link(cue)));
         }
     }
@@ -1495,7 +1591,7 @@ impl Engine {
                 find_clip(tl.tracks.get(ti)?, c)
             })
             .is_some_and(|c| clip_end(c) >= pos - EPS);
-        self.take_track(run, ti, true);
+        self.take_track(run, ti, false); // a link runs on under a new clip
         if let Some(t) = run.tracks.get_mut(ti) {
             t.clip = Some((seg.start, seg.id));
         }
@@ -1691,7 +1787,8 @@ impl Engine {
 
     /// CUE-13: the released cell fades that arrived by `s` are let go, each at the moment it
     /// arrived, as the ticks that are not there would have done: the cell stops where the fade
-    /// went and then follows its fixture. Nothing without cells.
+    /// went and then follows its fixture. So too the cells of a map effect that has faded out
+    /// (FX-26, 82), which are then no longer in play. Nothing without cells.
     fn timeline_let_go(&mut self, run: &TimelineRun, s: Timestamp) {
         if !run.cells {
             return;
@@ -1704,21 +1801,39 @@ impl Engine {
                     .filter_map(|t| states.get(&t.playback))
                     .flat_map(|st| st.run.arrived(s))
             };
-            let Some(at) = arrived().map(|a| a.2).min_by(f64::total_cmp) else {
+            let maps = || {
+                driven()
+                    .filter_map(|t| self.cue_fx.get(&t.playback))
+                    .flat_map(|f| &f.runs)
+                    .filter(|r| r.entry.map.is_some())
+                    .filter_map(|r| Some((r, r.gone().filter(|end| *end <= s)?)))
+            };
+            let ends = arrived().map(|a| a.2).chain(maps().map(|m| m.1));
+            let Some(at) = ends.min_by(f64::total_cmp) else {
                 return;
             };
-            let mut pairs: Vec<(Item, String)> = arrived()
-                .filter(|a| a.2 <= at + SLACK)
-                .map(|a| (a.0, a.1.to_string()))
+            let mut keys: Vec<(Item, &str)> = (maps().filter(|m| m.1 <= at + SLACK))
+                .flat_map(|(r, _)| &r.entry.members)
+                .filter(|i| i.cell.is_some())
+                .map(|i| (*i, ""))
                 .collect();
-            pairs.sort_unstable();
-            pairs.dedup();
+            keys.sort_unstable();
+            cell_pairs(&self.fixtures, &self.profiles, &mut keys, false);
+            keys.extend(arrived().filter(|a| a.2 <= at + SLACK).map(|a| (a.0, a.1)));
+            keys.sort_unstable();
+            keys.dedup();
+            let pairs: Vec<(Item, String)> =
+                keys.into_iter().map(|(i, n)| (i, n.to_string())).collect();
             let all: Vec<(Item, &str, Option<&Ltp>)> =
                 pairs.iter().map(|(i, n)| (*i, n.as_str(), None)).collect();
             self.timeline_write_held(&all, at, run);
             for t in driven() {
                 if let Some(state) = self.states.get_mut(&t.playback) {
                     state.run.let_go(at + SLACK);
+                }
+                if let Some(fx) = self.cue_fx.get_mut(&t.playback) {
+                    let gone = |r: &Run| r.entry.map.is_some() && r.gone() <= Some(at + SLACK);
+                    fx.runs.retain(|r| !(r.leaving && gone(r)));
                 }
             }
             self.timeline_write_held(&all, at, run);
@@ -1823,6 +1938,8 @@ impl Engine {
                 st.activated.is_some() || st.release.is_some() || !st.falls.is_empty()
             })
             .collect();
+        // FX-82: empty, and nothing allocated, without map effects in cues.
+        let maps: BTreeSet<Item> = self.map_cells().collect();
         for group in all.chunk_by(|a, b| a.0.fixture == b.0.fixture) {
             let Some(fixture) = group
                 .first()
@@ -1868,7 +1985,10 @@ impl Engine {
                 };
                 // As the tick: a cell gets an entry of its own only while it is in play.
                 let speaking = if holding.is_some() { &near } else { &active };
-                if item.cell.is_some() && !self.cell_in_play(item, run, speaking) {
+                if item.cell.is_some()
+                    && !maps.contains(&item)
+                    && !self.cell_in_play(item, run, speaking)
+                {
                     continue;
                 }
                 // The item's held attributes, fetched once.
@@ -1953,6 +2073,12 @@ impl Engine {
                 let entries = going.entries.iter();
                 lacking(&base, entries.flat_map(attributes), &mut extra);
             }
+        }
+        // FX-82: the cells its map effects drive now.
+        let maps = self.cue_fx.get(&id).into_iter().flat_map(|f| &f.runs);
+        for r in maps.filter(|r| r.entry.map.is_some()) {
+            let cells = r.entry.members.iter().filter(|i| i.cell.is_some());
+            extra.extend(cells.map(|i| (*i, "")));
         }
         extra.sort_unstable();
         extra.dedup();
@@ -2059,6 +2185,14 @@ fn touched_keys<'a>(
     p: &'a Playback,
 ) -> Vec<(Item, &'a str)> {
     let mut keys = sorted_keys(p.cues.iter().flat_map(|c| [&c.values, &c.dormant]));
+    // FX-82: a map effect reaches its cells without values of their own.
+    let maps = p.cues.iter().flat_map(|c| &c.effects);
+    for e in maps.filter(|e| e.map.is_some()) {
+        let cells = e.members.iter().filter(|i| i.cell.is_some());
+        keys.extend(cells.map(|i| (*i, "")));
+    }
+    keys.sort_unstable();
+    keys.dedup();
     cell_pairs(fixtures, profiles, &mut keys, false);
     keys
 }
