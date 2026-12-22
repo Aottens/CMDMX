@@ -5,6 +5,27 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-22 — The harness runs on Opus 5.6 and Sonnet 5.6; its prompts stay as they are
+
+**Decision:** The review's orchestrator runs on `claude-opus-5-6` (ARV-03), and `review.yml` pins `claude-code-action`
+to the commit that ships Claude Code 2.1.354: the first version whose aliases `opus` and `sonnet`, which the review's agents
+use, mean 5.6. `CLAUDE.md` keeps naming the alias (`model: sonnet`), so build subagents follow the installed Claude Code.
+No prompt text is added and no effort is set: both guides
+([Opus 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6),
+[Sonnet 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6)) say to
+keep the prompts that work, add text only for a behaviour one sees, and start at `medium`, the default.
+**Checked, nothing to change:** a review whose structured output fails its schema already reads as not reviewed; its schema
+has only standard keywords; nothing asks for reasoning written out in a reply; nothing turns thinking off.
+**Watch for, with the guides' text ready:** a Sonnet subagent that changes more than its brief or leaves something out of
+its report (the diff review catches both); Opus stopping for small side effects, or reading more than the task needs;
+slow test runs.
+**Alternatives considered:** only the new `--model`, which leaves the review's agents on 5.5; the last release of the
+action (v1.0.298, Claude Code 2.1.345), which does not know 5.6; all the guides' texts at once, which they advise against.
+**Reversal trigger:** reviews read as *not reviewed*, miss what 5.5 found, or take too much of the plan: go back to
+`claude-opus-5-5` and v1.0.275. When the action's next release has 2.1.354 or later, pin that release.
+
+---
+
 ## 2026-12-21 — CMDMX takes the brand repo's masters as they are (VS8-02, BRD-20..22, 27)
 
 **Decision:** VS8-02 builds on the owner's picks in the brand process instead of a fresh round of concepts: BRD-20 is
