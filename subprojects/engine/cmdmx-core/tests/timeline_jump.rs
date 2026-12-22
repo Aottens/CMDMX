@@ -1211,6 +1211,35 @@ fn tml_11_a_link_goes_over_with_its_list() {
     assert_eq!((pan[0], pan[276], pan[282]), (51, 51, 204));
 }
 
+/// FIX-156, review of #609: Stop on a paused timeline puts its position at the start; the link
+/// keeps the time it had left, for a timeline that takes the list and for a hand.
+#[test]
+fn tml_06_a_link_keeps_its_time_left_when_stop_goes_back_to_the_start() {
+    for hand in [false, true] {
+        let mut e = engine_of(
+            FIXTURES,
+            vec![
+                linked(1, 12.0),
+                json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
+                    {"playback": 1, "cues": [{"id": 1, "time": 0, "cue": 1}]}]}}),
+                json!({"id": 98, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
+                    {"playback": 1, "cues": [{"id": 1, "time": 50_000, "cue": 1}]}]}}),
+            ],
+        );
+        played(&mut e, 10.0, 0.0);
+        e.timeline_stop(TL, 110.05).unwrap();
+        e.timeline_stop(TL, 110.05).unwrap();
+        if hand {
+            e.set_fader(1, 0.5, 110.05).unwrap();
+        } else {
+            e.timeline_play(98, 110.05).unwrap();
+        }
+        let pan: Vec<u8> = (frames(&mut e, 110.05, 3.0).iter()).map(|f| f[1]).collect();
+        // 2 s left when it stopped.
+        assert_eq!((pan[0], pan[76], pan[84]), (51, 51, 204), "hand {hand}");
+    }
+}
+
 /// FIX-154: the review's show: a look with a map effect on its cells keeps them in play, so they
 /// keep the white they had when it ended.
 #[test]

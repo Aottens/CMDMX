@@ -126,6 +126,16 @@ pub(super) struct TimelineRun {
     maps: BTreeSet<PlaybackId>,
 }
 
+impl TimelineRun {
+    /// Back to 0; a wake is a position, so it moves along and keeps its time left.
+    fn rewind(&mut self) {
+        for (at, _) in self.tracks.iter_mut().filter_map(|t| t.wake.as_mut()) {
+            *at -= self.position;
+        }
+        self.position = 0.0;
+    }
+}
+
 type PairKey = (PlaybackId, Option<CueNumber>);
 
 /// A cache that a clone starts empty.
@@ -333,7 +343,8 @@ impl Engine {
                 return Ok(());
             }
             if run.position >= length - EPS {
-                (run.position, run.jump) = (0.0, Some(0.0));
+                run.rewind();
+                run.jump = Some(0.0);
             } else if std::mem::take(&mut run.stale) {
                 run.jump = Some(run.position);
             }
@@ -412,7 +423,8 @@ impl Engine {
             if run.playing {
                 run.playing = false;
             } else {
-                (run.position, run.inclusive, run.stale, run.jump) = (0.0, true, true, None);
+                run.rewind();
+                (run.inclusive, run.stale, run.jump) = (true, true, None);
             }
         }
         Ok(())
