@@ -116,6 +116,11 @@ pub(super) struct TimelineRun {
     pairs: Cache<BTreeMap<PairKey, std::sync::Arc<Vec<Ltp>>>>,
     /// Where the pass that is running ends.
     until: f64,
+    /// The cells that are in play whatever the playbacks do (`cells_without_playbacks`), found
+    /// when first asked for in a tick.
+    other_cells: std::sync::OnceLock<BTreeSet<Item>>,
+    /// Whether any fixture has cells, as of this tick: without, nothing is done for them.
+    cells: bool,
 }
 
 type PairKey = (PlaybackId, Option<CueNumber>);
@@ -273,17 +278,6 @@ fn seg(clip: &Clip, j: usize) -> Option<Seg> {
     })
 }
 
-/// The LTP attributes a playback's cues can set.
-fn touched(p: &Playback) -> BTreeSet<(Item, String)> {
-    let values = p
-        .cues
-        .iter()
-        .flat_map(|c| c.values.iter().chain(&c.dormant));
-    values
-        .flat_map(|(i, a)| a.keys().map(move |n| (*i, n.clone())))
-        .collect()
-}
-
 fn refused<T>(message: impl Into<String>) -> Result<T, CoreError> {
     Err(CoreError::TimelineRefused(message.into()))
 }
@@ -370,6 +364,8 @@ impl Engine {
             holders: None,
             pairs: Default::default(),
             until: 0.0,
+            other_cells: Default::default(),
+            cells: false,
         });
         self.timeline_up(id);
         Ok(())
@@ -572,6 +568,11 @@ impl Engine {
             return;
         };
         let (length, at_end) = (secs(tl.length), tl.at_end);
+        run.other_cells = Default::default();
+        run.cells = self
+            .fixtures
+            .values()
+            .any(|f| resolve_mode(&self.profiles, f).is_some_and(|m| !m.cells.is_empty()));
         if run.seen != tl.tracks || !run.touch.is_empty() {
             self.timeline_edited(&mut run, now);
         }
@@ -685,20 +686,19 @@ impl Engine {
             .collect();
         // What the tracks that carry on hold now.
         let mut kept: Vec<(usize, PlaybackState, Option<CueFx>)> = Vec::new();
-        let mut held: BTreeMap<(Item, String), Value> = BTreeMap::new();
+        let mut held: BTreeMap<(Item, String), Option<Value>> = BTreeMap::new();
         let mut moved: BTreeSet<(Item, String)> = BTreeSet::new();
         for (ti, t) in run.tracks.iter().enumerate() {
             let Some(p) = self.playbacks.get(&t.playback) else {
                 continue;
             };
-            let pairs = touched(p);
+            let pairs = self.touched(p);
             if changed.get(ti).copied().unwrap_or(true) {
                 moved.extend(pairs);
             } else if live(t) && !t.hand {
                 for (item, name) in pairs {
-                    if let Some(v) = held_value(&self.held, item, &name) {
-                        held.insert((item, name), v);
-                    }
+                    let own = self.held.get(&item).and_then(|a| a.get(&name)).copied();
+                    held.insert((item, name), own);
                 }
                 if let Some(state) = self.states.get(&t.playback) {
                     kept.push((ti, state.clone(), self.cue_fx.remove(&t.playback)));
@@ -741,7 +741,7 @@ impl Engine {
         }
         for ((item, name), v) in held {
             if !moved.contains(&(item, name.clone())) {
-                self.put_held(item, &name, v);
+                set_held(&mut self.held, item, &name, v);
             }
         }
     }
@@ -765,20 +765,16 @@ impl Engine {
         let Some(p) = self.playbacks.get(&pb) else {
             return;
         };
-        let mut items: Vec<Item> = (p.cues.iter())
-            .flat_map(|c| c.values.keys().chain(c.dormant.keys()))
-            .copied()
-            .collect();
-        items.sort_unstable();
-        items.dedup();
-        for item in items {
-            for (name, v) in base.get(&item).into_iter().flatten() {
-                let set = |m: &Values| m.get(&item).is_some_and(|a| a.contains_key(name));
-                if p.cues.iter().any(|c| set(&c.values) || set(&c.dormant)) {
-                    put_held(&mut self.held, item, name, *v);
-                }
-            }
+        for (item, name) in touched_keys(&self.fixtures, &self.profiles, p) {
+            let v = base.get(&item).and_then(|a| a.get(name)).copied();
+            set_held(&mut self.held, item, name, v);
         }
+    }
+
+    /// The LTP attributes a playback's cues can set, with those of the cells they reach.
+    fn touched(&self, p: &Playback) -> BTreeSet<(Item, String)> {
+        let keys = touched_keys(&self.fixtures, &self.profiles, p);
+        keys.into_iter().map(|(i, n)| (i, n.to_string())).collect()
     }
 
     /// TML-12: clips still open end with the song, then a new round from 0 with the overshoot.
@@ -881,6 +877,7 @@ impl Engine {
         // The ticks that were not there let the releases that are over go; one that ends at
         // `now` still merges in this tick (PBK-20).
         self.timeline_between(run, t, now);
+        self.timeline_let_go(run, now);
     }
 
     /// TML-09: what happens between the events at moments of its own: the master under a
@@ -965,7 +962,8 @@ impl Engine {
 
     /// How many (item, attribute) pairs the cues of a playback set between them.
     fn attribute_count(pb: &Playback) -> usize {
-        sorted_keys(pb.cues.iter().map(|c| &c.values)).len()
+        let keys = sorted_keys(pb.cues.iter().map(|c| &c.values));
+        keys.iter().filter(|k| !k.1.is_empty()).count()
     }
 
     /// TML-34: a jump replays the last events at or before `t` (a `BUDGET` of work) in full, and of the older
@@ -1144,10 +1142,6 @@ impl Engine {
         holders
     }
 
-    fn put_held(&mut self, item: Item, name: &str, value: Value) {
-        put_held(&mut self.held, item, name, value);
-    }
-
     // ---- the events --------------------------------------------------------
 
     /// Does everything that happens in `span`, each at its own moment: position `x` happened at
@@ -1319,6 +1313,7 @@ impl Engine {
         self.timeline_late_kills(run, key.pos, s);
         self.timeline_expire(run, key.pos, s);
         self.timeline_lines(run, key.pos);
+        self.timeline_let_go(run, s);
         let Some(t) = run.tracks.get(ti) else {
             return;
         };
@@ -1677,8 +1672,56 @@ impl Engine {
         for (at, id) in late {
             self.timeline_expire(run, pos - (s - at), at); // what ended before it, in its order
             self.timeline_lines(run, pos - (s - at));
+            self.timeline_let_go(run, at);
             self.timeline_settle_to(id, at, None, run);
             self.update_one(id, at);
+        }
+    }
+
+    fn timeline_write_held(
+        &mut self,
+        all: &[(Item, &str, Option<&Ltp>)],
+        s: Timestamp,
+        run: &TimelineRun,
+    ) {
+        let mut held = std::mem::take(&mut self.held);
+        self.timeline_write(&mut held, all, s, run);
+        self.held = held;
+    }
+
+    /// CUE-13: the released cell fades that arrived by `s` are let go, each at the moment it
+    /// arrived, as the ticks that are not there would have done: the cell stops where the fade
+    /// went and then follows its fixture. Nothing without cells.
+    fn timeline_let_go(&mut self, run: &TimelineRun, s: Timestamp) {
+        if !run.cells {
+            return;
+        }
+        let driven = || run.tracks.iter().filter(|t| t.driven);
+        loop {
+            let states = &self.states;
+            let arrived = || {
+                driven()
+                    .filter_map(|t| states.get(&t.playback))
+                    .flat_map(|st| st.run.arrived(s))
+            };
+            let Some(at) = arrived().map(|a| a.2).min_by(f64::total_cmp) else {
+                return;
+            };
+            let mut pairs: Vec<(Item, String)> = arrived()
+                .filter(|a| a.2 <= at + SLACK)
+                .map(|a| (a.0, a.1.to_string()))
+                .collect();
+            pairs.sort_unstable();
+            pairs.dedup();
+            let all: Vec<(Item, &str, Option<&Ltp>)> =
+                pairs.iter().map(|(i, n)| (*i, n.as_str(), None)).collect();
+            self.timeline_write_held(&all, at, run);
+            for t in driven() {
+                if let Some(state) = self.states.get_mut(&t.playback) {
+                    state.run.let_go(at + SLACK);
+                }
+            }
+            self.timeline_write_held(&all, at, run);
         }
     }
 
@@ -1693,24 +1736,22 @@ impl Engine {
             let Some(state) = self.states.get(&t.playback) else {
                 continue;
             };
-            let ended = (state.release.as_ref())
-                .and_then(|r| Some(r.start? + f64::from(r.duration)))
+            let ends = (state.release.iter().chain(&state.falls))
+                .filter_map(|r| Some(r.start? + f64::from(r.duration)))
                 .filter(|end| *end <= s);
-            let falls = state.falls.iter().any(|f| f.finished(s));
-            if let Some(end) = ended.or(falls.then_some(s)) {
-                over.push((end, t.playback));
-            }
+            over.extend(ends.map(|end| (end, t.playback)));
         }
         over.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (end, id) in over {
             self.timeline_lines(run, pos - (s - end));
+            self.timeline_let_go(run, end);
             self.timeline_settle_to(id, end, None, run);
             // It has had its last tick: a later settle must not see it again.
             if let Some(state) = self.states.get_mut(&id) {
-                if state.release.as_ref().is_some_and(|r| r.finished(s)) {
+                if state.release.as_ref().is_some_and(|r| r.finished(end)) {
                     state.release = None;
                 }
-                state.falls.retain(|f| !f.finished(s));
+                state.falls.retain(|f| !f.finished(end));
             }
         }
     }
@@ -1721,12 +1762,13 @@ impl Engine {
         let Some(p) = self.playbacks.get(&id) else {
             return Vec::new();
         };
-        let keys = if is_list(p) {
+        let mut keys = if is_list(p) {
             let at = cue.and_then(|n| p.cues.iter().position(|c| c.number == n));
             sorted_keys(at.into_iter().flat_map(|at| p.state_values(at)))
         } else {
             sorted_keys(p.values().into_iter())
         };
+        cell_pairs(&self.fixtures, &self.profiles, &mut keys, true);
         let mut out = Vec::with_capacity(keys.len());
         // What a mode says of a name is looked up once, not for every fixture.
         let mut memo: Vec<(ModeKey, Option<Ltp>)> = Vec::new();
@@ -1760,6 +1802,123 @@ impl Engine {
         out
     }
 
+    /// Writes into `held` (the engine's, taken out) what each of the attributes has at the moment `s`, as the tick does
+    /// (`all` fixture by fixture, an item's attributes together).
+    fn timeline_write(
+        &self,
+        into: &mut BTreeMap<Item, BTreeMap<String, Value>>,
+        all: &[(Item, &str, Option<&Ltp>)],
+        s: Timestamp,
+        run: &TimelineRun,
+    ) {
+        // By fixture: the fixture, its mode and its holders are looked up once.
+        let programmer = self.blind.as_ref().unwrap_or(&self.programmer);
+        let (mut on, mut going): (Vec<Holder>, Vec<Holder>) = (Vec::new(), Vec::new());
+        // The holders of the fixture that speak for anything, falls included (`cell_in_play`).
+        let mut near: Vec<Holder> = Vec::new();
+        // The playbacks that can propose or release anything now.
+        let active: Vec<Holder> = (self.playbacks.iter())
+            .filter_map(|(id, p)| Some((*id, p, self.states.get(id)?)))
+            .filter(|(_, _, st)| {
+                st.activated.is_some() || st.release.is_some() || !st.falls.is_empty()
+            })
+            .collect();
+        for group in all.chunk_by(|a, b| a.0.fixture == b.0.fixture) {
+            let Some(fixture) = group
+                .first()
+                .and_then(|(i, ..)| self.fixtures.get(&i.fixture))
+            else {
+                continue;
+            };
+            let Some(mode) = resolve_mode(&self.profiles, fixture) else {
+                continue;
+            };
+            // Of the holders only those that can propose or release anything count.
+            let holding = (run.holders.as_ref()).and_then(|h| h.get(&fixture.id));
+            on.clear();
+            going.clear();
+            near.clear();
+            // Both lists are in id order.
+            let mut up = active.iter().peekable();
+            for id in holding.into_iter().flatten() {
+                while up.next_if(|a| a.0 < *id).is_some() {}
+                if let Some(a) = up.next_if(|a| a.0 == *id) {
+                    near.push(*a);
+                    if a.2.activated.is_some() {
+                        on.push(*a);
+                    }
+                    if a.2.release.is_some() {
+                        going.push(*a);
+                    }
+                }
+            }
+            // The latest first: the others are then passed by without a look at their values.
+            on.sort_by_key(|(_, p, st)| std::cmp::Reverse((p.priority, ltp_latest(p, st))));
+            let src = MergeSources {
+                playbacks: &self.playbacks,
+                states: &self.states,
+                programmer,
+                palettes: &self.palettes,
+                swop_owner: self.swop_owner,
+                only: holding.map(|_| (on.as_slice(), going.as_slice())),
+            };
+            for same in group.chunk_by(|a, b| a.0 == b.0) {
+                let Some(&(item, ..)) = same.first() else {
+                    continue;
+                };
+                // As the tick: a cell gets an entry of its own only while it is in play.
+                let speaking = if holding.is_some() { &near } else { &active };
+                if item.cell.is_some() && !self.cell_in_play(item, run, speaking) {
+                    continue;
+                }
+                // The item's held attributes, fetched once.
+                let mut inner = into.get_mut(&item);
+                for &(_, name, known) in same {
+                    let l = match known {
+                        Some(k) => LogicalAttribute {
+                            name,
+                            group: k.group,
+                            kind: AttributeKind::Ltp,
+                            emitter: k.emitter,
+                            sixteen_bit: k.sixteen_bit,
+                            default: k.default,
+                        },
+                        None => match mode.item_logical(item.cell, name) {
+                            Some(l) if l.kind == AttributeKind::Ltp => l,
+                            _ => continue,
+                        },
+                    };
+                    let held =
+                        merge_attribute(&src, fixture, mode, &l, s, (item.cell, &|_| false), None);
+                    let Some(h) = held else {
+                        continue;
+                    };
+                    if inner.is_none() {
+                        inner = Some(into.entry(item).or_default());
+                    }
+                    if let Some(a) = inner.as_deref_mut() {
+                        match a.get_mut(name) {
+                            Some(slot) => *slot = h.value,
+                            None => {
+                                a.insert(name.to_string(), h.value);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// PRG-51: whether the tick would merge the cell on its own now (`cells_in_play`).
+    fn cell_in_play(&self, item: Item, run: &TimelineRun, active: &[Holder]) -> bool {
+        let others = run.other_cells.get_or_init(|| {
+            let programmer = self.blind.as_ref().unwrap_or(&self.programmer);
+            let low = self.settings.lowlight_level;
+            self.cells_without_playbacks(&Highlight::new(self.highlight, programmer, low))
+        });
+        others.contains(&item) || (active.iter()).any(|(_, p, st)| speaks_for(p, st, item))
+    }
+
     /// What `held` has to say at the moment `s` for what the playback can touch, so that a Go,
     /// a fade or a release that starts then finds the LTP output as it was, and a release
     /// that is over by then has put its end value there.
@@ -1780,6 +1939,8 @@ impl Engine {
                     .clone()
             });
         let base = cached.unwrap_or_else(|| std::sync::Arc::new(self.ltp_base(id, cue)));
+        // Out of the way while `all` borrows names from the engine; nothing below reads it.
+        let mut held = std::mem::take(&mut self.held);
         // What else the playback has running: fades of a cue it left, what it fades from, a release.
         let mut extra: Vec<(Item, &str)> = Vec::new();
         if let (Some(p), Some(state)) = (self.playbacks.get(&id), self.states.get(&id)) {
@@ -1788,101 +1949,20 @@ impl Engine {
             }
             let from = state.from.iter();
             lacking(&base, from.flat_map(attributes), &mut extra);
-            let entries = state.release.iter().flat_map(|r| &r.entries);
-            lacking(&base, entries.flat_map(attributes), &mut extra);
+            for going in state.release.iter().chain(&state.falls) {
+                let entries = going.entries.iter();
+                lacking(&base, entries.flat_map(attributes), &mut extra);
+            }
         }
         extra.sort_unstable();
         extra.dedup();
+        // What `base` holds has its cells in it already (`ltp_base`).
+        cell_pairs(&self.fixtures, &self.profiles, &mut extra, true);
         let mut all: Vec<(Item, &str, Option<&Ltp>)> =
             base.iter().map(|b| (b.item, &*b.name, Some(b))).collect();
         all.extend(extra.into_iter().map(|(i, n)| (i, n, None)));
-        // By fixture: the fixture, its mode and its holders are looked up once.
-        let programmer = self.blind.as_ref().unwrap_or(&self.programmer);
-        let (mut on, mut going): (Vec<Holder>, Vec<Holder>) = (Vec::new(), Vec::new());
-        // The playbacks that can propose or release anything now.
-        let active: Vec<Holder> = (self.playbacks.iter())
-            .filter_map(|(id, p)| Some((*id, p, self.states.get(id)?)))
-            .filter(|(_, _, st)| st.activated.is_some() || st.release.is_some())
-            .collect();
-        for group in all.chunk_by(|a, b| a.0.fixture == b.0.fixture) {
-            let Some(fixture) = group
-                .first()
-                .and_then(|(i, ..)| self.fixtures.get(&i.fixture))
-            else {
-                continue;
-            };
-            let Some(mode) = resolve_mode(&self.profiles, fixture) else {
-                continue;
-            };
-            // Of the holders only those that can propose or release anything count.
-            let holding = (run.holders.as_ref()).and_then(|h| h.get(&fixture.id));
-            on.clear();
-            going.clear();
-            // Both lists are in id order.
-            let mut up = active.iter().peekable();
-            for id in holding.into_iter().flatten() {
-                while up.next_if(|a| a.0 < *id).is_some() {}
-                if let Some(a) = up.next_if(|a| a.0 == *id) {
-                    if a.2.activated.is_some() {
-                        on.push(*a);
-                    }
-                    if a.2.release.is_some() {
-                        going.push(*a);
-                    }
-                }
-            }
-            // The latest first: the others are then passed by without a look at their values.
-            on.sort_by_key(|(_, p, st)| std::cmp::Reverse((p.priority, ltp_latest(p, st))));
-            let src = MergeSources {
-                playbacks: &self.playbacks,
-                states: &self.states,
-                programmer,
-                palettes: &self.palettes,
-                swop_owner: self.swop_owner,
-                only: holding.map(|_| (on.as_slice(), going.as_slice())),
-            };
-            for run in group.chunk_by(|a, b| a.0 == b.0) {
-                let Some(&(item, ..)) = run.first() else {
-                    continue;
-                };
-                // The item's held attributes, fetched once (as `put_held`: a cell without an
-                // entry of its own is not written, a fixture's is made).
-                let mut inner = self.held.get_mut(&item);
-                for &(_, name, known) in run {
-                    let l = match known {
-                        Some(k) => LogicalAttribute {
-                            name,
-                            group: k.group,
-                            kind: AttributeKind::Ltp,
-                            emitter: k.emitter,
-                            sixteen_bit: k.sixteen_bit,
-                            default: k.default,
-                        },
-                        None => match mode.item_logical(item.cell, name) {
-                            Some(l) if l.kind == AttributeKind::Ltp => l,
-                            _ => continue,
-                        },
-                    };
-                    let held =
-                        merge_attribute(&src, fixture, mode, &l, s, (item.cell, &|_| false), None);
-                    let Some(h) = held else {
-                        continue;
-                    };
-                    if inner.is_none() && item.cell.is_none() {
-                        inner = Some(self.held.entry(item).or_default());
-                    }
-                    match inner.as_deref_mut().map(|a| a.get_mut(name)) {
-                        Some(Some(slot)) => *slot = h.value,
-                        Some(None) if item.cell.is_none() => {
-                            if let Some(a) = inner.as_deref_mut() {
-                                a.insert(name.to_string(), h.value);
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        }
+        self.timeline_write(&mut held, &all, s, run);
+        self.held = held;
         if let Some(state) = self.states.get_mut(&id) {
             if state.release.as_ref().is_some_and(|r| r.finished(s)) {
                 state.release = None;
@@ -1893,7 +1973,8 @@ impl Engine {
 }
 
 /// The distinct (item, attribute) pairs of some value maps, sorted. The names are sorted per item
-/// (a few each), never all of them at once.
+/// (a few each), never all of them at once. A cell item without attributes is there with the name
+/// "": it puts its cell in play all the same (`cell_pairs`).
 fn sorted_keys<'a>(maps: impl Iterator<Item = &'a Values>) -> Vec<(Item, &'a str)> {
     let mut per: BTreeMap<Item, Vec<&str>> = BTreeMap::new();
     for (item, attributes) in maps.flatten() {
@@ -1905,10 +1986,81 @@ fn sorted_keys<'a>(maps: impl Iterator<Item = &'a Values>) -> Vec<(Item, &'a str
         }
     }
     let sorted = per.into_iter().flat_map(|(item, mut names)| {
+        if names.is_empty() && item.cell.is_some() {
+            names.push("");
+        }
         names.sort_unstable();
         names.into_iter().map(move |n| (item, n))
     });
     sorted.collect()
+}
+
+/// Adds what playing writes for cells besides the pairs themselves: every attribute of a cell
+/// item, and a whole fixture's attribute on each of its cells that has it. With `parents` also
+/// the fixture's attribute of a cell item, which a cell without an entry of its own reads.
+/// Nothing to do, and nothing allocated, on fixtures without cells.
+fn cell_pairs<'a>(
+    fixtures: &BTreeMap<FixtureId, Fixture>,
+    profiles: &'a BTreeMap<String, Profile>,
+    keys: &mut Vec<(Item, &'a str)>,
+    parents: bool,
+) {
+    let mut more = Vec::new();
+    // The mode with cells of the last fixture asked for: the keys come fixture by fixture.
+    let mut last: Option<(FixtureId, Option<&Mode>)> = None;
+    for &(item, name) in keys.iter() {
+        let found = match last {
+            Some((f, m)) if f == item.fixture => m,
+            _ => (fixtures.get(&item.fixture))
+                .and_then(|f| resolve_mode(profiles, f))
+                .filter(|m| !m.cells.is_empty()),
+        };
+        last = Some((item.fixture, found));
+        let Some(mode) = found else {
+            continue;
+        };
+        // Only what `keys` lacks: a cue that sets all of it adds nothing and nothing is sorted.
+        let mut add = |i: Item, n: &'a str| {
+            if keys.binary_search(&(i, n)).is_err() {
+                more.push((i, n));
+            }
+        };
+        let fixture = Item::fixture(item.fixture);
+        if let Some(c) = item.cell {
+            for l in mode.cell_attributes(c) {
+                if l.kind == AttributeKind::Ltp {
+                    add(item, l.name);
+                }
+            }
+            if !parents || mode.logical(name).is_none() {
+                continue;
+            }
+            add(fixture, name);
+        }
+        // The fixture's attribute, also when a cell brought it in: it shows on every cell.
+        for c in 1..=u16::try_from(mode.cells.len()).unwrap_or(u16::MAX) {
+            let ltp = |l: LogicalAttribute| l.kind == AttributeKind::Ltp;
+            if mode.item_logical(Some(c), name).is_some_and(ltp) {
+                add(Item::cell(item.fixture, c), name);
+            }
+        }
+    }
+    if !more.is_empty() {
+        keys.append(&mut more);
+        keys.sort_unstable();
+        keys.dedup();
+    }
+}
+
+/// The pairs a playback's cues can set, with those of the cells they reach.
+fn touched_keys<'a>(
+    fixtures: &BTreeMap<FixtureId, Fixture>,
+    profiles: &'a BTreeMap<String, Profile>,
+    p: &'a Playback,
+) -> Vec<(Item, &'a str)> {
+    let mut keys = sorted_keys(p.cues.iter().flat_map(|c| [&c.values, &c.dormant]));
+    cell_pairs(fixtures, profiles, &mut keys, false);
+    keys
 }
 
 /// The (item, attribute) pairs of an item's attribute map.
@@ -1936,24 +2088,26 @@ fn lacking<'a>(
     }
 }
 
-/// Sets what an LTP attribute holds; a cell without an entry of its own follows its fixture.
-fn put_held(
+/// Puts an LTP attribute back to what an item itself held: `None` takes a cell's own entry away,
+/// so that it follows its fixture again.
+fn set_held(
     held: &mut BTreeMap<Item, BTreeMap<String, Value>>,
     item: Item,
     name: &str,
-    value: Value,
+    value: Option<Value>,
 ) {
-    if item.cell.is_some() && held_value(held, item, name).is_none() {
-        return;
-    }
-    match (held.get_mut(&item).and_then(|a| a.get_mut(name)), item.cell) {
-        (Some(slot), _) => *slot = value,
-        (None, None) => {
-            held.entry(item)
-                .or_default()
-                .insert(name.to_string(), value);
+    let slot = held.get_mut(&item).and_then(|a| a.get_mut(name));
+    match (slot, value) {
+        (Some(slot), Some(v)) => *slot = v,
+        (None, Some(v)) => {
+            held.entry(item).or_default().insert(name.to_string(), v);
         }
-        (None, Some(_)) => {}
+        (Some(_), None) if item.cell.is_some() => {
+            if let Some(a) = held.get_mut(&item) {
+                a.remove(name);
+            }
+        }
+        _ => {}
     }
 }
 

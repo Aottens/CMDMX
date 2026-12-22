@@ -1,8 +1,18 @@
 # engine — State
 
-_Last updated: 2026-12-21 (FIX-149)_
+_Last updated: 2026-12-22 (FIX-131, FIX-135)_
 
 ## Current step
+FIX-135 (2026-12-22, IPC-07): a place in a client's queue is all that one tick's diff says (`Clients::broadcast_all`, a `Vec<String>`), still
+64 places and still one WebSocket message per item. A tick of 64 changes no longer drops every client.
+
+FIX-131 (2026-12-22, TML-09, 14, PRG-51): after a jump cells have what playing leaves them. All in `engine/timeline_run.rs`:
+- **In play.** A settle writes a cell only while `cell_in_play`, as the tick (`cells_in_play`, now `cells_without_playbacks` plus `spoken_for`).
+  `cell_pairs` adds the pairs that reach a cell: its other attributes and its fixture's. `set_held` puts an own value back or takes it away.
+- **Moments of their own.** `timeline_let_go` lets a released cell fade go when it arrived (`ListRun::arrived`), in that order.
+- **Tests.** Shows from seed `CELLS` on are of bars with values on cells; `tml_09_over_many_shows_with_cells` sweeps them (FROM, TO).
+- **Cost.** Without cells as before; with values on cells a jump is over TML-34's 10 ms, as it was (FIX-153).
+
 FIX-149 (2026-12-21, PRG-17): `Engine::wheel_layout` moves `DIMMER` to the front on I (the QLC+ MAC Aura starts with its
 shutter); test `prg_17_dimmer_is_the_first_wheel_on_i`. The programmer view and the daemon's surfaces read the same layout.
 

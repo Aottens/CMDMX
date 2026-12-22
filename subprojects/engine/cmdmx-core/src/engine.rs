@@ -12523,6 +12523,17 @@ impl Engine {
     /// value or a clear fade), Highlight, an active playback's cue or list fades, a release in
     /// progress. The tick merges those cells on their own.
     fn cells_in_play(&self, highlight: &Highlight) -> BTreeSet<Item> {
+        let mut items = self.cells_without_playbacks(highlight);
+        for (id, playback) in &self.playbacks {
+            if let Some(state) = self.states.get(id) {
+                items.extend(spoken_for(playback, state).filter(|i| i.cell.is_some()));
+            }
+        }
+        items
+    }
+
+    /// The part of `cells_in_play` that no playback's values decide.
+    fn cells_without_playbacks(&self, highlight: &Highlight) -> BTreeSet<Item> {
         let mut items: BTreeSet<Item> = self.stage().cell_items().collect();
         // PAT-48: a cell that froze a value of its own speaks for itself.
         for f in self.fixtures.values() {
@@ -12552,25 +12563,6 @@ impl Engine {
                     .chain(&highlight.others)
                     .filter(|i| i.cell.is_some()),
             );
-        }
-        for (id, playback) in &self.playbacks {
-            let Some(state) = self.states.get(id) else {
-                continue;
-            };
-            if state.activated.is_some() {
-                if is_list(playback) {
-                    items.extend(state.run.items().filter(|i| i.cell.is_some()));
-                } else {
-                    let values = playback.values().into_iter().flat_map(|v| v.keys());
-                    items.extend(values.filter(|i| i.cell.is_some()));
-                }
-            }
-            if let Some(release) = &state.release {
-                items.extend(release.entries.keys().filter(|i| i.cell.is_some()));
-            }
-            for fall in &state.falls {
-                items.extend(fall.entries.keys().filter(|i| i.cell.is_some()));
-            }
         }
         items
     }
@@ -12856,6 +12848,33 @@ impl Engine {
     pub fn drain_warnings(&mut self) -> Vec<Warning> {
         std::mem::take(&mut self.warnings)
     }
+}
+
+/// The items a playback speaks for: its cue or list fades while active, its release and falls.
+fn spoken_for<'a>(
+    playback: &'a Playback,
+    state: &'a PlaybackState,
+) -> impl Iterator<Item = Item> + 'a {
+    let active = state.activated.is_some();
+    let fades = (active && is_list(playback)).then(|| state.run.items());
+    let look = (active && !is_list(playback))
+        .then(|| playback.values())
+        .flatten();
+    let going = state.release.iter().chain(&state.falls);
+    (fades.into_iter().flatten())
+        .chain(look.into_iter().flat_map(|v| v.keys().copied()))
+        .chain(going.flat_map(|r| r.entries.keys().copied()))
+}
+
+/// Whether `item` is among `spoken_for` of the playback, without walking them.
+fn speaks_for(playback: &Playback, state: &PlaybackState, item: Item) -> bool {
+    let active = state.activated.is_some()
+        && if is_list(playback) {
+            state.run.has_item(item)
+        } else {
+            playback.values().is_some_and(|v| v.contains_key(&item))
+        };
+    active || (state.release.iter().chain(&state.falls)).any(|r| r.entries.contains_key(&item))
 }
 
 /// The whole-fixture items of a list, as fixture ids.

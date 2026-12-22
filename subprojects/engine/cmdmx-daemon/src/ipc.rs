@@ -64,7 +64,8 @@ use crate::output::OutputState;
 use crate::output::{shown, OutputStatus};
 use crate::shows::{valid_name, Opened, ShowRequest, ShowState, Shows};
 
-/// Messages a client may have queued before it is disconnected (IPC-07).
+/// Entries a client may have queued before it is disconnected (IPC-07); an entry is what one tick
+/// says at once, so a tick that changes much does not drop a client that reads.
 const QUEUE: usize = 64;
 
 /// The protocol version this engine speaks; a command naming another is refused (IPC-41).
@@ -1281,7 +1282,7 @@ impl Drop for AssistantGone<'_> {
 }
 
 pub enum Event {
-    Connected(SyncSender<String>),
+    Connected(SyncSender<Vec<String>>),
     Command(Command),
     /// AST-04: an assistant client connected (`true`) or went.
     Assistant(bool),
@@ -5995,7 +5996,7 @@ impl Published {
 /// Outgoing queues of all connected clients, owned by the tick thread.
 #[derive(Default)]
 pub struct Clients {
-    queues: Vec<SyncSender<String>>,
+    queues: Vec<SyncSender<Vec<String>>>,
     /// The last warning sent, for OSC `/cmdmx/message` (CTL-37).
     pub last_warning: String,
     /// IPC-51: the last `MESSAGES_KEPT` warnings and notices, oldest first.
@@ -6015,16 +6016,22 @@ pub struct HistoryMessage {
 
 impl Clients {
     /// Queue the snapshot first; a client that cannot even take that is not kept.
-    pub fn add(&mut self, tx: SyncSender<String>, snapshot: &str) {
-        if tx.try_send(snapshot.to_string()).is_ok() {
+    pub fn add(&mut self, tx: SyncSender<Vec<String>>, snapshot: &str) {
+        if tx.try_send(vec![snapshot.to_string()]).is_ok() {
             self.queues.push(tx);
         }
     }
 
     /// Never blocks: a client whose queue is full or closed is dropped (IPC-07).
     pub fn broadcast(&mut self, msg: &str) {
-        self.queues
-            .retain(|tx| tx.try_send(msg.to_string()).is_ok());
+        self.broadcast_all(vec![msg.to_string()]);
+    }
+
+    /// As `broadcast`, for what one tick says at once: the messages take one place in a queue.
+    pub fn broadcast_all(&mut self, msgs: Vec<String>) {
+        if !msgs.is_empty() {
+            self.queues.retain(|tx| tx.try_send(msgs.clone()).is_ok());
+        }
     }
 
     /// IPC-51: keep the message and tell every client.
@@ -6614,7 +6621,7 @@ impl Context {
         let locked = &*self.locked;
         let allowed = &*self.allowed;
         let devices = &self.devices;
-        let (tx, out) = sync_channel::<String>(QUEUE);
+        let (tx, out) = sync_channel::<Vec<String>>(QUEUE);
         if events.send(Event::Connected(tx)).is_err() {
             return;
         }
@@ -7057,9 +7064,11 @@ impl Context {
             }
             loop {
                 match out.try_recv() {
-                    Ok(msg) => {
-                        if ws.send(Message::text(msg)).is_err() {
-                            return;
+                    Ok(msgs) => {
+                        for msg in msgs {
+                            if ws.send(Message::text(msg)).is_err() {
+                                return;
+                            }
                         }
                     }
                     Err(TryRecvError::Empty) => break,
@@ -9956,10 +9965,10 @@ mod tests {
         clients.add(tx, "snapshot");
         clients.warning("too hot");
         clients.notice("Group 5");
-        assert_eq!(rx.try_recv().unwrap(), "snapshot");
+        assert_eq!(rx.try_recv().unwrap(), ["snapshot"]);
         let (w, n) = (
-            parse(&rx.try_recv().unwrap()),
-            parse(&rx.try_recv().unwrap()),
+            parse(&rx.try_recv().unwrap()[0]),
+            parse(&rx.try_recv().unwrap()[0]),
         );
         assert_eq!(
             (&w["type"], &w["message"]),
@@ -10258,8 +10267,30 @@ mod tests {
         drop(gone_rx);
         clients.broadcast("delta");
         assert_eq!(clients.len(), 1);
-        assert_eq!(ok_rx.try_recv().unwrap(), "snap");
-        assert_eq!(ok_rx.try_recv().unwrap(), "delta");
+        assert_eq!(ok_rx.try_recv().unwrap(), ["snap"]);
+        assert_eq!(ok_rx.try_recv().unwrap(), ["delta"]);
+    }
+
+    /// FIX-135: what one tick has to say is one place in the queue, however much it is, and a
+    /// client that stops reading is still dropped.
+    #[test]
+    fn ipc_07_a_tick_with_many_changes_is_one_place_in_the_queue() {
+        let mut clients = Clients::default();
+        let (tx, rx) = sync_channel(QUEUE);
+        clients.add(tx, "snap");
+        let many: Vec<String> = (0..10 * QUEUE).map(|n| n.to_string()).collect();
+        clients.broadcast_all(many.clone());
+        assert_eq!(clients.len(), 1);
+        assert_eq!(rx.try_recv().unwrap(), ["snap"]);
+        assert_eq!(rx.try_recv().unwrap(), many, "all of them, in order");
+        clients.broadcast_all(Vec::new());
+        assert!(rx.try_recv().is_err(), "nothing to say takes no place");
+        for _ in 0..QUEUE {
+            clients.broadcast_all(many.clone());
+        }
+        assert_eq!(clients.len(), 1);
+        clients.broadcast_all(many);
+        assert_eq!(clients.len(), 0, "it stopped reading");
     }
 
     fn connect(addr: SocketAddr) -> tungstenite::WebSocket<TcpStream> {
@@ -10282,7 +10313,7 @@ mod tests {
         let Event::Connected(tx) = next_event(&rx) else {
             panic!("expected Connected")
         };
-        tx.send(snapshot(
+        tx.send(vec![snapshot(
             &engine(),
             &[],
             &show_state(),
@@ -10292,7 +10323,7 @@ mod tests {
             false,
             &serde_json::Value::Null,
             false,
-        ))
+        )])
         .unwrap();
         let msg = ws.read().unwrap();
         assert_eq!(parse(msg.to_text().unwrap())["type"], "snapshot");
