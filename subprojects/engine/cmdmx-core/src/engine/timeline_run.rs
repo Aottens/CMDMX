@@ -1341,6 +1341,24 @@ impl Engine {
             return;
         };
         let (pb, hand, wake) = (t.playback, t.hand, t.wake);
+        let active = self.states.get(&pb).is_some_and(PlaybackState::is_active);
+        // PBK-25: the wake of a playback that was killed since goes with it.
+        if matches!(thing, Thing::Wake) && !active {
+            if let Some(t) = run.tracks.get_mut(ti) {
+                t.wake = None;
+            }
+            return;
+        }
+        // PBK-25: the event may fire it and so kill its group mates; what they have at `s` is
+        // settled first, as the ticks would have.
+        let mates = if active {
+            Vec::new()
+        } else {
+            self.active_group_mates(pb)
+        };
+        for &mate in &mates {
+            self.timeline_settle_to(mate, s, None, run);
+        }
         if let Some(state) = self.states.get_mut(&pb) {
             state.run.finish(s);
         }
@@ -1428,6 +1446,23 @@ impl Engine {
             }
             self.cue_fx = fx;
         }
+        for mate in mates {
+            if !self.states.get(&mate).is_some_and(PlaybackState::is_active) {
+                self.update_one(mate, s); // its release counts from `s`
+            }
+        }
+    }
+
+    /// The other active playbacks of a playback's group (PBK-25); nothing without a group.
+    fn active_group_mates(&self, id: PlaybackId) -> Vec<PlaybackId> {
+        let Some(group) = self.playbacks.get(&id).and_then(|p| p.group) else {
+            return Vec::new();
+        };
+        let active = |other| self.states.get(other).is_some_and(PlaybackState::is_active);
+        (self.playbacks.iter())
+            .filter(|(other, p)| **other != id && p.group == Some(group) && active(other))
+            .map(|(other, _)| *other)
+            .collect()
     }
 
     /// A clip start or a cue event takes the track back from a hand.

@@ -32,6 +32,8 @@ const WIDE: u32 = 12;
 const CELLS: u64 = 1 << 32;
 /// A show from this seed on also has pixel-map effects on the cells (FIX-154).
 const MAPS: u64 = 2 << 32;
+/// From this one on on fixtures again, with most playbacks in one of two groups (FIX-132).
+const GROUPS: u64 = 3 << 32;
 
 fn engine_of(fixtures: u32, playbacks: Vec<Json>) -> Engine {
     let patch: Vec<Json> = (1..=fixtures)
@@ -83,12 +85,14 @@ struct Dice(u64, Kind);
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Kind {
     Fixtures,
+    Groups,
     Cells,
     Maps,
 }
 
 fn kind(seed: u64) -> Kind {
     match seed {
+        GROUPS.. => Kind::Groups,
         MAPS.. => Kind::Maps,
         CELLS.. => Kind::Cells,
         _ => Kind::Fixtures,
@@ -196,6 +200,9 @@ fn playback(d: &mut Dice, id: u32) -> Json {
         "id": id, "release_time": d.pick(&TIMES),
         "priority": d.pick(&["Normal", "Normal", "Normal", "High"])
     });
+    if d.1 == Kind::Groups && !d.one(4) {
+        pb["group"] = json!(1 + d.below(2));
+    }
     if d.one(2) {
         pb["cues"] = json!([cue(d, 1)]);
         pb["fader_mode"] = json!(d.pick(&[0, 1, 2]));
@@ -272,7 +279,7 @@ fn show(seed: u64, playbacks: u32, length: u32, items: u32) -> Engine {
     }
     all.push(json!({"id": TL, "kind": "Timeline", "cues": [], "page": 20, "slot": 1,
         "timeline": {"length": length, "tracks": tracks, "at_end": "Hold", "next_id": next_id + 1}}));
-    if seed >= CELLS {
+    if kind(seed) >= Kind::Cells {
         return bars(all);
     }
     engine_of(FIXTURES, all)
@@ -421,6 +428,14 @@ fn tml_09_also_with_map_effects_on_cells() {
     }
 }
 
+/// FIX-132: the same with playback groups (PBK-25).
+#[test]
+fn tml_09_also_with_playback_groups() {
+    for seed in GROUPS + 1..=GROUPS + 200 {
+        same_after_jump(seed, 1 + (seed % 6) as u32, 20_000, 12);
+    }
+}
+
 /// The same over many more shows, a minute or two on all cores: by hand, with
 /// `--release -- --ignored`. `FROM` and `TO` choose other seeds.
 #[test]
@@ -461,6 +476,13 @@ fn tml_09_over_many_shows_with_cells() {
 #[ignore]
 fn tml_09_over_many_shows_with_map_effects() {
     over_many(MAPS);
+}
+
+/// The same with playback groups, counted from `GROUPS`.
+#[test]
+#[ignore]
+fn tml_09_over_many_shows_with_groups() {
+    over_many(GROUPS);
 }
 
 fn over_many(first: u64) {
@@ -1025,6 +1047,48 @@ fn tml_09_a_jump_back_leaves_a_cell_nothing_of_later() {
         (3, 8_000, 9_000, json!({"1.1": {"White": 1.0}})),
     ];
     assert_eq!(on_cells(&looks, 12.0, 3.0)[3], 51);
+}
+
+/// FIX-132: a look whose group mate is fired by the timeline is killed in the middle of its fade:
+/// what it leaves is what it had at that moment, and its release starts there.
+#[test]
+fn tml_09_a_look_killed_by_its_group_leaves_what_it_had_then() {
+    // Mask P: the pan of the look that is killed is released over 2 s, its zoom stays.
+    let all = vec![
+        json!({"id": 1, "group": 1, "release_time": 2.0, "release_mask": ["P"],
+            "cues": [{"fade_in": 8.0, "values": {"1": {"Dimmer": 1.0, "Pan": 1.0, "Zoom": 1.0}}}]}),
+        json!({"id": 2, "group": 1, "release_time": 0.0, "values": {"2": {"Dimmer": 1.0}}}),
+        json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9, "tracks": [
+            {"playback": 1, "clips": [{"id": 1, "start": 0, "points": [[0, 1.0], [19_000, 1.0]]}]},
+            {"playback": 2, "clips": [{"id": 2, "start": 4_000, "points": [[0, 1.0], [2_000, 1.0]]}]}]}}),
+    ];
+    for t in [4.0, 5.0, 9.0] {
+        let expected = played(&mut engine_of(FIXTURES, all.clone()), t, 3.0);
+        assert!(expected[1][3].abs_diff(128) <= 1, "{}", expected[1][3]);
+        for from in [0.0, 12.0] {
+            let got = jumped(&mut engine_of(FIXTURES, all.clone()), from, t, 3.0);
+            close(&expected, &got, &format!("from {from} to {t}"));
+        }
+    }
+}
+
+/// FIX-132: a list that its group killed stays off: the link that was on its way went with it.
+#[test]
+fn tml_09_a_list_killed_by_its_group_does_not_come_back_by_its_link() {
+    let all = vec![
+        json!({"id": 1, "group": 1, "release_time": 0.0,
+            "list": {"fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal", "tracking": true},
+            "cues": [{"number": 1, "values": {"1": {"Dimmer": 1.0}}},
+                {"number": 2, "link": {"type": "After", "offset": 4.0}, "values": {"1": {"Dimmer": 0.5}}}]}),
+        json!({"id": 2, "group": 1, "release_time": 0.0, "values": {"2": {"Dimmer": 1.0}}}),
+        json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9, "tracks": [
+            {"playback": 1, "cues": [{"id": 1, "time": 0, "cue": 1}]},
+            {"playback": 2, "clips": [{"id": 2, "start": 2_000, "points": [[0, 1.0], [15_000, 1.0]]}]}]}}),
+    ];
+    let expected = played(&mut engine_of(FIXTURES, all.clone()), 8.0, 1.0);
+    assert_eq!((expected[0][0], expected[0][4]), (0, 255));
+    let got = jumped(&mut engine_of(FIXTURES, all), 0.0, 8.0, 1.0);
+    close(&expected, &got, "to 8");
 }
 
 /// FIX-154: the review's show: a look with a map effect on its cells keeps them in play, so they
