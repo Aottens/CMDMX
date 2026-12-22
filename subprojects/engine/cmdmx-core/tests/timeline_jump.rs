@@ -1140,6 +1140,148 @@ fn tml_09_the_links_of_a_list_that_a_clip_fires_run_on() {
     }
 }
 
+/// FIX-155: a jump kills a look of the group that a hand raised, but leaves its values: the event
+/// that kills it lies before the moment it was raised.
+#[test]
+fn tml_09_a_jump_leaves_the_values_of_a_group_mate_raised_by_hand() {
+    let clip = |id: u32, start: u32, long: u32| json!({"playback": id, "clips": [{"id": id, "start": start, "points": [[0, 1.0], [long, 1.0]]}]});
+    // The second time a look with a clip after the position can touch that pan too.
+    for tracks in [
+        json!([clip(1, 2_000, 50_000)]),
+        json!([clip(1, 2_000, 50_000), clip(2, 55_000, 1_000)]),
+    ] {
+        let mut e = engine_of(
+            FIXTURES,
+            vec![
+                json!({"id": 1, "group": 1, "values": {"2": {"Dimmer": 1.0}}}),
+                json!({"id": 2, "values": {"1": {"Pan": 0.5}}}),
+                json!({"id": 5, "group": 1, "release_mask": [], "cues": [{"fade_in": 1.0, "values": {"1": {"Pan": 1.0}}}]}),
+                json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": tracks}}),
+            ],
+        );
+        played(&mut e, 1.0, 0.0);
+        e.timeline_seek(TL, 0.5, 101.025).unwrap();
+        e.set_fader(5, 1.0, 101.05).unwrap();
+        let at = frames(&mut e, 101.05, 1.2).pop().unwrap();
+        assert_eq!((at[1], at[4]), (255, 0));
+        e.timeline_seek(TL, 40.0, 102.275).unwrap();
+        let after = frames(&mut e, 102.275, 5.0);
+        assert_eq!((after[0][1], after[200][1], after[0][4]), (255, 255, 255));
+    }
+}
+
+/// A list with a cue at Pan 0.2 and one at 0.8, `offset` seconds after it.
+fn linked(id: u32, offset: f64) -> Json {
+    json!({"id": id, "list": {"fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal", "tracking": true},
+        "cues": [{"number": 1, "values": {"1": {"Pan": 0.2}}},
+            {"number": 2, "link": {"type": "After", "offset": offset}, "values": {"1": {"Pan": 0.8}}}]})
+}
+
+/// FIX-156: the link of a list runs on when the timeline starts again (`Loop`), after a clip and
+/// after a cue event.
+#[test]
+fn tml_12_a_link_runs_on_into_the_next_round() {
+    let clip = json!({"playback": 1, "clips": [{"id": 1, "start": 0, "points": [[0, 1.0], [9_000, 1.0]]}]});
+    let event = json!({"playback": 1, "cues": [{"id": 1, "time": 6_000, "cue": 1}]});
+    // Open at the end and falling; a list has no fader modes (CUE-15).
+    let open = json!({"playback": 1, "clips": [{"id": 1, "start": 0, "points": [[0, 1.0], [20_000, 0.2]]}]});
+    // From 0 s and from 6 s: due at 12 s.
+    for (track, offset, mode) in [(clip, 12.0, 0), (event, 6.0, 0), (open, 12.0, 1)] {
+        let mut list = linked(1, offset);
+        list["fader_mode"] = json!(mode);
+        let mut e = engine_of(
+            FIXTURES,
+            vec![
+                list,
+                json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 10_000, "next_id": 9,
+                    "at_end": "Loop", "tracks": [track]}}),
+            ],
+        );
+        let pan: Vec<u8> = (played(&mut e, 11.8, 0.4).iter()).map(|f| f[1]).collect();
+        assert_eq!((pan[0], pan[7], pan[9]), (51, 51, 204), "{pan:?}");
+    }
+}
+
+/// FIX-156, review of #609: a list that its group killed has no link any more (CUE-17): a hand
+/// that raises it later, in the same round or the next, starts no cue.
+#[test]
+fn tml_10_a_hand_on_a_killed_list_gets_no_old_link() {
+    for raised in [9.5, 10.5] {
+        let mut list = linked(1, 8.0);
+        list["list"]["fire_first_cue"] = json!(false);
+        list["group"] = json!(1);
+        list["release_time"] = json!(0.0);
+        let mut e = engine_of(
+            FIXTURES,
+            vec![
+                list,
+                json!({"id": 2, "group": 1, "release_time": 0.0, "values": {"2": {"Dimmer": 1.0}}}),
+                json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 10_000, "next_id": 9, "at_end": "Loop", "tracks": [
+                    {"playback": 1, "cues": [{"id": 1, "time": 5_000, "cue": 1}]},
+                    {"playback": 2, "clips": [{"id": 2, "start": 7_000, "points": [[0, 1.0], [2_000, 1.0]]}]}]}}),
+            ],
+        );
+        played(&mut e, raised, 0.0);
+        let now = 100.025 + raised + TICK;
+        e.set_fader(1, 0.0, now).unwrap();
+        e.set_fader(1, 1.0, now).unwrap();
+        // To 14 s: past where the link was due, before the event of the next round.
+        let pan: Vec<u8> = (frames(&mut e, now, 13.9 - raised).iter())
+            .map(|f| f[1])
+            .collect();
+        assert!(pan.iter().all(|p| *p != 204), "raised at {raised}: {pan:?}");
+    }
+}
+
+/// FIX-156: the link of a list goes over with it to the timeline that takes it (TML-11).
+#[test]
+fn tml_11_a_link_goes_over_with_its_list() {
+    let mut e = engine_of(
+        FIXTURES,
+        vec![
+            linked(1, 12.0),
+            json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
+                {"playback": 1, "clips": [{"id": 1, "start": 0, "points": [[0, 1.0], [50_000, 1.0]]}]}]}}),
+            json!({"id": 98, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
+                {"playback": 1, "clips": [{"id": 1, "start": 50_000, "points": [[0, 1.0], [5_000, 1.0]]}]}]}}),
+        ],
+    );
+    played(&mut e, 5.0, 0.0);
+    e.timeline_play(98, 105.025).unwrap();
+    let pan: Vec<u8> = (frames(&mut e, 105.05, 8.0).iter()).map(|f| f[1]).collect();
+    // 7 s left when it goes over.
+    assert_eq!((pan[0], pan[276], pan[282]), (51, 51, 204));
+}
+
+/// FIX-156, review of #609: Stop on a paused timeline puts its position at the start; the link
+/// keeps the time it had left, for a timeline that takes the list and for a hand.
+#[test]
+fn tml_06_a_link_keeps_its_time_left_when_stop_goes_back_to_the_start() {
+    for hand in [false, true] {
+        let mut e = engine_of(
+            FIXTURES,
+            vec![
+                linked(1, 12.0),
+                json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
+                    {"playback": 1, "cues": [{"id": 1, "time": 0, "cue": 1}]}]}}),
+                json!({"id": 98, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
+                    {"playback": 1, "cues": [{"id": 1, "time": 50_000, "cue": 1}]}]}}),
+            ],
+        );
+        played(&mut e, 10.0, 0.0);
+        e.timeline_stop(TL, 110.05).unwrap();
+        e.timeline_stop(TL, 110.05).unwrap();
+        if hand {
+            e.set_fader(1, 0.5, 110.05).unwrap();
+        } else {
+            e.timeline_play(98, 110.05).unwrap();
+        }
+        let pan: Vec<u8> = (frames(&mut e, 110.05, 3.0).iter()).map(|f| f[1]).collect();
+        // 2 s left when it stopped.
+        assert_eq!((pan[0], pan[76], pan[84]), (51, 51, 204), "hand {hand}");
+    }
+}
+
 /// FIX-154: the review's show: a look with a map effect on its cells keeps them in play, so they
 /// keep the white they had when it ended.
 #[test]
