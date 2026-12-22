@@ -5,6 +5,17 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-22 — A waiting link that falls due on a muted track lapses (TML-10, CUE-20, FIX-157)
+
+**Decision (owner):** when the moment of a list's waiting link passes while its track on the timeline is muted, the link
+is gone: also after a seek back, and also when a hand or another timeline takes the list later. One that is not due yet
+stays. After an unmute the track goes where playing would have left it, as before (TML-14).
+**Alternative:** run it later, when the list is taken over.
+**Reasoning:** a muted track does nothing; a link kept for later started a cue in the middle of the next song.
+**Reversal trigger:** an operator who mutes a track for a moment and misses the cue that was due.
+
+---
+
 ## 2026-12-22 — The harness runs on Opus 5.6 and Sonnet 5.6; its prompts stay as they are
 
 **Decision:** The review's orchestrator runs on `claude-opus-5-6` (ARV-03), and `review.yml` pins `claude-code-action`

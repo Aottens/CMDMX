@@ -11,7 +11,8 @@ FIX-132, FIX-133, FIX-154 (2026-12-22, TML-07, 09, PBK-25, FX-82): three more th
   playback that is off does nothing. In a jump a mate it does not replay is settled at the jump's end, not at the event (FIX-155).
 - **Lists on clips** (a look that became a list). Around a clip's event the link goes back into the list and is taken out again (`give_link`,
   `take_link`), so the list itself keeps, replaces or drops it. Only a cue event puts the fader at full.
-  A waiting link goes into the next round of a loop, and back to the list when another timeline takes it over (FIX-156).
+  A waiting link goes into the next round of a loop, and back to the list when another timeline takes it over (FIX-156);
+  one that falls due while its track is muted lapses (FIX-157).
 - **Tests.** Shows from seed `MAPS`, `GROUPS` and `CLIP_LISTS` on; each has its `tml_09_over_many_shows_with_…` sweep.
 
 FIX-135 (2026-12-22, IPC-07): a place in a client's queue is all that one tick's diff says (`Clients::broadcast_all`, a `Vec<String>`), still

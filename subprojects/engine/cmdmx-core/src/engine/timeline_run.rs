@@ -1233,6 +1233,17 @@ impl Engine {
             after = Some(key);
         }
         self.connected = connected; // TML-13: a chase the timeline fires takes no Go block
+
+        // TML-10: a link that falls due on a muted track lapses.
+        if let Some(muted) = self.timeline_muted.get(&run.id) {
+            for t in run.tracks.iter_mut() {
+                if muted.contains(&t.playback)
+                    && matches!(t.wake, Some((at, Wake::Link(_))) if at <= span.upto + EPS)
+                {
+                    t.wake = None;
+                }
+            }
+        }
     }
 
     /// The next thing after `after` in `span`, over all tracks that are not muted: a wake, an
