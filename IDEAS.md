@@ -120,6 +120,7 @@ the backlog, not the whole idea.
 | IDEA-92 | An independent lighting designer tests every release candidate before its tag: a fresh agent with only a user's view (the manual, the app, CMDMXVIZ), a venue, a rig and a goal; where it gets stuck becomes a FIX row | built (LDB-01, LDB-02); spec `ld-review.md` LDR-01..21; LDB-03 todo | harness and tooling, used before each release from after Christmas 2026 (owner 2026-12-21); the Christmas build pause does not apply | `release.md` (REL-35), the skill `.claude/skills/ld/`, `check-tracking.py`, `tests/manual/runs/` |
 | IDEA-93 | Say why a lamp stays dark: when the programmer opens a dimmer and a master, blackout, parking or Blind keeps it closed, CMDMX says which one, without a right-click | captured | 1, after 1.0 (proposed) | UI-57 and IPC-60 (`why` already knows it), GRM, PAT-30, the programmer |
 | IDEA-94 | A hazer or smoke machine as a level of its own: 0 is always 0, a choice per machine whether blackout and the Grand Master reach it, perhaps one fader that holds all haze back | captured | 1, after 1.0 (proposed) | the profiles (LIB), PAT-54, ENG, GRM, PBK-17 (FIX-160) |
+| IDEA-95 | A control surface held on a page of its own: the screen shows page 1 while the controller plays page 4, so two rows of faders are at hand at once | captured | 1, after 1.0 (proposed) | CTL, UI (the Control screen) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1719,3 +1720,17 @@ playback and fade modes say nothing about hazers.
 merge and the masters.
 **Open questions:** does blackout stop haze by default? Does the fan follow the haze, or keep running to clear the machine?
 How is a hazer recognised in a QLC+ or GDTF file? What happens to shows that already hold haze values?
+
+### IDEA-95 — A control surface held on its own page (2026-12-22)
+**Owner's intent:** let a MIDI controller play a page that is not the one on the screen, "zodat je eigenlijk 2 rijen
+faders in 1x kan doen": lock the controller to a page, not the fader, "want die verschuift dan mee over alle paginas".
+The owner remembers this from Onyx; its manual pages we could reach did not confirm how it works there.
+**The idea:** per enabled device a choice, *Follow the screen* (as now) or *Page n*. A device on its own page keeps its
+faders, buttons and feedback there whatever the screen shows, and its own page keys turn only that device.
+**What works today:** a binding to `fader 4.1` instead of `fader 1` is fixed to page 4 (CTL-05), one binding at a time.
+**Triage:** phase 1 proposed, after 1.0; the owner confirms the phase.
+**What it touches now:** nothing. Later the handle-relative targets, the Mackie profile's bank keys (CTL-32), feedback
+after a page change (CTL-21), OSC clients and the Control screen.
+**Open questions:** does the choice belong to the Mac, as mappings do, or to the show? What does a handle locked to every
+page (PBK-07) do on the device's page: cover the slot there too, or not? Does the screen show which page a device is on, or
+a second row of faders? What does Unfold (CTL-76) do on such a device?
