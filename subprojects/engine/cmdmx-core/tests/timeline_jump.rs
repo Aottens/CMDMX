@@ -30,6 +30,8 @@ const FIXTURES: u32 = 6;
 const WIDE: u32 = 12;
 /// A show from this seed on is of bars, with values on cells (FIX-131).
 const CELLS: u64 = 1 << 32;
+/// A show from this seed on also has pixel-map effects on the cells (FIX-154).
+const MAPS: u64 = 2 << 32;
 
 fn engine_of(fixtures: u32, playbacks: Vec<Json>) -> Engine {
     let patch: Vec<Json> = (1..=fixtures)
@@ -75,7 +77,23 @@ fn patched(patch: Vec<Json>, playbacks: Vec<Json>) -> Engine {
 }
 
 /// xorshift: the same shows on every machine and every run.
-struct Dice(u64, bool);
+struct Dice(u64, Kind);
+
+/// What the values of a random show are on.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Kind {
+    Fixtures,
+    Cells,
+    Maps,
+}
+
+fn kind(seed: u64) -> Kind {
+    match seed {
+        MAPS.. => Kind::Maps,
+        CELLS.. => Kind::Cells,
+        _ => Kind::Fixtures,
+    }
+}
 
 impl Dice {
     fn next(&mut self) -> u64 {
@@ -100,7 +118,7 @@ impl Dice {
 
 /// Values for one to three fixtures: not every look holds every attribute.
 fn values(d: &mut Dice) -> Json {
-    if d.1 {
+    if d.1 >= Kind::Cells {
         return cell_values(d);
     }
     let mut out = serde_json::Map::new();
@@ -153,7 +171,24 @@ fn cue(d: &mut Dice, n: u32) -> Json {
     if d.one(2) {
         cue["fade_out"] = json!(d.pick(&TIMES));
     }
+    if d.1 == Kind::Maps && !d.one(3) {
+        let members: Vec<String> = (0..=d.below(3))
+            .map(|_| format!("{}.{}", 1 + d.below(FIXTURES), 1 + d.below(2)))
+            .collect();
+        cue["effects"] = json!([map(d.pick(&["Colour", "Dimmer"]), &members)]);
+    }
     cue
+}
+
+/// A pixel-map effect over `members`. All its colours are the same, so it looks the same wherever
+/// its clock is: effects start at their beginning after a jump (TML-09).
+fn map(output: &str, members: &[impl AsRef<str>]) -> Json {
+    let blue = json!({"r": 0.0, "g": 0.0, "b": 1.0});
+    let members: Vec<Json> = (members.iter())
+        .map(|m| serde_json::to_value(m.as_ref().parse::<Item>().unwrap()).unwrap())
+        .collect();
+    json!({"shape": {"Map": "Linear"}, "attributes": [output], "members": members,
+           "colours": [blue, blue], "map": {"output": output}})
 }
 
 fn playback(d: &mut Dice, id: u32) -> Json {
@@ -191,7 +226,7 @@ fn playback(d: &mut Dice, id: u32) -> Json {
 /// A show of `playbacks` looks and lists, and a timeline of `length` ms with about `items` clips
 /// and events on them.
 fn show(seed: u64, playbacks: u32, length: u32, items: u32) -> Engine {
-    let d = &mut Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, seed >= CELLS);
+    let d = &mut Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, kind(seed));
     let mut all: Vec<Json> = (1..=playbacks).map(|id| playback(d, id)).collect();
     let mut tracks = Vec::new();
     let mut next_id = 1;
@@ -305,7 +340,7 @@ fn close(a: &[Vec<u8>], b: &[Vec<u8>], what: &str) {
 }
 
 fn same_after_jump(seed: u64, playbacks: u32, length: u32, items: u32) {
-    let d = &mut Dice(seed | 1 << 40, false);
+    let d = &mut Dice(seed | 1 << 40, Kind::Fixtures);
     let end = f64::from(length) / 1000.0;
     for k in 0..4 {
         // Mostly anywhere; also onto the exact moment of an event.
@@ -378,6 +413,14 @@ fn tml_09_also_with_values_on_cells() {
     }
 }
 
+/// FIX-154: the same with pixel-map effects on cells.
+#[test]
+fn tml_09_also_with_map_effects_on_cells() {
+    for seed in MAPS + 1..=MAPS + 60 {
+        same_after_jump(seed, 1 + (seed % 6) as u32, 20_000, 12);
+    }
+}
+
 /// The same over many more shows, a minute or two on all cores: by hand, with
 /// `--release -- --ignored`. `FROM` and `TO` choose other seeds.
 #[test]
@@ -410,6 +453,17 @@ fn tml_09_over_many_shows() {
 #[test]
 #[ignore]
 fn tml_09_over_many_shows_with_cells() {
+    over_many(CELLS);
+}
+
+/// The same with pixel-map effects, counted from `MAPS`.
+#[test]
+#[ignore]
+fn tml_09_over_many_shows_with_map_effects() {
+    over_many(MAPS);
+}
+
+fn over_many(first: u64) {
     let seed = |name: &str, or: u64| {
         let set = std::env::var(name).ok();
         set.map_or(or, |v| v.parse().unwrap())
@@ -425,7 +479,7 @@ fn tml_09_over_many_shows_with_cells() {
                 if k > to {
                     break;
                 }
-                let one = || same_after_jump(CELLS + k, 1 + (k % 6) as u32, 20_000, 12);
+                let one = || same_after_jump(first + k, 1 + (k % 6) as u32, 20_000, 12);
                 if let Err(e) = std::panic::catch_unwind(one) {
                     let what = e.downcast_ref::<String>().cloned().unwrap_or_default();
                     wrong.lock().unwrap().push((1 + k % 6, k, what));
@@ -449,7 +503,10 @@ fn tml_09_over_many_shows_with_cells() {
 
 #[test]
 fn tml_09_playing_does_not_depend_on_the_tick_grid() {
-    for seed in (1..=40).chain(CELLS + 1..=CELLS + 40) {
+    for seed in (1..=40)
+        .chain(CELLS + 1..=CELLS + 40)
+        .chain(MAPS + 1..=MAPS + 40)
+    {
         let t = 13.371;
         let grid = played(&mut show(seed, 4, 20_000, 14), t, 3.0);
         let e = &mut show(seed, 4, 20_000, 14);
@@ -731,7 +788,7 @@ fn limits() -> Engine {
 
 /// Movers, or with `cells` bars whose looks set both cells.
 fn big(playbacks: u32, items: u32, length: u32, mode: u8, cells: bool) -> Engine {
-    let d = &mut Dice(0xC0FFEE, false);
+    let d = &mut Dice(0xC0FFEE, Kind::Fixtures);
     let fixtures = 100;
     let mut all = Vec::new();
     let mut tracks = Vec::new();
@@ -842,7 +899,7 @@ fn tml_34_a_tick_costs_at_most_2_ms_more_and_a_jump_at_most_10_ms() {
     // A tick with a jump and, right after it, one without: what the jump adds, at the median and
     // at 99 %, so that a busy machine weighs on both.
     let jump_costs = |name: &str, mut e: Engine, mut now: f64, length: u32| {
-        let d = &mut Dice(77, false);
+        let d = &mut Dice(77, Kind::Fixtures);
         let (mut jump, mut plain) = (Vec::new(), Vec::new());
         for _ in 0..jumps() {
             now += TICK;
@@ -968,6 +1025,65 @@ fn tml_09_a_jump_back_leaves_a_cell_nothing_of_later() {
         (3, 8_000, 9_000, json!({"1.1": {"White": 1.0}})),
     ];
     assert_eq!(on_cells(&looks, 12.0, 3.0)[3], 51);
+}
+
+/// FIX-154: the review's show: a look with a map effect on its cells keeps them in play, so they
+/// keep the white they had when it ended.
+#[test]
+fn tml_09_the_cells_of_a_map_effect_are_in_play() {
+    let on = |id: u32, values: Json| json!({"id": id, "release_time": 0.0, "values": values});
+    let clip = |id: u32, start: u32, long: u32| json!({"playback": id, "clips": [{"id": id, "start": start, "points": [[0, 1.0], [long, 1.0]]}]});
+    // The effect's look holds the bar itself, or nothing of it: its cells are in play all the same.
+    for own in [true, false] {
+        let mut first = on(1, json!({}));
+        let white = json!({"1": {"Dimmer": 1.0, "White": 0.2}});
+        first["cues"] = json!([{"values": if own { white.clone() } else { json!({}) },
+            "effects": [map("Colour", &["1.1", "1.2"])]}]);
+        let all = vec![
+            first,
+            on(2, json!({"1": {"White": 1.0}})),
+            on(3, json!({"1": {"Dimmer": 1.0}, "1.1": {"Dimmer": 1.0}})),
+            on(4, if own { json!({}) } else { white }),
+            json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9,
+                "tracks": [clip(1, 0, 4_000), clip(2, 5_000, 1_000), clip(3, 8_000, 7_000), clip(4, 1_000, 1_000)]}}),
+        ];
+        let expected = played(&mut bars(all.clone()), 9.0, 1.0);
+        assert_eq!(expected[0][7], 51);
+        for from in [0.0, 2.0, 12.0] {
+            let got = jumped(&mut bars(all.clone()), from, 9.0, 1.0);
+            close(&expected, &got, &format!("own {own}, from {from}"));
+        }
+    }
+}
+
+/// FIX-154: the map effect of the cue before fades out over 4 s: until then its cells are in play
+/// and take the bar's white; what they had at that moment they show when they are in play again.
+#[test]
+fn tml_09_the_cells_of_a_map_effect_that_fades_out_are_in_play_until_it_is_gone() {
+    let all = vec![
+        json!({"id": 1, "release_time": 0.0, "list": {"fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal", "tracking": false},
+            "cues": [
+                {"number": 1, "values": {"1": {"Dimmer": 1.0}}, "effects": [map("Colour", &["1.1", "1.2"])]},
+                {"number": 2, "fade_out": 4.0, "values": {"1": {"Dimmer": 1.0}}}]}),
+        json!({"id": 2, "release_time": 0.0, "cues": [{"fade_in": 8.0, "values": {"1": {"White": 1.0}}}]}),
+        json!({"id": 3, "release_time": 0.0, "values": {"1.1": {"Dimmer": 1.0}}}),
+        json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9, "tracks": [
+            {"playback": 1, "cues": [{"id": 1, "time": 0, "cue": 1}, {"id": 2, "time": 2_010, "cue": 2}]},
+            {"playback": 2, "clips": [{"id": 3, "start": 2_010, "points": [[0, 1.0], [10_000, 1.0]]}]},
+            {"playback": 3, "clips": [{"id": 4, "start": 14_000, "points": [[0, 1.0], [5_000, 1.0]]}]}]}}),
+    ];
+    // While it fades, just after it is gone, and long after it.
+    for t in [4.0, 6.1, 9.0, 15.0] {
+        let expected = played(&mut bars(all.clone()), t, 1.0);
+        if t > 14.0 {
+            // Half of the 8 s fade, whichever tick it was.
+            assert!(expected[0][7].abs_diff(128) <= 1, "{}", expected[0][7]);
+        }
+        for from in [0.0, 5.0, 18.0] {
+            let got = jumped(&mut bars(all.clone()), from, t, 1.0);
+            close(&expected, &got, &format!("from {from} to {t}"));
+        }
+    }
 }
 
 /// FIX-131: a cell item without any attribute puts its cell in play too.

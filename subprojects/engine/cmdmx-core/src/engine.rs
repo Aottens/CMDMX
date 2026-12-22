@@ -595,6 +595,26 @@ impl MapBlend {
     }
 }
 
+impl Run {
+    /// When a leaving run is gone.
+    fn gone(&self) -> Option<Timestamp> {
+        let (start, fade) = self.ramp.filter(|_| self.leaving)?;
+        Some(start + f64::from(fade))
+    }
+
+    /// TML-34: its times move along with a jump that skips rounds.
+    fn skip_time(&mut self, by: f64) {
+        self.start += by;
+        self.last += by;
+        if let Some(b) = &mut self.blend {
+            b.1 += by;
+        }
+        if let Some(r) = &mut self.ramp {
+            r.0 += by;
+        }
+    }
+}
+
 impl CueFx {
     /// PAT-26: the runs that are not leaving take members, positions and count from the cue state
     /// `incoming` as it is now; clocks, starts, blends and ramps stay. A run left empty stays, so
@@ -5046,6 +5066,7 @@ impl Engine {
         if !state.is_active() {
             return;
         }
+        self.cue_fx.remove(&id);
         // Cleared below anyway: its names move into the release.
         let from = std::mem::take(&mut state.from);
         let mask =
@@ -10091,6 +10112,44 @@ impl Engine {
         self.cue_fx = fx;
     }
 
+    /// FX-24, 26: the runs of the current cue of one playback, when the cue changed, at `now`.
+    fn start_cue_runs(
+        &self,
+        fx: &mut BTreeMap<PlaybackId, CueFx>,
+        id: PlaybackId,
+        playback: &Playback,
+        now: Timestamp,
+    ) {
+        let Some(activated) = (self.states.get(&id)).and_then(|s| s.activated) else {
+            return;
+        };
+        let at = cue_index(playback, self.states.get(&id));
+        let Some(cue) = at.and_then(|i| playback.cues.get(i)) else {
+            return;
+        };
+        let known = fx
+            .get(&id)
+            .is_some_and(|f| f.activated == activated && f.cue == Some(cue.number));
+        if known {
+            return;
+        }
+        let current = fx.entry(id).or_default();
+        if current.activated != activated {
+            *current = CueFx::default();
+        }
+        let incoming = playback.effect_state(at.unwrap_or(0));
+        // The first cue of a non-list is the cue; its delay holds the start (FX-24).
+        // CUE-81: a chase step's shapes fade over the crossfade of its step time (CUE-29).
+        let chase_fade = (playback.kind == PlaybackKind::Chase).then(|| {
+            let bpm = self.chase_bpm(&playback.chase);
+            let step = if bpm > 0.0 { 60.0 / bpm } else { 0.0 };
+            step * playback.chase.crossfade / 100.0
+        });
+        current.start(incoming, cue, &self.palettes, now, chase_fade);
+        current.activated = activated;
+        current.started = self.activation_seq;
+    }
+
     /// FX-24, 26: before the merge, build the runs of every active playback's current cue when
     /// the cue changed, move the clocks of all of them by Δt · rate and drop what has faded out.
     /// Allocates only when a cue starts. ponytail: an edit to the running cue's entries shows at
@@ -10099,34 +10158,7 @@ impl Engine {
         let mut fx = std::mem::take(&mut self.cue_fx);
         fx.retain(|id, _| self.states.get(id).is_some_and(PlaybackState::is_active));
         for (id, playback) in &self.playbacks {
-            let Some(activated) = (self.states.get(id)).and_then(|s| s.activated) else {
-                continue;
-            };
-            let at = cue_index(playback, self.states.get(id));
-            let Some(cue) = at.and_then(|i| playback.cues.get(i)) else {
-                continue;
-            };
-            let known = fx
-                .get(id)
-                .is_some_and(|f| f.activated == activated && f.cue == Some(cue.number));
-            if known {
-                continue;
-            }
-            let current = fx.entry(*id).or_default();
-            if current.activated != activated {
-                *current = CueFx::default();
-            }
-            let incoming = playback.effect_state(at.unwrap_or(0));
-            // The first cue of a non-list is the cue; its delay holds the start (FX-24).
-            // CUE-81: a chase step's shapes fade over the crossfade of its step time (CUE-29).
-            let chase_fade = (playback.kind == PlaybackKind::Chase).then(|| {
-                let bpm = self.chase_bpm(&playback.chase);
-                let step = if bpm > 0.0 { 60.0 / bpm } else { 0.0 };
-                step * playback.chase.crossfade / 100.0
-            });
-            current.start(incoming, cue, &self.palettes, now, chase_fade);
-            current.activated = activated;
-            current.started = self.activation_seq;
+            self.start_cue_runs(&mut fx, *id, playback, now);
         }
         for (id, f) in fx.iter_mut() {
             let owner = self.playbacks.get(id);
@@ -12524,6 +12556,7 @@ impl Engine {
     /// progress. The tick merges those cells on their own.
     fn cells_in_play(&self, highlight: &Highlight) -> BTreeSet<Item> {
         let mut items = self.cells_without_playbacks(highlight);
+        items.extend(self.map_cells());
         for (id, playback) in &self.playbacks {
             if let Some(state) = self.states.get(id) {
                 items.extend(spoken_for(playback, state).filter(|i| i.cell.is_some()));
@@ -12532,7 +12565,16 @@ impl Engine {
         items
     }
 
-    /// The part of `cells_in_play` that no playback's values decide.
+    /// FX-82: the cells the maps of the running cue effects drive.
+    fn map_cells(&self) -> impl Iterator<Item = Item> + '_ {
+        let runs = self.cue_fx.values().flat_map(|f| f.runs.iter());
+        runs.filter(|r| r.entry.map.is_some())
+            .flat_map(|r| r.entry.members.iter().copied())
+            .filter(|i| i.cell.is_some())
+    }
+
+    /// The part of `cells_in_play` that neither the playbacks' values nor their cue effects
+    /// decide.
     fn cells_without_playbacks(&self, highlight: &Highlight) -> BTreeSet<Item> {
         let mut items: BTreeSet<Item> = self.stage().cell_items().collect();
         // PAT-48: a cell that froze a value of its own speaks for itself.
@@ -12541,18 +12583,8 @@ impl Engine {
         }
         // ZON-10: so do the cells of a zone that is up.
         items.extend(self.zone_live.cells());
-        // FX-82: the cells a map drives speak for themselves.
-        let runs = self
-            .cue_fx
-            .values()
-            .flat_map(|f| f.runs.iter().map(|r| &r.entry));
-        for e in self
-            .stage()
-            .effects
-            .iter()
-            .chain(runs)
-            .filter(|e| e.map.is_some())
-        {
+        // FX-82: the cells a map drives speak for themselves (those of cues: `map_cells`).
+        for e in self.stage().effects.iter().filter(|e| e.map.is_some()) {
             items.extend(e.members.iter().filter(|i| i.cell.is_some()));
         }
         if highlight.on {
