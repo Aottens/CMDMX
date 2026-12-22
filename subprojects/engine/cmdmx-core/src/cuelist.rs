@@ -192,6 +192,8 @@ pub(crate) struct ListRun {
     duration: f32,
     progress: f32,
     fades: Fades,
+    /// Some fade in `fades` may be released: without, nothing is looked for.
+    releasing: bool,
     /// No fade has a later LTP order than this (TML-34: a merge can pass the list by).
     pub(crate) latest: u64,
     link: Option<Due>,
@@ -462,12 +464,36 @@ impl ListRun {
             || self.fades.values().flatten().any(|(_, f)| unfinished(f))
     }
 
-    /// CUE-13: a released cell value that has arrived is let go.
-    fn let_go(&mut self, now: Timestamp) {
+    /// The released cell values that have arrived by `now`, each with when it did.
+    pub(crate) fn arrived(&self, now: Timestamp) -> impl Iterator<Item = (Item, &str, Timestamp)> {
         let clock = self.clock(now);
+        let fades = self.releasing.then_some(&self.fades);
+        fades.into_iter().flatten().flat_map(move |(i, a)| {
+            a.iter().filter_map(move |(n, f)| {
+                let end = f.start + f64::from(f.fade);
+                (f.released && clock >= end - EPSILON)
+                    .then(|| (*i, n.as_str(), now - (clock - end).max(0.0)))
+            })
+        })
+    }
+
+    /// Whether the list has, or had, a fade for the item (as `items`).
+    pub(crate) fn has_item(&self, item: Item) -> bool {
+        self.fades.contains_key(&item)
+    }
+
+    /// CUE-13: a released cell value that has arrived is let go.
+    pub(crate) fn let_go(&mut self, now: Timestamp) {
+        if !self.releasing {
+            return;
+        }
+        let clock = self.clock(now);
+        let mut left = false;
         for a in self.fades.values_mut() {
             a.retain(|_, f| !(f.released && clock >= f.start + f64::from(f.fade) - EPSILON));
+            left |= a.values().any(|f| f.released);
         }
+        self.releasing = left;
     }
 
     fn resume(&mut self, now: Timestamp) {
@@ -1191,6 +1217,7 @@ impl ListRun {
                 order: p.order,
                 released: p.released,
             };
+            self.releasing |= p.released;
             let slot = self.fades.entry(p.item).or_default();
             match slot.get_mut(p.name) {
                 Some(old) => *old = fade,
