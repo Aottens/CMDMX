@@ -1163,6 +1163,54 @@ fn tml_09_a_jump_leaves_the_values_of_a_group_mate_raised_by_hand() {
     assert_eq!((after[0][1], after[200][1], after[0][4]), (255, 255, 255));
 }
 
+/// A list with a cue at Pan 0.2 and one at 0.8, `offset` seconds after it.
+fn linked(id: u32, offset: f64) -> Json {
+    json!({"id": id, "list": {"fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal", "tracking": true},
+        "cues": [{"number": 1, "values": {"1": {"Pan": 0.2}}},
+            {"number": 2, "link": {"type": "After", "offset": offset}, "values": {"1": {"Pan": 0.8}}}]})
+}
+
+/// FIX-156: the link of a list runs on when the timeline starts again (`Loop`), after a clip and
+/// after a cue event.
+#[test]
+fn tml_12_a_link_runs_on_into_the_next_round() {
+    let clip = json!({"playback": 1, "clips": [{"id": 1, "start": 0, "points": [[0, 1.0], [9_000, 1.0]]}]});
+    let event = json!({"playback": 1, "cues": [{"id": 1, "time": 6_000, "cue": 1}]});
+    // From 0 s and from 6 s: due at 12 s.
+    for (track, offset) in [(clip, 12.0), (event, 6.0)] {
+        let mut e = engine_of(
+            FIXTURES,
+            vec![
+                linked(1, offset),
+                json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 10_000, "next_id": 9,
+                    "at_end": "Loop", "tracks": [track]}}),
+            ],
+        );
+        let pan: Vec<u8> = (played(&mut e, 11.8, 0.4).iter()).map(|f| f[1]).collect();
+        assert_eq!((pan[0], pan[7], pan[9]), (51, 51, 204), "{pan:?}");
+    }
+}
+
+/// FIX-156: the link of a list goes over with it to the timeline that takes it (TML-11).
+#[test]
+fn tml_11_a_link_goes_over_with_its_list() {
+    let mut e = engine_of(
+        FIXTURES,
+        vec![
+            linked(1, 12.0),
+            json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
+                {"playback": 1, "clips": [{"id": 1, "start": 0, "points": [[0, 1.0], [50_000, 1.0]]}]}]}}),
+            json!({"id": 98, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
+                {"playback": 1, "clips": [{"id": 1, "start": 50_000, "points": [[0, 1.0], [5_000, 1.0]]}]}]}}),
+        ],
+    );
+    played(&mut e, 5.0, 0.0);
+    e.timeline_play(98, 105.025).unwrap();
+    let pan: Vec<u8> = (frames(&mut e, 105.05, 8.0).iter()).map(|f| f[1]).collect();
+    // 7 s left when it goes over.
+    assert_eq!((pan[0], pan[276], pan[282]), (51, 51, 204));
+}
+
 /// FIX-154: the review's show: a look with a map effect on its cells keeps them in play, so they
 /// keep the white they had when it ended.
 #[test]

@@ -512,6 +512,16 @@ impl Engine {
     ) {
         for t in run.tracks.iter().filter(|t| t.driven) {
             if keep.is_some_and(|k| k.contains(&t.playback)) {
+                // TML-11: the link goes over with its list (a killed list has none, PBK-25).
+                if let (Some((at, Wake::Link(cue))), Some(state)) =
+                    (t.wake, self.states.get_mut(&t.playback))
+                {
+                    if state.is_active() {
+                        // A playing position is as of its last tick.
+                        let from = run.last.filter(|_| run.playing).unwrap_or(now);
+                        state.run.give_link(cue, (at - run.position).max(0.0), from);
+                    }
+                }
                 continue;
             }
             self.release_inner(t.playback, now);
@@ -801,7 +811,12 @@ impl Engine {
             }
         }
         for t in &mut run.tracks {
-            (t.clip, t.wake) = (None, None);
+            t.clip = None;
+            // TML-07: a link runs on into the new round.
+            t.wake = match t.wake {
+                Some((at, link @ Wake::Link(_))) => Some(((at - length).max(0.0), link)),
+                _ => None,
+            };
         }
         let rest = (p1 - length).max(0.0) % length;
         let span = Span {
