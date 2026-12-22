@@ -1357,11 +1357,24 @@ impl Engine {
         }
         // PBK-25: the event may fire it and so kill its group mates; what they have at `s` is
         // settled first, as the ticks would have.
-        let mates = if active {
+        let mut mates = if active {
             Vec::new()
         } else {
             self.active_group_mates(pb)
         };
+        // `s` lies in the past in a jump: a mate it does not replay is as of now already, and
+        // settling it at `s` would overwrite what it holds.
+        if run.jumping {
+            let muted = self.timeline_muted.get(&run.id);
+            mates.retain(|&mate| {
+                (run.tracks.iter().enumerate()).any(|(ti, t)| {
+                    t.playback == mate
+                        && t.driven
+                        && run.skip.get(ti) != Some(&true)
+                        && !muted.is_some_and(|m| m.contains(&mate))
+                })
+            });
+        }
         for &mate in &mates {
             self.timeline_settle_to(mate, s, None, run);
         }

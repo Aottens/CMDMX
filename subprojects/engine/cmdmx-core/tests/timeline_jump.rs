@@ -1140,6 +1140,29 @@ fn tml_09_the_links_of_a_list_that_a_clip_fires_run_on() {
     }
 }
 
+/// FIX-155: a jump kills a look of the group that a hand raised, but leaves its values: the event
+/// that kills it lies before the moment it was raised.
+#[test]
+fn tml_09_a_jump_leaves_the_values_of_a_group_mate_raised_by_hand() {
+    let mut e = engine_of(
+        FIXTURES,
+        vec![
+            json!({"id": 1, "group": 1, "values": {"2": {"Dimmer": 1.0}}}),
+            json!({"id": 5, "group": 1, "release_mask": [], "cues": [{"fade_in": 1.0, "values": {"1": {"Pan": 1.0}}}]}),
+            json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
+                {"playback": 1, "clips": [{"id": 1, "start": 2_000, "points": [[0, 1.0], [50_000, 1.0]]}]}]}}),
+        ],
+    );
+    played(&mut e, 1.0, 0.0);
+    e.timeline_seek(TL, 0.5, 101.025).unwrap();
+    e.set_fader(5, 1.0, 101.05).unwrap();
+    let at = frames(&mut e, 101.05, 1.2).pop().unwrap();
+    assert_eq!((at[1], at[4]), (255, 0));
+    e.timeline_seek(TL, 40.0, 102.275).unwrap();
+    let after = frames(&mut e, 102.275, 5.0);
+    assert_eq!((after[0][1], after[200][1], after[0][4]), (255, 255, 255));
+}
+
 /// FIX-154: the review's show: a look with a map effect on its cells keeps them in play, so they
 /// keep the white they had when it ended.
 #[test]
