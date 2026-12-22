@@ -42,7 +42,7 @@ The app (and later remotes, IDEA-06) sees engine state and sends commands over o
   - Either way the tick, DMX output, the show and every other client carry on untouched.
 
 ### Isolation (show-proof)
-- **IPC-07** Each client runs on its own thread. The tick never waits on a client: commands reach the tick through a non-blocking channel drained at the start of each tick; messages to a client go through a bounded queue (64 messages). A client whose queue is full is disconnected (it resyncs from a fresh snapshot when it reconnects). A panic in a client thread is caught and closes only that client.
+- **IPC-07** Each client runs on its own thread. The tick never waits on a client: commands reach the tick through a non-blocking channel drained at the start of each tick; messages to a client go through a bounded queue of 64 places, where all messages of one tick's changes take one place together (owner, 2026-12-22, #607). A client whose queue is full is disconnected (it resyncs from a fresh snapshot when it reconnects). A panic in a client thread is caught and closes only that client.
 - **IPC-44** Losing a client changes nothing but that connection (VS1-08, ADR-002; approved by owner 2026-10-25).
   When a client disappears without a close handshake (the app killed with `kill -9`, its TCP
   connection reset or closed mid-message), every enabled node keeps sending one frame per tick

@@ -49,7 +49,6 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
-- IPC-07 says a client's queue holds 64 messages; since #607 one tick's messages take one: write it so? Advice: yes.
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - VIS-88: truss 4 m above the deck's top or the spot (`tools.rs:287`)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
