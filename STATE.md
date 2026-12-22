@@ -12,7 +12,7 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 1. The service candidate (REL-26), with Easy on a tablet in it (IDEA-06; the owner's iPads: WRB-05 below).
 2. On the owner's word: 1.0; first FIX-139 and 140, then an LD run on its candidate (REL-35); a patch: REL-26 below.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
-4. The timeline and timecode (IDEA-05, `timeline.md`): FIX-135 and 131, then its window (TLB-03); no release waits.
+4. The timeline and timecode (IDEA-05, `timeline.md`): its window (TLB-03), then FIX-153 and FIX-130; no release waits.
 5. The last lamps that stay lit under blackout: FIX-127. Fixture extras wait on XTR-07's run below.
 6. The service candidate carries CMDMXVIZ as a preview (60 fps measured with the Demo rig) and a second Mac (IDEA-77).
 7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
@@ -49,6 +49,7 @@ Programming and small checks:
 - Nothing.
 
 ## Owner to decide
+- IPC-07 says a client's queue holds 64 messages; since #607 one tick's messages take one: write it so? Advice: yes.
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - VIS-88: truss 4 m above the deck's top or the spot (`tools.rs:287`)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
