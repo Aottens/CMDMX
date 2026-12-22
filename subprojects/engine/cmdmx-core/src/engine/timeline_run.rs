@@ -525,10 +525,8 @@ impl Engine {
         for t in run.tracks.iter().filter(|t| t.driven) {
             if keep.is_some_and(|k| k.contains(&t.playback)) {
                 // TML-11: the link goes over with its list (a killed list has none, PBK-25).
-                // TML-10: one that fell due while muted has lapsed.
-                let due_later = t.wake.filter(|w| w.0 >= run.position - EPS);
                 if let (Some((at, Wake::Link(cue))), Some(state)) =
-                    (due_later, self.states.get_mut(&t.playback))
+                    (t.wake, self.states.get_mut(&t.playback))
                 {
                     if state.is_active() {
                         // A playing position is as of its last tick.
@@ -568,10 +566,7 @@ impl Engine {
         };
         (track.driven, track.hand) = (false, true);
         let link = match track.wake.take() {
-            // TML-10: one that fell due while muted has lapsed.
-            Some((pos, Wake::Link(cue))) if pos >= run.position - EPS => {
-                Some((cue, (pos - run.position).max(0.0)))
-            }
+            Some((pos, Wake::Link(cue))) => Some((cue, (pos - run.position).max(0.0))),
             _ => None,
         };
         let now = self.last_tick.unwrap_or_default();
@@ -833,10 +828,7 @@ impl Engine {
             // TML-07: a link runs on into the new round; a killed list has none (CUE-17).
             let active = self.states.get(&t.playback).is_some_and(|s| s.is_active());
             t.wake = match t.wake {
-                // TML-10: one that fell due while muted lapses with the round.
-                Some((at, link @ Wake::Link(_))) if active && at >= length - EPS => {
-                    Some(((at - length).max(0.0), link))
-                }
+                Some((at, link @ Wake::Link(_))) if active => Some(((at - length).max(0.0), link)),
                 _ => None,
             };
         }
@@ -1241,6 +1233,17 @@ impl Engine {
             after = Some(key);
         }
         self.connected = connected; // TML-13: a chase the timeline fires takes no Go block
+
+        // TML-10: a link that falls due on a muted track lapses.
+        if let Some(muted) = self.timeline_muted.get(&run.id) {
+            for t in run.tracks.iter_mut() {
+                if muted.contains(&t.playback)
+                    && matches!(t.wake, Some((at, Wake::Link(_))) if at <= span.upto + EPS)
+                {
+                    t.wake = None;
+                }
+            }
+        }
     }
 
     /// The next thing after `after` in `span`, over all tracks that are not muted: a wake, an

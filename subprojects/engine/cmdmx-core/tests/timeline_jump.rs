@@ -1237,40 +1237,48 @@ fn tml_10_a_hand_on_a_killed_list_gets_no_old_link() {
 /// (also after a loop) or another timeline takes the list. One that is not due yet stays.
 #[test]
 fn tml_10_a_link_that_falls_due_on_a_muted_track_lapses() {
-    // How it is taken, the length, when, and the pan it ends at.
-    for (hand, length, at, end) in [
-        (false, 60_000, 21.0, 51),
-        (true, 60_000, 21.0, 51),
-        (true, 10_000, 25.0, 51),
-        (false, 60_000, 10.0, 204),
-        (true, 60_000, 10.0, 204),
-        (true, 10_000, 10.5, 204),
+    // The length, at its end, when it is taken, a seek before that, and the pan it ends at.
+    for (length, at_end, at, seek, end) in [
+        (60_000, "Hold", 21.0, None, 51),
+        (10_000, "Loop", 25.0, None, 51),
+        // Due right at the end, where the position stays.
+        (12_000, "Hold", 21.0, None, 51),
+        // Lapsed is lapsed, also after a seek back; and a seek past it counts too.
+        (60_000, "Hold", 22.0, Some(5.0), 51),
+        (60_000, "Hold", 5.0, Some(12.0), 51),
+        (60_000, "Hold", 10.0, None, 204),
+        (10_000, "Loop", 10.5, None, 204),
+        (60_000, "Hold", 3.0, Some(10.0), 204),
     ] {
-        let mut e = engine_of(
-            FIXTURES,
-            vec![
-                linked(1, 12.0),
-                json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": length, "next_id": 9, "at_end": "Loop", "tracks": [
-                    {"playback": 1, "cues": [{"id": 1, "time": 0, "cue": 1}]}]}}),
-                json!({"id": 98, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
-                    {"playback": 1, "cues": [{"id": 1, "time": 50_000, "cue": 1}]}]}}),
-            ],
-        );
-        played(&mut e, 1.0, 0.0);
-        e.timeline_mute(TL, 1, true).unwrap();
-        let now = 100.025 + at;
-        frames(&mut e, 101.05, at - 1.05);
-        if hand {
-            e.set_fader(1, 0.5, now).unwrap();
-        } else {
-            e.timeline_play(98, now).unwrap();
+        for hand in [false, true] {
+            let mut e = engine_of(
+                FIXTURES,
+                vec![
+                    linked(1, 12.0),
+                    json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": length, "next_id": 9, "at_end": at_end, "tracks": [
+                        {"playback": 1, "cues": [{"id": 1, "time": 0, "cue": 1}]}]}}),
+                    json!({"id": 98, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
+                        {"playback": 1, "cues": [{"id": 1, "time": 50_000, "cue": 1}]}]}}),
+                ],
+            );
+            played(&mut e, 1.0, 0.0);
+            e.timeline_mute(TL, 1, true).unwrap();
+            let now = 100.025 + at;
+            frames(&mut e, 101.05, at - 1.075);
+            if let Some(to) = seek {
+                e.timeline_seek(TL, to, now - TICK).unwrap();
+                e.tick(now - TICK);
+            }
+            if hand {
+                e.set_fader(1, 0.5, now).unwrap();
+            } else {
+                e.timeline_play(98, now).unwrap();
+            }
+            // 8 s: past where a link that came back after the seek to 5 s would be due.
+            let pan: Vec<u8> = (frames(&mut e, now, 8.0).iter()).map(|f| f[1]).collect();
+            let what = format!("hand {hand}, {length} ms, at {at}, seek {seek:?}");
+            assert_eq!((pan[0], pan[318]), (51, end), "{what}");
         }
-        let pan: Vec<u8> = (frames(&mut e, now, 4.0).iter()).map(|f| f[1]).collect();
-        assert_eq!(
-            (pan[0], pan[150]),
-            (51, end),
-            "hand {hand}, {length} ms, at {at}: {pan:?}"
-        );
     }
 }
 
