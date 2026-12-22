@@ -89,7 +89,8 @@ that, adds the song itself, and defines what Titan leaves open: what is on stage
   *off*, back to 0, past a linked cue).
 - **TML-10** **A hand on a playback wins.** When anyone moves, flashes, runs or releases a driven playback (app, surface,
   OSC, Easy), the timeline lets go of it until the next clip or cue event on that track, or a jump. A **muted** track does
-  nothing until it is unmuted; muting leaves what is on stage. The programmer stays above all as ever (ENG-04). *Borrowed:*
+  nothing until it is unmuted; muting leaves what is on stage. A waiting link (CUE-20) whose moment passes while its track
+  is muted lapses (owner, 2026-12-22). The programmer stays above all as ever (ENG-04). *Borrowed:*
   grandMA3's *Play* per track. Tests `tml_10_…`.
 - **TML-11** **One at a time.** One timeline runs at a time, with one position and one song. Play on another one releases
   the first; a playback both use goes over without going dark. Other playbacks, lists and chases run beside it. Tests

@@ -1233,6 +1233,47 @@ fn tml_10_a_hand_on_a_killed_list_gets_no_old_link() {
     }
 }
 
+/// FIX-157: a link whose moment passes while its track is muted lapses: no cue starts when a hand
+/// (also after a loop) or another timeline takes the list. One that is not due yet stays.
+#[test]
+fn tml_10_a_link_that_falls_due_on_a_muted_track_lapses() {
+    // How it is taken, the length, when, and the pan it ends at.
+    for (hand, length, at, end) in [
+        (false, 60_000, 21.0, 51),
+        (true, 60_000, 21.0, 51),
+        (true, 10_000, 25.0, 51),
+        (false, 60_000, 10.0, 204),
+        (true, 60_000, 10.0, 204),
+        (true, 10_000, 10.5, 204),
+    ] {
+        let mut e = engine_of(
+            FIXTURES,
+            vec![
+                linked(1, 12.0),
+                json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": length, "next_id": 9, "at_end": "Loop", "tracks": [
+                    {"playback": 1, "cues": [{"id": 1, "time": 0, "cue": 1}]}]}}),
+                json!({"id": 98, "kind": "Timeline", "cues": [], "timeline": {"length": 60_000, "next_id": 9, "tracks": [
+                    {"playback": 1, "cues": [{"id": 1, "time": 50_000, "cue": 1}]}]}}),
+            ],
+        );
+        played(&mut e, 1.0, 0.0);
+        e.timeline_mute(TL, 1, true).unwrap();
+        let now = 100.025 + at;
+        frames(&mut e, 101.05, at - 1.05);
+        if hand {
+            e.set_fader(1, 0.5, now).unwrap();
+        } else {
+            e.timeline_play(98, now).unwrap();
+        }
+        let pan: Vec<u8> = (frames(&mut e, now, 4.0).iter()).map(|f| f[1]).collect();
+        assert_eq!(
+            (pan[0], pan[150]),
+            (51, end),
+            "hand {hand}, {length} ms, at {at}: {pan:?}"
+        );
+    }
+}
+
 /// FIX-156: the link of a list goes over with it to the timeline that takes it (TML-11).
 #[test]
 fn tml_11_a_link_goes_over_with_its_list() {
