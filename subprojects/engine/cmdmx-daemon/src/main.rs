@@ -1292,9 +1292,7 @@ fn main() {
         if let Some(msg) = published.undo_delta(&undo_info(&history)) {
             clients.broadcast(&msg);
         }
-        for msg in published.diff(&engine, outputs.statuses(), &autosave.state()) {
-            clients.broadcast(&msg);
-        }
+        clients.broadcast_all(published.diff(&engine, outputs.statuses(), &autosave.state()));
         // IPC-58, IPC-59: the output, outside the tick, at most 10 per second.
         if let Some(msg) = feed.delta(&engine, now) {
             clients.broadcast(&msg);

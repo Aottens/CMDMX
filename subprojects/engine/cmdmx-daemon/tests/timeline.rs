@@ -380,6 +380,69 @@ fn ipc_78_transport_is_live_and_the_position_comes_ten_times_a_second() {
     });
 }
 
+/// FIX-135: the jump changes 64 playbacks in one tick, a delta each; a client that reads keeps up.
+#[test]
+fn ipc_07_a_jump_in_a_timeline_of_64_tracks_keeps_a_reading_client() {
+    let (_d, port, mut app, snap) = start("wide-jump");
+    let (id, a, _) = with_timeline(&mut app, &snap);
+    let all = fresh_snapshot(port)["playbacks"].clone();
+    // Room for 64: only the timeline and one look stay.
+    let others: Vec<Value> = (all.as_array().unwrap().iter())
+        .map(|p| p["id"].clone())
+        .filter(|p| *p != id && *p != a)
+        .collect();
+    let list = edit(
+        &mut app,
+        json!({"cmd": "playback.delete", "ids": others}),
+        "",
+    );
+    let at = |p: &Value| (p["page"].as_u64().unwrap(), p["slot"].as_u64().unwrap());
+    let taken: Vec<(u64, u64)> = list.as_array().unwrap().iter().map(at).collect();
+    let free = (1..=10).flat_map(|page| (1..=8).map(move |slot| (page, slot)));
+    let mut tracks: Vec<Value> = Vec::new();
+    for h in free.filter(|h| !taken.contains(h)).take(64) {
+        let list = edit(
+            &mut app,
+            json!({"cmd": "playback.copy", "id": a, "to": {"page": h.0, "slot": h.1}}),
+            "",
+        );
+        let copy = list.as_array().unwrap().iter().find(|p| at(p) == h);
+        tracks.push(copy.unwrap()["id"].clone());
+    }
+    assert_eq!(tracks.len(), 64);
+    edit(
+        &mut app,
+        json!({"cmd": "timeline.track", "id": id, "playback": a, "on": false}),
+        "",
+    );
+    let items: Vec<Value> = (tracks.iter())
+        .map(|p| json!({"playback": p, "start": 60_000, "points": [[0, 1.0], [30_000, 1.0]]}))
+        .collect();
+    edit(
+        &mut app,
+        json!({"cmd": "timeline.put", "id": id, "items": items}),
+        "Edit timeline",
+    );
+    send(&mut app, json!({"cmd": "timeline.play", "id": id}));
+    position(&mut app, "running", |m| m["running"] == true);
+    // To and fro, as a dragged playhead: each jump turns all 64 on or off.
+    for _ in 0..5 {
+        for (to, state) in [(70_000, "active"), (1_000, "off")] {
+            send(
+                &mut app,
+                json!({"cmd": "timeline.seek", "id": id, "to": to}),
+            );
+            let mut left = tracks.clone();
+            while !left.is_empty() {
+                let m = until(&mut app, state, |m| {
+                    m["type"] == "playback" && m["state"] == state
+                });
+                left.retain(|p| *p != m["id"]);
+            }
+        }
+    }
+}
+
 #[test]
 fn ipc_78_a_refusal_is_one_warning_and_a_broken_command_an_error() {
     let (_d, port, mut app, snap) = start("refused");
