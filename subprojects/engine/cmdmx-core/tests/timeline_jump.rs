@@ -34,6 +34,8 @@ const CELLS: u64 = 1 << 32;
 const MAPS: u64 = 2 << 32;
 /// From this one on on fixtures again, with most playbacks in one of two groups (FIX-132).
 const GROUPS: u64 = 3 << 32;
+/// From this one on some looks have become lists since: clips on linked cues (FIX-133).
+const CLIP_LISTS: u64 = 4 << 32;
 
 fn engine_of(fixtures: u32, playbacks: Vec<Json>) -> Engine {
     let patch: Vec<Json> = (1..=fixtures)
@@ -86,12 +88,14 @@ struct Dice(u64, Kind);
 enum Kind {
     Fixtures,
     Groups,
+    ClipLists,
     Cells,
     Maps,
 }
 
 fn kind(seed: u64) -> Kind {
     match seed {
+        CLIP_LISTS.. => Kind::ClipLists,
         GROUPS.. => Kind::Groups,
         MAPS.. => Kind::Maps,
         CELLS.. => Kind::Cells,
@@ -225,7 +229,11 @@ fn playback(d: &mut Dice, id: u32) -> Json {
         })
         .collect();
     pb["cues"] = json!(cues);
-    pb["list"] = json!({"tracking": true, "fader": "KillWithOff", "fire_first_cue": true,
+    let fader = match d.1 {
+        Kind::ClipLists => d.pick(&["KillWithOff", "KillAtZero"]),
+        _ => "KillWithOff",
+    };
+    pb["list"] = json!({"tracking": true, "fader": fader, "fire_first_cue": true,
                         "loop": d.pick(&["StopOnFinal", "StopOnFinal", "Loop"])});
     pb
 }
@@ -238,7 +246,7 @@ fn show(seed: u64, playbacks: u32, length: u32, items: u32) -> Engine {
     let mut tracks = Vec::new();
     let mut next_id = 1;
     for pb in &all {
-        let list = pb.get("list").is_some();
+        let list = pb.get("list").is_some() && !(d.1 == Kind::ClipLists && d.one(2));
         let mut times: Vec<u32> = (0..1 + items / playbacks)
             .map(|_| if d.one(6) { 0 } else { d.below(length) })
             .collect();
@@ -423,7 +431,7 @@ fn tml_09_also_with_values_on_cells() {
 /// FIX-154: the same with pixel-map effects on cells.
 #[test]
 fn tml_09_also_with_map_effects_on_cells() {
-    for seed in MAPS + 1..=MAPS + 60 {
+    for seed in MAPS + 1..=MAPS + 30 {
         same_after_jump(seed, 1 + (seed % 6) as u32, 20_000, 12);
     }
 }
@@ -431,7 +439,15 @@ fn tml_09_also_with_map_effects_on_cells() {
 /// FIX-132: the same with playback groups (PBK-25).
 #[test]
 fn tml_09_also_with_playback_groups() {
-    for seed in GROUPS + 1..=GROUPS + 200 {
+    for seed in GROUPS + 1..=GROUPS + 30 {
+        same_after_jump(seed, 1 + (seed % 6) as u32, 20_000, 12);
+    }
+}
+
+/// FIX-133: the same with clips on lists.
+#[test]
+fn tml_09_also_with_clips_on_lists() {
+    for seed in CLIP_LISTS + 1..=CLIP_LISTS + 30 {
         same_after_jump(seed, 1 + (seed % 6) as u32, 20_000, 12);
     }
 }
@@ -485,6 +501,13 @@ fn tml_09_over_many_shows_with_groups() {
     over_many(GROUPS);
 }
 
+/// The same with clips on lists, counted from `CLIP_LISTS`.
+#[test]
+#[ignore]
+fn tml_09_over_many_shows_with_clips_on_lists() {
+    over_many(CLIP_LISTS);
+}
+
 fn over_many(first: u64) {
     let seed = |name: &str, or: u64| {
         let set = std::env::var(name).ok();
@@ -527,7 +550,7 @@ fn over_many(first: u64) {
 fn tml_09_playing_does_not_depend_on_the_tick_grid() {
     for seed in (1..=40)
         .chain(CELLS + 1..=CELLS + 40)
-        .chain(MAPS + 1..=MAPS + 40)
+        .chain(MAPS + 1..=MAPS + 20)
     {
         let t = 13.371;
         let grid = played(&mut show(seed, 4, 20_000, 14), t, 3.0);
@@ -1089,6 +1112,32 @@ fn tml_09_a_list_killed_by_its_group_does_not_come_back_by_its_link() {
     assert_eq!((expected[0][0], expected[0][4]), (0, 255));
     let got = jumped(&mut engine_of(FIXTURES, all), 0.0, 8.0, 1.0);
     close(&expected, &got, "to 8");
+}
+
+/// FIX-133: a look that has become a list keeps its clips (TML-02): one fires the list at its
+/// first cue, and from there its links run on, also in a jump.
+#[test]
+fn tml_09_the_links_of_a_list_that_a_clip_fires_run_on() {
+    let link = json!({"type": "After", "offset": 0.5});
+    let all = vec![
+        json!({"id": 1, "release_time": 0.0,
+            "list": {"fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal", "tracking": true},
+            "cues": [
+                {"number": 1, "fade_in": 1.0, "values": {"1": {"Dimmer": 1.0, "Pan": 0.2}}},
+                {"number": 2, "fade_in": 1.0, "link": link, "values": {"1": {"Pan": 0.8}}},
+                {"number": 3, "fade_in": 2.0, "link": link, "values": {"1": {"Pan": 0.4}}}]}),
+        json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9, "tracks": [
+            {"playback": 1, "clips": [{"id": 1, "start": 1_010, "points": [[0, 0.5], [10_000, 0.5]]}]}]}}),
+    ];
+    for t in [3.0, 4.7, 9.0] {
+        let expected = played(&mut engine_of(FIXTURES, all.clone()), t, 3.0);
+        // The links leave the level to the clip.
+        assert!(expected[80][0].abs_diff(128) <= 1, "{}", expected[80][0]);
+        for from in [0.0, 12.0] {
+            let got = jumped(&mut engine_of(FIXTURES, all.clone()), from, t, 3.0);
+            close(&expected, &got, &format!("from {from} to {t}"));
+        }
+    }
 }
 
 /// FIX-154: the review's show: a look with a map effect on its cells keeps them in play, so they

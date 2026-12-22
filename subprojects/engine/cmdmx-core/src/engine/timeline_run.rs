@@ -958,7 +958,12 @@ impl Engine {
                 let after = |t: Ms| secs(t) > pos + EPS;
                 let first = |track: &Track| {
                     let cue = track.cues.iter().map(|e| e.time).find(|t| after(*t));
-                    let clip = track.clips.iter().map(|c| c.start).find(|t| after(*t));
+                    let start = track.clips.iter().map(|c| c.start).find(|t| after(*t));
+                    let points = track.clips.iter().filter_map(|c| {
+                        let mut at = c.points.iter().map(|p| c.start.saturating_add(p.0));
+                        at.find(|t| after(*t))
+                    });
+                    let clip = start.into_iter().chain(points).min();
                     cue.into_iter().chain(clip).map(secs).min_by(f64::total_cmp)
                 };
                 (tl.tracks.iter().filter_map(first)).fold(f64::INFINITY, f64::min)
@@ -1342,6 +1347,7 @@ impl Engine {
         };
         let (pb, hand, wake) = (t.playback, t.hand, t.wake);
         let active = self.states.get(&pb).is_some_and(PlaybackState::is_active);
+        let clip = !matches!(thing, Thing::Wake | Thing::Cue(_));
         // PBK-25: the wake of a playback that was killed since goes with it.
         if matches!(thing, Thing::Wake) && !active {
             if let Some(t) = run.tracks.get_mut(ti) {
@@ -1362,11 +1368,24 @@ impl Engine {
         if let Some(state) = self.states.get_mut(&pb) {
             state.run.finish(s);
         }
+        // TML-07: a clip event finds the link in the list, as the ticks would; a list that was
+        // killed since has none.
+        if let (true, false, Some((at, Wake::Link(cue)))) = (clip, hand, wake) {
+            if let Some(state) = self.states.get_mut(&pb).filter(|_| active) {
+                state.run.give_link(cue, (at - key.pos).max(0.0), s);
+            }
+            if let Some(t) = run.tracks.get_mut(ti) {
+                t.wake = None;
+            }
+        }
         let target = match (thing, wake) {
             (Thing::Cue(i), _) => (self.playbacks.get(&run.id))
                 .and_then(|p| p.timeline.as_ref())
                 .and_then(|tl| tl.tracks.get(ti)?.cues.get(i)?.cue),
             (Thing::Wake, Some((_, Wake::Link(cue)))) => Some(cue),
+            // A clip fires an inactive list into the cue Go would start.
+            _ if clip && !active => (self.playbacks.get(&pb).filter(|p| is_list(p)))
+                .and_then(|p| self.states.get(&pb)?.run.next_cue(p)),
             _ => None,
         };
         // What `held` says at this moment, for what the event reads and for a kill; then what
@@ -1405,6 +1424,9 @@ impl Engine {
             Thing::Cue(_) => {
                 if let Some(cue) = event {
                     self.take_track(run, ti, true);
+                    if let Some(state) = self.states.get_mut(&pb).filter(|_| cue.is_some()) {
+                        state.level = 1.0; // a link leaves the level as it is
+                    }
                     self.cue_event(run, ti, key.pos, s, cue);
                 }
             }
@@ -1439,6 +1461,9 @@ impl Engine {
             Thing::Cross => self.set_line(pb, self.settings.ltp_trigger_level, s),
             Thing::End => self.clip_end(run, ti, key.pos, s, true),
         }
+        if clip && run.tracks.get(ti).is_some_and(|t| t.driven) {
+            self.take_link(run, ti, key.pos, s);
+        }
         if run.maps.contains(&pb) && run.tracks.get(ti).is_some_and(|t| t.driven) {
             let mut fx = std::mem::take(&mut self.cue_fx);
             if let Some(playback) = self.playbacks.get(&pb) {
@@ -1472,7 +1497,7 @@ impl Engine {
             return;
         };
         (t.driven, t.hand) = (true, false);
-        if wake_goes {
+        if wake_goes || matches!(t.wake, Some((_, Wake::Fallen))) {
             t.wake = None;
         }
         if let Some(state) = self.states.get_mut(&t.playback) {
@@ -1509,7 +1534,6 @@ impl Engine {
             return;
         };
         if let Some(state) = self.states.get_mut(&pb) {
-            state.level = 1.0;
             state.blocked = false;
             if list {
                 state.run.pending.push(ListAction::Goto(n));
@@ -1517,9 +1541,16 @@ impl Engine {
         }
         self.fire(pb);
         self.update_one(pb, s);
-        // CUE-20: the link the cue armed is the timeline's, so it stands still while it is paused.
-        let link = self.states.get_mut(&pb).and_then(|st| st.run.take_link(s));
-        if let (Some((cue, left)), Some(t)) = (link, run.tracks.get_mut(ti)) {
+        self.take_link(run, ti, pos, s);
+    }
+
+    /// CUE-20: an armed link is the timeline's, so it stands still while it is paused.
+    fn take_link(&mut self, run: &mut TimelineRun, ti: usize, pos: f64, s: Timestamp) {
+        let Some(t) = run.tracks.get_mut(ti) else {
+            return;
+        };
+        let link = (self.states.get_mut(&t.playback)).and_then(|st| st.run.take_link(s));
+        if let Some((cue, left)) = link {
             t.wake = Some((pos + left.max(MIN_LINK), Wake::Link(cue)));
         }
     }
@@ -1560,7 +1591,7 @@ impl Engine {
                 find_clip(tl.tracks.get(ti)?, c)
             })
             .is_some_and(|c| clip_end(c) >= pos - EPS);
-        self.take_track(run, ti, true);
+        self.take_track(run, ti, false); // a link runs on under a new clip
         if let Some(t) = run.tracks.get_mut(ti) {
             t.clip = Some((seg.start, seg.id));
         }
