@@ -572,7 +572,8 @@ impl Engine {
         let now = self.last_tick.unwrap_or_default();
         if let Some(state) = self.states.get_mut(&id) {
             state.level *= state.over.take().unwrap_or(1.0);
-            if let Some((cue, left)) = link {
+            // CUE-17: a killed list has no link.
+            if let Some((cue, left)) = link.filter(|_| state.is_active()) {
                 state.run.give_link(cue, left, now);
             }
         }
@@ -824,9 +825,10 @@ impl Engine {
         }
         for t in &mut run.tracks {
             t.clip = None;
-            // TML-07: a link runs on into the new round.
+            // TML-07: a link runs on into the new round; a killed list has none (CUE-17).
+            let active = self.states.get(&t.playback).is_some_and(|s| s.is_active());
             t.wake = match t.wake {
-                Some((at, link @ Wake::Link(_))) => Some(((at - length).max(0.0), link)),
+                Some((at, link @ Wake::Link(_))) if active => Some(((at - length).max(0.0), link)),
                 _ => None,
             };
         }
@@ -1227,7 +1229,7 @@ impl Engine {
                     now
                 }
             };
-            self.timeline_do(run, key, thing, s);
+            self.timeline_do(run, key, thing, s, now);
             after = Some(key);
         }
         self.connected = connected; // TML-13: a chase the timeline fires takes no Go block
@@ -1362,7 +1364,14 @@ impl Engine {
     }
 
     /// One thing, at the moment `s`.
-    fn timeline_do(&mut self, run: &mut TimelineRun, key: Key, thing: Thing, s: Timestamp) {
+    fn timeline_do(
+        &mut self,
+        run: &mut TimelineRun,
+        key: Key,
+        thing: Thing,
+        s: Timestamp,
+        now: Timestamp,
+    ) {
         let ti = key.track;
         self.timeline_substeps(run, key.pos, s);
         self.timeline_late_kills(run, key.pos, s);
@@ -1389,18 +1398,26 @@ impl Engine {
         } else {
             self.active_group_mates(pb)
         };
-        // `s` lies in the past in a jump: a mate it does not replay is as of now already, and
-        // settling it at `s` would overwrite what it holds.
+        // `s` lies in the past in a jump: a mate it does not replay is as of now already, so it
+        // is settled at the end of the jump.
         if run.jumping {
             let muted = self.timeline_muted.get(&run.id);
+            let mut as_of_now = Vec::new();
             mates.retain(|&mate| {
-                (run.tracks.iter().enumerate()).any(|(ti, t)| {
+                let replayed = (run.tracks.iter().enumerate()).any(|(ti, t)| {
                     t.playback == mate
                         && t.driven
                         && run.skip.get(ti) != Some(&true)
                         && !muted.is_some_and(|m| m.contains(&mate))
-                })
+                });
+                if !replayed {
+                    as_of_now.push(mate);
+                }
+                replayed
             });
+            for mate in as_of_now {
+                self.timeline_settle_to(mate, now, None, run);
+            }
         }
         for &mate in &mates {
             self.timeline_settle_to(mate, s, None, run);
@@ -1609,7 +1626,7 @@ impl Engine {
         let mode1 = self
             .playbacks
             .get(&pb)
-            .is_some_and(|p| p.fader_mode == FaderMode::Mode1);
+            .is_some_and(|p| p.fader_mode == FaderMode::Mode1 && !is_list(p)); // CUE-15
         if let Some(state) = self.states.get_mut(&pb).filter(|_| mode1) {
             if next.is_some_and(|n| n < level) {
                 state.fall = Some((s, state.master));

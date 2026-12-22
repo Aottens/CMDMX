@@ -8,7 +8,7 @@ FIX-132, FIX-133, FIX-154 (2026-12-22, TML-07, 09, PBK-25, FX-82): three more th
   knows which cells they keep in play; one that fades out ends in `timeline_let_go`. After a jump the clocks start at their beginning, the
   fades of the effects go on. Effects of cues without a map are still built by the tick after the jump, as before.
 - **Groups.** The active mates of a playback that may fire are settled before the event, and their release counts from it. A wake of a
-  playback that is off does nothing. In a jump only the mates it replays: the others are as of now already (FIX-155).
+  playback that is off does nothing. In a jump a mate it does not replay is settled at the jump's end, not at the event (FIX-155).
 - **Lists on clips** (a look that became a list). Around a clip's event the link goes back into the list and is taken out again (`give_link`,
   `take_link`), so the list itself keeps, replaces or drops it. Only a cue event puts the fader at full.
   A waiting link goes into the next round of a loop, and back to the list when another timeline takes it over (FIX-156).
