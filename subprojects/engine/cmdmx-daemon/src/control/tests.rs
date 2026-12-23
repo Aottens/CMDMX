@@ -3084,3 +3084,172 @@ fn tml_13_go_is_lit_while_a_timeline_plays() {
     e.timeline_pause(id, 0.1).unwrap();
     assert!(!runs(&e, id));
 }
+
+// --- CTL-83 a held button lets go of what it pressed (FIX-171) ------------------------------
+
+fn swop(e: &Engine, id: u32) -> bool {
+    e.playback_state(id).is_some_and(|s| s.swop)
+}
+
+fn flash(e: &Engine, id: u32) -> bool {
+    e.playback_state(id).is_some_and(|s| s.flash)
+}
+
+/// Send `bytes` from `device` and run what it asks for; a refusal fails the test.
+fn act(c: &mut Control, e: &mut Engine, device: &str, bytes: &[u8]) {
+    packet(c, device, bytes);
+    let cmds = c.commands(e, 0.0);
+    let refused = run_all(e, &mut History::default(), cmds);
+    assert!(refused.is_empty(), "{refused:?}");
+}
+
+#[test]
+fn ctl_83_a_swop_held_over_a_page_change_lets_go_of_what_it_pressed() {
+    use cmdmx_core::playback::HandleButton;
+    let mut c = held("ctl83-page");
+    let mut e = engine_fpp(8);
+    let (pressed, there) = (slot(&e, 1, 1), slot(&e, 2, 1));
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    assert!(swop(&e, pressed));
+    e.set_page(2).unwrap();
+    // Somebody holds the playback in that slot of page 2 on the screen.
+    e.press_button(there, HandleButton::Upper, true, 0.0)
+        .unwrap();
+    act(&mut c, &mut e, "nano", &note(60, 0));
+    assert!(!swop(&e, pressed), "the release lets go of 1.1");
+    assert!(swop(&e, there), "and not of 2.1");
+    // The next press is page 2's.
+    e.press_button(there, HandleButton::Upper, false, 0.0)
+        .unwrap();
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    assert!(swop(&e, there) && !swop(&e, pressed));
+    act(&mut c, &mut e, "nano", &note(60, 0));
+    assert!(!swop(&e, there));
+}
+
+#[test]
+fn ctl_83_a_press_on_an_empty_slot_lets_go_of_nothing() {
+    use cmdmx_core::playback::HandleButton;
+    let mut c = held("ctl83-empty");
+    let mut e = engine_fpp(8);
+    let first = slot(&e, 1, 1);
+    e.set_page(9).unwrap();
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    e.set_page(1).unwrap();
+    e.press_button(first, HandleButton::Upper, true, 0.0)
+        .unwrap();
+    act(&mut c, &mut e, "nano", &note(60, 0));
+    assert!(swop(&e, first), "held on the screen, not by this button");
+}
+
+#[test]
+fn ctl_83_a_fader_as_a_button_and_a_toggle_let_go_after_a_page_change() {
+    let mut c = held("ctl83-kinds");
+    let mut e = engine_fpp(8);
+    let (one, two) = (slot(&e, 1, 1), slot(&e, 1, 2));
+    act(&mut c, &mut e, "nano", &bend(1.0));
+    act(&mut c, &mut e, "nano", &note(62, 127));
+    act(&mut c, &mut e, "nano", &note(62, 0));
+    assert!(flash(&e, one) && swop(&e, two));
+    e.set_page(9).unwrap();
+    act(&mut c, &mut e, "nano", &bend(0.1));
+    assert!(!flash(&e, one));
+    assert!(swop(&e, two), "a toggle stays on until its next press");
+    act(&mut c, &mut e, "nano", &note(62, 127));
+    assert!(!swop(&e, two));
+}
+
+#[test]
+fn ctl_83_a_button_held_over_a_page_change_lets_go_under_the_lock() {
+    let mut c = held("ctl83-lock");
+    let mut e = engine_fpp(8);
+    let one = slot(&e, 1, 1);
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    e.set_page(2).unwrap();
+    c.set_locked(true);
+    act(&mut c, &mut e, "nano", &note(60, 0));
+    assert!(!swop(&e, one));
+}
+
+#[test]
+fn ctl_83_a_moved_playback_is_let_go_and_a_deleted_one_gives_no_warning() {
+    let mut c = held("ctl83-moved");
+    let mut e = engine_fpp(8);
+    let one = slot(&e, 1, 1);
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    e.move_playback(one, 7, 3).unwrap();
+    act(&mut c, &mut e, "nano", &note(60, 0));
+    assert!(!swop(&e, one));
+
+    e.move_playback(one, 1, 1).unwrap();
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    e.delete_playback(one).unwrap();
+    act(&mut c, &mut e, "nano", &note(60, 0));
+    assert!(c.take_messages().is_empty());
+}
+
+#[test]
+fn ctl_83_a_button_held_over_unfold_and_its_cue_pages_lets_go() {
+    let mut c = held("ctl83-unfold");
+    let mut e = with_list(12);
+    let one = slot(&e, 1, 1);
+    // Into Unfold with a playback held.
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    e.set_unfold(Some(50), 0.0).unwrap();
+    act(&mut c, &mut e, "nano", &note(60, 0));
+    assert!(!swop(&e, one));
+    // To another cue page with a cue held.
+    let up = |e: &Engine| e.cue_state(50, q(1.0)).is_some_and(|s| s.flash);
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    assert!(up(&e));
+    let turn = |e: &mut Engine, page| {
+        let cmd = ("t".to_string(), Command::PageSet { page });
+        assert!(run_all(e, &mut History::default(), vec![cmd]).is_empty());
+    };
+    turn(&mut e, 2);
+    act(&mut c, &mut e, "nano", &note(60, 0));
+    assert!(!up(&e));
+    // Out of Unfold with a cue held: leaving let go of it, so there is nothing to refuse.
+    turn(&mut e, 1);
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    assert!(up(&e));
+    e.set_unfold(None, 0.0).unwrap();
+    act(&mut c, &mut e, "nano", &note(60, 0));
+}
+
+#[test]
+fn ctl_83_a_mackie_button_held_over_a_channel_window_lets_go() {
+    let (mut c, _) = surface("ctl83-window", &["BCF2000"]);
+    let mut e = engine_fpp(10);
+    // Button 1 then shows slot 9; button 3 nothing at all.
+    for (n, s) in [(24, 1), (26, 3)] {
+        let id = slot(&e, 1, s);
+        act(&mut c, &mut e, "BCF2000", &note(n, 127));
+        assert!(swop(&e, id) || flash(&e, id), "slot {s}");
+        act(&mut c, &mut e, "BCF2000", &note(49, 127));
+        act(&mut c, &mut e, "BCF2000", &note(49, 0));
+        act(&mut c, &mut e, "BCF2000", &note(n, 0));
+        assert!(!swop(&e, id) && !flash(&e, id), "slot {s}");
+        act(&mut c, &mut e, "BCF2000", &note(48, 127));
+        act(&mut c, &mut e, "BCF2000", &note(48, 0));
+    }
+}
+
+#[test]
+fn ctl_83_a_press_the_app_took_swallows_no_later_release() {
+    let (mut c, _) = surface("ctl83-tap", &["BCF2000"]);
+    let mut e = engine_fpp(10);
+    let id = slot(&e, 1, 1);
+    let (tx, _rx) = std::sync::mpsc::sync_channel(64);
+    c.surface_follow(7, Some(tx));
+    c.surface_armed(7, Some("copy".into()));
+    act(&mut c, &mut e, "BCF2000", &note(24, 127)); // a tap of 1.1 for the app
+    c.surface_armed(7, None);
+    act(&mut c, &mut e, "BCF2000", &note(49, 127));
+    act(&mut c, &mut e, "BCF2000", &note(24, 0));
+    act(&mut c, &mut e, "BCF2000", &note(48, 127));
+    act(&mut c, &mut e, "BCF2000", &note(24, 127));
+    assert!(swop(&e, id) || flash(&e, id));
+    act(&mut c, &mut e, "BCF2000", &note(24, 0));
+    assert!(!swop(&e, id) && !flash(&e, id));
+}
