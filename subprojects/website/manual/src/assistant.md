@@ -186,9 +186,9 @@ And some things it has no way to do:
 
 - see the stage: it knows the values CMDMX sends and, with CMDMXVIZ open, a picture of the scene;
 - start a cue at a time of day, or when it hears something;
-- see which control surfaces are connected or how they are set up. It can change what a button or fader does, but you
-  have to name the device and the mapping as the [Control screen](controls.md#the-control-screen) shows them; doing it
-  there yourself is easier.
+- see which control surfaces are connected or which mapping each one uses. It can read and change what a button or
+  fader does, but you have to name the device and the mapping as the [Control screen](controls.md#the-control-screen)
+  shows them; doing it there yourself is easier.
 
 ### Undo and saving
 

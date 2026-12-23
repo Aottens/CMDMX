@@ -648,6 +648,20 @@ fn ast_03_the_list_holds_every_command_the_assistant_may_send_and_no_other() {
 }
 
 #[test]
+fn ast_03_releasing_one_playback_is_listed_beside_releasing_all() {
+    let (mut mcp, _seen) = connected();
+    let (text, _) = mcp.call("commands", json!({}));
+    let list: Value = serde_json::from_str(&text).unwrap();
+    let release = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["cmd"] == "playback.release");
+    let args = release.unwrap()["args"].as_str().unwrap();
+    assert!(args.contains("id") && args.contains("scope"), "{args}");
+}
+
+#[test]
 fn ast_06_the_list_offers_nothing_the_guard_refuses() {
     let (mut mcp, _seen) = connected();
     let listed = listed(&mut mcp, "commands");
