@@ -119,7 +119,7 @@ the backlog, not the whole idea.
 | IDEA-91 | Built-in generative colour fields for zones (cosine palettes, noise, plasma, aurora, mesh gradients, swirl, liquid), computed in CMDMX and coloured from palettes and LEE gels | captured | 2 late (proposed, with IDEA-66) | `zones.md` ZON-18, `media.md`, PAL, CMDMXVIZ |
 | IDEA-92 | An independent lighting designer tests every release candidate before its tag: a fresh agent with only a user's view (the manual, the app, CMDMXVIZ), a venue, a rig and a goal; where it gets stuck becomes a FIX row | built (LDB-01, LDB-02); spec `ld-review.md` LDR-01..21; LDB-03 todo | harness and tooling, used before each release from after Christmas 2026 (owner 2026-12-21); the Christmas build pause does not apply | `release.md` (REL-35), the skill `.claude/skills/ld/`, `check-tracking.py`, `tests/manual/runs/` |
 | IDEA-93 | Say why a lamp stays dark: when the programmer opens a dimmer and a master, blackout, parking or Blind keeps it closed, CMDMX says which one, without a right-click | captured | 1, after 1.0 (proposed) | UI-57 and IPC-60 (`why` already knows it), GRM, PAT-30, the programmer |
-| IDEA-94 | A hazer or smoke machine as a level of its own: 0 is always 0, a choice per machine whether blackout and the Grand Master reach it, perhaps one fader that holds all haze back | captured | 1, after 1.0 (proposed) | the profiles (LIB), PAT-54, ENG, GRM, PBK-17 (FIX-160) |
+| IDEA-94 | A hazer or smoke machine as a level of its own: 0 is always 0, a choice per machine whether blackout and the Grand Master reach it, perhaps one fader that holds all haze back | specced: `fixture-library.md` LIB-52..56, PAT-55, 56 (HAZ-01..03) | 1, after 0.14.0 | the profiles (LIB), PAT-54, ENG, GRM, PBK-17 (FIX-160) |
 | IDEA-95 | A control surface held on a page of its own: the screen shows page 1 while the controller plays page 4, so two rows of faders are at hand at once | captured | 1, after 1.0 (proposed) | CTL, UI (the Control screen) |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
@@ -1715,11 +1715,8 @@ so no cue can start a machine while it is closed.
 grand master is exempt, and some keep a haze inhibit submaster
 (https://community.etcconnect.com/control_consoles/eos-family-consoles/f/eos-family/35350/). Titan's manual pages on
 playback and fade modes say nothing about hazers.
-**Triage:** phase 1 proposed, after 1.0; the owner confirms the phase. FIX-160 does not wait for it.
-**What it touches now:** nothing. Later the library's import and the profile editor (LIB), the message of PAT-54, the
-merge and the masters.
-**Open questions:** does blackout stop haze by default? Does the fan follow the haze, or keep running to clear the machine?
-How is a hazer recognised in a QLC+ or GDTF file? What happens to shows that already hold haze values?
+**Triage:** phase 1. The owner chose it on 2026-12-23 over a change of fader mode 2 ("Ja, haze als dimmer"); the spec proposes after 0.14.0.
+**What it touches:** `fixture-library.md` LIB-52..56, `patch.md` PAT-55 and 56, `showfile.md` SHW-53; its three questions stand there.
 
 ### IDEA-95 — A control surface held on its own page (2026-12-22)
 **Owner's intent:** let a MIDI controller play a page that is not the one on the screen, "zodat je eigenlijk 2 rijen

@@ -396,6 +396,17 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   Tests `pat_54_…` (patch, open, mended by an update, an update a cue would refuse, that refusal (DIM-03), a lamp with a virtual dimmer is silent, ten
   fixtures give one message).
 
+### Haze and the masters (IDEA-94)
+Approved by merging its PR; `fixture-library.md` LIB-52..56 says what a haze level is.
+- **PAT-55** **Keep the masters off a fixture** (Eos *GM Exempt*, Onyx *Exclude from Grandmaster*). `patch.ignore_masters {ids, on}`, a range command under
+  PAT-19 and one undo step, for any fixture: the Grand Master and DBO (ENG-06, PBK-30) and Rem Dim (PRG-28) leave it as it is. Faders, Swop and group
+  masters still reach it. Off by default. Patch's Selected panel has the toggle *Ignore Grand Master and blackout*, and the fixture list shows which have
+  it. `explain` names no Grand Master for such a fixture, and PAT-54 does not name it. The snapshot's `fixtures` entries carry `ignore_masters`. Tests `pat_55_…` (GM at 50 %
+  and DBO with one of two hazers exempt; a virtual dimmer; a group master at 0; undo).
+- **PAT-56** **A show with the old profile says so.** When a patched mode has no haze level and the library's copy has one, patching, opening a show and Update
+  profile give one message, as PAT-54 does and never both: "Hz-200 (701): its haze stays on when a fader goes to 0. Update from library mends it." Nothing changes by itself. The
+  update keeps every stored value (PAT-42). Tests `pat_56_…` (open; after the update silent; a cue and a palette with haze keep their values).
+
 ### The church
 - **PAT-11** The church rig from the owner's Lightkey export is patched once through these commands
   (or a one-off script that calls them) into the church show; the result is listed in

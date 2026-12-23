@@ -5,6 +5,17 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-23 — Haze becomes a level; fader mode 2 stays as it is (PBK-17, PBK-25, IDEA-94)
+
+**Decision (owner):** a hazer that stays on with its fader at 0 is mended at the hazer: its output becomes a level as a dimmer is
+(`fixture-library.md` LIB-52..56). What a Mode 2 look goes back to does not change, nor what a playback group leaves behind.
+**Alternatives:** let a second Mode 2 look go back to the value from before the first, and let a group kill put a Mode 2 look's values back.
+**Reasoning:** values that stay are what Titan does and what one wants of position and colour; the other way would make lamps jump when a group
+changes looks. As a level, haze is off in every case, and blackout and the masters reach it.
+**Reversal trigger:** operators find colour or position in the wrong place after two Mode 2 looks.
+
+---
+
 ## 2026-12-22 — A waiting link that falls due on a muted track lapses (TML-10, CUE-20, FIX-157)
 
 **Decision (owner):** when the moment of a list's waiting link passes while its track on the timeline is muted, the link
