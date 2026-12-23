@@ -13,7 +13,7 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 2. On the owner's word: 1.0; first FIX-139 and 140, then an LD run on its candidate (REL-35); a patch: REL-26 below.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. The timeline and timecode (IDEA-05, `timeline.md`): its window (TLB-03), then FIX-153 and FIX-130; no release waits.
-5. The last lamps that stay lit under blackout: FIX-127. Fixture extras wait on XTR-07's run below.
+5. Fixture extras wait on XTR-07's run below; the lamps blackout still passes by on LIB-08 and LIB-47 (*Owner to decide*).
 6. The service candidate carries CMDMXVIZ as a preview (60 fps measured with the Demo rig) and a second Mac (IDEA-77).
 
 ## Waiting on the owner
@@ -53,6 +53,7 @@ Programming and small checks:
 - VIS-88: truss 4 m above the deck's top or the spot (`tools.rs:287`)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
 - LIB-08: 41 lamps with only white or UV LEDs stay lit under blackout (`qlcplus.rs:388`): a virtual dimmer? Advice: yes.
+- LIB-47: a dimmer per side (MARQ Gesture Beam Wash 102, 7 channels) stays lit: let blackout reach both? Advice: yes.
 - LIB-31: is a GDTF part with only a dimmer, or with hue, also a cell? The MAC 401 and StrobeX lose theirs (LIB-45).
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - AST-02: the assistant cannot read zones, media or the Easy view, yet may change them: let it read them? Advice: yes.

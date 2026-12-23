@@ -926,6 +926,12 @@ fn vis_20_a_shutter_is_known_by_its_name_when_none_is_called_strobe_or_shutter()
         "Stop / Strobe",
         "Stroboscope",
         "Shutter/Strobe 1",
+        // FIX-127.
+        "Shutter / Shaking",
+        "Shutter/Strobe (Dimmer Must be Open)",
+        "Strobe/Blackout",
+        "Strobe 3CH Mode 1",
+        "Strobe_8ch",
     ] {
         let s = |b| shutter_at(name, &slots, b);
         assert_eq!(s(0), Shutter::Closed, "{name}");
