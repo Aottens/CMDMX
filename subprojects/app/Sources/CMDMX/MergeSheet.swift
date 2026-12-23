@@ -81,7 +81,7 @@ struct MergeSheet: View {
                         Spacer()
                         Text("→").foregroundStyle(t.fg2)
                         TextField("", text: Binding(get: { targets[f.number] ?? "" }, set: { targets[f.number] = $0 }))
-                            .textFieldStyle(.roundedBorder).frame(width: 60)
+                            .textFieldStyle(.roundedBorder).numberEntry().frame(width: 60)
                             .onSubmit { commit(f) }
                     }
                 }

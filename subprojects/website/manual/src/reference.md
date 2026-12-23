@@ -49,6 +49,9 @@ One press of **Esc** does the first of these that applies, on every screen:
 
 With nothing left, Esc does nothing. Holding it down counts as one press.
 
+A click in a field that takes a number selects the whole number, so what you type replaces it. Click once more to put the
+cursor between the digits. In a field for text, such as a name or a legend, the cursor goes where you click.
+
 Opening a screen disarms Record and the functions, from the rail, a softkey or a status dot. Changing workspace or page does not, so you can arm in one workspace and tap the target in another.
 See [The command line](programming.md#the-command-line).
 

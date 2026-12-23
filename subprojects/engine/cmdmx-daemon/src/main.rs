@@ -1819,6 +1819,10 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         GridShortcut(shortcut) => engine.grid_shortcut(shortcut),
         CueOrder { list, cue, order } => engine.set_cue_order(list, cue, &order),
         All => engine.select_all(),
+        Deselect => {
+            engine.clear_selection();
+            Ok(())
+        }
         Clear => {
             engine.clear();
             Ok(())
@@ -2490,6 +2494,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | GridShortcut(_)
         | CueOrder { .. }
         | All
+        | Deselect
         | Clear
         | ClearWith { .. }
         | Locate { .. }
@@ -2695,6 +2700,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
         | Grid(_)
         | GridShortcut(_)
         | All => ("Select".into(), Some("select".into())),
+        Deselect => ("Deselect".into(), None),
         CueOrder { list, cue, .. } => (format!("Fixture order {list}/{cue}"), None),
         Wheel { attribute, .. } => (
             format!("Wheel {attribute}"),
@@ -5552,6 +5558,7 @@ mod tests {
         ),
         (r#"{"v":1,"cmd":"programmer.all"}"#, Class::Edit),
         (r#"{"v":1,"cmd":"programmer.clear"}"#, Class::Edit),
+        (r#"{"v":1,"cmd":"programmer.deselect"}"#, Class::Edit),
         (
             r#"{"v":1,"cmd":"programmer.clear","groups":["C"],"time":3.0}"#,
             Class::Edit,
@@ -6007,6 +6014,47 @@ mod tests {
         undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"programmer.clear"}"#).unwrap();
         assert!(undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"playback.delete","id":99}"#).is_err());
         assert!(h.is_empty());
+    }
+
+    #[test]
+    fn pln_34_deselect_empties_the_selection_and_keeps_the_values() {
+        for precedence in [
+            "SelectionThenProgrammer",
+            "SelectionWithProgrammer",
+            "ProgrammerThenSelection",
+        ] {
+            let mut e = demo_engine().unwrap();
+            let mut h = History::default();
+            let settings = format!(
+                r#"{{"v":1,"cmd":"settings.programmer","clear_precedence":"{precedence}"}}"#
+            );
+            undo_run(&mut e, &mut h, &settings).unwrap();
+            undo_run(&mut e, &mut h, SELECT_101).unwrap();
+            let level = |e: &Engine| e.programmer().value(101, "Dimmer");
+            let before = level(&e);
+            assert!(before.is_some());
+            undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"programmer.deselect"}"#).unwrap();
+            assert!(e.programmer().selection().is_empty());
+            assert_eq!(level(&e), before, "{precedence}");
+        }
+    }
+
+    #[test]
+    fn pln_34_deselect_is_an_undo_step_of_its_own_and_none_with_nothing_selected() {
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        for id in [101, 102] {
+            let tap = format!(r#"{{"v":1,"cmd":"programmer.select","fixture":{id}}}"#);
+            undo_run(&mut e, &mut h, &tap).unwrap();
+        }
+        let selected = e.programmer().selection();
+        assert_eq!(selected.len(), 2);
+        for _ in 0..2 {
+            undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"programmer.deselect"}"#).unwrap();
+            assert_eq!((h.undo_label(), h.len()), (Some("Deselect"), 2));
+        }
+        undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"undo"}"#).unwrap();
+        assert_eq!(e.programmer().selection(), selected);
     }
 
     #[test]

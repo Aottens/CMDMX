@@ -176,7 +176,7 @@ private struct NumberField: View {
     var body: some View {
         CommitField(text: String(format: format, value), width: width) { s in
             if let d = Double(s.replacingOccurrences(of: ",", with: ".")), d.isFinite { onCommit(d) }
-        }
+        }.numberEntry()
     }
 }
 
@@ -529,7 +529,7 @@ private struct PlaneRow: View, Equatable {
         CommitField(text: v.map(planNumber) ?? "", width: 48) { s in
             if s.trimmingCharacters(in: .whitespaces).isEmpty { send(nil) }
             else if let d = PlanSnap.number(s) { send(d) }
-        }
+        }.numberEntry()
     }
 }
 

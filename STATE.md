@@ -49,7 +49,6 @@ Programming and small checks:
 
 ## Owner to decide
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
-- A click in a number field keeps the number, so 9 typed in a field with 5 gives 59: select it on a click? Advice: yes.
 - PBK-17, 25: a second Mode 2 look, or a group, can leave a first look's haze on at fader 0: off then? Advice: yes.
 - VIS-88: truss 4 m above the deck's top or the spot (`tools.rs:287`)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?

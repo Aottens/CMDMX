@@ -95,3 +95,23 @@ struct VLine: View {
     @Environment(\.theme) private var t
     var body: some View { Rectangle().fill(t.line).frame(width: 1) }
 }
+
+/// UI-111: marks a TextField that takes a number: getting the cursor selects the whole number, so typing replaces it.
+private struct NumberEntry: ViewModifier {
+    @FocusState private var focused: Bool
+    func body(content: Content) -> some View {
+        content.focused($focused).onChange(of: focused) { _, now in
+            guard now else { return }
+            // Default mode only: a mouse click tracks in the event-tracking mode until the button is up and sets its own
+            // cursor then, so this runs after it. A drag that selected something keeps its selection.
+            RunLoop.main.perform(inModes: [.default]) {
+                MainActor.assumeIsolated {
+                    if focused, let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor,
+                       editor.selectedRange().length == 0 { editor.selectAll(nil) }
+                }
+            }
+        }
+    }
+}
+
+extension View { func numberEntry() -> some View { modifier(NumberEntry()) } }

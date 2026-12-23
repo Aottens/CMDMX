@@ -83,7 +83,7 @@ private struct LevelRow: View {
                 Slider(value: Binding(get: { v }, set: { value = $0 }), in: 0...1)
                 TextField("", value: Binding(get: { v * 100 }, set: { value = min(max($0, 0), 100) / 100 }),
                           format: .number.precision(.fractionLength(0...1)))
-                    .textFieldStyle(.roundedBorder).frame(width: 56)
+                    .textFieldStyle(.roundedBorder).numberEntry().frame(width: 56)
                 Text("%").font(Typo.ui(11)).foregroundStyle(t.fg2)
                 Text("= \(Int((v * 255).rounded()))").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
                     .frame(width: 50, alignment: .leading)
@@ -505,9 +505,9 @@ private struct ProfileDocEditor: View {
             }
             if let m = mode, m.attributes.contains(where: { $0.name == "Pan" || $0.name == "Tilt" }) {   // LIB-43
                 Text("Pan°").font(Typo.ui(11)).foregroundStyle(t.fg2)
-                TextField("", value: modeBinding(\.panDegrees), format: .number).textFieldStyle(.roundedBorder).frame(width: 50)
+                TextField("", value: modeBinding(\.panDegrees), format: .number).textFieldStyle(.roundedBorder).numberEntry().frame(width: 50)
                 Text("Tilt°").font(Typo.ui(11)).foregroundStyle(t.fg2)
-                TextField("", value: modeBinding(\.tiltDegrees), format: .number).textFieldStyle(.roundedBorder).frame(width: 50)
+                TextField("", value: modeBinding(\.tiltDegrees), format: .number).textFieldStyle(.roundedBorder).numberEntry().frame(width: 50)
             }
             Spacer(minLength: 8)
             Button(numbers.isEmpty ? "Test" : "Test on \(rangeText(numbers))") { testOn.toggle() }
@@ -685,9 +685,9 @@ private struct ProfileDocEditor: View {
             ForEach(list) { s in
                 HStack(spacing: 6) {
                     TextField("", value: clampedBinding(i, s.id, \.from), format: .number)
-                        .textFieldStyle(.roundedBorder).frame(width: 56)
+                        .textFieldStyle(.roundedBorder).numberEntry().frame(width: 56)
                     TextField("", value: clampedBinding(i, s.id, \.to), format: .number)
-                        .textFieldStyle(.roundedBorder).frame(width: 56)
+                        .textFieldStyle(.roundedBorder).numberEntry().frame(width: 56)
                     TextField("", text: slotBinding(i, s.id, \.name, "")).textFieldStyle(.roundedBorder)
                     if group == "C" { colourCell(i, s) }
                     Picker("", selection: macroBinding(i, s.id)) {
@@ -696,7 +696,7 @@ private struct ProfileDocEditor: View {
                     }
                     .labelsHidden().frame(width: 84)
                     Group {
-                        if s.macro != nil { TextField("", value: slotBinding(i, s.id, \.hold, nil), format: .number).textFieldStyle(.roundedBorder) }
+                        if s.macro != nil { TextField("", value: slotBinding(i, s.id, \.hold, nil), format: .number).textFieldStyle(.roundedBorder).numberEntry() }
                     }
                     .frame(width: 50)
                 }
@@ -901,7 +901,7 @@ private struct ChannelListEditor: View {
                     .labelsHidden().frame(width: 80)
                 Text("Default").font(Typo.ui(11)).foregroundStyle(t.fg2)
                 TextField("", value: $pendingLevel, format: .number.precision(.fractionLength(0...1)))
-                    .textFieldStyle(.roundedBorder).frame(width: 56)
+                    .textFieldStyle(.roundedBorder).numberEntry().frame(width: 56)
                 Text("%").font(Typo.ui(11)).foregroundStyle(t.fg2)
             }
             Button("Add") { confirmPending() }.buttonStyle(FlatButton(fill: .blue))
@@ -1003,17 +1003,17 @@ private struct EmitterFields: View {
             HStack(spacing: 6) {
                 Text("CIE x").font(Typo.ui(11)).foregroundStyle(t.fg2)
                 TextField("", value: $x, format: .number.precision(.fractionLength(0...4)))
-                    .textFieldStyle(.roundedBorder).frame(width: 70)
+                    .textFieldStyle(.roundedBorder).numberEntry().frame(width: 70)
                 Text("CIE y").font(Typo.ui(11)).foregroundStyle(t.fg2)
                 TextField("", value: $y, format: .number.precision(.fractionLength(0...4)))
-                    .textFieldStyle(.roundedBorder).frame(width: 70)
+                    .textFieldStyle(.roundedBorder).numberEntry().frame(width: 70)
             }
             HStack(spacing: 6) {
                 Text("Output").font(Typo.ui(11)).foregroundStyle(t.fg2)
                 TextField("", value: Binding(get: { (output ?? 1) * 100 },
                                              set: { let v = min(max($0, 25), 400); onOutput(abs(v - 100) < 1e-9 ? nil : v / 100) }),
                           format: .number.precision(.fractionLength(0...1)))
-                    .textFieldStyle(.roundedBorder).frame(width: 70)
+                    .textFieldStyle(.roundedBorder).numberEntry().frame(width: 70)
                 Text("%").font(Typo.ui(11)).foregroundStyle(t.fg2)
             }
             Text(status).font(Typo.ui(11)).foregroundStyle(incomplete ? t.amber : t.fg2)

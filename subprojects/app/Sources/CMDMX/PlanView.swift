@@ -140,7 +140,7 @@ struct PlanWindow: View {
                            zones: planZones, previews: engine.liveZones, zoneDraw: editing && drawZone,
                            onZoneTap: zoneTap, onZoneSet: zoneSet,
                            onZoneCreate: zoneCreate,
-                           cell: { engine.live.cell($0) }, onTap: tap, onBox: box,
+                           cell: { engine.live.cell($0) }, onTap: tap, onBox: box, onEmpty: deselect,
                            onMove: move, onUnplace: { engine.patchUnplace(ids: $0) },
                            onPlace: place)
                 if placed == 0 {
@@ -151,7 +151,7 @@ struct PlanWindow: View {
             }
         }
         .alert("Plan grid (m)", isPresented: $askGrid) {
-            TextField("metres", text: $gridText)
+            TextField("metres", text: $gridText).numberEntry()
             Button("Set") {
                 if let g = PlanSnap.number(gridText), g > 0 {
                     engine.settingsPlan(grid: g)
@@ -223,6 +223,12 @@ struct PlanWindow: View {
         FixturesWindow.tapFixture(id, cells: f.cells, ui: ui, engine: engine)
     }
 
+    /// PLN-34: a click on empty plan empties the selection; not while Record or a function is armed.
+    private func deselect() {
+        guard !ui.recordArmed, ui.function == nil, !engine.programmer.selection.isEmpty else { return }
+        engine.deselect()
+    }
+
     /// PLN-12: one `programmer.select` per fixture in the given order, skipping one already selected (as UI-83).
     private func box(_ ids: [Int]) {
         guard !ids.isEmpty, ui.armedAllows(.fixture, engine), ui.function != .move, ui.function != .unfold else { return }
@@ -288,13 +294,14 @@ struct PlanCanvas: NSViewRepresentable {
     let cell: (Item) -> OutputCell
     let onTap: (Int) -> Void
     let onBox: ([Int]) -> Void
+    let onEmpty: () -> Void
     let onMove: ([(id: Int, x: Double, y: Double)]) -> Void
     let onUnplace: ([Int]) -> Void
     let onPlace: (Int, Double, Double) -> Void
 
     func makeNSView(context: Context) -> PlanCanvasView { PlanCanvasView() }
     func updateNSView(_ v: PlanCanvasView, context: Context) {
-        v.cellFor = cell; v.onTap = onTap; v.onBox = onBox
+        v.cellFor = cell; v.onTap = onTap; v.onBox = onBox; v.onEmpty = onEmpty
         v.onMove = onMove; v.onUnplace = onUnplace; v.onPlace = onPlace
         v.onZoneTap = onZoneTap; v.onZoneSet = onZoneSet; v.onZoneCreate = onZoneCreate
         v.previews = previews
@@ -564,6 +571,7 @@ final class PlanCanvasView: NSView {
     var cellFor: (Item) -> OutputCell = { _ in OutputCell() }
     var onTap: (Int) -> Void = { _ in }
     var onBox: ([Int]) -> Void = { _ in }
+    var onEmpty: () -> Void = {}
     var onMove: ([(id: Int, x: Double, y: Double)]) -> Void = { _ in }
     var onUnplace: ([Int]) -> Void = { _ in }
     var onPlace: (Int, Double, Double) -> Void = { _, _, _ in }
@@ -989,6 +997,8 @@ final class PlanCanvasView: NSView {
             let box = Self.rect(start, p)
             let hits = drawOrder.compactMap { nodes[$0] }.filter { !$0.symbol.parked && $0.touches(box) }
             onBox(Self.dragOrder(hits.map { (id: $0.symbol.id, number: $0.symbol.number, at: $0.container.position) }, from: start, to: p))
+        case .box:   // PLN-34
+            if event.modifierFlags.isDisjoint(with: [.shift, .command]) { onEmpty() }
         default: break
         }
     }

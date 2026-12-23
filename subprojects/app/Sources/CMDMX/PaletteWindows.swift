@@ -220,7 +220,7 @@ struct LegendEditor: View {
             }
             HStack(spacing: 8) {
                 Text("Number").font(Typo.ui(11)).foregroundStyle(t.fg2)
-                TextField("Number", text: $numberText).textFieldStyle(.roundedBorder).frame(width: 80).onSubmit(apply)
+                TextField("Number", text: $numberText).textFieldStyle(.roundedBorder).numberEntry().frame(width: 80).onSubmit(apply)
             }
 
             IconPicker(icon: $icon, autoIcon: palette?.autoIcon)

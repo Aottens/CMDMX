@@ -626,6 +626,12 @@ console redraws on each.
   built again, and a hidden workspace (UI-08, UI-94) does nothing for a selection; shown again, it shows the current one.
   A tap that selects a group lights its tile at once and goes back when the engine refuses it; the engine's selection
   decides from its next answer. An app PR that touches the tiles, `EngineClient` or the workspaces carries the script's line.
+- **UI-111** **A click in a number field selects the number** (FIX-162; owner, 2026-12-23). A click that puts the cursor in a
+  field that takes a number selects the whole number, so typing replaces it: 9 typed in a field with 5 gives 9, not 59. A click in a
+  field that has the cursor already places it, and a drag selects what it covers, as in any Mac field. Tab, Return, Esc (UI-44), a
+  refused number (UI-52) and a value that follows the engine (UI-92) do not change. It holds in every window, screen and sheet of the
+  app. A field for text, a name, a legend, a search, a code, a network address or a list keeps its cursor where the click was. Checked
+  by hand in every screen that has such a field.
 
 ### Checks
 - **UI-25** `tests/manual/app-main-screen.md` (written with UX-02a, grown with b–d) walks each

@@ -36,7 +36,7 @@ struct MvrImportSheet: View {
                 Text("Offset (m)").foregroundStyle(t.fg2)
                 ForEach(0..<3, id: \.self) { i in
                     Text(["X", "Y", "Z"][i]).foregroundStyle(t.fg2)
-                    TextField("0", text: $offset[i]).textFieldStyle(.roundedBorder).frame(width: 60)
+                    TextField("0", text: $offset[i]).textFieldStyle(.roundedBorder).numberEntry().frame(width: 60)
                 }
             }
             if engine.mvrPlan?.stage == true { Text("The file becomes this show's stage").foregroundStyle(t.fg2) }

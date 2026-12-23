@@ -210,6 +210,8 @@ pub enum Command {
         order: BTreeMap<Item, i64>,
     },
     All,
+    /// PLN-34: empty the selection, keeping the programmer's values.
+    Deselect,
     Clear,
     /// IPC-32: a masked and/or timed Clear.
     ClearWith {
@@ -2328,6 +2330,7 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
         Some("undo") => Ok(Command::Undo),
         Some("redo") => Ok(Command::Redo),
         Some("programmer.all") => Ok(Command::All),
+        Some("programmer.deselect") => Ok(Command::Deselect),
         Some("programmer.clear") => {
             let groups = opt_field(&v, "groups", "an array of attribute groups")?;
             let time = opt_f32(&v, "time")?;
@@ -9205,6 +9208,10 @@ mod tests {
             Command::Pattern { stages: 2 }
         );
         assert_eq!(ok(r#"{"v":1,"cmd":"programmer.all"}"#), Command::All);
+        assert_eq!(
+            ok(r#"{"v":1,"cmd":"programmer.deselect"}"#),
+            Command::Deselect
+        );
         assert_eq!(ok(r#"{"v":1,"cmd":"programmer.clear"}"#), Command::Clear);
         assert_eq!(
             ok(r#"{"v":1,"cmd":"programmer.attribute_group","group":"P"}"#),

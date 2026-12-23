@@ -1,8 +1,15 @@
 # app — State
 
-_Last updated: 2026-12-23 (FIX-159, 161)_
+_Last updated: 2026-12-23 (FIX-162, FIX-167)_
 
 ## Current step
+FIX-167 (2026-12-23, PLN-34): an unmoved `.box` in `PlanCanvasView.mouseUp` is a click on empty plan; `onEmpty` sends
+`programmer.deselect` unless Record or a function is armed. Run `tests/manual/runs/2026-12-23-FIX-167.md`.
+
+FIX-162 (2026-12-23, UI-111): `.numberEntry()` (`Theme.swift`) on a `TextField` that takes a number selects the whole number when it
+gets the cursor; every new number field gets it, a text field does not. The open run of #615 is done on two shows: no regression.
+FIX-166 and 168 found, older. Run `tests/manual/runs/2026-12-23-FIX-162.md`.
+
 FIX-161 (2026-12-23, UI-110): `EngineClient` and `UIState` are `@Observable`, so a view redraws only for the properties it reads
 (`@Environment(EngineClient.self)`; `@Bindable var ui = ui` for a binding). `Cell` is `Equatable` and used with `.equatable()`: an
 equal tile keeps its **old** action, so a tile's action reads its data at the tap (`tileTap`, `latest`), never from a capture.

@@ -230,7 +230,7 @@ private struct RdmAddressCell: View {
     private var shown: String { device.address.map(String.init) ?? "—" }
 
     var body: some View {
-        TextField("", text: $text).textFieldStyle(.plain).monospacedDigit()
+        TextField("", text: $text).textFieldStyle(.plain).numberEntry().monospacedDigit()
             .onAppear { text = shown }
             .onChange(of: device.address) { _, _ in text = shown }
             .onSubmit {
@@ -613,7 +613,7 @@ private struct AddPanel: View {
     private func field(_ label: String, _ text: Binding<String>, _ prompt: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(label).font(Typo.ui(11)).foregroundStyle(.secondary)
-            TextField(prompt, text: text).textFieldStyle(.roundedBorder).frame(width: label == "Count" ? 50 : 76)
+            TextField(prompt, text: text).textFieldStyle(.roundedBorder).numberEntry().frame(width: label == "Count" ? 50 : 76)
         }
     }
 
@@ -728,8 +728,8 @@ private struct SelectedPanel: View {
             if let fixture = fixtures.first {
                 VStack(alignment: .leading, spacing: 6) {
                     labelled("Move") {
-                        TextField("univ", text: $universe).textFieldStyle(.roundedBorder).frame(width: 50)
-                        TextField("address", text: $address).textFieldStyle(.roundedBorder)
+                        TextField("univ", text: $universe).textFieldStyle(.roundedBorder).numberEntry().frame(width: 50)
+                        TextField("address", text: $address).textFieldStyle(.roundedBorder).numberEntry()
                         Button("Move") {
                             if let u = Int(universe), let a = Int(address) {
                                 lastMove = (ids, u, a)
@@ -751,7 +751,7 @@ private struct SelectedPanel: View {
                     }
                     // UI-75: copies start parked; an empty start number is the next free one (PAT-40).
                     labelled("Copy") {
-                        TextField("start no", text: $copyNumber).textFieldStyle(.roundedBorder)
+                        TextField("start no", text: $copyNumber).textFieldStyle(.roundedBorder).numberEntry()
                         Button("Copy") {
                             guard let start = optionalInt(copyNumber) else { return }
                             engine.patchCopy(ids: ids, number: start)
@@ -780,13 +780,13 @@ private struct SelectedPanel: View {
                     // PLN-17: one `patch.place` with that field for every selected row; clearing X or Y asks to unplace.
                     labelled("Place") {
                         ForEach(0..<4, id: \.self) { i in
-                            TextField(Self.placeNames[i], text: $placeText[i]).textFieldStyle(.roundedBorder)
+                            TextField(Self.placeNames[i], text: $placeText[i]).textFieldStyle(.roundedBorder).numberEntry()
                                 .onSubmit { submitPlace(i) }
                         }
                     }
                     if fixtures.contains(where: { $0.cells > 0 && $0.place != nil }) {   // PLN-27: metres between the cells
                         labelled("Pitch") {
-                            TextField("m", text: $pitchText).textFieldStyle(.roundedBorder).onSubmit { submitPitch() }
+                            TextField("m", text: $pitchText).textFieldStyle(.roundedBorder).numberEntry().onSubmit { submitPitch() }
                         }
                     }
                     if armed == .unplace {
@@ -795,7 +795,7 @@ private struct SelectedPanel: View {
                             .buttonStyle(FlatButton(fill: .red))
                     }
                     labelled("Renumber") {
-                        TextField("number", text: $number).textFieldStyle(.roundedBorder)
+                        TextField("number", text: $number).textFieldStyle(.roundedBorder).numberEntry()
                         Button("Set") {
                             if let n = Int(number) { engine.patchRenumber(ids: ids, number: n) }
                         }.buttonStyle(FlatButton())
@@ -1049,7 +1049,7 @@ private struct BehaviourSheet: View {
 
         var body: some View {
             TextField(label, text: $text)
-                .textFieldStyle(.roundedBorder).frame(width: 56).multilineTextAlignment(.trailing)
+                .textFieldStyle(.roundedBorder).numberEntry().frame(width: 56).multilineTextAlignment(.trailing)
                 .focused($focused)
                 .help(label + " (%)")
                 .onAppear { text = shown }

@@ -1,8 +1,11 @@
 # engine — State
 
-_Last updated: 2026-12-23 (FIX-160)_
+_Last updated: 2026-12-23 (FIX-160, FIX-167)_
 
 ## Current step
+FIX-167 (2026-12-23, PLN-34): `programmer.deselect` empties the selection and nothing else, whatever `clear_precedence` says; class edit,
+its own undo step "Deselect" (no coalescing key).
+
 FIX-160 (2026-12-23, PBK-17, 19, 20, 26): a Mode 2 look killed at fader 0 leaves its LTP values where it found them. `kill_playback`, which every
 way to fader 0 goes through, writes the captured origin into `held` for what the release mask does not hold; the merge of that tick puts
 another source's value over it. Two such looks killed in one tick are taken the latest fired first. A group kill with the fader up still holds.

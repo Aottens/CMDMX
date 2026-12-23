@@ -142,7 +142,7 @@ private struct NumberField: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            TextField(clear == nil ? "" : "as in", text: $text).textFieldStyle(.roundedBorder).frame(width: width)
+            TextField(clear == nil ? "" : "as in", text: $text).textFieldStyle(.roundedBorder).numberEntry().frame(width: width)
                 .font(Typo.mono()).focused($focused).onSubmit(send)
                 .onChange(of: focused) { _, now in if !now { if ui.fieldEscaped { text = shown } else { send() } } }   // UI-44
             Text(unit).font(Typo.ui(11)).foregroundStyle(t.fg2)

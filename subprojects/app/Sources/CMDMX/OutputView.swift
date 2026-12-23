@@ -63,7 +63,7 @@ private struct AddNodePanel: View {
     var body: some View {
         PanelWindow(title: "Add", framed: true, accessory: { EmptyView() }) {
             VStack(alignment: .leading, spacing: 6) {
-                labelled("Universe") { TextField("1", text: $universe).textFieldStyle(.roundedBorder) }
+                labelled("Universe") { TextField("1", text: $universe).textFieldStyle(.roundedBorder).numberEntry() }
                 labelled("Protocol") {
                     Picker("", selection: $kind) {
                         Text("Art-Net").tag("artnet"); Text("sACN").tag("sacn"); Text("Serial").tag("serial")
@@ -112,7 +112,7 @@ private struct LineCell: View {
     var body: some View {
         NodeField(node: node, placeholder: "1", load: { "\($0.line)" }) { s in
             if let n = Int(s), n != node.line { engine.editOutput(node.id, ["line": n]) }
-        }
+        }.numberEntry()
     }
 }
 
@@ -140,13 +140,13 @@ private struct DestinationCell: View {
             HStack(spacing: 6) {
                 NodeField(node: node, placeholder: "universe", width: 60, load: { "\($0.universe ?? 0)" }) { s in
                     if let n = Int(s), n != node.universe { engine.editOutput(node.id, ["universe": n]) }
-                }
+                }.numberEntry()
                 NodeField(node: node, placeholder: "multicast", load: { $0.unicast ?? "" }) { s in
                     if s != (node.unicast ?? "") { engine.editOutput(node.id, ["unicast": s.isEmpty ? NSNull() : s as Any]) }
                 }
                 NodeField(node: node, placeholder: "prio", width: 50, load: { "\($0.priority ?? 100)" }) { s in
                     if let n = Int(s), n != node.priority { engine.editOutput(node.id, ["priority": n]) }
-                }
+                }.numberEntry()
             }
         case "serial":
             // Read the environment object here: a Picker in a Table cell builds its menu outside the
