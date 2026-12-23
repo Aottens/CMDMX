@@ -777,7 +777,7 @@ struct EffectWindow: View {
                 if let c = engine.programmer.colour { send(list + [EffectColour(r: c.r, g: c.g, b: c.b)]) }
             }
             .buttonStyle(FlatButton())
-            .disabled(engine.programmer.colour == nil || list.count >= 8)
+            .disabled(programmer.colour == nil || list.count >= 8)
         }
     }
 }

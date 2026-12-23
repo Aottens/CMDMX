@@ -252,7 +252,7 @@ struct ColourPickerWindow: View {
 
     /// UI-32: the gel book's swatches (IPC-47), in the engine's order; as many per row as the width allows.
     private var gelGrid: some View {
-        let current = engine.programmer.colour?.gel?.number
+        let current = programmer.colour?.gel?.number
         return Group {
             if engine.gels.isEmpty {
                 Text("No gels in this build (LEE table pending)").font(Typo.ui(11)).foregroundStyle(t.fg3)
@@ -334,6 +334,7 @@ private struct HueSaturationField: View {
 private struct MixBar: View {
     @Environment(\.theme) private var t
     @Environment(EngineClient.self) private var engine
+    @ShownProgrammer private var programmer
     let wheel: WheelState
     @State private var sentSteps = 0
 
@@ -355,7 +356,7 @@ private struct MixBar: View {
 
     /// IPC-46: the engine's reading in K, "—" for black.
     private var kelvinText: String {
-        engine.programmer.colour?.kelvin.map { "\(Int($0.rounded()))" } ?? "—"
+        programmer.colour?.kelvin.map { "\(Int($0.rounded()))" } ?? "—"
     }
 
     var body: some View {
