@@ -13,7 +13,7 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 2. On the owner's word: 1.0; first FIX-139 and 140, then an LD run on its candidate (REL-35); a patch: REL-26 below.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. The timeline and timecode (IDEA-05, `timeline.md`): its window (TLB-03), then FIX-153 and FIX-130; no release waits.
-5. Fixture extras wait on XTR-07's run below; the lamps blackout still passes by on LIB-08 and LIB-47 (*Owner to decide*).
+5. Fixture extras wait on XTR-07's run below; the lamps blackout passes by on LIB-08 and LIB-47 (*Owner to decide*).
 6. The service candidate carries CMDMXVIZ as a preview (60 fps measured with the Demo rig) and a second Mac (IDEA-77).
 
 ## Waiting on the owner
