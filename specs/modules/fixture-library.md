@@ -558,11 +558,12 @@ CMDMX has as a group master.
 - **Haze level:** the attribute that sets how much a hazer or smoke machine puts out: group I, HTP, with the flag `haze`.
 - **LIB-52** **The importer finds the haze.** In a mode of a QLC+ fixture of type *Hazer* or *Smoke* one channel becomes the haze level: the first
   whose name has the word haze, hazer, fog, faze, smoke or pump; without one the first with volume, output, amount, density, intensity or level. A name with
-  a fan or blower counts only when no other fits; one with a time (duration, interval, delay, time), a colour or an auto program never does. It keeps
+  a fan or blower counts only when no other fits; one with a time (duration, interval, delay, time), a
+  colour or an auto program counts last, and only with one of the first six words in it (the ADJ Fog Fury Jett's *Fog & Random Colour Change*). It keeps
   its name, its fine byte, its slots and its default, so what a show stored stays valid. The report says "haze level". A channel that is a Dimmer by its preset
   (LIB-05) in a machine without lamps is the haze level under the name Dimmer. Hz-200 at Haze 100 %, playback at 50 % → 128; fader at 0 → 0, whatever the
-  fader mode, the group (PBK-25) or the look on top did. Tests `lib_52_…` (over the set: 56 of 58 have one; a machine with lamps; one with a
-  time channel; the three cases above end at 0).
+  fader mode, the group (PBK-25) or the look on top did. Tests `lib_52_…` (over the set: 75 of the 79 modes have one, all but those of the ADJ Fog Storm,
+  which has only times, and the MagicFX Eco2Jet, a CO2 jet; a machine with lamps; one with a time channel; the three cases above end at 0).
 - **LIB-53** **A haze level is not light.** Locate, Highlight and its lowlight, and Rem Dim (PRG-23, 26, 28) leave it alone. A level typed with `@`,
   and the level keys, reach it only when no selected fixture has another dimmer: `701 @ 30` sets the haze, `201 Thru 701 @ Full` does not. It never
   counts as the mode's dimmer, so a smoke machine with LEDs keeps its Dimmer or virtual dimmer (LIB-08, 47..50), and the Plan and CMDMXVIZ do not
@@ -579,7 +580,7 @@ CMDMX has as a group master.
 Two more criteria go with these: PAT-55 (keep the masters off a fixture) and PAT-56 (a show with the old profile). The schema step is SHW-53. To hold all
 haze back, put the machines in a group with a group master (GRM-07): at 0 no cue starts them. The manual says so.
 
-**Not in this:** a machine whose output channel does not go to off (MDG ATMe: its own on/off channel stays an ordinary value, and the manual says so); the bytes
+**Not in this:** those two machines, which stay as they are; a machine whose output channel does not go to off (MDG ATMe: its own on/off channel stays an ordinary value, and the manual says so); the bytes
 where 100 % primes the machine (some Martins), as now; a warning that a machine runs for long; haze in CMDMXVIZ that follows the machine (IDEA-82).
 
 **For the owner to decide** (merging accepts the recommendation)

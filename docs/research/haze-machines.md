@@ -48,7 +48,7 @@ any other value they do not. Eos, Onyx, MagicQ and Lightkey can exempt something
   http://www.qlcplus.org/forum/viewtopic.php?t=10390). A user keeps the fan an intensity too, so that it stops with the machine:
   https://www.qlcplus.org/forum/viewtopic.php?t=15229
 - Its set, counted for this file (1781 files, of 2026-12): 58 of type Smoke or Hazer. By name the haze channel is found in 56; the two others are the ADJ
-  Fog Storm (only times) and the MagicFX Eco2Jet (a CO2 jet). Of the 56, 27 have it under Intensity or Shutter, 7 as a dimmer, 22 under
+  Fog Storm (only times) and the MagicFX Eco2Jet (a CO2 jet); by mode 75 of 79. Of the 56, 27 have it under Intensity or Shutter, 7 as a dimmer, 22 under
   Effect or Maintenance. So in CMDMX 49 come in as LTP. 20 have a fan or blower of their own.
 
 ## GDTF

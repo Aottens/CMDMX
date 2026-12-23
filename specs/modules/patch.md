@@ -403,10 +403,10 @@ Approved by merging its PR; `fixture-library.md` LIB-52..56 says what a haze lev
   masters still reach it. Off by default. Patch's Selected panel has the toggle *Ignore Grand Master and blackout*, and the fixture list shows which have
   it. `explain` names no Grand Master for such a fixture, and PAT-54 does not name it. The snapshot's `fixtures` entries carry `ignore_masters`. Tests `pat_55_…` (GM at 50 %
   and DBO with one of two hazers exempt; a virtual dimmer; a group master at 0; undo).
-- **PAT-56** **A show with the old profile says so.** When a channel is a haze level in the library's copy and not HTP in the patched mode, patching, opening a show and Update
-  profile give one message, as PAT-54 does and never both: "Hz-200 (701): its haze stays on when a fader goes to 0. Update from library mends it." A machine that was a dimmer
-  already goes to 0, so it gets no message; Update from library only keeps Locate and Highlight off it. Nothing changes by itself. The
-  update keeps every stored value (PAT-42). Tests `pat_56_…` (open; after the update silent; silent for an old profile whose output is a Dimmer; a cue and a palette with haze keep their values).
+- **PAT-56** **A show with the old profile says so.** When a channel is a haze level or its fan (LIB-54) in the library's copy and not HTP in the patched mode, patching, opening a show and Update
+  profile give one message, as PAT-54 does and never both: "Hz-200 (701): its haze stays on when a fader goes to 0. Update from library mends it." When
+  only the fan is not: "… its fan stays on …". A machine whose haze, and fan if it has one, were dimmers already goes to 0, so it gets no message. Nothing changes by itself. The
+  update keeps every stored value (PAT-42). Tests `pat_56_…` (open; after the update silent; silent for an old profile whose only output is a Dimmer; the fan's text for one that has a fan too; a cue and a palette with haze keep their values).
 
 ### The church
 - **PAT-11** The church rig from the owner's Lightkey export is patched once through these commands
