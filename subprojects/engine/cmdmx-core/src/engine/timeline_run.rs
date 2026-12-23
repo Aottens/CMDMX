@@ -2292,7 +2292,7 @@ fn lacking<'a>(
 
 /// Puts an LTP attribute back to what an item itself held: `None` takes a cell's own entry away,
 /// so that it follows its fixture again.
-fn set_held(
+pub(super) fn set_held(
     held: &mut BTreeMap<Item, BTreeMap<String, Value>>,
     item: Item,
     name: &str,

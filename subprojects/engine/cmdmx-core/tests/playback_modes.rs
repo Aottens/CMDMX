@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 use cmdmx_core::attribute::AttributeGroup::{B, P};
 use cmdmx_core::engine::{Engine, PlaybackSettingsChange};
 use cmdmx_core::palette::{Cell, Record, RecordMode, Window};
-use cmdmx_core::playback::{FaderMode, KillPoint, Playback, Values};
+use cmdmx_core::playback::{FaderMode, KillPoint, Playback, PlaybackRecord, Values};
 use cmdmx_core::programmer::Item;
 use cmdmx_core::show::Meta;
 use cmdmx_core::value::{Reference, Stored, Value};
@@ -113,6 +113,243 @@ fn pbk_19_fader_at_zero_kills_at_once() {
     run(&mut e, 0.5, 0.5);
     assert!(!active(&e, 1));
     assert_eq!(ch(&e, 1), 0);
+}
+
+// ---- PBK-17: a Mode 2 look at fader 0 is back where it came from (FIX-160) ---------------------
+
+/// Playback 1 in fader mode 2 with Zoom 1.0 and Tilt 0.6 on wash 101, whose Zoom stands at 0.2
+/// and Tilt at its default 0: what a hazer's Haze and Fan Speed are.
+fn mode2_look() -> Engine {
+    let mut e = rig();
+    e.add_playback(Playback::new(9, 1, 8, values(&[(101, "Zoom", 0.2)])));
+    e.add_playback(Playback {
+        fader_mode: FaderMode::Mode2,
+        ..Playback::new(1, 1, 1, values(&[(101, "Zoom", 1.0), (101, "Tilt", 0.6)]))
+    });
+    e.set_fader(9, 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    e.set_fader(9, 0.0, TICK).unwrap();
+    e.tick(TICK);
+    assert_eq!((ch(&e, 5), ch(&e, 4)), (51, 0));
+    e
+}
+
+#[test]
+fn pbk_17_mode2_goes_back_from_any_level_and_every_time() {
+    let mut e = mode2_look();
+    let mut t = 1.0;
+    for level in [0.1, 0.5, 1.0, 0.1] {
+        e.set_fader(1, level, t).unwrap();
+        run(&mut e, t, t + 0.5);
+        let up = ((0.2 + 0.8 * level) * 255.0_f32).round() as u8;
+        assert_eq!(ch(&e, 5), up, "at {level}");
+        e.set_fader(1, 0.0, t + 0.525).unwrap();
+        e.tick(t + 0.525);
+        assert!(!active(&e, 1) && !releasing(&e, 1));
+        assert_eq!((ch(&e, 5), ch(&e, 4)), (51, 0), "the first tick, {level}");
+        run(&mut e, t + 0.55, t + 0.9);
+        assert_eq!((ch(&e, 5), ch(&e, 4)), (51, 0), "and after it, {level}");
+        t += 1.0;
+    }
+}
+
+#[test]
+fn pbk_17_mode2_goes_back_with_a_slow_fader() {
+    let mut e = mode2_look();
+    for i in 0..=40 {
+        let level = 1.0 - i as f32 / 40.0;
+        let t = 1.0 + f64::from(i) * TICK;
+        e.set_fader(1, level, t).unwrap();
+        e.tick(t);
+        let expected = ((0.2 + 0.8 * level) * 255.0).round() as u8;
+        assert_eq!(ch(&e, 5), expected, "at {level}");
+    }
+    run(&mut e, 2.025, 2.5);
+    assert_eq!((ch(&e, 5), ch(&e, 4)), (51, 0));
+}
+
+#[test]
+fn pbk_17_mode2_goes_back_at_either_kill_point_whatever_the_times() {
+    for kill_point in [KillPoint::FadeOutComplete, KillPoint::FaderAtZero] {
+        let mut e = mode2_look();
+        let mut pb = Playback {
+            fader_mode: FaderMode::Mode2,
+            kill_point,
+            ..Playback::new(2, 1, 2, values(&[(101, "Zoom", 1.0)]))
+        };
+        pb.cues[0].delay = 1.0;
+        pb.cues[0].fade_in = 3.0;
+        pb.cues[0].fade_out = Some(4.0);
+        e.add_playback(pb);
+        e.set_fader(2, 0.5, 1.0).unwrap();
+        e.tick(1.0);
+        assert_eq!(ch(&e, 5), 153);
+        e.set_fader(2, 0.0, 1.025).unwrap();
+        e.tick(1.025);
+        assert_eq!(ch(&e, 5), 51, "{kill_point:?}");
+    }
+}
+
+#[test]
+fn pbk_26_a_flash_swop_or_latch_at_fader_zero_leaves_nothing_in_mode2() {
+    let mut e = mode2_look();
+    let press = |e: &mut Engine, how: usize, on: bool, t: f64| match how {
+        0 => e.set_flash(1, on, t).unwrap(),
+        1 => e.set_swop(1, on, t).unwrap(),
+        _ => e.latch_flash(1, t).unwrap(),
+    };
+    for how in 0..3 {
+        let t = 1.0 + how as f64;
+        press(&mut e, how, true, t);
+        run(&mut e, t, t + 0.2);
+        assert_eq!((ch(&e, 5), ch(&e, 4)), (255, 153), "held, {how}");
+        press(&mut e, how, false, t + 0.225);
+        run(&mut e, t + 0.225, t + 0.5);
+        assert_eq!((ch(&e, 5), ch(&e, 4)), (51, 0), "let go, {how}");
+        assert!(!active(&e, 1));
+    }
+}
+
+#[test]
+fn pbk_17_mode2_gives_way_to_what_else_holds_the_attribute() {
+    // Under it: the other playback's value, not the captured one.
+    let mut e = mode2_look();
+    e.add_playback(Playback::new(2, 1, 2, values(&[(101, "Zoom", 0.4)])));
+    e.set_fader(2, 1.0, 1.0).unwrap();
+    e.tick(1.0);
+    e.set_fader(1, 0.5, 1.025).unwrap();
+    e.tick(1.025);
+    e.set_fader(1, 0.0, 1.05).unwrap();
+    run(&mut e, 1.05, 1.2);
+    assert_eq!(ch(&e, 5), 102, "the playback under it");
+
+    // On top of it, fired later: stays, and its own mode 0 kill holds as ever.
+    let mut e = mode2_look();
+    e.add_playback(Playback::new(2, 1, 2, values(&[(101, "Zoom", 0.4)])));
+    e.set_fader(1, 0.5, 1.0).unwrap();
+    e.tick(1.0);
+    e.set_fader(2, 1.0, 1.025).unwrap();
+    e.tick(1.025);
+    e.set_fader(1, 0.0, 1.05).unwrap();
+    run(&mut e, 1.05, 1.2);
+    assert_eq!((ch(&e, 5), ch(&e, 4)), (102, 0), "the playback on top");
+    e.set_fader(2, 0.0, 1.225).unwrap();
+    run(&mut e, 1.225, 1.4);
+    assert_eq!(ch(&e, 5), 102);
+
+    // The programmer.
+    let mut e = mode2_look();
+    e.set_fader(1, 0.5, 1.0).unwrap();
+    e.tick(1.0);
+    e.set_programmer_value(101, "Zoom", 0.4).unwrap();
+    e.tick(1.025);
+    e.set_fader(1, 0.0, 1.05).unwrap();
+    run(&mut e, 1.05, 1.2);
+    assert_eq!((ch(&e, 5), ch(&e, 4)), (102, 0), "the programmer");
+}
+
+#[test]
+fn pbk_17_two_mode2_looks_out_in_one_tick_end_where_the_first_began() {
+    for (first, second) in [(1, 2), (2, 1)] {
+        let mut e = mode2_look();
+        e.add_playback(Playback {
+            fader_mode: FaderMode::Mode2,
+            ..Playback::new(2, 1, 2, values(&[(101, "Zoom", 0.8)]))
+        });
+        e.set_fader(first, 0.5, 1.0).unwrap();
+        e.tick(1.0);
+        e.set_fader(second, 0.5, 1.025).unwrap();
+        e.tick(1.025);
+        e.set_fader(1, 0.0, 1.05).unwrap();
+        e.set_fader(2, 0.0, 1.05).unwrap();
+        run(&mut e, 1.05, 1.2);
+        assert_eq!(ch(&e, 5), 51, "{first} then {second}");
+    }
+}
+
+#[test]
+fn pbk_20_a_mask_still_releases_over_its_time_in_mode2() {
+    let mut e = mode2_look();
+    e.change_playback(
+        1,
+        &cmdmx_core::playback::PlaybackChange {
+            release_mask: Some(Some(vec![B])),
+            release_time: Some(Some(1.0)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    e.set_fader(1, 0.5, 1.0).unwrap();
+    e.tick(1.0);
+    assert_eq!((ch(&e, 5), ch(&e, 4)), (153, 77));
+    e.set_fader(1, 0.0, 1.025).unwrap();
+    e.tick(1.025);
+    assert!(releasing(&e, 1));
+    assert_eq!(
+        (ch(&e, 5), ch(&e, 4)),
+        (153, 0),
+        "Zoom (B) starts its release, Tilt (P) is not in the mask and is back"
+    );
+    run(&mut e, 1.05, 1.525);
+    assert_eq!((ch(&e, 5), ch(&e, 4)), (102, 0), "half way");
+    run(&mut e, 1.55, 2.1);
+    assert_eq!((ch(&e, 5), ch(&e, 4)), (51, 0));
+    assert!(!releasing(&e, 1));
+}
+
+#[test]
+fn pbk_19_mode2_leaves_what_its_cue_no_longer_holds() {
+    let mut e = mode2_look();
+    e.set_fader(1, 0.5, 1.0).unwrap();
+    e.tick(1.0);
+    e.set_programmer_value(101, "Zoom", 1.0).unwrap();
+    e.record_playback(&PlaybackRecord {
+        mode: Some(RecordMode::Replace),
+        ..PlaybackRecord::at(1, 1)
+    })
+    .unwrap();
+    e.clear();
+    e.add_playback(Playback::new(2, 1, 2, values(&[(101, "Tilt", 0.8)])));
+    e.set_fader(2, 1.0, 1.025).unwrap();
+    e.tick(1.025);
+    e.set_fader(2, 0.0, 1.05).unwrap();
+    e.tick(1.05);
+    assert_eq!(ch(&e, 4), 204, "held by the kill of playback 2");
+    e.set_fader(1, 0.0, 1.075).unwrap();
+    run(&mut e, 1.075, 1.2);
+    assert_eq!((ch(&e, 5), ch(&e, 4)), (51, 204));
+}
+
+#[test]
+fn pbk_19_modes_0_and_1_and_a_group_kill_still_hold() {
+    for fader_mode in [FaderMode::Mode0, FaderMode::Mode1] {
+        let mut e = mode2_look();
+        e.add_playback(Playback {
+            fader_mode,
+            ..Playback::new(2, 1, 2, values(&[(101, "Zoom", 0.8)]))
+        });
+        e.set_fader(2, 0.5, 1.0).unwrap();
+        e.tick(1.0);
+        e.set_fader(2, 0.0, 1.025).unwrap();
+        run(&mut e, 1.025, 1.2);
+        assert_eq!(ch(&e, 5), 204, "{fader_mode:?}");
+    }
+    // PBK-25: killed by its group with the fader up, a Mode 2 look is not at fader 0.
+    let mut e = rig();
+    for (id, mode) in [(1, FaderMode::Mode2), (2, FaderMode::Mode0)] {
+        let name = if id == 1 { "Zoom" } else { "Tilt" };
+        e.add_playback(Playback {
+            fader_mode: mode,
+            group: Some(1),
+            ..Playback::new(id, 1, id as u16, values(&[(101, name, 1.0)]))
+        });
+    }
+    e.set_fader(1, 0.5, 0.0).unwrap();
+    e.tick(0.0);
+    e.set_fader(2, 1.0, TICK).unwrap();
+    run(&mut e, TICK, 0.2);
+    assert!(!active(&e, 1));
+    assert_eq!(ch(&e, 5), 128);
 }
 
 // ---- PBK-20, 21: release ----------------------------------------------------------------------

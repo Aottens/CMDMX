@@ -206,6 +206,8 @@ The **kill point** decides when the playback lets go after its fader reaches 0:
 When a playback lets go, its intensity is gone. Colour, position and the other values stay where
 it left them, unless they are in its **release mask**. Attributes in the mask fade back to what
 the other playbacks give them, or to where they were before, over the **release time**.
+A look in fader mode 2 is the exception: with its fader at 0, or a Flash let go there, everything outside
+the mask is back at once. So mode 2 suits a hazer: fader down, haze off.
 
 On the Release tab:
 
