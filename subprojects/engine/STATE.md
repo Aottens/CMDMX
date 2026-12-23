@@ -1,8 +1,11 @@
 # engine — State
 
-_Last updated: 2026-12-22 (FIX-132, FIX-133, FIX-154..156)_
+_Last updated: 2026-12-23 (FIX-167, FIX-132, FIX-133, FIX-154..156)_
 
 ## Current step
+FIX-167 (2026-12-23, PLN-34): `programmer.deselect` empties the selection and nothing else, whatever `clear_precedence` says; class edit,
+its own undo step "Deselect" (no coalescing key).
+
 FIX-132, FIX-133, FIX-154 (2026-12-22, TML-07, 09, PBK-25, FX-82): three more things a jump did not do as playing does, all in `timeline_do`:
 - **Map effects.** An event of a playback in `TimelineRun::maps` starts its cue's runs (`start_cue_runs`) at the event's moment, so `map_cells`
   knows which cells they keep in play; one that fades out ends in `timeline_let_go`. After a jump the clocks start at their beginning, the

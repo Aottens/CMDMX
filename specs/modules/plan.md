@@ -204,6 +204,15 @@ truss, standing on the floor, a bar on its side, a par tilted at the stage. `rot
   (PLN-27). The engine only stores them: no output depends on them. The snapshot and patch deltas carry them in `place`
   (IPC-71). Schema step SHW-46. Tests `pln_33_…` (set, wrap, left out at 0, arrange, the wire).
 
+### A click beside the lamps (approved by owner 2026-12-23)
+- **PLN-34** **A click on empty plan deselects.** A click (no drag, PLN-12) on the plan where there is no symbol empties the
+  selection, in the Plan of a window and in the Plan window (PLN-28). Only the selection goes, whatever `clear_precedence`
+  says (PRG-29): the programmer keeps its values. It sends `programmer.deselect`, one undo step of its own, "Deselect", so
+  one Undo brings the selection back; with nothing selected nothing is sent and there is no step. It does nothing with ⇧ or
+  ⌘ held, while Record or a function is armed (it stays armed, UI-42), on the strip (PLN-14) or on a parked fixture. Inside a
+  zone is empty plan too; the zone's name selects the zone as before. With Edit on it is the same, except on a zone's outline
+  or handles and while a zone is being drawn. Tests `pln_34_…` for the command; the click by hand in both.
+
 ## Out of scope (this spec)
 - More than one Plan window, a Plan window per show, and the 3D visualiser's window (IDEA-41): a second screen may later
   hold both, decided with IDEA-41.

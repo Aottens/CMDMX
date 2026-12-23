@@ -1,8 +1,11 @@
 # app — State
 
-_Last updated: 2026-12-23 (FIX-162)_
+_Last updated: 2026-12-23 (FIX-162, FIX-167)_
 
 ## Current step
+FIX-167 (2026-12-23, PLN-34): an unmoved `.box` in `PlanCanvasView.mouseUp` is a click on empty plan; `onEmpty` sends
+`programmer.deselect` unless Record or a function is armed. Run `tests/manual/runs/2026-12-23-FIX-167.md`.
+
 FIX-162 (2026-12-23, UI-111): `.numberEntry()` (`Theme.swift`) on a `TextField` that takes a number selects the whole number when it
 gets the cursor; every new number field gets it, a text field does not. The open run of #615 is done on two shows: no regression.
 FIX-165 and 166 found, older. Run `tests/manual/runs/2026-12-23-FIX-162.md`.

@@ -2339,6 +2339,7 @@ final class EngineClient {
     func step(_ direction: Int) { sendJSON("programmer.step", ["direction": direction]) }
     func pattern(_ stages: Int) { sendJSON("programmer.pattern", ["stages": stages]) }
     func selectAll() { sendJSON("programmer.all") }
+    func deselect() { sendJSON("programmer.deselect") }
     /// IPC-48: `Reverse`, `Shuffle`, `Sort` or `Revert`.
     func order(_ op: String) { sendJSON("programmer.order", ["op": op]) }
     /// IPC-48: a grid shortcut with its numbers; no shortcut = grid off.

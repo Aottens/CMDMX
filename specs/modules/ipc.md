@@ -78,6 +78,7 @@ The app (and later remotes, IDEA-06) sees engine state and sends commands over o
   `programmer.select {"fixture":201}` (PRG-01) · `programmer.select_group {"group":3}` (PRG-02) ·
   `programmer.step {"direction":1}` / `-1` (Fix ±1, PRG-04/05) · `programmer.pattern {"stages":2}`
   (PRG-05) · `programmer.all` (PRG-06) · `programmer.clear` (PRG-29; options IPC-32) ·
+  `programmer.deselect` (PLN-34) ·
   `programmer.attribute_group {"group":"P"}` (PRG-18) ·
   `programmer.wheel {"attribute":"Pan","steps":-3,"resolution":"Fine"}` (PRG-19..21; integer
   steps, `resolution` Normal/Fine/Coarse, default Normal) ·
