@@ -1,8 +1,12 @@
 # engine — State
 
-_Last updated: 2026-12-22 (FIX-132, FIX-133, FIX-154..156)_
+_Last updated: 2026-12-23 (FIX-160)_
 
 ## Current step
+FIX-160 (2026-12-23, PBK-17, 19, 20, 26): a Mode 2 look killed at fader 0 leaves its LTP values where it found them. `kill_playback`, which every
+way to fader 0 goes through, writes the captured origin into `held` for what the release mask does not hold; the merge of that tick puts
+another source's value over it. Two such looks killed in one tick are taken the latest fired first. A group kill with the fader up still holds.
+
 FIX-132, FIX-133, FIX-154 (2026-12-22, TML-07, 09, PBK-25, FX-82): three more things a jump did not do as playing does, all in `timeline_do`:
 - **Map effects.** An event of a playback in `TimelineRun::maps` starts its cue's runs (`start_cue_runs`) at the event's moment, so `map_cells`
   knows which cells they keep in play; one that fades out ends in `timeline_let_go`. After a jump the clocks start at their beginning, the

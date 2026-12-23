@@ -5,7 +5,7 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 
 ## Now
 - Phase 1: a well-working general DMX console. A whole Sunday service ran on CMDMX (owner, 2026-12-20), no fallback.
-- The church runs on CMDMX; Lightkey stays installed there. Builds resumed (owner, 2026-12-21).
+- The church runs on CMDMX; Lightkey stays installed there. Builds resumed (owner, 2026-12-21); `AUTOMERGE` is on.
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
@@ -15,7 +15,6 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 4. The timeline and timecode (IDEA-05, `timeline.md`): its window (TLB-03), then FIX-153 and FIX-130; no release waits.
 5. The last lamps that stay lit under blackout: FIX-127. Fixture extras wait on XTR-07's run below.
 6. The service candidate carries CMDMXVIZ as a preview (60 fps measured with the Demo rig) and a second Mac (IDEA-77).
-7. Auto-review (IDEA-57): `AUTOMERGE` is on, so a green PR merges itself; amber and red stay the owner's.
 
 ## Waiting on the owner
 Runs only the owner can do (gate 3):
@@ -51,6 +50,7 @@ Programming and small checks:
 ## Owner to decide
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - A click in a number field keeps the number, so 9 typed in a field with 5 gives 59: select it on a click? Advice: yes.
+- PBK-17, 25: a second Mode 2 look, or a group, can leave a first look's haze on at fader 0: off then? Advice: yes.
 - VIS-88: truss 4 m above the deck's top or the spot (`tools.rs:287`)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
 - LIB-08: 41 lamps with only white or UV LEDs stay lit under blackout (`qlcplus.rs:388`): a virtual dimmer? Advice: yes.
