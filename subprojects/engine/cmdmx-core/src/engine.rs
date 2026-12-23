@@ -5092,7 +5092,12 @@ impl Engine {
                         }
                     };
                     if !mask.contains(&group) {
-                        if to_origin {
+                        // PBK-19: what the cue lost since the fire stays held.
+                        let holds = || {
+                            (playback.values().and_then(|v| v.get(&item)))
+                                .is_some_and(|a| a.contains_key(&name))
+                        };
+                        if to_origin && holds() {
                             set_held(&mut self.held, item, &name, Some(origin.value));
                             // Cells in play hold their own output; a cell's own origin comes
                             // later in `from` and wins.

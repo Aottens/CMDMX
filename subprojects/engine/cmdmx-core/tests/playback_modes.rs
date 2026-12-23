@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 use cmdmx_core::attribute::AttributeGroup::{B, P};
 use cmdmx_core::engine::{Engine, PlaybackSettingsChange};
 use cmdmx_core::palette::{Cell, Record, RecordMode, Window};
-use cmdmx_core::playback::{FaderMode, KillPoint, Playback, Values};
+use cmdmx_core::playback::{FaderMode, KillPoint, Playback, PlaybackRecord, Values};
 use cmdmx_core::programmer::Item;
 use cmdmx_core::show::Meta;
 use cmdmx_core::value::{Reference, Stored, Value};
@@ -295,6 +295,29 @@ fn pbk_20_a_mask_still_releases_over_its_time_in_mode2() {
     run(&mut e, 1.55, 2.1);
     assert_eq!((ch(&e, 5), ch(&e, 4)), (51, 0));
     assert!(!releasing(&e, 1));
+}
+
+#[test]
+fn pbk_19_mode2_leaves_what_its_cue_no_longer_holds() {
+    let mut e = mode2_look();
+    e.set_fader(1, 0.5, 1.0).unwrap();
+    e.tick(1.0);
+    e.set_programmer_value(101, "Zoom", 1.0).unwrap();
+    e.record_playback(&PlaybackRecord {
+        mode: Some(RecordMode::Replace),
+        ..PlaybackRecord::at(1, 1)
+    })
+    .unwrap();
+    e.clear();
+    e.add_playback(Playback::new(2, 1, 2, values(&[(101, "Tilt", 0.8)])));
+    e.set_fader(2, 1.0, 1.025).unwrap();
+    e.tick(1.025);
+    e.set_fader(2, 0.0, 1.05).unwrap();
+    e.tick(1.05);
+    assert_eq!(ch(&e, 4), 204, "held by the kill of playback 2");
+    e.set_fader(1, 0.0, 1.075).unwrap();
+    run(&mut e, 1.075, 1.2);
+    assert_eq!((ch(&e, 5), ch(&e, 4)), (51, 204));
 }
 
 #[test]
