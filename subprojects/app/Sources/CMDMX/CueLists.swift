@@ -191,7 +191,7 @@ private struct BPMField: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            TextField("", text: $text).textFieldStyle(.plain).multilineTextAlignment(.trailing)
+            TextField("", text: $text).textFieldStyle(.plain).numberEntry().multilineTextAlignment(.trailing)
                 .font(Typo.mono(Typo.large)).focused($focused).onSubmit(send)
                 .onChange(of: focused) { _, now in if !now { if ui.fieldEscaped { text = shown } else { send() } } }   // UI-44
             Text(unit).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).fixedSize()

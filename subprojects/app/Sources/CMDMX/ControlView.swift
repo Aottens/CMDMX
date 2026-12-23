@@ -237,7 +237,7 @@ private struct OSCPanel: View {
     private func portField(_ port: Int, key: String) -> some View {
         CommitField(placeholder: "port", load: "\(port)", width: 70) { text in
             if let n = Int(text) { engine.controlOsc([key: n]) } else { engine.say("A port is a number") }
-        }
+        }.numberEntry()
     }
 
     private func list(_ text: String) -> [String] {
@@ -536,12 +536,12 @@ private struct BindingRow: View {
     private func number(_ value: Double, _ key: String) -> some View {
         CommitField(placeholder: key, load: value == value.rounded() ? "\(Int(value))" : "\(value)") { text in
             if let n = Double(text) { send([key: n]) } else { client.say("\(key) is a number") }
-        }
+        }.numberEntry()
     }
 
     private func whole(_ value: Int, _ key: String) -> some View {
         CommitField(placeholder: key, load: "\(value)") { text in
             if let n = Int(text) { send([key: n]) } else { client.say("\(key) is a whole number") }
-        }
+        }.numberEntry()
     }
 }

@@ -151,7 +151,7 @@ struct PlanWindow: View {
             }
         }
         .alert("Plan grid (m)", isPresented: $askGrid) {
-            TextField("metres", text: $gridText)
+            TextField("metres", text: $gridText).numberEntry()
             Button("Set") {
                 if let g = PlanSnap.number(gridText), g > 0 {
                     engine.settingsPlan(grid: g)

@@ -22,7 +22,7 @@ struct NetworkView: View {
                         Text(status(link)).font(Typo.legend(Typo.large, .semibold))
                             .foregroundStyle(link.on ? t.green : t.fg2)
                         SecureField("Password", text: $password).textFieldStyle(.roundedBorder)
-                        TextField("Port", text: $port).textFieldStyle(.roundedBorder)
+                        TextField("Port", text: $port).textFieldStyle(.roundedBorder).numberEntry()
                         HStack(spacing: 8) {
                             Button("Turn on") { turnOn() }.buttonStyle(FlatButton())
                             Button("Turn off") { problem = nil; engine.linkOff() }

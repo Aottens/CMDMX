@@ -237,7 +237,7 @@ private struct TileEditor: View {
             if tile.kind == "fader" || tile.kind == "grand_master" {
                 let cap = Binding(get: { tile.max ?? 100 }, set: { (v: Double) in change { $0.max = min(100, max(1, v.rounded())) } })
                 Text("Max").font(Typo.ui(11))
-                TextField("", value: cap, format: .number).textFieldStyle(.roundedBorder).frame(width: 44)   // any value 1...100
+                TextField("", value: cap, format: .number).textFieldStyle(.roundedBorder).numberEntry().frame(width: 44)   // any value 1...100
                 Stepper("%", value: cap, in: 1...100, step: 5).font(Typo.ui(11))
             }
             Button("Delete tile", action: delete).buttonStyle(FlatButton(compact: true))

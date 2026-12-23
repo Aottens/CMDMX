@@ -1093,7 +1093,7 @@ private struct ArrangeSheet: View {
             ForEach(labels.indices, id: \.self) { i in
                 labelled(labels[i]) {
                     TextField("", text: Binding(get: { texts.indices.contains(i) ? texts[i] : "" }, set: { if texts.indices.contains(i) { texts[i] = $0 } }))
-                        .textFieldStyle(.roundedBorder).frame(width: 90)
+                        .textFieldStyle(.roundedBorder).numberEntry().frame(width: 90)
                 }
             }
             HStack {

@@ -29,7 +29,7 @@ struct RemoteView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
                             Text("Port").font(Typo.ui()).foregroundStyle(t.fg2)
-                            TextField("Port", text: $port).textFieldStyle(.roundedBorder).frame(width: 90)
+                            TextField("Port", text: $port).textFieldStyle(.roundedBorder).numberEntry().frame(width: 90)
                         }
                         if (remote.on || easy.on), Int(port) != remote.port {
                             Text("A new port disconnects every phone and tablet.")

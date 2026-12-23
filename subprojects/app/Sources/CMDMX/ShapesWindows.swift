@@ -348,7 +348,7 @@ private struct NumberField: View {
 
     var body: some View {
         TextField("", text: $text)
-            .textFieldStyle(.plain).font(Typo.mono(16, .medium)).multilineTextAlignment(.trailing)
+            .textFieldStyle(.plain).numberEntry().font(Typo.mono(16, .medium)).multilineTextAlignment(.trailing)
             .focused($focused)
             .padding(.horizontal, 6).frame(width: 64, height: 26)
             .background(RoundedRectangle(cornerRadius: radius).fill(t.field))
