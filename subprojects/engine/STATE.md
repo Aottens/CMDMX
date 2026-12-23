@@ -1,8 +1,13 @@
 # engine — State
 
-_Last updated: 2026-12-23 (FIX-160, FIX-167)_
+_Last updated: 2026-12-23 (FIX-128, FIX-160, FIX-167)_
 
 ## Current step
+FIX-128 (2026-12-23, AST-03, 06, 10): the assistant's lists are what the servers take. `cmdmx-daemon/src/assistant.rs` is the one guard (moved,
+not changed); `cmdmx-mcp` includes it. `cmdmx-mcp/list.rs` reads the match arms of `parse_unconfirmed`, `parse_control` and CMDMXVIZ's `handle`
+(rustfmt's 8 spaces) and takes each command's line from the specs. A new command needs `name {args}` in its criterion or in *Command shapes*
+of `ipc.md`, else `ast_03_…` fails; the daemon checks the reader and the arguments against its own parser.
+
 FIX-167 (2026-12-23, PLN-34): `programmer.deselect` empties the selection and nothing else, whatever `clear_precedence` says; class edit,
 its own undo step "Deselect" (no coalescing key).
 

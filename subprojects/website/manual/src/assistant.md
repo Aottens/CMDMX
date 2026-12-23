@@ -143,8 +143,16 @@ yourself.
 
 ### Timeline
 
-CMDMX has no Timeline window yet, so there is nothing to check its work on. The assistant can already make an empty
-timeline on a handle and read one. Filling it is not in the list of commands it gets, so do not count on it.
+| | You can ask for | For example |
+| --- | --- | --- |
+| **Read** | Every timeline: its length, song, beat grid and markers, and the clips and cue events on each track. | "Read the timeline on 5.1 back to me." |
+| **Make** | A timeline on a handle, with a song that is on this Mac, clips for faders and events for the cues of a list. | "Make a timeline *Opening* on 5.1. At 0:12 the wash comes up in 4 seconds, at 0:45 cue 2 of the list Evening." |
+| **Change** | Length, song, beat grid, markers and what happens at the end. Move or remove clips and events, add or remove a track. | "Move everything after 1:30 two seconds later." |
+| **Run** | Play, pause, stop, jump to a time, mute a track. | "Play it from 0:40." |
+
+CMDMX has no Timeline window yet, so check its work by letting it read the timeline back and by playing it while you
+watch the plan. It hears where a timeline stands only in the answer to what it just sent. The sound output is yours
+to choose.
 
 ### The stage in CMDMXVIZ
 
@@ -178,7 +186,9 @@ And some things it has no way to do:
 
 - see the stage: it knows the values CMDMX sends and, with CMDMXVIZ open, a picture of the scene;
 - start a cue at a time of day, or when it hears something;
-- set up a control surface: that is not in the list of commands it gets, so do it on the [Control screen](controls.md#the-control-screen).
+- see which control surfaces are connected or how they are set up. It can change what a button or fader does, but you
+  have to name the device and the mapping as the [Control screen](controls.md#the-control-screen) shows them; doing it
+  there yourself is easier.
 
 ### Undo and saving
 

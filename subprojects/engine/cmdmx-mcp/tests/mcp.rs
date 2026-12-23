@@ -23,6 +23,13 @@ use serde_json::{json, Value};
 use tungstenite::handshake::server::{Request, Response};
 use tungstenite::Message;
 
+/// The daemon's own guard (AST-06) and the builder of the lists (AST-03, AST-10).
+#[path = "../../cmdmx-daemon/src/assistant.rs"]
+mod guard;
+#[allow(dead_code)]
+#[path = "../list.rs"]
+mod list;
+
 const NOT_RUNNING: &str = "CMDMX is not running: open the app first";
 const VIZ_NOT_RUNNING: &str = "CMDMXVIZ is not running: open it from CMDMX";
 
@@ -591,6 +598,73 @@ fn ast_03_commands_lists_what_an_assistant_may_send_from_the_contract() {
     }
 }
 
+fn repo() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+/// The names a list tool answers, each with its line.
+fn listed(mcp: &mut Mcp, tool: &str) -> Vec<String> {
+    let (text, is_error) = mcp.call(tool, json!({}));
+    assert!(!is_error, "{text}");
+    let list: Value = serde_json::from_str(&text).unwrap();
+    let mut names: Vec<String> = Vec::new();
+    for c in list.as_array().unwrap() {
+        let name = c["cmd"].as_str().unwrap().to_string();
+        assert!(c["does"].as_str().is_some_and(|d| !d.is_empty()), "{c}");
+        assert!(!names.contains(&name), "{name} twice");
+        names.push(name);
+    }
+    names
+}
+
+#[test]
+fn ast_03_the_list_holds_every_command_the_assistant_may_send_and_no_other() {
+    let (mut mcp, _seen) = connected();
+    let listed = listed(&mut mcp, "commands");
+    let known = list::known(&repo());
+    for name in &listed {
+        assert!(known.contains(name), "{name} is no command");
+    }
+    for name in &known {
+        // `hello` is how a client says who it is; `cmdmx-mcp` sends it itself (AST-04).
+        let may = name != "hello" && guard::assistant_refusal(name).is_none();
+        assert_eq!(
+            listed.contains(name),
+            may,
+            "{name}: a command the assistant may send needs `{name} {{args}}` in specs/modules/ipc.md \
+             (Command shapes) or in a spec it names"
+        );
+    }
+    for name in [
+        "playback.options",
+        "playback.times",
+        "cue.move",
+        "timeline.set",
+        "timeline.pause",
+        "control.binding",
+    ] {
+        assert!(listed.iter().any(|n| n == name), "{name} missing");
+    }
+}
+
+#[test]
+fn ast_06_the_list_offers_nothing_the_guard_refuses() {
+    let (mut mcp, _seen) = connected();
+    let listed = listed(&mut mcp, "commands");
+    for name in &listed {
+        assert_eq!(guard::assistant_refusal(name), None, "{name}");
+    }
+    for name in [
+        "easy.code",
+        "timecode.set",
+        "timecode.devices",
+        "link.set",
+        "show.merge",
+    ] {
+        assert!(!listed.iter().any(|n| n == name), "{name} listed");
+    }
+}
+
 // AST-10: the stage tools on CMDMXVIZ's scene server.
 
 /// A tiny PNG's base64, as the scene server would send it (VIS-34).
@@ -815,6 +889,24 @@ fn ast_10_scene_commands_lists_the_scene_servers_commands_from_the_contract() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn ast_10_scene_commands_holds_exactly_the_scene_servers_commands() {
+    let (mut mcp, _seen) = with_stage();
+    let mut listed = listed(&mut mcp, "scene_commands");
+    let server = repo().join("subprojects/visualiser/cmdmx-viz/src/server.rs");
+    let source = std::fs::read_to_string(server).unwrap();
+    let (code, _tests) = source.split_once("#[cfg(test)]").unwrap();
+    let mut takes: Vec<String> = code
+        .split('"')
+        .filter(|w| w.starts_with("scene.") || w.starts_with("camera."))
+        .map(str::to_string)
+        .collect();
+    takes.sort();
+    takes.dedup();
+    listed.sort();
+    assert_eq!(listed, takes);
 }
 
 #[test]
