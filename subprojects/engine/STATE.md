@@ -5,7 +5,8 @@ _Last updated: 2026-12-23 (FIX-127, FIX-128, FIX-160, FIX-163, FIX-167)_
 ## Current step
 FIX-163 (2026-12-23, PBK-13, 17): what is merged into a running Mode 2 look follows its fader. The programmer has changed `held` by then, so
 the look keeps a copy of `held` from its fire (`PlaybackState::before`, one per tick, shared) and `add_merged_origins` reads the origin
-from it, in every tick and in `kill_playback`. A look a timeline fires gets its copy in the tick after the event, so a jump makes one at most.
+from it, in every tick and in `kill_playback`. A look a timeline fires gets its copy in the tick after the event, so a jump makes one at most;
+what later looks moved before the jump's end is then in it (FIX-169).
 
 FIX-128 (2026-12-23, AST-03, 06, 10): the assistant's lists are what the servers take. `cmdmx-daemon/src/assistant.rs` is the one guard (moved,
 not changed); `cmdmx-mcp` includes it. `cmdmx-mcp/list.rs` reads the match arms of `parse_unconfirmed`, `parse_control` and CMDMXVIZ's `handle`

@@ -13036,6 +13036,8 @@ fn update_state(
     let mode2 = playback.fader_mode == FaderMode::Mode2;
     if state.fired_at.is_none() {
         state.fired_at = Some(now);
+        // A clip may fire a look that is up already: its copy is of the fire before.
+        state.before = None;
         if mode2 {
             state.from = origins(playback, cx.fixtures, cx.profiles, cx.held, false);
         }
