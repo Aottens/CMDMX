@@ -318,6 +318,68 @@ fn lib_47_a_gdtf_files_own_dimmer_attribute_is_read_the_same_way() {
     assert_eq!(m.attributes[0].range, Some(DimRange { dark, from, to }));
 }
 
+#[test]
+fn lib_47_the_mode_a_name_belongs_to_is_no_number_and_no_unknown_word() {
+    // Chauvet Shocker 90 IRC, "5 Channel mode" (FIX-127).
+    const S90: Ranges = &[(0, 5, "No function"), (6, 255, "0-100%")];
+    let f = file(&[i("Dimmer (5ch mode)", S90)], &[]);
+    assert_eq!(levels(&mode(&f).attributes), [("Dimmer", Htp)]);
+    // The number that is not the mode's still counts: two dimmers, neither of them the lamp's.
+    let f = file(&[i("Dimmer 1 5ch", &[]), i("Dimmer 2 5ch", &[])], &[]);
+    assert_eq!(
+        levels(&mode(&f).attributes),
+        [("Dimmer 1 5ch", Htp), ("Dimmer 2 5ch", Htp)]
+    );
+}
+
+#[test]
+fn lib_47_a_name_fix_127_leaves_alone_is_no_dimmer() {
+    const R4: Ranges = &[
+        (0, 7, "Off"),
+        (8, 190, "Master Dimmer"),
+        (191, 247, "Strobing: Slow-Fast"),
+        (248, 255, "Full On"),
+    ];
+    const PROGRAMS: Ranges = &[
+        (0, 0, "No function"),
+        (1, 255, "1 - 100% (Auto programs channel must be active)"),
+    ];
+    for c in [
+        // A part's: the rest of the lamp would stay lit, and PAT-54 would no longer say so.
+        i("Moon Flower Dimmer / Strobe", R4), // ADJ Fusion FX Bar 5
+        i("Par Dimmer or No Function", PROGRAMS), // Chauvet FXpar 3
+        i("Quad-LED Dimmer", PROGRAMS),       // Chauvet FXpar 9
+        i("A Master Dimmer", &[]),            // MARQ Gesture Beam Wash 102
+        i("B Dim", &[]),                      // Shehds Big Bee Eyes: blue
+        i("Dimmer (Lens 1)", &[]),            // ADJ Sweeper Beam
+        // A curve, whatever mode it belongs to.
+        i("Dimmer Mode", &[]),
+        i("5ch Dimmer Mode", &[]),
+        // lightmaXX Mini PAR Quad: the name says nothing of light.
+        i(
+            "2ch Macro 1",
+            &[(0, 240, "Intensity"), (241, 255, "Strobe")],
+        ),
+        // Showtec Explorer 575: its partner would be a "Strobe" that puts the lamp out.
+        i(
+            "Lamp ON OFF, Reset & dimmer",
+            &[
+                (0, 29, "No function"),
+                (30, 39, "Lamp on after 3 seconds, reset"),
+                (40, 59, "No function"),
+                (60, 69, "Lamp off after 3 seconds"),
+                (70, 128, "No function"),
+                (129, 255, "Dimmer"),
+            ],
+        ),
+    ] {
+        let name = c.0;
+        let f = file(&[c], &[]);
+        assert_eq!(levels(&mode(&f).attributes), [(name, Ltp)], "{name}");
+        assert!(mode(&f).undimmed(), "{name}: PAT-54 still names it");
+    }
+}
+
 // ---- LIB-48: a channel that only dims is the Dimmer -----------------------------------------
 
 type Ranges = &'static [(u8, u8, &'static str)];
@@ -825,6 +887,46 @@ fn lib_49_a_channel_that_dims_and_strobes_becomes_a_dimmer_and_a_strobe() {
             [0, 5, 154],
             0,
         ),
+        (
+            "AVE Cobra Wash 200, its mode in the name (FIX-127)",
+            "Dimmer-Strobe 5ch",
+            &[
+                (0, 7, "None"),
+                (8, 134, "RGB Dimmer"),
+                (135, 239, "Strobe"),
+                (240, 255, "None"),
+            ],
+            [0, 8, 134],
+            0,
+        ),
+        (
+            "Griven Gobostorm Plus MK2, every range named after the blackout (FIX-127)",
+            "Blackout Dimmer Strobo",
+            &[
+                (0, 5, "Blackout Closed"),
+                (6, 127, "Blackout 0-100%"),
+                (128, 159, "Blackout Open"),
+                (160, 239, "Strobe 0-100%"),
+                (240, 255, "Strobe Open"),
+            ],
+            [0, 6, 127],
+            0,
+        ),
+        (
+            "DTS XR7 Spot, both its modes in the name (FIX-127)",
+            "Shutter (8/10ch)",
+            &[
+                (0, 9, "Black out"),
+                (10, 85, "Dimmer"),
+                (86, 95, "Strobo random speed"),
+                (96, 105, "Strobo speed 1 min"),
+                (156, 165, "Pulse open speed 1 min"),
+                (236, 245, "Colour/gobo/pan/tilt in black out"),
+                (246, 255, "Open"),
+            ],
+            [0, 10, 85],
+            0,
+        ),
     ];
     for (lamp, name, ranges, want, default) in cases {
         let f = file(&[i(name, ranges), p("Pan", "PositionPan")], &[]);
@@ -1014,6 +1116,22 @@ fn lib_49_what_cannot_be_split_stays_as_it_is() {
         &[],
     );
     assert!(split(&mode(&f).attributes).is_none());
+    // Futurelight DJ-Color200: a spot and a wash on one channel; one range would lose the other.
+    let f = file(
+        &[i(
+            "Dimmer",
+            &[
+                (0, 0, "Blackout"),
+                (1, 128, "Spot intensity 0 to 100"),
+                (129, 186, "Spot intensity 100 to 0"),
+                (187, 194, "Blackout"),
+                (195, 255, "Wash intensity 0 to 100"),
+            ],
+        )],
+        &[],
+    );
+    assert!(split(&mode(&f).attributes).is_none());
+    assert!(mode(&f).undimmed());
 }
 
 #[test]
@@ -1116,6 +1234,41 @@ fn lib_50_a_lamp_with_only_a_shutter_gets_a_dimmer_that_opens_it() {
             "Strobe",
             0,
         ),
+        (
+            "Briteq BT-575S, 8 Channel (FIX-127)",
+            "Shutter shaking",
+            &[
+                (0, 7, "Blackout"),
+                (8, 15, "open"),
+                (16, 131, "slow to fast shutter"),
+                (132, 185, "slow to fast shaking gobo 1"),
+                (186, 239, "slow to fast shaking gobo 2"),
+                (240, 247, "music sense on"),
+                (248, 255, "open"),
+            ],
+            [0, 8, 8],
+            "Strobe",
+            0,
+        ),
+        (
+            "Showtec Phantom 95 LED Spot, 9 Channels (FIX-127)",
+            "Shutter/Strobe (Dimmer Must be Open)",
+            &[
+                (0, 3, "Closed"),
+                (4, 7, "Open"),
+                (
+                    8,
+                    76,
+                    "Strobe effect, from slow to fast (0-10 flashes/sec.)",
+                ),
+                (77, 145, "Pulse effect, from slow to fast"),
+                (146, 215, "Random"),
+                (216, 255, "Open"),
+            ],
+            [0, 4, 4],
+            "Strobe",
+            0,
+        ),
     ];
     for (lamp, name, ranges, want, partner, default) in cases {
         let f = file(&[p("Pan", "PositionPan"), i(name, ranges)], &[]);
@@ -1150,6 +1303,10 @@ fn lib_50_no_dimmer_for_a_shutter_that_cannot_close_or_a_mode_that_dims_otherwis
                 (131, 253, "Strobe"),
                 (254, 255, "Shutter open"),
             ],
+        ),
+        (
+            "only a range that is the blackout itself is dark",
+            &[(0, 9, "Blackout Open"), (10, 255, "Strobe slow to fast")],
         ),
         ("no ranges", &[]),
     ] {

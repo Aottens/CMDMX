@@ -68,7 +68,7 @@ Two kinds of lamp share one DMX channel between two attributes, the **Dimmer** a
   Dimmer still goes up from dark to full.
 - **A lamp with only a shutter.** It cannot dim, so its Dimmer opens it: 0 is dark and anything above is open.
 
-Some lamps have none: a strobe without an open position, a laser, a fog machine. CMDMX says so once per type and mode when you patch such
+Some lamps have none: a strobe without an open position, a laser, a fog machine, a lamp whose dimmers each reach only a part of it. CMDMX says so once per type and mode when you patch such
 a lamp or open a show that has it:
 
 > SlimPAR 38, 7 channel (101–108): blackout and the masters do not darken it: its profile has no dimmer.
