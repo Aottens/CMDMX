@@ -74,7 +74,7 @@ use crate::value::{Reference, Stored, Value};
 use crate::zone::{
     zone_profile, Live as ZoneLive, Media, MediaId, MediaKind, Zone, ZoneId, ZoneVals, ZONE_PROFILE,
 };
-use timeline_run::TimelineRun;
+use timeline_run::{set_held, TimelineRun};
 
 /// MED-02: the copies of a still's pixels, and the hash of the file they were made from.
 #[derive(Debug, Clone)]
@@ -5053,7 +5053,8 @@ impl Engine {
     /// PBK-19, 20, 22: the playback leaves the merge: its HTP values are gone, its LTP values
     /// are held except those that release (the release mask's groups, or all when `all`), which
     /// fade from their current output to what is underneath. `start` is the tick the release
-    /// clock starts at; `None` = the next tick.
+    /// clock starts at; `None` = the next tick. PBK-17: a Mode 2 playback killed at fader 0
+    /// leaves the LTP values it does not release at their origin.
     fn kill_playback(&mut self, id: PlaybackId, all: bool, start: Option<Timestamp>) {
         // TML-06: the running timeline goes with what it drives (a group kill, Release all).
         if self.timeline.as_ref().is_some_and(|t| t.id == id) {
@@ -5071,6 +5072,10 @@ impl Engine {
         let from = std::mem::take(&mut state.from);
         let mask =
             (playback.release_mask.as_deref()).unwrap_or(self.settings.release_mask.as_slice());
+        // PBK-17: `held` still has the output of the tick before, not where the fader now is.
+        let to_origin = playback.fader_mode == FaderMode::Mode2
+            && !is_list(playback)
+            && state.effective_level() <= 0.0;
         let mut entries: BTreeMap<Item, BTreeMap<String, (Value, Value)>> = BTreeMap::new();
         // The group of a name is looked up once per distinct name.
         let mut groups: Vec<(String, AttributeGroup)> = Vec::new();
@@ -5087,6 +5092,20 @@ impl Engine {
                         }
                     };
                     if !mask.contains(&group) {
+                        if to_origin {
+                            set_held(&mut self.held, item, &name, Some(origin.value));
+                            // Cells in play hold their own output; a cell's own origin comes
+                            // later in `from` and wins.
+                            if item.cell.is_none() {
+                                let cells = Item::cell(item.fixture, 0)
+                                    ..=Item::cell(item.fixture, u16::MAX);
+                                for (_, attributes) in self.held.range_mut(cells) {
+                                    if let Some(value) = attributes.get_mut(&name) {
+                                        *value = origin.value;
+                                    }
+                                }
+                            }
+                        }
                         continue;
                     }
                 }
@@ -5141,6 +5160,10 @@ impl Engine {
             update_state(&mut cx, *id, state, now, &mut done);
         }
         self.swop_owner = done.swop.map(|(_, id)| id);
+        // PBK-17: of two Mode 2 looks reaching 0 together, the one that fired first writes last.
+        done.kills.sort_unstable_by_key(|id| {
+            std::cmp::Reverse(self.states.get(id).and_then(|s| s.activated))
+        });
         for id in done.kills {
             self.kill_playback(id, false, Some(now));
         }
