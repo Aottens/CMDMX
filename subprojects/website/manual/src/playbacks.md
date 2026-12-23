@@ -195,6 +195,7 @@ The **fader mode** decides how the fader and the times work together:
   fade-out time.
 - **Mode 2**: the times are ignored. The fader crossfades every value: at half way, a pan that
   goes from 20 % to 80 % sits at 50 %. At 0 everything is back where it was before.
+  That goes for what you merge into the look while it is up as well, once the programmer is clear.
 
 The **kill point** decides when the playback lets go after its fader reaches 0:
 

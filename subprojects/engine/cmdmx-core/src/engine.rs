@@ -22,6 +22,7 @@
 //! Not yet here, by design (each lands with its spec): chases, masters other than GM.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 mod merge;
 mod mvr;
@@ -5068,6 +5069,7 @@ impl Engine {
             return;
         }
         self.cue_fx.remove(&id);
+        add_merged_origins(playback, state, &self.fixtures, &self.profiles, &self.held);
         // Cleared below anyway: its names move into the release.
         let from = std::mem::take(&mut state.from);
         let mask =
@@ -5137,6 +5139,7 @@ impl Engine {
             state.faded_in = false;
             state.was_holding = false;
             state.from.clear();
+            state.before = None;
             state.release = release;
             state.run = ListRun::default(); // CUE-17
         }
@@ -5160,6 +5163,8 @@ impl Engine {
             held: &self.held,
             seq: &mut self.activation_seq,
             tempos: &tempos,
+            copy: true,
+            before: None,
         };
         for (id, state) in &mut self.states {
             update_state(&mut cx, *id, state, now, &mut done);
@@ -5194,6 +5199,8 @@ impl Engine {
             held: &self.held,
             seq: &mut self.activation_seq,
             tempos: &tempos,
+            copy: false,
+            before: None,
         };
         if let Some(state) = self.states.get_mut(&id) {
             update_state(&mut cx, id, state, now, &mut done);
@@ -12962,6 +12969,10 @@ struct Update<'a> {
     held: &'a BTreeMap<Item, BTreeMap<String, Value>>,
     seq: &'a mut u64,
     tempos: &'a BTreeMap<PlaybackId, f32>,
+    /// PBK-17: this update is the tick's: a Mode 2 playback gets the copy of `held`.
+    copy: bool,
+    /// The one copy of `held` of this tick, made at the first that needs it.
+    before: Option<Arc<BTreeMap<Item, BTreeMap<String, Value>>>>,
 }
 
 /// What `update_state` leaves for the engine to do once the states are free.
@@ -13025,10 +13036,18 @@ fn update_state(
     let mode2 = playback.fader_mode == FaderMode::Mode2;
     if state.fired_at.is_none() {
         state.fired_at = Some(now);
+        // A clip may fire a look that is up already: its copy is of the fire before.
+        state.before = None;
         if mode2 {
             state.from = origins(playback, cx.fixtures, cx.profiles, cx.held, false);
         }
     }
+    // A look fired between ticks (a timeline) gets the copy here, before the next merge.
+    if mode2 && cx.copy && state.before.is_none() {
+        let before = cx.before.get_or_insert_with(|| Arc::new(cx.held.clone()));
+        state.before = Some(Arc::clone(before));
+    }
+    add_merged_origins(playback, state, cx.fixtures, cx.profiles, cx.held);
     if state.triggered.is_some() && state.trigger_at.is_none() {
         state.trigger_at = Some(now);
         if !mode2 {
@@ -14480,6 +14499,45 @@ pub(crate) fn held_value(
         .cell
         .and_then(|_| held.get(&Item::fixture(item.fixture))?.get(name));
     own.or(fixture).copied()
+}
+
+/// PBK-13, 17: what was merged into the cue of a running Mode 2 look gets the origin it would
+/// have had at the fire. Runs every tick: with nothing missing it allocates nothing.
+fn add_merged_origins(
+    playback: &Playback,
+    state: &mut PlaybackState,
+    fixtures: &BTreeMap<FixtureId, Fixture>,
+    profiles: &BTreeMap<String, Profile>,
+    held: &BTreeMap<Item, BTreeMap<String, Value>>,
+) {
+    if playback.fader_mode != FaderMode::Mode2 || is_list(playback) || state.fired_at.is_none() {
+        return;
+    }
+    let Some(values) = playback.values() else {
+        return;
+    };
+    let missing = values.iter().any(|(item, attributes)| {
+        let known = state.from.get(item);
+        let mut mode = None;
+        attributes.keys().any(|name| {
+            !known.is_some_and(|k| k.contains_key(name))
+                && mode
+                    .get_or_insert_with(|| resolve_mode(profiles, fixtures.get(&item.fixture)?))
+                    .and_then(|m| m.item_logical(item.cell, name))
+                    .is_some_and(|l| l.kind == AttributeKind::Ltp)
+        })
+    });
+    if !missing {
+        return;
+    }
+    // Without a copy (no tick since the fire, or the mode became 2 while it ran): what is held now.
+    let before = state.before.as_deref().unwrap_or(held);
+    for (item, attributes) in origins(playback, fixtures, profiles, before, false) {
+        let known = state.from.entry(item).or_default();
+        for (name, origin) in attributes {
+            known.entry(name).or_insert(origin);
+        }
+    }
 }
 
 /// Where the LTP attributes of a playback's cue fade from (PBK-15, 17): the output of the tick

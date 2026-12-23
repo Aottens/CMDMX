@@ -352,6 +352,162 @@ fn pbk_19_modes_0_and_1_and_a_group_kill_still_hold() {
     assert_eq!(ch(&e, 5), 128);
 }
 
+// ---- PBK-17, 13: what is merged into a running Mode 2 look follows its fader (FIX-163) ----------
+
+/// Playback 1 in fader mode 2 with only Tilt 0.6 on wash 101, whose Zoom stands at 0.2.
+fn tilt_look() -> Engine {
+    let mut e = mode2_look();
+    e.add_playback(Playback {
+        fader_mode: FaderMode::Mode2,
+        ..Playback::new(1, 1, 1, values(&[(101, "Tilt", 0.6)]))
+    });
+    e
+}
+
+/// What the operator does: `name` at `level` in the programmer, a tick, Merge onto playback 1,
+/// Clear.
+fn merge_in(e: &mut Engine, fixture: u32, name: &str, level: f32, t: f64) {
+    e.set_programmer_value(fixture, name, level).unwrap();
+    e.tick(t);
+    e.record_playback(&PlaybackRecord {
+        mode: Some(RecordMode::Merge),
+        ..PlaybackRecord::at(1, 1)
+    })
+    .unwrap();
+    e.clear();
+}
+
+#[test]
+fn pbk_17_what_is_merged_into_a_running_mode2_look_follows_its_fader() {
+    let mut e = tilt_look();
+    e.set_fader(1, 0.5, 1.0).unwrap();
+    e.tick(1.0);
+    merge_in(&mut e, 101, "Zoom", 1.0, 1.025);
+    // Another fixture than the cue held, and an HTP value beside it.
+    merge_in(&mut e, 102, "Zoom", 0.8, 1.05);
+    merge_in(&mut e, 102, "Dimmer", 1.0, 1.075);
+    let zoom = |e: &Engine| (ch(e, 5), ch(e, 10), ch(e, 6));
+    let mut t = 1.1;
+    for (level, expected) in [
+        (0.5, (153, 102, 128)),
+        (1.0, (255, 204, 255)),
+        (0.25, (102, 51, 64)),
+        (0.0, (51, 0, 0)),
+        (0.5, (153, 102, 128)),
+        (0.0, (51, 0, 0)),
+    ] {
+        e.set_fader(1, level, t).unwrap();
+        run(&mut e, t, t + 0.1);
+        assert_eq!(zoom(&e), expected, "at {level}, {t:.2} s");
+        t += 0.125;
+    }
+    assert_eq!(ch(&e, 4), 0, "and Tilt, held from the start");
+}
+
+#[test]
+fn pbk_17_a_merge_in_the_tick_that_ends_a_mode2_look_goes_back_too() {
+    let mut e = tilt_look();
+    e.set_fader(1, 0.5, 1.0).unwrap();
+    e.tick(1.0);
+    merge_in(&mut e, 101, "Zoom", 1.0, 1.025);
+    e.set_fader(1, 0.0, 1.05).unwrap();
+    run(&mut e, 1.05, 1.2);
+    assert!(!active(&e, 1));
+    assert_eq!((ch(&e, 5), ch(&e, 4)), (51, 0));
+}
+
+#[test]
+fn pbk_26_a_merge_under_flash_swop_or_latch_goes_back_in_mode2() {
+    let press = |e: &mut Engine, how: usize, on: bool, t: f64| match how {
+        0 => e.set_flash(1, on, t).unwrap(),
+        1 => e.set_swop(1, on, t).unwrap(),
+        _ => e.latch_flash(1, t).unwrap(),
+    };
+    for how in 0..3 {
+        let mut e = tilt_look();
+        press(&mut e, how, true, 1.0);
+        e.tick(1.0);
+        merge_in(&mut e, 101, "Zoom", 1.0, 1.025);
+        run(&mut e, 1.05, 1.1);
+        assert_eq!(ch(&e, 5), 255, "held, {how}");
+        press(&mut e, how, false, 1.125);
+        run(&mut e, 1.125, 1.3);
+        assert_eq!((ch(&e, 5), ch(&e, 4)), (51, 0), "let go, {how}");
+    }
+}
+
+#[test]
+fn pbk_20_22_what_is_merged_in_releases_to_where_it_was() {
+    // `wait`: whether a tick runs between the merge and the end of the look.
+    for wait in [true, false] {
+        for by_release in [true, false] {
+            let mut e = tilt_look();
+            e.change_playback(
+                1,
+                &cmdmx_core::playback::PlaybackChange {
+                    release_mask: Some(Some(vec![B])),
+                    release_time: Some(Some(1.0)),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            e.set_fader(1, 1.0, 1.0).unwrap();
+            e.tick(1.0);
+            merge_in(&mut e, 101, "Zoom", 1.0, 1.025);
+            if wait {
+                e.tick(1.05);
+            }
+            if by_release {
+                e.release_playback(1, 1.075).unwrap();
+            } else {
+                e.set_fader(1, 0.0, 1.075).unwrap();
+            }
+            e.tick(1.075);
+            assert!(releasing(&e, 1), "wait {wait}, release {by_release}");
+            run(&mut e, 1.1, 2.2);
+            assert_eq!(ch(&e, 5), 51, "wait {wait}, release {by_release}");
+        }
+    }
+}
+
+#[test]
+fn pbk_17_a_merge_under_a_later_look_leaves_that_look_alone() {
+    let mut e = tilt_look();
+    e.set_fader(1, 0.5, 1.0).unwrap();
+    e.tick(1.0);
+    // Playback 2 moves Zoom while playback 1 is up, and holds it.
+    e.add_playback(Playback::new(2, 1, 2, values(&[(101, "Zoom", 0.4)])));
+    e.set_fader(2, 1.0, 1.025).unwrap();
+    e.tick(1.025);
+    merge_in(&mut e, 101, "Zoom", 1.0, 1.05);
+    e.tick(1.075);
+    assert_eq!(ch(&e, 5), 102, "the later fire keeps it");
+    e.set_fader(1, 0.0, 1.1).unwrap();
+    run(&mut e, 1.1, 1.2);
+    assert_eq!(ch(&e, 5), 102, "it still holds it");
+}
+
+#[test]
+fn pbk_13_a_merge_into_a_running_mode0_or_mode1_look_snaps_and_holds() {
+    for fader_mode in [FaderMode::Mode0, FaderMode::Mode1] {
+        let mut e = mode2_look();
+        let mut pb = Playback {
+            fader_mode,
+            ..Playback::new(1, 1, 1, values(&[(101, "Tilt", 0.6)]))
+        };
+        pb.cues[0].fade_in = 1.0;
+        e.add_playback(pb);
+        e.set_fader(1, 0.5, 1.0).unwrap();
+        e.tick(1.0);
+        merge_in(&mut e, 101, "Zoom", 0.8, 1.025);
+        e.tick(1.05);
+        assert_eq!(ch(&e, 5), 204, "without a fade, {fader_mode:?}");
+        e.set_fader(1, 0.0, 1.075).unwrap();
+        run(&mut e, 1.075, 1.3);
+        assert_eq!(ch(&e, 5), 204, "held, {fader_mode:?}");
+    }
+}
+
 // ---- PBK-20, 21: release ----------------------------------------------------------------------
 
 /// Playback 1 on wash 101: Zoom 1.0, fader mode 0, no local mask or time.
