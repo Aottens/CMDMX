@@ -5,7 +5,7 @@ _Last updated: 2026-12-23 (FIX-162)_
 ## Current step
 FIX-162 (2026-12-23, UI-111): `.numberEntry()` (`Theme.swift`) on a `TextField` that takes a number selects the whole number when it
 gets the cursor; every new number field gets it, a text field does not. The open run of #615 is done on two shows: no regression.
-FIX-163 and 164 found, older. Run `tests/manual/runs/2026-12-23-FIX-162.md`.
+FIX-165 and 166 found, older. Run `tests/manual/runs/2026-12-23-FIX-162.md`.
 
 FIX-161 (2026-12-23, UI-110): `EngineClient` and `UIState` are `@Observable`, so a view redraws only for the properties it reads
 (`@Environment(EngineClient.self)`; `@Bindable var ui = ui` for a binding). `Cell` is `Equatable` and used with `.equatable()`: an
