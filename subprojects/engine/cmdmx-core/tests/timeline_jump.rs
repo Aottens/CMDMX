@@ -824,6 +824,50 @@ fn tml_14_made_shorter_than_where_it_is_it_ends() {
     assert_eq!(live.position, 4.0);
 }
 
+/// A clip that starts on a Mode 2 look which is up by hand fires it again: what is merged in
+/// after that goes back to where it was before the clip, not before the hand.
+#[test]
+fn pbk_17_a_merge_after_a_clip_refires_a_mode2_look_goes_back_to_before_the_clip() {
+    let look = |id: u32, values: Json| json!({"id": id, "page": 1, "slot": id, "cues": [{"values": {"1": values}}]});
+    let mut one = look(1, json!({"Dimmer": 1.0}));
+    one["fader_mode"] = json!(2);
+    let timeline = json!({"id": TL, "kind": "Timeline", "page": 20, "slot": 1, "cues": [],
+        "timeline": {"length": 20_000, "next_id": 2, "tracks": [
+            {"playback": 1, "clips": [{"id": 1, "start": 1_000, "points": [[0, 1.0], [2_000, 0.0]]}]}]}});
+    let mut e = engine_of(1, vec![one, look(2, json!({"Pan": 0.6})), timeline]);
+    let mut now = 0.0;
+    let mut run = |e: &mut Engine, seconds: f64| {
+        for _ in 0..(seconds / TICK).round() as u32 {
+            now += TICK;
+            e.tick(now);
+        }
+        now
+    };
+    let pan = |e: &Engine| e.frame(1).unwrap().channel(2).unwrap();
+    let t = run(&mut e, 0.1);
+    e.set_fader(1, 1.0, t).unwrap();
+    let t = run(&mut e, 0.1);
+    e.set_fader(2, 1.0, t).unwrap();
+    let t = run(&mut e, 0.1);
+    e.set_fader(2, 0.0, t).unwrap();
+    let t = run(&mut e, 0.1);
+    assert_eq!(pan(&e), 153, "left there by look 2");
+    e.timeline_play(TL, t).unwrap();
+    run(&mut e, 1.5);
+    e.set_programmer_value(1, "Pan", 1.0).unwrap();
+    run(&mut e, 0.1);
+    e.record_playback(&cmdmx_core::playback::PlaybackRecord {
+        mode: Some(cmdmx_core::palette::RecordMode::Merge),
+        ..cmdmx_core::playback::PlaybackRecord::at(1, 1)
+    })
+    .unwrap();
+    e.clear();
+    run(&mut e, 0.1);
+    assert!(pan(&e) > 153, "on its way with the clip");
+    run(&mut e, 2.0);
+    assert_eq!(pan(&e), 153);
+}
+
 // ---- TML-34: what it costs -------------------------------------------------------------------
 
 /// 64 tracks, 5000 clips and events and 500 markers on 100 movers: TML-02's limits.

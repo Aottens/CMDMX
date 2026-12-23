@@ -1,7 +1,7 @@
 # Module spec: control-surfaces (CTL)
 
 Owner: `cmdmx-control` (pure: MIDI and OSC decode/encode, mappings, pickup, feedback, learn) and
-`cmdmx-daemon` (CoreMIDI ports, the OSC socket, Stream Decks over USB HID, mapping files, IPC). Status: CTL-79..87 (a surface on its own page, IDEA-95, P1-48) **approved when the owner merges their PR**; CTL-77, CTL-78 (a BCF2000 behind a MIDI interface) **approved by owner 2026-12-04 (P1-47, every recommendation accepted)** (IDEA-48); CTL-76 (Unfold) **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; **CTL-05..43
+`cmdmx-daemon` (CoreMIDI ports, the OSC socket, Stream Decks over USB HID, mapping files, IPC). Status: CTL-79..87 (a surface on its own page, IDEA-95, P1-48) **approved by owner 2026-12-23**; CTL-77, CTL-78 (a BCF2000 behind a MIDI interface) **approved by owner 2026-12-04 (P1-47, every recommendation accepted)** (IDEA-48); CTL-76 (Unfold) **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; **CTL-05..43
 approved by owner 2026-10-23** (P1-05; the ten questions answered, see Owner decisions); **CTL-44..58 (Stream Deck) approved
 by owner 2026-10-25** (P1-19; the nine questions as recommended); **CTL-59 (Fan) approved by owner 2026-10-25** (P1-20); **CTL-60..66 (TouchOSC layout) approved by owner 2026-10-25** (VS4-04); **CTL-58 details and CTL-67 approved by owner 2026-10-25** (VS7-07); **CTL-58a/b approved by owner 2026-10-25** (VS7-09); CTL-72..74 approved by owner 2026-11-15 (IDEA-35 batch J, P1-43). CTL-01..04 (the Mackie Control wire format) are kept from slice 1
 and already tested in `cmdmx-control/src/mcu.rs`; they now belong to the Mackie Control profile.
@@ -562,7 +562,7 @@ console button as its key profile says). Questions in `ui.md`, *Owner decisions 
   page change does (CTL-21): the motor faders go to the cues' levels, the buttons' LEDs show whether each cue is active, and the
   TouchOSC page label shows "Q" and the cue page. A fader of the append slot or of an empty slot does nothing. Tests `ctl_76_…`.
 
-### A surface on a page of its own (IDEA-95, P1-48; the owner's three choices 2026-12-23; approved when the owner merges the spec PR)
+### A surface on a page of its own (IDEA-95, P1-48; the owner's three choices 2026-12-23; approved by owner 2026-12-23)
 The owner wants two rows of faders at once: the screen on page 1, the controller on page 4. "Locked" belongs to the
 controller, not to a fader or a playback. Research: `docs/research/surface-pages.md`; the model (follow the main page, or have
 your own) is MagicQ's, Eos's and Onyx's. Today only `fader 4.1` gives this: 24 bindings by hand for eight faders with two

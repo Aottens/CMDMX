@@ -608,7 +608,7 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
 - **IPC-78** **Timelines on the wire.** The `timeline.*` commands, `timecode.set`, `timeline` in a playback's entry and the
   `timeline_position` and `timecode` deltas, as `timeline.md` TML-19, TML-24 and TML-35 say. Tests `ipc_78_…`.
 
-### A surface on its own page (P1-48, IDEA-95; approved when the owner merges the spec PR)
+### A surface on its own page (P1-48, IDEA-95; approved by owner 2026-12-23)
 - **IPC-79** **Surface pages on the wire** (CTL-79..87). `control.page {device | client, page: 1..10|null}`: the page a surface stays on,
   `null` follows the screen; `client` is an OSC client's IP. Class neutral and refused while locked, as the other `control.*`
   commands (CTL-29, IPC-50); an unknown device, an address that is no IPv4 and a page outside 1–10 are a `warning`. Each entry of

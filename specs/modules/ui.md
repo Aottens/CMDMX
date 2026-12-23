@@ -633,7 +633,7 @@ console redraws on each.
   app. A field for text, a name, a legend, a search, a code, a network address or a list keeps its cursor where the click was. Checked
   by hand in every screen that has such a field.
 
-### A surface on its own page (IDEA-95, P1-48; approved when the owner merges the spec PR)
+### A surface on its own page (IDEA-95, P1-48; approved by owner 2026-12-23)
 - **UI-112** **The page of a surface on the Control screen** (CTL-79, IPC-79; amends CTL-41). The device table gets a column
   **Page** after Mapping: a menu with *Follow screen* and the ten pages with their legends ("4 Front"), sent as `control.page`.
   A held device's menu is blue. The deck panel (CTL-58a hides the table) has the same menu beside Brightness, and the OSC panel

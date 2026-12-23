@@ -620,3 +620,57 @@ fn pbk_48_include_keeps_cells_as_cells() {
     // The cell was selected when it was recorded, the whole fixture comes after it.
     assert_eq!(e.programmer().items(), [c(901, 2), f(901)]);
 }
+
+// ---- PBK-17: a cell merged into a running Mode 2 look (FIX-163) ---------------------------------
+
+#[test]
+fn pbk_17_a_cell_merged_into_a_running_mode2_look_follows_its_fader() {
+    let mut e = rig();
+    let mut now = 0.0;
+    let mut tick = |e: &mut Engine| {
+        now += 0.025;
+        e.tick(now);
+    };
+    let ch = |e: &Engine, a| e.frame(1).unwrap().channel(a).unwrap();
+    e.add_playback(cmdmx_core::playback::Playback {
+        fader_mode: cmdmx_core::playback::FaderMode::Mode2,
+        ..cmdmx_core::playback::Playback::new(
+            1,
+            1,
+            1,
+            [(f(901), [("Pan".to_string(), 1.0.into())].into())].into(),
+        )
+    });
+    tick(&mut e);
+    // The first cell (Colour, White), the second and Pan.
+    let out = |e: &Engine| [8, 9, 10, 11, 12, 13, 14, 15, 1].map(|a| ch(e, a));
+    let before = out(&e);
+    e.set_fader(1, 0.5, 0.025).unwrap();
+    tick(&mut e);
+    let red = cmdmx_core::colour::TargetColour {
+        r: 1.0,
+        g: 0.0,
+        b: 0.0,
+    };
+    e.set_item_value(c(901, 1), "Colour", red).unwrap();
+    tick(&mut e);
+    e.record_playback(&PlaybackRecord {
+        mode: Some(cmdmx_core::palette::RecordMode::Merge),
+        ..PlaybackRecord::at(1, 1)
+    })
+    .unwrap();
+    e.clear();
+    tick(&mut e);
+    let half = out(&e);
+    e.set_fader(1, 1.0, 0.1).unwrap();
+    tick(&mut e);
+    let full = out(&e);
+    assert_eq!((full[..4].to_vec(), full[8]), (vec![255, 0, 0, 0], 255));
+    assert_eq!(half[8], 128);
+    assert!(half[..4] != full[..4] && half[..4] != before[..4]);
+    assert_eq!(half[4..8], before[4..8], "the second cell is not in it");
+    e.set_fader(1, 0.0, 0.125).unwrap();
+    tick(&mut e);
+    tick(&mut e);
+    assert_eq!(out(&e), before);
+}
