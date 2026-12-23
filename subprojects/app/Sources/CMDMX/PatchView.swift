@@ -15,8 +15,8 @@ private struct ExchangeTarget: Equatable {
 
 struct PatchView: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @State private var selection = Set<Int>()
     /// UI-97: the RDM tab's own selection (uids) and the tab choice.
     @State private var rdmSelection = Set<String>()
@@ -189,7 +189,7 @@ struct PatchView: View {
 
 /// UI-97: the engine's RDM devices; Address and Mode are edited here and sent, the engine validates.
 private struct RdmTable: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @Environment(\.theme) private var t
     @Binding var selection: Set<String>
 
@@ -224,7 +224,7 @@ private struct RdmTable: View {
 }
 
 private struct RdmAddressCell: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let device: RdmDevice
     @State private var text = ""
     private var shown: String { device.address.map(String.init) ?? "—" }
@@ -303,8 +303,8 @@ func labelled<Content: View>(_ label: String, @ViewBuilder _ content: () -> Cont
 /// column), Return adds when Add is enabled.
 private struct AddPanel: View {
     @AppStorage("patchAutoGroups") private var autoGroups = false   // PAT-43
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     /// A model saved in the profile editor: shown and picked here once the library lists it (LIB-26).
     @Binding var pendingPick: SavedPick?
     @Binding var exchange: ExchangeTarget?
@@ -685,8 +685,8 @@ private struct AddPanel: View {
 }
 
 private struct SelectedPanel: View {
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @State private var copyNumber = ""
     /// The selection in number order (PAT-25); every action sends all their ids (IPC-40).
     let fixtures: [FixtureInfo]
@@ -933,7 +933,7 @@ private struct SelectedPanel: View {
 private struct BehaviourSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let fixtures: [FixtureInfo]
     /// UI-95: attributes left out of Freeze / Unfreeze; empty = all ticked.
     @State private var unticked: Set<String> = []

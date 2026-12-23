@@ -5,7 +5,7 @@ import SwiftUI
 
 struct OutputView: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @State private var armed: Int?
 
     var body: some View {
@@ -33,13 +33,13 @@ struct OutputView: View {
                     // Each cell gets `engine` again: after a reconnect rebuilds the rows, macOS Table cells
                     // can lose the inherited environment object, and reading it then traps.
                     Table(rows) {
-                        TableColumn("Name") { NameCell(node: $0).environmentObject(engine) }.width(min: 100, ideal: 160, max: 240)
-                        TableColumn("Universe") { LineCell(node: $0).environmentObject(engine) }.width(min: 50, ideal: 60, max: 80)
+                        TableColumn("Name") { NameCell(node: $0).environment(engine) }.width(min: 100, ideal: 160, max: 240)
+                        TableColumn("Universe") { LineCell(node: $0).environment(engine) }.width(min: 50, ideal: 60, max: 80)
                         TableColumn("Protocol") { Text(protocolName($0.kind)) }.width(min: 60, ideal: 70, max: 90)
-                        TableColumn("Destination") { DestinationCell(node: $0).environmentObject(engine) }.width(min: 220, ideal: 360)
-                        TableColumn("On") { EnabledCell(node: $0).environmentObject(engine) }.width(min: 30, ideal: 36, max: 50)
+                        TableColumn("Destination") { DestinationCell(node: $0).environment(engine) }.width(min: 220, ideal: 360)
+                        TableColumn("On") { EnabledCell(node: $0).environment(engine) }.width(min: 30, ideal: 36, max: 50)
                         TableColumn("State") { StateCell(node: $0) }.width(min: 80, ideal: 160)
-                        TableColumn("") { RemoveCell(node: $0, armed: $armed).environmentObject(engine) }.width(min: 70, ideal: 80, max: 90)
+                        TableColumn("") { RemoveCell(node: $0, armed: $armed).environment(engine) }.width(min: 70, ideal: 80, max: 90)
                     }
                 }
             }
@@ -56,7 +56,7 @@ private func protocolName(_ kind: String) -> String {
 }
 
 private struct AddNodePanel: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @State private var universe = "1"
     @State private var kind = "artnet"
 
@@ -97,7 +97,7 @@ private struct NodeField: View {
 
 /// OUT-42: the engine refuses more than 32 characters; the refusal lands in `lastMessage` and the field snaps back.
 private struct NameCell: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let node: OutputNode
     var body: some View {
         NodeField(node: node, placeholder: "name", load: { $0.name }) { s in
@@ -107,7 +107,7 @@ private struct NameCell: View {
 }
 
 private struct LineCell: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let node: OutputNode
     var body: some View {
         NodeField(node: node, placeholder: "1", load: { "\($0.line)" }) { s in
@@ -117,7 +117,7 @@ private struct LineCell: View {
 }
 
 private struct DestinationCell: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let node: OutputNode
 
     var body: some View {
@@ -181,7 +181,7 @@ private struct DestinationCell: View {
 
 /// Its own view with a binding: a Table cell closure does not redraw when the parent's state changes.
 private struct RemoveCell: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let node: OutputNode
     @Binding var armed: Int?
     var body: some View {
@@ -193,7 +193,7 @@ private struct RemoveCell: View {
 }
 
 private struct EnabledCell: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let node: OutputNode
     var body: some View {
         let client = engine, id = node.id

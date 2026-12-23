@@ -50,9 +50,16 @@ extension Color {
     }
 }
 
+private struct OnShowKey: EnvironmentKey { static let defaultValue = true }
+
 private struct ThemeKey: EnvironmentKey { static let defaultValue = Theme.dark }
 
 extension EnvironmentValues {
+    /// False in a workspace that is built but hidden (UI-08, UI-94).
+    var onShow: Bool {
+        get { self[OnShowKey.self] }
+        set { self[OnShowKey.self] = newValue }
+    }
     var theme: Theme {
         get { self[ThemeKey.self] }
         set { self[ThemeKey.self] = newValue }

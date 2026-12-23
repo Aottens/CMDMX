@@ -6,6 +6,21 @@ import SwiftUI
 // Pure rendering of `EngineClient` state plus command sending: selection order, targets and
 // groups come from the engine; the only thing computed here is display order and lookups.
 
+/// The programmer for a window of a workspace. A hidden workspace stays built (UI-08); it keeps the state it last showed
+/// and does not read the engine's, so a selection does not rebuild it. Shown again, it reads the engine's at once.
+@MainActor @propertyWrapper
+struct ShownProgrammer: DynamicProperty {
+    private final class Last { var value = ProgrammerState() }
+    @Environment(EngineClient.self) private var engine
+    @Environment(\.onShow) private var onShow
+    @State private var last = Last()
+
+    var wrappedValue: ProgrammerState {
+        if onShow { last.value = engine.programmer }
+        return last.value
+    }
+}
+
 // MARK: - Cell (UI-05)
 
 /// One button of the fixed 6-column grid: 72 pt high, number top-left, tag or selection order
@@ -45,7 +60,8 @@ struct LampStripe: NSViewRepresentable {
     }
 }
 
-struct Cell: View {
+struct Cell: View, Equatable {
+    enum Icon: Equatable { case palette(PaletteInfo), effect(EffectShape, tint: Color) }
     @Environment(\.theme) private var t
     /// nil: no number (an empty palette cell gets its number when it is recorded).
     let number: Int?
@@ -78,8 +94,18 @@ struct Cell: View {
     /// Not relevant to the selection: 38 % opacity (UI-05).
     var faded = false
     /// A palette's icon, between the number row and the legend.
-    var icon: AnyView?
+    var icon: Icon?
     var action: (() -> Void)?
+
+    /// UI-110: an equal cell is not built again and keeps its OLD `action`. So everything the action needs must be
+    /// compared here, be the tile's identity, or be read when tapped (never captured data that can change).
+    static func == (a: Cell, b: Cell) -> Bool {
+        a.number == b.number && a.tag == b.tag && a.legend == b.legend && a.model == b.model && a.order == b.order
+            && a.located == b.located && a.empty == b.empty && a.selected == b.selected && a.picked == b.picked
+            && a.current == b.current && a.dimmed == b.dimmed && a.inProgrammer == b.inProgrammer && a.armed == b.armed
+            && a.lamp == b.lamp && a.lampCell === b.lampCell && a.mask == b.mask && a.maskGroups == b.maskGroups
+            && a.faded == b.faded && a.icon == b.icon && (a.action == nil) == (b.action == nil)
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -115,7 +141,13 @@ struct Cell: View {
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
             if let icon {
-                icon.padding(.horizontal, 4).padding(.top, 19)
+                Group {
+                    switch icon {
+                    case .palette(let p): PaletteIconView(palette: p)
+                    case let .effect(shape, tint): ShapeIcon(shape: shape, tint: tint).frame(height: 22)
+                    }
+                }
+                    .padding(.horizontal, 4).padding(.top, 19)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             if mask {
@@ -259,10 +291,14 @@ struct FixturesWindow: View {
     /// A tile of the grid: a fixture or one of its cells, or the empty handle slot (UI-77).
     fileprivate enum Tile: Hashable { case item(Item), empty(Int) }
 
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
+    @ShownProgrammer private var programmer
 
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     @State private var page = 0
+    /// UI-110: what the body last showed, for a tap on a tile that kept its old closure. Not observed.
+    private final class Latest { var rows: [Row] = []; var page = 1 }
+    @State private var latest = Latest()
     @Environment(\.theme) private var t
     /// UI-83: the anchor of a ⇧-range: the item last tapped or ⇧-clicked in this window.
     @State private var anchor: Item?
@@ -378,7 +414,6 @@ struct FixturesWindow: View {
     }
 
     var body: some View {
-        let programmer = engine.programmer
         // Display lookups only: 1-based position in the engine's selection order.
         // PRG-55: a fixture button speaks for its whole-fixture item; cells show with VS2-34.
         // UI-33: the grid position the engine reports (0-based), else the index.
@@ -396,6 +431,7 @@ struct FixturesWindow: View {
                                  handlesPerPage: handlesPerPage, unfolded: ui.unfolded)
         let pageCount = layout.pageCount, shown = layout.shown, pageOf = layout.pageOf
         let selectedPages = layout.selectedPages, onShown = layout.onShown, rows = layout.rows
+        let _ = (latest.rows = rows, latest.page = shown + 1)   // UI-110
 
         PanelWindow(
             title: "Fixtures",
@@ -433,11 +469,11 @@ struct FixturesWindow: View {
                     if case let .item(item) = row.tile, let fixture = row.fixture {
                         let o: Int? = order[item]
                         let isTaken: Bool = moving && ui.moveFixture == fixture.id && item.cell == nil   // UI-77
-                        fixtureTile(fixture, item, rows: rows, order: o, current: subSelection && targets.contains(item),
+                        fixtureTile(fixture, item, order: o, current: subSelection && targets.contains(item),
                                     dimmed: subSelection && o != nil && !targets.contains(item),
                                     inProgrammer: inProgrammer.contains(item), located: programmer.located[item] != nil, taken: isTaken)
                     } else {
-                        emptyTile(page: shown + 1, slot: slot)
+                        emptyTile(slot: slot)
                     }
                 }
             }
@@ -467,7 +503,7 @@ extension FixturesWindow {
     }
 
     /// One whole-fixture tile or one of its cells (UI-29).
-    fileprivate func fixtureTile(_ fixture: FixtureInfo, _ item: Item, rows: [Row], order: Int?, current: Bool, dimmed: Bool,
+    fileprivate func fixtureTile(_ fixture: FixtureInfo, _ item: Item, order: Int?, current: Bool, dimmed: Bool,
                                  inProgrammer: Bool, located: Bool, taken: Bool) -> some View {
         let model: String = item.cell == nil && !fixture.name.isEmpty ? Self.model(fixture) : ""   // UI-59
         let faded: Bool = !matches(fixture) || fixture.parked   // UI-59, PAT-35
@@ -484,25 +520,30 @@ extension FixturesWindow {
              inProgrammer: inProgrammer,
              lamp: true,
              lampCell: fixture.parked ? nil : engine.live.cell(item),
-             faded: faded) {
-            if fixture.parked && ui.function != .move {
-                return   // PAT-35: a parked fixture is not selectable (Move can take it, UI-77)
-            } else if NSApp.currentEvent?.modifierFlags.contains(.shift) == true, ui.function != .move, ui.function != .unfold,
-                      let a = anchor, let from = rows.firstIndex(where: { $0.tile == .item(a) }),
-                      let to = rows.firstIndex(where: { $0.tile == .item(item) }) {
-                // UI-83: ⇧-click selects from the anchor to this tile in window order, backwards when it comes first.
-                anchor = item
-                sendTiles(from <= to ? Array(rows[from...to]) : Array(rows[to...from].reversed()))
-            } else if let n = item.cell {
-                anchor = item; sent = [item]
-                if ui.armedAllows(.cell, engine) { engine.selectCell(fixture.id, cell: n) }
-            } else {
-                anchor = item; sent = [item]
-                tap(fixture)
-            }
-        }
+             faded: faded) { tileTap(item) }.equatable()
         // UI-57: a right-click on a whole-fixture tile opens Fixture info.
         .overlay { if item.cell == nil { SecondaryClick { ui.fixtureInfo = FixtureRef(id: fixture.id) } } }
+    }
+
+    /// A tap on a fixture tile. UI-110: the fixture and the rows are looked up now, not captured by the tile.
+    fileprivate func tileTap(_ item: Item) {
+        let rows = latest.rows
+        guard let fixture = rows.first(where: { $0.tile == .item(item) })?.fixture else { return }
+        if fixture.parked && ui.function != .move {
+            return   // PAT-35: a parked fixture is not selectable (Move can take it, UI-77)
+        } else if NSApp.currentEvent?.modifierFlags.contains(.shift) == true, ui.function != .move, ui.function != .unfold,
+                  let a = anchor, let from = rows.firstIndex(where: { $0.tile == .item(a) }),
+                  let to = rows.firstIndex(where: { $0.tile == .item(item) }) {
+            // UI-83: ⇧-click selects from the anchor to this tile in window order, backwards when it comes first.
+            anchor = item
+            sendTiles(from <= to ? Array(rows[from...to]) : Array(rows[to...from].reversed()))
+        } else if let n = item.cell {
+            anchor = item; sent = [item]
+            if ui.armedAllows(.cell, engine) { engine.selectCell(fixture.id, cell: n) }
+        } else {
+            anchor = item; sent = [item]
+            tap(fixture)
+        }
     }
 
     /// UI-83: a box selects the tiles it touches; with Move or Unfold armed it only passes the gate.
@@ -524,10 +565,10 @@ extension FixturesWindow {
     }
 
     /// UI-77: an empty handle slot reacts only while Move is armed.
-    fileprivate func emptyTile(page: Int, slot: Int) -> some View {
+    fileprivate func emptyTile(slot: Int) -> some View {
         let reacts = ui.function == .move
-        let action: (() -> Void)? = reacts ? { moveTap(nil, page: page, slot: slot) } : nil
-        return Cell(number: nil, empty: true, armed: reacts, action: action)
+        let action: (() -> Void)? = reacts ? { moveTap(nil, page: latest.page, slot: slot) } : nil   // UI-110: the page shown at the tap
+        return Cell(number: nil, empty: true, armed: reacts, action: action).equatable()
     }
 
     /// UI-77: Move on a fixture tile or an empty slot (`fixture` nil): the first fixture tapped is taken, the next tile is the target.
@@ -574,14 +615,17 @@ extension FixturesWindow {
 struct GroupsWindow: View {
     /// UI-88: nil = no switch.
     var switcher: Binding<FixturesView>?
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @ShownProgrammer private var programmer
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
+    /// UI-110: the group just tapped, lit until the engine answers.
+    @State private var tapped: Int?
 
     var body: some View {
         let byId = Dictionary(engine.groups.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         // 24 cells, or more (whole rows of 6) when the show has higher group numbers.
         let cells = max(24, ((engine.groups.map(\.id).max() ?? 0) + 5) / 6 * 6)
-        let selection = Set(engine.programmer.selection)
+        let selection = Set(programmer.selection)
 
         PanelWindow(
             title: "Groups",
@@ -592,18 +636,25 @@ struct GroupsWindow: View {
                 ForEach(1...cells, id: \.self) { id in
                     if let group = byId[id] {
                         Cell(number: id, tag: "\(group.fixtures.count)", legend: group.shownLegend,
-                             selected: !group.fixtures.isEmpty && group.fixtures.allSatisfy(selection.contains),
+                             selected: tapped == id || !group.fixtures.isEmpty && group.fixtures.allSatisfy(selection.contains),
                              picked: ui.isPicked(.group, id),
-                             mask: true) { GroupTaps.tap(id, group, engine: engine, ui: ui) }
+                             mask: true) { if GroupTaps.tap(id, group, engine: engine, ui: ui), !group.fixtures.isEmpty { tapped = id } }.equatable()
                     } else {
                         // Empty cells only react while Record or a group function is armed; any other
                         // armed function gets its refusal said (UI-42).
                         let reacts = ui.recordTargets || ui.groupFunctionArmed
                         Cell(number: id, empty: true, armed: reacts,
-                             action: ui.recordTargets || ui.function != nil ? { GroupTaps.tap(id, nil, engine: engine, ui: ui) } : nil)
+                             action: ui.recordTargets || ui.function != nil ? { GroupTaps.tap(id, nil, engine: engine, ui: ui) } : nil).equatable()
                     }
                 }
             }
+        }
+        // UI-110: the engine's selection decides from its next answer; a refusal or no change ends the light too.
+        .onChange(of: programmer.selection) { _, _ in tapped = nil }
+        .onChange(of: engine.refusals) { _, _ in tapped = nil }
+        .task(id: tapped) {
+            guard tapped != nil, (try? await Task.sleep(nanoseconds: 500_000_000)) != nil else { return }
+            tapped = nil
         }
     }
 }
@@ -611,14 +662,15 @@ struct GroupsWindow: View {
 /// UI-46: the armed tap on a group, called by the Groups window and by the command line (`Group n`).
 @MainActor
 enum GroupTaps {
-    /// While armed, the next group tap records instead of selecting.
-    static func tap(_ id: Int, _ group: GroupInfo?, engine: EngineClient, ui: UIState) {
+    /// While armed, the next group tap records instead of selecting. UI-110: true only when it asked the engine to select.
+    @discardableResult
+    static func tap(_ id: Int, _ group: GroupInfo?, engine: EngineClient, ui: UIState) -> Bool {
         if ui.alignOpen {   // PRG-116
-            guard group != nil else { return engine.say("Align: tap a recorded group.") }
+            guard group != nil else { engine.say("Align: tap a recorded group."); return false }
             ui.alignFrom = AlignSource(fixture: nil, group: id, label: "group \(id)")
         } else if ui.recordTargets, ui.recordMaster == "Group" {
             // GRM-15: this tap picks the group of a group master; the handle tap records it.
-            guard group != nil else { return engine.say("Group Master: tap an existing group.") }
+            guard group != nil else { engine.say("Group Master: tap an existing group."); return false }
             ui.recordMasterGroup = id
             engine.say("Group Master: tap an empty handle.")
         } else if ui.recordTargets {
@@ -626,7 +678,7 @@ enum GroupTaps {
             guard group != nil else {
                 engine.recordGroup(id)
                 ui.recordArmed = false
-                return
+                return false
             }
             ui.usedCell = nil
             ui.usedHandle = nil
@@ -635,12 +687,14 @@ enum GroupTaps {
             ui.usedGroup = id
             engine.say("Group \(id) is used: Replace or Merge on the softkeys.")
         } else if !ui.armedAllows(.group, engine) {
-            return
+            return false
         } else if let function = ui.function, ui.groupFunctionArmed {
             perform(function, id, group, engine: engine, ui: ui)
         } else if group != nil {
             engine.selectGroup(id)
+            return true
         }
+        return false
     }
 
     /// PRG-94: Copy, Move, Delete and Set Legend on a group; the engine refuses a bad target (PRG-89).
@@ -720,7 +774,7 @@ struct Workspace {
 /// Plan keeps its zoom and pan.
 struct WindowGrid: View {
     let workspace: Workspace
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
 
     var body: some View {
         GeometryReader { geo in

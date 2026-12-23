@@ -14,7 +14,7 @@ struct DeckArm: Equatable {
 
 struct DeckPanel: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let device: ControlDevice
     @Binding var armed: DeckArm?
     /// The empty page `deckPages + 1` the `+` shows; the deck itself stays on its page until a binding lands there.

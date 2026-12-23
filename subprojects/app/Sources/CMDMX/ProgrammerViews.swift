@@ -74,8 +74,8 @@ struct PanelWindow<Accessory: View, Content: View>: View {
 /// and programmer summary (32 pt).
 struct AttributeBar: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @EnvironmentObject private var line: TokenLine
 
     var body: some View {
@@ -365,8 +365,8 @@ private struct WheelFace: View {
 
 /// One wheel: drag or scroll to send `programmer.wheel` (IPC-16).
 private struct WheelView: View {
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @EnvironmentObject private var line: TokenLine
     let wheel: WheelState
     let slot: Int

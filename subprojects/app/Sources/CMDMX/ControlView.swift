@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 
 struct ControlView: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @State private var selected: String?
     /// The mapping whose bindings are shown.
     @State private var mappingName: String?
@@ -99,7 +99,7 @@ struct ControlView: View {
 // MARK: - Devices (CTL-41, CTL-31)
 
 private struct DevicesPanel: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @Binding var selected: String?
 
     var body: some View {
@@ -191,7 +191,7 @@ private struct DeviceMappingCell: View {
 
 private struct OSCPanel: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     /// When the app saw each client's `last_heard` change (the value itself is daemon time).
     /// ponytail: shows 0 s at the app's first sight; a daemon-side age would need the daemon clock in the delta.
     @State private var seen: [String: (heard: Double, at: Date)] = [:]
@@ -281,7 +281,7 @@ private struct CommitField: View {
     let load: String
     var width: CGFloat?
     let commit: (String) -> Void
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     @State private var text = ""
     @FocusState private var focused: Bool
 
@@ -305,7 +305,7 @@ private struct CommitField: View {
 
 private struct BindingsPanel: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @Binding var mappingName: String?
     @State private var confirmDelete = false
     @State private var deviceText = ""

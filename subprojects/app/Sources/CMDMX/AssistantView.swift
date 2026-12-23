@@ -6,7 +6,7 @@ import AppKit
 
 struct AssistantView: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
 
     private var path: String { Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/cmdmx-mcp").path }
     private var claudeCode: String { "claude mcp add cmdmx -- " + (path.contains(" ") ? "\"\(path)\"" : path) }
@@ -54,7 +54,7 @@ struct AssistantView: View {
 /// AST-08: the strip above the workspaces while an allowed assistant is connected; a small mark when it is not allowed.
 struct AssistantBanner: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
 
     var body: some View {
         if engine.assistantConnected > 0 {

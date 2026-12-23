@@ -23,14 +23,15 @@ struct NoteText: View {
 
 struct ProgrammerWindow: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @ShownProgrammer private var programmer
+    @Environment(EngineClient.self) private var engine
 
     private static let columns = ["I", "P", "C", "B"]
     /// UI-62: the cells ("item+group") a right-click opened to show their values.
     @State private var open: Set<String> = []
 
     var body: some View {
-        let rows = cellsAfterFixtures(engine.programmer.contents, engine.fixtures) { $0.item }
+        let rows = cellsAfterFixtures(programmer.contents, engine.fixtures) { $0.item }
         let fixtures = Dictionary(engine.fixtures.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
         PanelWindow(title: engine.blind ? "Programmer · Blind" : "Programmer", info: rows.isEmpty ? "empty" : "\(Set(rows.map(\.fixture)).count) fixtures", accessory: { EmptyView() }) {
@@ -159,13 +160,13 @@ struct ProgrammerWindow: View {
 
 struct ColourPickerWindow: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @ShownProgrammer private var programmer
+    @Environment(EngineClient.self) private var engine
     @State private var gelQuery = ""
     @State private var showGels = false
     @FocusState private var gelFocus: Bool
 
     var body: some View {
-        let programmer = engine.programmer
         PanelWindow(title: "Colour picker",
                     info: programmer.colour == nil ? "select colour fixtures" : programmer.colourModel.uppercased(),
                     accessory: { EmptyView() }) {
@@ -292,7 +293,7 @@ struct ColourPickerWindow: View {
 /// towards the bottom. The marker sits at the colour the engine reports (IPC-22).
 private struct HueSaturationField: View {
     let colour: TargetColour
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @State private var lastSend = Date.distantPast
 
     var body: some View {
@@ -332,7 +333,7 @@ private struct HueSaturationField: View {
 /// One bar of the picker's mix column: letter, draggable bar, value. Drag steps like a wheel.
 private struct MixBar: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let wheel: WheelState
     @State private var sentSteps = 0
 

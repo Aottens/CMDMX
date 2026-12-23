@@ -30,8 +30,8 @@ struct PlaybackArea: View {
 /// sends `page.set`. With Set Legend armed a click edits the page's legend (PBK-38).
 private struct PagesColumn: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @EnvironmentObject private var livePlaybacks: LivePlaybacks
 
     var body: some View {
@@ -86,7 +86,7 @@ private struct PagesColumn: View {
 
 /// UI-22: `faders_per_page` strips side by side; a bank frame comes with a control surface (VS1-07).
 private struct StripsRow: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -103,7 +103,7 @@ private struct StripsRow: View {
 /// UI-98: which list is unfolded and the way out. Rides in the 13 pt above the strips.
 private struct UnfoldBar: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let unfold: PageState.Unfold
 
     var body: some View {
@@ -129,8 +129,8 @@ private struct StripCell: View {
 }
 
 private struct StripCellBody: View {
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @EnvironmentObject private var line: TokenLine
     let slot: PlaybackSlot
 
@@ -220,7 +220,7 @@ struct HoldActions {
 /// legend area still takes taps (Record, Copy, Move onto an empty handle, PBK-38).
 private struct FaderStrip: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let slot: PlaybackSlot
     let page: Int
     /// UI-64: picked by Copy, Move or Delete: red border and tint.
@@ -284,7 +284,7 @@ private struct FaderStrip: View {
 /// and the lock mark with the home page when a lock shows the playback away from home.
 private struct StripLegend: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let info: PlaybackInfo?
     /// UI-98: the cue this strip holds while a list is unfolded.
     let unfolded: UnfoldedSlot?
@@ -506,8 +506,8 @@ struct LevelBar: View {
 /// the engine reports it on (PBK-41).
 private struct GrandMaster: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
 
     var body: some View {
         VStack(spacing: 3) {

@@ -8,8 +8,8 @@ import SwiftUI
 
 struct EasyScreen: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,8 +39,8 @@ struct EasyScreen: View {
 /// EZY-09: the thin bar: show name, output dots (read only), the engine's message, the clock, Leave Easy.
 private struct EasyBar: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
 
     var body: some View {
         HStack(spacing: 14) {
@@ -114,7 +114,7 @@ private extension View {
 
 private struct EasyTileView: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var livePlaybacks: LivePlaybacks
     let section: Int
     let index: Int
@@ -240,8 +240,8 @@ private struct EasyTileView: View {
 /// EZY-10: the launch chooser. Return takes the button chosen last on this Mac (the monitor in MacKeys sends it).
 struct EasyChooser: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @EnvironmentObject private var line: TokenLine
 
     var body: some View {
@@ -267,10 +267,11 @@ struct EasyChooser: View {
 /// EZY-13: Leave Easy. With a code: the keypad, Enter sends it, "Wrong code" stays; without: "Leave Easy?", Cancel the default.
 struct EasyLeavePrompt: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
 
     var body: some View {
+        @Bindable var ui = ui
         VStack(spacing: 12) {
             if engine.easy.hasCode {
                 Text("Leave Easy").font(.headline)

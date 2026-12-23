@@ -9,12 +9,13 @@ struct AlignSource: Equatable {
 
 /// PRG-116: the small non-modal Align panel; the engine does all the copying.
 struct AlignPanel: View {
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @Environment(\.theme) private var t
     private static let letters = ["I", "P", "C", "G", "B", "E", "S"]
 
     var body: some View {
+        @Bindable var ui = ui
         VStack(alignment: .leading, spacing: 8) {
             Text("ALIGN").font(Typo.mono(9, .medium)).tracking(0.5).foregroundStyle(t.fg2)
             HStack(spacing: 4) {

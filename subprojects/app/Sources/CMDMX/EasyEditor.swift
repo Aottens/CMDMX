@@ -6,8 +6,8 @@ import SwiftUI
 
 struct EasyEditor: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @EnvironmentObject private var line: TokenLine
     @AppStorage("easyAlwaysStart") private var alwaysStart = false   // EZY-11: per Mac, not in the show
     /// The section Add goes to, and the selected tile (section, tile).

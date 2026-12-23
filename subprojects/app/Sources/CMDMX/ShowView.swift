@@ -6,7 +6,7 @@ import AppKit
 
 struct ShowView: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @State private var selection: String?
     @State private var newName = ""
     @State private var saveName = ""
@@ -102,7 +102,7 @@ struct ShowView: View {
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(t.bg)
-        .sheet(item: $merging) { MergeSheet(name: $0.id).environmentObject(engine).environment(\.theme, t) }
+        .sheet(item: $merging) { MergeSheet(name: $0.id).environment(engine).environment(\.theme, t) }
         .onAppear { keep = "looks"; engine.listShows() }
         .onChange(of: selection) { _, _ in armed = nil; engine.clearMessage() }
         .onChange(of: newName) { _, _ in armed = nil }

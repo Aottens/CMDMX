@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 @main
 struct CMDMXApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    // Held, not observed (UI-70): an observed engine re-evaluates this body, and with it rebuilds the Console menu,
-    // on every engine change. The views observe what they show; the menu observes UIState only.
+    // A plain `let` (UI-70, UI-110): this body reads no engine state, so an engine change does not rebuild the Console
+    // menu. The views observe what they read; the menu reads UIState only.
     private let engine = EngineClient.shared
     // Here, not in MainScreen, so the Console menu (UI-86) reaches the same state.
     @State private var ui = UIState()
@@ -28,9 +28,9 @@ struct CMDMXApp: App {
         // One window only: the main screen.
         Window("CMDMX", id: "main") {
             MainScreen()
-                .environmentObject(ui)
+                .environment(ui)
                 .environmentObject(line)
-                .environmentObject(engine)
+                .environment(engine)
                 .environmentObject(engine.live)
                 .environmentObject(engine.livePlaybacks)
                 .frame(minWidth: 1280, minHeight: 800)
@@ -73,9 +73,9 @@ struct CMDMXApp: App {
         // PLN-28: the Plan in a window of its own; one only, `openWindow` brings an open one to the front.
         Window("Plan", id: "plan") {
             PlanScreen()
-                .environmentObject(ui)
+                .environment(ui)
                 .environmentObject(line)
-                .environmentObject(engine)
+                .environment(engine)
                 .environmentObject(engine.live)
                 .environmentObject(engine.livePlaybacks)
                 .frame(minWidth: 480, minHeight: 360)
@@ -87,8 +87,8 @@ struct CMDMXApp: App {
         // ZON-18: the Composer; a window of its own (⇧⌘Z is redo, UNDO-18).
         Window("Composer", id: "composer") {
             ComposerScreen()
-                .environmentObject(engine)
-                .environmentObject(ui)   // FIX-82: LockCover reads ui (UI-38, EZY-15)
+                .environment(engine)
+                .environment(ui)   // FIX-82: LockCover reads ui (UI-38, EZY-15)
                 .frame(minWidth: 900, minHeight: 600)
         }
         .defaultSize(width: 1100, height: 700)
@@ -97,8 +97,8 @@ struct CMDMXApp: App {
         // MED-09: the media library; one window, ⇧⌘M.
         Window("Media", id: "media") {
             MediaScreen()
-                .environmentObject(engine)
-                .environmentObject(ui)
+                .environment(engine)
+                .environment(ui)
                 .frame(minWidth: 760, minHeight: 440)
         }
         .defaultSize(width: 1000, height: 640)
@@ -108,7 +108,7 @@ struct CMDMXApp: App {
 
 /// LNK-14: a view of its own, so the menu body does not observe the engine (UI-70).
 private struct UseLocalEngineItem: View {
-    @ObservedObject var engine: EngineClient
+    let engine: EngineClient
     var body: some View {
         Button("Use this Mac's engine") { engine.useLocalEngine() }.disabled(engine.linkConsole == nil)
     }
@@ -116,8 +116,8 @@ private struct UseLocalEngineItem: View {
 
 // SHW-17 (FIX-147): File › Open… and Save As… open the Show screen, as Show on the rail and Disk do.
 private struct ShowFileItems: View {
-    @ObservedObject var engine: EngineClient
-    @ObservedObject var ui: UIState
+    let engine: EngineClient
+    let ui: UIState
     var body: some View {
         Button("Open…") { ui.screen = .show }.disabled(engine.locked || ui.easy)
         Button("Save As…") { ui.screen = .show }.disabled(engine.locked || ui.easy)
@@ -126,7 +126,7 @@ private struct ShowFileItems: View {
 
 /// UI-103, UI-107, UI-108: Import MVR… and Export MVR…; a view of its own so the menu body does not observe the engine (UI-70).
 private struct MvrItems: View {
-    @ObservedObject var engine: EngineClient
+    let engine: EngineClient
     let ui: UIState
     private var mvr: UTType? { UTType(filenameExtension: "mvr") }
     var body: some View {
@@ -150,7 +150,7 @@ private struct MvrItems: View {
 }
 
 private struct VizItem: View {
-    @ObservedObject var engine: EngineClient
+    let engine: EngineClient
     var body: some View {
         // LNK-12 (FIX-77): a menu shows no help, so the label says it
         Button(engine.mac1.map { "CMDMXVIZ — do this on \($0)" } ?? "CMDMXVIZ") { VizLauncher.shared.open() }
@@ -160,7 +160,7 @@ private struct VizItem: View {
 
 /// EZY-12: Leave Easy in the app menu, only while Easy is on; observes `ui` only (UI-70).
 private struct LeaveEasyItem: View {
-    @ObservedObject var ui: UIState
+    let ui: UIState
     let engine: EngineClient
     var body: some View {
         if ui.easy {

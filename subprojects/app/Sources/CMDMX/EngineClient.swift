@@ -1971,39 +1971,41 @@ struct MessageLine: Identifiable {
 /// Thin IPC client: WebSocket to cmdmx-daemon (specs/modules/ipc.md, IPC-03..09).
 /// Holds no lighting logic; local state is a mirror of the engine's snapshot and deltas.
 @MainActor
-final class EngineClient: ObservableObject {
-    @Published private(set) var connection: EngineConnection = .offline
+@Observable
+final class EngineClient {
+    private(set) var connection: EngineConnection = .offline
     /// Attributes a Fine step was sent on since the app started (IPC-16: one decimal).
-    @Published private(set) var fineUsed: Set<String> = []
+    private(set) var fineUsed: Set<String> = []
     /// From the engine's settings snapshot. Never hard-code 8 or 10.
-    @Published private(set) var fadersPerPage: Int = 8
+    private(set) var fadersPerPage: Int = 8
     /// PBK-03: the current page and the playback each slot holds; `slots` is derived from it.
-    @Published private(set) var page = PageState()
-    /// UI-98: `page` with the unfolded levels, which `page` leaves out so a fader move does not redraw every view (UI-70).
+    private(set) var page = PageState()
+    /// UI-98: `page` with the unfolded levels, which `page` leaves out so a fader move does not redraw its readers (UI-70).
     private var pageLive = PageState()
     /// UI-69: the playbacks and slots live in `livePlaybacks`; these read the current value (press handlers, stored reads).
     /// A view that shows a live value declares `@EnvironmentObject LivePlaybacks` too.
     let livePlaybacks = LivePlaybacks()
-    var slots: [PlaybackSlot] { livePlaybacks.currentSlots }
+    /// UI-69, UI-110: the getters read `storedRevision` so a view without `LivePlaybacks` still redraws on a stored change.
+    var slots: [PlaybackSlot] { _ = storedRevision; return livePlaybacks.currentSlots }
     /// PBK-35: every playback, sorted by id (the engine's order); `slots` and the Active
     /// playbacks window are derived from it.
-    var playbacks: [PlaybackInfo] { livePlaybacks.current }
+    var playbacks: [PlaybackInfo] { _ = storedRevision; return livePlaybacks.current }
     /// PBK-35: the ten pages' legends, `dbo` and the cue / release settings; nil until the snapshot.
-    @Published private(set) var pages: [PageLegend] = []
-    @Published private(set) var dbo = false
-    @Published private(set) var playbackSettings: PlaybackSettings?
+    private(set) var pages: [PageLegend] = []
+    private(set) var dbo = false
+    private(set) var playbackSettings: PlaybackSettings?
     /// CUE-26: the connected list (the Go block, Space and the Cue list window act on it), or nil.
-    @Published private(set) var connected: Int?
+    private(set) var connected: Int?
     /// CUE-54: the last `cue.view` reply (this client only), and a counter that goes up with every
     /// stored change (snapshot, `playbacks` delta) so an open Cue view asks again.
-    @Published private(set) var cueView: CueViewReply?
+    private(set) var cueView: CueViewReply?
     /// IPC-54: the answer to the last `usage` ask.
-    @Published private(set) var usage: UsageReply?
+    private(set) var usage: UsageReply?
     /// UI-57, IPC-60: the answers to the last `why` and `usage` detail asks.
-    @Published private(set) var why: WhyReply?
-    @Published private(set) var usageDetail: UsageDetail?
+    private(set) var why: WhyReply?
+    private(set) var usageDetail: UsageDetail?
     /// IPC-57: the answer to the last `update.targets` ask.
-    @Published private(set) var updateTargets: UpdateTargetsAnswer?
+    private(set) var updateTargets: UpdateTargetsAnswer?
     /// UI-47: the palette delete message still waiting for its count, and the text it showed.
     private var pendingDelete: (key: String, shown: String, named: String)?
     /// IPC-66: a single group or playback being moved, with the controls that name it (once `usage` answers).
@@ -2011,49 +2013,49 @@ final class EngineClient: ObservableObject {
     /// CTL-74: the groups, palettes and playbacks the shown mapping was last asked against.
     private var objectsKey = ""
     private var objectsSeen = false
-    @Published private(set) var storedRevision = 0
+    private(set) var storedRevision = 0
     /// Stored part and shown live part per playback id, so a page switch shows the right values at once.
     private var playbackStored: [Int: PlaybackStored] = [:]
     private var playbackLive: [Int: PlaybackLive] = [:]
-    @Published private(set) var grandMaster: Double = 1.0
+    private(set) var grandMaster: Double = 1.0
     /// Latest `warning` / `error` / `notice` message from the engine; cleared when a
     /// `programmer.command` is sent (IPC-17).
-    @Published private(set) var lastMessage: String? { didSet { lastMessageLevel = nil } }
+    private(set) var lastMessage: String? { didSet { lastMessageLevel = nil } }
     /// UI-99: the engine's level of `lastMessage` ("notice", "warning", "error"); nil for the app's own texts (amber).
-    @Published private(set) var lastMessageLevel: String?
+    private(set) var lastMessageLevel: String?
     /// UI-38, IPC-50: the engine's lock; the cover follows it.
-    @Published private(set) var locked = false
+    private(set) var locked = false
     /// UI-90, IPC-67: the programmer is Blind (frozen for the stage).
-    @Published private(set) var blind = false
+    private(set) var blind = false
     /// UI-91, PAL-36: the palette being edited (the programmer is set aside), else nil.
     struct Editing: Decodable, Equatable { let number: Int; let legend: String? }
-    @Published private(set) var editing: Editing?
+    private(set) var editing: Editing?
     /// UI-91: the engine's refusal text while editing; the function buttons it refuses carry it as their tooltip.
     var editingTip: String? { editing.map { "Editing palette \($0.number)\($0.legend.flatMap { $0.isEmpty ? nil : " " + $0 } ?? ""): Save or Cancel first" } }
     /// UI-92: the engine's question before a change reaches the stage; the command to resend with `confirm`.
     struct OnStageAsk: Identifiable { let id = UUID(); let message: String; let cmd: String; let fields: [String: Any] }
-    @Published var onStageAsk: OnStageAsk?
+    var onStageAsk: OnStageAsk?
     /// UI-92: this app's latest edit sent in Blind. The daemon guards every edit command (`Engine::guarded`), not only
     /// IPC-67's list, so every one is kept and the newest wins.
     private var lastGuarded: (cmd: String, fields: [String: Any], at: Date)?
     /// UI-85: whether the engine keeps a lock code for surfaces; never the code.
-    @Published private(set) var lockCodeSaved = false
+    private(set) var lockCodeSaved = false
     /// AST-04, AST-08: whether an assistant may change the show, and how many are connected.
-    @Published private(set) var assistantAllowed = false
-    @Published private(set) var assistantConnected = 0
+    private(set) var assistantAllowed = false
+    private(set) var assistantConnected = 0
     static let shared = EngineClient()
     /// UI-39: the Messages sheet's history, oldest first, at most `messageCap` lines. Merged from the
     /// engine's snapshot (IPC-51) plus the app's own lines; `unseenMessages` counts warnings and errors
     /// since the sheet was last open.
-    @Published private(set) var messageLog: [MessageLine] = []
-    @Published private(set) var unseenMessages = 0
+    private(set) var messageLog: [MessageLine] = []
+    private(set) var unseenMessages = 0
     private static let messageCap = 500
     private var launcherNotes: AnyCancellable?
     private var launcherStops: AnyCancellable?
     /// IPC-31: what Undo / Redo would do now; nil when there is nothing.
-    @Published private(set) var undoLabel: String?
+    private(set) var undoLabel: String?
     /// UI-79: this app has sent an edit of its own; until then the undo history may hold earlier work.
-    @Published private(set) var ownEdit = false
+    private(set) var ownEdit = false
     private var editSent = false
     /// UI-79: the label a first Undo asked to confirm.
     private var undoAsked: String?
@@ -2061,91 +2063,91 @@ final class EngineClient: ObservableObject {
     var undoEarlier: Bool { !ownEdit && undoLabel != nil }
     /// UI-80: the text of the last engine notice, so a change of workspace or screen can end it.
     private var noticeText: String?
-    @Published private(set) var redoLabel: String?
+    private(set) var redoLabel: String?
     /// IPC-10..12: all straight from the snapshot / deltas.
-    @Published private(set) var fixtures: [FixtureInfo] = []
+    private(set) var fixtures: [FixtureInfo] = []
     /// IPC-58 / UI-60: live output per fixture or cell; the app draws it and animates nothing (FX-41).
     let live = LiveOutput()
     /// ZON-15: the zones and the media library; their previews are not published (UI-71), they go through `liveZones`.
-    @Published private(set) var zones: [ZoneInfo] = []
-    @Published private(set) var media: [MediaInfo] = []
+    private(set) var zones: [ZoneInfo] = []
+    private(set) var media: [MediaInfo] = []
     /// MED-07: progress of a running collect; nil when none runs.
-    @Published private(set) var collect: (done: Int, total: Int)?
+    private(set) var collect: (done: Int, total: Int)?
     /// ZON-14: the NDI runtime and the sources the daemon found; `ndi.sources` asks for 10 s more.
-    @Published private(set) var ndi = NdiState()
+    private(set) var ndi = NdiState()
     let liveZones = LiveZones()
     /// IPC-59 / UI-61: the watched view's last replies, cleared when the watch changes and when offline.
     private var watching: OutputWatch?
     /// `patch.profile` replies in full, by profile key: the DMX view names a channel from them (UI-61).
-    @Published private(set) var profileDocs: [String: ProfileDoc] = [:]
-    @Published private(set) var groups: [GroupInfo] = []
+    private(set) var profileDocs: [String: ProfileDoc] = [:]
+    private(set) var groups: [GroupInfo] = []
     /// PAL-25: all palettes, sorted by number.
-    @Published private(set) var palettes: [PaletteInfo] = []
+    private(set) var palettes: [PaletteInfo] = []
     /// FX-32: the look gallery and raw shapes; snapshot only.
-    @Published private(set) var effectCatalogue = EffectCatalogue()
+    private(set) var effectCatalogue = EffectCatalogue()
     /// FX-17: the Shapes workspace is on show; sent again after a reconnect.
     private var effectWheelsWanted = false
     /// PAL-25: the engine's master time, overlap and default Record By; nil until the snapshot.
-    @Published private(set) var paletteSettings: PaletteSettings?
+    private(set) var paletteSettings: PaletteSettings?
     /// PLN-16: the plan grid in metres (`plan_settings`, snapshot and delta).
-    @Published private(set) var planGrid: Double = 0.5
+    private(set) var planGrid: Double = 0.5
     /// PRG-43: Clear order, LTP on Clear and the Rem Dim level; nil until the snapshot.
-    @Published private(set) var programmerSettings: ProgrammerSettings?
+    private(set) var programmerSettings: ProgrammerSettings?
     /// Replies to the last `library.manufacturers` / `library.models` (this client only, LIB-20..21).
-    @Published private(set) var libraryManufacturers: [LibraryManufacturer] = []
-    @Published private(set) var libraryModels: [LibraryModel] = []
-    @Published private(set) var libraryModelsTruncated = false
+    private(set) var libraryManufacturers: [LibraryManufacturer] = []
+    private(set) var libraryModels: [LibraryModel] = []
+    private(set) var libraryModelsTruncated = false
     /// `patch.profile` replies by profile key, for the "In this show" modes (LIB-22).
-    @Published private(set) var profileCache: [String: LibraryModel] = [:]
+    private(set) var profileCache: [String: LibraryModel] = [:]
     /// LIB-23: the full profile the editor asked for (`patch.profile` or `library.profile`), and the last
     /// `library.saved` reply (the token changes with every reply so repeated saves fire `onChange`).
-    @Published private(set) var editorProfile: EditorProfile?
-    @Published private(set) var profileSaved: ProfileSaved?
-    @Published private(set) var gdtfImported: GdtfImported?
+    private(set) var editorProfile: EditorProfile?
+    private(set) var profileSaved: ProfileSaved?
+    private(set) var gdtfImported: GdtfImported?
     /// LIB-41: the last `library.deleted` reply (token as in `profileSaved`).
-    @Published private(set) var profileDeleted: ProfileSaved?
+    private(set) var profileDeleted: ProfileSaved?
     /// LIB-39: latest `profile.emitter` reply per emitter name.
-    @Published private(set) var emitterInfo: [String: EmitterInfo] = [:]
+    private(set) var emitterInfo: [String: EmitterInfo] = [:]
     /// IPC-47 / UI-32: the LEE table, asked once per connection.
-    @Published private(set) var gels: [Gel] = []
+    private(set) var gels: [Gel] = []
     /// UI-97: the last `rdm` reply (the whole list, replaced each time) and whether a Discover is out.
-    @Published private(set) var rdmDevices: [RdmDevice] = []
-    @Published private(set) var rdmDiscovering = false
+    private(set) var rdmDevices: [RdmDevice] = []
+    private(set) var rdmDiscovering = false
     private var editorAsk: String?
     /// What was asked last (empty = nil); a reply that echoes something else is stale and dropped.
     private var lastManufacturersQuery: String?
     private var lastModelsAsk: [String?] = [nil, nil]
-    @Published private(set) var programmer = ProgrammerState()
+    private(set) var programmer = ProgrammerState()
     /// IPC-20: one entry per output node; empty while offline (the state is unknown then).
-    @Published private(set) var outputs: [OutputNode] = []
-    @Published private(set) var serialPorts: [SerialPort] = []
+    private(set) var outputs: [OutputNode] = []
+    private(set) var serialPorts: [SerialPort] = []
     /// CTL-39: devices, mappings, Learn, the last input, OSC and the unit order; empty while offline.
-    @Published private(set) var control = ControlState()
+    private(set) var control = ControlState()
     /// The mapping the Control screen shows (reply to `control.mapping`, CTL-40); nil until asked.
-    @Published private(set) var controlMapping: ControlMappingDoc?
+    private(set) var controlMapping: ControlMappingDoc?
     private var shownMapping: String?
     /// SHW-15: the open show; keeps the last known value while offline. `shows` is the reply to the
     /// last `show.list` (this client only).
-    @Published private(set) var show = ShowState()
+    private(set) var show = ShowState()
     /// EZY-04: the show's Easy view; a view with no tiles counts as none (`hasEasyView`).
-    @Published private(set) var easy = EasyState()
+    private(set) var easy = EasyState()
     var hasEasyView: Bool { easy.sections.contains { !$0.tiles.isEmpty } }
     /// EZY-13: the engine accepted `easy.leave` (answered to this app only).
     let easyLeft = PassthroughSubject<Void, Never>()
-    @Published private(set) var shows: [ShowEntry] = []
+    private(set) var shows: [ShowEntry] = []
     /// UI-89: the merge sheet's contents of the other show and the latest plan (this client only).
-    @Published private(set) var mergeContents: MergeContents?
-    @Published private(set) var mergePlan: MergePlan?
+    private(set) var mergeContents: MergeContents?
+    private(set) var mergePlan: MergePlan?
     /// UI-104: the latest plan of the MVR import sheet (this client only).
-    @Published private(set) var mvrPlan: MvrPlan?
+    private(set) var mvrPlan: MvrPlan?
     /// SHW-22: the shows folder's absolute path, from the last `show.list`.
-    @Published private(set) var showsDir: String?
+    private(set) var showsDir: String?
     /// MED-09: the media folder's absolute path, from the last `show.list`.
-    @Published private(set) var mediaDir: String?
+    private(set) var mediaDir: String?
     /// RMT-15: the phone remote; default off until the snapshot says otherwise.
-    @Published private(set) var remote = RemoteState()
+    private(set) var remote = RemoteState()
     /// LNK-04: Mac 1's network login; default off until the snapshot says otherwise.
-    @Published private(set) var link = LinkState()
+    private(set) var link = LinkState()
     /// LNK-10..12, 16: Mac 1's name when this app operates another Mac's engine.
     var mac1: String? { linkConsole.map { $0.name.isEmpty ? "Mac 1" : $0.name } }
 
@@ -2165,11 +2167,11 @@ final class EngineClient: ObservableObject {
     private let echoEpsilon = 0.001
 
     /// LNK-13: the other Mac's console this app operates, or nil for this Mac's own engine (LNK-14).
-    @Published private(set) var linkConsole: LinkConsole?
+    private(set) var linkConsole: LinkConsole?
     /// LNK-03: the login's refusal ("Wrong password", ...), shown in the status bar; cleared by a snapshot.
-    @Published private(set) var linkError: String?
+    private(set) var linkError: String?
     /// LNK-14: the Keychain holds no password for the console, so the main screen opens the Connect sheet.
-    @Published private(set) var linkNeedsPassword = false
+    private(set) var linkNeedsPassword = false
     /// LNK-13: a logged-in socket from `connect(to:password:)`; the next attempt takes it instead of opening one.
     private var handover: URLSessionWebSocketTask?
     private var url: URL? { linkConsole.map(\.url) ?? URL(string: "ws://127.0.0.1:\(EngineClient.ipcPort)") }
@@ -2188,7 +2190,7 @@ final class EngineClient: ObservableObject {
     nonisolated static let protocolVersion = 1
     /// The engine's version ("v1", or "no version") while its snapshot named another; nothing
     /// from it is shown.
-    @Published private(set) var protocolMismatch: String?
+    private(set) var protocolMismatch: String?
 
     init() {
         // LNK-14: `--connect <address>[:port]` for the run, else the choice kept per Mac; saved only once a login succeeds.
@@ -2217,8 +2219,9 @@ final class EngineClient: ObservableObject {
     }
 
     /// IPC-51: a missing or unparsable timestamp counts as now.
+    private static let isoDates = ISO8601DateFormatter()
     private static func messageDate(_ at: String?) -> Date {
-        at.flatMap { ISO8601DateFormatter().date(from: $0) } ?? Date()
+        at.flatMap { isoDates.date(from: $0) } ?? Date()
     }
 
     // MARK: - Commands (app → engine)
@@ -3037,7 +3040,7 @@ final class EngineClient: ObservableObject {
     var isArmed: () -> Bool = { false }
     /// PBK-54: told (page, slot, the cue numbers there before) when a record may create something; the UI keeps it.
     var onStore: ((Int, Int, Set<Double>) -> Void)?
-    /// UI-64: counts warnings and errors, so a send can tell whether the engine refused it. Not published.
+    /// UI-64: counts warnings and errors, so a send can tell whether the engine refused it (UI-110: the Groups window watches it).
     private(set) var refusals = 0
     /// UI-50: the text the app said because a function was armed.
     private var armedMessage: String?
@@ -3289,8 +3292,18 @@ final class EngineClient: ObservableObject {
         DaemonLauncher.shared.resume()
     }
 
+    /// UI-110: received, not yet handled.
+    @ObservationIgnored private var inbox: [URLSessionWebSocketTask.Message] = []
+
+    /// UI-110: what arrived within 2 ms is handled in one turn, in order, so the answers to one selection make one screen update.
+    private func drainInbox() {
+        let batch = inbox; inbox = []
+        batch.forEach(handle)
+    }
+
     /// Returns when the socket fails or closes. No `Origin` header is set (IPC-02).
     private func runOneConnection() async {
+        inbox = []   // nothing of an old connection reaches this one
         guard let url else { return }
         let task: URLSessionWebSocketTask
         if let h = handover {
@@ -3317,9 +3330,16 @@ final class EngineClient: ObservableObject {
         }
         do {
             while true {
-                handle(try await task.receive())
+                inbox.append(try await task.receive())
+                if inbox.count == 1 {
+                    Task { @MainActor [weak self] in
+                        try? await Task.sleep(nanoseconds: 2_000_000)
+                        self?.drainInbox()
+                    }
+                }
             }
         } catch {
+            drainInbox()   // before the loss: a refused login arrives just before the close (LNK-14, FIX-76)
             task.cancel(with: .goingAway, reason: nil)
         }
     }
@@ -3751,8 +3771,8 @@ final class EngineClient: ObservableObject {
 
     /// Live deltas come up to 40 Hz per running list or chase; the views redraw from them at most
     /// every 1/30 s (VS3-05 run: a running list and a chase kept the main thread at 100 % and the
-    /// screen seconds behind the engine). ponytail: one ObservableObject still redraws every zone
-    /// (~50 % CPU with a list and a chase running); split the live state per zone if that matters.
+    /// screen seconds behind the engine). ponytail: a published change of `LivePlaybacks` still redraws every zone
+    /// that observes it; split the live state per zone if that matters.
     private func scheduleRebuild() {
         guard !rebuildPending else { return }
         rebuildPending = true

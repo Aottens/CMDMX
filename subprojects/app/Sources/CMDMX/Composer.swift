@@ -255,7 +255,7 @@ private struct ColourWell: View {
 
 struct ComposerScreen: View {
     @AppStorage("dayTheme") private var day = false
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
 
     var body: some View {
         let t: Theme = day ? .day : .dark
@@ -274,7 +274,7 @@ struct ComposerScreen: View {
 
 private struct Composer: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @AppStorage("composerZone") private var chosenID = -1
     @State private var layerOf: [Int: Int] = [:]   // the chosen layer per zone, kept for this run only
     @State private var retained: Set<Int> = []
@@ -535,7 +535,7 @@ private struct PlaneRow: View, Equatable {
 
 private struct ZoneEditor: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let zone: ZoneInfo
     @Binding var layer: Int
     @StateObject private var live = ZoneLive()
@@ -711,7 +711,7 @@ func takeContent(_ providers: [NSItemProvider], _ then: @escaping ([String: Any]
 
 private struct LayerControls: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let zone: ZoneInfo
     let index: Int
     let values: LiveValues.Layer
@@ -926,7 +926,7 @@ private struct LayerControls: View {
 private struct Browser: View {
     let volume: Bool   // ZON-27: the chosen zone is a Volume
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @Environment(\.openWindow) private var openWindow
 
     private func thumb(_ b64: String?) -> NSImage? { b64.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:)) }
@@ -1068,7 +1068,7 @@ extension EngineClient {
 }
 
 private struct MediaMenu: ViewModifier {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @Environment(\.openWindow) private var openWindow
     let m: MediaInfo
     var stillsOnly = false

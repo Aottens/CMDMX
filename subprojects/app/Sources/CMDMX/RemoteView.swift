@@ -8,8 +8,8 @@ import CoreImage.CIFilterBuiltins
 
 struct RemoteView: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @State private var username = ""
     @State private var password = ""
     @State private var easyPassword = ""
