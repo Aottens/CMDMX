@@ -547,8 +547,9 @@ may have to be reverted alone: it changes what leaves at the output and the show
 
 ### Haze is a level (IDEA-94)
 Status: the owner asked for it 2026-12-23 ("Ja, haze als dimmer"); approved by merging its PR. A hazer's output is imported as an ordinary value, so it
-stays where the last playback left it, blackout and the masters pass it by, and in three cases it goes on with every fader at 0
-(`tests/manual/runs/2026-12-23-FIX-163.md`). In the QLC+ set 49 of the 58 hazers and smoke machines come in so. Fader mode 2 does not change.
+stays where the last playback left it, blackout and the masters pass it by, and in three cases it goes on with every fader at 0, also
+in fader mode 2: a second Mode 2 look came on top and the first went out first; its playback group killed it (PBK-25); the programmer held
+the haze when its fader went up. In the QLC+ set 49 of the 58 hazers and smoke machines come in so. Fader mode 2 does not change.
 
 Research: `docs/research/haze-machines.md`. From Eos users and Titan's forum: patch the haze, and the fan, as dimmers. From Eos (*GM Exempt*) and
 Onyx (*Exclude from Grandmaster*): a switch per fixture that keeps the masters off. From Eos: one master that holds all haze back, which
@@ -561,13 +562,15 @@ CMDMX has as a group master.
   its name, its fine byte, its slots and its default, so what a show stored stays valid. The report says "haze level". A channel that is a Dimmer by its preset
   (LIB-05) in a machine without lamps is the haze level under the name Dimmer. Hz-200 at Haze 100 %, playback at 50 % → 128; fader at 0 → 0, whatever the
   fader mode, the group (PBK-25) or the look on top did. Tests `lib_52_…` (over the set: 56 of 58 have one; a machine with lamps; one with a
-  time channel; the three cases of the run above end at 0).
+  time channel; the three cases above end at 0).
 - **LIB-53** **A haze level is not light.** Locate, Highlight and its lowlight, and Rem Dim (PRG-23, 26, 28) leave it alone. A level typed with `@`,
   and the level keys, reach it only when no selected fixture has another dimmer: `701 @ 30` sets the haze, `201 Thru 701 @ Full` does not. It never
   counts as the mode's dimmer, so a smoke machine with LEDs keeps its Dimmer or virtual dimmer (LIB-08, 47..50), and the Plan and CMDMXVIZ do not
   show the machine as a lamp that is lit. Tests `lib_53_…` (one per tool; a selection with and without lamps; a machine with LEDs).
-- **LIB-54** **The fan is a level too.** In a mode with a haze level the first channel named fan or blower becomes HTP and stays in group S. So it goes to 0
-  with its playback as the haze does, and `@` does not touch it. A fan anywhere else stays an ordinary value. Tests `lib_54_…`.
+- **LIB-54** **The fan is a level too.** In a mode with a haze level the first channel named fan or blower becomes HTP in group S, also where LIB-06
+  puts it in I (eight machines, such as the Martin JEM K1). So it goes to 0
+  with its playback as the haze does, and `@` does not touch it. A fan anywhere else stays an ordinary value. Tests `lib_54_…` (the Hz-200; a K1,
+  whose fan QLC+ counts as intensity: `@`, Locate, Highlight and Rem Dim leave it alone).
 - **LIB-55** **GDTF.** `Haze(n)` and `Fog(n)` are read as haze levels and, in a mode with one, `Fan(n)` and `Blower(n)` as LIB-54 (LIB-29); the export
   writes a haze level as `Haze1`, its fan as `Fan1`, and reads them back the same (LIB-45). Tests `lib_55_…`.
 - **LIB-56** **By hand.** The channel list (LIB-11) has the type *Haze*, and the profile editor (LIB-23) a tick *Haze* on a channel of group I that is HTP.
