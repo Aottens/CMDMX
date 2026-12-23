@@ -626,6 +626,8 @@ struct GroupsWindow: View {
         // 24 cells, or more (whole rows of 6) when the show has higher group numbers.
         let cells = max(24, ((engine.groups.map(\.id).max() ?? 0) + 5) / 6 * 6)
         let selection = Set(programmer.selection)
+        // FIX-159 (PAT-30): the engine leaves parked fixtures out of a group's selection.
+        let parked = Set(engine.fixtures.filter(\.parked).map(\.id))
 
         PanelWindow(
             title: "Groups",
@@ -635,8 +637,9 @@ struct GroupsWindow: View {
             CellScroll {
                 ForEach(1...cells, id: \.self) { id in
                     if let group = byId[id] {
+                        let hanging = group.fixtures.filter { !parked.contains($0.fixture) }   // FIX-159
                         Cell(number: id, tag: "\(group.fixtures.count)", legend: group.shownLegend,
-                             selected: tapped == id || !group.fixtures.isEmpty && group.fixtures.allSatisfy(selection.contains),
+                             selected: !hanging.isEmpty && (tapped == id || hanging.allSatisfy(selection.contains)),
                              picked: ui.isPicked(.group, id),
                              mask: true) { if GroupTaps.tap(id, group, engine: engine, ui: ui), !group.fixtures.isEmpty { tapped = id } }.equatable()
                     } else {
