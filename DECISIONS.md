@@ -5,6 +5,17 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-23 — A control surface can stay on a page of its own (IDEA-95, P1-48)
+
+**Decision (owner):** a surface follows the screen or is held on a page (CTL-79). A held surface's page keys turn only itself
+(CTL-81), the screen shows the names of the held page above the strips (UI-113), and the choice is kept per Mac (CTL-87).
+**Alternatives:** a page no key can change, or keys that turn the screen; only a mark on the page button; keeping it in the show.
+**Reasoning:** Titan's wings, MagicQ, Eos and Onyx page a block of faders by its own keys; a BCF2000 has no names at its
+faders; mappings are per Mac already (CTL-23).
+**Reversal trigger:** an operator who loses the held page by a slip on a page key, or shows that each need another page.
+
+---
+
 ## 2026-12-22 — A waiting link that falls due on a muted track lapses (TML-10, CUE-20, FIX-157)
 
 **Decision (owner):** when the moment of a list's waiting link passes while its track on the timeline is muted, the link

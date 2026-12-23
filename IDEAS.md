@@ -120,7 +120,7 @@ the backlog, not the whole idea.
 | IDEA-92 | An independent lighting designer tests every release candidate before its tag: a fresh agent with only a user's view (the manual, the app, CMDMXVIZ), a venue, a rig and a goal; where it gets stuck becomes a FIX row | built (LDB-01, LDB-02); spec `ld-review.md` LDR-01..21; LDB-03 todo | harness and tooling, used before each release from after Christmas 2026 (owner 2026-12-21); the Christmas build pause does not apply | `release.md` (REL-35), the skill `.claude/skills/ld/`, `check-tracking.py`, `tests/manual/runs/` |
 | IDEA-93 | Say why a lamp stays dark: when the programmer opens a dimmer and a master, blackout, parking or Blind keeps it closed, CMDMX says which one, without a right-click | captured | 1, after 1.0 (proposed) | UI-57 and IPC-60 (`why` already knows it), GRM, PAT-30, the programmer |
 | IDEA-94 | A hazer or smoke machine as a level of its own: 0 is always 0, a choice per machine whether blackout and the Grand Master reach it, perhaps one fader that holds all haze back | captured | 1, after 1.0 (proposed) | the profiles (LIB), PAT-54, ENG, GRM, PBK-17 (FIX-160) |
-| IDEA-95 | A control surface held on a page of its own: the screen shows page 1 while the controller plays page 4, so two rows of faders are at hand at once | captured | 1, after 1.0 (proposed) | CTL, UI (the Control screen) |
+| IDEA-95 | A control surface held on a page of its own: the screen shows page 1 while the controller plays page 4, so two rows of faders are at hand at once | specified and approved 2026-12-23 (P1-48, `control-surfaces.md` CTL-79..87, IPC-79, UI-112, 113); SPG-01..03 todo | 1, after 1.0 (owner 2026-12-23) | CTL, IPC, UI, AST |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1728,9 +1728,14 @@ The owner remembers this from Onyx; its manual pages we could reach did not conf
 **The idea:** per enabled device a choice, *Follow the screen* (as now) or *Page n*. A device on its own page keeps its
 faders, buttons and feedback there whatever the screen shows, and its own page keys turn only that device.
 **What works today:** a binding to `fader 4.1` instead of `fader 1` is fixed to page 4 (CTL-05), one binding at a time.
-**Triage:** phase 1 proposed, after 1.0; the owner confirms the phase.
+**Triage:** phase 1, after 1.0 (owner, 2026-12-23).
 **What it touches now:** nothing. Later the handle-relative targets, the Mackie profile's bank keys (CTL-32), feedback
 after a page change (CTL-21), OSC clients and the Control screen.
 **Open questions:** does the choice belong to the Mac, as mappings do, or to the show? What does a handle locked to every
 page (PBK-07) do on the device's page: cover the slot there too, or not? Does the screen show which page a device is on, or
 a second row of faders? What does Unfold (CTL-76) do on such a device?
+**Outcome (2026-12-23, P1-48):** specified after field research (`docs/research/surface-pages.md`). The owner chose: the page keys
+of a held controller turn only that controller, the screen shows a line with the names of the held page, and the choice is kept
+on this Mac. Settled in the spec: a held page shows what the screen would show there, locked handles included; Unfold leaves a
+held surface alone; Stream Decks and OSC clients can be held too. Onyx: no lock by that name found, but its *Wing IDs* let
+devices keep banks of their own.
