@@ -387,6 +387,18 @@ Builds: MSG-01 alone (S); TKO-01 alone (S; the launcher, shares nothing with MSG
 | TKO-01 | App: an app on another engine starts its own bundled engine at once when that engine goes, with the Messages line; manual; the manual run of REL-31. | REL-31 | S | done (2026-12-04, #370; run `tests/manual/runs/2026-12-04-TKO-01.md`) |
 | MCU-01 | Control and daemon: the Mackie host connection query decoded, full feedback on it, the Mackie Control profile for a device with nothing else; `ctl_77_…`, `ctl_78_…`; the manual on reaching slots 9 and up; `tests/hardware/bcf2000.md` lines for the owner's BCF2000 over DIN MIDI. | CTL-77, CTL-78 | M | gate3: `tests/hardware/bcf2000.md` |
 
+### A control surface on its own page (IDEA-95; spec P1-48)
+The owner wants the screen on page 1 and his controller on page 4, two rows of faders at once (2026-12-22). Spec
+`control-surfaces.md` CTL-79..87. Built after the service release, phase 1 after 1.0 (proposed).
+Builds: SPG-01 + SPG-02 (one behaviour in the daemon, first MIDI and decks, then OSC clients; SPG-01 is the one M); SPG-03
+alone (M; the app on that wire, the manual and the runs; the owner's BCF2000 run is its gate 3).
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| SPG-01 | Core and daemon: the slots of any page, a page per MIDI device and Stream Deck with `page hold` and its own page keys, a held button that lets go of what it pressed, a fader window per held unit, Unfold, `state.json`, `control.page` and `held_pages`; tests `ctl_79_…` to `ctl_84_…`, `ctl_86_…`, `ctl_87_…`, `ipc_79_…`. Needs P1-48. | CTL-79..84, 86, 87, IPC-79 | M | todo |
+| SPG-02 | Daemon: a page per OSC client in input and feedback, `/cmdmx/page/hold`, clients in `control.page`; the assistant's `overview` with the surfaces; tests `ctl_85_…`, `ast_02_surfaces_…`. Needs SPG-01. | CTL-85, AST-02 | S | todo |
+| SPG-03 | App: the Page menu for devices, decks and OSC clients, the line with names and the marks on the main screen; the manual's *Control surfaces*; steps in `tests/manual/app-control.md` on Art-Net with a virtual MIDI port, Claude driving; a part *On its own page* in `tests/hardware/bcf2000.md` (motors, page keys, a restart) for the owner. Needs SPG-02. | UI-112, 113 | M | todo |
+
 ### Behaviour that differs from Titan (IDEA-35 batch I, spec P1-42)
 Approved by the owner 2026-11-14, every recommendation accepted (`cuelists.md`, *Owner decisions (P1-42)*). I1, I3, I6 and K6 went into
 batch B; the rest of I with K4, K5, L4 and M4. The first build that saves a new option raises the schema to 15 (SHW-26).
@@ -530,6 +542,7 @@ after VS8-03, in any order.
 | P1-45 | Spec IDEA-50..54 (phase 1 later, owner decision 7 of P1-39; picked 2026-12-01): Freeze, Curves, Flip, Lamp macros and RDM patching, as PAT-48..51, PRG-110, LIB-43, OUT-44, 45, SHW-32, IPC-69, UI-95..97; build tasks XTR-01..07; approved by the owner 2026-12-01, every recommendation accepted (`patch.md`). | PAT, PRG, LIB, OUT, SHW, IPC, UI | S | done (2026-12-01, #355) |
 | P1-46 | Spec IDEA-46 (phase 1 later, owner decision 3 of P1-36; picked 2026-12-03): Unfold a cue list or chase onto the faders, as CUE-70..74, IPC-70, CTL-76, UI-98; build tasks UNF-01..02; approved by the owner 2026-12-03, every recommendation accepted (`cuelists.md`). | CUE, IPC, CTL, UI | S | done (2026-12-03, #361) |
 | P1-47 | Spec IDEA-24, IDEA-37, IDEA-48 (phase 1, owner 2026-12-04): a notice in the text colour, taking over when the other engine goes, a BCF2000 behind a MIDI interface, as SHW-13's note, UI-99, REL-31, CTL-77, CTL-78; build tasks MSG-01, TKO-01, MCU-01; approved by the owner 2026-12-04, every recommendation accepted. | SHW, UI, REL, CTL | S | done (2026-12-04, #367) |
+| P1-48 | Spec IDEA-95 (owner 2026-12-23): a control surface on a page of its own, after field research (`docs/research/surface-pages.md`), as CTL-79..87, IPC-79, UI-112, 113, AST-02 amended; build tasks SPG-01..03; approved when the owner merges this PR. | CTL, IPC, UI, AST | S | done (2026-12-23, #621) |
 | TST-01 | Daemon tests never send DMX: every test that starts the daemon passes `--no-artnet --no-sacn --no-serial` (`client_loss`, `lock`, `message_history`, `remote`, `surface` start Demo with Art-Net on, `message_history` with serial on, `late_tick` with sACN on), checked by `out_43_…` over `tests/*.rs`; tests that need real frames start twice, the second time on loopback only (owner, 2026-11-15) (found in the FIL-01..03 run; criterion in P1-43). | OUT-43 | S | done (2026-11-15, #326) |
 | DEF-06 | Core: an Undo or Redo that takes away a running list's current cue (a Renumber or a block Move undone) leaves the list on its cue or the nearest one below, so Go goes on; `undo_21_…` (found in the TTN-04, 06, 10 run: Go did nothing, without a message; criterion in P1-43). | UNDO-21 | S | done (2026-11-15, #325; run `tests/manual/runs/2026-11-15-DEF-06.md`) |
 | DEF-07 | App: when another engine takes the port during a restart or a takeover (REL-31's race), the first snapshot from that engine does not say "Engine restarted: <show> is back"; only this app's own engine's does (found in the TKO-01 run: "Demo is back" for 2 s before "Another engine is running on port 7319"; the app cannot yet tell which engine answers). | REL-26 | S | done (2026-12-05, #372) |

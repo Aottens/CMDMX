@@ -608,6 +608,16 @@ Checks: `tests/manual/runs/2026-11-15-J-checks.md`. Questions in `ui.md`, *Owner
 - **IPC-78** **Timelines on the wire.** The `timeline.*` commands, `timecode.set`, `timeline` in a playback's entry and the
   `timeline_position` and `timecode` deltas, as `timeline.md` TML-19, TML-24 and TML-35 say. Tests `ipc_78_…`.
 
+### A surface on its own page (P1-48, IDEA-95; approved when the owner merges the spec PR)
+- **IPC-79** **Surface pages on the wire** (CTL-79..87). `control.page {device | client, page: 1..10|null}`: the page a surface stays on,
+  `null` follows the screen; `client` is an OSC client's IP. Class neutral and refused while locked, as the other `control.*`
+  commands (CTL-29, IPC-50); an unknown device, an address that is no IPv4 and a page outside 1–10 are a `warning`. Each entry of
+  the snapshot's `control.devices` and `control.osc.clients` gains `page` (`null` or 1–10); a held client that is not heard
+  now is listed too, with `last_heard: null`. The snapshot gains `held_pages`, one entry per page on which an enabled surface is
+  held, in page order: `[{"number":4,"surfaces":["BCF2000"],"slots":[{"slot":1,"playback":31},{"slot":2,"playback":null}]}]`, the
+  slots as PBK-03 gives them for the page on show; `[]` when none. A `held_pages` delta follows every change of it, levels come
+  with the playbacks as now. New keys, `v` stays (IPC-41). Tests `ipc_79_…`.
+
 ## Owner decision (P1-26, 2026-11-02: the recommendation accepted)
 1. **IPC-53, a Flash or Swop held when the lock comes:** it stays, and letting go ends it. The stage does not change by
    locking, and nothing can stick. Not chosen: the lock ends every hold (the stage jumps at the moment of locking), or

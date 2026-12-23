@@ -39,6 +39,8 @@ undo. It can only change the show while the operator allows it.
   `groups`, `palettes`, `cuelists` (with every cue's number, name, timing and what it holds), `playbacks`, `effects`
   (the looks and the programmer's entries), `programmer` and `output` (the frame values of a range of fixtures, so the
   assistant can check what it built). Reading is always allowed. Tests `ast_02_…`.
+  Amended (P1-48, approved when the owner merges the spec PR): `overview` also gives `surfaces`, each device and OSC client with its name, state
+  and page (IPC-79), so the assistant can hold the right one with `control.page`. Test `ast_02_surfaces_…`.
 - **AST-03** **Changing the show.** The tool `command {cmd, args}` sends one IPC command (IPC-04) and answers with
   what the daemon said: `ok`, or the `error` or `warning` text (IPC-06), and the sections the command changed. The
   tool `commands` lists every command an assistant may send, each with its arguments and one line on what it does,

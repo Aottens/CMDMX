@@ -1,7 +1,7 @@
 # Module spec: control-surfaces (CTL)
 
 Owner: `cmdmx-control` (pure: MIDI and OSC decode/encode, mappings, pickup, feedback, learn) and
-`cmdmx-daemon` (CoreMIDI ports, the OSC socket, Stream Decks over USB HID, mapping files, IPC). Status: CTL-77, CTL-78 (a BCF2000 behind a MIDI interface) **approved by owner 2026-12-04 (P1-47, every recommendation accepted)** (IDEA-48); CTL-76 (Unfold) **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; **CTL-05..43
+`cmdmx-daemon` (CoreMIDI ports, the OSC socket, Stream Decks over USB HID, mapping files, IPC). Status: CTL-79..87 (a surface on its own page, IDEA-95, P1-48) **approved when the owner merges their PR**; CTL-77, CTL-78 (a BCF2000 behind a MIDI interface) **approved by owner 2026-12-04 (P1-47, every recommendation accepted)** (IDEA-48); CTL-76 (Unfold) **approved by owner 2026-12-03 (P1-46, every recommendation accepted)**; **CTL-05..43
 approved by owner 2026-10-23** (P1-05; the ten questions answered, see Owner decisions); **CTL-44..58 (Stream Deck) approved
 by owner 2026-10-25** (P1-19; the nine questions as recommended); **CTL-59 (Fan) approved by owner 2026-10-25** (P1-20); **CTL-60..66 (TouchOSC layout) approved by owner 2026-10-25** (VS4-04); **CTL-58 details and CTL-67 approved by owner 2026-10-25** (VS7-07); **CTL-58a/b approved by owner 2026-10-25** (VS7-09); CTL-72..74 approved by owner 2026-11-15 (IDEA-35 batch J, P1-43). CTL-01..04 (the Mackie Control wire format) are kept from slice 1
 and already tested in `cmdmx-control/src/mcu.rs`; they now belong to the Mackie Control profile.
@@ -39,7 +39,8 @@ Learn, stored as readable files and travel between Macs.
   (Mackie Control). Editing a profile saves a user copy that hides it (as LIB user profiles do).
 - **Feedback:** messages the console sends back to the element of a binding: a fader or CC value,
   an LED, an encoder ring, an OSC value or text.
-- **Handle-relative / absolute:** `fader 3` is slot 3 of the current page (follows page changes);
+- **Handle-relative / absolute:** `fader 3` is slot 3 of the page the surface plays, the current
+  page unless the surface is held (CTL-79);
   `fader 2.3` is page 2 slot 3; `playback 12` is a playback by id. Default handle-relative.
 
 ## Acceptance criteria
@@ -55,6 +56,7 @@ Learn, stored as readable files and travel between Macs.
   | `go`, `back`, `stop`, `release` (optional `<slot>` or `playback <id>`; none = connected list, CUE-27) | button (on press) | `cuelist.go/back/stop`, `playback.release` |
   | `tap` (same targets) | button | `playback.tap` |
   | `page next`, `page prev`, `page <n>` | button | `page.set` (refused at 1 and at the last page: nothing happens) |
+  | `page hold` (CTL-82) | button | none: this surface keeps its page, or follows the screen again |
   | `channel next`, `channel prev` (CTL-32) | button | none: moves the Mackie Control fader window |
   | `gm` | continuous | `grand_master.set` |
   | `dbo` | button (held) | `dbo.set` on press, off on release |
@@ -560,6 +562,64 @@ console button as its key profile says). Questions in `ui.md`, *Owner decisions 
   page change does (CTL-21): the motor faders go to the cues' levels, the buttons' LEDs show whether each cue is active, and the
   TouchOSC page label shows "Q" and the cue page. A fader of the append slot or of an empty slot does nothing. Tests `ctl_76_…`.
 
+### A surface on a page of its own (IDEA-95, P1-48; the owner's three choices 2026-12-23; approved when the owner merges the spec PR)
+The owner wants two rows of faders at once: the screen on page 1, the controller on page 4. "Locked" belongs to the
+controller, not to a fader or a playback. Research: `docs/research/surface-pages.md`; the model (follow the main page, or have
+your own) is MagicQ's, Eos's and Onyx's. Today only `fader 4.1` gives this: 24 bindings by hand for eight faders with two
+buttons, in a copy of the profile, without the fader window, without locked handles, and with no quick way back.
+
+- **CTL-79** **A page per surface.** A **surface** here is a MIDI device, a Stream Deck or an OSC client (one sender IP, as
+  in CTL-37). Each has a page setting: *Follow the screen* (the default) or a page 1–10 (PBK-01). A surface with a page is
+  **held**. The page a surface plays is its own when held, else the current page (PBK-02). Every surface has its own setting,
+  so several can stand on different pages, or two on the same one. The setting comes from the Control screen (UI-112), a key on
+  the surface (CTL-82) or `control.page` (IPC-79), so from the assistant too. A page change on the screen, or by a surface
+  that follows, does nothing to a held surface. Tests `ctl_79_…` (two devices on two pages, one following).
+- **CTL-80** **What the held page reaches.** Everything on that surface that follows the page: each `<slot>` target of CTL-05
+  (`fader`, `upper`, `lower`, and `go`, `back`, `stop`, `release`, `tap` and the like with a slot), their feedback (motors,
+  LEDs, rings, key looks), the `page <n>` LED (on for the surface's page), `release page` (that page) and the `tap` of an armed
+  function (IPC-64), so Record on the screen and then a button of the held surface records onto page 4. A slot shows and
+  plays what the screen would show in that slot on that page: a `Locked` playback covers it, a `TransparentLock` one fills an
+  empty slot (PBK-07). Targets with a page or an id (`fader 2.3`, `playback 12`), the connected list, GM, DBO and the
+  programmer keys do the same as on any surface. Learn stores what it stores now (`fader 3`), so a mapping serves held and
+  following surfaces alike. Tests `ctl_80_…` (a fader, a button's LED, both locks, `release page`, the tap).
+- **CTL-81** **Its page keys turn only itself** (owner decision 1; amends CTL-32). On a held surface `page next`, `page prev`
+  and `page <n>` change that surface's page; the screen and the other surfaces stay. Below 1 and above 10 nothing happens. Two
+  presses in one tick are two pages. On a surface that follows they do what they do now. `deck page …` stays the deck's own
+  (CTL-48). Tests `ctl_81_…`.
+- **CTL-82** **A key that holds and lets go.** New action in CTL-05: `page hold` (button, on press). On a surface that follows
+  it holds the surface on the playback page shown at that moment; on a held one it goes back to following. Its LED is on while
+  the surface that has the key is held; on a deck its label is `Page 4` while held and `Hold` otherwise. The notice says
+  "BCF2000 stays on page 4" or "BCF2000 follows the screen". No profile binds it (the BCF2000's *Forward*, note 92, is free);
+  the Control screen's list and the deck's action menu offer it. Tests `ctl_82_…`.
+- **CTL-83** **A change of a surface's page is a page change.** Holding, letting go and a held surface's own page keys send
+  every slot's new state in the next tick (CTL-21): motors go to the levels, an empty slot to 0 with its LEDs off. A fader
+  without a motor picks up again (CTL-13), so no level jumps. No playback's level or state changes. **A button that is held
+  while its surface's page changes lets go of what it pressed**, not of what is in the slot by then, so a Flash never stays on;
+  this holds for every page change, also of surfaces that follow. Tests `ctl_83_…` (motor bytes, pick-up, a Flash over a page
+  change, held and following).
+- **CTL-84** **The fader window of a held Mackie surface** (amends CTL-31, CTL-32). A held unit has a window of its own: it
+  starts at slot 1, `channel next` and `channel prev` move only that unit by its 8 faders, and its page changes reset it. The
+  units that follow share one window as now, counted without the held ones. `faders_per_page` is read from the settings: with
+  10, a held BCF2000 shows slots 1–8 and then 9–10; with 6, its faders 7 and 8 do nothing. Tests `ctl_84_…`.
+- **CTL-85** **OSC clients.** A client that is held gets the built-in feedback of its own page: `/cmdmx/fader/<slot>…`,
+  `/cmdmx/page` and `/cmdmx/page/legend`, and its messages act on that page; custom addresses (CTL-38) the same. Two clients
+  that send the same address in one tick from different pages both act. `/cmdmx/page/hold` is `page hold` for the client that
+  sends it, 1.0 while held in the feedback. The shipped TouchOSC layout does not change: its page keys and labels work on a held
+  iPad, and the Control screen holds it. Tests `ctl_85_…` (two clients on two pages; one tick; a client that comes back).
+- **CTL-86** **Unfold** (amends CTL-76). A held surface keeps playing the playbacks of its page while a list is unfolded, and
+  its page keys turn its own page, not the cue pages. Following surfaces show the cues as now. Test `ctl_86_…`.
+- **CTL-87** **Kept on this Mac** (owner decision 3). The page is kept per surface in `state.json` beside the mapping choice
+  (CTL-23), not in the show, and is not undoable (CTL-29). A held surface that was turned by its own keys comes back on the page
+  it stood on, after a restart, an unplug or being disabled and enabled; saving it never holds up a tick. An OSC client is known
+  by its IP. Another show leaves the pages as they are: on a page without playbacks the faders are at 0 and do nothing, and the
+  screen says so (UI-113). A stored page outside 1–10 reads as *Follow the screen*. Pages are never removed (PBK-01). Tests
+  `ctl_87_…` (a restart after a page key, another show, a bad value).
+- **What stays as it is.** With no surface held, every message to every device and client is the one sent today, and
+  `state.json`, mappings, profiles and show files keep their form. Existing tests of CTL-05..78 pass unchanged.
+
+Not part of this: an extender that counts on from a held unit (each held unit starts at slot 1; until someone owns one); a
+held page in the show file; a second row of faders to move on the screen; the page number on a BCF2000's own display.
+
 ## Where the code lives
 - `cmdmx-control` (pure, no ports, no clock): MIDI decode (CTL-09..12), mapping model and JSON
   (CTL-22), action catalogue and parsing (CTL-05), conversion and pickup (CTL-07, 13), feedback
@@ -671,6 +731,13 @@ them).
 - ~~**VS7-08**~~ Stream Deck + dials and touch strip, Neo touch keys and info screen (CTL-47 extras,
   55): taken off the backlog 2026-10-27 (owner buys no such deck), now IDEA-31, open to a
   volunteer who owns one.
+
+## Owner decisions (P1-48, a surface on its own page, 2026-12-23: the three choices as recommended)
+1. **Page keys of a held surface (CTL-81):** they turn only that surface, as on Titan's wings, MagicQ, Eos and Onyx. Not
+   chosen: a page that no key can change, or keys that turn the screen.
+2. **On the screen (UI-113):** a line with the names and levels of the held page above the strips, and a mark on the page
+   button. Not chosen: the mark alone.
+3. **Where it is kept (CTL-87):** on this Mac, as mappings are. Not chosen: in the show.
 
 ## Owner decisions (P1-47, 2026-12-04: every recommendation accepted)
 1. **CTL-78, finding the profile:** by the Mackie query, only for a device that has nothing else. The query is unique to
