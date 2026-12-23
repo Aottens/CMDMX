@@ -455,6 +455,18 @@ that also strobe, which are DIM-03's.
 the virtual dimmer for the real one. Fixtures with a mode blackout passes by: 151, from 268; most are strobes without an open position, lasers and
 fog machines, thirteen have a channel that could do it (FIX-127).
 
+**What FIX-127 changed** (the same count, on top of DIM-03): 6 fixtures, 7 modes, all of which blackout passed by; every other mode is the same.
+145 fixtures (171 modes) are left. A name may now say which of the lamp's modes it belongs to ("5ch", "8/10ch", "5ch mode": no number, no
+unknown word), and a shutter's may say *shaking*, *blackout* and *must be open*. A range "Blackout Open" is open and "Blackout 0-100%" dims.
+Seven of the thirteen stay as they were, and PAT-54 names them:
+- *A part's dimmer* (LIB-47): ADJ Fusion FX Bar 5 (the moon flower; its white LEDs and lasers go on), Chauvet FXpar 3 and FXpar 9 (the pars, not
+  the strobes; in the FXpar 9's 22 channels it would also drive out the virtual dimmer of the colours), MARQ Gesture Beam Wash 102 in 7 channels
+  (one for side A, one for side B; a letter cannot count as a number, as "B Dim" is the blue of the Shehds Big Bee Eyes).
+- *Two dimming ranges* (LIB-49): Futurelight DJ-Color200, a spot and a wash on one channel; a Dimmer on one could not reach the other.
+- *Lamp control:* Showtec Explorer 575. Split, its other half would be called Strobe and put the lamp out at 60–69, and lamp on would not leave
+  while the Dimmer is at 0.
+- *A name that says nothing of light:* lightmaXX Mini PAR Quad, "2ch Macro 1".
+
 By the script the first three rows were 193 fixtures together, as two have one mode in the first and another in the third. A second count,
 by what CMDMXVIZ's decoder lights instead of by name, found 122 where the script's first two rows gave 126. Beside these, 25
 fixtures have two or more channels with QLC+'s dimmer preset: those clash, keep their channel names and are HTP, so blackout,

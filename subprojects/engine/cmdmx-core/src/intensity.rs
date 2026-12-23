@@ -20,6 +20,17 @@ pub fn words(n: &str) -> impl Iterator<Item = &str> {
         .filter(|w| !w.is_empty())
 }
 
+/// "5ch", "8/10ch": which of the lamp's modes a channel belongs to (FIX-127).
+fn mode_count(t: &str) -> bool {
+    let digits = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit());
+    let mut parts = t.rsplit('/');
+    parts
+        .next()
+        .and_then(|p| p.strip_suffix("ch"))
+        .is_some_and(digits)
+        && parts.all(digits)
+}
+
 impl Name {
     /// `None` when the attribute is not of group I or is an emitter. In a `cell`, the part a level
     /// is of ("Group B", "Pixel 1", "Left COB") is a word a dimmer's or a shutter's name may have
@@ -37,48 +48,63 @@ impl Name {
             ok_shutter: true,
         };
         let mut prev = "";
-        for w in words(&n) {
-            let d = w.starts_with("dim")
-                || ["intensity", "brightness", "luminance", "lightness", "value"].contains(&w);
-            let s = w.starts_with("shut") || w.starts_with("strob");
-            let digits = w.chars().all(|c| c.is_ascii_digit());
-            let common = [
-                "and", "master", "main", "total", "global", "virtual", "led", "reset", "stop",
-                "stopper",
-            ]
-            .contains(&w);
-            let extra = [
-                "effect",
-                "effects",
-                "function",
-                "functions",
-                "electronic",
-                "control",
-                "mode",
-                "rate",
-                "speed",
-                "frequency",
-                "lamp",
-                "on",
-                "off",
-            ]
-            .contains(&w);
-            // A part's name counts inside a cell only: outside one, "Left Dimmer" is not the fixture's.
-            let part = cell
-                && ([
-                    "group", "pixel", "head", "cell", "zone", "block", "spot", "left", "right",
-                    "center", "centre", "cob",
+        let mut counted = false;
+        let tokens = n.split(|c: char| !c.is_alphanumeric() && c != '/');
+        for t in tokens.filter(|t| !t.is_empty()) {
+            if mode_count(t) {
+                counted = true;
+                continue;
+            }
+            let after_count = std::mem::take(&mut counted);
+            for w in words(t) {
+                let d = w.starts_with("dim")
+                    || ["intensity", "brightness", "luminance", "lightness", "value"].contains(&w);
+                let s = w.starts_with("shut") || w.starts_with("strob");
+                let digits = w.chars().all(|c| c.is_ascii_digit());
+                let common = [
+                    "and", "master", "main", "total", "global", "virtual", "led", "reset", "stop",
+                    "stopper",
                 ]
                 .contains(&w)
-                    || prev == "group" && w.len() == 1);
-            prev = w;
-            let known = d || s || digits || common;
-            r.dimmer |= d;
-            r.shutter |= s;
-            // "Dimmer1" is numbered too.
-            r.numbered |= digits || d && w.ends_with(|c: char| c.is_ascii_digit());
-            r.ok_dimmer &= known || part;
-            r.ok_shutter &= known || extra || part;
+                    || after_count && w == "mode";
+                let extra = [
+                    "effect",
+                    "effects",
+                    "function",
+                    "functions",
+                    "electronic",
+                    "control",
+                    "mode",
+                    "rate",
+                    "speed",
+                    "frequency",
+                    "lamp",
+                    "on",
+                    "off",
+                    "shaking",
+                    "blackout",
+                    "must",
+                    "be",
+                    "open",
+                ]
+                .contains(&w);
+                // A part's name counts inside a cell only: outside one, "Left Dimmer" is not the fixture's.
+                let part = cell
+                    && ([
+                        "group", "pixel", "head", "cell", "zone", "block", "spot", "left", "right",
+                        "center", "centre", "cob",
+                    ]
+                    .contains(&w)
+                        || prev == "group" && w.len() == 1);
+                prev = w;
+                let known = d || s || digits || common;
+                r.dimmer |= d;
+                r.shutter |= s;
+                // "Dimmer1" is numbered too.
+                r.numbered |= digits || d && w.ends_with(|c: char| c.is_ascii_digit());
+                r.ok_dimmer &= known || part;
+                r.ok_shutter &= known || extra || part;
+            }
         }
         Some(r)
     }
@@ -108,6 +134,10 @@ pub fn range(slots: &[Slot], s: &Slot, dimmer: bool) -> Range {
     let n = s.name.to_lowercase();
     let has = |ws: &[&str]| ws.iter().any(|w| n.contains(w));
     let word = |w: &str| words(&n).any(|x| x == w);
+    // "Blackout Open", "Blackout 0-100%": named after the channel, not dark (FIX-127).
+    let named_blackout = n.starts_with("blackout")
+        && !has(&["clos"])
+        && (n.starts_with("blackout open") || n.contains('%') && numbers(&n).len() == 2);
     let other = [
         "gobo", "gobos", "colour", "colours", "color", "colors", "pan", "tilt", "rainbow",
     ];
@@ -124,7 +154,7 @@ pub fn range(slots: &[Slot], s: &Slot, dimmer: bool) -> Range {
         Range::Open
     } else if has(&STROBE) {
         Range::Strobe
-    } else if has(&["clos", "blackout", "black-out", "black out"]) {
+    } else if !named_blackout && has(&["clos", "blackout", "black-out", "black out"]) {
         Range::Closed
     } else if dimmer
         && (has(&["dim"]) || !has(&["strob"]) && has(&["intens", "%", "dark", "bright"]))
