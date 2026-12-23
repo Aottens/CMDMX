@@ -14,6 +14,7 @@
 //! underneath. Nothing here reads a clock.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -1508,6 +1509,9 @@ pub struct PlaybackState {
     /// Flash/Swop/Latch was on at the last tick: its release ignores `fade_out` (PBK-26).
     pub(crate) was_holding: bool,
     pub(crate) from: Origins,
+    /// PBK-13, 17: a Mode 2 playback's copy of the held output, taken in the first tick that sees
+    /// it fired (shared by those of one tick), for what is merged into the cue later.
+    pub(crate) before: Option<Arc<BTreeMap<Item, BTreeMap<String, Value>>>>,
     pub(crate) release: Option<Release>,
     /// PBK-47: the HTP falls of Releases; each runs on its own clock, firing again does not
     /// stop them.
