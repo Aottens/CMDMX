@@ -545,6 +545,52 @@ Builds: DIM-01 + DIM-02 (the simple lamps and the warning, two S; blackout works
 DIM-05 (the split channel across profile, engine, GDTF and CMDMXVIZ, then the run; DIM-03 is the one M). The second
 may have to be reverted alone: it changes what leaves at the output and the show's schema.
 
+### Haze is a level (IDEA-94)
+Status: the owner asked for it 2026-12-23 ("Ja, haze als dimmer"); approved by merging its PR. A hazer's output is imported as an ordinary value, so it
+stays where the last playback left it, blackout and the masters pass it by, and in three cases it goes on with every fader at 0, also
+in fader mode 2: a second Mode 2 look came on top and the first went out first; its playback group killed it (PBK-25); the programmer held
+the haze when its fader went up. In the QLC+ set 49 of the 58 hazers and smoke machines come in so. Fader mode 2 does not change.
+
+Research: `docs/research/haze-machines.md`. From Eos users and Titan's forum: patch the haze, and the fan, as dimmers. From Eos (*GM Exempt*) and
+Onyx (*Exclude from Grandmaster*): a switch per fixture that keeps the masters off. From Eos: one master that holds all haze back, which
+CMDMX has as a group master.
+
+- **Haze level:** the attribute that sets how much a hazer or smoke machine puts out: group I, HTP, with the flag `haze`.
+- **LIB-52** **The importer finds the haze.** In a mode of a QLC+ fixture of type *Hazer* or *Smoke* one channel becomes the haze level: the first
+  whose name has the word haze, hazer, fog, faze, smoke or pump; without one the first with volume, output, amount, density, intensity or level. A name with
+  a fan or blower counts only when no other fits; one with a time (duration, interval, delay, time), a
+  colour or an auto program counts last, and only with one of the first six words in it (the ADJ Fog Fury Jett's *Fog & Random Colour Change*). It keeps
+  its name, its fine byte, its slots and its default, so what a show stored stays valid. The report says "haze level". A channel that is a Dimmer by its preset
+  (LIB-05) in a machine without lamps is the haze level under the name Dimmer. Hz-200 at Haze 100 %, playback at 50 % → 128; fader at 0 → 0, whatever the
+  fader mode, the group (PBK-25) or the look on top did. Tests `lib_52_…` (over the set: 75 of the 79 modes have one, all but those of the ADJ Fog Storm,
+  which has only times, and the MagicFX Eco2Jet, a CO2 jet; a machine with lamps; one with a time channel; the three cases above end at 0).
+- **LIB-53** **A haze level is not light.** Locate, Highlight and its lowlight, and Rem Dim (PRG-23, 26, 28) leave it alone. A level typed with `@`,
+  and the level keys, reach it only when no selected fixture has another dimmer: `701 @ 30` sets the haze, `201 Thru 701 @ Full` does not. It never
+  counts as the mode's dimmer, so a smoke machine with LEDs keeps its Dimmer or virtual dimmer (LIB-08, 47..50), and the Plan and CMDMXVIZ do not
+  show the machine as a lamp that is lit. Tests `lib_53_…` (one per tool; a selection with and without lamps; a machine with LEDs).
+- **LIB-54** **The fan is a level too.** In a mode with a haze level the first channel named fan or blower becomes HTP in group S, also where LIB-06
+  puts it in I (eight machines, such as the Martin JEM K1). So it goes to 0
+  with its playback as the haze does, and `@` does not touch it. A fan anywhere else stays an ordinary value. Tests `lib_54_…` (the Hz-200; a K1,
+  whose fan QLC+ counts as intensity: `@`, Locate, Highlight and Rem Dim leave it alone).
+- **LIB-55** **GDTF.** `Haze(n)` and `Fog(n)` are read as haze levels and, in a mode with one, `Fan(n)` and `Blower(n)` as LIB-54 (LIB-29); the export
+  writes a haze level as `Haze1`, its fan as `Fan1`, and reads them back the same (LIB-45). Tests `lib_55_…`.
+- **LIB-56** **By hand.** The channel list (LIB-11) has the type *Haze*, and the profile editor (LIB-23) a tick *Haze* on a channel of group I that is HTP.
+  Taking the tick off makes it an ordinary dimmer. Tests `lib_56_…`.
+
+Two more criteria go with these: PAT-55 (keep the masters off a fixture) and PAT-56 (a show with the old profile). The schema step is SHW-53. To hold all
+haze back, put the machines in a group with a group master (GRM-07): at 0 no cue starts them. The manual says so.
+
+**Not in this:** those two machines, which stay as they are; a machine whose output channel does not go to off (MDG ATMe: its own on/off channel stays an ordinary value, and the manual says so); the bytes
+where 100 % primes the machine (some Martins), as now; a warning that a machine runs for long; haze in CMDMXVIZ that follows the machine (IDEA-82).
+
+**For the owner to decide** (merging accepts the recommendation)
+1. Blackout and the Grand Master stop haze by default. **Recommendation:** yes, as with any dimmer; PAT-55 turns it off per machine.
+2. The fan is a level as well (LIB-54). **Recommendation:** yes: at fader 0 all is still, as in *Kerstavond 2026* now, where both are patched as dimmers.
+   No maker's manual we read asks for a fan that runs on under DMX.
+3. When: phase 1, after 0.14.0. **Recommendation:** yes. Until then a hazer patched as dimmers does the same, but Locate and Highlight start it.
+
+Builds: HAZ-01 + HAZ-02 + HAZ-03 (one behaviour through library, engine, patch and app; HAZ-01 is the one M).
+
 ## Out of scope (this spec)
 Downloading from GDTF-share inside the app (it needs an account); GDTF's 3D models, gobo images,
 DMX profiles (dimmer curves), mode masters and relations; modes over more than one DMX break

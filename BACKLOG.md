@@ -794,6 +794,16 @@ DIM-05 (the split channel across profile, engine, GDTF and CMDMXVIZ, then the ru
 | DIM-04 | Core: a split channel read from and written to GDTF; tests `lib_51_…`. Needs DIM-03. | LIB-51 | S | done (2026-12-17, #579; run `tests/manual/runs/2026-12-17-DIM-03-05.md`) |
 | DIM-05 | App, manual and run: both rows in the profile editor with the range shown, the manual's fixture library, a run on Art-Net with a lamp of each kind under the Grand Master, a playback fader and DBO, seen in CMDMXVIZ. Needs DIM-04. | LIB-23, 47..50, ENG-27 | S | done (2026-12-17, #579; run `tests/manual/runs/2026-12-17-DIM-03-05.md`) |
 
+### Haze is a level (IDEA-94)
+Spec `fixture-library.md` LIB-52..56 with PAT-55, PAT-56 and SHW-53 (research `docs/research/haze-machines.md`); approved by merging its PR. After 0.14.0.
+Builds: HAZ-01 + HAZ-02 + HAZ-03 (one behaviour through library, engine, patch and app; HAZ-01 is the one M).
+
+| Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
+| --- | --- | --- | --- | --- |
+| HAZ-01 | Core and show: the haze level and its fan from QLC+ and GDTF files and back, what Locate, Highlight, Rem Dim, `@`, the Plan and CMDMXVIZ do with it, the channel type and the flag in a profile, the next schema; tests `lib_52_…` to `lib_56_…`, `shw_53_…`. Needs the spec approved. | LIB-52..56, SHW-53 | M | todo |
+| HAZ-02 | Core and daemon: the masters kept off a fixture and the message for a show with the old profile; tests `pat_55_…`, `pat_56_…`. Needs HAZ-01. | PAT-55, PAT-56 | S | todo |
+| HAZ-03 | App, manual and run: the toggle in Patch, the tick in the profile editor, the manual on hazers (one group master for all haze, machines with an on/off channel), a run on a daemon with two looks, a group, the programmer and blackout, and a line in `tests/hardware/church.md` for the real hazer. Needs HAZ-02. | LIB-56, PAT-55 | S | todo |
+
 ## Phase 10 track — hardware (parallel to phase 1)
 The open-hardware desk (IDEA-23) runs beside phase 1 (owner, 2026-10-25, DECISIONS): own sessions
 and PRs, no changes under `subprojects/engine` or `subprojects/app`, never ahead of a phase-1 task.
