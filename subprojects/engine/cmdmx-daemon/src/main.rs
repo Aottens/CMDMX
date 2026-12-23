@@ -32,6 +32,12 @@
 //! Edit commands run through the undo history (UNDO-01..04, IPC-30/31); open and new empty it.
 
 mod artnet_out;
+mod assistant;
+/// AST-03: the builder of the assistant's list, tested here against the real parser.
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../cmdmx-mcp/list.rs"]
+mod assistant_list;
 mod control;
 mod deck_io;
 mod easy_feed;

@@ -10,6 +10,46 @@ The app (and later remotes, IDEA-06) sees engine state and sends commands over o
 - **Snapshot:** full state a client needs to render, sent once on connect.
 - **Delta:** one changed piece of state, sent to every client.
 
+## Command shapes
+The arguments of commands whose criteria describe them in prose. `cmdmx-mcp` builds the assistant's list (AST-03) from
+this file and the specs it names (`control-surfaces.md` too): the first `name {args}` it finds counts. A new command
+without one fails `ast_03_…`. `?` marks an optional field. No behaviour is specified here.
+- `grand_master.set {level}`: the Grand Master, 0 to 1 (IPC-04).
+- `undo`: one step back in the show's edits (UNDO-01).
+- `redo`: puts back the edit undone last (UNDO-01).
+- `show.list`: the shows in the folder (SHW-15).
+- `show.report`: writes the show report as a file (IPC-45).
+- `palette.move {number | numbers, to: {window, handle}, layout?: "retain"|"bunch", swap?}`: palettes to other handles (PAL-27, IPC-61).
+- `playback.move {id | ids, to: {page, slot}, layout?: "retain"|"bunch", swap?}`: playbacks to other handles (PBK-36, IPC-61).
+- `playback.release {id? | scope?: "all"|"page"|"other_pages", page?}`: releases one playback, without `id` the connected list; with `scope` all of them or by `page` (PBK-22, PBK-52).
+- `playback.options {id, priority?: "Low"|"Normal"|"High"|"Programmer"|"VeryHigh", fader_mode?: 0|1|2, kill_point?: "FadeOutComplete"|"FaderAtZero", release_mask?: [groups]|null, release_time?: seconds|null, paging?: "Unlocked"|"Locked"|"TransparentLock", group?: 1..99|null, kind?: "Cues"|"Chase", shape_size?: "Fader"|"Fixed"|"HtpFader", shape_speed?: "Fixed"|"Fader"|"Fader200", shape_speed_source?: "Entry"|"Free"|{"Bpm":n}|{"Rate":n}, shape_size_source?: "Entry"|{"Size":n}, shape_behaviour?: "Overlay"|"Ltp", mask_shapes?: [groups], list?: {tracking?, fader?: "KillWithOff"|"KillAtZero", fire_first_cue?, loop?: "StopOnFinal"|"Loop", move_in_dark?: "Off"|"Early"|"Late", mid_delay?, mid_fade?}, chase?: {bpm?, crossfade?, direction?: "Forward"|"Backward"|"Bounce"|"Random", loop?: "StopOnFinal"|"Loop"|"Release", speed_source?: "Free"|{"Bpm":n}|{"Rate":n}}, master?: {number?, bpm?, multiplier?, fader?: "None"|"Bpm"|"Multiplier", fader_max?, rate_scale?, size_scale?, mode?: "Scale"|"Htp"|"Limit"|"TakeOver", scale?, enabled?}}`: how a playback behaves; `list`, `chase` and `master` only on that kind (PBK-36, CUE-41).
+- `playback.times {id, delay?, fade_in?, fade_out?: seconds|null, delay_out?: seconds|null, overlap?}`: the times of a single look; `null` is As In (PBK-36, IPC-55).
+- `cue.move {id, cues: [numbers], to: number|"end", target?: playback id}`: a block of cues to another place or list (CUE-69).
+- `image.rename {id, name}`: an image's name (FX-86).
+- `image.remove {id}`: refused while an effect uses it (FX-86).
+- `zone.rename {zone, name}`: a zone's name (ZON-01).
+- `zone.delete {zone}`: takes the zone away (ZON-01).
+- `zone.include {zone, fixtures: [ids]}`: takes back fixtures left out of the zone (ZON-02).
+- `zone.layer_remove {zone, layer}`: takes a layer out of a zone (ZON-04).
+- `zone.layer_move {zone, layer, to}`: another place in the zone's stack of layers (ZON-04).
+- `media.import {path | paths, timeline?: id}`: copies videos and sounds on this Mac into the media; with `timeline` the first sound becomes its song (ZON-12, TML-15).
+- `media.rename {media, name}`: a media entry's name (ZON-12).
+- `timeline.create {page?, slot?, name?}`: an empty timeline of 3 minutes on that handle (`page` and `slot` together) or the first free one; its times are in ms (TML-35).
+- `timeline.set {id, length?, song?: id of a sound in the media|null, grid?: {bpm, first_beat}|null, at_end?: "Hold"|"Release"|"Loop"}`: a timeline's length, song, beat grid and what it does at its end (TML-35).
+- `timeline.put {id, items: [{playback, id?, start, points: [[ms, level], …]} | {playback, id?, time, cue?}]}`: fader clips (points from the clip's start, level 0 to 1) and cue events; no `cue` is off, an `id` replaces that item (TML-35).
+- `timeline.move {id, items: [ids], by: ms}`: clips and events earlier or later (TML-35).
+- `timeline.remove {id, items: [ids]}`: takes clips and events away (TML-35).
+- `timeline.track {id, playback, on}`: adds a playback's track, or takes it away with all on it (TML-35).
+- `timeline.markers {id, markers: [{time, name}]}`: the whole list of markers (TML-35).
+- `timeline.play {id}`: plays from where it stands and releases a timeline that was running (TML-06, 11).
+- `timeline.pause {id}`: holds the position; what is on stage stays (TML-06).
+- `timeline.stop {id}`: pauses; on a paused timeline back to the start, the lights as they are. `playback.release` ends it (TML-06).
+- `timeline.seek {id, to: ms}`: jumps to a time (TML-35).
+- `timeline.mute {id, playback, on}`: keeps one track from playing (TML-35).
+- `control.deck {device, brightness?: 0..100, page?}`: a deck's brightness or the page it shows (CTL-67).
+- `control.binding {mapping, input, action?, …options}`: adds or edits what one input of a surface does (CTL-40).
+- `control.mapping_delete {name}`: deletes a user mapping, not a shipped profile (CTL-40).
+
 ## Acceptance criteria
 
 ### Transport

@@ -13,6 +13,7 @@
 //! and `output.ports` (the serial ports are listed there, never on the tick),
 //! and `show.open` is read from disk there too, so the tick never waits on a show file.
 
+use crate::assistant::{assistant_refusal, CANNOT};
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -4852,33 +4853,6 @@ pub const LOCKED: &str = "Console is locked";
 
 /// AST-05: an assistant's change while the operator has not allowed it.
 pub const NOT_ALLOWED: &str = "The assistant may not change the show: allow it in CMDMX";
-
-/// AST-05: `assistant.allow` from an assistant client.
-pub const OPERATOR_ONLY: &str = "Only the operator can allow the assistant";
-
-/// AST-06: a command of a family an assistant never uses.
-pub const CANNOT: &str = "The assistant cannot do that: do it in CMDMX";
-
-/// AST-06: whether an assistant client may not send this command at all, by family so a command
-/// added later is refused too. Checked before parsing.
-fn assistant_refusal(cmd: &str) -> Option<&'static str> {
-    let family = |p: &str| cmd.starts_with(p);
-    if cmd == "assistant.allow" {
-        Some(OPERATOR_ONLY)
-    } else if (family("show.") && !matches!(cmd, "show.list" | "show.report" | "show.save_copy"))
-        || (family("output.") && cmd != "output.ports")
-        || family("rdm.")
-        || family("remote.")
-        || family("link.")
-        || family("lock.")
-        || family("timecode.")
-        || cmd == "easy.code"
-    {
-        Some(CANNOT)
-    } else {
-        None
-    }
-}
 
 fn assistant_refusal_of(text: &str) -> Option<&'static str> {
     let v: serde_json::Value = serde_json::from_str(text).ok()?;
@@ -12580,6 +12554,55 @@ mod tests {
     fn ipc_78_an_assistant_never_touches_the_timecode() {
         assert_eq!(assistant_refusal("timecode.set"), Some(CANNOT));
         assert_eq!(assistant_refusal("timeline.create"), None);
+    }
+
+    /// The repository, for the assistant's list as `cmdmx-mcp` builds it.
+    fn repo() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+    }
+
+    fn bare(cmd: &str) -> Result<Command, String> {
+        parse_command(&json!({"v": 1, "cmd": cmd}).to_string())
+    }
+
+    #[test]
+    fn ast_03_the_list_knows_exactly_the_commands_the_daemon_parses() {
+        let known = crate::assistant_list::known(&repo());
+        assert!(known.len() > 200, "{}", known.len());
+        // Every word in quotes in this file could be a command, `control.` ones without their family.
+        for word in include_str!("ipc.rs").split('"') {
+            let name = |s: &str| {
+                s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b"._".contains(&b))
+            };
+            if word.is_empty() || !name(word) {
+                continue;
+            }
+            for cmd in [word.to_string(), format!("control.{word}")] {
+                let parsed = !matches!(bare(&cmd), Err(e) if e.starts_with("unknown cmd"));
+                assert_eq!(known.contains(&cmd), parsed, "{cmd}");
+            }
+        }
+        for cmd in &known {
+            let answer = bare(cmd);
+            assert!(
+                !matches!(&answer, Err(e) if e.starts_with("unknown cmd")),
+                "{cmd}"
+            );
+        }
+    }
+
+    #[test]
+    fn ast_03_a_command_listed_without_arguments_takes_none() {
+        let list = crate::assistant_list::commands(&repo(), |c| assistant_refusal(c).is_some());
+        assert!(list.len() > 180, "{}", list.len());
+        for c in &list {
+            let name = c["cmd"].as_str().unwrap();
+            if c["args"].is_null() {
+                let answer = bare(name);
+                assert!(answer.is_ok(), "{name} needs arguments: {answer:?}");
+            }
+        }
     }
 
     #[test]
