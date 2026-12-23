@@ -638,15 +638,17 @@ console redraws on each.
   **Page** after Mapping: a menu with *Follow screen* and the ten pages with their legends ("4 Front"), sent as `control.page`.
   A held device's menu is blue. The deck panel (CTL-58a hides the table) has the same menu beside Brightness, and the OSC panel
   has it on each client's line. The menu works for a disabled or missing device too. A playback handle dropped on a key of a
-  deck that is held on another page than the one shown becomes `upper <page>.<slot>` of the handle dropped, as with ⌥
-  (CTL-58): the key plays what was dropped.
+  deck that is held on another page than the one shown becomes `upper <page>.<slot>` with the home handle of the
+  playback dropped (PBK-06), also when a lock shows it on this page (PBK-07): the key plays what was dropped. An empty handle
+  gives the page on show and its slot.
 - **UI-113** **The held row on the main screen** (CTL-80, IPC-79; owner decision 2 of P1-48). While a surface is held:
   - a line of its own above the strips gives, over each strip, the name and level of that slot on the held page ("Spreker 80 %",
     "—" for an empty slot), green while that playback is active, and at its left the surface and page ("BCF2000 · page 4"). It
     shows, it takes no click. A page with nothing on it says "BCF2000 · page 4 is empty". Two surfaces on one page share a
     line; two held pages give two lines, and with more the first two are shown;
   - the page button of each held page has a blue mark, with the surfaces in its help text;
-  - a held page that is also the page on show has the mark and no line, as the strips show it already;
+  - a held page that is also the playback page on show has the mark and no line, as the strips show it already; while a list is
+    unfolded the strips show cues, so that page has its line too;
   - the Unfold bar (UI-98) keeps its place above the line, which stays while a list is unfolded.
   With nothing held, the playback area is what it is today, to the point. The names come from `held_pages` and the playbacks;
   the app works out no slot itself. Levels are live values on layers (UI-71), and the PR carries the `scripts/app-cpu.sh` line
