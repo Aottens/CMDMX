@@ -50,6 +50,7 @@ Programming and small checks:
 
 ## Owner to decide
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
+- A click in a number field keeps the number, so 9 typed in a field with 5 gives 59: select it on a click? Advice: yes.
 - VIS-88: truss 4 m above the deck's top or the spot (`tools.rs:287`)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
 - LIB-08: 41 lamps with only white or UV LEDs stay lit under blackout (`qlcplus.rs:388`): a virtual dimmer? Advice: yes.
@@ -66,4 +67,4 @@ Programming and small checks:
 - On the desk: Eurolite USB-DMX512 PRO MK2 (`--serial <path>`) with six dimmers (185–190) and an RGBL par (361–364);
   Stream Deck Original (15 keys); the BCF2000 over DIN MIDI (H4MIDI-WC; its USB out is dead on this Mac).
 - Manual runs use `--show-dir /tmp/…`; never run the Demo show on the real rig (its fixtures on 9–150 light lamps).
-- App PRs: `scripts/app-cpu.sh` (UI-70), live values on layers (UI-71). CI's Rust is newer; `cargo clean` after a task.
+- App PRs: `app-cpu.sh` (UI-70), `app-click.sh` (UI-110), live values on layers (UI-71). `cargo clean` after a task.

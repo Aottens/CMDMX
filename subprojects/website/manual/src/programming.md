@@ -46,7 +46,8 @@ master at 0 turns its fixtures' stripes dark. An unfolded cell's button shows th
 stripe follows the engine about twenty times a second; it is what leaves the console, not a preview.
 
 Tap a group to add its fixtures in the group's own order. Fixtures that are already selected keep
-their place. Tapping a group whose fixtures are all selected deselects them.
+their place. Tapping a group whose fixtures are all selected deselects them. A group button lights when all its
+fixtures are selected; [parked](patching.md#parking-a-fixture-that-does-not-hang) ones do not count, and a group with only parked fixtures never lights.
 
 Once you have changed a value, the next tap starts a new selection. The fixtures you worked on
 keep their values in the programmer. So you can select the washes, set them, then tap a par and
