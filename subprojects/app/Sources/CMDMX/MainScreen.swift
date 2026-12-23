@@ -101,41 +101,42 @@ struct TimeCells: Equatable {
 
 /// UI-only state shared by the zones. None of this reaches the engine.
 @MainActor
-final class UIState: ObservableObject {
+@Observable
+final class UIState {
     enum Screen { case patch, views, output, control, show, remote, network, assistant, options, easy }
 
-    @Published var workspace = UserDefaults.standard.integer(forKey: "workspace") {   // launch arg -workspace n (UI-70's app-cpu.sh --plan)
+    var workspace = UserDefaults.standard.integer(forKey: "workspace") {   // launch arg -workspace n (UI-70's app-cpu.sh --plan)
         didSet { if workspace != oldValue { planEdit = nil; planExpand = nil } }   // PLN-13, PLN-25: Edit and Expand end when the workspace is left
     }
     /// PLN-13: the name of the workspace whose Plan is in Edit.
-    @Published var planEdit: String?
+    var planEdit: String?
     /// FX-68: the Looks window's Add layer switch; off when the Shapes workspace closes.
-    @Published var addLayer = false
+    var addLayer = false
     /// FX-75: the step the Effect editor's strip and the Update step key act on (clamp where used).
-    @Published var selectedStep: Int?
+    var selectedStep: Int?
     /// PLN-29: Edit of the Plan window, apart from the Fixtures Plan's; ends when that window closes, not with the workspace.
-    @Published var planWindowEdit = false
+    var planWindowEdit = false
     /// PLN-25: the name of the workspace whose Plan takes the whole window grid.
-    @Published var planExpand: String?
+    var planExpand: String?
     /// UI-86: what softkeys A...G show now (nil = empty or disabled); set by the Softkeys view, read by the Console menu.
-    @Published var softkeyNames: [String?] = []
+    var softkeyNames: [String?] = []
     /// UI-86: ⌥1...⌥7 and the menu press a softkey through the view that holds its context.
     let softkeyPress = PassthroughSubject<Int, Never>()
     /// UI-39: the Messages sheet.
-    @Published var messagesOpen = false
+    var messagesOpen = false
     /// LNK-13: the Connect to a Mac sheet, and the address it opens with (nil = empty).
-    @Published var linkOpen = false
+    var linkOpen = false
     var linkPrefill: String?
     /// UI-103: the MVR the plan sheet is about; the sheet opens when its plan arrives.
-    @Published var mvrFile: URL?
-    @Published var mvrOpen = false
+    var mvrFile: URL?
+    var mvrOpen = false
     /// UI-90: the question before Blind is left with values in the programmer.
-    @Published var blindLeave: BlindLeave?
+    var blindLeave: BlindLeave?
     /// UI-38: the Lock prompt, and the digits typed into it or into the cover.
-    @Published var lockPrompt = false
-    @Published var lockCode = ""
+    var lockPrompt = false
+    var lockCode = ""
     /// UI-85: the prompt's "Save as this console's code" box; off each time it opens.
-    @Published var lockSave = false
+    var lockSave = false
     /// UI-38: Enter on the prompt locks, on the cover unlocks; the engine judges the code.
     func enterLockCode(_ engine: EngineClient) {
         if !engine.locked && lockSave { engine.saveLockCode(lockCode) }   // UI-85
@@ -148,13 +149,13 @@ final class UIState: ObservableObject {
         lockCode = ""; lockSave = false; lockPrompt = true
     }
     /// EZY-09: the app is in Easy mode (a state of this app only; output and playbacks are never touched by it).
-    @Published var easy = false { didSet { AppDelegate.easyOn = easy } }
+    var easy = false { didSet { AppDelegate.easyOn = easy } }
     /// EZY-10: the launch chooser, and whether the launch choice was made (once, after the first snapshot).
-    @Published var easyChoose = false
+    var easyChoose = false
     var easyLaunchDone = false
     /// EZY-13: the Leave Easy prompt and the digits typed into it.
-    @Published var easyLeaving = false
-    @Published var easyCode = ""
+    var easyLeaving = false
+    var easyCode = ""
     /// EZY-10: the choice kept per Mac for the chooser's default (Return).
     static let easyChoiceKey = "easyChoice"
     /// EZY-10, EZY-12: enters Easy; open modes end, nothing else (output and playbacks stay as they are).
@@ -184,85 +185,85 @@ final class UIState: ObservableObject {
     /// A full screen (Patch UI-10, Show SHW-17, Playback Options PBK-39) replaces the grid, side column and attribute bar;
     /// nil = the workspace windows. The screens exclude each other.
     /// UI-45: opening a screen disarms Record and every function, as hiding the keys must not leave one live.
-    @Published var screen: Screen? = UserDefaults.standard.string(forKey: "screen") == "views" ? .views : nil { didSet { if screen != nil { cancelModes() } } }
+    var screen: Screen? = UserDefaults.standard.string(forKey: "screen") == "views" ? .views : nil { didSet { if screen != nil { cancelModes() } } }
     /// UI-75: the first range of an armed Swap addresses; a new selection and Confirm send it.
-    @Published var patchSwapFrom: [Int]?
+    var patchSwapFrom: [Int]?
     /// UI-44: any armed mode or open menu that Esc cancels first.
     var modesOpen: Bool { patchSwapFrom != nil || recordArmed || function != nil || cueMenu != nil || cueRemoveConfirm || paletteMenu || selectionMenu != nil || alignOpen }   // PRG-116: Esc closes Align
     /// UI-44: Esc just left a text field, so a field that commits on losing focus restores instead.
     var fieldEscaped = false
     /// Record armed with the Record function button (UI-16); the next group or palette tap records.
     /// Disarming forgets the record choices below (they hold for one record only, PAL-29).
-    @Published var recordArmed = false { didSet { if recordArmed { timeCells = nil; storedMark = nil } else { resetRecord() } } }
+    var recordArmed = false { didSet { if recordArmed { timeCells = nil; storedMark = nil } else { resetRecord() } } }
     /// Record + tap on a used cell: waiting for Replace / Merge / Quick Merge (PAL-06).
-    @Published var usedCell: UsedCell? { didSet { if usedCell != nil { usedCue = nil; usedGroup = nil } } }
+    var usedCell: UsedCell? { didSet { if usedCell != nil { usedCue = nil; usedGroup = nil } } }
     /// Record + tap on a used handle: waiting for Replace / Merge (PBK-38).
-    @Published var usedHandle: UsedHandle? { didSet { if usedHandle != nil { usedCue = nil; usedGroup = nil } } }
+    var usedHandle: UsedHandle? { didSet { if usedHandle != nil { usedCue = nil; usedGroup = nil } } }
     /// CUE-62: Create List / Create Chase; cleared with the rest of Record (resetRecord), so Exit, Esc and a screen end it.
-    @Published var building: Building?
+    var building: Building?
     /// CUE-62: Record's tap on a group, palette or the command line; while building those do their normal action.
     var recordTargets: Bool { recordArmed && building == nil }
     /// Record + tap on a used group: waiting for Replace / Merge (PRG-97).
-    @Published var usedGroup: Int?
+    var usedGroup: Int?
     /// Record choices for this record only (PAL-29); nil = the window's mask / the engine's setting.
-    @Published var recordMask: Set<String>?
-    @Published var recordBy: String?
-    @Published var recordAs = "Auto"
+    var recordMask: Set<String>?
+    var recordBy: String?
+    var recordAs = "Auto"
     /// The Mask softkeys (IPCGBES toggles) are showing instead of the Record softkeys.
-    @Published var maskMenu = false
+    var maskMenu = false
     /// Update, Include, Copy, Move, Delete or Set Legend armed (PAL-29).
-    @Published var function: PaletteFunction? { didSet { if function != nil { timeCells = nil } } }
+    var function: PaletteFunction? { didSet { if function != nil { timeCells = nil } } }
     /// UI-29: fixtures (ids) whose cells show in the Fixtures window. View state only.
-    @Published var unfolded = Set<Int>()
+    var unfolded = Set<Int>()
     /// UI-64: what Copy, Move and Delete have picked: playback ids, palette numbers or group numbers in tap order (the last is the ⇧ anchor).
-    @Published var pickKind: PickKind?
-    @Published var picks: [Int] = []
+    var pickKind: PickKind?
+    var picks: [Int] = []
     /// UI-77: the fixture (id) Move has taken in the Fixtures window.
-    @Published var moveFixture: Int?
+    var moveFixture: Int?
     /// UI-66: the page picked while Release is armed; the softkeys then offer the page scopes.
-    @Published var releasePage: Int?
+    var releasePage: Int?
     /// UI-64: the cue rows picked for Delete in the Cue list window.
-    @Published var cuePicks: [Double] = []
+    var cuePicks: [Double] = []
     /// UI-64: Bunch up as last used (kept over cancelModes); Swap if required is off when armed.
-    @Published var bunchUp = false
-    @Published var swapIfRequired = false
+    var bunchUp = false
+    var swapIfRequired = false
     /// UI-65: Menu latch keeps Copy, Move or Delete armed after each action; not saved.
-    @Published var menuLatch = false
+    var menuLatch = false
     private var answerPending = false
-    @Published var legendEditing: PaletteRef?
+    var legendEditing: PaletteRef?
     /// UI-57: the fixture whose info sheet is open.
-    @Published var fixtureInfo: FixtureRef?
-    @Published var playbackLegendEditing: PlaybackRef?
-    @Published var pageLegendEditing: PageRef?
-    @Published var groupLegendEditing: GroupRef?
+    var fixtureInfo: FixtureRef?
+    var playbackLegendEditing: PlaybackRef?
+    var pageLegendEditing: PageRef?
+    var groupLegendEditing: GroupRef?
     /// The handle last tapped (a playback id): the Playback Options and Edit Times softkeys open it.
-    @Published var lastHandle: Int?
+    var lastHandle: Int?
     /// The playback shown on the Playback Options screen and its tab (PBK-39).
-    @Published var optionsFor: Int?
-    @Published var optionsTab = PlaybackOptionsTab.fader
+    var optionsFor: Int?
+    var optionsTab = PlaybackOptionsTab.fader
     /// Cue lists (CUE-43..45, 54): the row a right-click opened the Cue softkeys on, Delete waiting
     /// for its confirmation on softkey A, the row tapped while Record is armed, this record's update
     /// mode (nil = the setting) and a master record armed ("Bpm" / "Rate" / "Size" / "Group").
-    @Published var cueMenu: CueRef?
-    @Published var cueDelete = false
+    var cueMenu: CueRef?
+    var cueDelete = false
     /// CUE-69: the list or chase a Copy or Move of picked cues goes to; nil = the list they are in.
-    @Published var cueBlockTarget: Int?
-    @Published var usedCue: CueRef? { didSet { if usedCue != nil { usedGroup = nil } } }
-    @Published var updateMode: String?
+    var cueBlockTarget: Int?
+    var usedCue: CueRef? { didSet { if usedCue != nil { usedGroup = nil } } }
+    var updateMode: String?
     /// PBK-49: the Update softkeys; playback keys ("id/cue") unticked, palettes ticked, the softkey page.
-    @Published var updateOff = Set<String>()
-    @Published var updateOn = Set<Int>()
-    @Published var updatePage = 0
-    @Published var recordMaster: String?
+    var updateOff = Set<String>()
+    var updateOn = Set<Int>()
+    var updatePage = 0
+    var recordMaster: String?
     /// The group picked for a Group master record (GRM-15), waiting for an empty handle.
-    @Published var recordMasterGroup: Int?
+    var recordMasterGroup: Int?
     /// The Cue view shown in place of the Cue list window, the hard value last right-clicked in it
     /// and Remove waiting for its confirmation.
-    @Published var cueView: CueRef?
+    var cueView: CueRef?
     /// UI-51: the Cue list window shows the timing columns; the cells selected in one column of them.
-    @Published var cueTimesView = false
+    var cueTimesView = false
     /// UI-53: the memory (one-cue playback) the Cue list window shows in place of the connected list.
-    @Published var cueMemory: Int?
+    var cueMemory: Int?
     /// UI-53: the memory shown, while it still is one (deleted or appended into a list, it stops showing).
     func liveCueMemory(_ engine: EngineClient) -> PlaybackInfo? {
         cueMemory.flatMap { engine.playback($0) }.flatMap { $0.isMemory ? $0 : nil }
@@ -272,32 +273,32 @@ final class UIState: ObservableObject {
         if cueMemory != nil, cueView?.playback == cueMemory { cueView = nil; cueValue = nil; cueRemoveConfirm = false }
         cueMemory = nil
     }
-    @Published var timeCells: TimeCells?
-    @Published var cueValue: CuePick?
-    @Published var cueRemoveConfirm = false
-    @Published var cueLegendEditing: CueRef?
+    var timeCells: TimeCells?
+    var cueValue: CuePick?
+    var cueRemoveConfirm = false
+    var cueLegendEditing: CueRef?
     /// PBK-54: what the last record may have created (page, slot, the cue numbers there before); the Legend softkey opens its editor.
-    @Published var storedMark: (page: Int, slot: Int, before: Set<Double>)?
+    var storedMark: (page: Int, slot: Int, before: Set<Double>)?
     /// The cue the Times tab opens on (Edit Times on a row).
-    @Published var optionsCue: Double?
+    var optionsCue: Double?
     /// Set Overlap (PAL-29): the overlap in % for the next palette tap only.
-    @Published var pendingOverlap: Double?
+    var pendingOverlap: Double?
     /// CTL-42: Learn mode. A click on a fader, handle button, Go block key, page button, GM or
     /// programmer key arms `control.learn` for that control's action instead of using it.
-    @Published var learnMode = false
+    var learnMode = false
     /// The Palette softkeys (PAL-29): opened by the Palette key on an empty line, they stay open
     /// until Cancel, Exit or another context is chosen.
-    @Published var paletteMenu = false
+    var paletteMenu = false
     /// UI-33: the Selection sub-context on show, "Order" or "Pattern"; nil = Selection itself.
-    @Published var selectionMenu: String?
+    var selectionMenu: String?
     /// PRG-116: the Align panel is open while `alignOpen`; `alignFrom` is the tapped source (nil until tapped).
     /// The choices below outlive the panel until the app quits.
-    @Published var alignOpen = false
-    @Published var alignFrom: AlignSource?
-    @Published var alignGroups: Set<String> = ["I", "P", "C", "G", "B", "E", "S"]
-    @Published var alignAll = false
-    @Published var alignSpread = false
-    @Published var alignValues = false
+    var alignOpen = false
+    var alignFrom: AlignSource?
+    var alignGroups: Set<String> = ["I", "P", "C", "G", "B", "E", "S"]
+    var alignAll = false
+    var alignSpread = false
+    var alignValues = false
     func openAlign() { cancelModes(); alignOpen = true }
 
     /// Wraps a control's click: in Learn mode it arms Learn for `action` (nil: this control has none, so
@@ -561,7 +562,7 @@ final class UIState: ObservableObject {
 struct MainScreen: View {
     @AppStorage("dayTheme") private var day = false
     @AppStorage("consoleMode") private var console = true
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     var body: some View {
         Frame()
             .environment(\.theme, day ? .day : .dark)
@@ -572,15 +573,17 @@ struct MainScreen: View {
 
 private struct Frame: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     @EnvironmentObject private var line: TokenLine
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @Environment(\.openWindow) private var openWindow
     @AppStorage("keypadVisible") private var keypad = true
     @AppStorage("dayTheme") private var day = false
     @State private var keyMonitor: Any?
 
     var body: some View {
+        @Bindable var ui = ui
+        @Bindable var engine = engine
         GeometryReader { geo in
             Group {
             if ui.easy {
@@ -657,37 +660,37 @@ private struct Frame: View {
         .overlay { if ui.learnMode { Rectangle().strokeBorder(t.amber, lineWidth: 2).allowsHitTesting(false) } }   // CTL-42
         .sheet(item: $ui.legendEditing, onDismiss: { ui.cancelModes() }) { ref in
             LegendEditor(number: ref.number)
-                .environmentObject(engine).environmentObject(engine.livePlaybacks).environmentObject(ui)
+                .environment(engine).environmentObject(engine.livePlaybacks).environment(ui)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
         .sheet(item: $ui.playbackLegendEditing, onDismiss: { ui.cancelModes() }) { ref in
             PlaybackLegendEditor(id: ref.id)
-                .environmentObject(engine).environmentObject(engine.livePlaybacks).environmentObject(ui)
+                .environment(engine).environmentObject(engine.livePlaybacks).environment(ui)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
         .sheet(item: $ui.pageLegendEditing, onDismiss: { ui.cancelModes() }) { ref in
             PageLegendEditor(page: ref.number)
-                .environmentObject(engine).environmentObject(engine.livePlaybacks).environmentObject(ui)
+                .environment(engine).environmentObject(engine.livePlaybacks).environment(ui)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
         .sheet(item: $ui.groupLegendEditing, onDismiss: { ui.cancelModes() }) { ref in
             GroupLegendEditor(group: ref.number)
-                .environmentObject(engine).environmentObject(engine.livePlaybacks).environmentObject(ui)
+                .environment(engine).environmentObject(engine.livePlaybacks).environment(ui)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
         .sheet(item: $ui.cueLegendEditing, onDismiss: { ui.cancelModes() }) { ref in
             CueLegendEditor(ref: ref)
-                .environmentObject(engine).environmentObject(engine.livePlaybacks).environmentObject(ui)
+                .environment(engine).environmentObject(engine.livePlaybacks).environment(ui)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
         .sheet(item: $ui.fixtureInfo) { ref in
             FixtureInfoSheet(id: ref.id)
-                .environmentObject(engine).environmentObject(engine.livePlaybacks).environmentObject(ui)
+                .environment(engine).environmentObject(engine.livePlaybacks).environment(ui)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
@@ -697,7 +700,7 @@ private struct Frame: View {
         }
         .sheet(isPresented: $ui.linkOpen) {
             ConnectSheet(prefill: ui.linkPrefill)
-                .environmentObject(engine)
+                .environment(engine)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
@@ -705,38 +708,38 @@ private struct Frame: View {
         .sheet(isPresented: $ui.mvrOpen, onDismiss: { ui.mvrFile = nil }) {
             if let file = ui.mvrFile {
                 MvrImportSheet(file: file)
-                    .environmentObject(engine)
+                    .environment(engine)
                     .environment(\.theme, t)
                     .preferredColorScheme(day ? .light : .dark)
             }
         }
         .sheet(isPresented: $ui.messagesOpen) {
             MessagesSheet()
-                .environmentObject(engine).environmentObject(engine.livePlaybacks).environmentObject(ui)
+                .environment(engine).environmentObject(engine.livePlaybacks).environment(ui)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
         .sheet(item: $ui.blindLeave) { ask in
             BlindLeaveSheet(ask: ask)
-                .environmentObject(engine).environmentObject(ui)
+                .environment(engine).environment(ui)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
         .sheet(item: $engine.onStageAsk) { ask in
             OnStageSheet(ask: ask)
-                .environmentObject(engine)
+                .environment(engine)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
         .sheet(isPresented: $ui.lockPrompt) {
             LockPrompt()
-                .environmentObject(engine).environmentObject(engine.livePlaybacks).environmentObject(ui)
+                .environment(engine).environmentObject(engine.livePlaybacks).environment(ui)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
         .sheet(isPresented: $ui.easyLeaving, onDismiss: { ui.easyCode = "" }) {   // EZY-13
             EasyLeavePrompt()
-                .environmentObject(engine).environmentObject(ui)
+                .environment(engine).environment(ui)
                 .environment(\.theme, t)
                 .preferredColorScheme(day ? .light : .dark)
         }
@@ -782,7 +785,7 @@ private struct Frame: View {
 /// workspace in the macOS accessibility tree, so `.accessibilityElement(children: .ignore)` removes them (UI-81, IDEA-38).
 /// Under a full screen (`hidden`) all five are hidden the same way but stay built, so a visit keeps their view state (UI-94).
 private struct Workspaces: View {
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     let hidden: Bool
 
     var body: some View {
@@ -790,6 +793,7 @@ private struct Workspaces: View {
             ForEach(Array(Workspace.all.enumerated()), id: \.offset) { index, workspace in
                 let visible = index == ui.workspace && !hidden
                 WindowGrid(workspace: workspace)
+                    .environment(\.onShow, visible)
                     .opacity(visible ? 1 : 0)
                     .allowsHitTesting(visible)
                     // UI-86: a text field in a hidden workspace (Fixtures' Find) must not hold the keyboard, or Keys
@@ -807,7 +811,7 @@ private struct Workspaces: View {
 /// UI-56, UI-69: the GRP tag apart from the status bar, so a live delta redraws only it.
 private struct HoldingTag: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var livePlaybacks: LivePlaybacks
 
     var body: some View {
@@ -825,12 +829,12 @@ private struct HoldingTag: View {
 
 struct StatusBar: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @AppStorage("dayTheme") private var day = false
     @AppStorage("consoleMode") private var console = true
     @AppStorage("keypadVisible") private var keypad = true
     @AppStorage("keysLive") private var keys = false
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     @EnvironmentObject private var line: TokenLine
     @ObservedObject private var daemon = DaemonLauncher.shared
 
@@ -943,7 +947,7 @@ struct StatusBar: View {
 struct ProtocolDot: View {
     static let all = [("artnet", "Art-Net"), ("sacn", "sACN"), ("serial", "Serial")]
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let kind: String
     let name: String
     var open: (() -> Void)?
@@ -971,7 +975,7 @@ struct ProtocolDot: View {
 /// name stays, greyed, and the age is hidden (it would only count up on stale data).
 private struct ShowLabel: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
 
     var body: some View {
         let show = engine.show
@@ -1028,7 +1032,7 @@ struct BarToggle: View {
 private struct Rail: View {
     @Environment(\.theme) private var t
     @Environment(\.openWindow) private var openWindow
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {   // UI-63: scrolls when the items do not fit
@@ -1099,7 +1103,7 @@ private struct RailItem: View {
 private struct MessagesSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
 
     private static let clock: DateFormatter = {
         let f = DateFormatter()
@@ -1142,7 +1146,7 @@ private struct MessagesSheet: View {
 
 /// The code keypad of the lock (UI-38) and of Leave Easy (EZY-13): `code` is what is typed, `enter` what Enter does.
 struct CodeKeypad: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let code: Binding<String>
     let enter: () -> Void
 
@@ -1177,10 +1181,11 @@ struct CodeBox: View {
 
 struct LockCover: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
 
     var body: some View {
+        @Bindable var ui = ui
         VStack(spacing: 14) {
             Text("Locked").font(Typo.legend(32, .semibold))
             Text(engine.show.name.isEmpty ? "—" : engine.show.name).font(Typo.legend(Typo.large)).foregroundStyle(t.fg2)
@@ -1199,8 +1204,8 @@ struct LockCover: View {
 struct BlindLeave: Identifiable { let id = UUID(); let fixtures: Int; let fade: Double }
 
 private struct BlindLeaveSheet: View {
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @Environment(\.dismiss) private var dismiss
     let ask: BlindLeave
 
@@ -1221,7 +1226,7 @@ private struct BlindLeaveSheet: View {
 
 /// UI-92: the engine says a change reaches the stage; Change it now resends the command with `confirm`.
 private struct OnStageSheet: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @Environment(\.dismiss) private var dismiss
     let ask: EngineClient.OnStageAsk
 
@@ -1240,10 +1245,11 @@ private struct OnStageSheet: View {
 
 private struct LockPrompt: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
 
     var body: some View {
+        @Bindable var ui = ui
         VStack(spacing: 12) {
             Text("Lock the console").font(.headline)
             Text("Enter a code, or nothing for no code. Unlocking needs the same code.").foregroundStyle(t.fg2)

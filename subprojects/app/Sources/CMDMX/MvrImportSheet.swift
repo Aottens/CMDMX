@@ -7,7 +7,7 @@ struct MvrImportSheet: View {
     let file: URL
     @Environment(\.theme) private var t
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     /// UI-104: the first plan's rows, so a skipped row stays in the table.
     @State private var rows: [MvrPlan.Fixture] = []
     @State private var skip: Set<String> = []

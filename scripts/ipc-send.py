@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Send IPC commands to a running cmdmx-daemon (stdlib only, no `websockets` package).
 
-Usage: scripts/ipc-send.py [--port 7319] '{"cmd":"patch.arrange","ids":[201,202],"shape":"line","spacing":1}' ...
+Usage: scripts/ipc-send.py [--port 7319] [--every seconds] '{"cmd":"patch.arrange","ids":[201,202],"shape":"line","spacing":1}' ...
 Each argument is one command; `v` is filled in. Prints every `warning`/`error` the daemon sends back within 0.5 s.
-Used by `app-cpu.sh --plan` (UI-70) and by manual runs.
+`--every` waits that long after each command. Used by `app-cpu.sh --plan` (UI-70), `app-click.sh` and by manual runs.
 """
 import base64, json, os, socket, struct, sys, time
 
@@ -11,6 +11,9 @@ port = 7319
 args = sys.argv[1:]
 if args[:1] == ["--port"]:
     port, args = int(args[1]), args[2:]
+every = 0.0
+if args[:1] == ["--every"]:
+    every, args = float(args[1]), args[2:]
 
 s = socket.create_connection(("127.0.0.1", port), timeout=5)
 key = base64.b64encode(os.urandom(16)).decode()
@@ -63,6 +66,7 @@ for a in args:
     cmd = json.loads(a)
     cmd.setdefault("v", 1)
     send(json.dumps(cmd))
+    time.sleep(every)
 for text in frames(time.time() + 0.5):
     msg = json.loads(text)
     if msg.get("type") in ("warning", "error"):

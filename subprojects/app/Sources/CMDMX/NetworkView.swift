@@ -6,7 +6,7 @@ import SwiftUI
 
 struct NetworkView: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @State private var password = ""
     @State private var port = ""
     @State private var problem: String?

@@ -1,8 +1,15 @@
 # app — State
 
-_Last updated: 2026-12-21 (FIX-137, 147, 150)_
+_Last updated: 2026-12-23 (FIX-159, 161)_
 
 ## Current step
+FIX-161 (2026-12-23, UI-110): `EngineClient` and `UIState` are `@Observable`, so a view redraws only for the properties it reads
+(`@Environment(EngineClient.self)`; `@Bindable var ui = ui` for a binding). `Cell` is `Equatable` and used with `.equatable()`: an
+equal tile keeps its **old** action, so a tile's action reads its data at the tap (`tileTap`, `latest`), never from a capture.
+`@ShownProgrammer` freezes a hidden workspace (`onShow`), `drainInbox` takes the messages of 2 ms in one update, `GroupsWindow.tapped`
+lights a tap until the engine answers. FIX-159 (PAT-30): a group tile counts only members that are not parked. Run
+`tests/manual/runs/2026-12-23-FIX-159-161.md`.
+
 FIX-137, 147 (2026-12-21, SHW-16, SHW-17): `ShowLabel`'s name has one line, a tail ellipsis and a 52 pt minimum width.
 File gets **Open…** and **Save As…** (`ShowFileItems` in `CMDMXApp.swift`), which set `ui.screen = .show` as the rail and Disk do,
 off while locked or in Easy. FIX-150 was the manual only. app-cpu: idle 3.6 %, demo 11.0 %. Run

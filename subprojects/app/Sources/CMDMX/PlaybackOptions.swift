@@ -21,9 +21,9 @@ enum PlaybackOptionsTab: String, CaseIterable {
 
 struct PlaybackOptionsView: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var livePlaybacks: LivePlaybacks   // UI-69: shows live values
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
 
     var body: some View {
         let playback = ui.optionsFor.flatMap { engine.playback($0) }
@@ -133,7 +133,7 @@ private struct NumberField: View {
     var asIn = false
     var clear: (() -> Void)? = nil
     let commit: (Double) -> Void
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     @State private var text = ""
     @State private var held = ""     // what the engine holds now, for the look back below
     @State private var sent = 0
@@ -177,7 +177,7 @@ private struct NumberField: View {
 // MARK: - Tabs
 
 private struct FaderTab: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let playback: PlaybackInfo
     private var options: PlaybackStored.Options { playback.stored.options }
 
@@ -204,8 +204,8 @@ private struct FaderTab: View {
 /// else the current, else the first.
 private struct TimesTab: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     let playback: PlaybackInfo
     @State private var picked: Double?
 
@@ -334,7 +334,7 @@ private struct TimesTab: View {
 /// UI-34c: Auto increment reads On/Off and every Edit starts with it On.
 private struct FixtureOrder: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let playback: PlaybackInfo
     let cue: Double
     @State private var editing = false
@@ -427,7 +427,7 @@ private struct FixtureOrder: View {
 
 private struct ReleaseTab: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let playback: PlaybackInfo
     private var options: PlaybackStored.Options { playback.stored.options }
     private var global: PlaybackSettings? { engine.playbackSettings }
@@ -467,7 +467,7 @@ private struct ReleaseTab: View {
 }
 
 private struct PlaybackTab: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let playback: PlaybackInfo
     private var options: PlaybackStored.Options { playback.stored.options }
 
@@ -488,7 +488,7 @@ private struct PlaybackTab: View {
 }
 
 private struct HandleTab: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let playback: PlaybackInfo
 
     var body: some View {
@@ -542,7 +542,7 @@ private func yesNo(_ on: Bool) -> [(label: String, value: Bool)] { [("On", true)
 
 /// The kind of the playback, and the options of a cue list (CUE-38); Renumber All (CUE-08).
 private struct CueListTab: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let playback: PlaybackInfo
     private var list: ListOptions { playback.stored.list }
 
@@ -592,7 +592,7 @@ private struct CueListTab: View {
 
 /// The options of a chase (CUE-29, 30, 38).
 private struct ChaseTab: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let playback: PlaybackInfo
     private var chase: ChaseOptions { playback.stored.chase }
 
@@ -643,7 +643,7 @@ private struct ChaseTab: View {
 
 /// FX-60: where a playback's shapes take their speed and size from, and whether the fader sets the speed.
 private struct ShapeSourceRows: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let playback: PlaybackInfo
 
     var body: some View {
@@ -689,7 +689,7 @@ private struct ShapeSourceRows: View {
 /// A master's settings: multiplier and fader for a BPM master, scale for a Rate master (CUE-35, 36),
 /// mode, scale and Disabled for a group master (GRM-17).
 private struct MasterTab: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let playback: PlaybackInfo
 
     var body: some View {
@@ -755,7 +755,7 @@ private struct MasterTab: View {
 /// The show-wide playback settings (CUE-38, CUE-25): they apply to every playback, not this one.
 private struct SettingsTab: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
 
     private static let kinds = [("Memory", "Memory"), ("CueList", "Cue list"), ("Chase", "Chase"), ("BpmMaster", "BPM master"), ("SizeMaster", "Size master"), ("GroupMaster", "Group master")]
     // ponytail: display copy of CUE-25's BestPractice pairs and of what each kind may have; it only

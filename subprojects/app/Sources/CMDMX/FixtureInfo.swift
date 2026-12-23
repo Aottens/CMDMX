@@ -75,9 +75,9 @@ struct SecondaryClick: NSViewRepresentable {
 struct FixtureInfoSheet: View {
     @Environment(\.theme) private var t
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var livePlaybacks: LivePlaybacks   // UI-69: shows live values
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     let id: Int
 
     private var fixture: FixtureInfo? { engine.fixtures.first { $0.id == id } }

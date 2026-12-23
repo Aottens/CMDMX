@@ -81,9 +81,9 @@ struct SideColumn: View {
 // MARK: - Function buttons (UI-16)
 
 private struct FunctionButtons: View {
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var line: TokenLine
 
     // Titan's order, two columns. An empty spec = live; otherwise the spec the key waits for.
@@ -178,8 +178,8 @@ private struct FunctionKey: View {
 
 struct Keypad: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @EnvironmentObject private var line: TokenLine
 
     // The sketch's 30 keys in order; the second field is the spec a disabled key waits for
@@ -281,8 +281,8 @@ private struct Softkey {
 
 private struct Softkeys: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
 
     @EnvironmentObject private var line: TokenLine
     /// PLN-15: the Line, Grid or Circle sheet.
@@ -1026,7 +1026,7 @@ private struct ArrangeRequest: Identifiable {
 private struct ArrangeSheet: View {
     let request: ArrangeRequest
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @AppStorage("plan.spacing") private var spacing = 0.0
     @AppStorage("plan.columns") private var columns = 0
     @AppStorage("plan.spacingX") private var spacingX = 0.0

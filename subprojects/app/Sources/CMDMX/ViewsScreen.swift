@@ -10,9 +10,9 @@ struct ViewsScreen: View {
     private enum Filter: String, CaseIterable { case all = "All", stage = "Stage", programmer = "Programmer", selected = "Selected" }
 
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var live: LiveOutput
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     @State private var tab = Tab.allCases.first { $0.rawValue.lowercased() == UserDefaults.standard.string(forKey: "viewsTab")?.lowercased() } ?? .intensity   // launch arg -viewsTab (SNP-06)
     @State private var filter = Filter.all
     @State private var find = ""
@@ -221,9 +221,9 @@ struct ViewsScreen: View {
 
 private struct IntensityTab: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var live: LiveOutput
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     let fixtures: [FixtureInfo]
 
     var body: some View {
@@ -281,7 +281,7 @@ private struct IntensityTab: View {
 
 private struct DMXTab: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var live: LiveOutput
     let line: Int?
 

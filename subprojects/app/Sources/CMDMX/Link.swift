@@ -148,7 +148,7 @@ final class LinkBrowser: ObservableObject {
 
 /// LNK-13: File › Connect to a Mac…
 struct ConnectSheet: View {
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @Environment(\.dismiss) private var dismiss
     @StateObject private var browser = LinkBrowser()
     let prefill: String?

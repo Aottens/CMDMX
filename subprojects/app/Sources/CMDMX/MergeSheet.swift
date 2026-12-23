@@ -7,7 +7,7 @@ struct MergeSheet: View {
     let name: String
     @Environment(\.theme) private var t
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @State private var groups: Set<Int> = []
     @State private var palettes: Set<Int> = []
     @State private var playbacks: Set<String> = []

@@ -620,6 +620,12 @@ console redraws on each.
   its % and its cue progress, and the levels in the Active playbacks window. The blinking command-line cursor and the
   clocks likewise. SwiftUI redraws a zone only when something else it shows changes (state, cue, legend, a stored
   change). What is shown does not change. Checked with `scripts/app-cpu.sh` (UI-70) and by eye on Art-Net.
+- **UI-110** **A click shows at once** (FIX-161; owner, 2026-12-23; UI-70 averages over 20 s and misses a burst per click).
+  A selection costs the app at most **50 ms** of main-thread time on the owner's Mac, measured by `scripts/app-click.sh`
+  (40 group selections in the Fixtures + Groups workspace, *Kerstavond 2026*; 113 ms before). A tile whose content has not changed is not
+  built again, and a hidden workspace (UI-08, UI-94) does nothing for a selection; shown again, it shows the current one.
+  A tap that selects a group lights its tile at once and goes back when the engine refuses it; the engine's selection
+  decides from its next answer. An app PR that touches the tiles, `EngineClient` or the workspaces carries the script's line.
 
 ### Checks
 - **UI-25** `tests/manual/app-main-screen.md` (written with UX-02a, grown with b–d) walks each

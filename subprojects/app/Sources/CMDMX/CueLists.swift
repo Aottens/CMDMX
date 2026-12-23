@@ -40,9 +40,9 @@ private func trackText(_ track: String) -> String {
 /// so the engine's connected list acts (CUE-27). Without a list it is drawn disabled, never covered.
 struct GoBlock: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var livePlaybacks: LivePlaybacks   // UI-69: shows live values
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
 
     var body: some View {
         let list = engine.connectedList
@@ -176,7 +176,7 @@ struct GoBlock: View {
 /// typing a number and Return sets it (`playback.bpm`). The engine checks the range.
 private struct BPMField: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let id: Int
     let bpm: Double
     /// CUE-65: the same field also carries the crossfade (percent, whole steps).
@@ -185,7 +185,7 @@ private struct BPMField: View {
     var whole = false
     var help = "BPM: scroll to adjust, type a number and Return to set"
     var set: (EngineClient, Int, Double) -> Void = { engine, id, n in engine.setBPM(id, n) }
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     @State private var text = ""
     @FocusState private var focused: Bool
 
@@ -229,8 +229,8 @@ private struct BPMField: View {
 
 /// The Playbacks workspace's cue window: the Cue list, or the Cue view in its place (CUE-54).
 struct CueWindow: View {
-    @EnvironmentObject private var ui: UIState
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(UIState.self) private var ui
+    @Environment(EngineClient.self) private var engine
 
     var body: some View {
         Group {
@@ -242,9 +242,9 @@ struct CueWindow: View {
 
 private struct CueListWindow: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var livePlaybacks: LivePlaybacks   // UI-69: shows live values
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     @AppStorage("cueFollow") private var follow = true   // CUE-67: the window follows the current cue
 
     private static let widths: [CGFloat?] = [44, nil, 44, 56, 84, 36, 58, 62]
@@ -533,9 +533,9 @@ enum CueTaps {
 /// value picks it for Remove. Asks for the view when it opens and after every stored change.
 private struct CueViewWindow: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var livePlaybacks: LivePlaybacks   // UI-69: shows live values
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     let ref: CueRef
     /// UI-62: the collapsed cells ("item+group") a right-click opened; reset when the cue changes.
     @State private var open: Set<String> = []
@@ -703,8 +703,8 @@ private struct CueViewWindow: View {
 struct CueLegendEditor: View {
     @Environment(\.theme) private var t
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     let ref: CueRef
     @State private var legend = ""
     @State private var loaded = false

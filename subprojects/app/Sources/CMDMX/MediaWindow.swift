@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 struct MediaScreen: View {
     @AppStorage("dayTheme") private var day = false
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
 
     var body: some View {
         let t: Theme = day ? .day : .dark
@@ -50,7 +50,7 @@ private struct VideoLoop: NSViewRepresentable {
 private struct MediaWindow: View {
     @Environment(\.theme) private var t
     @Environment(\.openWindow) private var openWindow
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
 
     @State private var tab = "All"
     @State private var search = ""

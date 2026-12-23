@@ -56,9 +56,10 @@ extension PaletteInfo {
 
 struct PaletteWindow: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @EnvironmentObject private var line: TokenLine
+    @ShownProgrammer private var programmer
     let kind: PaletteWindowKind
     /// The last plain tap on an empty cell: a second one within `doubleClick` seconds is Quick Record.
     @State private var lastTap: (handle: Int, at: Date)?
@@ -70,7 +71,6 @@ struct PaletteWindow: View {
         let byHandle = Dictionary(mine.map { ($0.handle, $0) }, uniquingKeysWith: { a, _ in a })
         // At least 36 cells (6 rows of 6), and always one empty row after the last used cell (PAL-28).
         let rows = max(6, ((mine.map(\.handle).max() ?? 0) + 5) / 6 + 1)
-        let programmer = engine.programmer
         let inUse = Set(programmer.palettes.inUse), relevant = Set(programmer.palettes.relevant)
         let hasSelection = !programmer.selection.isEmpty
 
@@ -88,10 +88,10 @@ struct PaletteWindow: View {
                                  inProgrammer: inUse.contains(p.id),
                                  mask: true, maskGroups: p.groups,
                                  faded: hasSelection && !relevant.contains(p.id),
-                                 icon: AnyView(PaletteIconView(palette: p))) { tap(handle, p) }
+                                 icon: .palette(p)) { tap(handle, p) }.equatable()
                                 .overlay { if engine.editing?.number == p.number { RoundedRectangle(cornerRadius: radius).strokeBorder(t.cyan, lineWidth: 2).allowsHitTesting(false) } }   // UI-91
                         } else {
-                            Cell(number: nil, empty: true, armed: ui.recordTargets) { tap(handle, nil) }
+                            Cell(number: nil, empty: true, armed: ui.recordTargets) { tap(handle, nil) }.equatable()
                         }
                     }
                 }
@@ -199,8 +199,8 @@ enum PaletteTaps {
 struct LegendEditor: View {
     @Environment(\.theme) private var t
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     let number: Int
     @State private var legend = ""
     @State private var numberText = ""

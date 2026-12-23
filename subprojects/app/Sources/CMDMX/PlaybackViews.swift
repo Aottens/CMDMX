@@ -220,8 +220,8 @@ private func srgb(_ color: Color) -> AutoIcon.RGB {
 struct PlaybackLegendEditor: View {
     @Environment(\.theme) private var t
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     let id: Int
     @State private var legend = ""
     @State private var icon: String?
@@ -321,8 +321,8 @@ struct PlaybackLegendEditor: View {
 struct PageLegendEditor: View {
     @Environment(\.theme) private var t
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     let page: Int
     @State private var legend = ""
     @State private var loaded = false
@@ -368,8 +368,8 @@ struct PageLegendEditor: View {
 struct GroupLegendEditor: View {
     @Environment(\.theme) private var t
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     let group: Int
     @State private var legend = ""
     @State private var loaded = false
@@ -416,9 +416,9 @@ struct GroupLegendEditor: View {
 /// Every playback that is active or releasing, in fire order (PBK-40); a tap on a row releases it.
 struct ActivePlaybacksWindow: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     @EnvironmentObject private var livePlaybacks: LivePlaybacks   // UI-69: shows live values
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
 
     private static let widths: [CGFloat?] = [44, nil, 54, 70, 66]
 

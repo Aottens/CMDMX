@@ -211,7 +211,7 @@ enum ConsoleKey: Hashable {
 /// The Console menu (UI-86): every ⌥ key with its key equivalent, so they can be found. It watches `UIState` and
 /// nothing else; the engine is a plain reference read inside the actions (UI-70).
 struct ConsoleCommands: Commands {
-    @ObservedObject var ui: UIState
+    let ui: UIState
     let line: TokenLine
     let engine: EngineClient
 
@@ -294,8 +294,8 @@ enum SurfaceKeys {
 
 /// EZY-10: ⌘E, only with an Easy view (absent, not disabled, without one). A view of its own, so the menu body does not observe the engine (UI-70).
 private struct EasyModeItem: View {
-    @ObservedObject var engine: EngineClient
-    @ObservedObject var ui: UIState
+    let engine: EngineClient
+    let ui: UIState
     let line: TokenLine
     var body: some View {
         if engine.hasEasyView {
@@ -308,8 +308,8 @@ private struct EasyModeItem: View {
 
 /// EZY-14: always present, also without a view. A view of its own, as `EasyModeItem` (UI-70).
 private struct EasyEditItem: View {
-    @ObservedObject var engine: EngineClient
-    @ObservedObject var ui: UIState
+    let engine: EngineClient
+    let ui: UIState
     var body: some View {
         Button("Edit Easy View…") { ui.screen = .easy }
             .disabled(ui.easy || engine.locked)
@@ -318,7 +318,7 @@ private struct EasyEditItem: View {
 
 /// REL-30; LNK-12: the log is on Mac 1 for a remote app.
 private struct EngineLogItem: View {
-    @ObservedObject var engine: EngineClient
+    let engine: EngineClient
     var body: some View {
         // LNK-12 (FIX-77): a menu shows no help, so the label says it
         Button(engine.mac1.map { "Show engine log — do this on \($0)" } ?? "Show engine log") { DaemonLauncher.shared.revealLog() }

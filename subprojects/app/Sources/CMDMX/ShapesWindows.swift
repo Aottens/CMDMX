@@ -177,14 +177,15 @@ private let groupNames = ["I": "Intensity", "P": "Position", "C": "Colour", "G":
 
 struct LooksWindow: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @ShownProgrammer private var programmer
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     /// The Looks | Shapes switch (as Mix | Gels, UI-32): view state only.
     @State private var raw = false
 
     var body: some View {
         let catalogue = engine.effectCatalogue
-        let runnable = Set(engine.programmer.runnableLooks)
+        let runnable = Set(programmer.runnableLooks)
         PanelWindow(
             title: "Looks",
             info: raw ? "raw shapes" : "\(runnable.count) of \(catalogue.looks.count) fit",
@@ -338,7 +339,7 @@ private struct NumberField: View {
     let range: ClosedRange<Double>
     var zeroEmpty = false
     let set: (Double) -> Void
-    @EnvironmentObject private var ui: UIState
+    @Environment(UIState.self) private var ui
     @State private var text = ""
     @FocusState private var focused: Bool
 
@@ -389,12 +390,13 @@ private struct StepRow: View {
 
 struct EffectWindow: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @ShownProgrammer private var programmer
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @State private var more = false
 
     var body: some View {
-        let entry = engine.programmer.currentEffect
+        let entry = programmer.currentEffect
         PanelWindow(
             title: "Effect",
             info: entry.map { "\($0.members.count) fixtures" } ?? "",
@@ -775,7 +777,7 @@ struct EffectWindow: View {
                 if let c = engine.programmer.colour { send(list + [EffectColour(r: c.r, g: c.g, b: c.b)]) }
             }
             .buttonStyle(FlatButton())
-            .disabled(engine.programmer.colour == nil || list.count >= 8)
+            .disabled(programmer.colour == nil || list.count >= 8)
         }
     }
 }
@@ -932,12 +934,13 @@ private struct SpreadStrip: View {
 
 struct EffectsWindow: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @ShownProgrammer private var programmer
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @State private var palettes = false
 
     var body: some View {
-        let entries = engine.programmer.effects
+        let entries = programmer.effects
         let pool = engine.palettes.filter { !$0.effects.isEmpty }
         PanelWindow(
             title: "Effects",
@@ -960,7 +963,7 @@ struct EffectsWindow: View {
                                 Cell(number: p.number,
                                      legend: p.legend.isEmpty ? (first?.look ?? first?.shape.title ?? "") : p.legend,
                                      icon: first.map { f in
-                                         AnyView(ShapeIcon(shape: f.shape, tint: Theme.groupHue(engine.effectCatalogue.group(look: f.look, shape: f.shape))).frame(height: 22))
+                                         .effect(f.shape, tint: Theme.groupHue(engine.effectCatalogue.group(look: f.look, shape: f.shape)))
                                      }) { if ui.armedAllows(.effectCell, engine) { engine.applyEffectPalette(p.number) } }
                             }
                         }

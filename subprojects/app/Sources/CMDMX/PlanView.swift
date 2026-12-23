@@ -14,9 +14,10 @@ struct PlanWindow: View {
     /// PLN-28: in the Plan window; its Edit is `UIState.planWindowEdit`, and it has no switch, Expand or Pop out.
     var popOut = false
     @Environment(\.openWindow) private var openWindow
-    @EnvironmentObject private var engine: EngineClient
-    @EnvironmentObject private var ui: UIState
+    @Environment(EngineClient.self) private var engine
+    @Environment(UIState.self) private var ui
     @Environment(\.theme) private var t
+    @ShownProgrammer private var programmer
     /// PLN-10: Fit bumps this; the canvas fits when it changes.
     @State private var fitRequest = 0
     /// PLN-16: "Other…" asks for a grid size typed.
@@ -28,7 +29,6 @@ struct PlanWindow: View {
     @State private var side = PlanSide.top
 
     var body: some View {
-        let programmer = engine.programmer
         // The same marks as a Fixtures tile (UI-05, UI-11).
         let order = FixturesWindow.order(programmer.selection, positions: programmer.positions)
         let subSelection = programmer.targets != programmer.selection
@@ -1061,7 +1061,7 @@ final class PlanCanvasView: NSView {
 /// The content of the "plan" window scene. Observes no live value: the canvas draws colours on layers (PLN-31, UI-71).
 struct PlanScreen: View {
     @AppStorage("dayTheme") private var day = false
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
 
     var body: some View {
         let t: Theme = day ? .day : .dark   // set below for the content, so read here, not from the environment

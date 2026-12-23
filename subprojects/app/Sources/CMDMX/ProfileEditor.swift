@@ -121,7 +121,7 @@ private func rangeText(_ numbers: [Int]) -> String {
 
 private struct ProfileDocEditor: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let target: ProfileEditorTarget
     let onClose: (SavedPick?) -> Void
 
@@ -795,7 +795,7 @@ private let plainChannelTypes = [
 
 private struct ChannelListEditor: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let onClose: (SavedPick?) -> Void
 
     private enum Pending { case emitter, other }
@@ -956,7 +956,7 @@ private struct ChannelListEditor: View {
 
 private struct EmitterFields: View {
     @Environment(\.theme) private var t
-    @EnvironmentObject private var engine: EngineClient
+    @Environment(EngineClient.self) private var engine
     let name: String
     let output: Double?
     let onCie: ([Double]?, Bool) -> Void
