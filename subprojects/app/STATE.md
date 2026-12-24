@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-23 (FIX-162, FIX-167, FIX-170)_
+_Last updated: 2026-12-24 (FIX-166, FIX-168)_
 
 ## Current step
+FIX-166 (2026-12-24, UI-52, UI-44, UI-92): `CommitField` in `Composer.swift` works as the `NumberField` of Playback Options: Return
+and leaving the field send, Esc drops; `onCommit` returns the text to show for what it sent, nil for nothing. FIX-168 (PAT-10,
+UNDO-18): number, name and universe in Patch's Selected panel follow an undo; a number or name typed but not set stays. FIX-173
+found, older. Run `tests/manual/runs/2026-12-24-FIX-166-168.md`.
+
 FIX-170 (2026-12-23, CTL-58, PBK-07): a handle dropped with ⌥ on a deck key becomes `upper <home handle>` of the playback the strip
 shows (`DeckPanel.drop`); an empty strip and a strip of Unfold keep the playback page and the slot. Run
 `tests/manual/runs/2026-12-23-FIX-170-171.md`.
@@ -12,7 +17,7 @@ FIX-167 (2026-12-23, PLN-34): an unmoved `.box` in `PlanCanvasView.mouseUp` is a
 
 FIX-162 (2026-12-23, UI-111): `.numberEntry()` (`Theme.swift`) on a `TextField` that takes a number selects the whole number when it
 gets the cursor; every new number field gets it, a text field does not. The open run of #615 is done on two shows: no regression.
-FIX-166 and 168 found, older. Run `tests/manual/runs/2026-12-23-FIX-162.md`.
+Run `tests/manual/runs/2026-12-23-FIX-162.md`.
 
 FIX-161 (2026-12-23, UI-110): `EngineClient` and `UIState` are `@Observable`, so a view redraws only for the properties it reads
 (`@Environment(EngineClient.self)`; `@Bindable var ui = ui` for a binding). `Cell` is `Equatable` and used with `.equatable()`: an

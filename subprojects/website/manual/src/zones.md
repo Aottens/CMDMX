@@ -45,6 +45,9 @@ Window › Composer, to open the Composer window. It reopens where you left it.
 
 The pictures run even while a zone is at Intensity 0, so you can build a look before anything lights.
 
+A number you type in **BPM**, **Top**, **Gamma** or **Depth** is sent with Return, or with Tab as you go to the next field;
+Esc keeps the old one. A number the zone cannot take goes back after half a second.
+
 Everything you change in the Composer goes into the **programmer**, as when you set a fixture: the zone shows the
 programmer's mark, Record puts it into a cue, and Clear takes it away again. Blend, contrast and the mask belong to the
 layer itself and are kept with the show.
