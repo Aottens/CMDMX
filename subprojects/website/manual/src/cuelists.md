@@ -35,8 +35,10 @@ the handle stores. Another handle and a cue row are refused. Tapping a used hand
 refuses one that is not a chase. Softkey **Exit**, Esc or opening a screen ends it. Each cue is one undo step. Go and
 Space stay live.
 
-You do not need to Clear between cues. With tracking on (the default), each cue stores only what
-you changed, and the rest carries on from the cues before it. See [Tracking](#tracking).
+Each cue stores everything that is in the programmer. Without a Clear, that includes what you set for the cues before
+it: a value you change later in Q3 is then set back by Q4. To store only what changes, press **Clear** after a cue is
+stored and set only the new values; with tracking on (the default) the rest carries on from the cues before it. A Clear
+does not end the building, but the stage then shows only what your playbacks play. See [Tracking](#tracking).
 
 ## Running a cue list
 

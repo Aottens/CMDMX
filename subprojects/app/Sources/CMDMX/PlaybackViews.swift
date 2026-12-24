@@ -61,6 +61,11 @@ enum HandleTaps {
             }
             // CUE-45: Record, a cue number, then a handle records to that cue (CUE-04) and empties the line.
             let cue = line.onlyNumber
+            // CUE-45: the number is a cue this handle already holds: the engine would refuse, so ask as a cue tap does.
+            if let info, used, let held = info.cue(cue) {
+                line.clear()
+                return CueTaps.tap(info, held, engine: engine, ui: ui)
+            }
             guard let info, used, cue == nil else {
                 engine.recordPlayback(page: page, slot: slot, mask: ui.orderedRecordMask, recordBy: ui.recordBy,
                                       cue: cue, updateMode: ui.updateMode)
