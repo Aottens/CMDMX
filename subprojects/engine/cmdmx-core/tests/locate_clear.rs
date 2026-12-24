@@ -995,3 +995,61 @@ fn prg_41_locate_highlight_and_rem_dim_never_start_a_strobe() {
     assert_eq!(level(&e, 401, "Strobe"), None);
     assert_eq!(level(&e, 401, "Shutter"), None);
 }
+
+// ---- FIX-175: a shutter that rests closed (PRG-38) --------------------------
+
+/// Locates one fixture of a profile with a Dimmer on channel 1 and `shutter` on channel 2.
+fn located_shutter(shutter: &str) -> Vec<u8> {
+    let json = format!(
+        r#"{{ "attributes": [
+          {{ "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 }},
+          {{ "name": "Shutter", "group": "I", "kind": "Ltp", "channel": 2, {shutter} }} ] }}"#
+    );
+    let mut e = Engine::new(Settings::default());
+    e.add_profile("p", Profile::from_json(&json).unwrap())
+        .unwrap();
+    let mut f = rig().fixture(101).unwrap().clone();
+    f.id = 1;
+    f.profile = "p".into();
+    f.address = 1;
+    e.patch(f).unwrap();
+    select(&mut e, &[1]);
+    e.locate(&ALL).unwrap();
+    e.tick(0.1);
+    dmx_range(&e, 1, 2)
+}
+
+/// The Rogue R2 Spot's ranges, dark at 0 without a default.
+const ROGUE: &str = r#""slots": [ { "name": "Closed", "from": 0, "to": 3 },
+    { "name": "Open", "from": 4, "to": 7 }, { "name": "Strobe slow to fast", "from": 8, "to": 215 },
+    { "name": "Open", "from": 216, "to": 255 } ]"#;
+
+#[test]
+fn prg_38_locate_opens_a_shutter_that_rests_closed() {
+    assert_eq!(located_shutter(ROGUE), vec![255, 4]);
+}
+
+#[test]
+fn prg_38_a_shutter_keeps_its_own_locate_and_a_default_that_is_not_dark() {
+    // The profile's own locate value wins, even a dark one.
+    assert_eq!(
+        located_shutter(&format!(r#""locate": 0.0, {ROGUE}"#)),
+        vec![255, 0]
+    );
+    // A default in an open range stays: 230 is open already.
+    assert_eq!(
+        located_shutter(&format!(r#""default": 0.902, {ROGUE}"#)),
+        vec![255, 230]
+    );
+}
+
+#[test]
+fn prg_38_a_shutter_with_no_open_range_keeps_its_default() {
+    let slots = r#""slots": [ { "name": "Closed", "from": 0, "to": 3 },
+        { "name": "Strobe slow to fast", "from": 4, "to": 255 } ]"#;
+    assert_eq!(located_shutter(slots), vec![255, 0]);
+    // A fog channel is never switched on by Locate.
+    let fog = r#""slots": [ { "name": "Closed", "from": 0, "to": 3 },
+        { "name": "Open fog", "from": 4, "to": 255 } ]"#;
+    assert_eq!(located_shutter(fog), vec![255, 0]);
+}

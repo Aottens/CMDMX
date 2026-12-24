@@ -166,7 +166,10 @@ editing the line (Back, Exit) stays in the client.
 - **PRG-38** Locate values. Per attribute in the locate mask: the profile's `locate` value;
   without one, an intensity attribute (I group and HTP, the virtual Dimmer included) 1.0, Pan and Tilt 0.5,
   Colour open white (1, 1, 1), an extra emitter 0 (white comes from the target colour,
-  ADR-005), any other attribute its `default` (LIB-03). Located values stay until a Clear that
+  ADR-005), any other attribute its `default` (LIB-03). A shutter (an LTP attribute of group I) whose
+  `default` lies in a dark range goes to the first byte of its first open range instead, when it has one
+  (ranges by name, LIB-49/50; not a fog channel); its own `locate` value still wins (*amended, FIX-175,
+  approved by owner 2026-12-24*). Located values stay until a Clear that
   empties the programmer, an Off (PRG-27, 40), a touch (PRG-24) or the fixture's removal; Locate
   again overwrites them. Locate with no targets is refused; Locate counts as a programmer
   change for PRG-03.

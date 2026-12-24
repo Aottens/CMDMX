@@ -13324,8 +13324,26 @@ fn locate_value(mode: &Mode, l: &LogicalAttribute) -> Value {
     } else if l.name == "Pan" || l.name == "Tilt" {
         Value::Level(0.5)
     } else {
-        l.default
+        // PRG-38: a shutter that rests closed goes to its first open range (never a fog channel).
+        def.filter(|_| l.group == AttributeGroup::I && l.kind == AttributeKind::Ltp)
+            .and_then(open_from_dark)
+            .map_or(l.default, |b| Value::Level(f32::from(b) / 255.0))
     }
+}
+
+/// First byte of the lowest open range, when the default lies in a dark one.
+fn open_from_dark(a: &AttributeDef) -> Option<u8> {
+    use crate::intensity::{fog, part, Part};
+    let byte = (a.default.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let is = |s, p| part(&a.slots, s) == p;
+    let dark = (a.slots.iter()).any(|s| (s.from..=s.to).contains(&byte) && is(s, Part::Dark));
+    if !dark || fog(&a.slots) {
+        return None;
+    }
+    (a.slots.iter())
+        .filter(|s| is(s, Part::Open))
+        .map(|s| s.from)
+        .min()
 }
 
 /// PRG-26, 39, 54: who Highlight lifts and who it lowlights, per item, as the tick sees it.
