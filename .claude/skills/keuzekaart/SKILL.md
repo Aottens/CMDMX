@@ -19,7 +19,9 @@ In doubt, the higher one.
 
 ## 2. Let it be read first (CHO-03, CHO-04)
 Start the `spec-reader` agent with the criterion ids and files, and nothing else. Mend what it finds. A hidden choice it
-names goes on the card, or under *Zelf gekozen* when an operator would hardly care.
+names goes on the card, or under *Zelf gekozen* when an operator would hardly care. A finding you do not follow is named
+in the PR description with your reason, in the text above `## Choices`. One reader and one round per spec PR; ask the
+owner before a second.
 
 ## 3. Write the card (CHO-05, CHO-06)
 In Dutch, in chat:
@@ -55,7 +57,8 @@ B. <Wat je dan ziet>
 > - Welkom doet het pas weer als je zijn fader eerst helemaal omlaag haalt.
 
 ## 4. Wait, then write it down (CHO-07, CHO-08, CHO-10)
-Stop until he answers. No answer is no choice: never take the advice for one. Then:
+Stop until he answers. No answer is no choice: never take the advice for one. An answer that fits none of the options
+goes into the spec as he meant it, and you read it back to him in one sentence. Then:
 - the spec follows the answer; its status line says `choices by the owner <date>, text checked by the spec reader`;
 - the PR gets
 

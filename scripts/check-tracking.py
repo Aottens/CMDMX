@@ -244,7 +244,7 @@ if title:  # CHO-11
         lines = [l.strip() for l in body.splitlines() if l.strip()]
         answered = [l for l in lines if re.fullmatch(r"- .*\w.* → .*\w.* \(owner, \d{4}-\d\d-\d\d\)", l)]
         for line in lines:
-            if line not in answered and not re.match(r"- settled: *\w|none needed:", line):
+            if line not in answered and not re.match(r"- settled:[^<]*\w|none needed:", line):
                 errors.append(f"PR description: ## Choices has a line that is not answered by the owner: {line[:60]}")
         if len(answered) > MAX_CHOICES:
             errors.append(f"PR description: ## Choices has {len(answered)} questions, at most {MAX_CHOICES}; split the spec (CHO-06)")
