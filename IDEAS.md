@@ -121,7 +121,7 @@ the backlog, not the whole idea.
 | IDEA-93 | Say why a lamp stays dark: when the programmer opens a dimmer and a master, blackout, parking or Blind keeps it closed, CMDMX says which one, without a right-click | captured | 1, after 1.0 (proposed) | UI-57 and IPC-60 (`why` already knows it), GRM, PAT-30, the programmer |
 | IDEA-94 | A hazer or smoke machine as a level of its own: 0 is always 0, a choice per machine whether blackout and the Grand Master reach it, perhaps one fader that holds all haze back | specced: `fixture-library.md` LIB-52..56, PAT-55, 56 (HAZ-01..03) | 1, after 0.14.0 | the profiles (LIB), PAT-54, ENG, GRM, PBK-17 (FIX-160) |
 | IDEA-95 | A control surface held on a page of its own: the screen shows page 1 while the controller plays page 4, so two rows of faders are at hand at once | specified and approved 2026-12-23 (P1-48, `control-surfaces.md` CTL-79..87, IPC-79, UI-112, 113); SPG-01..03 todo | 1, after 1.0 (owner 2026-12-23) | CTL, IPC, UI, AST |
-| IDEA-97 | A release time on Flash: let the button go and the look fades out instead of dropping at once | triaged (phase to be confirmed by the owner) | 1, after 1.0 (proposed) | PBK, UI |
+| IDEA-97 | A release time on Flash: let the button go and the look fades out instead of dropping at once | triaged | 1, before 1.0 (owner 2026-12-24) | PBK, UI |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1748,7 +1748,7 @@ stands. At 0 s, the default, Flash works as now.
 **Elsewhere:** Titan's Flash has no times either; its key profiles offer a separate *Timed Flash* (release notes v15.0),
 which by a forum answer uses the cue's own fade times (https://forum.avolites.com/viewtopic.php?p=17948). `playbacks.md`
 lists Timed Flash as out of scope for phase 1.
-**Triage:** proposed for phase 1, after 1.0; small. The owner confirms the phase.
+**Triage:** phase 1, before 1.0 (owner, 2026-12-24); small. Next is its spec.
 **What it touches now:** nothing. Later PBK-26 and Playback Options, the show file, and Flash from the screen, MIDI, OSC
 and a Stream Deck alike.
 **Open questions:** a time of its own per playback, or the cue's fade-out? A fade-in on the press too, as Titan's Timed
