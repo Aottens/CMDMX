@@ -1,8 +1,12 @@
 # app — State
 
-_Last updated: 2026-12-23 (FIX-162, FIX-167)_
+_Last updated: 2026-12-23 (FIX-162, FIX-167, FIX-170)_
 
 ## Current step
+FIX-170 (2026-12-23, CTL-58, PBK-07): a handle dropped with ⌥ on a deck key becomes `upper <home handle>` of the playback the strip
+shows (`DeckPanel.drop`); an empty strip and a strip of Unfold keep the playback page and the slot. Run
+`tests/manual/runs/2026-12-23-FIX-170-171.md`.
+
 FIX-167 (2026-12-23, PLN-34): an unmoved `.box` in `PlanCanvasView.mouseUp` is a click on empty plan; `onEmpty` sends
 `programmer.deselect` unless Record or a function is armed. Run `tests/manual/runs/2026-12-23-FIX-167.md`.
 

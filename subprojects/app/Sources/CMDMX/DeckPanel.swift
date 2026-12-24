@@ -187,7 +187,12 @@ struct DeckPanel: View {
             return
         }
         var action = payload
-        if option, action.hasPrefix("upper ") { action = "upper \(engine.page.playbackPage)." + action.dropFirst(6) }
+        if option, action.hasPrefix("upper ") {
+            // CTL-58, PBK-07: `<page>.<slot>` is found by home handle, so store that of the playback the slot shows.
+            let n = action.dropFirst(6)
+            let id = engine.page.unfold == nil ? engine.page.slots.first { $0.slot == Int(n) }?.playback : nil
+            action = "upper " + (id.flatMap { engine.playback($0)?.homeHandle } ?? "\(engine.page.playbackPage).\(n)")
+        }
         let old = binding(key, page: page)
         if old != nil { engine.controlUnbind(mapping, input: keyInput(key), deckPage: page) }
         engine.controlBinding(mapping, input: keyInput(key), ["deck_page": page, "action": action])

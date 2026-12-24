@@ -56,6 +56,7 @@ Programming and small checks:
 - LIB-31: is a GDTF part with only a dimmer, or with hue, also a cell? The MAC 401 and StrobeX lose theirs (LIB-45).
 - ZNB-06: may the notarised build give `cmdmx-media` `disable-library-validation` (REL-17: none) so it loads NDI?
 - AST-02: the assistant cannot read zones, media or the Easy view, yet may change them: let it read them? Advice: yes.
+- CTL-16: a Flash held on a surface that is unplugged stays on until that button is used again: let go? Advice: yes.
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:48`, #327): name one or none.
 - Buy the HWB-10 screen (Waveshare 15.6" HDMI, €170–240)? Apple Developer Program: when, and as whom (VS8-08)?
 - Port 7320: dashboard, phone remote (TRB-03). IDEA-88: hosting, mail, brand phase 7. Phases: IDEA-10, 29, 30, 47, 49.

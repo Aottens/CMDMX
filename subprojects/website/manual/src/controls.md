@@ -320,9 +320,9 @@ keys drawn as on the hardware, the **Brightness** and the **Deck page**. **‹ D
 brings the device table back.
 
 - **Drag** onto a key: a playback handle (the key becomes that slot's upper button and follows the
-  page; hold ⌥ while dropping to fix it to this page), a key of the Go block, a page button or the
-  GM. Drag a key onto another key to move it; when that key is bound too, the two swap. Dropping on
-  a bound key replaces it and says what it was.
+  page; hold ⌥ while dropping to fix it to the playback you drag, on every page), a key of the Go
+  block, a page button or the GM. Drag a key onto another key to move it; when that key is bound too,
+  the two swap. Dropping on a bound key replaces it and says what it was.
 - **Right-click** a key for its menu: **Action** (pick an action, or a deck page), **Group** and
   **Palette** (the groups and palettes of the show), **Edit action…** to type one, **Label…** to
   give it your own text, **Colour** for its bar, **Copy to…**, **Move to…** and **Remove**. Choosing a new action

@@ -1034,3 +1034,46 @@ fn ctl_50_a_group_key_shows_the_group_legend_and_falls_back_without_one() {
     assert_eq!(look_of(&out, 1).unwrap().label, "Koor");
     assert_eq!(look_of(&out, 2).unwrap().label, "Group 2");
 }
+
+// --- CTL-83 a held key lets go of what it pressed (FIX-171) ---------------------------------
+
+fn act(c: &mut Control, e: &mut Engine, n: u16, down: bool) {
+    key(c, n, down);
+    let mut h = cmdmx_core::undo::History::default();
+    for (dev, cmd) in c.commands(e, 0.0) {
+        crate::run_control(e, &mut h, &dev, cmd, 0.0).unwrap();
+    }
+}
+
+#[test]
+fn ctl_83_a_deck_key_held_over_a_page_change_lets_go_of_what_it_pressed() {
+    let mut e = engine();
+    let (mut c, _) = ready("ctl83", &e);
+    let id = slot(&e, 1, 1);
+    let on = |e: &Engine| e.playback_state(id).is_some_and(|s| s.swop || s.flash);
+    act(&mut c, &mut e, 1, true);
+    assert!(on(&e));
+    e.set_page(9).unwrap();
+    act(&mut c, &mut e, 1, false);
+    assert!(!on(&e));
+}
+
+#[test]
+fn ctl_83_a_deck_key_held_over_its_own_deck_page_lets_go_also_under_the_lock() {
+    let mut e = engine();
+    let (mut c, _) = two_pages("ctl83-deck-page", &e);
+    let turn = |c: &mut Control, page: u16| {
+        let j = json!({"v":1,"cmd":"control.deck","device":DECK,"page":page}).to_string();
+        req(c, &j).unwrap();
+    };
+    for locked in [false, true] {
+        turn(&mut c, 2);
+        act(&mut c, &mut e, 5, true); // dbo on deck page 2, go on page 1
+        assert!(e.dbo());
+        turn(&mut c, 1);
+        c.set_locked(locked);
+        act(&mut c, &mut e, 5, false);
+        assert!(!e.dbo(), "locked: {locked}");
+        c.set_locked(false);
+    }
+}

@@ -911,3 +911,32 @@ fn ctl_76_touchosc_shows_q_and_the_cue_page_and_moves_cues() {
     let out = c.osc_feedback(&e, 0.075);
     assert!(has(&out, A_FB, "/cmdmx/page", OscArg::Int(1)), "{out:?}");
 }
+
+// --- CTL-83 a held button lets go of what it pressed (FIX-171) ------------------------------
+
+#[test]
+fn ctl_83_an_osc_button_held_over_a_page_change_lets_go_of_what_it_pressed() {
+    let dir = tmp("ctl83");
+    std::fs::write(
+        dir.join("control/OSC.json"),
+        r#"{"name":"OSC","device":"OSC","bindings":[{"input":"/my/flash","action":"lower 1"}]}"#,
+    )
+    .unwrap();
+    let mut c = load(&dir);
+    req(&mut c, json!({"v":1,"cmd":"control.osc","enabled":true})).unwrap();
+    let mut e = engine();
+    let id = slot(&e, 1, 1);
+    for address in ["/cmdmx/fader/1/upper", "/my/flash"] {
+        let on = |e: &Engine| e.playback_state(id).is_some_and(|s| s.swop || s.flash);
+        send(&mut c, A, address, vec![OscArg::Float(1.0)], 0.0);
+        let cmds = c.commands(&e, 0.0);
+        assert!(run_all(&mut e, cmds).is_empty());
+        assert!(on(&e), "{address}");
+        e.set_page(9).unwrap();
+        send(&mut c, A, address, vec![OscArg::Float(0.0)], 0.1);
+        let cmds = c.commands(&e, 0.1);
+        assert!(run_all(&mut e, cmds).is_empty());
+        assert!(!on(&e), "{address}");
+        e.set_page(1).unwrap();
+    }
+}

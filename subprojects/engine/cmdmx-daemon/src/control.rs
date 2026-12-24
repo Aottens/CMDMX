@@ -159,6 +159,8 @@ struct DeckDev {
     brightness: u8,
     pending: Vec<(DeckInput, Reading)>,
     states: HashMap<DeckInput, BindingState>,
+    /// CTL-83: the deck page a held key was pressed on.
+    down_on: HashMap<DeckInput, u16>,
     /// What the keys of the deck show, by printed key number (CTL-52).
     feedback: Feedback<u16, KeyLook>,
     /// The looks of the current page, for the snapshot (CTL-57).
@@ -180,6 +182,7 @@ impl DeckDev {
             brightness,
             pending: Vec::new(),
             states: HashMap::new(),
+            down_on: HashMap::new(),
             feedback: Feedback::default(),
             looks: Vec::new(),
             busy_warned: false,
@@ -483,14 +486,24 @@ struct Follower {
     armed: Option<String>,
 }
 
+/// CTL-83: a handle or cue button held by one input of one device.
+#[derive(PartialEq)]
+struct Held {
+    device: String,
+    input: Input,
+    id: PlaybackId,
+    button: HandleButton,
+    cue: Option<CueNumber>,
+}
+
 /// What the surfaces share: the keypad line, and the apps that follow them (IPC-64, CTL-72).
 #[derive(Default)]
 struct Surface {
     /// Keypad tokens typed since the last Enter.
     keypad: Vec<String>,
     followers: BTreeMap<u64, Follower>,
-    /// Presses sent to the app as taps; their release is dropped.
-    diverted: Vec<(String, Action)>,
+    /// CTL-83: what each held button pressed, so its release lets go of that.
+    held: Vec<Held>,
     /// Warnings for keys that need the app and found none.
     refusals: Vec<String>,
 }
@@ -522,11 +535,6 @@ impl Surface {
 
     /// IPC-64: true when the app has the value, so the daemon does not run it.
     fn intercept(&mut self, device: &str, action: Action, v: &ActionValue, page: u16) -> bool {
-        let handle = matches!(action, Action::Upper(_) | Action::Lower(_));
-        if handle && matches!(v, ActionValue::Release) {
-            let at = (self.diverted.iter()).position(|(d, a)| d == device && *a == action);
-            return at.map(|i| self.diverted.remove(i)).is_some();
-        }
         if !matches!(v, ActionValue::Press) {
             return false;
         }
@@ -557,13 +565,47 @@ impl Surface {
                     Target::PageSlot { page, slot } => (page, slot),
                     _ => return false,
                 };
-                self.diverted.push((device.to_string(), action));
                 json!({"tap": {"page": page, "slot": slot}})
             }
             _ => return false,
         };
         self.send(device, body);
         true
+    }
+
+    /// CTL-83: remembered once, as some controllers never send a release.
+    fn hold(&mut self, held: Held) {
+        if !self.held.contains(&held) {
+            self.held.push(held);
+        }
+    }
+
+    /// CTL-83: let go of all this input pressed, wherever it is by now.
+    fn let_go(&mut self, device: &str, input: &Input, engine: &Engine, at: f64) -> Vec<Command> {
+        let mut out = Vec::new();
+        self.held.retain(|h| {
+            if h.device != device || h.input != *input {
+                return true;
+            }
+            // A deleted playback, and a cue that leaving Unfold already let go of: nothing to do.
+            let there = engine.playback(h.id).is_some_and(|p| {
+                h.cue.is_none_or(|cue| {
+                    engine.unfold().is_some_and(|u| u.playback == h.id)
+                        && p.cues.iter().any(|c| c.number == cue)
+                })
+            });
+            if there {
+                out.push(Command::PlaybackButton {
+                    id: h.id,
+                    button: h.button,
+                    on: false,
+                    at,
+                    cue: h.cue,
+                });
+            }
+            false
+        });
+        out
     }
 }
 
@@ -583,6 +625,7 @@ impl Tick<'_> {
         action: Action,
         values: &[ActionValue],
         device: &str,
+        input: &Input,
         surface: &mut Surface,
     ) -> Vec<Command> {
         let engine = self.engine;
@@ -593,6 +636,11 @@ impl Tick<'_> {
                 continue;
             }
             let pressed = matches!(v, ActionValue::Press);
+            // CTL-83: a release does not look at the slot again.
+            if let (Action::Upper(_) | Action::Lower(_), ActionValue::Release) = (action, v) {
+                out.extend(surface.let_go(device, input, engine, self.now));
+                continue;
+            }
             let cmd = match (action, v) {
                 (Action::Fader(t), ActionValue::Level(level)) => match cue_slot(engine, t) {
                     // CTL-76: the cue of the slot; the append and empty slots do nothing.
@@ -610,10 +658,7 @@ impl Tick<'_> {
                 (Action::Gm, ActionValue::Level(level)) => {
                     Some(Command::GrandMasterSet { level: *level })
                 }
-                (
-                    Action::Upper(t) | Action::Lower(t),
-                    ActionValue::Press | ActionValue::Release,
-                ) => {
+                (Action::Upper(t) | Action::Lower(t), ActionValue::Press) => {
                     let button = match action {
                         Action::Upper(_) => HandleButton::Upper,
                         _ => HandleButton::Lower,
@@ -622,12 +667,21 @@ impl Tick<'_> {
                         Some(c) => c.map(|(id, cue)| (id, Some(cue))),
                         None => resolve(engine, t).map(|id| (id, None)),
                     };
-                    target.map(|(id, cue)| Command::PlaybackButton {
-                        id,
-                        button,
-                        on: pressed,
-                        at: self.now,
-                        cue,
+                    target.map(|(id, cue)| {
+                        surface.hold(Held {
+                            device: device.to_string(),
+                            input: input.clone(),
+                            id,
+                            button,
+                            cue,
+                        });
+                        Command::PlaybackButton {
+                            id,
+                            button,
+                            on: true,
+                            at: self.now,
+                            cue,
+                        }
                     })
                 }
                 (Action::Dbo, ActionValue::Press | ActionValue::Release) => {
@@ -1304,9 +1358,13 @@ impl Control {
             }
             for (b, input, reading, raw) in items {
                 let win = base.map(|base| (self.window, base));
-                // An unbound Mackie fader does nothing (CTL-31).
-                let Some(action) = route(b.action, win, fpp) else {
-                    continue;
+                // An unbound Mackie fader does nothing (CTL-31), but lets go (CTL-83).
+                let action = match route(b.action, win, fpp) {
+                    Some(a) => a,
+                    None if (dev.states.get(&input)).is_some_and(|s| s.lets_go(b, reading)) => {
+                        b.action
+                    }
+                    None => continue,
                 };
                 let motor = win.is_some() && input.kind == Kind::PitchBend;
                 // Motor faders never pick up (CTL-13).
@@ -1326,7 +1384,7 @@ impl Control {
                     }
                     continue;
                 }
-                let cmds = tick.commands(action, &values, name, &mut self.surface);
+                let cmds = tick.commands(action, &values, name, &b.input, &mut self.surface);
                 if cmds.is_empty() {
                     continue;
                 }
@@ -2115,6 +2173,7 @@ impl Control {
             (k.thread, k.busy_warned) = (None, false);
             k.pending.clear();
             k.states.clear();
+            k.down_on.clear();
             k.feedback.clear();
             k.outbox.clear();
             k.learned_down.clear();
@@ -2174,9 +2233,10 @@ impl Control {
             if self.locked {
                 let want = Input::Deck(input);
                 let mapping = dev.mapping.as_ref().and_then(|n| self.mappings.get(n));
+                let page = k.down_on.get(&input).copied().unwrap_or(k.page);
                 let lets_go = dev.enabled
                     && (mapping.and_then(|map| {
-                        (map.bindings.iter()).find(|b| b.input == want && deck::on_page(b, k.page))
+                        (map.bindings.iter()).find(|b| b.input == want && deck::on_page(b, page))
                     }))
                     .zip(k.states.get(&input))
                     .is_some_and(|(b, s)| s.lets_go(b, reading));
@@ -2254,8 +2314,17 @@ impl Control {
             };
             for (input, reading) in inputs {
                 let want = Input::Deck(input);
+                // CTL-83: a release goes to the binding its press went to.
+                let page = match reading {
+                    Reading::Button(true) => {
+                        k.down_on.insert(input, k.page);
+                        k.page
+                    }
+                    Reading::Button(false) => k.down_on.remove(&input).unwrap_or(k.page),
+                    _ => k.page,
+                };
                 let Some(b) =
-                    (mapping.bindings.iter()).find(|b| b.input == want && deck::on_page(b, k.page))
+                    (mapping.bindings.iter()).find(|b| b.input == want && deck::on_page(b, page))
                 else {
                     continue;
                 };
@@ -2292,7 +2361,7 @@ impl Control {
                     current,
                     Resolution::Normal,
                 );
-                let cmds = tick.commands(b.action, &values, name, &mut self.surface);
+                let cmds = tick.commands(b.action, &values, name, &b.input, &mut self.surface);
                 out.extend(cmds.into_iter().map(|c| (name.clone(), c)));
             }
         }

@@ -1,8 +1,14 @@
 # engine — State
 
-_Last updated: 2026-12-23 (FIX-127, FIX-128, FIX-160, FIX-163, FIX-167)_
+_Last updated: 2026-12-23 (FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
 
 ## Current step
+FIX-171 (2026-12-23, CTL-83): `Surface::held` in the daemon's `control.rs` remembers per device and input which playback or cue an `upper` or
+`lower` pressed; a release lets go of that and never looks at the slot (`let_go`). Nothing remembered = nothing sent, so a press the app
+took as a tap needs no list of its own. An unbound Mackie fader still lets go, and a deck key's release uses the deck page of its press
+(`DeckDev::down_on`). A disconnect keeps the memory: the next press and release of that button lets go. Run
+`tests/manual/runs/2026-12-23-FIX-170-171.md`.
+
 FIX-163 (2026-12-23, PBK-13, 17): what is merged into a running Mode 2 look follows its fader. The programmer has changed `held` by then, so
 the look keeps a copy of `held` from its fire (`PlaybackState::before`, one per tick, shared) and `add_merged_origins` reads the origin
 from it, in every tick and in `kill_playback`. A look a timeline fires gets its copy in the tick after the event, so a jump makes one at most;

@@ -449,7 +449,7 @@ impl Control {
                 false => &mut fresh,
             };
             let values = state.apply(b, item.reading, None, Resolution::Normal);
-            let cmds = tick.commands(b.action, &values, "OSC", &mut self.surface);
+            let cmds = tick.commands(b.action, &values, "OSC", &b.input, &mut self.surface);
             if cmds.is_empty() {
                 continue;
             }
