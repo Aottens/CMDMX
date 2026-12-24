@@ -244,7 +244,8 @@ def cho_11_specs_pr_without_choices_section_fails():
 
 def cho_11_answered_questions_and_settled_lines_pass():
     for choices in (ANSWERED, ANSWERED * 3, ANSWERED + "- settled: the button stays grey\n" * 5,
-                    ANSWERED.replace("\n", "\r\n")):  # edited on github.com
+                    ANSWERED.replace("\n", "\r\n"),  # edited on github.com
+                    ANSWERED + "\n---\nGenerated with Claude\n", ANSWERED + "\n🤖 Generated with Claude\n"):
         out = choices_pr("## Choices\n" + choices)
         assert "tracking ok" in out, out
 
@@ -258,7 +259,8 @@ def cho_11_none_needed_wants_a_reason():
 
 def cho_11_open_question_fails():
     for line in ("- What does the old look do? → open", "- What does the old look do?", "- It fades → yes (Claude, 2026-12-24)",
-                 "- It fades → yes (owner)", "- settled:"):
+                 "- It fades → yes (owner)", "- settled:", "* Open one?", "  - Open one?", "2. Open one?", "Open one?",
+                 "* It fades → yes (owner, 2026-12-24)"):
         for before in (ANSWERED, "none needed: x\n"):
             out = choices_pr(f"## Choices\n{before}{line}\n")
             assert "not answered by the owner" in out, f"{line!r}: {out}"

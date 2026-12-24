@@ -65,8 +65,8 @@ that did not write it; and what was built is shown, not described.
   `## Choices` section in its description. It holds either `none needed: <why>`, or one line per question:
   `- <question> → <answer> (owner, <YYYY-MM-DD>)`, at most three, and any number of lines `- settled: <what>` (CHO-06).
 - **CHO-11** With `PR_TITLE` set, `scripts/check-tracking.py` fails when that section is missing, holds neither form,
-  holds more than three questions, or holds a line that is neither answered nor `settled:`. A question still open so keeps
-  the PR from merging. What counts as a criterion line, and as a change of one, is what the risk gate uses (ARV-05). In
+  holds more than three questions, or holds a line that is neither answered nor `settled:`, however it is written; what
+  follows a `---` line is a footer. A question still open so keeps the PR from merging. What counts as a criterion line, and as a change of one, is what the risk gate uses (ARV-05). In
   CI the PR is compared with the commit it merges into, elsewhere with the point where the branch left `origin/main`; in
   CI a comparison that cannot be made is an error, not a pass.
 

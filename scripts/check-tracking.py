@@ -239,10 +239,12 @@ if title:  # CHO-11
     changed = changed_criteria()
     choices = pr_section("Choices")
     if changed or title.startswith("specs:"):
-        lines = [l.strip() for l in choices.splitlines() if l.startswith("- ")]
+        # Every line counts, however it is written, up to a footer: an open question must not hide as `* ` or as text.
+        body = re.split(r"^(?:---|🤖)", choices, maxsplit=1, flags=re.M)[0]
+        lines = [l.strip() for l in body.splitlines() if l.strip()]
         answered = [l for l in lines if re.fullmatch(r"- .*\w.* → .*\w.* \(owner, \d{4}-\d\d-\d\d\)", l)]
         for line in lines:
-            if line not in answered and not re.match(r"- settled: *\w", line):
+            if line not in answered and not re.match(r"- settled: *\w|none needed:", line):
                 errors.append(f"PR description: ## Choices has a line that is not answered by the owner: {line[:60]}")
         if len(answered) > MAX_CHOICES:
             errors.append(f"PR description: ## Choices has {len(answered)} questions, at most {MAX_CHOICES}; split the spec (CHO-06)")

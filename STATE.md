@@ -59,6 +59,7 @@ Programming and small checks:
 - REL-26 names no patch series for the release installed now (`specs/modules/release.md:48`, #327): name one or none.
 - Buy the HWB-10 screen (Waveshare 15.6" HDMI, €170–240)? Apple Developer Program: when, and as whom (VS8-08)?
 - Port 7320: dashboard, phone remote (TRB-03). IDEA-88: hosting, mail, brand phase 7. Phases: IDEA-10, 29, 30, 47, 49.
+- ARV-05: may a spec change no operator notices merge by itself (`choices.md`)? Advice: not yet, after twenty PRs.
 - Contributor agreement (`BACKLOG.md`, open questions): CLA with assignment, or DCO plus a grant? Before outside code.
 
 ## Good to know
