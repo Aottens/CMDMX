@@ -149,11 +149,13 @@ struct LivePicture: NSViewRepresentable {
 
 // MARK: - Small controls
 
-/// A text field that sends on Return or on leaving it (not after Esc, UI-44); `onCommit` answers with the text to show
-/// for what it sent, or nil when it sent nothing, and half a second later the field shows what the engine holds (UI-52).
+/// A text field that sends on Return or, unless `sendsOnLeave` is false, on leaving it (not after Esc, UI-44);
+/// `onCommit` answers with the text to show for what it sent, or nil when it sent
+/// nothing, and half a second later the field shows what the engine holds (UI-52).
 private struct CommitField: View {
     let text: String
     var width: CGFloat = 54
+    var sendsOnLeave = true
     let onCommit: (String) -> String?
     @Environment(UIState.self) private var ui
     @State private var draft = ""
@@ -166,7 +168,7 @@ private struct CommitField: View {
             .textFieldStyle(.roundedBorder).font(Typo.mono(Typo.small)).frame(width: width)
             .focused($focus)
             .onSubmit(send)
-            .onChange(of: focus) { _, f in if !f { if ui.fieldEscaped { draft = text } else { send() } } }   // UI-44
+            .onChange(of: focus) { _, f in if !f { if ui.fieldEscaped || !sendsOnLeave { draft = text } else { send() } } }   // UI-44
             .onAppear { draft = text; held = text }
             // UI-92: typed text is never overwritten; a field still showing the engine's value follows it.
             .onChange(of: text) { old, new in held = new; if !focus || draft == old { draft = new } }
@@ -933,10 +935,10 @@ private struct LayerControls: View {
                 if e.source == "Text" {
                     HStack(spacing: 6) {
                         Text("Text").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
-                        CommitField(text: e.map?.text ?? "", width: 150) { s in
+                        CommitField(text: e.map?.text ?? "", width: 150, sendsOnLeave: false) { s in
                             change(e) { j in var m = (j["map"] as? [String: Any]) ?? [:]; m["text"] = s; j["map"] = m }
                             return s
-                        }.id(index)   // text typed for one layer is never sent to another
+                        }.id(index)   // a draft goes when another layer is picked; sent on Return only, as Remove layer puts another layer at this index
                     }
                 }
                 if e.kind == "Generator3" { volumeControls(e) }

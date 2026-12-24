@@ -4,7 +4,7 @@ _Last updated: 2026-12-24 (FIX-166, FIX-168)_
 
 ## Current step
 FIX-166 (2026-12-24, UI-52, UI-44, UI-92): `CommitField` in `Composer.swift` works as the `NumberField` of Playback Options: Return
-and leaving the field send, Esc drops; `onCommit` returns the text to show for what it sent, nil for nothing. FIX-168 (PAT-10,
+and leaving the field send (a Text only on Return, `sendsOnLeave`), Esc drops; `onCommit` returns the text to show for what it sent, nil for nothing. FIX-168 (PAT-10,
 UNDO-18): number, name and universe in Patch's Selected panel follow an undo; a number or name typed but not set stays. FIX-173
 found, older. Run `tests/manual/runs/2026-12-24-FIX-166-168.md`.
 
