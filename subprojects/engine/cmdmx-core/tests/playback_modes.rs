@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 use cmdmx_core::attribute::AttributeGroup::{B, P};
 use cmdmx_core::engine::{Engine, PlaybackSettingsChange};
 use cmdmx_core::palette::{Cell, Record, RecordMode, Window};
-use cmdmx_core::playback::{FaderMode, KillPoint, Playback, PlaybackRecord, Values};
+use cmdmx_core::playback::{FaderMode, KillPoint, Kind, Playback, PlaybackRecord, Values};
 use cmdmx_core::programmer::Item;
 use cmdmx_core::show::Meta;
 use cmdmx_core::value::{Reference, Stored, Value};
@@ -703,6 +703,146 @@ fn pbk_25_the_other_playback_of_the_group_is_killed() {
         1.0,
         "its fader stays up"
     );
+}
+
+/// Playbacks 1 (dimmer 201 and Zoom of wash 101) and 2 (dimmer 202), group 1, playback 1 in `mode`
+/// with a fade-out of 2 s; 1 at full from t = 0, then 2 fired at t = 1.
+fn group_pair(mode: FaderMode, change: impl FnOnce(&mut Playback)) -> Engine {
+    let mut e = rig();
+    let mut one = Playback {
+        fader_mode: mode,
+        group: Some(1),
+        ..Playback::new(1, 1, 1, values(&[(201, "Dimmer", 1.0), (101, "Zoom", 0.8)]))
+    };
+    one.cues[0].fade_out = Some(2.0);
+    change(&mut one);
+    e.add_playback(one);
+    e.add_playback(Playback {
+        group: Some(1),
+        ..Playback::new(2, 1, 2, values(&[(202, "Dimmer", 1.0)]))
+    });
+    e.set_fader(1, 1.0, 0.0).unwrap();
+    run(&mut e, 0.0, 1.0);
+    e.set_fader(2, 1.0, 1.0).unwrap();
+    e
+}
+
+/// FIX-176.
+#[test]
+fn pbk_25_a_mode1_look_fades_out_when_its_group_puts_it_out() {
+    let mut e = group_pair(FaderMode::Mode1, |_| {});
+    run(&mut e, 1.0, 2.0);
+    assert!(!active(&e, 1) && releasing(&e, 1), "off, still fading");
+    assert_eq!((ch(&e, 21), ch(&e, 22)), (128, 255));
+    assert_eq!(ch(&e, 5), 204, "LTP values are held");
+    run(&mut e, 2.025, 3.0);
+    assert_eq!(ch(&e, 21), 0);
+    assert!(!releasing(&e, 1));
+    assert_eq!(ch(&e, 5), 204);
+}
+
+#[test]
+fn pbk_25_other_looks_still_go_out_at_once() {
+    type Change = fn(&mut Playback);
+    let cases: [(&str, FaderMode, Change); 4] = [
+        ("mode 0", FaderMode::Mode0, |_| {}),
+        ("mode 2", FaderMode::Mode2, |_| {}),
+        ("no fade-out", FaderMode::Mode1, |p| {
+            p.cues[0].fade_out = Some(0.0);
+        }),
+        ("kill point fader at 0", FaderMode::Mode1, |p| {
+            p.kill_point = KillPoint::FaderAtZero;
+        }),
+    ];
+    for (what, mode, change) in cases {
+        let mut e = group_pair(mode, change);
+        run(&mut e, 1.0, 1.025);
+        assert_eq!(ch(&e, 21), 0, "{what}");
+        assert!(!active(&e, 1) && !releasing(&e, 1), "{what}");
+        assert_eq!(ch(&e, 5), 204, "{what}: LTP values are held");
+    }
+}
+
+#[test]
+fn pbk_25_a_look_that_is_still_fading_in_falls_from_where_it_is() {
+    // Half way a fade-in of 2 s, so half the fade-out is left.
+    let mut e = group_pair(FaderMode::Mode1, |p| p.cues[0].fade_in = 2.0);
+    run(&mut e, 1.0, 1.5);
+    assert_eq!(ch(&e, 21), 64);
+    run(&mut e, 1.525, 2.0);
+    assert_eq!(ch(&e, 21), 0);
+    assert!(!releasing(&e, 1));
+}
+
+#[test]
+fn pbk_25_a_look_already_fading_out_goes_on_as_it_was() {
+    let mut e = rig();
+    let mut one = Playback {
+        fader_mode: FaderMode::Mode1,
+        group: Some(1),
+        ..Playback::new(1, 1, 1, values(&[(201, "Dimmer", 1.0)]))
+    };
+    one.cues[0].fade_out = Some(2.0);
+    e.add_playback(one);
+    e.add_playback(Playback {
+        group: Some(1),
+        ..Playback::new(2, 1, 2, values(&[(202, "Dimmer", 1.0)]))
+    });
+    e.set_fader(1, 1.0, 0.0).unwrap();
+    run(&mut e, 0.0, 0.0);
+    e.set_fader(1, 0.0, 1.0).unwrap();
+    run(&mut e, 1.0, 1.975);
+    e.set_fader(2, 1.0, 2.0).unwrap();
+    run(&mut e, 2.0, 2.5);
+    assert!((63..=68).contains(&ch(&e, 21)), "{}", ch(&e, 21));
+    run(&mut e, 2.525, 3.025);
+    assert_eq!(ch(&e, 21), 0);
+}
+
+#[test]
+fn pbk_25_firing_again_during_the_fade_runs_beside_it() {
+    let mut e = group_pair(FaderMode::Mode1, |_| {});
+    run(&mut e, 1.0, 1.475);
+    // Its fader has to go to 0 first.
+    e.set_fader(1, 0.9, 1.5).unwrap();
+    run(&mut e, 1.5, 1.5);
+    assert!(!active(&e, 1));
+    e.set_fader(1, 0.0, 1.525).unwrap();
+    e.set_fader(1, 0.25, 1.525).unwrap();
+    run(&mut e, 1.525, 2.0);
+    assert!(active(&e, 1) && !active(&e, 2));
+    assert_eq!(ch(&e, 21), 128, "the fall is still above the fader");
+    run(&mut e, 2.025, 3.0);
+    assert_eq!(ch(&e, 21), 64, "then the fader holds it");
+}
+
+#[test]
+fn pbk_25_dbo_and_release_during_the_fade() {
+    let mut e = group_pair(FaderMode::Mode1, |_| {});
+    run(&mut e, 1.0, 1.475);
+    e.release_playback(1, 1.5).unwrap();
+    e.set_dbo(true);
+    run(&mut e, 1.5, 1.5);
+    assert_eq!((ch(&e, 21), ch(&e, 22)), (0, 0));
+    e.set_dbo(false);
+    run(&mut e, 1.525, 2.0);
+    assert_eq!(ch(&e, 21), 128, "a Release of what is off changes nothing");
+}
+
+#[test]
+fn pbk_25_a_cue_list_or_chase_goes_out_at_once_whatever_its_fader_mode() {
+    for kind in [Kind::Cues, Kind::Chase] {
+        let mut e = group_pair(FaderMode::Mode1, |p| {
+            let mut second = p.cues[0].clone();
+            second.number = 2.0.into();
+            p.cues.push(second);
+            p.kind = kind;
+        });
+        assert_eq!(ch(&e, 21), 255, "{kind:?}");
+        run(&mut e, 1.0, 1.025);
+        assert_eq!((ch(&e, 21), ch(&e, 22)), (0, 255), "{kind:?}");
+        assert!(!active(&e, 1), "{kind:?}");
+    }
 }
 
 // ---- PBK-26..28: Flash, Swop, Latch -------------------------------------------------------------

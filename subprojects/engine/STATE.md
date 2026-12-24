@@ -1,8 +1,12 @@
 # engine — State
 
-_Last updated: 2026-12-23 (FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
+_Last updated: 2026-12-24 (FIX-176; before it FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
 
 ## Current step
+FIX-176 (2026-12-24, PBK-25): `fire` puts a group mate in fader mode 1 out with the fall of PBK-47 (`start_htp_fall`, now with a duration):
+`fade_out` × its master, so full scale per fade-out. It is killed at once as before (`kill_playback`), so LTP, cue lists, chases, modes 0 and 2
+are unchanged. A timeline event brings its mates' masters up to its own moment first (`timeline_do`), so a jump gives the same fall.
+
 FIX-171 (2026-12-23, CTL-83): `Surface::held` in the daemon's `control.rs` remembers per device and input which playback or cue an `upper` or
 `lower` pressed; a release lets go of that and never looks at the slot (`let_go`). Nothing remembered = nothing sent, so a press the app
 took as a tap needs no list of its own. An unbound Mackie fader still lets go, and a deck key's release uses the deck page of its press

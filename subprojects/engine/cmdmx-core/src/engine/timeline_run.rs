@@ -1432,6 +1432,8 @@ impl Engine {
         }
         for &mate in &mates {
             self.timeline_settle_to(mate, s, None, run);
+            // PBK-25: a mode-1 fall starts from the master the mate has at `s`.
+            self.update_one(mate, s);
         }
         if let Some(state) = self.states.get_mut(&pb) {
             state.run.finish(s);
