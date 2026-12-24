@@ -2844,7 +2844,10 @@ final class EngineClient {
         // PBK-54: a record that may create a playback or a cue is remembered for the Legend softkey.
         if mode == nil || mode == "Append" || mode == "Insert" {
             let before = playbacks.first { $0.stored.page == page && $0.stored.slot == slot }
-            onStore?(page, slot, Set(before?.stored.cues.map(\.number) ?? []))
+            // PBK-54: a cue number the playback already holds is refused: nothing to legend.
+            if mode != nil || before?.cue(cue) == nil {
+                onStore?(page, slot, Set(before?.stored.cues.map(\.number) ?? []))
+            }
         }
         patch("playback.record", fields)
     }
