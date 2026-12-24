@@ -9,7 +9,10 @@ Talk to the owner in **Dutch**; write code, comments, specs and commits in **Eng
 
 1. **Spec first.** Every feature has a spec in `specs/modules/<module>.md` with numbered
    acceptance criteria (`ENG-01`, `OUT-03`, …). No code for a criterion that has no number.
-   If the spec is missing or unclear, write or extend it and stop for owner approval (gate 1).
+   If the spec is missing or unclear, write or extend it. The owner answers choices, he does not approve whole
+   specs (gate 1, `specs/modules/choices.md`). Have the `spec-reader` agent read what you wrote, mend what it finds, then put at most
+   three questions to him with the `keuzekaart` skill and stop until he has answered. Nothing an operator notices means
+   no card. A PR that changes a criterion says so under `## Choices` (checked, CHO-11).
    Before writing criteria, judge whether field research is needed (`specs/modules/research.md`); a `specs:` PR names
    its research file, or says why none was needed, under `## Research`.
 2. **Test second.** Each criterion gets a test carrying its id in the test name
@@ -19,6 +22,8 @@ Talk to the owner in **Dutch**; write code, comments, specs and commits in **Eng
    Sonnet subagent (`model: sonnet`) writes the smallest change that turns them green; the main
    session reviews the diff before it goes to the owner (owner preference, 2026-10-17). Run `cargo test` in
    `subprojects/engine` and `cargo clippy --all-targets -- -D warnings`.
+   **Then show it.** A build that carries out a card shows the owner each situation of that card as it now works, with
+   screenshots or a short recording in chat, before he is asked to merge (CHO-09).
 4. **Review.** One branch and one PR per build (see *Builds* below) on `github.com/Aottens/CMDMX`. Claude reviews it
    on GitHub and the risk gate gives it a lane (`specs/modules/autoreview.md`): a green PR merges by itself once the
    required checks pass, when the repository variable `AUTOMERGE` is `on` (the owner's switch); otherwise, and for
@@ -64,7 +69,7 @@ Use the project-management conventions from the `project-manage` skill when avai
 A build is one session, one branch and one PR. It holds one task or a few that belong together. Builds are
 written by lighter models, so the aim is a faster flow without a build outgrowing what one brief can carry.
 When a batch gets its build tasks, the main session proposes the builds in `BACKLOG.md`, in a `Builds:` line
-above the table, and the owner approves them with the spec. Look critically: a task standing alone needs a
+above the table, and the `spec-reader` checks them with the spec. Look critically: a task standing alone needs a
 reason too.
 
 - **Together** when the tasks are one behaviour across layers, one needs the other, or they change the same code.
