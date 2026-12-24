@@ -183,7 +183,7 @@ private struct FaderTab: View {
 
     var body: some View {
         OptionRow(label: "Fader mode", note: [
-            0: "Mode 0: the intensity follows the fader; position, colour and beam snap when the fader fires it.",
+            0: "Mode 0: the intensity follows the fader; position, colour and beam move over the fade in time when the fader goes up.",
             1: "Mode 1: as mode 0, and pulling the fader down fades the intensity out over the fade out time.",
             2: "Mode 2: times are ignored; the fader crossfades every value from what was there to the cue.",
         ][options.faderMode] ?? "") {
