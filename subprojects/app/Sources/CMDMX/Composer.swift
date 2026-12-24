@@ -149,22 +149,45 @@ struct LivePicture: NSViewRepresentable {
 
 // MARK: - Small controls
 
-/// A text field that sends on Return and shows the engine's value otherwise.
+/// A text field that sends on Return or, unless `sendsOnLeave` is false, on leaving it (not after Esc, UI-44);
+/// `onCommit` answers with the text to show for what it sent, or nil when it sent
+/// nothing, and half a second later the field shows what the engine holds (UI-52).
 private struct CommitField: View {
     let text: String
     var width: CGFloat = 54
-    let onCommit: (String) -> Void
+    var sendsOnLeave = true
+    let onCommit: (String) -> String?
+    @Environment(UIState.self) private var ui
     @State private var draft = ""
+    @State private var held = ""     // what the engine holds now, for the look back below
+    @State private var sent = 0
     @FocusState private var focus: Bool
 
     var body: some View {
         TextField("", text: $draft)
             .textFieldStyle(.roundedBorder).font(Typo.mono(Typo.small)).frame(width: width)
             .focused($focus)
-            .onSubmit { onCommit(draft); draft = text }
-            .onAppear { draft = text }
-            .onChange(of: text) { _, t in if !focus { draft = t } }
-            .onChange(of: focus) { _, f in if !f { draft = text } }
+            .onSubmit(send)
+            .onChange(of: focus) { _, f in if !f { if ui.fieldEscaped || !sendsOnLeave { draft = text } else { send() } } }   // UI-44
+            .onAppear { draft = text; held = text }
+            // UI-92: typed text is never overwritten; a field still showing the engine's value follows it.
+            .onChange(of: text) { old, new in held = new; if !focus || draft == old { draft = new } }
+            .task(id: sent) {   // UI-52
+                guard sent > 0 else { return }
+                let typed = draft
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if !Task.isCancelled, draft == typed { draft = held }
+            }
+    }
+
+    private func send() {
+        if draft == text { return }   // an untouched field never sends its rounded number
+        if let shown = onCommit(draft) {
+            draft = shown
+            sent += 1
+        } else {
+            draft = text
+        }
     }
 }
 
@@ -175,7 +198,10 @@ private struct NumberField: View {
     let onCommit: (Double) -> Void
     var body: some View {
         CommitField(text: String(format: format, value), width: width) { s in
-            if let d = Double(s.replacingOccurrences(of: ",", with: ".")), d.isFinite { onCommit(d) }
+            let typed = s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+            guard let d = Double(typed), d.isFinite, d != value else { return nil }
+            onCommit(d)
+            return String(format: format, d)
         }.numberEntry()
     }
 }
@@ -527,8 +553,14 @@ private struct PlaneRow: View, Equatable {
     /// Empty removes the bound; text that is no number is ignored.
     private func depthField(_ v: Double?, _ send: @escaping (Double?) -> Void) -> some View {
         CommitField(text: v.map(planNumber) ?? "", width: 48) { s in
-            if s.trimmingCharacters(in: .whitespaces).isEmpty { send(nil) }
-            else if let d = PlanSnap.number(s) { send(d) }
+            if s.trimmingCharacters(in: .whitespaces).isEmpty {
+                guard v != nil else { return nil }
+                send(nil)
+                return ""
+            }
+            guard let d = PlanSnap.number(s), d != v else { return nil }
+            send(d)
+            return planNumber(d)
         }.numberEntry()
     }
 }
@@ -903,9 +935,10 @@ private struct LayerControls: View {
                 if e.source == "Text" {
                     HStack(spacing: 6) {
                         Text("Text").font(Typo.ui(Typo.small)).foregroundStyle(t.fg2).frame(width: 52, alignment: .leading)
-                        CommitField(text: e.map?.text ?? "", width: 150) { s in
+                        CommitField(text: e.map?.text ?? "", width: 150, sendsOnLeave: false) { s in
                             change(e) { j in var m = (j["map"] as? [String: Any]) ?? [:]; m["text"] = s; j["map"] = m }
-                        }
+                            return s
+                        }.id(index)   // a draft goes when another layer is picked; sent on Return only, as Remove layer puts another layer at this index
                     }
                 }
                 if e.kind == "Generator3" { volumeControls(e) }

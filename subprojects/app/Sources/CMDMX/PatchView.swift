@@ -859,7 +859,10 @@ private struct SelectedPanel: View {
                 .onAppear { load(fixture) }
                 .onChange(of: ids) { _, _ in load(fixture) }
                 .onChange(of: sharedMode) { _, m in mode = m }
-                .onChange(of: fixture.address) { _, a in address = "\(a)"; universe = "\(fixture.universe)" }   // UI-75: a swap or undo moved it
+                .onChange(of: [fixture.universe, fixture.address]) { _, _ in address = "\(fixture.address)"; universe = "\(fixture.universe)" }   // UI-75: a swap or undo moved it
+                // FIX-168: an undo renumbered or renamed it; a value typed but not yet set stays.
+                .onChange(of: fixture.number) { old, new in if Int(number) == old { number = "\(new)" } }
+                .onChange(of: fixture.name) { old, new in if name == old { name = new } }
                 .onChange(of: exchange) { _, _ in if armed == .exchange { armed = nil } }
                 .onChange(of: fixtures.map(\.place)) { _, _ in placeText = (0..<4).map(sharedPlace); pitchText = sharedPitch() }   // a drag, an arrange or an undo moved them
             } else {
