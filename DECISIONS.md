@@ -5,6 +5,18 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-24 — Locate opens a closed shutter; a playback group fades a Mode 1 look out (PRG-38, PBK-25, FIX-175, FIX-176)
+
+**Decision (owner, after the LD run on 0.14.0):** Locate sends a shutter that rests in a dark range to its first open range. A look put
+out by its playback group goes as if its fader had gone to 0: in fader mode 1 its intensity fades over its fade-out time, in modes 0 and 2 at once.
+**Alternatives:** change the shutter's default at import (LIB-18), which also lights a look with only a Dimmer, kept for later; Titan's way
+for groups, where by default each playback fades by its own release time whatever its fader mode.
+**Reasoning:** Locate that leaves a lamp dark does not locate it. The manual already said "as if its fader had gone to 0", and a hard cut
+between two looks of a service is not what an operator with fade times set expects.
+**Reversal trigger:** a lamp that Locate starts strobing or moving, or operators who want a group change to be a cut in mode 1.
+
+---
+
 ## 2026-12-23 — Haze becomes a level; fader mode 2 stays as it is (PBK-17, PBK-25, IDEA-94)
 
 **Decision (owner):** a hazer that stays on with its fader at 0 is mended at the hazer: its output becomes a level as a dimmer is

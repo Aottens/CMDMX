@@ -13333,17 +13333,21 @@ fn locate_value(mode: &Mode, l: &LogicalAttribute) -> Value {
 
 /// First byte of the lowest open range, when the default lies in a dark one.
 fn open_from_dark(a: &AttributeDef) -> Option<u8> {
-    use crate::intensity::{fog, part, Part};
+    use crate::intensity::{fog, part, words, Part};
     let byte = (a.default.clamp(0.0, 1.0) * 255.0).round() as u8;
-    let is = |s, p| part(&a.slots, s) == p;
+    let is = |s: &crate::profile::Slot, p| part(&a.slots, s) == p;
     let dark = (a.slots.iter()).any(|s| (s.from..=s.to).contains(&byte) && is(s, Part::Dark));
     if !dark || fog(&a.slots) {
         return None;
     }
-    (a.slots.iter())
-        .filter(|s| is(s, Part::Open))
-        .map(|s| s.from)
-        .min()
+    // Only a name that says open, and no movement: not "Laser on", "Machine shutdown, all off" or
+    // "Ramp open/snap shut", which `part` calls open too.
+    let opens = |s: &&crate::profile::Slot| {
+        let n = s.name.to_lowercase();
+        let has = |any: &[&str]| words(&n).any(|w| any.contains(&w));
+        is(s, Part::Open) && has(&["open", "opened"]) && !has(&["ramp", "snap"])
+    };
+    a.slots.iter().filter(opens).map(|s| s.from).min()
 }
 
 /// PRG-26, 39, 54: who Highlight lifts and who it lowlights, per item, as the tick sees it.

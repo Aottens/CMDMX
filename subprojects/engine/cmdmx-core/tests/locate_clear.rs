@@ -1053,3 +1053,15 @@ fn prg_38_a_shutter_with_no_open_range_keeps_its_default() {
         { "name": "Open fog", "from": 4, "to": 255 } ]"#;
     assert_eq!(located_shutter(fog), vec![255, 0]);
 }
+
+#[test]
+fn prg_38_locate_skips_a_ramp_and_a_range_that_does_not_say_open() {
+    // High End Technobeam: the ramp lies below the open range.
+    let ramp = r#""slots": [ { "name": "Closed", "from": 0, "to": 127 },
+        { "name": "Ramp open/snap shut", "from": 128, "to": 247 },
+        { "name": "Open", "from": 248, "to": 255 } ]"#;
+    assert_eq!(located_shutter(ramp), vec![255, 248]);
+    let laser = r#""slots": [ { "name": "Blackout", "from": 0, "to": 9 },
+        { "name": "Laser on", "from": 10, "to": 255 } ]"#;
+    assert_eq!(located_shutter(laser), vec![255, 0]);
+}
