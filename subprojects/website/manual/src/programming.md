@@ -264,8 +264,8 @@ values: record them like any other.
 
 ## Locate, Highlight and Rem Dim
 
-- **Locate** brings the targets to a known state: intensity full, Pan and Tilt centred, open white,
-  using the levels from the fixture profile. The fixture buttons show `LOC`. Located values are not
+- **Locate** brings the targets to a known state: intensity full, shutter open, Pan and Tilt centred, open
+  white, using the levels from the fixture profile. The fixture buttons show `LOC`. Located values are not
   recorded. Turn a wheel on a located fixture and that attribute enters the programmer from where
   it is.
 - **Highlight** makes the targets stand out while you work: they go to full in open white, and

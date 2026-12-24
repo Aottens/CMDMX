@@ -166,7 +166,11 @@ editing the line (Back, Exit) stays in the client.
 - **PRG-38** Locate values. Per attribute in the locate mask: the profile's `locate` value;
   without one, an intensity attribute (I group and HTP, the virtual Dimmer included) 1.0, Pan and Tilt 0.5,
   Colour open white (1, 1, 1), an extra emitter 0 (white comes from the target colour,
-  ADR-005), any other attribute its `default` (LIB-03). Located values stay until a Clear that
+  ADR-005), any other attribute its `default` (LIB-03). A shutter (an LTP attribute of group I) whose
+  `default` lies in a dark range goes to the first byte of its first open range instead, when it has one
+  (dark and open by name, LIB-49/50, and only a name that says "open": not "Laser on", nor a ramp or snap; not a fog
+  channel); its own `locate` value still wins (*amended, FIX-175,
+  approved by owner 2026-12-24*). Located values stay until a Clear that
   empties the programmer, an Off (PRG-27, 40), a touch (PRG-24) or the fixture's removal; Locate
   again overwrites them. Locate with no targets is refused; Locate counts as a programmer
   change for PRG-03.
@@ -186,7 +190,7 @@ editing the line (Back, Exit) stays in the client.
   attribute" is every I-group HTP attribute, the virtual Dimmer included. Rem Dim counts as a
   programmer change for PRG-03.
   An LTP attribute of the I group (Strobe, Shutter) is not an intensity attribute for PRG-38,
-  39 and 41: Locate puts it at its `locate` value, else its `default`; Highlight changes it only
+  39 and 41: Locate puts it at its `locate` value, else its `default` (one that rests dark opens, PRG-38); Highlight changes it only
   through its own `highlight` value; Rem Dim leaves it alone (so neither ever starts a strobe).
   Added 2026-10-22 in review (the Showtec RGB par's Strobe channel is I-group LTP).
 - **PRG-42** Programmer settings in the show (`settings`, lenient load per field):
