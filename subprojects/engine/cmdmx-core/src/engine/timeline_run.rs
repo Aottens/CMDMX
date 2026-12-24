@@ -1380,11 +1380,11 @@ impl Engine {
         now: Timestamp,
     ) {
         let ti = key.track;
-        self.timeline_substeps(run, key.pos, s);
-        self.timeline_late_kills(run, key.pos, s);
-        self.timeline_expire(run, key.pos, s);
+        self.timeline_substeps(run, key.pos, at);
+        self.timeline_late_kills(run, key.pos, at);
+        self.timeline_expire(run, key.pos, at);
         self.timeline_lines(run, key.pos);
-        self.timeline_let_go(run, s);
+        self.timeline_let_go(run, at);
         let Some(t) = run.tracks.get(ti) else {
             return;
         };

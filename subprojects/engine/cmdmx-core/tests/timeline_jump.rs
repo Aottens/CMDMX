@@ -1793,3 +1793,27 @@ fn tml_09_a_look_that_a_chase_put_out_long_ago_stays_out() {
         }
     }
 }
+
+/// The same under a line that was falling: the look goes from the level it had at the chase's clip.
+#[test]
+fn tml_09_a_look_on_a_falling_line_that_a_chase_put_out_falls_from_where_it_was() {
+    let all = vec![
+        json!({"id": 1, "group": 1, "fader_mode": 1, "release_time": 0.0,
+            "cues": [{"fade_out": 4.0, "values": {"1": {"Dimmer": 1.0}}}]}),
+        json!({"id": 2, "group": 1, "kind": "Chase", "release_time": 0.0, "cues": [
+            {"number": 1, "values": {"2": {"Dimmer": 1.0}}}, {"number": 2, "values": {"2": {"Dimmer": 0.5}}}]}),
+        json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 30_000, "next_id": 9, "tracks": [
+            {"playback": 1, "clips": [{"id": 1, "start": 0, "points": [[0, 1.0], [4_000, 1.0], [6_000, 0.0]]}]},
+            {"playback": 2, "clips": [{"id": 2, "start": 5_000, "points": [[0, 1.0], [15_000, 1.0]]}]}]}}),
+    ];
+    let look = |frames: Vec<Vec<u8>>| -> Vec<Vec<u8>> {
+        frames.iter().map(|f| f[0..4].to_vec()).collect()
+    };
+    for t in [5.5, 7.0, 8.0, 12.0] {
+        let expected = look(played(&mut engine_of(FIXTURES, all.clone()), t, 3.0));
+        for from in [0.0, 25.0] {
+            let got = look(jumped(&mut engine_of(FIXTURES, all.clone()), from, t, 3.0));
+            close(&expected, &got, &format!("from {from} to {t}"));
+        }
+    }
+}
