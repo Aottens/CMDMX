@@ -242,7 +242,8 @@ On the Playback tab:
 - **Priority**: Low, Normal (the default), High, Programmer or Very high. See
   [Concepts](concepts.md#priority).
 - **Playback group**: None, or a number from 1 to 99. When a playback of a group comes up, every
-  other running playback of that group goes out, as if its fader had gone to 0. Its fader stays
+  other running playback of that group goes out, as if its fader had gone to 0: in fader mode 1 its
+  intensity fades out over its fade-out time, in modes 0 and 2 it goes at once. Its fader stays
   where it is, so it has to go to 0 and back before it runs again. Put the walk-in, worship and
   sermon looks in one group and raising one takes the others out.
 

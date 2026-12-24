@@ -4327,7 +4327,8 @@ impl Engine {
     }
 
     fn release_inner(&mut self, id: PlaybackId, now: Timestamp) {
-        self.start_htp_fall(id, now);
+        let release = self.playbacks.get(&id).and_then(|p| p.release_time);
+        self.start_htp_fall(id, release.unwrap_or(self.settings.release_time), now);
         self.kill_playback(id, true, None);
     }
 
@@ -4381,9 +4382,10 @@ impl Engine {
         Ok(())
     }
 
-    /// PBK-47: before a Release kills the playback, note each HTP level it outputs now (master
-    /// included); `merge_attribute` lets them fall to 0 beside the LTP release.
-    fn start_htp_fall(&mut self, id: PlaybackId, now: Timestamp) {
+    /// PBK-47, PBK-25: before a Release or a group kill takes the playback out, note each HTP level
+    /// it outputs now (master included); `merge_attribute` lets them fall to 0 in `duration`,
+    /// counted from the next tick.
+    fn start_htp_fall(&mut self, id: PlaybackId, duration: f32, now: Timestamp) {
         let (Some(state), Some(playback)) = (self.states.get(&id), self.playbacks.get(&id)) else {
             return;
         };
@@ -4436,7 +4438,6 @@ impl Engine {
         if entries.is_empty() {
             return;
         }
-        let duration = (playback.release_time).unwrap_or(self.settings.release_time);
         if let Some(state) = self.states.get_mut(&id) {
             state.falls.push(Release {
                 start: None,
@@ -5030,6 +5031,22 @@ impl Engine {
                 .map(|(other, _)| *other)
                 .collect();
             for other in others {
+                // PBK-25: in mode 1 a look's intensity falls as if its fader had gone to 0, full
+                // scale per fade-out from where its master is.
+                let fall = (self.playbacks.get(&other))
+                    .filter(|p| {
+                        !is_list(p)
+                            && p.fader_mode == FaderMode::Mode1
+                            && p.kill_point != KillPoint::FaderAtZero
+                    })
+                    .map(|p| p.times().fade_out)
+                    .filter(|fade_out| *fade_out > 0.0)
+                    .zip(self.states.get(&other));
+                if let Some((fade_out, state)) = fall {
+                    let duration = fade_out * state.master;
+                    let now = self.last_tick.unwrap_or_default(); // only a list reads it
+                    self.start_htp_fall(other, duration, now);
+                }
                 self.kill_playback(other, false, None);
             }
         }

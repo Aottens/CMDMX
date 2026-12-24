@@ -176,10 +176,16 @@ playback unless it says "per cue".
 - **PBK-24** `priority` (default `Normal`) is one of Titan's five levels and merges as ENG-01..04
   (unchanged); a changed priority applies from the next tick.
 - **PBK-25** **Playback groups:** `group` is `null` (default) or 1–99. When a playback with a
-  group fires, every other active playback with the same group is killed (PBK-19, with its own
-  release rules) as if its kill point were reached; its fader stays where it is and has to go to
-  0 and back up to fire again. Church: walk-in, worship and sermon looks in group 1, so raising
-  one takes the other out.
+  group fires, every other active playback with the same group goes out as if its fader had gone to 0
+  (*amended, FIX-176, approved by owner 2026-12-24*; Titan's default *Follow Playback* lets each fade by its own release
+  time, ours follows the fader mode). It is killed (PBK-19, with its own release rules) at once, and in fader mode 1 its
+  intensity falls from its level at that moment to 0 no faster than full scale per `fade_out` (PBK-16), beside the look
+  that fired, HTP as the fall of PBK-47. In fader modes 0 and 2, with `fade_out` 0 or kill point `FaderAtZero`, and on a
+  cue list or chase (the fader is their intensity at once, CUE-15), the intensity goes at once. LTP values stay held, or
+  release by the release mask from that moment. Its fader stays where it is and has to go to 0 and back up to fire again;
+  firing again, the fall runs on beside it. A Swop silences the fall, the Grand Master and DBO scale it as any output,
+  and a Release does not shorten it (the playback is off). Church: walk-in, worship and sermon looks in group 1, so
+  raising one takes the other out. Mode 1, `fade_out` 2 s, full, killed at t = 1 → 128 at t = 2, 0 at t = 3.
 
 ### Flash, Swop and Latch
 - **PBK-26** **Flash** held: the effective level is 1.0 and *m* jumps to 1.0, ignoring
@@ -297,7 +303,7 @@ playback unless it says "per cue".
 
 ### Changing what is recorded (IDEA-35 batch B, P1-29; approved by owner 2026-11-04)
 - **PBK-47** **Release fades intensity too** (K6; makes PBK-22 true, amends PBK-21, CUE-17). PBK-22, PBK-23 and every Release of a list or chase: each HTP attribute the playback outputs falls linearly from its level at that moment (fader and *m* included) to 0 over the release time; the attributes merge HTP as ever, so nothing falls below another source. Release time 0 is at once.
-  The playback is off and shown as releasing, so the fader rule of PBK-22 and the reset of CUE-17 hold. Firing again meanwhile: the LTP release stops as PBK-21, the HTP fall runs on beside the new fire, so nothing jumps. A kill by the fader, the kill point or a playback group, and effects (FX-24), stay as they are. Titan: channels always release with a fade, default 2 s; the manual does not name HTP. Today's engine releases LTP only. Dimmer full, release time 2 s, Release at t = 1 → 128 at t = 2, 0 at t = 3. Scenario `PBK-47-*.json`.
+  The playback is off and shown as releasing, so the fader rule of PBK-22 and the reset of CUE-17 hold. Firing again meanwhile: the LTP release stops as PBK-21, the HTP fall runs on beside the new fire, so nothing jumps. A kill by the fader or the kill point, and effects (FX-24), stay as they are; a playback group in fader mode 1 uses the same fall (PBK-25). Titan: channels always release with a fade, default 2 s; the manual does not name HTP. Today's engine releases LTP only. Dimmer full, release time 2 s, Release at t = 1 → 128 at t = 2, 0 at t = 3. Scenario `PBK-47-*.json`.
 - **PBK-48** **Include a cue** (B2; Titan: Include, then a playback's Select reloads the cue, Include Cue a numbered one, Set Mask limits it, a softkey includes or excludes shapes). `playback.include {id, cue?, mask?}` loads the cue through PRG-16: its own hard values (references stay references, cells as PRG-47) and, with FX in the mask (default all groups), its effect entries. No `cue`: a memory's cue or a running list's current one; a list that is off is refused ("Name a cue: Service is not running"). Tracked and dormant values do not come along, so Record Merge turns nothing tracked into hard. A cue with nothing of its own in the mask is refused ("Q3 holds nothing to include").
   Values already in the programmer for those attributes are overwritten, others stay. The items become the selection in the cue's order (own choice: the values can be changed at once). Like any programmer value they are on stage at once. One undo step. App (UI-42): Include + a handle sends no `cue`, Include + a cue row names it; a *Mask* softkey as Record's. On a list that is off the refusal keeps Include armed and connects that list (CUE-26), so its rows are there to tap (owner, 2026-11-04). Test `pbk_48_…`.
 - **PBK-49** **Update chooses its targets** (B4; Titan: Update opens softkeys of the palettes and playbacks that can be updated; select or deselect, Enter stores; a manually set attribute takes the palette out of the cue). `update.targets` answers the sender only (IPC-57): the active playbacks whose current cue holds (by CUE-52, PBK-13) a touched programmer attribute, and the palettes that hold one for that fixture, referenced by those cues first. `update {playbacks, palettes, update_mode?}` stores into all of them as one undo step:

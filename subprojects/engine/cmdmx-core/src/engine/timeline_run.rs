@@ -1218,18 +1218,12 @@ impl Engine {
                 && (run.tracks.get(key.track))
                     .and_then(|t| self.playbacks.get(&t.playback))
                     .is_some_and(|p| p.kind == PlaybackKind::Chase);
-            let s = if chase {
-                now // TML-09: a chase starts at its beginning
-            } else {
-                // An event on the moment of a tick happens exactly then: no float error left.
-                let behind = stamp_end - key.pos;
-                if behind > EPS {
-                    now - behind
-                } else {
-                    now
-                }
-            };
-            self.timeline_do(run, key, thing, s, now);
+            // An event on the moment of a tick happens exactly then: no float error left.
+            let behind = stamp_end - key.pos;
+            let at = if behind > EPS { now - behind } else { now };
+            // TML-09: a chase starts at its beginning.
+            let s = if chase { now } else { at };
+            self.timeline_do(run, key, thing, s, at, now);
             after = Some(key);
         }
         self.connected = connected; // TML-13: a chase the timeline fires takes no Go block
@@ -1374,21 +1368,23 @@ impl Engine {
         best
     }
 
-    /// One thing, at the moment `s`.
+    /// One thing, at the moment `s`; `at` is when it was on the line, which is not `s` for a chase
+    /// in a jump. What it puts out of its group goes at `at`.
     fn timeline_do(
         &mut self,
         run: &mut TimelineRun,
         key: Key,
         thing: Thing,
         s: Timestamp,
+        at: Timestamp,
         now: Timestamp,
     ) {
         let ti = key.track;
-        self.timeline_substeps(run, key.pos, s);
-        self.timeline_late_kills(run, key.pos, s);
-        self.timeline_expire(run, key.pos, s);
+        self.timeline_substeps(run, key.pos, at);
+        self.timeline_late_kills(run, key.pos, at);
+        self.timeline_expire(run, key.pos, at);
         self.timeline_lines(run, key.pos);
-        self.timeline_let_go(run, s);
+        self.timeline_let_go(run, at);
         let Some(t) = run.tracks.get(ti) else {
             return;
         };
@@ -1431,7 +1427,11 @@ impl Engine {
             }
         }
         for &mate in &mates {
-            self.timeline_settle_to(mate, s, None, run);
+            self.timeline_settle_to(mate, at, None, run);
+            // PBK-25: a mode 1 look falls from the master it has at `at`.
+            if !self.playbacks.get(&mate).is_some_and(is_list) {
+                self.update_one(mate, at);
+            }
         }
         if let Some(state) = self.states.get_mut(&pb) {
             state.run.finish(s);
@@ -1541,7 +1541,7 @@ impl Engine {
         }
         for mate in mates {
             if !self.states.get(&mate).is_some_and(PlaybackState::is_active) {
-                self.update_one(mate, s); // its release counts from `s`
+                self.update_one(mate, at); // its release counts from `at`
             }
         }
     }
