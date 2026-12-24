@@ -577,6 +577,14 @@ alone (found in the trial run; harness only).
 | LDB-02 | A first trial run of the skill on the installed `/Applications/CMDMX.app` (0.13.0) with one scenario: run file `tests/manual/runs/<date>-LD-0.13.0.md`, each finding a FIX row, nothing fixed. Needs LDB-01. | LDR-09..17 | S | done (2026-12-21, #597) |
 | LDB-03 | The LD runs as a fresh session started in the run folder, not as a subagent of the repo session, with a run-only `cmdmx-ld` MCP registration on the run's port: so the assistant is among its means (LDR-10) and no project instructions reach it (LDR-01); found in the trial run (`tests/manual/runs/2026-12-21-LD-0.13.0.md`). | LDR-01, LDR-10 | S | todo |
 
+### The owner answers choices, not specs (spec `choices.md`, IDEA-96)
+Builds: CHB-01 alone (a skill, an agent, a checker rule with its tests and the lines in `CLAUDE.md`; no app or engine code).
+
+| Id | Task (one sentence, verifiable) | Spec | Size | Status |
+|---|---|---|---|---|
+| CHB-01 | The project skill `.claude/skills/keuzekaart/SKILL.md`, the read-only agent `.claude/agents/spec-reader.md`, and `check-tracking.py` that fails a PR which changes a criterion, or a `specs:` PR, without a `## Choices` section whose questions are all answered; `cho_11_…` tests in `scripts/test_tracking.py`, the `trk_10_specs_…` and `rsc_09_…` tests follow; `CLAUDE.md` steps 1 and 3 say it. | CHO-01..12 | M | done (2026-12-24, #631) |
+| CHB-02 | A trial: the first spec that an operator notices goes through the reader and a card, `choices.md` itself is read by the spec reader, and a run file `tests/manual/runs/<date>-CHB-02.md` says what the reader found, how long the owner needed for the card and what he missed on it. | CHO-03..09 | S | todo |
+
 ### Auto-review: the harness merges what is safe (spec `autoreview.md`, IDEA-57; approved by the owner 2026-11-13)
 Builds: ARB-01 + ARB-02 (one behaviour, review then gate: the gate reads the review's findings); ARB-03 alone (it changes
 gate 2, may have to be reverted alone, and waits for five PRs in shadow);

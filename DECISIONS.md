@@ -5,6 +5,18 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-24 — The owner answers choices instead of approving specs (CHO-01..12, IDEA-96)
+
+**Decision (owner):** gate 1 is no longer reading and approving a spec. The owner gets at most three choices on a Dutch card he can
+answer on his phone, an agent that did not write the spec reads its text, and after the build he sees the situation he chose about.
+**Alternatives:** a summary above every spec, which still asks him to approve a text; no gate at all; the risk gate letting
+spec changes merge by themselves, left open in `choices.md`.
+**Reasoning:** the specs hold about 194 000 words, more than one person can check by reading. What only
+he knows is what an operator should see; whether a text contradicts another is better found by a reader that looks for it.
+**Reversal trigger:** a defect in a show that the spec described and the card did not mention, or cards he answers without reading.
+
+---
+
 ## 2026-12-24 — Locate opens a closed shutter; a playback group fades a Mode 1 look out (PRG-38, PBK-25, FIX-175, FIX-176)
 
 **Decision (owner, after the LD run on 0.14.0):** Locate sends a shutter that rests in a dark range to its first open range. A look put
