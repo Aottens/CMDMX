@@ -1,5 +1,4 @@
 # CMDMX — State
-
 The handoff, one screen: what is true now, what is next, what waits for whom. What was built is in `BACKLOG.md`, what
 works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py` checks it in CI (`tracking.md`).
 
@@ -51,6 +50,7 @@ Programming and small checks:
 - FIX-78: Undo on Mac 1 of Mac 2's step asks "done before this app opened?" (`EngineClient.swift:1987`, UI-79): fix how?
 - VIS-88: truss 4 m above the deck's top or the spot (`tools.rs:287`)?
 - VIS-97: *Pattern*, *Rot Wheel*, "Cycle gobos" as gobos too (`gobo.rs:12`)? VIS-16: mix a spot's two colour wheels?
+- LD run (24 Dec): Locate opens a closed shutter (FIX-175)? A playback group fades out (FIX-176)? Advice: yes, both.
 - LIB-08: 41 lamps with only white or UV LEDs stay lit under blackout (`qlcplus.rs:388`): a virtual dimmer? Advice: yes.
 - LIB-47: a dimmer per side (MARQ Gesture Beam Wash 102, 7 channels) stays lit: let blackout reach both? Advice: yes.
 - LIB-31: is a GDTF part with only a dimmer, or with hue, also a cell? The MAC 401 and StrobeX lose theirs (LIB-45).
