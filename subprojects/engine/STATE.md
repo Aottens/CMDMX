@@ -1,8 +1,12 @@
 # engine — State
 
-_Last updated: 2026-12-23 (FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
+_Last updated: 2026-12-24 (FIX-175; before it FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
 
 ## Current step
+FIX-175 (2026-12-24, PRG-38): `locate_value` opens a shutter that rests closed. `open_from_dark` reads the slots with `intensity::part`: the
+default lies in a dark one, then the first whose name says open wins, without ramp or snap (`part` calls "Laser on" and a ramp open too). A
+profile's own `locate` wins, a fog channel stays. The shutter's default itself (LIB-18) and Highlight (PRG-39) are unchanged.
+
 FIX-171 (2026-12-23, CTL-83): `Surface::held` in the daemon's `control.rs` remembers per device and input which playback or cue an `upper` or
 `lower` pressed; a release lets go of that and never looks at the slot (`let_go`). Nothing remembered = nothing sent, so a press the app
 took as a tap needs no list of its own. An unbound Mackie fader still lets go, and a deck key's release uses the deck page of its press
