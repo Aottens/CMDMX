@@ -122,6 +122,7 @@ the backlog, not the whole idea.
 | IDEA-94 | A hazer or smoke machine as a level of its own: 0 is always 0, a choice per machine whether blackout and the Grand Master reach it, perhaps one fader that holds all haze back | specced: `fixture-library.md` LIB-52..56, PAT-55, 56 (HAZ-01..03) | 1, after 0.14.0 | the profiles (LIB), PAT-54, ENG, GRM, PBK-17 (FIX-160) |
 | IDEA-95 | A control surface held on a page of its own: the screen shows page 1 while the controller plays page 4, so two rows of faders are at hand at once | specified and approved 2026-12-23 (P1-48, `control-surfaces.md` CTL-79..87, IPC-79, UI-112, 113); SPG-01..03 todo | 1, after 1.0 (owner 2026-12-23) | CTL, IPC, UI, AST |
 | IDEA-96 | The owner answers the few choices in a spec on a card on his phone instead of reading and approving the spec; a second Claude reads the text and he judges the result by what he sees | built (CHB-01); spec `choices.md` CHO-01..12; CHB-02 todo | harness, now (owner, 2026-12-24) | CHO: the harness (`CLAUDE.md`), `check-tracking.py`; ARV-05 stays as it is |
+| IDEA-97 | A release time on Flash: let the button go and the look fades out instead of dropping at once | triaged | 1, before 1.0 (owner 2026-12-24) | PBK, UI |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1749,3 +1750,21 @@ proposal below: "klinkt goed, kan je dit uitwerken".
 **What it touches now:** `CLAUDE.md` loop steps 1 and 3, the PR description, `check-tracking.py`. Not the risk gate: a
 changed criterion stays red, so the owner still merges it.
 **Open question:** may a spec change that an operator does not notice merge by itself (`choices.md`, *Owner question*)?
+
+### IDEA-97 — A release time on Flash (2026-12-24)
+**Owner's intent:** "als ik flash en dan loslaat, dat daar een release time op kan": letting a Flash go should fade the
+look out over a set time instead of dropping it at once.
+**The idea:** a time on the playback that Flash uses when it is let go: the intensity falls from full to where the fader
+stands. At 0 s, the default, Flash works as now.
+**What works today:** a released Flash follows its fader at once and ignores the fade-out time (PBK-26). If that kills the
+playback (fader at 0), the release time fades only the attributes in the release mask, such as colour and position, not
+the intensity (PBK-20); only a Release (PBK-22) fades the intensity over it (PBK-47), a fall Flash could use too.
+**Elsewhere:** Titan's Flash has no times either; its key profiles offer a separate *Timed Flash* (release notes v15.0),
+which by a forum answer uses the cue's own fade times (https://forum.avolites.com/viewtopic.php?p=17948). `playbacks.md`
+lists Timed Flash as out of scope for phase 1.
+**Triage:** phase 1, before 1.0 (owner, 2026-12-24); small. Next is its spec.
+**What it touches now:** nothing. Later PBK-26 and Playback Options, the show file, and Flash from the screen, MIDI, OSC
+and a Stream Deck alike.
+**Open questions:** a time of its own per playback, or the cue's fade-out? A fade-in on the press too, as Titan's Timed
+Flash? Does it hold for Swop, a latched Flash, cue lists, chases, group masters and unfolded cues? What does a second
+press during the fall do: back to full at once?
