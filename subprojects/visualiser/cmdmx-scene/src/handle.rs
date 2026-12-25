@@ -219,7 +219,7 @@ pub fn axis_point(from: [f32; 3], dir: [f32; 3], centre: [f32; 3], axis: usize) 
     let w0 = sub(from, centre);
     let (b, d, f) = (dot(dir, e), dot(dir, w0), dot(e, w0));
     let den = 1.0 - b * b;
-    (den > 1e-6).then(|| (f - b * d) / den)
+    (den > 1e-6).then_some((f - b * d) / den)
 }
 
 /// VIS-50: where the ray meets the ring's plane (about `axis`, a unit vector), its angle in degrees
