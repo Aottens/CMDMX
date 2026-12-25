@@ -1743,8 +1743,9 @@ devices keep banks of their own.
 look out over a set time instead of dropping it at once.
 **The idea:** a time on the playback that Flash uses when it is let go: the intensity falls from full to where the fader
 stands. At 0 s, the default, Flash works as now.
-**What works today:** a released Flash follows its fader at once and ignores the fade-out time (PBK-26). The release time
-(PBK-20) fades only the attributes in the release mask, such as colour and position, not the intensity.
+**What works today:** a released Flash follows its fader at once and ignores the fade-out time (PBK-26). If that kills the
+playback (fader at 0), the release time fades only the attributes in the release mask, such as colour and position, not
+the intensity (PBK-20); only a Release (PBK-22) fades the intensity over it (PBK-47), a fall Flash could use too.
 **Elsewhere:** Titan's Flash has no times either; its key profiles offer a separate *Timed Flash* (release notes v15.0),
 which by a forum answer uses the cue's own fade times (https://forum.avolites.com/viewtopic.php?p=17948). `playbacks.md`
 lists Timed Flash as out of scope for phase 1.
