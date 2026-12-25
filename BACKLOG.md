@@ -577,6 +577,14 @@ alone (found in the trial run; harness only).
 | LDB-02 | A first trial run of the skill on the installed `/Applications/CMDMX.app` (0.13.0) with one scenario: run file `tests/manual/runs/<date>-LD-0.13.0.md`, each finding a FIX row, nothing fixed. Needs LDB-01. | LDR-09..17 | S | done (2026-12-21, #597) |
 | LDB-03 | The LD runs as a fresh session started in the run folder, not as a subagent of the repo session, with a run-only `cmdmx-ld` MCP registration on the run's port: so the assistant is among its means (LDR-10) and no project instructions reach it (LDR-01); found in the trial run (`tests/manual/runs/2026-12-21-LD-0.13.0.md`). | LDR-01, LDR-10 | S | todo |
 
+### The owner answers choices, not specs (spec `choices.md`, IDEA-96)
+Builds: CHB-01 alone (a skill, an agent, a checker rule with its tests and the lines in `CLAUDE.md`; no app or engine code).
+
+| Id | Task (one sentence, verifiable) | Spec | Size | Status |
+|---|---|---|---|---|
+| CHB-01 | The project skill `.claude/skills/keuzekaart/SKILL.md`, the read-only agent `.claude/agents/spec-reader.md`, and `check-tracking.py` that fails a PR which changes a criterion, or a `specs:` PR, without a `## Choices` section whose questions are all answered; `cho_11_…` tests in `scripts/test_tracking.py`, the `trk_10_specs_…` and `rsc_09_…` tests follow; `CLAUDE.md` steps 1 and 3 say it. | CHO-01..12 | M | done (2026-12-24, #631) |
+| CHB-02 | A trial: the first spec that an operator notices goes through the reader and a card, `choices.md` itself is read by the spec reader, and a run file `tests/manual/runs/<date>-CHB-02.md` says what the reader found, how long the owner needed for the card and what he missed on it. | CHO-03..09 | S | todo |
+
 ### Auto-review: the harness merges what is safe (spec `autoreview.md`, IDEA-57; approved by the owner 2026-11-13)
 Builds: ARB-01 + ARB-02 (one behaviour, review then gate: the gate reads the review's findings); ARB-03 alone (it changes
 gate 2, may have to be reverted alone, and waits for five PRs in shadow);
@@ -803,6 +811,7 @@ tests, a fix block; done).
 | FIX-193 | The owner (2026-12-24, as FIX-192): the Tempo slider in the Effect window runs evenly over 0 to 600 BPM (`subprojects/app/Sources/CMDMX/ShapesWindows.swift:567`), so everything up to 60 BPM sits in its first tenth. Fine on the left and coarse on the right, 0 and 600 still at the ends: about 10 BPM at a quarter, 75 half way, 250 at three quarters. The app only places the knob; the engine's values do not change. | FX-38 | S | todo |
 | FIX-194 | The owner (2026-12-24, as FIX-192): while a shape follows a BPM master that exists, its own BPM does nothing (FX-09), yet the Tempo slider and the number field stay live (`subprojects/app/Sources/CMDMX/ShapesWindows.swift:563`, `:567`) and turning the Speed wheel changes the hidden value; only the source chip and the wheel's reading ("BPM 1") tell. The slider and the field go grey with "follows BPM 1" by them, and the wheel's reading says so too. On *Rate n* its own BPM still counts, so they stay live. | FX-09, FX-38, FX-40 | S | todo |
 | FIX-195 | The required check `engine (Rust)` failed on every open PR, docs-only ones included (seen on #630 and #631, 2026-12-24): CI installs the latest stable Rust, and clippy 1.101 now rejects a lazy `then` whose closure only divides floats (`unnecessary_lazy_evaluations`, `subprojects/engine/cmdmx-core/src/library/gdtf/export.rs:140`). Fixed: `then_some`, also on the two of the same shape in CMDMXVIZ (`subprojects/visualiser/cmdmx-scene/src/handle.rs:222`, `stage.rs:504`), whose own check skips a PR that leaves its code alone and so had not shown it yet; no behaviour changes. | SHW-49, VIS-49 | S | done (2026-12-24, #634) |
+| FIX-196 | Third review of #631 (minor): `scripts/check-tracking.py:251` looks for `none needed:` in the whole `## Choices` section, so one below the `---` of a footer counts as the answer. Fix: search `body`, the part above the footer, with a `cho_11_…` test of a settled line, `---` and `none needed: x`. | CHO-11 | S | todo |
 
 ### Every lamp has a dimmer the masters reach (FIX-112)
 Spec `fixture-library.md` LIB-47..51 with ENG-27, PAT-54 and SHW-51 (research `docs/research/named-dimmers.md`); approved by

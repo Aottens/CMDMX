@@ -18,6 +18,8 @@
   the title starts with `specs:`, and PR_BODY has a `## Tracking` section.
 - With a `specs:` PR_TITLE (RSC-09): PR_BODY has a `## Research` section holding the path of an existing
   docs/research/<topic>.md, or `none needed:` with a reason on the same line.
+- With PR_TITLE set (CHO-11): a PR that changes a criterion line under specs/, and every `specs:` PR, has a
+  `## Choices` section with `none needed: <why>` or at most MAX_CHOICES answered questions, none left open.
 
 With --summary <base> it prints, in Markdown, what this branch changes against <base>: new and
 moved BACKLOG and IDEAS rows and the open points of the run files it touches. CI writes it to the
@@ -27,6 +29,7 @@ moved to done/gate3 but README `## Status` is unchanged.
 
 Usage: scripts/check-tracking.py [--summary origin/main]  (PR_TITLE="core: … (VS2-26)" to check a title)
 """
+import importlib.util
 import os
 import re
 import subprocess
@@ -44,6 +47,7 @@ STATE_MAX_LINES = 70
 LD_SECTIONS = ["Build", "Scenarios", "What the LD tried", "Where it got stuck", "What it could not find",
                "Manual and app disagree", "Safety", "Open points"]
 STATE_SECTIONS = ["Now", "Next", "Waiting on the owner", "Blocked", "Owner to decide", "Good to know"]
+MAX_CHOICES = 3
 errors = []
 
 
@@ -195,9 +199,14 @@ for task in [] if title.startswith("specs:") else re.findall(TASK, title):  # TR
     if status.get(task) == "todo":
         errors.append(f"BACKLOG.md: {task} is in the PR title but still todo; set it to done (date, #PR)")
 
+def pr_section(name):
+    """The text under `## <name>` in PR_BODY, or "" when the section is missing."""
+    m = re.search(rf"^## {name}[ \t]*\r?\n(.*?)(?=^## |\Z)", os.environ.get("PR_BODY", ""), re.M | re.S)
+    return m.group(1) if m else ""
+
+
 if title.startswith("specs:"):  # RSC-09
-    m = re.search(r"^## Research[ \t]*\r?\n(.*?)(?=^## |\Z)", os.environ.get("PR_BODY", ""), re.M | re.S)
-    research = m.group(1) if m else ""
+    research = pr_section("Research")
     if not (re.search(r"none needed:[^\n<]*\w", research)
             or any((ROOT / f).is_file() for f in re.findall(r"docs/research/[\w.-]+\.md", research))):
         errors.append("PR description: a `specs:` PR needs a `## Research` section with an existing `docs/research/<topic>.md` or `none needed: <why>`")
@@ -205,6 +214,44 @@ if title.startswith("specs:"):  # RSC-09
 
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
+
+
+def changed_criteria():
+    """The files under specs/ whose criteria this branch changes, by the risk gate's own rule (ARV-05)."""
+    in_ci = os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+    # In CI, HEAD is the merge commit GitHub made and its first parent is main as it was then; origin/main may
+    # have moved on since. Elsewhere it is where the branch left main.
+    base = git("rev-parse", "--verify", "-q", "HEAD^1").strip() if in_ci else git("merge-base", "origin/main", "HEAD").strip()
+    if not base:
+        if in_ci:
+            errors.append("CHO-11: cannot compare the criteria with main: HEAD has no first parent (fetch-depth: 2 in tracking.yml)")
+        return []
+    spec = importlib.util.spec_from_file_location("risk_gate", ROOT / "scripts/risk-gate.py")
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    now = lambda f: (ROOT / f).read_text() if (ROOT / f).is_file() else ""
+    # --no-renames: a moved spec counts as its criteria leaving one file and arriving in another.
+    files = git("diff", "--no-renames", "--name-only", base, "--", "specs").splitlines()
+    return [f for f in files if f.endswith(".md") and gate.changes_criteria(git("show", f"{base}:{f}"), now(f))]
+
+
+if title:  # CHO-11
+    changed = changed_criteria()
+    choices = pr_section("Choices")
+    if changed or title.startswith("specs:"):
+        # Every line counts, however it is written, up to a footer: an open question must not hide as `* ` or as text.
+        body = re.split(r"^(?:---|🤖)", choices, maxsplit=1, flags=re.M)[0]
+        lines = [l.strip() for l in body.splitlines() if l.strip()]
+        answered = [l for l in lines if re.fullmatch(r"- .*\w.* → .*\w.* \(owner, \d{4}-\d\d-\d\d\)", l)]
+        for line in lines:
+            if line not in answered and not re.match(r"- settled:[^<]*\w|none needed:", line):
+                errors.append(f"PR description: ## Choices has a line that is not answered by the owner: {line[:60]}")
+        if len(answered) > MAX_CHOICES:
+            errors.append(f"PR description: ## Choices has {len(answered)} questions, at most {MAX_CHOICES}; split the spec (CHO-06)")
+        if not answered and not re.search(r"^none needed:[^\n<]*\w", choices, re.M):
+            why = f"changes criteria in {', '.join(changed)}" if changed else "is a `specs:` PR"
+            errors.append(f"PR description: this PR {why}, so it needs a `## Choices` section with `none needed: <why>` "
+                          "or `- <question> → <answer> (owner, <YYYY-MM-DD>)`")
 
 
 def summary(base):
