@@ -137,7 +137,7 @@ fn xy_of(c: &TargetColour) -> Option<[f64; 2]> {
     let y = 0.212_586_230_786 * r + 0.715_170_303_703 * g + 0.072_200_498_643 * b;
     let z = 0.019_297_215_492 * r + 0.119_183_864_581 * g + 0.950_497_125_132 * b;
     let sum = x + y + z;
-    (sum > 0.0).then(|| [x / sum, y / sum])
+    (sum > 0.0).then_some([x / sum, y / sum])
 }
 
 fn channel(defs: &mut Defs, it: &Item) -> String {
