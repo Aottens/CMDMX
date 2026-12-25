@@ -501,7 +501,7 @@ fn pipe_hit(o: [f32; 3], d: [f32; 3], l: f32, r: f32) -> Option<(f32, [f32; 3])>
     }
     let t = (-b - disc.sqrt()) / (2.0 * a);
     ((t > EPS) && (ox + t * dx).abs() <= l / 2.0)
-        .then(|| (t, [0.0, (oy + t * dy) / r, (oz + t * dz) / r]))
+        .then_some((t, [0.0, (oy + t * dy) / r, (oz + t * dz) / r]))
 }
 
 /// A room's floor, back wall and side walls, each met only from the inside; no ceiling, open front.
