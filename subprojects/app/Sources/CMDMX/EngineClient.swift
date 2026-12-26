@@ -2441,7 +2441,11 @@ final class EngineClient {
         if add { m["stack"] = "Add" }
         sendJSON("effect.apply", m)
     }
-    func applyEffectPalette(_ number: Int) { sendJSON("effect.apply", ["palette": number]) }
+    func applyEffectPalette(_ number: Int, add: Bool = false) {
+        var m: [String: Any] = ["palette": number]
+        if add { m["stack"] = "Add" }
+        sendJSON("effect.apply", m)
+    }
     func setEffect(_ param: String, _ value: Any) { sendJSON("effect.set", ["param": param, "value": value]) }
     func selectEffect(_ entry: Int) { sendJSON("effect.select", ["entry": entry]) }
     func removeEffect(_ entry: Int) { sendJSON("effect.remove", ["entry": entry]) }   // FX-68

@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-// The Shapes workspace (FX-36..42): Looks, Effect, Effects. Pure rendering of the engine's effect
+// The Shapes workspace (FX-36..42, FX-95): Looks (with the effect palettes) and Effect. Pure rendering of the engine's effect
 // state plus command sending. The curves drawn here are stills for the eye (a tile, the drawing
 // of EffectDrawing.swift); no output is computed in the app, the engine owns every effect value.
 
@@ -183,17 +183,6 @@ extension EngineClient {
     func master(_ kind: String, _ n: Int) -> PlaybackInfo? {
         playbacks.first { $0.stored.kind == kind && $0.stored.master?.number == n }
     }
-
-    /// FX-39 / FX-40: how an entry's speed reads in the Effects window: a followed master by name, else the reading.
-    func speedLabel(_ e: EffectEntry) -> String {
-        switch e.params.speedSource {
-        case .bpm(let n) where master("BpmMaster", n) != nil: return "BPM \(n)"
-        case .rate(let n) where master("RateMaster", n) != nil: return "Rate \(n)"
-        default:
-            let r = speedReading(path: e.shape.kind == .path, roundS: e.roundS, bpm: e.params.bpm)
-            return [r.value, r.note].compactMap { $0 }.joined(separator: " · ")
-        }
-    }
 }
 
 /// UI-71: only what it holds redraws when a master's tempo changes, not the whole Effect window.
@@ -229,33 +218,43 @@ enum SpeedTravel {
 
 private let groupNames = ["I": "Intensity", "P": "Position", "C": "Colour", "G": "Gobo", "B": "Beam", "E": "Effect", "S": "Shape", "FX": "FX"]
 
-// MARK: - Looks (FX-37)
+// MARK: - Looks (FX-37, FX-96)
+
+private enum LooksMode { case looks, shapes, palettes }
 
 struct LooksWindow: View {
     @Environment(\.theme) private var t
     @ShownProgrammer private var programmer
     @Environment(EngineClient.self) private var engine
     @Environment(UIState.self) private var ui
-    /// The Looks | Shapes switch (as Mix | Gels, UI-32): view state only.
-    @State private var raw = false
+    /// The Looks | Shapes | Palettes switch (as Mix | Gels, UI-32): view state only.
+    @State private var mode = LooksMode.looks
 
     var body: some View {
         let catalogue = engine.effectCatalogue
         let runnable = Set(programmer.runnableLooks)
+        // Read only while shown, so the window does not redraw for palettes otherwise.
+        let pool = mode == .palettes ? engine.palettes.filter { !$0.effects.isEmpty } : []
         PanelWindow(
             title: "Looks",
-            info: raw ? "raw shapes" : "\(runnable.count) of \(catalogue.looks.count) fit",
+            info: mode == .palettes ? "\(pool.count) palettes" : mode == .shapes ? "raw shapes" : "\(runnable.count) of \(catalogue.looks.count) fit",
             accessory: {
                 HStack(spacing: 2) {
-                    Button("Looks") { raw = false }.buttonStyle(ModeButton(on: !raw))
-                    Button("Shapes") { raw = true }.buttonStyle(ModeButton(on: raw))
+                    Button("Looks") { mode = .looks }.buttonStyle(ModeButton(on: mode == .looks))
+                    Button("Shapes") { mode = .shapes }.buttonStyle(ModeButton(on: mode == .shapes))
+                    Button("Palettes") { mode = .palettes }.buttonStyle(ModeButton(on: mode == .palettes))
                     Button("Add layer") { ui.addLayer.toggle() }.buttonStyle(ModeButton(on: ui.addLayer))   // FX-68
                 }
             }
         ) {
+            if mode == .palettes, pool.isEmpty {
+                Text("No effect palettes yet").font(Typo.ui(Typo.body)).foregroundStyle(t.fg3).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if mode == .palettes {
+                paletteGrid(pool)
+            } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    if raw {   // (the Steps section below is shown in both modes)
+                    if mode == .shapes {   // (the Steps section below is shown in both modes)
                         rawRow("Wave", catalogue.wave.map { EffectShape(.wave, $0) }, "I")
                         rawRow("Path", catalogue.path.map { EffectShape(.path, $0) }, "P")
                         rawRow("Colour", catalogue.colour.map { EffectShape(.colour, $0) }, "C")
@@ -277,7 +276,7 @@ struct LooksWindow: View {
                             }
                         }
                     }
-                    // FX-75: starts recording a step effect, in both modes.
+                    // FX-75: starts recording a step effect, in Looks and Shapes.
                     section("Steps", "FX") {
                         tile("Step effect", EffectShape(.steps, "Steps"), "FX", dimmed: false) {
                             engine.effectSteps("add"); engine.setEffectWheels(true); ui.selectedStep = nil
@@ -286,6 +285,24 @@ struct LooksWindow: View {
                 }
                 .padding(6)
             }
+            }
+        }
+    }
+
+    /// FX-39, FX-96: the effect palettes.
+    private func paletteGrid(_ pool: [PaletteInfo]) -> some View {
+        ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 6), spacing: 2) {
+                ForEach(pool) { p in
+                    let first = p.effects.first
+                    Cell(number: p.number,
+                         legend: p.legend.isEmpty ? (first?.look ?? first?.shape.title ?? "") : p.legend,
+                         icon: first.map { f in
+                             .effect(f.shape, tint: Theme.groupHue(engine.effectCatalogue.group(look: f.look, shape: f.shape)))
+                         }) { if ui.armedAllows(.effectCell, engine) { engine.applyEffectPalette(p.number, add: ui.addLayer) } }
+                }
+            }
+            .padding(3)
         }
     }
 
@@ -529,16 +546,58 @@ struct EffectWindow: View {
             info: entry.map { "\($0.members.count) fixtures" } ?? "",
             accessory: { EmptyView() }
         ) {
-            if let entry {
-                GeometryReader { geo in editor(entry, height: geo.size.height) }
-            } else {
+            if programmer.effects.isEmpty {
                 Text("Tap a look to start an effect").font(Typo.ui(Typo.body)).foregroundStyle(t.fg3)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                GeometryReader { geo in
+                    VStack(spacing: 0) {
+                        running(programmer.effects)   // outside the editor's `.id`: it keeps its scroll position
+                        if let entry { editor(entry, height: geo.size.height) } else { Spacer(minLength: 0) }
+                    }
+                }
             }
         }
         .onChange(of: recording, initial: true) { _, id in   // FX-102: once per entry
             if let id, id != opened { opened = id; tab = .shape; followsOpen = false }
         }
+    }
+
+    /// FX-96: one chip per programmer entry, the top layer first (FX-68).
+    private func running(_ entries: [EffectEntry]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) { ForEach(entries.reversed()) { chip($0) } }.padding(.horizontal, 10)
+        }
+        .frame(height: 26)
+        .padding(.top, 4)
+    }
+
+    private func chip(_ e: EffectEntry) -> some View {
+        let hue = Theme.groupHue(engine.effectCatalogue.group(look: e.look, shape: e.shape))
+        return HStack(spacing: 0) {
+            Button { engine.selectEffect(e.id); engine.setEffectWheels(true) } label: {   // FX-18, FX-17
+                HStack(spacing: 5) {
+                    Rectangle().fill(hue).frame(width: 3)
+                    if e.adds { Text("+").font(Typo.mono(Typo.body, .semibold)).foregroundStyle(hue) }
+                    Text(e.title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg).lineLimit(1)
+                    if e.recording { Text("REC").font(Typo.mono(Typo.small, .semibold)).foregroundStyle(t.red) }
+                    if e.finished { Text("\(numberText(e.params.cycles))×").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2) }   // FX-61
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button { engine.removeEffect(e.id) } label: {
+                Text("×").font(Typo.mono(Typo.body)).foregroundStyle(t.fg2).frame(width: 22).frame(maxHeight: .infinity).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(e.title)")
+        }
+        .opacity(e.finished ? 0.45 : 1)
+        .frame(height: 24)
+        .background(t.surf)
+        .overlay(Rectangle().strokeBorder(e.current ? t.blue : t.line, lineWidth: e.current ? 2 : hairline))
+        .clipShape(RoundedRectangle(cornerRadius: radius))
     }
 
     /// FX-95: only the tab's content scrolls. `.id`: a number half typed never goes to another effect.
@@ -1037,96 +1096,5 @@ private struct FlowChips<T: Equatable>: View {
                 Button { pick(item.1) } label: { Text(item.0).lineLimit(1).fixedSize() }.buttonStyle(ChipStyle(on: selected == item.1)).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-    }
-}
-
-// MARK: - Effects (FX-39)
-
-struct EffectsWindow: View {
-    @Environment(\.theme) private var t
-    @ShownProgrammer private var programmer
-    @Environment(EngineClient.self) private var engine
-    @Environment(UIState.self) private var ui
-    @State private var palettes = false
-
-    var body: some View {
-        let entries = programmer.effects
-        let pool = engine.palettes.filter { !$0.effects.isEmpty }
-        PanelWindow(
-            title: "Effects",
-            info: palettes ? "\(pool.count) palettes" : "\(entries.count) entries",
-            accessory: {
-                HStack(spacing: 2) {
-                    Button("Entries") { palettes = false }.buttonStyle(ModeButton(on: !palettes))
-                    Button("Palettes") { palettes = true }.buttonStyle(ModeButton(on: palettes))
-                }
-            }
-        ) {
-            if palettes {
-                if pool.isEmpty {
-                    hint("No effect palettes yet")
-                } else {
-                    ScrollView {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 6), spacing: 2) {
-                            ForEach(pool) { p in
-                                let first = p.effects.first
-                                Cell(number: p.number,
-                                     legend: p.legend.isEmpty ? (first?.look ?? first?.shape.title ?? "") : p.legend,
-                                     icon: first.map { f in
-                                         .effect(f.shape, tint: Theme.groupHue(engine.effectCatalogue.group(look: f.look, shape: f.shape)))
-                                     }) { if ui.armedAllows(.effectCell, engine) { engine.applyEffectPalette(p.number) } }
-                            }
-                        }
-                        .padding(3)
-                    }
-                }
-            } else if entries.isEmpty {
-                hint("No effects in the programmer")
-            } else {
-                ScrollView {
-                    VStack(spacing: 2) { ForEach(entries.reversed()) { row($0) } }.padding(3)   // FX-68: the top layer first
-                }
-            }
-        }
-    }
-
-    private func hint(_ text: String) -> some View {
-        Text(text).font(Typo.ui(Typo.body)).foregroundStyle(t.fg3).frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func row(_ e: EffectEntry) -> some View {
-        let hue = Theme.groupHue(engine.effectCatalogue.group(look: e.look, shape: e.shape))
-        return HStack(spacing: 8) {
-            Rectangle().fill(hue).frame(width: 3)
-            ShapeIcon(shape: e.shape, tint: hue, colours: e.colours).frame(width: 40, height: 24)
-            if e.adds { Text("+").font(Typo.mono(Typo.body, .semibold)).foregroundStyle(hue) }   // FX-68
-            Text(e.title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg).lineLimit(1)
-            if e.shape.kind == .steps {   // FX-75
-                Text("· \(e.steps.count) \(e.steps.count == 1 ? "step" : "steps")").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
-                if e.recording { Text("REC").font(Typo.mono(Typo.small, .semibold)).foregroundStyle(t.red) }
-            }
-            Spacer(minLength: 4)
-            Text("\(e.members.count)").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
-            Text(engine.speedLabel(e)).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).frame(minWidth: 56, alignment: .trailing)
-            if e.params.cycles > 0 {   // FX-61
-                Text("\(numberText(e.params.cycles))×").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
-            }
-            // Stop (FX-19) removes the current targets from their entries, so it is offered on the
-            // current row only: that entry is what the selection runs.
-            if e.current {
-                Button("Stop") { ui.learnOrRun("effect stop", engine) { engine.stopEffects() } }.buttonStyle(FlatButton(fill: .red, compact: true))
-            }
-        }
-        .opacity(e.finished ? 0.45 : 1)   // FX-61
-        .padding(.trailing, 6).frame(height: 34)
-        .background(t.surf)
-        .overlay(Rectangle().strokeBorder(e.current ? t.blue : t.line, lineWidth: e.current ? 2 : 1))
-        .clipShape(RoundedRectangle(cornerRadius: radius))
-        .contentShape(Rectangle())
-        .onTapGesture { engine.selectEffect(e.id); engine.setEffectWheels(true) }   // FX-18, FX-17
-        .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { g in   // FX-68: a swipe removes the entry
-            if abs(g.translation.width) > 60, abs(g.translation.width) > abs(g.translation.height) { engine.removeEffect(e.id) }
-        })
-        .contextMenu { Button("Remove") { engine.removeEffect(e.id) } }
     }
 }

@@ -727,7 +727,7 @@ enum GroupTaps {
 enum WindowKind {
     case groups, fixtures, colours, positions, beams, programmer, picker, cues, active
     /// FX-36: the Shapes workspace.
-    case looks, effect, effects
+    case looks, effect
 
     /// The palette window this is, if it is one.
     var paletteKind: PaletteWindowKind? {
@@ -752,7 +752,6 @@ enum WindowKind {
         case .active: ActivePlaybacksWindow()
         case .looks: LooksWindow()
         case .effect: EffectWindow()
-        case .effects: EffectsWindow()
         }
     }
 }
@@ -766,13 +765,14 @@ struct Workspace {
         Workspace(name: "Fixtures + Groups", windows: [.fixtures, .groups, .colours, .programmer]),
         Workspace(name: "Colour", windows: [.fixtures, .picker, .colours, .programmer]),
         Workspace(name: "Playbacks", windows: [.cues, .active, .fixtures, .programmer]),
-        Workspace(name: "Shapes", windows: [.looks, .effect, .fixtures, .effects]),
+        Workspace(name: "Shapes", windows: [.looks, .effect, .fixtures]),
     ]
     /// FX-36: its index (F5); the effect wheels are on while it shows.
     static let shapes = 4
 }
 
-/// The fixed 2x2 grid of one workspace, separated by 1 px hairlines. PLN-25: Expand gives the Fixtures window the whole
+/// The fixed 2x2 grid of one workspace, separated by 1 px hairlines; with three windows the second takes the whole right
+/// half (FX-95). PLN-25: Expand gives the Fixtures window the whole
 /// grid. The four cells stay in one fixed structure (each only changes its frame and offset), so no window is rebuilt and the
 /// Plan keeps its zoom and pan.
 struct WindowGrid: View {
@@ -783,10 +783,11 @@ struct WindowGrid: View {
         GeometryReader { geo in
             let w = (geo.size.width - 1) / 2, h = (geo.size.height - 1) / 2
             let big: Int? = ui.planExpand == workspace.name ? workspace.windows.firstIndex(of: .fixtures) : nil
+            let three = workspace.windows.count == 3
             ZStack(alignment: .topLeading) {
                 ForEach(0..<4, id: \.self) { i in cell(i, w, h, geo.size, big) }
                 VLine().frame(height: geo.size.height).offset(x: w).opacity(big == nil ? 1 : 0)
-                HLine().frame(width: geo.size.width).offset(y: h).opacity(big == nil ? 1 : 0)
+                HLine().frame(width: three ? w : geo.size.width).offset(y: h).opacity(big == nil ? 1 : 0)
             }
         }
     }
@@ -794,8 +795,9 @@ struct WindowGrid: View {
     @ViewBuilder private func cell(_ i: Int, _ w: CGFloat, _ h: CGFloat, _ whole: CGSize, _ big: Int?) -> some View {
         if let kind = workspace.windows[safe: i] {
             let isBig = big == i, hidden = big != nil && !isBig
+            let tall = i == 1 && workspace.windows.count == 3
             kind.view(workspace: workspace.name)
-                .frame(width: isBig ? whole.width : max(0, w), height: isBig ? whole.height : max(0, h)).clipped()
+                .frame(width: isBig ? whole.width : max(0, w), height: isBig || tall ? whole.height : max(0, h)).clipped()
                 .offset(x: isBig ? 0 : CGFloat(i % 2) * (w + 1), y: isBig ? 0 : CGFloat(i / 2) * (h + 1))
                 .opacity(hidden ? 0 : 1)
                 .allowsHitTesting(!hidden)
