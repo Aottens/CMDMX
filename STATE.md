@@ -9,8 +9,7 @@ works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py
 
 ## Next
 1. The service candidate (REL-26), with Easy on a tablet in it (IDEA-06; the owner's iPads: WRB-05 below).
-2. Before 1.0 (owner): the Effect window (FIX-192, then FXL-01..05) and effects that dip (DIP-01..03); FIX-139 and 140.
-   Then an LD run on its candidate (REL-35) and 1.0 on the owner's word; a patch: REL-26 below.
+2. Before 1.0 (owner): FIX-139, 140, 192, FXL-01..05, DIP-01..03; then the LD run (REL-35), his word; a patch: REL-26.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. The timeline (`timeline.md`): TLB-03, FIX-153, FIX-130; no release waits. A surface on its own page: SPG-01.
 5. Fixture extras wait on XTR-07's run below; the lamps blackout passes by on LIB-08 and LIB-47 (*Owner to decide*).
