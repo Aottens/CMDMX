@@ -123,6 +123,8 @@ the backlog, not the whole idea.
 | IDEA-95 | A control surface held on a page of its own: the screen shows page 1 while the controller plays page 4, so two rows of faders are at hand at once | specified and approved 2026-12-23 (P1-48, `control-surfaces.md` CTL-79..87, IPC-79, UI-112, 113); SPG-01..03 todo | 1, after 1.0 (owner 2026-12-23) | CTL, IPC, UI, AST |
 | IDEA-96 | The owner answers the few choices in a spec on a card on his phone instead of reading and approving the spec; a second Claude reads the text and he judges the result by what he sees | built (CHB-01); spec `choices.md` CHO-01..12; CHB-02 todo | harness, now (owner, 2026-12-24) | CHO: the harness (`CLAUDE.md`), `check-tracking.py`; ARV-05 stays as it is |
 | IDEA-97 | A release time on Flash: let the button go and the look fades out instead of dropping at once | triaged | 1, before 1.0 (owner 2026-12-24) | PBK, UI |
+| IDEA-98 | Playbacks on buttons, without a fader: a window of buttons for looks, shapes and zones, and a Record in the Composer and the Effect window that says where a look goes | triaged | 1, before 1.0 proposed; the owner confirms | PBK, UI, ZON |
+| IDEA-99 | An effects engine that explains itself: watch the owner make two effects from nothing, then design from where they stop | triaged | 1, before 1.0 proposed; the owner confirms | FX, UI |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1768,3 +1770,33 @@ and a Stream Deck alike.
 **Open questions:** a time of its own per playback, or the cue's fade-out? A fade-in on the press too, as Titan's Timed
 Flash? Does it hold for Swop, a latched Flash, cue lists, chases, group masters and unfolded cues? What does a second
 press during the fall do: back to full at once?
+
+### IDEA-98 — Playbacks on buttons, without a fader (2026-12-26)
+**Owner's intent:** after making a look in the Composer: "waar zet je het neer? Ik heb geen playback knoppen gevonden,
+alleen palettes. Misschien dat je een FX als playback wilt aanmaken, maar dat moet dan verplicht op een fader."
+**The idea:** a window of playback buttons beside the faders: Record, tap an empty button, and a tap starts or releases the
+look. Any playback can live there: a zone, a shape, a chase, a scene. And the Composer and the Effect window say where to
+put what was made, with a Record of their own that arms the same Record.
+**What works today:** a zone or a shape records as a fixture does: Record, then the legend of an empty strip, or into a
+palette or a cue. Every playback takes a fader's handle.
+**Elsewhere:** Onyx has *Virtual Playback Buttons*, pages of 100 buttons that hold cuelists, "instead of or in conjunction
+with" faders, and records DyLOS into a cuelist
+(https://support.obsidiancontrol.com/Content/Onyx_Manual/Playback/Virtual_Playback_Buttons.htm). MagicQ's Playbacks
+window shows all 202 playbacks as buttons and records to them (its manual, *Playback*). Titan saves a Pixel Mapper effect
+to a playback (https://manual.avolites.com/docs/effects/pixel-mapper). In grandMA3 a bitmap's values go into a preset or
+a cue (https://help.malighting.com/grandMA3/2.3/HTML/bitmap.html).
+**Triage:** phase 1 proposed, before 1.0; the owner confirms the phase.
+**What it touches now:** nothing. Later `playbacks.md` (virtual faders and executor buttons are out of scope there), `ui.md`,
+`zones.md` ZON-18, the show file, and pads, Stream Decks and OSC, which could play the buttons.
+**Open questions:** does a button hold its look at full, or with a level of its own? Toggle, or also Flash per button? Pages
+of their own, or the faders' pages?
+
+### IDEA-99 — An effects engine that explains itself (2026-12-26)
+**Owner's intent:** "verder moet de FX engine misschien intuitiever, dat zou nog wel echt een ding kunnen zijn."
+**What use showed so far:** a shape's speed seemed fixed while it followed a BPM master (FIX-194); the Speed slider and
+wheel are useless at a mover's slow tempo (FIX-192, 193); it is not clear where a finished effect goes (IDEA-98).
+**The idea:** first those rows; then watch the owner make one movement and one colour effect from nothing, note where they
+stop to think, and design from that. Perhaps speed as seconds per round for movement, and a start speed per kind of effect.
+**Triage:** phase 1 proposed, before 1.0; the owner confirms the phase.
+**What it touches now:** nothing. Later `effects.md` and the Shapes workspace in `ui.md`.
+**Open questions:** where did the owner get stuck, beyond the speed? Is it the words, the number of controls, or the order?

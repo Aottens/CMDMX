@@ -3,7 +3,7 @@ The handoff, one screen: what is true now, what is next, what waits for whom. Wh
 works in `README.md`; live in `scripts/dashboard.py`. `scripts/check-tracking.py` checks it in CI (`tracking.md`).
 
 ## Now
-- Phase 1: a well-working general DMX console. A whole Sunday service ran on CMDMX (owner, 2026-12-20), no fallback.
+- Phase 1: a well-working general DMX console. Three services, Christmas included, ran on it (owner).
 - The church runs on CMDMX; Lightkey stays installed there. Builds resumed (owner, 2026-12-21); `AUTOMERGE` is on.
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
