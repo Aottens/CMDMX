@@ -16,7 +16,7 @@ Setup: a fresh shows folder so the real one stays untouched, Art-Net to 127.0.0.
 
 ## Two colour layers (FX-91, FX-92)
 - [ ] Stap 1: pars 1–8 at full, a **ColourMix** cyan and black (crossfade 100 %, 60 BPM, spread 0°); *Add layer*, a
-      **ColourMix** magenta and black, crossfade 100 %, 60 BPM, Phase 180°. More › Stack row: the chips *Over*, *Add*,
+      **ColourMix** magenta and black, crossfade 100 %, 60 BPM, Phase 180°. Advanced › Stack row: the chips *Over*, *Add*,
       *Max*, *Multiply* show, *Over* lit. With *Over*: Art-Net shows only the top layer (magenta, black). Tap **Add**:
       each par runs cyan, (½, ½, 1) between, magenta, and back; never black.
 - [ ] Stap 2: tap **Max**: between cyan and magenta the pars pass (½, ½, ½) instead of (½, ½, 1).

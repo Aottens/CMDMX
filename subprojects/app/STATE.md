@@ -1,8 +1,15 @@
 # app — State
 
-_Last updated: 2026-12-26 (FXL-02)_
+_Last updated: 2026-12-26 (FXL-03, FXL-02)_
 
 ## Current step
+FXL-03 (2026-12-26, FX-95..97, FX-102): Shapes has three windows (`WindowGrid`: Looks, Fixtures, Effect on the right half); the
+Effects window is gone. `EffectWindow` holds the chips, the drawing, the `BigControl`s, *Follows* and the tabs (`EffectTab`); only the
+open tab scrolls. `EffectDrawing.swift` is one still `Canvas` for every kind; `dots` places the members by FX-08 at clock 0, so FXL-04
+moves those. Steps are tapped, dragged and swiped in it. Looks has *Looks | Shapes | Palettes*, and *Add layer* counts for a palette
+too. At 1280 × 800 the drawing has about 103 pt and the tab 107 pt, so *Goes to* (FXL-05) has some 48 pt to spare. Run
+`tests/manual/runs/2026-12-26-FXL-03.md`.
+
 FXL-02 (2026-12-26, FX-99..101): Speed, Size and Spread (Angle for a pixel effect) stand on top of the Effect window as `BigControl`s.
 A path reads seconds a round, the rest BPM (`speedReading`, shared with the Effects rows and the Speed wheel); `SpeedTravel` holds the
 slider's curve. Masters' live tempo redraws only what `WithMasters` holds (UI-71). `NumberField` sends when left and goes back after half

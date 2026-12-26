@@ -9,12 +9,13 @@ like any other value.
 ## The Shapes workspace
 
 Open it with **Shapes** on the rail, **F5** (or ⌘5), or the **Shapes & Effects** softkey in the
-Main softkeys. It has four windows:
+Main softkeys. It has three windows:
 
-- **Looks**, the gallery you start effects from;
-- **Effect**, the editor of the current effect;
-- **Fixtures**, to select what the effect runs on;
-- **Effects**, the effects in the programmer, with a tab for the effect palettes.
+- **Looks**, top left: the gallery you start effects from, with the effect palettes;
+- **Fixtures**, under it: to select what the effect runs on;
+- **Effect**, the whole right half: the effects that run, and everything that shapes the current one.
+
+![The Shapes workspace: Looks and Fixtures on the left, a circle on four washes in the Effect window on the right](images/shapes-workspace.png)
 
 When the workspace opens, the encoders are the **effect wheels** (see below).
 
@@ -56,11 +57,12 @@ are grouped as Intensity, Position, Colour and Beam, each with a small drawing o
 A **dimmed** look does not fit the selection: none of the fixtures has the attribute it moves (a
 circle needs Pan and Tilt). Tapping it does nothing but show a message.
 
-The **Looks | Shapes** switch at the top shows the plain shapes instead (sine, triangle, ramps,
+The **Looks | Shapes | Palettes** switch at the top shows the plain shapes with **Shapes** (sine, triangle, ramps,
 square, random, pulse, half sine, flicker, lightning and burst; circle, eight, square, triangle,
 lines, ballyhoo, spiral, star and random position for position; rainbow, hue shift, colour mix,
 fire and water). A wave started from there runs on the dimmer. A saw is the ramp up or down.
-Shows that use the newer shapes or looks do not open in releases from before them.
+Shows that use the newer shapes or looks do not open in releases from before them. **Palettes** shows the
+effect palettes (see [Effect palettes](#effect-palettes)); tap one to run it on the selected fixtures.
 
 Position and colour effects move *around* the current value: a circle on spots that a cue points
 at the pulpit circles the pulpit. Dimmer waves and the colour looks set the value themselves.
@@ -70,10 +72,37 @@ attribute replaces it for those fixtures.
 
 ## Shaping it: the Effect window
 
-The Effect window edits the **current** effect: the one you started last, or the one you tapped in
-the Effects window.
+The Effect window edits the **current** effect: the one you started last, or the one you tapped in its top row. From
+top to bottom it has the running effects, a large drawing, three controls, the *Follows* line and three tabs. Only what
+is in the open tab scrolls; the rest is always in view.
 
-On top are three controls, each with a slider and a number field. Type a number and press Return, or
+### The running effects
+
+The top row has one chip for every effect in the programmer. The first one is the effect that acts, or the top layer
+(see [Layers](#layers)); a layer that adds is marked **+**, and a step effect that records **REC**. An effect that has
+run its number of cycles dims and shows that number (`1×`); it stays until you clear or stop it. Tap a chip to make it the
+current effect. Its **×** takes that one effect out. The row scrolls sideways when it is full.
+
+### The drawing
+
+The drawing shows the current effect with a dot for every fixture where it sits in the cycle, so you see what the
+spread, wings and groups do before you look up at the rig:
+
+- a **movement** as the path the beams follow, with the dots on it;
+- a **wave** as one cycle, low to high, with the dots on the curve;
+- a **colour** effect as the band of colours it runs through;
+- a **step effect** as a block for every step, as wide as its time; tap a block to edit that step;
+- a **pixel effect** as the canvas it is drawn on, with every fixture or cell at its place; drag to move its centre.
+
+With **Size →** the dots grow or shrink along the row, as the effect does. With more than 64 fixtures it shows 64 of them.
+
+The drawing also says why an effect shows nothing. A hue shift on a white base does nothing ("The base colour is white:
+Hue shift shows nothing"). A colour or position effect on fixtures at intensity 0 cannot be seen ("Intensity is 0: this
+effect shows nothing"): give them some intensity, for example `@100`.
+
+### Speed, Size and Spread
+
+Under the drawing are three controls, each with a slider and a number field. Type a number and press Return, or
 leave the field, to send it; Esc puts the old value back.
 
 - **Speed**, with a **Tap** button to tap the tempo in. A movement reads as seconds a round, with the BPM beside it
@@ -93,9 +122,11 @@ Slow movement is easy to set with a BPM master. Record a BPM master, set its *Fa
 maximum* to for example 3 on its Master tab, and choose it under *Follows*. The whole fader then runs from standing
 still to a round in 20 s.
 
+### Follows
+
 Under the three controls the **Follows** line says what the effect takes from masters, for example "Follows: BPM 1,
-Drums, 96 BPM · Size 2, 50 %", or "Follows: own tempo · own size". Tap it for a list in place of the rest of the
-window, and tap it again to close:
+Drums, 96 BPM · Size 2, 50 %", or "Follows: own tempo · own size". Tap it for a list in place of the
+tabs, and tap it again to close:
 
 - **Tempo**: **own tempo**, **BPM 1** to **BPM 8** (follow a BPM master) or **Rate 1** to **Rate 4** (its own speed
   times a rate master).
@@ -106,49 +137,53 @@ window, and tap it again to close:
 Masters that exist come first, with their name and value. The others are greyed but can be chosen; until you make
 one with that number the effect keeps its own tempo or size.
 
-Below the line, from top to bottom:
+### The three tabs
 
-- **Shape**: a row of small drawings of the shapes of the same kind; tap one to change the effect's
-  shape and keep everything else (a dimmer wave becomes a flicker, a circle a star).
-- **Size →** and **Speed →**: the size and the speed at the last fixture, the first being 100 % (see
-  [Spreads](#spreads)).
-- **0°, 90°, 180°, 360°** set the spread at once, and **Every n** makes every n-th fixture move together
-  ("1 in 3").
+A tab shows only the controls the shape uses.
 
-Under those chips a **strip** shows one cycle of the shape with a dot for every fixture where it sits
-in the cycle, so you see what spread, wings and groups do before you look up at the rig.
+![The three tabs of a dimmer chase: Spread, Shape and Advanced](images/effect-tabs.png)
 
-**More** folds out the rest:
+**Spread** says how the effect runs over the fixtures:
 
+- **0°, 90°, 180°, 360°** set the spread at once.
 - **Direction**: → forward, ← backward, ↔ there and back.
-- **Phase**: shifts the whole effect in its cycle.
 - **Wings**: splits the fixtures in mirrored parts, so a chase runs in from both ends.
+- **Every n** makes every n-th fixture move together ("1 in 3"); **Blocks** makes n neighbours move as one.
 - **Flip**: turns the wings, groups and blocks around, so a chase on wings runs from the middle
   out instead of in.
-- **Groups** and **Blocks**: every n-th fixture together, or n neighbours as one.
 - **Order**: **Reverse**, **Shuffle** or **Sort** the fixtures of the running effect without
   restarting it. A shuffled dimmer chase is a random chase, and it replays in the same order from
   a cue.
-- **Mode**: **Rel** moves around the current value, **Abs** sets the value itself; with Abs,
-  **Top** is the highest value.
+- **Size →** and **Speed →**: the size and the speed at the last fixture, the first being 100 % (see
+  [Spreads](#spreads)).
+
+**Shape** says what the effect looks like:
+
+- A row of small drawings of the shapes of the same kind; tap one to change the effect's
+  shape and keep everything else (a dimmer wave becomes a flicker, a circle a star).
 - **Width** (square, pulse and burst): how long each fixture is on, or how much of the cycle the
   pulse or the burst takes.
 - **Crossfade** and the **colour list** (colour mix only): the colours it steps through, and how
   much it fades between them. Add the current colour, move colours left or right, or remove them.
+- For a step effect the step you tapped in the drawing (see [Step effects](#step-effects)), for a pixel effect its
+  picture (see [Pixel effects](#pixel-effects)).
+
+**Advanced** has what you need less often:
+
+- **Phase**: shifts the whole effect in its cycle.
+- **Mode**: **Rel** moves around the current value, **Abs** sets the value itself. For a wave with Abs,
+  **Top** is the highest value.
 - **Cycles**: **∞** (the default, the field empty) runs the effect on and on; a number from 0.1 to 1000 runs it that many
   cycles and then leaves the fixtures at their base. With a spread, each fixture starts its cycles in turn, so a
   dimmer wave with 1 cycle rolls once through the rig. A part cycle stops mid-shape: 0.5 on a pan sweep swings
   out and back once. **Restart** runs a finished one-shot again.
-
-Only the controls the shape uses are shown. A hue shift on a white base shows nothing, and the
-window says so under the Follows line. So does a colour or position effect on fixtures at intensity 0
-("Intensity is 0: this effect shows nothing"): give them some intensity, for example `@100`.
+- **Stack** and **Blend**: how the effect joins what runs below it (see [Layers](#layers)).
 
 ## The effect wheels
 
 When the Shapes workspace opens, the encoders on the screen, on the BCF2000 and in TouchOSC act
 on the current effect. Tap an attribute tab (I, P, C …) to get that group's wheels, for example the
-Dimmer under I; the **FX** tab, a look or a row in the Effects window brings the effect wheels back:
+Dimmer under I; the **FX** tab, a look or a chip in the Effect window brings the effect wheels back:
 
 | Page | Wheels |
 | --- | --- |
@@ -167,14 +202,7 @@ follows a BPM master it shows the master's tempo and "follows BPM 1", and turnin
 The Speed wheel steps about 3 % of the tempo, and never less than 0.1 BPM: small steps on a slow movement, larger ones
 on a fast chase. It goes from 0 (stopped) to 600 BPM.
 
-## The Effects window and the softkeys
-
-The **Effects** window lists every effect in the programmer: its look, the attribute group colour,
-how many fixtures and its tempo. An effect with a number of cycles shows it (`1×`), and its row dims once it has
-run them all; it stays in the programmer until you clear or stop it. The list runs top first: the effect on top is the
-one that acts, or the top layer (see *Layers* below), and a layer that adds is marked **+**. Tap a row to make it the
-current effect; swipe a row sideways (or right-click it, **Remove**) to take that one effect out. The **Palettes** tab
-shows the effect palettes (see below); tap one to run it on the selected fixtures.
+## The softkeys
 
 In the Shapes workspace the softkeys are:
 
@@ -238,8 +266,8 @@ those of a playback fired later keep running. Fire the other playback again and 
 Normally a new effect on the same fixtures and attributes takes the place of the old one: tap **Circle**, then
 **Eight**, and the eight runs. An effect can also be a **layer** that adds on top of what runs below it. Switch on
 **Add layer** in the Looks window and tap a look: it runs on top of the effects already there, from the programmer or
-from a playback. The switch stays on while the Shapes workspace is open and turns off when you leave it. The Effect
-editor's **More** has *Stack*: **Replace** (the default) or **Add** switches the current effect between the two.
+from a playback. The switch stays on while the Shapes workspace is open and turns off when you leave it. The
+**Advanced** tab has *Stack*: **Replace** (the default) or **Add** switches the current effect between the two.
 
 How layers combine, from the top down: every adding effect counts, down to the first one that replaces, which counts
 too and ends the stack; below that nothing acts. The value is built from the bottom up: a position or colour layer adds
@@ -250,7 +278,7 @@ show without layers runs exactly as before.
 ### Blend
 
 An adding layer in absolute mode gives its own value, so two colour layers hide each other: a cyan layer and a magenta
-layer half a cycle apart show only the magenta one. The Effect editor's **More** has a **Blend** row next to *Stack*
+layer half a cycle apart show only the magenta one. The **Advanced** tab has a **Blend** row next to *Stack*
 that says how the layer meets what lies below it (the base, for the lowest one):
 
 - **Over** (the default): the layer gives its own value, as above.
@@ -283,7 +311,7 @@ stage for the moving heads. Each step holds values or palettes; the effect runs 
 effect, so spread, speed, size, layers, cues and effect palettes work on it as on any shape.
 
 1. Select the fixtures and set the first look in the programmer (a colour, a position palette, a level).
-2. Tap **Step effect** in the Looks window. It starts recording: the Effects window marks it **REC** and the softkeys
+2. Tap **Step effect** in the Looks window. It starts recording: its chip in the Effect window says **REC** and the softkeys
    become **Add step**, **Update step** and **Finish**. While it records it does not run, so you see what you set.
 3. Set the next look and press **Add step**. Repeat, up to 32 steps.
 4. Press **Finish**: the effect runs. It needs at least two steps.
@@ -294,18 +322,18 @@ value per fixture, as a position palette that points each head at its own place.
 the palette when you change it. An attribute a step does not hold keeps the value of the step before, so a step can
 change only the colour.
 
-The Effect editor shows the steps as a strip: a swatch for a colour, a short value, or the palette's name. Tap a step
-to select it, then set its:
+The drawing shows the steps as blocks as wide as their time: a swatch for a colour, a bar for a level, and the palette's
+name. Tap a block to select the step, then set on the **Shape** tab, which opens by itself when recording starts:
 
 - **Time**, 1 to 16: how long the step lasts compared with the others. Times 1, 1, 2 give the third step half the cycle.
 - **Fade**, 0 to 100 %: how much of its time it moves towards the next step. 0 % snaps, 100 % is always moving.
 - **Ease**: **Linear**, **Smooth**, **In** (slow start) or **Out** (slow end).
 
-Drag a step sideways (or use ◂ and ▸ on the selected one) to move it, a vertical swipe or *Remove* in its menu removes it, and **Update step** replaces it
-with what the programmer holds now. All of this works while the effect runs and is undone step by step.
+**◂** and **▸** move the step (or drag its block sideways in the drawing; swiped up or down it goes), **Insert** adds one there from the programmer, **×** removes it, and the **Update step**
+softkey replaces it with what the programmer holds now. All of this works while the effect runs and is undone step by step.
 
 **Size** works as for any shape: at 100 % the steps play as recorded, less mixes in the fixture's own value. Set
-*Mode* to **Rel** in **More** to play the steps around the fixture's base instead: four positions recorded on stage then
+*Mode* to **Rel** on the **Advanced** tab to play the steps around the fixture's base instead: four positions recorded on stage then
 become a figure around wherever a cue points the heads. Colour steps always play as recorded.
 
 ## Spreads
@@ -314,14 +342,14 @@ Normally every fixture runs an effect at the same size and speed, and only the p
 **spread** lets the size and the speed run from the first fixture to the last: a dimmer wave that is big at the ends of
 the truss and small in the middle, or a row of spots circling faster and faster towards the end.
 
-- **Size →** (below the Follows line, 0 to 200 %): the size at the last fixture compared with the first. 25 % makes the
+- **Size →** (on the **Spread** tab, 0 to 200 %): the size at the last fixture compared with the first. 25 % makes the
   last fixture's wave a quarter of the first one's; the fixtures in between go step by step from one to the other.
-- **Speed →** (below the Follows line, 25 to 400 %): the same for the speed. At 200 % the last fixture runs twice as
+- **Speed →** (on the **Spread** tab, 25 to 400 %): the same for the speed. At 200 % the last fixture runs twice as
   fast as the first. Fixtures at different speeds drift apart by design; **Restart** or a new cue lines them up again.
 
 Both follow the fixture order the spread uses, so **Wings**, **Groups**, **Blocks** and **Flip** shape them as they
 shape the phase: 8 pars with wings 2 and Size → 25 % run full at both ends and a quarter in the middle, with Flip the
-other way round. The spread strip draws each fixture's dot at its own size.
+other way round. The drawing shows each fixture's dot at its own size.
 
 Two more **Beats** chips, in the Follows list, match the cycle to the effect:
 
@@ -362,23 +390,25 @@ takes part as its cells, each at its own place.
 
 Start one from the **Pixel** group in the Looks window: *Rainbow wipe*, *Ripple*, *Radar*, *Plasma* and *Split*. They
 are offered once two or more of the selected fixtures have a place. A fixture without a place stays at its base, and
-the Effect window says how many: "3 fixtures have no place on the plan".
+the drawing says how many: "3 fixtures have no place on the plan".
 
-The Effect window of a pixel effect shows:
+The drawing of a pixel effect is its canvas, with a dot for each fixture or cell where it lies in the picture. Drag on
+it to move the **centre** that rings and sweeps turn around and that zoom scales from. Under it are **Speed**, **Size**
+and, in place of Spread, **Angle**, which turns the picture (0–360°). One cycle moves the picture by one band, one turn,
+one text or one image. The tabs of a pixel effect:
 
-- **Source**: the picture. *Linear* (bands across the stage), *Radial* (rings from the centre), *Sweep* (turning around
-  the centre), *Noise* (a smooth drifting pattern: plasma, water, fire with the right colours), *Text* (type it; letters,
-  digits and common signs in a 5×7 font, scrolling across) and *Image* (pick one of the show's images, or **Import…** a
-  PNG or JPEG of at most 4 MB; it is stored in the show at most 256 × 256 pixels).
-- **Output**: *Colour*, *Dimmer* or *Both*. Colour sets each fixture's colour, Dimmer its level by the picture's
-  brightness. Fixtures without colour mixing get Dimmer by default.
-- **Speed**, **Size** and **Angle** on top, as for any shape, with Angle in place of Spread. One cycle moves the picture
-  by one band, one turn, one text or one image.
-- **Angle** turns the picture (0–360°). **Zoom** scales it (10–1000 %) and **Repeat** (1–16) puts the bands, rings or
-  image that many times over the rig.
-- The colours the picture runs through, as for a colour mix.
-- A small canvas with a dot for each fixture or cell where it lies in the picture. Drag on it to move the **centre** that
-  rings and sweeps turn around and that zoom scales from.
+- **Spread** has only **Direction**.
+- **Shape** has the picture:
+  - **Source**: *Linear* (bands across the stage), *Radial* (rings from the centre), *Sweep* (turning around
+    the centre), *Noise* (a smooth drifting pattern: plasma, water, fire with the right colours), *Text* (type it; letters,
+    digits and common signs in a 5×7 font, scrolling across) and *Image* (pick one of the show's images, or **Import…** a
+    PNG or JPEG of at most 4 MB; it is stored in the show at most 256 × 256 pixels).
+  - **Output**: *Colour*, *Dimmer* or *Both*. Colour sets each fixture's colour, Dimmer its level by the picture's
+    brightness. Fixtures without colour mixing get Dimmer by default.
+  - **Zoom** scales the picture (10–1000 %) and **Repeat** (1–16) puts the bands, rings or image that many times over
+    the rig. **Crossfade** and the colours work as for a colour mix; the second colour
+    also lies behind a text and around an image. Each shows only with a source that uses it.
+- **Advanced** has **Cycles**, **Stack**, **Blend** and, with a Dimmer or Both output, **Top**.
 
 On the effect wheels a pixel effect shows **Size, Speed, Angle, Zoom** on the first page and **Repeat, Crossfade**,
 **Top** (only with a Dimmer or Both output) and **Beats** on the next; it has no spread, phase or wings. Angle turns

@@ -13,10 +13,10 @@ Setup: a fresh shows folder so the real one stays untouched, Art-Net to 127.0.0.
   …); RGBW pars 201–208 (5 channels from 45: Dimmer 45, 50, 55, 60, 65, 70, 75, 80).
 
 ## Cycles in the programmer (FX-58, 59, 61)
-- [ ] Stap 1: select pars 201–204, the **Dimmer chase** look. The Effect editor's **More** shows *Cycles* with **∞**
+- [ ] Stap 1: select pars 201–204, the **Dimmer chase** look. The Effect window's **Advanced** tab shows *Cycles* with **∞**
       lit. Type 1: the field reads 1, ∞ goes out.
 - [ ] Stap 2: Restart. On Art-Net 201, 202, 203 and 204 flash once in turn, then all four stay at their base. The
-      Effects window shows the row dimmed with its count (`1×`); the entry stays in the programmer.
+      Effect window shows the chip dimmed with its count (`1×`); the entry stays in the programmer.
 - [ ] Stap 3: **Restart** (softkey): the chase runs once more, the row lights while it runs and dims again. Tap **∞**:
       the chase runs on endlessly.
 - [ ] Stap 4: Clear, pars 201–208, **Dimmer wave** (spread 360°), *Cycles* 1: one wave rolls through the pars, each par

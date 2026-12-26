@@ -32,9 +32,9 @@ Setup: two terminals and a fresh shows folder so the real one stays untouched.
 - [ ] The Effect window shows Size, Speed (120, Free, beats 1), Spread 360° and the strip with a
       dot per par spread over one cycle. Spread chip 0°: all dots together, the pars flash
       together; 720°: two runs. *Every n* 3: every third par together.
-- [ ] More: Direction ← runs the chase the other way; Wings 2 runs it in from both ends (the
+- [ ] Spread tab: Direction ← runs the chase the other way; Wings 2 runs it in from both ends (the
       strip's dots mirror). Width is shown (square wave), Crossfade is not.
-- [ ] In Shapes, tap I: the encoders show Dimmer; tap FX (or a look, or an Effects row): the
+- [ ] In Shapes, tap I: the encoders show Dimmer; tap FX (or a look, or a chip): the
       effect wheels are back (FX-17, FX-40 amended).
 - [ ] The encoders show Size, Speed, Spread, Phase with "100 %", "120 BPM", "360°", "0°"; turning
       Speed changes the tempo without a jump in the frames.
@@ -47,8 +47,8 @@ Setup: two terminals and a fresh shows folder so the real one stays untouched.
 
 ## A rainbow wave on the pars (FX-44 c)
 - [ ] Select group 3, tap **Rainbow wave**: the colours run across the pars (Claude: hue offset
-      per par, 6 BPM). The Effects window lists Dimmer chase, Circle and Rainbow wave with their
-      member counts and BPM; tapping a row makes it current in the Effect window.
+      per par, 6 BPM). The chips on top of the Effect window list Dimmer chase, Circle and Rainbow wave;
+      tapping a chip makes it current.
 - [ ] Shapes ▸ Hue shift on the pars with no colour set: under Size, "The base colour is white:
       Hue shift shows nothing".
 
@@ -66,8 +66,8 @@ Setup: two terminals and a fresh shows folder so the real one stays untouched.
 
 ## An effect palette on another selection (FX-44 f, FX-22, 39)
 - [ ] Group 3 Rainbow wave; Record, tap an empty Colours cell: the palette shows the rainbow's
-      drawing. The Effects window's **Palettes** tab lists it.
-- [ ] Clear, select 211–216 only, tap the palette in the Palettes tab: the Effect window says
+      drawing. **Palettes** in the Looks window lists it.
+- [ ] Clear, select 211–216 only, tap the palette in Looks › **Palettes**: the Effect window says
       "Intensity is 0: this effect shows nothing"; `@100`: the rainbow runs on those six pars only.
 
 ## Stop, Clear, Undo (FX-19, 20)
@@ -85,7 +85,7 @@ Setup: two terminals and a fresh shows folder so the real one stays untouched.
       Tilt three per cycle, 8 BPM).
 - [ ] Group 3 with intensity, **Fire**: deep red to orange-yellow (Claude: red stays high, green follows, blue 0).
 - [ ] The Effect window's shape row: tap a flicker on a dimmer wave, a star on a circle: the shape changes, the rest
-      stays; Pulse and Burst show Width under More.
+      stays; Pulse and Burst show Width on the Shape tab.
 
 ## Shapes on playbacks (FX-46..48)
 - [ ] [Jij] A playback with a circle at 50 %, Handle tab *Shape size*: Fader shows half the circle, Fixed the whole circle, Dimmer shapes on fader the whole circle and a dimmer chase at half.

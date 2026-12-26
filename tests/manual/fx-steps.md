@@ -15,7 +15,7 @@ Setup: a fresh shows folder so the real one stays untouched, Art-Net to 127.0.0.
   (Dimmer 45, 50, 55, 60, …; Red, Green, Blue of 201 on 46, 47, 48).
 
 ## A three-colour chase with uneven times (FX-69, FX-70, FX-72, FX-75)
-- [ ] Stap 1: pars 201–204 at full, Shapes workspace. Programmer red, Looks: **Step effect**. The Effects window shows a
+- [ ] Stap 1: pars 201–204 at full, Shapes workspace. Programmer red, Looks: **Step effect**. The chips show a
       recording **Steps** entry (REC), the softkeys are *Add step*, *Update step*, *Finish*; the output stays red
       (recording is silent).
 - [ ] Stap 2: green, **Add step**; blue, **Add step**. The strip shows three swatches. **Finish**: the chase runs.
@@ -30,7 +30,7 @@ Setup: a fresh shows folder so the real one stays untouched, Art-Net to 127.0.0.
 
 ## Four positions from palettes, relative around a cue (FX-69, FX-71, FX-73)
 - [ ] Stap 6: four position palettes on washes 101–104 (corners of a square). Programmer palette 1, **Step effect**,
-      then palettes 2, 3, 4 with **Add step** each; **Finish**. The strip names the palettes. More › *Mode* **Rel**.
+      then palettes 2, 3, 4 with **Add step** each; **Finish**. The strip names the palettes. Advanced › *Mode* **Rel**.
 - [ ] Stap 7: record cue 1 on a playback with Pan/Tilt elsewhere and the step effect; Clear twice (the first drops only the
       selection), Go: the washes walk the four corners around the cue's position, not around the palettes' place.
 
