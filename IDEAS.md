@@ -121,10 +121,11 @@ the backlog, not the whole idea.
 | IDEA-93 | Say why a lamp stays dark: when the programmer opens a dimmer and a master, blackout, parking or Blind keeps it closed, CMDMX says which one, without a right-click | captured | 1, after 1.0 (proposed) | UI-57 and IPC-60 (`why` already knows it), GRM, PAT-30, the programmer |
 | IDEA-94 | A hazer or smoke machine as a level of its own: 0 is always 0, a choice per machine whether blackout and the Grand Master reach it, perhaps one fader that holds all haze back | specced: `fixture-library.md` LIB-52..56, PAT-55, 56 (HAZ-01..03) | 1, after 0.14.0 | the profiles (LIB), PAT-54, ENG, GRM, PBK-17 (FIX-160) |
 | IDEA-95 | A control surface held on a page of its own: the screen shows page 1 while the controller plays page 4, so two rows of faders are at hand at once | specified and approved 2026-12-23 (P1-48, `control-surfaces.md` CTL-79..87, IPC-79, UI-112, 113); SPG-01..03 todo | 1, after 1.0 (owner 2026-12-23) | CTL, IPC, UI, AST |
-| IDEA-96 | The owner answers the few choices in a spec on a card on his phone instead of reading and approving the spec; a second Claude reads the text and he judges the result by what he sees | built (CHB-01); spec `choices.md` CHO-01..12; CHB-02 todo | harness, now (owner, 2026-12-24) | CHO: the harness (`CLAUDE.md`), `check-tracking.py`; ARV-05 stays as it is |
+| IDEA-96 | The owner answers the few choices in a spec on a card on his phone instead of reading and approving the spec; a second Claude reads the text and he judges the result by what he sees | built (CHB-01); spec `choices.md` CHO-01..12; the trial CHB-02 done, CHB-03 todo | harness, now (owner, 2026-12-24) | CHO: the harness (`CLAUDE.md`), `check-tracking.py`; ARV-05 stays as it is |
 | IDEA-97 | A release time on Flash: let the button go and the look fades out instead of dropping at once | triaged | 1, before 1.0 (owner 2026-12-24) | PBK, UI |
 | IDEA-98 | Playbacks on buttons, without a fader: a window of buttons for looks, shapes and zones, and a Record in the Composer and the Effect window that says where a look goes | triaged | 1, before 1.0 proposed; the owner confirms | PBK, UI, ZON |
-| IDEA-99 | An effects engine that explains itself: watch the owner make two effects from nothing, then design from where they stop | triaged | 1, before 1.0 proposed; the owner confirms | FX, UI |
+| IDEA-99 | An effects engine that explains itself: a moving drawing on top, three big controls, the rest behind tabs, and where it goes at the bottom | specified (P1-49, `effects.md` FX-95..104); FXL-01..05 todo | 1, before 1.0 (owner 2026-12-26) | FX, UI |
+| IDEA-100 | Effects that dip: a dimmer effect on its own fader that takes light away from what other faders give, instead of adding to it | specified (P1-49, `effects.md` FX-105..112, SHW-54); DIP-01..03 todo | 1, before 1.0 (owner 2026-12-26) | FX, PBK, SHW |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1797,8 +1798,17 @@ of their own, or the faders' pages?
 wheel are useless at a mover's slow tempo (FIX-192, 193); it is not clear where a finished effect goes (IDEA-98).
 **The idea:** first those rows; then watch the owner make one movement and one colour effect from nothing, note where they
 stop to think, and design from that. Perhaps speed as seconds per round for movement, and a start speed per kind of effect.
-**Triage:** phase 1 proposed, before 1.0; the owner confirms the phase.
+**Triage:** phase 1, before 1.0 (owner, 2026-12-26).
 **What it touches now:** nothing. Later `effects.md` and the Shapes workspace in `ui.md`.
-**Research (2026-12-26):** the owner says it is the layout. How eight others lay theirs out, what is wrong with ours and a
-proposed direction: `docs/research/fx-layout.md`.
-**Open questions:** does the owner like that direction? Do the shapes keep a workspace of their own with the keypad beside it?
+**Outcome (2026-12-26, P1-49):** after three services the owner named the layout itself ("niet intuïtief") and said "Ja, werk uit" to a
+direction from field research (`docs/research/fx-layout.md`); specified as FX-95..104.
+
+### IDEA-100 — Effects that dip (2026-12-26)
+**Owner's intent:** "ik wil ook fx kunnen doen die dippen in plaats van toevoegen ... Ik had de looks/cues op fader 1.1 en die laat ik gewoon
+op 100% draaien, maar een relatief fx wat alleen toevoegt daarop zie je niet. Dus je moet ook negatief kunnen, zodat je het wel ziet." Only
+an idea, the owner adds.
+**What works today:** the highest level wins, so a dimmer effect on a second fader does not show on a look at full. A relative one shows half
+its wave and lights lamps that were dark. In the programmer the blend *Multiply* does dip a running look, but not once recorded.
+**Elsewhere:** `docs/research/fx-dip.md`; MagicQ has it per effect (*Minus*), Eos on an effect submaster.
+**Triage:** phase 1, before 1.0 (owner, 2026-12-26).
+**What it touches now:** nothing. Specified as FX-105..112.

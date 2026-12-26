@@ -5,6 +5,19 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-26 — Effects that dip, and one large Effect window (FX-95..112, SHW-54, IDEA-99, IDEA-100)
+
+**Decision (owner):** a dimmer effect on a playback can take light away from what other playbacks give. It is a step of its own in
+the merge: after highest wins, before the masters. A lamp held by hand is not dipped: it stays at the level it was set to, and jumps
+there at once. The Effect window takes the whole right half, with the running effects as a row on top. Both come before 1.0.
+**Alternatives:** the lamp in hand dips along, which never jumps but cannot be kept still; four windows as now, with a small drawing and
+scrolling; the dip or both after 1.0; for the dip itself, one that takes over by priority or last action as on Hog and Onyx.
+**Reasoning:** on a look at full an effect that adds does not show, and a relative one shows only half its wave and lights dark lamps.
+What the operator sets by hand wins everywhere else too.
+**Reversal trigger:** operators who find the stage dark and do not see why, or who want a lamp in hand to keep dipping.
+
+---
+
 ## 2026-12-24 — The owner answers choices instead of approving specs (CHO-01..12, IDEA-96)
 
 **Decision (owner):** gate 1 is no longer reading and approving a spec. The owner gets at most three choices on a Dutch card he can

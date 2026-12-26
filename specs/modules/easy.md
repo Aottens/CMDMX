@@ -69,7 +69,7 @@ free canvas every one of them uses: sections of equal tiles are built in minutes
 ### What a tile does (engine)
 The engine does what a tap means, so the app stays a thin client and a later phone page (EZY-16) needs no logic of
 its own.
-- **EZY-06** **A look tile.** `easy.tap` on a look whose playback is not active sets its fader to full; on an active
+- **EZY-06** *(a playback that only dips leaves the others up: `effects.md` FX-112)* **A look tile.** `easy.tap` on a look whose playback is not active sets its fader to full; on an active
   one it sets the fader to 0. So it fades in and out as the playback's fader mode and times say (PBK-15..17), which the
   LD sets in Playback Options. In a `solo` section a tap that turns a look on also sets every other look of that section
   to 0, so one look of the section is on at a time; the playbacks' own groups (PBK-25) still apply. There is no Flash

@@ -106,7 +106,8 @@ control sends an existing command (CLAUDE.md). Nothing in this spec adds lightin
   3. Fixtures, Colour picker, Colours, Programmer.
   4. Cue list, Active playbacks, Fixtures, Programmer.
 
-  Switching workspaces never changes show state, and every window keeps its scroll position.
+  Switching workspaces never changes show state, and every window keeps its scroll position. Shapes (FX-36) has three
+  windows, the Effect window over the whole right half (FX-95).
 - **UI-09 [now]** A window has a 22 pt title row, with the uppercase title on the left and info
   in SF Mono on the right (e.g. "3 selected · order shown"). Its content scrolls inside the
   window and never resizes the window.
