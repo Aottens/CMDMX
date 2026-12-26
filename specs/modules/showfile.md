@@ -328,11 +328,11 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
 
 - **SHW-54** **The next schema: dips** (SHW-04 migration; `effects.md` FX-105, IDEA-100). Nothing is added to the file;
   the step keeps an older show's light as it was. Until now blend `Multiply` had no effect on a playback's dimmer
-  effect; from FX-105 on it dips. So in the cues of an older show every absolute entry with `Multiply` whose only
-  attribute is an `Htp` one gets `Over`, which gives the same frames. An entry that drives other attributes too (a map
-  on *Both*, steps with a colour) keeps its blend, as its colour needs it, and the show gives one notice per playback
-  when it opens (IPC-49): "1.3 cue 2: its effect now dips the light of other playbacks". The programmer and the palettes
-  keep theirs. Tests `shw_54_…`.
+  effect; from FX-105 on it dips. So in the cues of an older show every absolute entry with `Multiply` that drives `Htp`
+  attributes only gets `Over`, which gives the same frames. An entry that drives other attributes too is never a dip and
+  keeps its blend; the programmer and the palettes keep theirs. A cue that points at an effect palette (FX-23) has a
+  blend of its own and is treated as any. Tests `shw_54_…`: a wave, a map on `Dimmer`, a map on `Both` and a cue
+  pointing at a palette give the frames they gave before.
 
 ## Schema sketch (v1)
 

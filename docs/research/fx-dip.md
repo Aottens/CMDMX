@@ -15,7 +15,8 @@ of size 100 % at full on fader 2, over one lamp the look lights and one it does 
 | `Relative` | 100 down to 50 %: half the wave is cut off | 0 to 50 %: it lights up |
 
 So a relative effect does darken a full look today, by at most half its size, but it also lights lamps that should stay
-dark. In the programmer *Multiply* does dim a running look; recorded on a fader the same effect no longer does.
+dark. That is easily too weak to notice: a relative wave of size 60 % runs from 55 to 100 % with a flat top over a look at
+85 % (run as well). In the programmer *Multiply* does dim a running look; recorded on a fader the same effect no longer does.
 
 ## The others
 | Product | How | The fader | Several at once | Letting go |
@@ -28,6 +29,8 @@ dark. In the programmer *Multiply* does dim a running look; recorded on a fader 
 | QLC+ (S13) | HTP only; blend modes *Mask* and *Subtract* between matrices (*forum*, order matters); a dimmer channel of a scene: not established | function intensity | not checked | function fades ignored by the slider |
 | Lightkey (S14) | the cue of higher priority takes the property over (*snippet*); a dip over another cue not confirmed | how strongly the cue counts (*snippet*) | latest wins a tie (*snippet*) | not established |
 | Hog 4 (S15) | last takes precedence by default, so an effect can go under a look (inferred) | not checked | not checked | release time per master |
+
+ChamSys QuickQ and an Avolites forum thread (`t=4562`) name the same limit over a channel at 100 % (*snippets*, not opened).
 
 ## Good, and borrowed
 - **Per effect, not per desk.** MagicQ's *Minus* is a property of the effect; its global switch is the trap, so we have none.

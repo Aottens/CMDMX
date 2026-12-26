@@ -154,7 +154,7 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   tick; positions are recomputed when spread, wings, groups, blocks or direction change. Changing
   a parameter of an entry that points at an effect palette copies the palette's parameters into
   the entry first (it becomes its own, as PRG-22 for values).
-- **FX-17** The effect wheels: while the Shapes workspace is open or `effect.wheels {on: true}`
+- **FX-17** *(the Speed wheel rests while a BPM master is followed: FX-101)* The effect wheels: while the Shapes workspace is open or `effect.wheels {on: true}`
   is set, the wheel layout (PRG-17) is Size, Speed (BPM), Spread, Phase on page 1 and Width /
   Crossfade, Top, Beats, Wings on page 2, acting on the current entry; on the screen, the
   BCF2000 and OSC alike (`wheels` in engine state). A wheel turn is a relative step (PRG-21 step
@@ -783,8 +783,7 @@ in seconds from QLC+. The engine's effects do not change; the window shows and s
   tabs with the open tab's content (FX-102), and *Goes to* (FX-103). Only the open tab's content scrolls; everything
   else is always in view. At UI-01's smallest window (1280 × 800 pt) the drawing keeps at least 90 pt of height and the
   tab's content 72 pt; in a higher window both grow, the drawing to at most 40 % of the window's height. With no effect
-  in the programmer the window says only "Tap a look to start an effect". Checked by hand at
-  1280 × 800 and full screen.
+  in the programmer the window says only "Tap a look to start an effect". Checked by hand at 1280 × 800 and full screen.
 - **FX-96** **The running effects** (replaces the Effects window of FX-39; amends FX-61, 68, 75). One row of chips above
   the drawing, one per programmer entry, the top layer first: look name, **+** on an adding layer, **REC** while it
   records, the count of a finished one, which is dimmed. A tap makes it current (FX-18); its **×** removes that entry
@@ -821,9 +820,10 @@ in seconds from QLC+. The engine's effects do not change; the window shows and s
   ("Follows: BPM 1, Drums, 96 BPM · Size 2, 50 %"). A tap opens a list in place of the tab content: *own tempo*, BPM
   1–8, Rate 1–4, then *own size*, Size 1–4, and *Beats* (FX-06, FX-78). Masters that exist come first with name and
   value; the others are greyed, and can be chosen. While the entry follows a BPM master that exists, the Speed slider
-  and field are grey, show that master's tempo and say "follows BPM 1", and so does the Speed wheel's reading; Tap taps
-  the master (FX-10). On *Rate n*, on a master that is not there and on a Size master the entry's own value still
-  counts, so its control stays live. A missing master reads "BPM 3, not there: own tempo".
+  and field are grey, show that master's tempo and say "follows BPM 1", and so does the Speed wheel, which then does
+  nothing (amends FX-17), so no speed changes unseen; Tap taps the master (FX-10). On *Rate n*, on a master that is not
+  there and on a Size master the entry's own value still counts, so its control stays live. A missing master reads "BPM
+  3, not there: own tempo".
 - **FX-102** **Three tabs** (replaces *More* of FX-38, 61, 68, 75, 81, 90, 92). No control the shape does not use is
   shown, and an empty tab is greyed. The open tab is kept as UI-94 keeps a window's state.
 
@@ -842,13 +842,15 @@ in seconds from QLC+. The engine's effects do not change; the window shows and s
   programmer keeps, is as Record does it (FX-21, FX-22).
 - **FX-104** **On the wire, the manual and the run.** The entries (FX-33) gain `round_s`: the seconds of one cycle at
   the effective speed, `beats` and master included, `null` when stopped; a followed master's change of tempo sends it.
-  `effect.set {param: "round_s", value}` (0 to 86 400, 0 stops) sets the `bpm` that gives that cycle with the entry's
-  `beats`, limited to 600 (FX-06), one undo step that coalesces as `bpm` does (FX-20); while the entry follows an
-  existing BPM master it is refused, as it would change nothing to see. No show schema change. The manual's *Shapes and
-  effects* page is rewritten to this order with new pictures, and its part on speed names a BPM master's *Fader maximum*
-  for slow movers. `tests/manual/fx-window.md` (Claude drives, on Art-Net): a circle at 20 s a round typed and by
-  slider, a chase on a BPM master, a step effect recorded, a pixel effect turned, each of the three *Goes to*, all at
-  1280 × 800. Tests `fx_104_…`: a round at `beats` 1 and 4, on a BPM and a Rate master, at 0, over the limit, one undo.
+  `effect.set {param: "round_s", value}` (0 to 86 400, 0 stops) sets the `bpm` that makes `round_s` read that value
+  back, `beats` and a Rate master included; it is one undo step that coalesces as `bpm` does (FX-20). It is refused when
+  that `bpm` is over 600 (FX-06: "The fastest here is 0.1 s a round"), with a Rate master at 0 ("Rate 1 stands at 0")
+  and while the entry follows a BPM master that exists. No show schema change. The manual's *Shapes and effects* page is
+  rewritten to this order with new pictures, and its part on speed names a BPM master's *Fader maximum* for slow movers.
+  `tests/manual/fx-window.md` (Claude drives, on Art-Net): a circle at 20 s a round typed and by slider, a chase on a
+  BPM master, a step effect recorded, a pixel effect turned, each of the three *Goes to*, all at 1280 × 800. Tests
+  `fx_104_…`: a round at `beats` 1 and 4, on a BPM master, on a Rate master at 50 % (typed and read back the same) and
+  at 0, at 0 s, over the limit, one undo.
 
 ### Effects that dip (IDEA-100, P1-49)
 Research, with what the engine does today: `docs/research/fx-dip.md`. A look at full on one fader hides a dimmer effect
@@ -857,34 +859,43 @@ were dark. A **dip** only takes light away: MagicQ's *Minus*, sized by the fader
 as with Onyx's inhibitive submasters. Titan has no switch for it: its relative shapes swing both ways, and only an
 edited shape file subtracts.
 - **FX-105** **What a dip is** (amends FX-25, FX-63, FX-91 and ENG-16). An entry of a playback that is `Absolute`, has
-  blend `Multiply` and drives an `Htp` attribute is a dip on it: it proposes no level, and the playback's own level, if
-  it has one, merges as any. After the merge of the playbacks and their shapes (FX-63), before the stack of FX-62, the
+  blend `Multiply` and drives `Htp` attributes only is a dip: it proposes no level, and the playback's own level, if it
+  has one, merges as any. After the merge of the playbacks and their shapes (FX-63), before the stack of FX-62, the
   zones and the masters (ENG-14), the intensity is multiplied by the dip's factor *d* = 1 − *m* · *s* · (1 − *w*),
   limited to 0–1: *w* the shape's output (a map's brightness, a step's value), *s* its size with its sources (FX-55, 56,
   76), *m* the playback's level (FX-107). So *d* is never above 1: a dip never lifts anything, and a lamp nobody lights
   stays dark. `top` has no part in it. A `Sine` of size 100 % at full over a look at 80 % runs 0–80 %; of size 50 %,
   40–80 %. A member that is out of its cycles (FX-58) is not dipped. `Add` and `Max` stay without effect on such an
-  entry. A dimmer effect with `Multiply` in the programmer already dims what is under it (FX-91) and does not change, so
-  what was built in the programmer now looks the same from a fader. Tests `fx_105_…`, scenario `FX-105-*.json`.
+  entry. An entry that drives other attributes too (a map on `Both`, steps with a colour) is never a dip: it stays as
+  FX-91 has it, its blend counting for the colour. A dimmer effect with `Multiply` in the programmer dims what is under
+  it, held values included (FX-91), and does not change; it works on top of the dips of the faders. Record leaves it in
+  the programmer, so a recorded dip shows alone after a Clear, as any recorded effect does. Tests `fx_105_…`, scenario
+  `FX-105-*.json`.
 - **FX-106** **What it reaches, and several at once.** A dip acts where the level that wins the merge has the dip's
   priority or a lower one; a look of higher priority is not dipped (ENG-03). A value in the programmer or a located one
   wins at Programmer priority, so it is not dipped by a playback below *VeryHigh*: what the operator holds by hand stays
-  lit. A value that a timed Clear fades out (ENG-10) is not dipped either; the output is the higher of it and the dipped
-  rest, so Clear makes no jump. Where several dips act on one lamp the lowest factor counts, not their product: two of
-  50 % give 50 %. Highlight is not dipped (PRG-26). Mask Shapes and Swop stop a dip as any shape (FX-47, 48); Shape
-  behaviour does not concern it (FX-66). Tests `fx_106_…`: each priority, a programmer value, a timed Clear, two dips, a
-  mask.
+  lit, and a lamp taken in hand during a dip goes to the level of the hand at once. A value that a timed Clear fades out
+  (ENG-10) is not dipped either; the output is the higher of it and the dipped rest, so Clear makes no jump. Where
+  several dips act on one lamp the lowest factor counts, not their product: two of 50 % give 50 %. Highlight is not
+  dipped (PRG-26). Mask Shapes and Swop stop a dip as any shape (FX-47, 48); Shape behaviour does not concern it
+  (FX-66). Tests `fx_106_…`: each priority, a programmer value, a timed Clear, two dips, a mask.
 - **FX-107** **The fader is the depth** (amends FX-46). *m* is the playback's intensity master, fade-in, fade-out, Flash
   and a timeline's fader included, whatever *Shape size* says: at 0 nothing is dipped, at 100 % the full dip. So a fader
-  that is opened or closed never makes the light jump. Swop on a playback whose current cue holds dips and no intensity
-  or other dimmer effect of its own acts as Flash (amends PBK-27), since silencing the rest would leave nothing to dip
-  and black out the rig. Tests `fx_107_…`: the output at fader 0, 1, 50 and 100 %, `Fixed`, a fade-in, Flash, Swop.
+  that is opened or closed never makes the light jump. Swop on a playback that *only dips* (its current cue holds or
+  tracks, CUE-50, a dip and no intensity or other dimmer effect) acts as Flash (amends PBK-27), since silencing the rest
+  would leave nothing to dip and black out the rig. Tests `fx_107_…`: the output at fader 0, 1, 50 and 100 %, `Fixed`, a
+  fade-in, Flash, Swop.
 - **FX-108** **Letting go** (amends FX-24, FX-26, FX-92, PBK-47). A dip that is released (PBK-22, 23, 52, CUE-17) runs
   on while *m* falls evenly from its value then to 0 over the release time, so the light comes back in that time and not
-  at once; fired again meanwhile, the depth is the greater of the fall and the new *m*. A kill by the fader has no dip
-  left. A playback group (PBK-25) ends it as it ends an intensity: over `fade_out` in fader mode 1, else at once. On a
-  Go a dip fades in and out over the Dimmer's fade time; a dip and an entry that is none do not pair, but crossfade.
-  Tests `fx_108_…` and a scenario of a release over 2 s and of a list from a dip to none.
+  at once; fired again meanwhile, it keeps its clock and its depth is the greater of the fall and the new *m*. **Nothing
+  gets lighter on the way out:** a level that falls by a Release or a playback group (PBK-47, PBK-25) starts from the
+  level it has on stage at that moment, dips included, and is not dipped from then on. So a Release of everything goes
+  down only, whatever the release times of the look and the dip are. A kill by the fader has no dip left. A playback
+  group (PBK-25) ends it as it ends an intensity: over `fade_out` in fader mode 1, else at once. On a Go a dip fades in
+  and out over the Dimmer's fade time; a dip and an entry that is none do not pair, but crossfade. Tests `fx_108_…`, and
+  scenarios `FX-108-*.json`: a dip released over 2 s over a standing look; look and dip released together at the bottom
+  and half way up the wave, with 2 s for both, and with 5 s and 0 s; one cue that holds both; a dip fired again 0.4 s
+  into a release of 4 s; a list from a dip to none.
 - **FX-109** **What ends it at once.** The fader to 0 (in fader mode 1 over its fade-out), Flash let go, Swop on another
   playback, a programmer or located value on the lamps, or a look of higher priority. Group masters, the Grand Master
   and DBO work after the dip (GRM-06, PBK-30): a *Limit* stays a limit, an *HTP* master lifts a dipped lamp to its
@@ -892,25 +903,25 @@ edited shape file subtracts.
   in a dip's dark moment. Tests `fx_109_…`: each of these, GM 50 %, DBO, each group master mode.
 - **FX-110** **It shows why the stage is dark** (amends ENG-25, FX-42, PBK-37). `explain` names the dip that acted, with
   its playback and *d*. The live state of a playback carries `dips`: true while it is on with *m* above 0 and its
-  current cue holds a dip, and while that dip fades out; its strip then says **DIPS** in amber, and so does its row in
-  Active playbacks. The snapshot's stored part carries `holds_dip`, so a dip's strip shows a ▼ when it is off. In the
-  programmer a dip with nothing to dim says "No light here to dip: bring up a look first", from the entry's `dark` flag,
-  which for a dip is true when its first member's intensity under it is 0. Tests `fx_110_…`.
+  current cue holds or tracks a dip, and while that dip fades out; its strip then says **DIPS** in amber, and so do its
+  row in Active playbacks and its tile in Easy (EZY-09). The snapshot's stored part carries `holds_dip`, so a dip's
+  strip shows a ▼ when it is off. In the programmer a dip with nothing to dim says "No light here to dip: bring up a
+  look first", from the entry's `dark` flag, which for a dip is true when its first member's intensity under it is 0.
+  Tests `fx_110_…`.
 - **FX-111** **Choosing it.** In the drawing's corner a dimmer effect has the switch **Adds light | Dips light**; every
   look starts on *Adds*, as now. It sends `effect.set {param: "light", value: "Adds" | "Dips"}`: `Dips` sets `mode`
   Absolute and `blend` Multiply, `Adds` sets `mode` Absolute and `blend` Over, one undo step (FX-20); the entries
-  (FX-33) carry `light`, `null` for an entry without an `Htp` attribute or with another blend or mode, where neither
-  side is lit. On an entry without an `Htp` attribute it is refused. A `Map` with output `Both` and a step effect with a
-  Dimmer among others have it too; the blend then also counts for their colour, as FX-91 says. For a dip the wave is
-  drawn as light taken from a full field, Size reads "60 % · down to 40 %", and *Top* and *Mode* are not shown. Tests
-  `fx_111_…`.
-- **FX-112** **The show, the assistant, the manual and the run.** Show schema: SHW-54. The assistant's `effect.set`
-  covers `light` (AST-06). A second Mac, a control surface and Easy need nothing of their own: a dip is a playback like
-  any. The manual's *Shapes and effects* page gains *Effects that dip*, with what ends one, and says that a relative
-  dimmer effect also lights dark lamps. `tests/manual/fx-dip.md` on Art-Net (Claude listens): a look at full with a
-  dipping wave on another fader moved slowly from 0 to full and back, a release over 2 s, a lamp the look does not
-  light, a programmer value held in it, a second dip, DBO, and a show saved with 0.14.0. Every older scenario gives its
-  old bytes.
+  (FX-33) carry `light`, `null` for an entry that cannot be one, and `Other` with another blend or mode, where neither
+  side is lit. On an entry that cannot be a dip it is refused. An entry that drives other attributes too does not have
+  it (FX-105); a pixel effect has it with output `Dimmer`. For a dip the wave is drawn as light taken from a full field,
+  Size reads "60 % · down to 40 %", and *Top* and *Mode* are not shown. Tests `fx_111_…`.
+- **FX-112** **The show, the assistant, the manual and the run.** Show schema: SHW-54. A second Mac and a control surface need nothing of their own: a dip is a playback like any.
+  In a `solo` section of Easy (EZY-06) a tap on a playback that only dips (FX-107) leaves the others up, since the look
+  it dips may be among them; a tap on a look there still sets the dip to 0. The manual's *Shapes and effects* page gains
+  *Effects that dip*, with what ends one, and says that a relative dimmer effect also lights dark lamps.
+  `tests/manual/fx-dip.md` on Art-Net (Claude listens): a look at full with a dipping wave on another fader moved slowly
+  from 0 to full and back, a release over 2 s, a lamp the look does not light, a programmer value held in it, a second
+  dip, DBO, and a show saved with 0.14.0. Every older scenario gives its old bytes.
 
 ## Scenario test format
 Scenario files `tests/scenarios/FX-nn-*.json` (format of `engine-merge.md`) gain an `effect`

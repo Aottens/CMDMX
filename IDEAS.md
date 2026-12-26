@@ -124,7 +124,7 @@ the backlog, not the whole idea.
 | IDEA-96 | The owner answers the few choices in a spec on a card on his phone instead of reading and approving the spec; a second Claude reads the text and he judges the result by what he sees | built (CHB-01); spec `choices.md` CHO-01..12; CHB-02 todo | harness, now (owner, 2026-12-24) | CHO: the harness (`CLAUDE.md`), `check-tracking.py`; ARV-05 stays as it is |
 | IDEA-97 | A release time on Flash: let the button go and the look fades out instead of dropping at once | triaged | 1, before 1.0 (owner 2026-12-24) | PBK, UI |
 | IDEA-98 | Playbacks on buttons, without a fader: a window of buttons for looks, shapes and zones, and a Record in the Composer and the Effect window that says where a look goes | triaged | 1, before 1.0 proposed; the owner confirms | PBK, UI, ZON |
-| IDEA-99 | An effects engine that explains itself: a moving drawing on top, three big controls, the rest behind tabs, and where it goes at the bottom | specified (P1-49, `effects.md` FX-95..104); FXL-01..03 todo | 1, before 1.0 proposed; the owner confirms | FX, UI |
+| IDEA-99 | An effects engine that explains itself: a moving drawing on top, three big controls, the rest behind tabs, and where it goes at the bottom | specified (P1-49, `effects.md` FX-95..104); FXL-01..05 todo | 1, before 1.0 proposed; the owner confirms | FX, UI |
 | IDEA-100 | Effects that dip: a dimmer effect on its own fader that takes light away from what other faders give, instead of adding to it | specified (P1-49, `effects.md` FX-105..112, SHW-54); DIP-01..03 todo | 1, before 1.0 proposed; the owner confirms | FX, PBK, SHW |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
