@@ -584,7 +584,7 @@ CHB-03 alone (a spec and a skill, nothing else touches them).
 | Id | Task (one sentence, verifiable) | Spec | Size | Status |
 |---|---|---|---|---|
 | CHB-01 | The project skill `.claude/skills/keuzekaart/SKILL.md`, the read-only agent `.claude/agents/spec-reader.md`, and `check-tracking.py` that fails a PR which changes a criterion, or a `specs:` PR, without a `## Choices` section whose questions are all answered; `cho_11_…` tests in `scripts/test_tracking.py`, the `trk_10_specs_…` and `rsc_09_…` tests follow; `CLAUDE.md` steps 1 and 3 say it. | CHO-01..12 | M | done (2026-12-24, #631) |
-| CHB-02 | A trial: the first spec that an operator notices goes through the reader and a card, `choices.md` itself is read by the spec reader, and a run file `tests/manual/runs/<date>-CHB-02.md` says what the reader found, how long the owner needed for the card and what he missed on it. | CHO-03..09 | S | done (2026-12-26) |
+| CHB-02 | A trial: the first spec that an operator notices goes through the reader and a card, `choices.md` itself is read by the spec reader, and a run file `tests/manual/runs/<date>-CHB-02.md` says what the reader found, how long the owner needed for the card and what he missed on it. | CHO-03..09 | S | done (2026-12-26, #639) |
 | CHB-03 | Mend `choices.md` and the skill from the trial (`tests/manual/runs/2026-12-26-CHB-02.md`): the reader's ten findings, and a card whose situations can really happen, whose advice gives its full reason in the question, and whose numbers are checked; read by the spec reader, with a card where the owner has to choose. Needs CHB-02. | CHO-01..11 | S | todo |
 
 ### Auto-review: the harness merges what is safe (spec `autoreview.md`, IDEA-57; approved by the owner 2026-11-13)
@@ -1275,7 +1275,7 @@ sits in FXL-03's drawing, so after it).
 
 | Id | Task (one sentence, verifiable) | Spec ids | Size | Status |
 | --- | --- | --- | --- | --- |
-| P1-49 | Spec the Effect window's layout and effects that dip (owner 2026-12-26) after field research, read by the spec reader, with the owner's choices on a card: FX-95..112, SHW-54, build rows. | FX, SHW, UI, PBK | S | done (2026-12-26) |
+| P1-49 | Spec the Effect window's layout and effects that dip (owner 2026-12-26) after field research, read by the spec reader, with the owner's choices on a card: FX-95..112, SHW-54, build rows. | FX, SHW, UI, PBK | S | done (2026-12-26, #639) |
 | FXL-01 | Core and daemon: `round_s` in the entries and in `effect.set`, and a Speed wheel that says "follows BPM 1" and rests; tests `fx_104_…`, `fx_101_…`. Needs P1-49. | FX-101, 104 | S | todo |
 | FXL-02 | App: Speed, Size and Spread as three controls on top of the Effect window, with seconds a round for movement, the sliders' travel, fields that send when left, and the *Follows* line in place of the source chips; the manual's part on speed. Needs FXL-01. | FX-99..101 | M | todo |
 | FXL-03 | App: the Effect window over the right half with the running effects, the large drawing (still) and the three tabs, for every kind of effect at 1280 × 800, and the effect palettes in Looks; the manual page in the new order. Needs FXL-02. | FX-95..97, 102 | M | todo |
