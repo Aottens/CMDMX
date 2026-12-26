@@ -18,19 +18,19 @@ Setup: a fresh shows folder so the real one stays untouched, Art-Net to 127.0.0.
 - [ ] Stap 1: pars 201–204 at full, Shapes workspace. Programmer red, Looks: **Step effect**. The chips show a
       recording **Steps** entry (REC), the softkeys are *Add step*, *Update step*, *Finish*; the output stays red
       (recording is silent).
-- [ ] Stap 2: green, **Add step**; blue, **Add step**. The strip shows three swatches. **Finish**: the chase runs.
+- [ ] Stap 2: green, **Add step**; blue, **Add step**. The drawing shows three swatches. **Finish**: the chase runs.
 - [ ] Stap 3: select step 3, *Time* 2; steps 1–3 *Fade* 0. 201's colour holds red ¼, green ¼, blue ½ of the cycle,
       snapping between them.
 
 ## Editing while it runs (FX-72)
 - [ ] Stap 4: select step 2, set the programmer to white, **Update step**: green becomes white from the next tick.
-      Drag step 3 two cells to the left: it is first, the selection moves with it; ▸ moves it back one. Remove a step (swipe or *Remove*):
+      Drag step 3 two cells to the left: it is first, the selection moves with it; ▸ moves it back one. Remove a step (swipe up or down, or **×** on the Shape tab):
       two are left; removing one more is refused with "A step effect needs two steps".
 - [ ] Stap 5: *Ease* **Smooth** and *Fade* 100 % on step 1: the change to step 2 moves instead of snapping.
 
 ## Four positions from palettes, relative around a cue (FX-69, FX-71, FX-73)
 - [ ] Stap 6: four position palettes on washes 101–104 (corners of a square). Programmer palette 1, **Step effect**,
-      then palettes 2, 3, 4 with **Add step** each; **Finish**. The strip names the palettes. Advanced › *Mode* **Rel**.
+      then palettes 2, 3, 4 with **Add step** each; **Finish**. The drawing names the palettes. Advanced › *Mode* **Rel**.
 - [ ] Stap 7: record cue 1 on a playback with Pan/Tilt elsewhere and the step effect; Clear twice (the first drops only the
       selection), Go: the washes walk the four corners around the cue's position, not around the palettes' place.
 

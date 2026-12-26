@@ -16,7 +16,7 @@ Setup: a fresh shows folder so the real one stays untouched, Art-Net to 127.0.0.
 - [ ] Stap 1: **Record**: the softkeys show **BPM Master**, **Rate Master**, **Group Master** and **Size Master**.
       **Size Master**: a master on the lowest empty handle of the page, its strip reads `SIZE 1 · 100%` with the fader
       at full; Record ends.
-- [ ] Stap 2: washes 101–104 at full, the **Circle** look. In the Effect editor, under Size, the chips **Own** and
+- [ ] Stap 2: washes 101–104 at full, the **Circle** look. In the Effect window, under *Follows* › Size, the choices **Own** and
       **Size 1**–**Size 4** show, **Own** lit. Tap **Size 1**: the circle runs as before (the master is full).
 - [ ] Stap 3: pull the size master to half: the strip reads `SIZE 1 · 50%` and the Pan/Tilt swing on Art-Net halves;
       at 0 the washes stand still at their base. Hold its **Flash**: the full circle while held, back on release.

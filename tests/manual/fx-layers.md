@@ -26,12 +26,12 @@ Setup: a fresh shows folder so the real one stays untouched, Art-Net to 127.0.0.
       wave).
 - [ ] Stap 3: Effect window, **Advanced**: *Stack* shows **Add**. **Replace**: Pan stands at its base 128, Tilt runs the
       wave alone. **Add** again: back to step 2.
-- [ ] Stap 4: swipe the **+ Tilt wave** row sideways: that entry goes, Tilt runs the circle alone again.
+- [ ] Stap 4: tap the **×** on the **+ Tilt wave** chip: that entry goes, Tilt runs the circle alone again.
 
 ## A hue shift on a rainbow (FX-62)
 - [ ] Stap 5: Clear, pars 201–204 at full, **Add layer** off, **Rainbow**; then **Add layer** on, Looks' **Shapes**
       switch, **Hue shift**. The chips show **+ Hue shift** before **Rainbow**. The rainbow (10 s per round,
-      a few steps per frame) gains a fast swing of the hue (large steps per frame). Swipe **+ Hue shift**: only it
+      a few steps per frame) gains a fast swing of the hue (large steps per frame). Tap **×** on **+ Hue shift**: only it
       goes, the rainbow runs on smoothly.
 
 ## Dimmer shapes on two playbacks (FX-63)

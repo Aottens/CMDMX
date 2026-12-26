@@ -15,7 +15,7 @@ Setup: two terminals and a fresh shows folder so the real one stays untouched.
 
 ## The workspace (FX-36, 39, 40)
 - [ ] The rail's **Shapes** entry is live with F5; F5, ⌘5 and the Main softkey **Shapes &
-      Effects** all open it. It shows Looks, Effect, Fixtures and Effects.
+      Effects** all open it. It shows Looks and Fixtures on the left, Effect on the right half (FX-95).
 - [ ] In the Shapes workspace the softkeys read Stop FX, Restart, Tap, Record (and Undo).
 - [ ] With no effect, the Effect window says to tap a look; the encoders show the normal wheels.
 
@@ -29,11 +29,11 @@ Setup: two terminals and a fresh shows folder so the real one stays untouched.
 - [ ] Select group 3, tap **Dimmer chase**: on the tiles and in the frames the pars run one after
       the other at 120 BPM (Claude: each of the 20 pars at full about 1/20 of a 0.5 s cycle in turn). The tiles show no
       output yet (IDEA-10): judge on a stage view of the frames.
-- [ ] The Effect window shows Size, Speed (120, Free, beats 1), Spread 360° and the strip with a
+- [ ] The Effect window shows Size, Speed (120, Free, beats 1), Spread 360° and the drawing with a
       dot per par spread over one cycle. Spread chip 0°: all dots together, the pars flash
       together; 720°: two runs. *Every n* 3: every third par together.
 - [ ] Spread tab: Direction ← runs the chase the other way; Wings 2 runs it in from both ends (the
-      strip's dots mirror). Width is shown (square wave), Crossfade is not.
+      drawing's dots mirror). Width is shown (square wave), Crossfade is not.
 - [ ] In Shapes, tap I: the encoders show Dimmer; tap FX (or a look, or a chip): the
       effect wheels are back (FX-17, FX-40 amended).
 - [ ] The encoders show Size, Speed, Spread, Phase with "100 %", "120 BPM", "360°", "0°"; turning
@@ -54,7 +54,7 @@ Setup: two terminals and a fresh shows folder so the real one stays untouched.
 
 ## Speed on a BPM master with Tap (FX-44 d, FX-09, 10)
 - [ ] Make a BPM master on a handle (Record ▸ BPM Master). Current effect the dimmer chase:
-      source chip **BPM 1**. Tap the master's tempo four times at about 100 BPM: the chase follows
+      *Follows*: **BPM 1**. Tap the master's tempo four times at about 100 BPM: the chase follows
       and lands on the beat (Claude: cycle length about 0.6 s).
 - [ ] The **Tap** softkey on a Free effect sets its BPM; **Restart** starts all effects in step.
 
