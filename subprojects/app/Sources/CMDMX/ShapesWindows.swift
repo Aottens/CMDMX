@@ -2,8 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // The Shapes workspace (FX-36..42): Looks, Effect, Effects. Pure rendering of the engine's effect
-// state plus command sending. The curves drawn here are stills for the eye (a tile, the spread
-// strip); no output is computed in the app, the engine owns every effect value.
+// state plus command sending. The curves drawn here are stills for the eye (a tile, the drawing
+// of EffectDrawing.swift); no output is computed in the app, the engine owns every effect value.
 
 // MARK: - Stills
 
@@ -43,33 +43,37 @@ enum ShapePicture {
         return p
     }
 
-    /// The outline of a position path, -1...1 on both axes.
-    private static func points(_ name: String) -> [CGPoint] {
+    /// A position path at `theta`, -1...1 with y up: the engine's start and direction (`path_seeded`).
+    static func path(_ name: String, _ theta: Double) -> CGPoint {
+        let f = theta - theta.rounded(.down), a = 2 * Double.pi * f
+        func along(_ c: [(Double, Double)]) -> CGPoint {
+            let p = f * Double(c.count), i = min(c.count - 1, Int(p)), u = p - Double(i)
+            let (from, to) = (c[i], c[(i + 1) % c.count])
+            return CGPoint(x: from.0 + (to.0 - from.0) * u, y: from.1 + (to.1 - from.1) * u)
+        }
         switch name {
-        case "Circle":
-            return (0...48).map { let t = 2 * Double.pi * Double($0) / 48; return CGPoint(x: cos(t), y: sin(t)) }
-        case "Eight":
-            return (0...64).map { let t = 2 * Double.pi * Double($0) / 64; return CGPoint(x: cos(t), y: sin(2 * t)) }
-        case "Square": return [CGPoint(x: -1, y: -1), CGPoint(x: 1, y: -1), CGPoint(x: 1, y: 1), CGPoint(x: -1, y: 1), CGPoint(x: -1, y: -1)]
-        case "Triangle": return [CGPoint(x: -1, y: 1), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: -1), CGPoint(x: -1, y: 1)]
-        case "LinePan": return [CGPoint(x: -1, y: 0), CGPoint(x: 1, y: 0)]
-        case "Ballyhoo":
-            return (0...96).map { let t = Double($0) / 96; return CGPoint(x: sin(2 * .pi * t), y: sin(6 * .pi * t)) }
+        case "Circle": return CGPoint(x: sin(a), y: cos(a))
+        case "Eight": return CGPoint(x: sin(a), y: sin(2 * a))
+        case "Square": return along([(-1, -1), (1, -1), (1, 1), (-1, 1)])
+        case "Triangle": return along([(0, 1), (1, -1), (-1, -1)])
+        case "LinePan": return CGPoint(x: sin(a), y: 0)
+        case "Ballyhoo": return CGPoint(x: sin(a), y: sin(3 * a))
         case "Spiral":
-            return (0...160).map { let t = Double($0) / 160; let r = 1 - abs(2 * t - 1); return CGPoint(x: r * sin(8 * .pi * t), y: r * cos(8 * .pi * t)) }
-        case "Star":   // y is screen-down, so the first corner is at the top
-            return (0...5).map { let a = 4 * Double.pi / 5 * Double($0); return CGPoint(x: sin(a), y: -cos(a)) }
-        case "RandomPosition":
-            return [(-0.8, 0.3), (0.2, -0.7), (0.7, 0.6), (-0.4, -0.5), (0.9, -0.1), (-0.6, 0.8)].map { CGPoint(x: $0.0, y: $0.1) }
-        default: return [CGPoint(x: 0, y: -1), CGPoint(x: 0, y: 1)]   // LineTilt
+            let r = 1 - abs(2 * f - 1)
+            return CGPoint(x: r * sin(4 * a), y: r * cos(4 * a))
+        case "Star": return along((0...4).map { let c = 4 * Double.pi / 5 * Double($0); return (sin(c), cos(c)) })
+        case "RandomPosition":   // the engine draws its points; a fixed figure stands for them
+            return along([(-0.8, -0.3), (0.2, 0.7), (0.7, -0.6), (-0.4, 0.5), (0.9, 0.1), (-0.6, -0.8)])
+        default: return CGPoint(x: 0, y: sin(a))   // LineTilt
         }
     }
 
     static func outline(_ name: String, in r: CGRect) -> Path {
         let scale = min(r.width, r.height) / 2
         var p = Path()
-        for (i, q) in points(name).enumerated() {
-            let pt = CGPoint(x: r.midX + q.x * scale, y: r.midY + q.y * scale)
+        for i in 0...240 {   // 240 hits every corner of 3, 4, 5 and 6
+            let q = path(name, Double(i) / 240)
+            let pt = CGPoint(x: r.midX + q.x * scale, y: r.midY - q.y * scale)
             if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
         }
         return p
@@ -559,7 +563,6 @@ struct EffectWindow: View {
         return VStack(alignment: .leading, spacing: 12) {
             topControls(e)
             WithMasters { followsLine(e) }
-            warnings(e)
             if followsOpen {
                 WithMasters { followsList(e) }
             } else if let m = e.map {
@@ -592,7 +595,7 @@ struct EffectWindow: View {
                     Text("Every n").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
                     groupsStepper(p.groups)
                 }
-                SpreadStrip(entry: e).frame(height: 56)   // FX-42
+                EffectDrawing(entry: e).frame(height: 90)   // FX-97
             }
 
             Button { more.toggle() } label: {
@@ -766,20 +769,6 @@ struct EffectWindow: View {
         }
     }
 
-    /// FX-42, FX-90: why this effect shows nothing, or not on every fixture.
-    @ViewBuilder private func warnings(_ e: EffectEntry) -> some View {
-        if e.whiteBase {
-            Text("The base colour is white: Hue shift shows nothing").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
-        }
-        if e.dark {
-            Text("Intensity is 0: this effect shows nothing").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
-        }
-        if e.map != nil, e.unplaced > 0 {
-            Text(e.unplaced == 1 ? "1 fixture has no place on the plan" : "\(e.unplaced) fixtures have no place on the plan")
-                .font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
-        }
-    }
-
     // MARK: Map (FX-90)
 
     private static let mapSources = ["Linear", "Radial", "Sweep", "Noise", "Text", "Image"]
@@ -810,7 +799,7 @@ struct EffectWindow: View {
             FxSlider(title: "Repeat", value: Double(m.repeatCount), range: 1...16, readout: { String(Int($0.rounded())) }) { engine.setEffect("repeat", Int($0.rounded())) }
             FxSlider(title: "Crossfade", value: m.crossfade, range: 0...1, readout: percent) { engine.setEffect("crossfade", $0) }
             colourList(e.colours)
-            MapCanvas(map: m) { engine.setEffect("centre", [$0, $1]) }
+            EffectDrawing(entry: e).frame(height: 120)   // FX-97
         }
     }
 
@@ -873,12 +862,6 @@ struct EffectWindow: View {
         let n = e.steps.count
         let sel: Int? = n == 0 ? nil : min(ui.selectedStep ?? n - 1, n - 1)   // the last step by default, as Update step
         return VStack(alignment: .leading, spacing: 8) {
-            if e.recording {
-                Text("Recording: the effect runs after Finish").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
-            }
-            if n == 0 {
-                Text("No steps yet").font(Typo.ui(Typo.body)).foregroundStyle(t.fg3)
-            }
             ScrollView(.horizontal) {
                 HStack(spacing: 4) {
                     ForEach(Array(e.steps.enumerated()), id: \.offset) { i, s in
@@ -1073,49 +1056,6 @@ private struct ImageThumb: View {
     }
 }
 
-/// FX-90: the unit square of a map with a dot per member at the engine's point; a drag moves the
-/// centre. v runs front to back, so the front is at the bottom, as on the plan (PLN).
-private struct MapCanvas: View {
-    @Environment(\.theme) private var t
-    let map: EffectMap
-    let setCentre: (Double, Double) -> Void
-    @State private var drag: [Double]?
-
-    var body: some View {
-        let centre = drag ?? map.centre
-        let (line, dot, back) = (t.line2, t.fg, t.surf)
-        Canvas { ctx, size in
-            let side = min(size.width, size.height)
-            let sq = CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
-            func pt(_ u: Double, _ v: Double) -> CGPoint { CGPoint(x: sq.minX + CGFloat(u) * sq.width, y: sq.maxY - CGFloat(v) * sq.height) }
-            ctx.fill(Path(sq), with: .color(back))
-            ctx.stroke(Path(sq), with: .color(line), lineWidth: 1)
-            for p in map.points {
-                guard let p, p.count == 2 else { continue }
-                let c = pt(p[0], p[1])
-                ctx.fill(Path(ellipseIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6)), with: .color(dot))
-            }
-            if centre.count == 2 {
-                let c = pt(centre[0], centre[1])
-                var cross = Path()
-                cross.move(to: CGPoint(x: c.x - 7, y: c.y)); cross.addLine(to: CGPoint(x: c.x + 7, y: c.y))
-                cross.move(to: CGPoint(x: c.x, y: c.y - 7)); cross.addLine(to: CGPoint(x: c.x, y: c.y + 7))
-                ctx.stroke(cross, with: .color(.red), lineWidth: 1.5)
-            }
-        }
-        .frame(width: 160, height: 120)
-        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-            let side: CGFloat = 120
-            let x0: CGFloat = (160 - side) / 2
-            let u = Double(min(1, max(0, (g.location.x - x0) / side)))
-            let v = Double(min(1, max(0, 1 - g.location.y / side)))
-            drag = [u, v]
-            setCentre(u, v)
-        }.onEnded { _ in drag = nil })
-        .accessibilityLabel("Map canvas, drag to move the centre")
-    }
-}
-
 /// Chips that wrap onto more rows when the window is narrow.
 private struct FlowChips<T: Equatable>: View {
     let items: [(String, T)]
@@ -1127,68 +1067,6 @@ private struct FlowChips<T: Equatable>: View {
                 Button { pick(item.1) } label: { Text(item.0).lineLimit(1).fixedSize() }.buttonStyle(ChipStyle(on: selected == item.1)).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-    }
-}
-
-/// FX-42: one cycle of the shape with a dot per member at x = frac(spread/360 · k/N), its phase
-/// offset (FX-07). Positions come from the engine; only the dot's place is derived here.
-private struct SpreadStrip: View {
-    @Environment(\.theme) private var t
-    let entry: EffectEntry
-
-    var body: some View {
-        let (line, dot, back, border) = (t.fg3, t.fg, t.bg, t.surf)
-        let shape = entry.shape, spread = entry.params.spread, width = entry.params.width
-        Canvas { ctx, size in
-            let r = CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 8)
-            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(border))
-            // A wave draws itself, a path as its sine, a colour shape as its colours.
-            let curve: (Double) -> Double
-            switch shape.kind {
-            case .wave:
-                curve = { ShapePicture.wave(shape.name, $0, width: width) }
-                ctx.stroke(ShapePicture.wavePath(shape.name, in: r, width: width), with: .color(line), lineWidth: 1.5)
-            case .path:
-                curve = { ShapePicture.wave("Sine", $0) }
-                ctx.stroke(ShapePicture.wavePath("Sine", in: r), with: .color(line), lineWidth: 1.5)
-            case .steps:   // FX-75: a block per step, as wide as its time share
-                curve = { _ in 0.5 }
-                let total = CGFloat(max(1, entry.steps.reduce(0) { $0 + $1.time }))
-                var x = r.minX
-                for s in entry.steps {
-                    let w = r.width * CGFloat(s.time) / total
-                    let block = CGRect(x: x, y: r.minY, width: max(1, w - 1), height: r.height)
-                    let v = s.values.keys.sorted().first.flatMap { s.values[$0] }
-                    switch v {
-                    case .colour(let c)?: ctx.fill(Path(block), with: .color(Color(red: c.r, green: c.g, blue: c.b)))
-                    case .level(let n)?: ctx.fill(Path(CGRect(x: block.minX, y: block.maxY - CGFloat(n) * block.height, width: block.width, height: CGFloat(n) * block.height)), with: .color(line))
-                    default: ctx.fill(Path(CGRect(x: block.minX, y: block.midY - 1, width: block.width, height: 2)), with: .color(line))
-                    }
-                    x += w
-                }
-            case .map:   // not shown for a map (FX-82), only here for completeness
-                curve = { _ in 0.5 }
-            case .colour:
-                curve = { _ in 0.5 }
-                let g = Gradient(colors: ShapePicture.colours(shape, entry.colours))
-                ctx.fill(Path(CGRect(x: r.minX, y: r.midY - 3, width: r.width, height: 6)),
-                         with: .linearGradient(g, startPoint: CGPoint(x: r.minX, y: 0), endPoint: CGPoint(x: r.maxX, y: 0)))
-            }
-            let maxPos = entry.positions.max() ?? 0
-            for k in entry.positions {
-                let phase = spread / 360 * k
-                let x = phase - phase.rounded(.down)
-                let c = CGPoint(x: r.minX + x * r.width, y: r.maxY - curve(x) * r.height)
-                // FX-42/FX-81: display only, the size factor at this position scales the dot.
-                let f = maxPos > 0 ? k / maxPos : 0
-                let dia = CGFloat(max(2, 7 * (1 + (entry.params.sizeTo - 1) * f)))
-                let d = CGRect(x: c.x - dia / 2, y: c.y - dia / 2, width: dia, height: dia)
-                ctx.fill(Path(ellipseIn: d), with: .color(dot))
-                ctx.stroke(Path(ellipseIn: d), with: .color(back), lineWidth: 1)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: radius))
-        .accessibilityLabel("Spread strip, \(entry.positions.count) fixtures")
     }
 }
 
