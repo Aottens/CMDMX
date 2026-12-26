@@ -1,8 +1,12 @@
 # engine — State
 
-_Last updated: 2026-12-26 (FIX-192; before it FIX-175, FIX-176, FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
+_Last updated: 2026-12-26 (FIX-140, FIX-192; before it FIX-175, FIX-176, FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
 
 ## Current step
+FIX-140 (2026-12-26, CTL-37): OSC sends the name the strip shows through the shared `strip_name` (`cmdmx-daemon/src/ipc.rs`): the legend,
+else a group master's group, else the home handle ("2.3"), `""` for an empty slot. An unfolded list's slots and `page/legend` follow the
+same rule. A Stream Deck key does not yet (FIX-199).
+
 FIX-192 (2026-12-26, FX-17): the Speed effect wheel steps through `speed_step`, a scale that is linear (0.1 BPM a step) up to 3.43 BPM and
 logarithmic (3 %) above it, so n steps are n turns of 1 and turning back is exact; rounded to 0.001 BPM, so it reaches 0. Every resolution
 gives the same step, as on the other effect wheels.
