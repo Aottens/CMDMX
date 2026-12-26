@@ -1799,4 +1799,6 @@ wheel are useless at a mover's slow tempo (FIX-192, 193); it is not clear where 
 stop to think, and design from that. Perhaps speed as seconds per round for movement, and a start speed per kind of effect.
 **Triage:** phase 1 proposed, before 1.0; the owner confirms the phase.
 **What it touches now:** nothing. Later `effects.md` and the Shapes workspace in `ui.md`.
-**Open questions:** where did the owner get stuck, beyond the speed? Is it the words, the number of controls, or the order?
+**Research (2026-12-26):** the owner says it is the layout. How eight others lay theirs out, what is wrong with ours and a
+proposed direction: `docs/research/fx-layout.md`.
+**Open questions:** does the owner like that direction? Do the shapes keep a workspace of their own with the keypad beside it?
