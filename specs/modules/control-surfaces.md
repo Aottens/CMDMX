@@ -254,7 +254,10 @@ Learn, stored as readable files and travel between Macs.
   `page/legend`, `gm`, `dbo`, `go`, `key/highlight`, `attribute_group/<g>`, the cue texts
   (`"<number> <legend>"`, the number alone without a legend, `""` without a list) and `message`
   (VS7-03). OSC moves (built-in and custom addresses) never pick up (OSC controls follow their feedback like
-  motor faders, CTL-13).
+  motor faders, CTL-13). A slot's `legend` is the name its strip shows: the playback's legend, else for a group master the
+  group's ("Group 6" without one, GRM-16), else the home handle ("2.3", PBK-37; a BPM, rate or size master too), `""` for an
+  empty slot; a renamed group is sent in the next tick. While a list is unfolded (CTL-76) a cue's slot is `Q<cue>` and the
+  append slot `""`, and `page/legend` is the list's name by the same rule; a held client keeps its own page (CTL-85) (FIX-140).
 - **CTL-38** Custom addresses: an OSC mapping binds any address (for example an existing TouchOSC
   layout's `/1/fader1` or `/2/push3`) to an action, learned like MIDI (CTL-25: the next address
   received binds), with feedback to the same address. The built-in schema always works next to it.

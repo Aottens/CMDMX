@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use super::{cue_slot, resolve, state_of, Control, LastInput, Shown, Tick, LOG_EVERY};
-use crate::ipc::Command;
+use crate::ipc::{strip_name, Command};
 use crate::osc_io::OscIn;
 use crate::shows::valid_name;
 
@@ -506,23 +506,19 @@ impl Control {
             arg_of(&plain, state_of(engine, a, &mut wheels, &armed)).unwrap_or(OscArg::Float(0.0))
         };
         let text = |s: &str| OscArg::Str(s.to_string());
+        let name = |id| engine.playback(id).map(|p| strip_name(p, engine));
         let mut out: Vec<(String, OscArg)> = Vec::new();
         for n in 1..=engine.settings().faders_per_page {
             let t = Target::Slot(n);
-            let q;
             let legend = match cue_slot(engine, t) {
                 // CTL-76: a cue's slot is named after it.
-                Some(c) => {
-                    q = c.map(|(_, cue)| format!("Q{cue}")).unwrap_or_default();
-                    q.as_str()
-                }
-                None => (resolve(engine, t).and_then(|id| engine.playback(id)))
-                    .map_or("", |p| p.legend.as_str()),
+                Some(c) => c.map(|(_, cue)| format!("Q{cue}")).unwrap_or_default(),
+                None => resolve(engine, t).and_then(name).unwrap_or_default(),
             };
             let base = format!("/cmdmx/fader/{n}");
             out.push((format!("{base}/upper"), state(Action::Upper(t))));
             out.push((format!("{base}/lower"), state(Action::Lower(t))));
-            out.push((format!("{base}/legend"), text(legend)));
+            out.push((format!("{base}/legend"), text(&legend)));
             out.push((base, state(Action::Fader(t))));
         }
         let page = engine.page();
@@ -536,12 +532,10 @@ impl Control {
             },
         ));
         let legend = match unfold {
-            Some(u) => engine
-                .playback(u.playback)
-                .map_or("", |p| p.legend.as_str()),
-            None => engine.page_legend(page).unwrap_or_default(),
+            Some(u) => name(u.playback).unwrap_or_default(),
+            None => engine.page_legend(page).unwrap_or_default().to_string(),
         };
-        out.push(("/cmdmx/page/legend".into(), text(legend)));
+        out.push(("/cmdmx/page/legend".into(), text(&legend)));
         for (address, action) in [
             ("/cmdmx/gm", Action::Gm),
             ("/cmdmx/dbo", Action::Dbo),

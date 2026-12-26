@@ -271,7 +271,7 @@ the file `touchosc/CMDMX.touchosc` in the
 [CMDMX repository](https://github.com/Aottens/CMDMX/tree/main/touchosc), with a short README on
 loading it. It has:
 
-- a strip per fader: legend, upper button, fader and lower button;
+- a strip per fader: the name its strip shows on the Mac, upper button, fader and lower button;
 - along the top, page ◀ and ▶ with the page number and name, and the last message;
 - on the right, the current cue in large green text, the next cue small and grey after `Next:`, a
   large **GO**, **BACK**, **STOP**, **DBO** and a **GM** fader.
