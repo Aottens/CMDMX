@@ -137,6 +137,10 @@ circle goes straight from Phase to Beats. A pixel effect has wheels of its own (
 
 The wheel shows the value in its own unit: % for size, BPM for speed, degrees for spread and phase.
 
+The Speed wheel steps about 3 % of the tempo, and never less than 0.1 BPM: small steps on a slow movement, larger ones on
+a fast chase. It goes from 0 (stopped) to 600 BPM. It reads whole BPM, so at a slow tempo it takes a few steps before the
+number changes; the effect follows every step.
+
 ## The Effects window and the softkeys
 
 The **Effects** window lists every effect in the programmer: its look, the attribute group colour,
