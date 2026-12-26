@@ -507,38 +507,188 @@ private struct StepRow: View {
     }
 }
 
-// MARK: - Effect editor (FX-38, FX-42)
+// MARK: - Effect editor (FX-38, FX-95, FX-102)
+
+private enum EffectTab: String, CaseIterable { case spread = "Spread", shape = "Shape", advanced = "Advanced" }
 
 struct EffectWindow: View {
     @Environment(\.theme) private var t
     @ShownProgrammer private var programmer
     @Environment(EngineClient.self) private var engine
     @Environment(UIState.self) private var ui
-    @State private var more = false
+    @State private var tab = EffectTab.spread
     @State private var followsOpen = false
+    /// The recording entry that already opened the Shape tab.
+    @State private var opened: Int?
 
     var body: some View {
         let entry = programmer.currentEffect
+        let recording = entry.flatMap { $0.recording ? $0.id : nil }
         PanelWindow(
             title: "Effect",
             info: entry.map { "\($0.members.count) fixtures" } ?? "",
-            accessory: {
-                if let entry {
-                    HStack(spacing: 4) {
-                        ShapeIcon(shape: entry.shape, tint: Theme.groupHue(engine.effectCatalogue.group(look: entry.look, shape: entry.shape)), colours: entry.colours)
-                            .frame(width: 30, height: 16)
-                        Text(entry.title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg)
-                    }
-                }
-            }
+            accessory: { EmptyView() }
         ) {
             if let entry {
-                ScrollView { editor(entry).padding(10) }
+                GeometryReader { geo in editor(entry, height: geo.size.height) }
             } else {
                 Text("Tap a look to start an effect").font(Typo.ui(Typo.body)).foregroundStyle(t.fg3)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .onChange(of: recording, initial: true) { _, id in   // FX-102: once per entry
+            if let id, id != opened { opened = id; tab = .shape; followsOpen = false }
+        }
+    }
+
+    /// FX-95: only the tab's content scrolls. `.id`: a number half typed never goes to another effect.
+    private func editor(_ e: EffectEntry, height: CGFloat) -> some View {
+        // An empty tab (a step effect without steps has no Shape) shows the first that is not.
+        let showing = empty(tab, e) ? .spread : tab
+        return VStack(alignment: .leading, spacing: 4) {
+            EffectDrawing(entry: e).frame(minHeight: 90, maxHeight: max(90, 0.4 * height))   // FX-97
+            topControls(e)
+            WithMasters { followsLine(e) }
+            HStack(spacing: 2) {   // FX-102
+                ForEach(EffectTab.allCases, id: \.self) { one in
+                    Button { tab = one; followsOpen = false } label: { Text(one.rawValue).frame(maxWidth: .infinity) }
+                        .buttonStyle(ChipStyle(on: !followsOpen && showing == one))
+                        .disabled(empty(one, e))
+                        .opacity(empty(one, e) ? t.disabled : 1)
+                }
+            }
+            .frame(height: 24)
+            ScrollView {
+                if followsOpen {   // FX-101: in place of the tab content
+                    WithMasters { followsList(e) }
+                } else {
+                    tabContent(e, showing)
+                }
+            }
+            .frame(minHeight: 72, maxHeight: .infinity)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .id(e.id)
+    }
+
+    private func empty(_ tab: EffectTab, _ e: EffectEntry) -> Bool {
+        tab == .shape && e.shape.kind == .steps && e.steps.isEmpty
+    }
+
+    // MARK: Tabs (FX-102): no control the shape does not use is shown
+
+    @ViewBuilder private func tabContent(_ e: EffectEntry, _ tab: EffectTab) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            switch tab {
+            case .spread: spreadTab(e)
+            case .shape:
+                if let m = e.map { mapTab(e, m) } else if e.shape.kind == .steps { stepTab(e) } else { shapeTab(e) }
+            case .advanced: advancedTab(e)
+            }
+        }
+    }
+
+    /// Short rows stand two abreast.
+    private func grid<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 12)], alignment: .leading, spacing: 5, content: content)
+    }
+
+    private func chipRow<C: View>(_ title: String, @ViewBuilder _ chips: () -> C) -> some View {
+        HStack {
+            Text(title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+            Spacer()
+            chips()
+        }
+    }
+
+    /// FX-82: a map has no positions, spread, wings, groups, blocks, flip, phase or size/speed ramps.
+    private func spreadTab(_ e: EffectEntry) -> some View {
+        let p = e.params
+        return grid {
+            if e.map == nil {
+                Chips(items: [0, 90, 180, 360].map { ("\($0)°", Double($0)) }, selected: p.spread) { engine.setEffect("spread", $0) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            chipRow("Direction") {
+                Chips(items: [("→", "Forward"), ("←", "Backward"), ("↔", "Bounce")], selected: p.direction) { engine.setEffect("direction", $0) }
+            }
+            if e.map == nil {
+                StepRow(title: "Wings", text: String(p.wings), dec: { engine.setEffect("wings", max(1, p.wings - 1)) },
+                        inc: { engine.setEffect("wings", min(8, p.wings + 1)) })
+                StepRow(title: "Every n", text: p.groups == 0 ? "off" : String(p.groups),   // FX-06: 0 or 2...32
+                        dec: { engine.setEffect("groups", p.groups <= 2 ? 0 : p.groups - 1) },
+                        inc: { engine.setEffect("groups", p.groups == 0 ? 2 : min(32, p.groups + 1)) })
+                StepRow(title: "Blocks", text: String(p.blocks), dec: { engine.setEffect("blocks", max(1, p.blocks - 1)) },
+                        inc: { engine.setEffect("blocks", min(32, p.blocks + 1)) })
+                chipRow("Flip") {
+                    Button(p.flip ? "On" : "Off") { engine.setEffect("flip", !p.flip) }.buttonStyle(ChipStyle(on: p.flip))
+                }
+                chipRow("Order") {
+                    ForEach(["Reverse", "Shuffle", "Sort"], id: \.self) { op in
+                        Button(op) { engine.setEffect("order", op) }.buttonStyle(ChipStyle(on: false))
+                    }
+                }
+                spreadRow("Size →", p.sizeTo * 100, 0...200, "size_to", "Size at the last position")   // FX-81
+                spreadRow("Speed →", p.speedTo * 100, 25...400, "speed_to", "Speed at the last position")   // FX-81
+            }
+        }
+    }
+
+    /// A wave, path or colour shape.
+    @ViewBuilder private func shapeTab(_ e: EffectEntry) -> some View {
+        let p = e.params
+        let cat = engine.effectCatalogue
+        let mix = e.shape == EffectShape(.colour, "ColourMix")
+        let forms = (e.shape.kind == .wave ? cat.wave : e.shape.kind == .path ? cat.path : cat.colour).map { EffectShape(e.shape.kind, $0) }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 2)], spacing: 2) {   // FX-53: another form of the same kind
+            ForEach(forms, id: \.self) { s in
+                Button { engine.setEffect("shape", s.json) } label: {
+                    ShapeIcon(shape: s, tint: Theme.groupHue(cat.group(look: nil, shape: s)), colours: e.colours).frame(width: 28, height: 16)
+                }
+                .buttonStyle(ChipStyle(on: s == e.shape)).help(s.title)
+            }
+        }
+        grid {
+            if e.shape.kind == .wave, ["Square", "Pulse", "Burst"].contains(e.shape.name) {   // the shapes with a width
+                FxSlider(title: "Width", value: p.width, range: 0.01...1, readout: percent) { engine.setEffect("width", $0) }
+            }
+            if mix {
+                FxSlider(title: "Crossfade", value: p.crossfade, range: 0...1, readout: percent) { engine.setEffect("crossfade", $0) }
+            }
+        }
+        if mix { colourList(e.colours) }
+    }
+
+    private func advancedTab(_ e: EffectEntry) -> some View {
+        let p = e.params
+        return grid {
+            if let m = e.map {
+                if m.output != "Colour" { topSlider(p) }
+            } else {
+                FxSlider(title: "Phase", value: p.phase, range: 0...360, readout: { "\(Int($0.rounded()))°" }) { engine.setEffect("phase", $0) }
+                chipRow("Mode") {
+                    Chips(items: [("Rel", "Relative"), ("Abs", "Absolute")], selected: p.mode) { engine.setEffect("mode", $0) }
+                }
+                if e.shape.kind == .wave, p.mode == "Absolute" { topSlider(p) }
+            }
+            HStack(spacing: 8) {   // FX-61
+                Text("Cycles").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+                Spacer()
+                Button("∞") { engine.setEffect("cycles", 0.0) }.buttonStyle(ChipStyle(on: p.cycles == 0))
+                NumberField(value: p.cycles, range: 0.1...1000, zeroEmpty: true) { engine.setEffect("cycles", $0) }
+            }
+            chipRow("Stack") {   // FX-68
+                Chips(items: [("Replace", "Replace"), ("Add", "Add")], selected: e.stack) { engine.setEffect("stack", $0) }
+            }
+            // FX-92: a map is absolute, never a path.
+            if e.map != nil || (p.mode == "Absolute" && e.shape.kind != .path && e.shape != EffectShape(.colour, "HueShift")) {
+                blendRow(e)
+            }
+        }
+    }
+
+    private func topSlider(_ p: EffectParams) -> some View {
+        FxSlider(title: "Top", value: p.top, range: 0...1, readout: percent) { engine.setEffect("top", $0) }
     }
 
     /// FX-81: a percent field for the factor at the last position (`size_to` / `speed_to`).
@@ -552,65 +702,11 @@ struct EffectWindow: View {
         .help(help)
     }
 
-    private func editor(_ e: EffectEntry) -> some View {
-        let p = e.params
-        let mix = e.shape == EffectShape(.colour, "ColourMix")
-        let square = e.shape.kind == .wave && ["Square", "Pulse", "Burst"].contains(e.shape.name)   // the shapes with a width
-        let cat = engine.effectCatalogue
-        let kindShapes = (e.shape.kind == .wave ? cat.wave : e.shape.kind == .path ? cat.path : e.shape.kind == .colour ? cat.colour : []).map { EffectShape(e.shape.kind, $0) }
-        // FX-99, FX-101: the three controls and the Follows line top every kind; the list replaces the rest.
-        // `.id`: a number half typed never goes to another effect.
-        return VStack(alignment: .leading, spacing: 12) {
-            topControls(e)
-            WithMasters { followsLine(e) }
-            if followsOpen {
-                WithMasters { followsList(e) }
-            } else if let m = e.map {
-                mapEditor(e, m)   // FX-90
-            } else {
-                shapeEditor(e, p: p, mix: mix, square: square, cat: cat, kindShapes: kindShapes)
-            }
-        }
-        .id(e.id)
-    }
-
-    private func shapeEditor(_ e: EffectEntry, p: EffectParams, mix: Bool, square: Bool, cat: EffectCatalogue, kindShapes: [EffectShape]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if e.shape.kind == .steps { stepsEditor(e) }   // FX-75
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 2)], spacing: 2) {   // FX-53: another form of the same kind
-                ForEach(kindShapes, id: \.self) { s in
-                    Button { engine.setEffect("shape", s.json) } label: {
-                        ShapeIcon(shape: s, tint: Theme.groupHue(cat.group(look: nil, shape: s)), colours: e.colours).frame(width: 28, height: 16)
-                    }
-                    .buttonStyle(ChipStyle(on: s == e.shape)).help(s.title)
-                }
-            }
-            spreadRow("Size →", p.sizeTo * 100, 0...200, "size_to", "Size at the last position")   // FX-81
-            spreadRow("Speed →", p.speedTo * 100, 25...400, "speed_to", "Speed at the last position")   // FX-81
-
-            VStack(alignment: .leading, spacing: 4) {   // Spread
-                HStack(spacing: 6) {
-                    Chips(items: [0, 90, 180, 360].map { ("\($0)°", Double($0)) }, selected: p.spread) { engine.setEffect("spread", $0) }
-                    Spacer()
-                    Text("Every n").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
-                    groupsStepper(p.groups)
-                }
-                EffectDrawing(entry: e).frame(height: 90)   // FX-97
-            }
-
-            Button { more.toggle() } label: {
-                Text(more ? "▾ More" : "▸ More").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-            }
-            .buttonStyle(.plain)
-            if more { moreControls(e, mix: mix, square: square) }
-        }
-    }
-
     // MARK: The three controls (FX-99, FX-100)
 
     private func topControls(_ e: EffectEntry) -> some View {
         let p = e.params
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 4) {
             WithMasters { speedControl(e) }
             BigControl(title: "Size", number: p.size * 100, numberRange: 0...100, unit: "%", knob: p.size, knobRange: 0...1,
                        typed: { engine.setEffect("size", $0 / 100) }, slid: { engine.setEffect("size", ($0 * 100).rounded() / 100) }) { EmptyView() }
@@ -678,7 +774,7 @@ struct EffectWindow: View {
                 Image(systemName: followsOpen ? "chevron.down" : "chevron.right").foregroundStyle(t.fg2)
             }
             .font(Typo.mono(Typo.body)).foregroundStyle(t.fg).lineLimit(1)
-            .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 28)
+            .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 24)
             .background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(t.line, lineWidth: hairline))
             .contentShape(Rectangle())
@@ -773,34 +869,30 @@ struct EffectWindow: View {
 
     private static let mapSources = ["Linear", "Radial", "Sweep", "Noise", "Text", "Image"]
 
-    /// FX-82: a map has no positions, spread, wings, groups, blocks, flip, phase or size/speed ramps.
-    private func mapEditor(_ e: EffectEntry, _ m: EffectMap) -> some View {
+    @ViewBuilder private func mapTab(_ e: EffectEntry, _ m: EffectMap) -> some View {
         let cat = engine.effectCatalogue.map.map(\.name)
         let sources = cat.isEmpty ? Self.mapSources : cat
-        return VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Source").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                FlowChips(items: sources.map { ($0, $0) }, selected: m.source) { engine.setEffect("source", $0) }
-                if m.source == "Image" { imagePicker(m) }
-                if m.source == "Text" { MapTextField(text: m.text) { engine.setEffect("text", $0) } }
-            }
-            HStack {
-                Text("Output").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                Spacer()
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Source").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+            FlowChips(items: sources.map { ($0, $0) }, selected: m.source) { engine.setEffect("source", $0) }
+            if m.source == "Image" { imagePicker(m) }
+            if m.source == "Text" { MapTextField(text: m.text) { engine.setEffect("text", $0) } }
+        }
+        grid {
+            chipRow("Output") {
                 Chips(items: ["Colour", "Dimmer", "Both"].map { ($0, $0) }, selected: m.output) { engine.setEffect("output", $0) }
             }
-            HStack {   // FX-68
-                Text("Stack").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                Spacer()
-                Chips(items: [("Replace", "Replace"), ("Add", "Add")], selected: e.stack) { engine.setEffect("stack", $0) }
+            if m.source != "Sweep" {
+                FxSlider(title: "Zoom", value: m.zoom * 100, range: 10...1000, readout: { "\(Int($0.rounded())) %" }) { engine.setEffect("zoom", $0 / 100) }
             }
-            blendRow(e)   // FX-92: a map is absolute, never a path
-            FxSlider(title: "Zoom", value: m.zoom * 100, range: 10...1000, readout: { "\(Int($0.rounded())) %" }) { engine.setEffect("zoom", $0 / 100) }
-            FxSlider(title: "Repeat", value: Double(m.repeatCount), range: 1...16, readout: { String(Int($0.rounded())) }) { engine.setEffect("repeat", Int($0.rounded())) }
-            FxSlider(title: "Crossfade", value: m.crossfade, range: 0...1, readout: percent) { engine.setEffect("crossfade", $0) }
-            colourList(e.colours)
-            EffectDrawing(entry: e).frame(height: 120)   // FX-97
+            if ["Linear", "Radial", "Sweep", "Image"].contains(m.source) {
+                FxSlider(title: "Repeat", value: Double(m.repeatCount), range: 1...16, readout: { String(Int($0.rounded())) }) { engine.setEffect("repeat", Int($0.rounded())) }
+            }
+            if ["Linear", "Radial", "Sweep"].contains(m.source) {
+                FxSlider(title: "Crossfade", value: m.crossfade, range: 0...1, readout: percent) { engine.setEffect("crossfade", $0) }
+            }
         }
+        colourList(e.colours)   // every source: the engine paints colour 2 around an image
     }
 
     /// FX-84: the library's stills as thumbnails, and Import….
@@ -834,91 +926,30 @@ struct EffectWindow: View {
 
     // MARK: Steps (FX-75)
 
-    /// A short reading of a step: the first attribute's value and "+n" for the others.
-    @ViewBuilder private func stepCell(_ s: EffectStep) -> some View {
-        let keys = s.values.keys.sorted()
-        if let first = keys.first, let v = s.values[first] {
-            HStack(spacing: 2) {
-                switch v {
-                case .colour(let c):
-                    RoundedRectangle(cornerRadius: 2).fill(Color(red: c.r, green: c.g, blue: c.b)).frame(width: 22, height: 14)
-                case .level(let n):
-                    Text(percent(n)).font(Typo.mono(Typo.small)).foregroundStyle(t.fg)
-                case .palette(let id, _):
-                    let p = engine.palettes.first { $0.id == id }
-                    Text(p.map { $0.legend.isEmpty ? "P\($0.number)" : $0.legend } ?? "P?").font(Typo.mono(Typo.small)).foregroundStyle(t.fg).lineLimit(1).minimumScaleFactor(0.6)
-                }
-                if keys.count > 1 { Text("+\(keys.count - 1)").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2) }
-            }
-        } else {
-            Text("–").font(Typo.mono(Typo.small)).foregroundStyle(t.fg3)
-        }
-    }
-
-    /// The strip's cell width; the drag counts whole cells of it (plus the 4 pt spacing).
-    private let stepWidth: CGFloat = 64
-
-    private func stepsEditor(_ e: EffectEntry) -> some View {
+    /// The picked step; the drawing picks (FX-97).
+    @ViewBuilder private func stepTab(_ e: EffectEntry) -> some View {
         let n = e.steps.count
-        let sel: Int? = n == 0 ? nil : min(ui.selectedStep ?? n - 1, n - 1)   // the last step by default, as Update step
-        return VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 4) {
-                    ForEach(Array(e.steps.enumerated()), id: \.offset) { i, s in
-                        VStack(spacing: 3) {
-                            Text(String(i + 1)).font(Typo.mono(Typo.small, .semibold)).foregroundStyle(t.fg2)
-                            stepCell(s)
-                        }
-                        .frame(width: stepWidth, height: 40)
-                        .background(t.surf)
-                        .overlay(Rectangle().strokeBorder(i == sel ? t.blue : t.line, lineWidth: i == sel ? 2 : 1))
-                        .clipShape(RoundedRectangle(cornerRadius: radius))
-                        .contentShape(Rectangle())
-                        .onTapGesture { ui.selectedStep = i }
-                        // FX-75: a sideways drag reorders by whole cells, a vertical swipe removes.
-                        .highPriorityGesture(DragGesture(minimumDistance: 20).onEnded { g in
-                            let (dx, dy) = (g.translation.width, g.translation.height)
-                            if abs(dy) > 40, abs(dy) > abs(dx) {
-                                engine.effectSteps("remove", ["index": i])
-                            } else if abs(dx) > abs(dy) {
-                                let to = min(n - 1, max(0, i + Int((dx / (stepWidth + 4)).rounded())))
-                                if to != i { ui.selectedStep = to; engine.effectSteps("move", ["index": i, "to": to]) }
-                            }
-                        })
-                        .contextMenu { Button("Remove") { engine.effectSteps("remove", ["index": i]) } }
-                    }
-                }
+        if n > 0 {
+            let i = max(0, min(ui.selectedStep ?? n - 1, n - 1))   // the last step by default, as Update step
+            let s = e.steps[i]
+            HStack(spacing: 4) {
+                Text("Step \(i + 1)").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
+                Spacer()
+                Button("◂") { ui.selectedStep = i - 1; engine.effectSteps("move", ["index": i, "to": i - 1]) }
+                    .buttonStyle(ChipStyle(on: false)).disabled(i == 0)
+                Button("▸") { ui.selectedStep = i + 1; engine.effectSteps("move", ["index": i, "to": i + 1]) }
+                    .buttonStyle(ChipStyle(on: false)).disabled(i == n - 1)
+                Button("Insert") { engine.effectSteps("insert", ["index": i]) }.buttonStyle(ChipStyle(on: false))
+                Button("×") { engine.effectSteps("remove", ["index": i]) }.buttonStyle(ChipStyle(on: false))
             }
-            if let i = sel {
-                let s = e.steps[i]
-                HStack(spacing: 4) {   // the accessible path to reorder and remove
-                    Text("Step \(i + 1)").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                    Spacer()
-                    Button("◂") { ui.selectedStep = i - 1; engine.effectSteps("move", ["index": i, "to": i - 1]) }
-                        .buttonStyle(ChipStyle(on: false)).disabled(i == 0)
-                    Button("▸") { ui.selectedStep = i + 1; engine.effectSteps("move", ["index": i, "to": i + 1]) }
-                        .buttonStyle(ChipStyle(on: false)).disabled(i == n - 1)
-                    Button("Insert") { engine.effectSteps("insert", ["index": i]) }.buttonStyle(ChipStyle(on: false))
-                    Button("×") { engine.effectSteps("remove", ["index": i]) }.buttonStyle(ChipStyle(on: false))
-                }
+            grid {
                 StepRow(title: "Time", text: String(s.time), dec: { engine.effectSteps("set", ["index": i, "time": max(1, s.time - 1)]) },
                         inc: { engine.effectSteps("set", ["index": i, "time": min(16, s.time + 1)]) })
                 FxSlider(title: "Fade", value: s.fade, range: 0...1, readout: percent, live: false) { engine.effectSteps("set", ["index": i, "fade": $0]) }
-                HStack {
-                    Text("Ease").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                    Spacer()
+                chipRow("Ease") {
                     Chips(items: ["Linear", "Smooth", "In", "Out"].map { ($0, $0) }, selected: s.ease) { engine.effectSteps("set", ["index": i, "ease": $0]) }
                 }
             }
-        }
-    }
-
-    /// FX-06: groups is 0 (off) or 2...32.
-    private func groupsStepper(_ g: Int) -> some View {
-        HStack(spacing: 4) {
-            Button("−") { engine.setEffect("groups", g <= 2 ? 0 : g - 1) }.buttonStyle(ChipStyle(on: false))
-            Text(g == 0 ? "off" : String(g)).font(Typo.mono(Typo.body)).frame(minWidth: 30)
-            Button("+") { engine.setEffect("groups", g == 0 ? 2 : min(32, g + 1)) }.buttonStyle(ChipStyle(on: false))
         }
     }
 
@@ -928,67 +959,6 @@ struct EffectWindow: View {
             Text("Blend").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
             Spacer()
             Chips(items: [("Over", "Over"), ("Add", "Add"), ("Max", "Max"), ("Multiply", "Multiply")], selected: e.blend) { engine.setEffect("blend", $0) }
-        }
-    }
-
-    /// "No control the shape does not use is shown" (FX-38).
-    @ViewBuilder private func moreControls(_ e: EffectEntry, mix: Bool, square: Bool) -> some View {
-        let p = e.params
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {   // FX-68
-                Text("Stack").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                Spacer()
-                Chips(items: [("Replace", "Replace"), ("Add", "Add")], selected: e.stack) { engine.setEffect("stack", $0) }
-            }
-            if p.mode == "Absolute", e.shape.kind != .path, e.shape != EffectShape(.colour, "HueShift") {   // FX-92
-                blendRow(e)
-            }
-            HStack {
-                Text("Direction").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                Spacer()
-                Chips(items: [("→", "Forward"), ("←", "Backward"), ("↔", "Bounce")], selected: p.direction) { engine.setEffect("direction", $0) }
-            }
-            HStack(spacing: 8) {   // FX-61
-                Text("Cycles").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                Spacer()
-                Button("∞") { engine.setEffect("cycles", 0.0) }.buttonStyle(ChipStyle(on: p.cycles == 0))
-                NumberField(value: p.cycles, range: 0.1...1000, zeroEmpty: true) { engine.setEffect("cycles", $0) }
-            }
-            FxSlider(title: "Phase", value: p.phase, range: 0...360, readout: { "\(Int($0.rounded()))°" }) { engine.setEffect("phase", $0) }
-            StepRow(title: "Wings", text: String(p.wings), dec: { engine.setEffect("wings", max(1, p.wings - 1)) },
-                    inc: { engine.setEffect("wings", min(8, p.wings + 1)) })
-            HStack {
-                Text("Flip").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                Spacer()
-                Button(p.flip ? "On" : "Off") { engine.setEffect("flip", !p.flip) }.buttonStyle(ChipStyle(on: p.flip))
-            }
-            StepRow(title: "Groups", text: p.groups == 0 ? "off" : String(p.groups),
-                    dec: { engine.setEffect("groups", p.groups <= 2 ? 0 : p.groups - 1) },
-                    inc: { engine.setEffect("groups", p.groups == 0 ? 2 : min(32, p.groups + 1)) })
-            StepRow(title: "Blocks", text: String(p.blocks), dec: { engine.setEffect("blocks", max(1, p.blocks - 1)) },
-                    inc: { engine.setEffect("blocks", min(32, p.blocks + 1)) })
-            HStack {
-                Text("Order").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                Spacer()
-                ForEach(["Reverse", "Shuffle", "Sort"], id: \.self) { op in
-                    Button(op) { engine.setEffect("order", op) }.buttonStyle(ChipStyle(on: false))
-                }
-            }
-            HStack {
-                Text("Mode").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                Spacer()
-                Chips(items: [("Rel", "Relative"), ("Abs", "Absolute")], selected: p.mode) { engine.setEffect("mode", $0) }
-            }
-            if p.mode == "Absolute" {
-                FxSlider(title: "Top", value: p.top, range: 0...1, readout: percent) { engine.setEffect("top", $0) }
-            }
-            if square {
-                FxSlider(title: "Width", value: p.width, range: 0.01...1, readout: percent) { engine.setEffect("width", $0) }
-            }
-            if mix {
-                FxSlider(title: "Crossfade", value: p.crossfade, range: 0...1, readout: percent) { engine.setEffect("crossfade", $0) }
-                colourList(e.colours)
-            }
         }
     }
 
