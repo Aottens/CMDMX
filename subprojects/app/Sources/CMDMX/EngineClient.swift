@@ -1411,10 +1411,12 @@ struct WheelState: Decodable, Identifiable, Equatable {
     let palette: Int?
     /// IPC-46: a target auto-mixes this emitter (LIB-36).
     let auto: Bool
+    /// FX-101: the BPM master the Speed wheel's entry follows; absent otherwise.
+    let follows: Int?
     var id: String { attribute }
 
     private enum CodingKeys: String, CodingKey {
-        case attribute, value, touched, palette, auto
+        case attribute, value, touched, palette, auto, follows
         case sixteenBit = "sixteen_bit"
     }
 
@@ -1426,6 +1428,7 @@ struct WheelState: Decodable, Identifiable, Equatable {
         sixteenBit = (try? c.decode(Bool.self, forKey: .sixteenBit)) ?? false
         palette = try? c.decode(Int.self, forKey: .palette)
         auto = (try? c.decode(Bool.self, forKey: .auto)) ?? false
+        follows = try? c.decode(Int.self, forKey: .follows)
     }
 }
 
