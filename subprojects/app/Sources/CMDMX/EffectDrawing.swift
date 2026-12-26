@@ -181,27 +181,28 @@ struct EffectDrawing: View {
         for (i, (s, block)) in zip(entry.steps, blocks(size)).enumerated() {
             var c = ctx
             c.clip(to: Path(block))   // text stays in its block
-            let body = CGRect(x: block.minX + 2, y: block.minY + 16, width: max(0, block.width - 4), height: max(0, block.height - 44))
             func label(_ text: String, _ y: CGFloat, _ ink: Color) {
                 c.draw(Text(text).font(small).foregroundStyle(ink), at: CGPoint(x: block.midX, y: y))
             }
             label(String(i + 1), block.minY + 8, t.fg2)
             let keys = s.values.keys.sorted()
             var value = keys.first.flatMap { s.values[$0] }
-            var name: String?
-            if case .palette(let id, let fallback)? = value { (value, name) = (fallback, names[id] ?? "P?") }
+            var text: String?
+            if case .palette(let id, let fallback)? = value { (value, text) = (fallback, names[id] ?? "P?") }
+            if case .level(let n)? = value { text = text.map { "\($0) \(percent(n))" } ?? percent(n) }
+            // Room below the body only for what is written there.
+            let line: CGFloat = text == nil ? 0 : 14, more: CGFloat = keys.count > 1 ? 12 : 0
+            let body = CGRect(x: block.minX + 2, y: block.minY + 16, width: max(0, block.width - 4), height: max(0, block.height - 18 - line - more))
             switch value {
             case .colour(let col)?: c.fill(Path(body), with: .color(Color(red: col.r, green: col.g, blue: col.b)))
             case .level(let n)?:
                 let h = body.height * CGFloat(min(1, max(0, n)))
                 c.fill(Path(CGRect(x: body.minX, y: body.maxY - h, width: body.width, height: h)), with: .color(t.fg3))
-                label(name.map { "\($0) \(percent(n))" } ?? percent(n), block.maxY - 20, t.fg)
-                name = nil
             default: break
             }
-            if let name { label(name, block.maxY - 20, t.fg) }
+            if let text { label(text, body.maxY + 7, t.fg) }
             if keys.isEmpty { label("–", block.midY, t.fg3) }
-            if keys.count > 1 { label("+\(keys.count - 1)", block.maxY - 7, t.fg2) }
+            if keys.count > 1 { label("+\(keys.count - 1)", body.maxY + line + 6, t.fg2) }
             let on = i == picked
             ctx.stroke(Path(block.insetBy(dx: on ? 1 : 0.5, dy: on ? 1 : 0.5)), with: .color(on ? t.blue : t.line), lineWidth: on ? 2 : 1)
         }

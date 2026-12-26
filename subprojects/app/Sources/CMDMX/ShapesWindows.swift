@@ -439,7 +439,7 @@ private struct BigControl<Extra: View>: View {
                 Text(title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2).frame(minWidth: 44, alignment: .leading)
                 if ownRow { Spacer(minLength: 4) } else { slider }
                 NumberField(value: number, range: numberRange, set: typed).disabled(!live)
-                Text(unit).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+                Text(unit).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
                 extra.fixedSize()
             }
             if ownRow { slider }
