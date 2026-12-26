@@ -113,7 +113,7 @@ CMDMX sends back, on the feedback port (9000):
 | --- | --- | --- |
 | `/cmdmx/fader/<slot>` | 0.0 to 1.0 | the slot's level on the current page |
 | `/cmdmx/fader/<slot>/upper`, `/lower` | 1.0 / 0.0 | the button is lit |
-| `/cmdmx/fader/<slot>/legend` | text | the slot's legend |
+| `/cmdmx/fader/<slot>/legend` | text | the name the strip shows: its legend, else the group of a group master, else its handle, such as `2.3` |
 | `/cmdmx/page`, `/cmdmx/page/legend` | number, text | the current page and its name |
 | `/cmdmx/gm`, `/cmdmx/dbo` | value | the Grand Master and DBO |
 | `/cmdmx/go` | 1.0 / 0.0 | the connected list is fading |
