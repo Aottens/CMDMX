@@ -4,10 +4,10 @@
 use cmdmx_core::easy::{Tile, TileKind};
 use cmdmx_core::engine::Engine;
 use cmdmx_core::output::NodeKind;
-use cmdmx_core::playback::{CueNumber, Kind, Master, Playback, PlaybackId, PlaybackState};
+use cmdmx_core::playback::{CueNumber, Kind, Playback, PlaybackId, PlaybackState};
 use serde_json::{json, Map, Value};
 
-use crate::ipc::PROTOCOL;
+use crate::ipc::{strip_name, PROTOCOL};
 use crate::output::{shown, OutputStatus};
 
 /// RMT-21: at most one message per this many seconds (a little slack for float steps).
@@ -229,13 +229,7 @@ fn legend(engine: &Engine, t: &Tile, pb: Option<&Playback>) -> String {
         (TileKind::GrandMaster, _) => "Grand Master".into(),
         (TileKind::Blackout, _) => "Blackout".into(),
         (_, None) => String::new(),
-        (_, Some(p)) if !p.legend.is_empty() => p.legend.clone(),
-        (_, Some(p)) => match &p.master {
-            Some(Master::Group(g)) => (engine.group_legend(g.group))
-                .filter(|l| !l.is_empty())
-                .map_or_else(|| format!("Group {}", g.group), String::from),
-            _ => format!("{}.{}", p.page, p.slot),
-        },
+        (_, Some(p)) => strip_name(p, engine),
     }
 }
 

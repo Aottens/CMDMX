@@ -15,7 +15,10 @@ use std::time::{Duration, Instant};
 
 use cmdmx_control::osc::{self, OscArg, OscMessage};
 use cmdmx_core::engine::Engine;
-use cmdmx_core::playback::{Cue, CueNumber, HandleButton, ListAction, Playback, Values};
+use cmdmx_core::playback::{
+    Cue, CueNumber, GroupMaster, HandleButton, Kind, ListAction, Master, MasterKind, Playback,
+    Values,
+};
 use cmdmx_core::undo::History;
 use serde_json::{json, Value};
 
@@ -355,7 +358,8 @@ fn ctl_37_a_sender_gets_the_full_state_on_its_feedback_port_then_only_changes() 
     for (address, arg) in [
         ("/cmdmx/fader/1", OscArg::Float(0.5)),
         ("/cmdmx/fader/2", OscArg::Float(0.0)),
-        ("/cmdmx/fader/1/legend", OscArg::Str(String::new())),
+        // CTL-37: a look without a legend shows its handle, as its strip does.
+        ("/cmdmx/fader/1/legend", OscArg::Str("1.1".into())),
         ("/cmdmx/fader/1/upper", OscArg::Float(0.0)),
         ("/cmdmx/fader/1/lower", OscArg::Float(0.0)),
         ("/cmdmx/page", OscArg::Int(1)),
@@ -484,6 +488,111 @@ fn ctl_21_a_page_change_sends_the_new_page_and_its_levels() {
         has(&out, A_FB, "/cmdmx/fader/1", OscArg::Float(0.0)),
         "{out:?}"
     );
+}
+
+/// The texts sent to A since the last feedback, for page 4's slots (FIX-140).
+fn legends(c: &mut Control, e: &mut Engine, now: f64) -> Vec<(String, String)> {
+    e.tick(now);
+    let out = c.osc_feedback(e, now);
+    (to(&out, A_FB).into_iter())
+        .filter(|m| m.address.ends_with("/legend"))
+        .map(|m| match m.args.as_slice() {
+            [OscArg::Str(s)] => (m.address.clone(), s.clone()),
+            other => panic!("{}: {other:?}", m.address),
+        })
+        .collect()
+}
+
+fn legend(n: u16, text: &str) -> (String, String) {
+    (format!("/cmdmx/fader/{n}/legend"), text.to_string())
+}
+
+#[test]
+fn ctl_37_grm_16_a_group_master_is_named_as_its_strip_names_it() {
+    let (mut c, _) = on("group_master");
+    let mut e = engine();
+    e.select_fixture(1).unwrap();
+    e.record_group(6).unwrap();
+    e.record_group(7).unwrap();
+    e.clear_selection();
+    e.set_group_legend(6, "Fresnels").unwrap();
+    let plain = e.record_group_master(4, 1, 6).unwrap();
+    e.record_group_master(4, 2, 7).unwrap();
+    let own = e.record_group_master(4, 3, 6).unwrap();
+    e.set_playback_legend(own, "Zaal", None, None).unwrap();
+    send(&mut c, A, "/cmdmx/page", vec![OscArg::Int(1)], 0.0);
+    let _ = c.commands(&e, 0.0);
+    let _ = legends(&mut c, &mut e, 0.0);
+
+    e.set_page(4).unwrap();
+    let got = legends(&mut c, &mut e, 0.025);
+    for want in [
+        legend(1, "Fresnels"),
+        legend(2, "Group 7"),
+        legend(3, "Zaal"),
+    ] {
+        assert!(got.contains(&want), "{want:?}: {got:?}");
+    }
+
+    // A rename while the page is shown: only the master that shows the group's name changes.
+    e.set_group_legend(6, "Front").unwrap();
+    assert_eq!(legends(&mut c, &mut e, 0.05), [legend(1, "Front")]);
+    e.set_group_legend(6, "").unwrap();
+    assert_eq!(legends(&mut c, &mut e, 0.075), [legend(1, "Group 6")]);
+
+    // PRG-86: a group with a master cannot be deleted, so its name stays; without its master the
+    // slot is empty and so is its name.
+    assert!(e.delete_group(6).is_err());
+    assert_eq!(legends(&mut c, &mut e, 0.1), []);
+    e.delete_playback(plain).unwrap();
+    assert_eq!(legends(&mut c, &mut e, 0.125), [legend(1, "")]);
+
+    // A master whose group is gone (a show file may hold one) still has a name.
+    e.add_playback(Playback {
+        kind: Kind::GroupMaster,
+        master: Some(Master::Group(GroupMaster::new(90))),
+        cues: Vec::new(),
+        ..Playback::new(90, 4, 1, Values::new())
+    });
+    assert_eq!(legends(&mut c, &mut e, 0.15), [legend(1, "Group 90")]);
+}
+
+#[test]
+fn ctl_37_the_other_masters_and_unnamed_playbacks_show_their_handle() {
+    let (mut c, _) = on("handles");
+    let mut e = engine();
+    e.record_master(4, 1, MasterKind::Bpm, 1).unwrap();
+    e.record_master(4, 2, MasterKind::Rate, 1).unwrap();
+    let size = e.record_master(4, 3, MasterKind::Size, 1).unwrap();
+    let cues = |id, slot, kind, n: usize| Playback {
+        kind,
+        cues: (1..=n)
+            .map(|i| Cue {
+                number: CueNumber::new(i as f64).unwrap(),
+                ..Cue::new(Values::new())
+            })
+            .collect(),
+        ..Playback::new(id, 4, slot, Values::new())
+    };
+    e.add_playback(cues(80, 4, Kind::Cues, 1));
+    e.add_playback(cues(81, 5, Kind::Cues, 2));
+    e.add_playback(cues(82, 6, Kind::Chase, 2));
+    send(&mut c, A, "/cmdmx/page", vec![OscArg::Int(1)], 0.0);
+    let _ = c.commands(&e, 0.0);
+    let _ = legends(&mut c, &mut e, 0.0);
+    e.set_page(4).unwrap();
+    let got = legends(&mut c, &mut e, 0.025);
+    for n in 1..=6 {
+        let want = legend(n, &format!("4.{n}"));
+        assert!(got.contains(&want), "{want:?}: {got:?}");
+    }
+    e.set_playback_legend(size, "Size FX", None, None).unwrap();
+    assert_eq!(legends(&mut c, &mut e, 0.05), [legend(3, "Size FX")]);
+    // CTL-76: unfolded, the page is named after the list, also one without a legend.
+    e.set_unfold(Some(81), 0.075).unwrap();
+    let got = legends(&mut c, &mut e, 0.075);
+    let page = ("/cmdmx/page/legend".to_string(), "4.5".to_string());
+    assert!(got.contains(&page), "{got:?}");
 }
 
 #[test]

@@ -41,8 +41,8 @@ use cmdmx_core::playback::{
     AddCue, BlockTo, BpmFader, Button, ChaseOptions, CueChange, CueNumber, Direction, FaderMode,
     GroupMaster, GroupMode, GroupTime, HandleButton, HandleButtons, KillPoint, Kind, Layout, Link,
     ListAction, ListFader, ListOptions, LoopAction, Master, MasterKind, Mid, MoveInDark, Paging,
-    PlaybackChange, PlaybackId, PlaybackRecord, Priority, ShapeSize, SizeMaster, SpeedSource,
-    SwopShapes, Track, UnfoldSlot, UpdateMode, UpdateTarget, Values, PAGES,
+    Playback, PlaybackChange, PlaybackId, PlaybackRecord, Priority, ShapeSize, SizeMaster,
+    SpeedSource, SwopShapes, Track, UnfoldSlot, UpdateMode, UpdateTarget, Values, PAGES,
 };
 use cmdmx_core::profile::{FixtureKind, Macro, Mode, Profile};
 use cmdmx_core::programmer::{
@@ -5395,6 +5395,19 @@ fn usage_detail(engine: &Engine, id: FixtureId) -> Result<serde_json::Value, Cor
         "groups": groups, "cues": cues, "playbacks": u.playbacks, "palettes": palettes,
         "empty_groups": u.empty_groups, "empty_cues": u.empty_cues}),
     )
+}
+
+/// PBK-37, GRM-16: the name a strip shows: legend, else a group master's group, else "page.slot".
+pub(crate) fn strip_name(p: &Playback, engine: &Engine) -> String {
+    if !p.legend.is_empty() {
+        return p.legend.clone();
+    }
+    match &p.master {
+        Some(Master::Group(g)) => (engine.group_legend(g.group))
+            .filter(|l| !l.is_empty())
+            .map_or_else(|| format!("Group {}", g.group), String::from),
+        _ => format!("{}.{}", p.page, p.slot),
+    }
 }
 
 /// IPC-60: how a playback is named to the operator: its legend, else its handle "page.slot".
