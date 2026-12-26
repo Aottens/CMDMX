@@ -5,6 +5,22 @@ Long-form records live in `specs/ADRs/`; this log is the index.
 
 ---
 
+## 2026-12-26 — More 0.x releases before 1.0, each with a theme; effects first (owner)
+
+**Decision:** 1.0 is not near: much more ships before it (owner: "we gaan nog veel voor v1 uitbrengen"). The next milestone
+release, 0.15.0, has effects as its theme: FIX-192, FXL-01..05 and DIP-01..03; small fixes that are done ride along. Proposed
+after it, order and contents still open: 0.16.0 playing live (IDEA-97, IDEA-98, SPG-01..03), 0.17.0 tempo and music (IDEA-16,
+the timeline), 0.18.0 rooms and lamps (HAZ-01..03). A tag still comes only on the owner's word (2026-11-14).
+
+**Alternatives considered:** a short list that leads straight to 1.0, with tempo from Ableton and the timeline after it.
+
+**Reasoning:** the console already runs services, so 1.0 has no date to meet. A theme gives each release something to try in
+use, and what the owner finds there decides the next one.
+
+**Reversal trigger:** an outside event that needs a 1.0 by a date.
+
+---
+
 ## 2026-12-26 — Effects that dip, and one large Effect window (FX-95..112, SHW-54, IDEA-99, IDEA-100)
 
 **Decision (owner):** a dimmer effect on a playback can take light away from what other playbacks give. It is a step of its own in

@@ -19,8 +19,8 @@ palettes and cues once, then run them as a cue list, as busking pages on a MIDI 
 
 Phase 1, under active development. It ran a whole Sunday service on a real 56-fixture rig over USB, and
 killing the app mid-show dropped no DMX frame. Next: a clearer Effect window
-and effects that can dip (FXL-01, DIP-01), small fixes (FIX-139, FIX-140), then 1.0. More in
-[`STATE.md`](STATE.md) and [`BACKLOG.md`](BACKLOG.md).
+and effects that can dip (FXL-01, DIP-01), small fixes (FIX-139, FIX-140), then more
+releases, each with a theme, before 1.0. More in [`STATE.md`](STATE.md) and [`BACKLOG.md`](BACKLOG.md).
 
 ## What works today
 
