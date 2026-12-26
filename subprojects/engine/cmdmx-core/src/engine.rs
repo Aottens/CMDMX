@@ -9955,7 +9955,7 @@ impl Engine {
             "Top" => EffectSet::Top((p.top + n * 0.01).clamp(0.0, 1.0)),
             "Width" => EffectSet::Width((p.width + n * 0.01).clamp(0.01, 1.0)),
             "Crossfade" => EffectSet::Crossfade((p.crossfade + n * 0.01).clamp(0.0, 1.0)),
-            "Speed" => EffectSet::Bpm((p.bpm + n).clamp(0.0, 600.0)),
+            "Speed" => EffectSet::Bpm(speed_step(p.bpm, steps)),
             "Spread" => EffectSet::Spread((p.spread + n * 15.0).clamp(0.0, 1440.0)),
             "Phase" => EffectSet::Phase((p.phase + n * 15.0).clamp(0.0, 360.0)),
             "Wings" => EffectSet::Wings((i32::from(p.wings) + steps).clamp(1, 8) as u8),
@@ -14987,6 +14987,31 @@ fn pick(kind: AttributeKind, current: Candidate, candidate: Candidate) -> (Candi
     } else {
         (current, candidate)
     }
+}
+
+/// FX-17: the BPM `steps` of the Speed wheel away, about 3 % and at least 0.1 BPM a step. One
+/// step is one unit on a scale that is linear below the knee and logarithmic above it, so a turn
+/// of n is n turns of 1 and turning back is exact.
+fn speed_step(bpm: f32, steps: i32) -> f32 {
+    const R: f64 = 1.03;
+    const MIN: f64 = 0.1;
+    const KNEE: f64 = MIN * R / (R - 1.0);
+    if steps == 0 {
+        return bpm;
+    }
+    let bpm = f64::from(bpm);
+    let u = if bpm <= KNEE {
+        bpm / MIN
+    } else {
+        KNEE / MIN + (bpm / KNEE).ln() / R.ln()
+    } + f64::from(steps);
+    let to = if u <= KNEE / MIN {
+        u * MIN
+    } else {
+        KNEE * R.powf(u - KNEE / MIN)
+    };
+    // To 0.001 BPM, so the wheel reaches exactly 0 (stopped).
+    ((to * 1000.0).round() / 1000.0).clamp(0.0, 600.0) as f32
 }
 
 /// PRG-72: SplitMix64, the fixed generator behind Shuffle.
