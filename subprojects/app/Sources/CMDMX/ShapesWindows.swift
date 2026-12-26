@@ -547,13 +547,12 @@ struct EffectWindow: View {
             accessory: { EmptyView() }
         ) {
             if programmer.effects.isEmpty {
-                Text("Tap a look to start an effect").font(Typo.ui(Typo.body)).foregroundStyle(t.fg3)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                hint("Tap a look to start an effect")
             } else {
                 GeometryReader { geo in
                     VStack(spacing: 0) {
                         running(programmer.effects)   // outside the editor's `.id`: it keeps its scroll position
-                        if let entry { editor(entry, height: geo.size.height) } else { Spacer(minLength: 0) }
+                        if let entry { editor(entry, height: geo.size.height) } else { hint("Tap an effect to edit it") }   // the current one was removed
                     }
                 }
             }
@@ -561,6 +560,10 @@ struct EffectWindow: View {
         .onChange(of: recording, initial: true) { _, id in   // FX-102: once per entry
             if let id, id != opened { opened = id; tab = .shape; followsOpen = false }
         }
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(Typo.ui(Typo.body)).foregroundStyle(t.fg3).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// FX-96: one chip per programmer entry, the top layer first (FX-68).
