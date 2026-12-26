@@ -26,42 +26,63 @@ struct EffectDrawing: View {
         if entry.shape.kind == .steps {
             for p in engine.palettes { names[p.id] = p.legend.isEmpty ? "P\(p.number)" : p.legend }
         }
-        return GeometryReader { geo in
-            Canvas { ctx, size in
-                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(t.surf))
-                switch entry.shape.kind {
-                case .path: path(&ctx, size)
-                case .wave: wave(&ctx, size)
-                case .colour: colour(&ctx, size)
-                case .steps: steps(&ctx, size, names)
-                case .map: map(&ctx, size)
+        // The warnings have lines of their own, so they hide no dot.
+        return VStack(alignment: .leading, spacing: 0) {
+            warnings
+            GeometryReader { geo in
+                Canvas { ctx, size in
+                    switch entry.shape.kind {
+                    case .path: path(&ctx, size)
+                    case .wave: wave(&ctx, size)
+                    case .colour: colour(&ctx, size)
+                    case .steps: steps(&ctx, size, names)
+                    case .map: map(&ctx, size)
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        guard entry.map != nil else { return }
+                        let sq = square(geo.size)
+                        guard sq.width > 0 else { return }
+                        let u = Double(min(1, max(0, (g.location.x - sq.minX) / sq.width)))
+                        let v = Double(min(1, max(0, (sq.maxY - g.location.y) / sq.height)))
+                        drag = [u, v]
+                        engine.setEffect("centre", [u, v])
+                    }
+                    .onEnded { g in
+                        drag = nil
+                        if entry.shape.kind == .steps { stepGesture(g, geo.size) }
+                    })
+                .accessibilityLabel(entry.map != nil ? "Map canvas, drag to move the centre" : "Effect drawing, \(entry.members.count) fixtures")
+                .accessibilityChildren {   // only a step effect has steps
+                    ForEach(entry.steps.indices, id: \.self) { i in Button("Step \(i + 1)") { ui.selectedStep = i } }
                 }
             }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { g in
-                    guard entry.map != nil else { return }
-                    let sq = square(geo.size)
-                    guard sq.width > 0 else { return }
-                    let u = Double(min(1, max(0, (g.location.x - sq.minX) / sq.width)))
-                    let v = Double(min(1, max(0, (sq.maxY - g.location.y) / sq.height)))
-                    drag = [u, v]
-                    engine.setEffect("centre", [u, v])
-                }
-                .onEnded { g in
-                    drag = nil
-                    // A tap picks the step under it.
-                    if entry.shape.kind == .steps, let i = blocks(geo.size).firstIndex(where: { g.location.x < $0.maxX }) { ui.selectedStep = i }
-                })
         }
-        .overlay(alignment: .topLeading) { warnings.allowsHitTesting(false) }
+        .background(t.surf)
         .clipShape(RoundedRectangle(cornerRadius: radius))
-        .accessibilityLabel(entry.map != nil ? "Map canvas, drag to move the centre" : "Effect drawing, \(entry.members.count) fixtures")
+    }
+
+    /// FX-75: a sideways drag moves the step to the block it ends on, a vertical swipe removes it; less is a tap that picks.
+    private func stepGesture(_ g: DragGesture.Value, _ size: CGSize) {
+        let blocks = blocks(size)
+        func at(_ x: CGFloat) -> Int? { blocks.firstIndex { x < $0.maxX } }
+        let (dx, dy) = (abs(g.translation.width), abs(g.translation.height))
+        let from = at(g.startLocation.x)
+        if dy > 40, dy > dx {
+            if let from { engine.effectSteps("remove", ["index": from]) }
+        } else if dx >= 20, dx > dy {
+            let to = at(g.location.x) ?? blocks.count - 1
+            if let from, to != from { ui.selectedStep = to; engine.effectSteps("move", ["index": from, "to": to]) }
+        } else if let i = at(g.location.x) {
+            ui.selectedStep = i
+        }
     }
 
     // MARK: Warnings (FX-42, FX-78, FX-90)
 
-    private var warnings: some View {
+    private var warningLines: [String] {
         var lines: [String] = []
         if entry.recording { lines.append("Recording: the effect runs after Finish") }
         if entry.whiteBase { lines.append("The base colour is white: Hue shift shows nothing") }
@@ -72,13 +93,19 @@ struct EffectDrawing: View {
         if entry.map == nil, entry.params.beatsName == "Spread", entry.params.spread == 0 {
             lines.append("Spread is 0: Beats from spread runs as 1")
         }
-        return VStack(alignment: .leading, spacing: 2) {
-            ForEach(lines, id: \.self) { line in
-                Text(line).font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
-                    .padding(.horizontal, 4).background(t.surf)
+        return lines
+    }
+
+    @ViewBuilder private var warnings: some View {
+        let lines = warningLines
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(lines, id: \.self) { line in
+                    Text(line).font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
+                }
             }
+            .padding(.horizontal, 6).padding(.top, 2)
         }
-        .padding(2)
     }
 
     // MARK: Dots

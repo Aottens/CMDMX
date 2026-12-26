@@ -439,8 +439,8 @@ private struct BigControl<Extra: View>: View {
                 Text(title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2).frame(minWidth: 44, alignment: .leading)
                 if ownRow { Spacer(minLength: 4) } else { slider }
                 NumberField(value: number, range: numberRange, set: typed).disabled(!live)
-                Text(unit).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).minimumScaleFactor(0.7)
-                extra
+                Text(unit).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+                extra.fixedSize()
             }
             if ownRow { slider }
         }
@@ -647,9 +647,9 @@ struct EffectWindow: View {
         }
     }
 
-    /// Short rows stand two abreast.
+    /// Short rows stand two abreast; a wider one goes after the grid, at full width.
     private func grid<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 12)], alignment: .leading, spacing: 5, content: content)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 12)], alignment: .leading, spacing: 5, content: content)
     }
 
     private func chipRow<C: View>(_ title: String, @ViewBuilder _ chips: () -> C) -> some View {
@@ -661,9 +661,9 @@ struct EffectWindow: View {
     }
 
     /// FX-82: a map has no positions, spread, wings, groups, blocks, flip, phase or size/speed ramps.
-    private func spreadTab(_ e: EffectEntry) -> some View {
+    @ViewBuilder private func spreadTab(_ e: EffectEntry) -> some View {
         let p = e.params
-        return grid {
+        grid {
             if e.map == nil {
                 Chips(items: [0, 90, 180, 360].map { ("\($0)°", Double($0)) }, selected: p.spread) { engine.setEffect("spread", $0) }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -682,13 +682,15 @@ struct EffectWindow: View {
                 chipRow("Flip") {
                     Button(p.flip ? "On" : "Off") { engine.setEffect("flip", !p.flip) }.buttonStyle(ChipStyle(on: p.flip))
                 }
-                chipRow("Order") {
-                    ForEach(["Reverse", "Shuffle", "Sort"], id: \.self) { op in
-                        Button(op) { engine.setEffect("order", op) }.buttonStyle(ChipStyle(on: false))
-                    }
-                }
                 spreadRow("Size →", p.sizeTo * 100, 0...200, "size_to", "Size at the last position")   // FX-81
                 spreadRow("Speed →", p.speedTo * 100, 25...400, "speed_to", "Speed at the last position")   // FX-81
+            }
+        }
+        if e.map == nil {
+            chipRow("Order") {
+                ForEach(["Reverse", "Shuffle", "Sort"], id: \.self) { op in
+                    Button(op) { engine.setEffect("order", op) }.buttonStyle(ChipStyle(on: false))
+                }
             }
         }
     }
@@ -718,9 +720,9 @@ struct EffectWindow: View {
         if mix { colourList(e.colours) }
     }
 
-    private func advancedTab(_ e: EffectEntry) -> some View {
+    @ViewBuilder private func advancedTab(_ e: EffectEntry) -> some View {
         let p = e.params
-        return grid {
+        grid {
             if let m = e.map {
                 if m.output != "Colour" { topSlider(p) }
             } else {
@@ -739,10 +741,10 @@ struct EffectWindow: View {
             chipRow("Stack") {   // FX-68
                 Chips(items: [("Replace", "Replace"), ("Add", "Add")], selected: e.stack) { engine.setEffect("stack", $0) }
             }
-            // FX-92: a map is absolute, never a path.
-            if e.map != nil || (p.mode == "Absolute" && e.shape.kind != .path && e.shape != EffectShape(.colour, "HueShift")) {
-                blendRow(e)
-            }
+        }
+        // FX-92: a map is absolute, never a path.
+        if e.map != nil || (p.mode == "Absolute" && e.shape.kind != .path && e.shape != EffectShape(.colour, "HueShift")) {
+            blendRow(e)
         }
     }
 
@@ -938,9 +940,6 @@ struct EffectWindow: View {
             if m.source == "Text" { MapTextField(text: m.text) { engine.setEffect("text", $0) } }
         }
         grid {
-            chipRow("Output") {
-                Chips(items: ["Colour", "Dimmer", "Both"].map { ($0, $0) }, selected: m.output) { engine.setEffect("output", $0) }
-            }
             if m.source != "Sweep" {
                 FxSlider(title: "Zoom", value: m.zoom * 100, range: 10...1000, readout: { "\(Int($0.rounded())) %" }) { engine.setEffect("zoom", $0 / 100) }
             }
@@ -950,6 +949,9 @@ struct EffectWindow: View {
             if ["Linear", "Radial", "Sweep"].contains(m.source) {
                 FxSlider(title: "Crossfade", value: m.crossfade, range: 0...1, readout: percent) { engine.setEffect("crossfade", $0) }
             }
+        }
+        chipRow("Output") {
+            Chips(items: ["Colour", "Dimmer", "Both"].map { ($0, $0) }, selected: m.output) { engine.setEffect("output", $0) }
         }
         colourList(e.colours)   // every source: the engine paints colour 2 around an image
     }
@@ -1005,9 +1007,9 @@ struct EffectWindow: View {
                 StepRow(title: "Time", text: String(s.time), dec: { engine.effectSteps("set", ["index": i, "time": max(1, s.time - 1)]) },
                         inc: { engine.effectSteps("set", ["index": i, "time": min(16, s.time + 1)]) })
                 FxSlider(title: "Fade", value: s.fade, range: 0...1, readout: percent, live: false) { engine.effectSteps("set", ["index": i, "fade": $0]) }
-                chipRow("Ease") {
-                    Chips(items: ["Linear", "Smooth", "In", "Out"].map { ($0, $0) }, selected: s.ease) { engine.effectSteps("set", ["index": i, "ease": $0]) }
-                }
+            }
+            chipRow("Ease") {
+                Chips(items: ["Linear", "Smooth", "In", "Out"].map { ($0, $0) }, selected: s.ease) { engine.effectSteps("set", ["index": i, "ease": $0]) }
             }
         }
     }
