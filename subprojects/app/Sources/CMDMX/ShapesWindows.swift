@@ -560,6 +560,9 @@ struct EffectWindow: View {
         .onChange(of: recording, initial: true) { _, id in   // FX-102: once per entry
             if let id, id != opened { opened = id; tab = .shape; followsOpen = false }
         }
+        .onChange(of: programmer.effects.contains { $0.id == opened }) { _, there in   // a new show counts its ids from 1 again
+            if !there { opened = nil }
+        }
     }
 
     private func hint(_ text: String) -> some View {

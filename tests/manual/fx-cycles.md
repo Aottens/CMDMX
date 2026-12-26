@@ -17,7 +17,7 @@ Setup: a fresh shows folder so the real one stays untouched, Art-Net to 127.0.0.
       lit. Type 1: the field reads 1, ∞ goes out.
 - [ ] Stap 2: Restart. On Art-Net 201, 202, 203 and 204 flash once in turn, then all four stay at their base. The
       Effect window shows the chip dimmed with its count (`1×`); the entry stays in the programmer.
-- [ ] Stap 3: **Restart** (softkey): the chase runs once more, the row lights while it runs and dims again. Tap **∞**:
+- [ ] Stap 3: **Restart** (softkey): the chase runs once more, the chip lights while it runs and dims again. Tap **∞**:
       the chase runs on endlessly.
 - [ ] Stap 4: Clear, pars 201–208, **Dimmer wave** (spread 360°), *Cycles* 1: one wave rolls through the pars, each par
       rises and falls once in turn, each an eighth of a cycle after the one before; then all at base.

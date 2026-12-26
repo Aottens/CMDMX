@@ -49,7 +49,7 @@ Setup: two terminals and a fresh shows folder so the real one stays untouched.
 - [ ] Select group 3, tap **Rainbow wave**: the colours run across the pars (Claude: hue offset
       per par, 6 BPM). The chips on top of the Effect window list Dimmer chase, Circle and Rainbow wave;
       tapping a chip makes it current.
-- [ ] Shapes ▸ Hue shift on the pars with no colour set: under Size, "The base colour is white:
+- [ ] Shapes ▸ Hue shift on the pars with no colour set: in the drawing, in amber, "The base colour is white:
       Hue shift shows nothing".
 
 ## Speed on a BPM master with Tap (FX-44 d, FX-09, 10)
