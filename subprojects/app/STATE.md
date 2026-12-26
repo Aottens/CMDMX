@@ -1,8 +1,13 @@
 # app — State
 
-_Last updated: 2026-12-24 (FIX-166, FIX-168)_
+_Last updated: 2026-12-26 (FXL-02)_
 
 ## Current step
+FXL-02 (2026-12-26, FX-99..101): Speed, Size and Spread (Angle for a pixel effect) stand on top of the Effect window as `BigControl`s.
+A path reads seconds a round, the rest BPM (`speedReading`, shared with the Effects rows and the Speed wheel); `SpeedTravel` holds the
+slider's curve. Masters' live tempo redraws only what `WithMasters` holds (UI-71). `NumberField` sends when left and goes back after half
+a second when the engine refused. Run `tests/manual/runs/2026-12-26-FXL-01-02.md`.
+
 FIX-166 (2026-12-24, UI-52, UI-44, UI-92): `CommitField` in `Composer.swift` works as the `NumberField` of Playback Options: Return
 and leaving the field send (a Text only on Return, `sendsOnLeave`), Esc drops; `onCommit` returns the text to show for what it sent, nil for nothing. FIX-168 (PAT-10,
 UNDO-18): number, name and universe in Patch's Selected panel follow an undo; a number or name typed but not set stays. FIX-173

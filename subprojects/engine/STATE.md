@@ -1,8 +1,12 @@
 # engine — State
 
-_Last updated: 2026-12-26 (FIX-140, FIX-192; before it FIX-175, FIX-176, FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
+_Last updated: 2026-12-26 (FXL-01, FIX-140, FIX-192; before it FIX-175, FIX-176, FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
 
 ## Current step
+FXL-01 (2026-12-26, FX-101, FX-104): each effect entry carries `round_s`, the seconds of one round as it runs now (beats, a followed BPM
+or Rate master; null while it stands still), and `effect.set round_s` sets the BPM that gives it, one undo step; it is refused while the
+effect follows a BPM master or its Rate master stands at 0. The Speed wheel then carries `follows` and rests (`Engine::followed_bpm`).
+
 FIX-140 (2026-12-26, CTL-37): OSC sends the name the strip shows through the shared `strip_name` (`cmdmx-daemon/src/ipc.rs`): the legend,
 else a group master's group, else the home handle ("2.3"), `""` for an empty slot. An unfolded list's slots and `page/legend` follow the
 same rule. A Stream Deck key does not yet (FIX-199).
