@@ -7703,6 +7703,56 @@ mod tests {
         assert_eq!(h.len(), n);
     }
 
+    // ---- FXL-01: a round in seconds, and the Speed wheel at rest (FX-101, FX-104) ----------
+
+    #[test]
+    fn fx_104_a_round_set_over_ipc_is_one_undo_step() {
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        undo_run(&mut e, &mut h, WASHES).unwrap();
+        let circle = r#"{"v":1,"cmd":"effect.apply","look":"Circle"}"#;
+        undo_run(&mut e, &mut h, circle).unwrap();
+        let round = |e: &Engine| view(e)["effects"][0]["round_s"].clone();
+        assert_eq!(round(&e), serde_json::json!(3.0), "20 BPM");
+        let n = h.len();
+        let set = |v: f64| format!(r#"{{"v":1,"cmd":"effect.set","param":"round_s","value":{v}}}"#);
+        undo_run(&mut e, &mut h, &set(10.0)).unwrap();
+        undo_run(&mut e, &mut h, &set(20.0)).unwrap();
+        assert_eq!(round(&e), serde_json::json!(20.0));
+        assert_eq!((h.len(), h.undo_label()), (n + 1, Some("Effect round_s")));
+        assert!(undo_run(&mut e, &mut h, &set(0.01)).is_err());
+        undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"undo"}"#).unwrap();
+        assert_eq!(round(&e), serde_json::json!(3.0));
+        undo_run(&mut e, &mut h, &set(0.0)).unwrap();
+        assert_eq!(round(&e), serde_json::Value::Null, "stopped");
+    }
+
+    #[test]
+    fn fx_101_a_resting_speed_wheel_says_so_and_leaves_no_undo_step() {
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        undo_run(&mut e, &mut h, WASHES).unwrap();
+        for json in [
+            r#"{"v":1,"cmd":"effect.apply","look":"Circle"}"#,
+            r#"{"v":1,"cmd":"effect.wheels","on":true}"#,
+        ] {
+            undo_run(&mut e, &mut h, json).unwrap();
+        }
+        assert!(wheel(&e, "Speed").get("follows").is_none());
+        // On a page the demo leaves empty.
+        e.record_master(9, 1, cmdmx_core::playback::MasterKind::Bpm, 1)
+            .unwrap();
+        let follow = r#"{"v":1,"cmd":"effect.set","param":"speed_source","value":{"Bpm":1}}"#;
+        undo_run(&mut e, &mut h, follow).unwrap();
+        assert_eq!(wheel(&e, "Speed")["follows"], 1);
+        assert!(wheel(&e, "Size").get("follows").is_none());
+        let n = h.len();
+        let turn = r#"{"v":1,"cmd":"programmer.wheel","attribute":"Speed","steps":4}"#;
+        undo_run(&mut e, &mut h, turn).unwrap();
+        assert_eq!(h.len(), n, "nothing to undo");
+        assert_eq!(e.effects()[0].params.bpm, 20.0);
+    }
+
     // ---- FXB-05: what the Shapes workspace reads (FX-33 amended, FX-37, 38, 42) ----------
 
     const PARS: &str = r#"{"v":1,"cmd":"programmer.select_group","group":3}"#;

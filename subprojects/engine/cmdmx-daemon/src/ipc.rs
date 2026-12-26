@@ -14879,6 +14879,42 @@ mod tests {
         assert_eq!(programmer[0]["effects"][0]["finished"], json!(true));
     }
 
+    // ---- FXL-01: a followed master's tempo reaches the entries (FX-104) -------------------------
+
+    #[test]
+    fn fx_104_a_followed_masters_tempo_sends_the_round() {
+        use cmdmx_core::effect::{EffectApply, EffectSet, SpeedSource};
+        let mut e = engine();
+        let master = e.record_master(9, 1, MasterKind::Bpm, 1).unwrap();
+        e.set_bpm(master, 6.0).unwrap();
+        e.select_fixture(1).unwrap();
+        e.effect_apply(&EffectApply::Shape {
+            shape: Shape::Wave(Wave::Sine),
+            attribute: None,
+        })
+        .unwrap();
+        let mut published = Published::new(&e, &[], &show_state());
+        e.set_bpm(master, 12.0).unwrap();
+        let d = published.diff(&e, &[], &show_state());
+        assert!(deltas(&d, "programmer").is_empty(), "not followed: {d:?}");
+        e.effect_set(EffectSet::SpeedSource(SpeedSource::Bpm(1)))
+            .unwrap();
+        published.diff(&e, &[], &show_state());
+        e.set_bpm(master, 3.0).unwrap();
+        let d = published.diff(&e, &[], &show_state());
+        let programmer = deltas(&d, "programmer");
+        assert_eq!(programmer.len(), 1, "{d:?}");
+        assert_eq!(programmer[0]["effects"][0]["round_s"], json!(20.0));
+        for i in 0..20 {
+            e.tick(f64::from(i) * 0.025);
+        }
+        let d = published.diff(&e, &[], &show_state());
+        assert!(
+            deltas(&d, "programmer").is_empty(),
+            "never the clock: {d:?}"
+        );
+    }
+
     // ---- CYC-02: a chase that runs once (CUE-80) ----------------------------------------------
 
     #[test]
