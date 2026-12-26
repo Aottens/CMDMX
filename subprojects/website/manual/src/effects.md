@@ -3,7 +3,7 @@
 An effect makes fixtures move by themselves: a dimmer chase over the pars, a circle on the
 moving heads, a rainbow running across a row. In CMDMX you start from a result: select the
 fixtures, tap a **look**, and it runs at once around what the fixtures are already doing. Three big
-controls, **Size**, **Speed** and **Spread**, then shape it. Effects record into cues and palettes
+controls, **Speed**, **Size** and **Spread**, then shape it. Effects record into cues and palettes
 like any other value.
 
 ## The Shapes workspace
@@ -71,26 +71,51 @@ attribute replaces it for those fixtures.
 ## Shaping it: the Effect window
 
 The Effect window edits the **current** effect: the one you started last, or the one you tapped in
-the Effects window. From top to bottom:
+the Effects window.
+
+On top are three controls, each with a slider and a number field. Type a number and press Return, or
+leave the field, to send it; Esc puts the old value back.
+
+- **Speed**, with a **Tap** button to tap the tempo in. A movement reads as seconds a round, with the BPM beside it
+  ("20 s a round · 3 BPM"), and a number you type is seconds. Every other shape reads as BPM, with the seconds of one
+  cycle beside it, and you type BPM. For movement the slider goes from stopped at the far left, through four
+  minutes a round, to 1 s at the right end; for the rest from 0 to 600 BPM. Slow speeds get most of its travel.
+  Speed 0 reads *stopped*, and typing 0 stops either kind. A number the effect cannot run goes back to what it was.
+- **Size**, 0 to 100 %: how big the effect is. For a dimmer chase it is how far the dimmer goes; for a circle, how
+  wide the circle is.
+- **Spread**, 0 to 1440°: how the effect is spread over the fixtures. 0° means all together; 360° is one wave over
+  all fixtures (a chase); 720° two waves.
+
+While the effect follows a BPM master, the Speed field and slider are grey, show the master's tempo and say "follows
+BPM 1". **Tap** then taps the master. On a Rate master the effect keeps its own speed, so you can still change it.
+
+Slow movement is easy to set with a BPM master. Record a BPM master, set its *Fader* to **Bpm** and its *Fader
+maximum* to for example 3 on its Master tab, and choose it under *Follows*. The whole fader then runs from standing
+still to a round in 20 s.
+
+Under the three controls the **Follows** line says what the effect takes from masters, for example "Follows: BPM 1,
+Drums, 96 BPM · Size 2, 50 %", or "Follows: own tempo · own size". Tap it for a list in place of the rest of the
+window, and tap it again to close:
+
+- **Tempo**: **own tempo**, **BPM 1** to **BPM 8** (follow a BPM master) or **Rate 1** to **Rate 4** (its own speed
+  times a rate master).
+- **Size**: **own size** or **Size 1** to **Size 4**: the effect follows a size master, so pulling the master down
+  shrinks it (see [Size masters](#size-masters)).
+- **Beats**: one cycle lasts ¼ to 16 beats, or follows the spread or the steps (see [Spreads](#spreads)).
+
+Masters that exist come first, with their name and value. The others are greyed but can be chosen; until you make
+one with that number the effect keeps its own tempo or size.
+
+Below the line, from top to bottom:
 
 - **Shape**: a row of small drawings of the shapes of the same kind; tap one to change the effect's
   shape and keep everything else (a dimmer wave becomes a flicker, a circle a star).
-
-- **Size**: how big the effect is. For a dimmer chase it is how far the dimmer goes; for a circle,
-  how wide the circle is.
-  Under it the chips **Own** (its own size) and **Size 1** to **Size 4**: the effect follows a size
-  master, so pulling the master down shrinks it (see [Size masters](#size-masters)).
-- **Speed**: the tempo in BPM (cycles per minute), a **Tap** button to tap it in, and where the
-  tempo comes from: **Free** (its own BPM), **BPM 1** to **BPM 8** (follow a BPM master) or
-  **Rate 1** to **Rate 4** (its own BPM times a rate master). The **beats** chips make one cycle
-  last ¼ to 16 beats, or follow the spread or the steps (see [Spreads](#spreads)).
 - **Size →** and **Speed →**: the size and the speed at the last fixture, the first being 100 % (see
   [Spreads](#spreads)).
-- **Spread**: how the effect is spread over the fixtures. 0° means all together; 360° is one wave
-  over all fixtures (a chase); 720° two waves. **Every n** makes every n-th fixture move together
+- **0°, 90°, 180°, 360°** set the spread at once, and **Every n** makes every n-th fixture move together
   ("1 in 3").
 
-Under Spread a **strip** shows one cycle of the shape with a dot for every fixture where it sits
+Under those chips a **strip** shows one cycle of the shape with a dot for every fixture where it sits
 in the cycle, so you see what spread, wings and groups do before you look up at the rig.
 
 **More** folds out the rest:
@@ -116,7 +141,7 @@ in the cycle, so you see what spread, wings and groups do before you look up at 
   out and back once. **Restart** runs a finished one-shot again.
 
 Only the controls the shape uses are shown. A hue shift on a white base shows nothing, and the
-window says so under Size. So does a colour or position effect on fixtures at intensity 0
+window says so under the Follows line. So does a colour or position effect on fixtures at intensity 0
 ("Intensity is 0: this effect shows nothing"): give them some intensity, for example `@100`.
 
 ## The effect wheels
@@ -135,11 +160,12 @@ The wheels follow the current effect: a wheel the effect does not use is left ou
 shows only on a square, pulse or burst, Crossfade only on a colour mix, and Top only in absolute mode, so a relative
 circle goes straight from Phase to Beats. A pixel effect has wheels of its own (see *Pixel effects*).
 
-The wheel shows the value in its own unit: % for size, BPM for speed, degrees for spread and phase.
+The wheel shows the value in its own unit: % for size, degrees for spread and phase. The Speed wheel reads as the
+Effect window does: "20 s" with "3 BPM" under it for a movement, BPM for the rest, *stopped* at 0. While the effect
+follows a BPM master it shows the master's tempo and "follows BPM 1", and turning it does nothing.
 
-The Speed wheel steps about 3 % of the tempo, and never less than 0.1 BPM: small steps on a slow movement, larger ones on
-a fast chase. It goes from 0 (stopped) to 600 BPM. It reads whole BPM, so at a slow tempo it takes a few steps before the
-number changes; the effect follows every step.
+The Speed wheel steps about 3 % of the tempo, and never less than 0.1 BPM: small steps on a slow movement, larger ones
+on a fast chase. It goes from 0 (stopped) to 600 BPM.
 
 ## The Effects window and the softkeys
 
@@ -288,16 +314,16 @@ Normally every fixture runs an effect at the same size and speed, and only the p
 **spread** lets the size and the speed run from the first fixture to the last: a dimmer wave that is big at the ends of
 the truss and small in the middle, or a row of spots circling faster and faster towards the end.
 
-- **Size →** (under Size, 0 to 200 %): the size at the last fixture compared with the first. 25 % makes the last
-  fixture's wave a quarter of the first one's; the fixtures in between go step by step from one to the other.
-- **Speed →** (in the Speed block, 25 to 400 %): the same for the speed. At 200 % the last fixture runs twice as fast
-  as the first. Fixtures at different speeds drift apart by design; **Restart** or a new cue lines them up again.
+- **Size →** (below the Follows line, 0 to 200 %): the size at the last fixture compared with the first. 25 % makes the
+  last fixture's wave a quarter of the first one's; the fixtures in between go step by step from one to the other.
+- **Speed →** (below the Follows line, 25 to 400 %): the same for the speed. At 200 % the last fixture runs twice as
+  fast as the first. Fixtures at different speeds drift apart by design; **Restart** or a new cue lines them up again.
 
 Both follow the fixture order the spread uses, so **Wings**, **Groups**, **Blocks** and **Flip** shape them as they
 shape the phase: 8 pars with wings 2 and Size → 25 % run full at both ends and a quarter in the middle, with Flip the
-other way round. The strip under Spread draws each fixture's dot at its own size.
+other way round. The spread strip draws each fixture's dot at its own size.
 
-Two more **beats** chips match the cycle to the effect:
+Two more **Beats** chips, in the Follows list, match the cycle to the effect:
 
 - **Spread**: the wave moves one fixture per beat, whatever the selection. 8 pars at spread 360° take 8 beats; with
   wings 2, 4 beats. Change the selection to 4 pars and the cycle follows. At spread 0 it runs as 1 beat and says so.
@@ -313,11 +339,11 @@ start: a layer that first runs at another speed drifts away from the one under i
 
 ## Size masters
 
-A size master shrinks or grows every shape that follows it with one fader. Press **Record**, then **Size
-Master**: the master goes on the first empty handle of the page, numbered Size 1 to 4. Its strip shows the size it
-gives now, for example `SIZE 1 · 50%`, and 100 % (200 % at *Size scale* 200 %) while you hold its Flash. A shape
-follows it through its size chips in the Effect window (busked or recorded into a cue or palette), or all shapes of a
-playback through that playback's *Size source*.
+A size master shrinks or grows every shape that follows it with one fader. Press **Record**, then **Size Master**: the
+master goes on the first empty handle of the page, numbered Size 1 to 4. Its strip shows the size it gives now, for
+example `SIZE 1 · 50%`, and 100 % (200 % at *Size scale* 200 %) while you hold its Flash. A shape follows it when you
+choose it under *Follows* in the Effect window (busked or recorded into a cue or palette), or all shapes of a playback
+through that playback's *Size source*.
 
 At full the shapes have the size they were recorded with, at half half of it, at 0 they stand still at their base.
 **Size scale** on its Master tab (100 % or 200 %) lets full go to twice the size. **Flash** on the master lifts it
@@ -346,8 +372,9 @@ The Effect window of a pixel effect shows:
   PNG or JPEG of at most 4 MB; it is stored in the show at most 256 × 256 pixels).
 - **Output**: *Colour*, *Dimmer* or *Both*. Colour sets each fixture's colour, Dimmer its level by the picture's
   brightness. Fixtures without colour mixing get Dimmer by default.
-- **Size** and **Speed** as for any shape. One cycle moves the picture by one band, one turn, one text or one image.
-- **Angle** turns the picture (0–360°), **Zoom** scales it (10–1000 %) and **Repeat** (1–16) puts the bands, rings or
+- **Speed**, **Size** and **Angle** on top, as for any shape, with Angle in place of Spread. One cycle moves the picture
+  by one band, one turn, one text or one image.
+- **Angle** turns the picture (0–360°). **Zoom** scales it (10–1000 %) and **Repeat** (1–16) puts the bands, rings or
   image that many times over the rig.
 - The colours the picture runs through, as for a colour mix.
 - A small canvas with a dot for each fixture or cell where it lies in the picture. Drag on it to move the **centre** that

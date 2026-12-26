@@ -1219,6 +1219,8 @@ pub enum EffectSet {
     Size(f32),
     Top(f32),
     Bpm(f32),
+    /// FX-104: seconds a round; sets the `bpm` that reads back as this, 0 stops.
+    RoundS(f64),
     Beats(Beats),
     Spread(f32),
     Phase(f32),
@@ -1268,6 +1270,7 @@ impl EffectSet {
             EffectSet::Size(_) => "size",
             EffectSet::Top(_) => "top",
             EffectSet::Bpm(_) => "bpm",
+            EffectSet::RoundS(_) => "round_s",
             EffectSet::Beats(_) => "beats",
             EffectSet::Spread(_) => "spread",
             EffectSet::Phase(_) => "phase",

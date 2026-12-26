@@ -310,6 +310,8 @@ private struct WheelFace: View {
     let name: String
     let slot: Int
     let text: String
+    /// FX-99, FX-101: a second small line under the value (the Speed effect wheel).
+    var note: String?
     let value: Double?
     let touched: Bool
     /// IPC-46: the emitter is auto-mixed (LIB-36).
@@ -334,9 +336,12 @@ private struct WheelFace: View {
                     .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 6).padding(.top, 22)
                     .help("Mixed from the RGB colour (auto-mix)")
             }
-            Text(text).font(Typo.mono(15, .medium))
-                .foregroundStyle(value == nil ? t.fg3 : fromPalette ? t.cyan : touched ? t.red : t.fg).lineLimit(1)
-                .padding(.horizontal, 6).padding(.top, 17)
+            VStack(alignment: .leading, spacing: -2) {
+                Text(text).font(Typo.mono(note == nil ? 15 : 12, .medium))
+                    .foregroundStyle(value == nil ? t.fg3 : fromPalette ? t.cyan : touched ? t.red : t.fg).lineLimit(1)
+                if let note { Text(note).font(Typo.mono(9)).foregroundStyle(t.fg2).lineLimit(1).minimumScaleFactor(0.8) }
+            }
+            .padding(.horizontal, 6).padding(.top, note == nil ? 17 : 15)
         }
         .frame(width: width, height: 46, alignment: .topLeading)
         .overlay(alignment: .bottom) { roller }
@@ -392,7 +397,7 @@ private struct WheelView: View {
         case "Top": return percent(p.top)
         case "Width": return percent(p.width)
         case "Crossfade": return percent(p.crossfade)
-        case "Speed": return speedLabel(p)
+        case "Speed": return speedWheel?.value
         case "Spread": return "\(Int(p.spread.rounded()))°"
         case "Phase": return "\(Int(p.phase.rounded()))°"
         case "Beats": return p.beatsName ?? beatsLabel(p.beats)
@@ -404,6 +409,17 @@ private struct WheelView: View {
         case "Repeat": return engine.programmer.currentEffect?.map.map { String($0.repeatCount) }
         default: return nil
         }
+    }
+
+    /// FX-99, FX-101: the Speed wheel reads as the Effect window; a followed BPM master shows its own tempo.
+    private var speedWheel: (value: String, note: String?)? {
+        guard wheel.attribute == "Speed", engine.programmer.effectWheels, let e = engine.programmer.currentEffect else { return nil }
+        let path = e.shape.kind == .path
+        // The wheel carries the master's tempo up to its end, 600 BPM.
+        let tempo = wheel.follows.flatMap { wheel.value < 1 ? wheel.value * 600 : engine.master("BpmMaster", $0)?.live.bpm }
+        let r = speedReading(path: path, roundS: e.roundS, bpm: tempo ?? e.params.bpm)
+        if let n = wheel.follows { return (r.value, "follows BPM \(n)") }
+        return (r.value, path ? r.note : nil)
     }
 
     /// UI-82: a click with a lone number on the line types it; UI-26: a double-click is Off. The click
@@ -431,6 +447,7 @@ private struct WheelView: View {
                   : wheel.attribute == "Hue" ? String(format: "%.0f°", wheel.value * 360)
                   : wheel.sixteenBit && engine.fineUsed.contains(wheel.attribute)
                   ? String(format: "%.1f %%", wheel.value * 100) : percent(wheel.value)),
+                  note: speedWheel?.note,
                   value: wheel.value, touched: wheel.touched, auto: wheel.auto, fromPalette: wheel.palette != nil, width: width,
                   onNameClick: nameClick)
         .background(ScrollCatcher { steps, flags in

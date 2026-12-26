@@ -162,13 +162,65 @@ func beatsLabel(_ beats: Double) -> String {
     }
 }
 
-/// FX-39 / FX-40: how an entry's speed reads, "120 BPM", "BPM 2" or "Rate 1".
-func speedLabel(_ p: EffectParams) -> String {
-    switch p.speedSource {
-    case .free: return "\(Int(p.bpm.rounded())) BPM"
-    case .bpm(let n): return "BPM \(n)"
-    case .rate(let n): return "Rate \(n)"
+/// FX-99: BPM with one decimal below 100 when not whole, whole numbers above.
+private func bpmText(_ v: Double) -> String {
+    v >= 100 ? String(Int(v.rounded())) : numberText((v * 10).rounded() / 10)
+}
+
+/// FX-99: one reading of a speed: a path as seconds a round with its tempo beside it, else the tempo.
+func speedReading(path: Bool, roundS: Double?, bpm: Double) -> (value: String, note: String?) {
+    guard let s = roundS, s > 0 else { return ("stopped", nil) }
+    if path { return ("\(numberText(s)) s", "\(bpmText(bpm)) BPM") }
+    return ("\(bpmText(bpm)) BPM", nil)
+}
+
+extension EngineClient {
+    /// FX-101: the speed or size master of this kind ("BpmMaster", "RateMaster", "SizeMaster") and number, if the show has it.
+    func master(_ kind: String, _ n: Int) -> PlaybackInfo? {
+        playbacks.first { $0.stored.kind == kind && $0.stored.master?.number == n }
     }
+
+    /// FX-39 / FX-40: how an entry's speed reads in the Effects window: a followed master by name, else the reading.
+    func speedLabel(_ e: EffectEntry) -> String {
+        switch e.params.speedSource {
+        case .bpm(let n) where master("BpmMaster", n) != nil: return "BPM \(n)"
+        case .rate(let n) where master("RateMaster", n) != nil: return "Rate \(n)"
+        default:
+            let r = speedReading(path: e.shape.kind == .path, roundS: e.roundS, bpm: e.params.bpm)
+            return [r.value, r.note].compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+}
+
+/// UI-71: only what it holds redraws when a master's tempo changes, not the whole Effect window.
+private struct WithMasters<Content: View>: View {
+    @EnvironmentObject private var livePlaybacks: LivePlaybacks
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+}
+
+/// FX-100: where the Speed knob sits (x from 0, left, to 1). Only the knob's place is the app's;
+/// the engine takes the seconds or the BPM.
+enum SpeedTravel {
+    /// Path: 0.25 * 240^x rounds a minute; the first hundredth is stopped (0 s).
+    static func seconds(_ x: Double) -> Double {
+        if x < 0.01 { return 0 }
+        let s = 60 / (0.25 * pow(240, x))
+        return s >= 10 ? (s * 10).rounded() / 10 : (s * 100).rounded() / 100
+    }
+
+    static func knob(seconds s: Double?) -> Double {
+        guard let s, s > 0 else { return 0 }
+        return min(1, max(0, log(60 / s / 0.25) / log(240)))
+    }
+
+    /// Every other shape: 600 * x^3 BPM.
+    static func bpm(_ x: Double) -> Double {
+        let b = 600 * x * x * x
+        return b < 100 ? (b * 10).rounded() / 10 : b.rounded()
+    }
+
+    static func knob(bpm: Double) -> Double { min(1, cbrt(max(0, bpm) / 600)) }
 }
 
 private let groupNames = ["I": "Intensity", "P": "Position", "C": "Colour", "G": "Gobo", "B": "Beam", "E": "Effect", "S": "Shape", "FX": "FX"]
@@ -320,9 +372,56 @@ private struct FxSlider: View {
                 Spacer()
                 Text(readout(v)).font(Typo.mono(Typo.body)).foregroundStyle(t.fg)
             }
-            Slider(value: Binding(get: { v }, set: { drag = $0; if live { set($0) } }), in: range) { editing in
-                if !editing { if !live, let d = drag { set(d) }; drag = nil }
+            DragSlider(value: value, range: range, live: live, drag: $drag, set: set)
+        }
+    }
+}
+
+/// The slider itself: sends while dragging (or once, at the end) and shows its own value meanwhile.
+private struct DragSlider: View {
+    let value: Double
+    let range: ClosedRange<Double>
+    var live = true
+    @Binding var drag: Double?
+    let set: (Double) -> Void
+
+    var body: some View {
+        Slider(value: Binding(get: { drag ?? value }, set: { drag = $0; if live { set($0) } }), in: range) { editing in
+            if !editing { if !live, let d = drag { set(d) }; drag = nil }
+        }
+    }
+}
+
+/// FX-99: one of the three big controls: title, slider, number field, unit and reading.
+private struct BigControl<Extra: View>: View {
+    @Environment(\.theme) private var t
+    let title: String
+    let number: Double
+    let numberRange: ClosedRange<Double>
+    let unit: String
+    let knob: Double
+    let knobRange: ClosedRange<Double>
+    let typed: (Double) -> Void
+    let slid: (Double) -> Void
+    /// FX-101: false greys the field and the slider (a followed master); `extra` stays live.
+    var live = true
+    /// Speed's reading is long, so its slider has a row of its own.
+    var ownRow = false
+    @ViewBuilder let extra: Extra
+    @State private var drag: Double?
+
+    private var slider: some View { DragSlider(value: knob, range: knobRange, drag: $drag, set: slid).disabled(!live) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Text(title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2).frame(minWidth: 44, alignment: .leading)
+                if ownRow { Spacer(minLength: 4) } else { slider }
+                NumberField(value: number, range: numberRange, set: typed).disabled(!live)
+                Text(unit).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).lineLimit(1).minimumScaleFactor(0.7)
+                extra
             }
+            if ownRow { slider }
         }
     }
 }
@@ -332,15 +431,19 @@ private func numberText(_ v: Double) -> String {
     v.rounded() == v ? String(Int(v)) : String(format: "%.2f", v).replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
 }
 
-/// A typed number, committed with Return, clamped to `range`.
+/// A typed number, clamped to `range`: sent on Return or when the field is left with a changed text
+/// (FX-99); Esc puts the value back (UI-44).
 private struct NumberField: View {
     @Environment(\.theme) private var t
+    @Environment(\.isEnabled) private var enabled
     let value: Double
     let range: ClosedRange<Double>
     var zeroEmpty = false
     let set: (Double) -> Void
     @Environment(UIState.self) private var ui
     @State private var text = ""
+    @State private var held = ""   // what the engine holds now, for the look back below
+    @State private var sent = 0
     @FocusState private var focused: Bool
 
     // CYC-05 (FX-61): zeroEmpty shows 0 (endless) as an empty field.
@@ -353,19 +456,33 @@ private struct NumberField: View {
             .padding(.horizontal, 6).frame(width: 64, height: 26)
             .background(RoundedRectangle(cornerRadius: radius).fill(t.field))
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(focused ? t.blue : t.line2, lineWidth: 1))
-            .onAppear { text = format(value) }
+            .opacity(enabled ? 1 : t.disabled)
+            .onAppear { text = format(value); held = text }
             .onChange(of: value) { old, v in
+                held = format(v)
                 // CYC-05 (FX-61): a focused field still follows the engine unless the user typed something.
-                if !focused || text == format(old) { text = format(v) }
+                if !focused || text == format(old) { text = held }
             }
-            .onChange(of: focused) { _, now in if !now, ui.fieldEscaped { text = format(value) } }   // UI-44
-            .onSubmit {
-                // The engine answers later, so show what was sent, not the old value.
-                guard let v = Double(text.replacingOccurrences(of: ",", with: ".")) else { text = format(value); return }
-                let sent = min(range.upperBound, max(range.lowerBound, v))
-                set(sent)
-                text = format(sent)
+            .onChange(of: focused) { _, now in if !now { if ui.fieldEscaped { text = format(value) } else { send() } } }   // UI-44
+            .onSubmit(send)
+            .task(id: sent) {   // UI-52: half a second later the field shows what the engine holds
+                guard sent > 0 else { return }
+                let typed = text
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if !Task.isCancelled, text == typed { text = held }
             }
+    }
+
+    private func send() {
+        guard text != format(value), let v = Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")) else {
+            text = format(value)
+            return
+        }
+        // The engine answers later, so show what was sent, not the old value.
+        let clamped = min(range.upperBound, max(range.lowerBound, v))
+        set(clamped)
+        text = format(clamped)
+        sent += 1
     }
 }
 
@@ -394,6 +511,7 @@ struct EffectWindow: View {
     @Environment(EngineClient.self) private var engine
     @Environment(UIState.self) private var ui
     @State private var more = false
+    @State private var followsOpen = false
 
     var body: some View {
         let entry = programmer.currentEffect
@@ -436,8 +554,25 @@ struct EffectWindow: View {
         let square = e.shape.kind == .wave && ["Square", "Pulse", "Burst"].contains(e.shape.name)   // the shapes with a width
         let cat = engine.effectCatalogue
         let kindShapes = (e.shape.kind == .wave ? cat.wave : e.shape.kind == .path ? cat.path : e.shape.kind == .colour ? cat.colour : []).map { EffectShape(e.shape.kind, $0) }
-        if let m = e.map { return AnyView(mapEditor(e, m)) }   // FX-90
-        return AnyView(VStack(alignment: .leading, spacing: 12) {
+        // FX-99, FX-101: the three controls and the Follows line top every kind; the list replaces the rest.
+        // `.id`: a number half typed never goes to another effect.
+        return VStack(alignment: .leading, spacing: 12) {
+            topControls(e)
+            WithMasters { followsLine(e) }
+            warnings(e)
+            if followsOpen {
+                WithMasters { followsList(e) }
+            } else if let m = e.map {
+                mapEditor(e, m)   // FX-90
+            } else {
+                shapeEditor(e, p: p, mix: mix, square: square, cat: cat, kindShapes: kindShapes)
+            }
+        }
+        .id(e.id)
+    }
+
+    private func shapeEditor(_ e: EffectEntry, p: EffectParams, mix: Bool, square: Bool, cat: EffectCatalogue, kindShapes: [EffectShape]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             if e.shape.kind == .steps { stepsEditor(e) }   // FX-75
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 2)], spacing: 2) {   // FX-53: another form of the same kind
                 ForEach(kindShapes, id: \.self) { s in
@@ -447,22 +582,10 @@ struct EffectWindow: View {
                     .buttonStyle(ChipStyle(on: s == e.shape)).help(s.title)
                 }
             }
-            FxSlider(title: "Size", value: p.size, range: 0...1, readout: percent) { engine.setEffect("size", $0) }
             spreadRow("Size →", p.sizeTo * 100, 0...200, "size_to", "Size at the last position")   // FX-81
-            FlowChips(items: [("Own", EffectSizeSource.own)] + (1...4).map { ("Size \($0)", .size($0)) }, selected: p.sizeSource) {   // FX-60
-                engine.setEffect("size_source", $0.json)
-            }
-            if e.whiteBase {   // FX-42
-                Text("The base colour is white: Hue shift shows nothing").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
-            }
-            if e.dark {   // FX-42
-                Text("Intensity is 0: this effect shows nothing").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
-            }
-
-            speedControls(e)
+            spreadRow("Speed →", p.speedTo * 100, 25...400, "speed_to", "Speed at the last position")   // FX-81
 
             VStack(alignment: .leading, spacing: 4) {   // Spread
-                FxSlider(title: "Spread", value: p.spread, range: 0...1440, readout: { "\(Int($0.rounded()))°" }) { engine.setEffect("spread", $0) }
                 HStack(spacing: 6) {
                     Chips(items: [0, 90, 180, 360].map { ("\($0)°", Double($0)) }, selected: p.spread) { engine.setEffect("spread", $0) }
                     Spacer()
@@ -477,7 +600,184 @@ struct EffectWindow: View {
             }
             .buttonStyle(.plain)
             if more { moreControls(e, mix: mix, square: square) }
-        })
+        }
+    }
+
+    // MARK: The three controls (FX-99, FX-100)
+
+    private func topControls(_ e: EffectEntry) -> some View {
+        let p = e.params
+        return VStack(alignment: .leading, spacing: 8) {
+            WithMasters { speedControl(e) }
+            BigControl(title: "Size", number: p.size * 100, numberRange: 0...100, unit: "%", knob: p.size, knobRange: 0...1,
+                       typed: { engine.setEffect("size", $0 / 100) }, slid: { engine.setEffect("size", ($0 * 100).rounded() / 100) }) { EmptyView() }
+            if let m = e.map {
+                degreesControl("Angle", m.angle, 0...360, "angle")
+            } else {
+                degreesControl("Spread", p.spread, 0...1440, "spread")
+            }
+        }
+    }
+
+    private func degreesControl(_ title: String, _ value: Double, _ range: ClosedRange<Double>, _ key: String) -> some View {
+        BigControl(title: title, number: value, numberRange: range, unit: "°", knob: value, knobRange: range,
+                   typed: { engine.setEffect(key, $0) }, slid: { engine.setEffect(key, $0.rounded()) }) { EmptyView() }
+    }
+
+    private func speedControl(_ e: EffectEntry) -> some View {
+        let path = e.shape.kind == .path
+        // FX-101: a followed BPM master that exists sets the tempo; its number and tempo show, greyed.
+        var followed: (n: Int, bpm: Double)?
+        if case .bpm(let n) = e.params.speedSource, let m = engine.master("BpmMaster", n) { followed = (n, m.live.bpm ?? 0) }
+        let bpm = followed?.bpm ?? e.params.bpm
+        var reading: String
+        if path {
+            let r = speedReading(path: true, roundS: e.roundS, bpm: bpm)
+            reading = r.note.map { "s a round · \($0)" } ?? r.value
+        } else {
+            reading = e.roundS.map { "BPM · \(numberText($0)) s a cycle" } ?? "stopped"
+        }
+        if let followed { reading += " · follows BPM \(followed.n)" }
+        return BigControl(
+            title: "Speed",
+            number: path ? (e.roundS ?? 0) : bpm,
+            numberRange: path ? 0...86400 : 0...600,
+            unit: reading,
+            knob: path ? SpeedTravel.knob(seconds: e.roundS) : SpeedTravel.knob(bpm: bpm),
+            knobRange: 0...1,
+            typed: { engine.setEffect(path ? "round_s" : "bpm", $0) },
+            slid: { engine.setEffect(path ? "round_s" : "bpm", path ? SpeedTravel.seconds($0) : SpeedTravel.bpm($0)) },
+            live: followed == nil,
+            ownRow: true
+        ) {
+            // Tap stays live while following: it taps the master (FX-10).
+            Button("Tap") { ui.learnOrRun("effect tap", engine) { engine.tapEffect() } }.buttonStyle(FlatButton())
+        }
+    }
+
+    // MARK: Follows (FX-101)
+
+    private func followsLine(_ e: EffectEntry) -> some View {
+        Button { followsOpen.toggle() } label: {
+            HStack(spacing: 5) {
+                Text("Follows:").foregroundStyle(t.fg2)
+                switch e.params.speedSource {
+                case .free: Text("own tempo")
+                case .bpm(let n): masterText("BpmMaster", n, "BPM", missing: "own tempo")
+                case .rate(let n): masterText("RateMaster", n, "Rate", missing: "own tempo")
+                }
+                Text("·").foregroundStyle(t.fg2)
+                switch e.params.sizeSource {
+                case .own: Text("own size")
+                case .size(let n): masterText("SizeMaster", n, "Size", missing: "own size")
+                }
+                Spacer(minLength: 4)
+                Image(systemName: followsOpen ? "chevron.down" : "chevron.right").foregroundStyle(t.fg2)
+            }
+            .font(Typo.mono(Typo.body)).foregroundStyle(t.fg).lineLimit(1)
+            .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 28)
+            .background(RoundedRectangle(cornerRadius: radius).fill(t.surf))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(t.line, lineWidth: hairline))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// "BPM 1, Drums, 96 BPM", "Rate 1, Name, 50 %", "Size 2, 50 %", or what counts when it is not there.
+    /// Rate and size levels tick every frame, so they are drawn by a `LiveLabel` (UI-71).
+    @ViewBuilder private func masterText(_ kind: String, _ n: Int, _ word: String, missing: String) -> some View {
+        if let m = engine.master(kind, n) {
+            let name = m.stored.legend.isEmpty ? "\(word) \(n)" : "\(word) \(n), \(m.stored.legend)"
+            if kind == "BpmMaster" {
+                Text(verbatim: "\(name), \(bpmText(m.live.bpm ?? 0)) BPM")
+            } else {
+                let scale = Double(m.stored.master?.rateScale ?? 100) / 100
+                let isRate = kind == "RateMaster"
+                LiveLabel(tick: engine.livePlaybacks.tick(m.id), text: { "\(name), \(percent(isRate ? $0.level * scale : $0.size ?? 0))" },
+                          size: Typo.body, color: t.fg, sample: "\(name), 200 %")
+            }
+        } else {
+            Text(verbatim: "\(word) \(n), not there: \(missing)")
+        }
+    }
+
+    private func followsList(_ e: EffectEntry) -> some View {
+        let p = e.params
+        let tempos: [(String, String, Int, EffectSpeedSource)] = (1...8).map { ("BpmMaster", "BPM", $0, .bpm($0)) }
+            + (1...4).map { ("RateMaster", "Rate", $0, .rate($0)) }
+        let there = tempos.filter { engine.master($0.0, $0.2) != nil }
+        let gone = tempos.filter { engine.master($0.0, $0.2) == nil }
+        let sizes = Array(1...4)
+        let sized = sizes.filter { engine.master("SizeMaster", $0) != nil } + sizes.filter { engine.master("SizeMaster", $0) == nil }
+        return VStack(alignment: .leading, spacing: 2) {
+            listTitle("Tempo")
+            choiceRow(p.speedSource == .free, { engine.setEffect("speed_source", EffectSpeedSource.free.json) }) { Text("own tempo") }
+            ForEach(Array((there + gone).enumerated()), id: \.offset) { _, item in
+                choiceRow(p.speedSource == item.3, { engine.setEffect("speed_source", item.3.json) }) {
+                    listMaster(item.0, item.2, item.1)
+                }
+            }
+            listTitle("Size")
+            choiceRow(p.sizeSource == .own, { engine.setEffect("size_source", EffectSizeSource.own.json) }) { Text("own size") }
+            ForEach(sized, id: \.self) { n in
+                choiceRow(p.sizeSource == .size(n), { engine.setEffect("size_source", EffectSizeSource.size(n).json) }) {
+                    listMaster("SizeMaster", n, "Size")
+                }
+            }
+            listTitle("Beats")
+            beatsChips(e)
+        }
+    }
+
+    @ViewBuilder private func listMaster(_ kind: String, _ n: Int, _ word: String) -> some View {
+        if engine.master(kind, n) != nil {
+            masterText(kind, n, word, missing: "")
+        } else {
+            Text(verbatim: "\(word) \(n)").foregroundStyle(t.fg3)
+        }
+    }
+
+    private func listTitle(_ title: String) -> some View {
+        Text(title).font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2).padding(.top, 6)
+    }
+
+    private func choiceRow<C: View>(_ on: Bool, _ pick: @escaping () -> Void, @ViewBuilder _ label: () -> C) -> some View {
+        Button(action: pick) {
+            HStack {
+                label()
+                Spacer(minLength: 4)
+                if on { Image(systemName: "checkmark").foregroundStyle(t.blue) }
+            }
+            .font(Typo.mono(Typo.body)).foregroundStyle(t.fg).lineLimit(1)
+            .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 24)
+            .background(t.surf)
+            .overlay(Rectangle().strokeBorder(on ? t.blue : t.line, lineWidth: on ? 2 : hairline))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// FX-06, FX-78: numbers or the names "Spread" / "Steps" (keys: the number as text, or the name).
+    private func beatsChips(_ e: EffectEntry) -> some View {
+        let named = e.shape.kind == .map ? [] : ["Spread"] + (e.shape.kind == .steps ? ["Steps"] : [])
+        let items = [0.25, 0.5, 1, 2, 4, 8, 16].map { (beatsLabel($0), String($0)) } + named.map { ($0, $0) }
+        return FlowChips(items: items, selected: e.params.beatsName ?? String(e.params.beats)) { key in
+            if let n = Double(key) { engine.setEffect("beats", n) } else { engine.setEffect("beats", key) }
+        }
+    }
+
+    /// FX-42, FX-90: why this effect shows nothing, or not on every fixture.
+    @ViewBuilder private func warnings(_ e: EffectEntry) -> some View {
+        if e.whiteBase {
+            Text("The base colour is white: Hue shift shows nothing").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
+        }
+        if e.dark {
+            Text("Intensity is 0: this effect shows nothing").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
+        }
+        if e.map != nil, e.unplaced > 0 {
+            Text(e.unplaced == 1 ? "1 fixture has no place on the plan" : "\(e.unplaced) fixtures have no place on the plan")
+                .font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
+        }
     }
 
     // MARK: Map (FX-90)
@@ -506,16 +806,6 @@ struct EffectWindow: View {
                 Chips(items: [("Replace", "Replace"), ("Add", "Add")], selected: e.stack) { engine.setEffect("stack", $0) }
             }
             blendRow(e)   // FX-92: a map is absolute, never a path
-            if e.unplaced > 0 {   // FX-90, in the style of FX-42
-                Text(e.unplaced == 1 ? "1 fixture has no place on the plan" : "\(e.unplaced) fixtures have no place on the plan")
-                    .font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
-            }
-            if e.dark {
-                Text("Intensity is 0: this effect shows nothing").font(Typo.ui(Typo.body)).foregroundStyle(t.amber)
-            }
-            FxSlider(title: "Size", value: e.params.size, range: 0...1, readout: percent) { engine.setEffect("size", $0) }
-            speedControls(e)
-            FxSlider(title: "Angle", value: m.angle, range: 0...360, readout: { "\(Int($0.rounded()))°" }) { engine.setEffect("angle", $0) }
             FxSlider(title: "Zoom", value: m.zoom * 100, range: 10...1000, readout: { "\(Int($0.rounded())) %" }) { engine.setEffect("zoom", $0 / 100) }
             FxSlider(title: "Repeat", value: Double(m.repeatCount), range: 1...16, readout: { String(Int($0.rounded())) }) { engine.setEffect("repeat", Int($0.rounded())) }
             FxSlider(title: "Crossfade", value: m.crossfade, range: 0...1, readout: percent) { engine.setEffect("crossfade", $0) }
@@ -550,34 +840,6 @@ struct EffectWindow: View {
                 if c["kind"] as? String == "Generator", c["source"] as? String == "Image",
                    let id = (c["map"] as? [String: Any])?["image"] as? Int { engine.setEffect("image", id) }
             }
-        }
-    }
-
-    /// Tempo, tap, speed sources and beats; a map has no "Speed →" and no "Spread" beats (FX-82).
-    private func speedControls(_ e: EffectEntry) -> some View {
-        let p = e.params
-        return VStack(alignment: .leading, spacing: 4) {   // Speed
-                HStack(spacing: 8) {
-                    Text("Speed").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
-                    Spacer()
-                    NumberField(value: p.bpm, range: 0...600) { engine.setEffect("bpm", $0) }
-                    Text("BPM").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
-                    Button("Tap") { ui.learnOrRun("effect tap", engine) { engine.tapEffect() } }.buttonStyle(FlatButton())
-                }
-                FxSlider(title: "Tempo", value: p.bpm, range: 0...600, readout: { "\(Int($0.rounded())) BPM" }) { engine.setEffect("bpm", $0) }
-                let sources: [(String, EffectSpeedSource)] = [("Free", .free)]
-                    + (1...8).map { ("BPM \($0)", .bpm($0)) } + (1...4).map { ("Rate \($0)", .rate($0)) }
-                FlowChips(items: sources, selected: p.speedSource) { engine.setEffect("speed_source", $0.json) }
-                HStack(spacing: 6) {
-                    Text("beats").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
-                    // FX-78: numbers or the names "Spread" / "Steps" (keys: the number as text, or the name).
-                    let named = e.shape.kind == .map ? [] : ["Spread"] + (e.shape.kind == .steps ? ["Steps"] : [])
-                    Chips(items: [0.25, 0.5, 1, 2, 4, 8, 16].map { (beatsLabel($0), String($0)) } + named.map { ($0, $0) },
-                          selected: p.beatsName ?? String(p.beats)) { key in
-                        if let n = Double(key) { engine.setEffect("beats", n) } else { engine.setEffect("beats", key) }
-                    }
-                }
-                if e.shape.kind != .map { spreadRow("Speed →", p.speedTo * 100, 25...400, "speed_to", "Speed at the last position") }   // FX-81
         }
     }
 
@@ -997,7 +1259,7 @@ struct EffectsWindow: View {
             }
             Spacer(minLength: 4)
             Text("\(e.members.count)").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
-            Text(speedLabel(e.params)).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).frame(minWidth: 56, alignment: .trailing)
+            Text(engine.speedLabel(e)).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2).frame(minWidth: 56, alignment: .trailing)
             if e.params.cycles > 0 {   // FX-61
                 Text("\(numberText(e.params.cycles))×").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
             }

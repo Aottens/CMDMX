@@ -4892,6 +4892,50 @@ impl Engine {
         }
     }
 
+    /// FX-101, 104: the BPM master that exists and `source` follows, with its tempo.
+    fn followed_bpm(&self, source: effect::SpeedSource) -> Option<(u8, f32)> {
+        let effect::SpeedSource::Bpm(n) = source else {
+            return None;
+        };
+        match self.find_master(MasterKind::Bpm, n)? {
+            (id, Master::Bpm(m)) => Some((n, self.master_tempo(id, m))),
+            _ => None,
+        }
+    }
+
+    /// FX-104: the own `bpm` that makes the current entry's `round_s` read `seconds` back.
+    fn round_bpm(&self, seconds: f64) -> Result<f32, CoreError> {
+        const FASTEST: f64 = 600.0; // FX-06
+        let e = self.current_entry().ok_or_else(Self::no_current_effect)?;
+        if !(0.0..=86400.0).contains(&seconds) {
+            return Err(CoreError::InvalidOption(format!(
+                "round_s {seconds} (expected 0 to 86400)"
+            )));
+        }
+        let p = pointed(&self.palettes, e);
+        if let Some((n, _)) = self.followed_bpm(p.speed_source) {
+            let message = format!("The effect follows BPM {n}");
+            return Err(CoreError::ValueRefused(message));
+        }
+        // What a Rate master makes of 1 BPM is its factor; 1 without one.
+        let factor = f64::from(self.speed(1.0, speed_source(p.speed_source)));
+        if let (effect::SpeedSource::Rate(n), true) = (p.speed_source, factor <= 0.0) {
+            return Err(CoreError::ValueRefused(format!("Rate {n} stands at 0")));
+        }
+        if seconds == 0.0 {
+            return Ok(0.0);
+        }
+        let beats = f64::from(e.cycle_beats(&p));
+        let bpm = 60.0 * beats / (seconds * factor);
+        // The tolerance lets the fastest round that is named be typed.
+        if bpm > FASTEST * (1.0 + 1e-5) {
+            let fastest = six_digits(60.0 * beats / (FASTEST * factor));
+            let message = format!("The fastest here is {fastest} s a round");
+            return Err(CoreError::ValueRefused(message));
+        }
+        Ok(bpm.min(FASTEST) as f32)
+    }
+
     /// CUE-35: the BPM master's tempo: its fader's or its `bpm`, times its multiplier (or the
     /// fader's zone).
     fn master_tempo(&self, id: PlaybackId, m: &BpmMaster) -> f32 {
@@ -9454,6 +9498,10 @@ impl Engine {
             ),
             _ => None,
         };
+        let round_bpm = match set {
+            EffectSet::RoundS(seconds) => self.round_bpm(seconds)?,
+            _ => 0.0,
+        };
         let entry = (self.programmer.effects.iter_mut().find(|e| e.id == id))
             .ok_or_else(Self::no_current_effect)?;
         // FX-16: a pointer copies the palette's parameters first, then lets go of it.
@@ -9509,6 +9557,7 @@ impl Engine {
             EffectSet::Size(v) => p.size = v,
             EffectSet::Top(v) => p.top = v,
             EffectSet::Bpm(v) => p.bpm = v,
+            EffectSet::RoundS(_) => p.bpm = round_bpm,
             EffectSet::Beats(Beats::Steps) if entry.shape != effect::Shape::Steps => {
                 return Err(CoreError::InvalidOption(
                     "beats Steps (only a step effect has steps)".into(),
@@ -9941,6 +9990,10 @@ impl Engine {
         // FX-93: a wheel the entry does not show is refused.
         if !self.wheel_layout().iter().any(|w| w == name) {
             return Some(Err(CoreError::AttributeNotInTargets(name.to_string())));
+        }
+        // FX-101: the Speed wheel rests while a BPM master is followed.
+        if name == "Speed" && self.followed_bpm(p.speed_source).is_some() {
+            return Some(Ok(()));
         }
         let set = match name {
             "Angle" => EffectSet::Angle((map.map_or(0.0, |m| m.0) + n * 15.0).rem_euclid(360.0)),
@@ -10696,6 +10749,15 @@ impl Engine {
             })
     }
 
+    /// FX-104: the seconds of one cycle of `e` at its effective speed; `None` when stopped.
+    fn round_s(&self, e: &effect::Entry) -> Option<f64> {
+        let p = pointed(&self.palettes, e);
+        let bpm = self.speed(p.bpm, speed_source(p.speed_source));
+        let rate = effect::rate(bpm, e.cycle_beats(&p));
+        // `bpm` is an f32: without the rounding a typed 7 reads 7.0000002.
+        (rate > 0.0).then(|| six_digits(1.0 / rate))
+    }
+
     /// PRG-35 / IPC-11: the programmer state for rendering.
     pub fn programmer_view(&self) -> ProgrammerView {
         use AttributeGroup::*;
@@ -10731,6 +10793,10 @@ impl Engine {
                     let beats = effect::BEATS
                         .iter()
                         .position(|b| Beats::Count(*b) == p.beats);
+                    // FX-101: a resting Speed wheel shows the master's tempo.
+                    let followed = (attribute == "Speed")
+                        .then(|| self.followed_bpm(p.speed_source))
+                        .flatten();
                     let value = match attribute.as_str() {
                         "Size" => p.size,
                         "Top" => p.top,
@@ -10742,7 +10808,7 @@ impl Engine {
                             .map
                             .as_ref()
                             .map_or(0.0, |m| f32::from(m.repeat.saturating_sub(1)) / 15.0),
-                        "Speed" => p.bpm / 600.0,
+                        "Speed" => (followed.map_or(p.bpm, |f| f.1) / 600.0).clamp(0.0, 1.0),
                         "Spread" => p.spread / 1440.0,
                         "Phase" => p.phase / 360.0,
                         "Beats" => beats.unwrap_or(2) as f32 / 6.0,
@@ -10758,6 +10824,7 @@ impl Engine {
                         sixteen_bit: false,
                         palette: None,
                         auto: false,
+                        follows: followed.map(|f| f.0),
                     });
                 }
                 let colour_wheel = self.colour_model.wheels().contains(&attribute.as_str());
@@ -10803,6 +10870,7 @@ impl Engine {
                     },
                     sixteen_bit: l.sixteen_bit,
                     attribute,
+                    follows: None,
                 })
             })
             .collect();
@@ -10893,6 +10961,7 @@ impl Engine {
                         })
                         .collect(),
                     params: pointed(&self.palettes, e),
+                    round_s: self.round_s(e),
                     palette: e.palette,
                     stack: e.stack,
                     blend: e.blend,
@@ -14987,6 +15056,11 @@ fn pick(kind: AttributeKind, current: Candidate, candidate: Candidate) -> (Candi
     } else {
         (current, candidate)
     }
+}
+
+/// FX-104: 6 significant digits.
+fn six_digits(v: f64) -> f64 {
+    format!("{v:.5e}").parse().unwrap_or(v)
 }
 
 /// FX-17: the BPM `steps` of the Speed wheel away, about 3 % and at least 0.1 BPM a step. One

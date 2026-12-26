@@ -236,6 +236,8 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
     /// FX-07: k/N per member, 0...1.
     let positions: [Double]
     let params: EffectParams
+    /// FX-104: seconds of one cycle at the effective speed; nil when stopped.
+    let roundS: Double?
     let palette: Int?
     let current: Bool
     /// FX-38: the `ColourMix` list, empty for other shapes.
@@ -262,6 +264,7 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, look, finished, stack, blend, steps, recording, map, unplaced, shape, attributes, members, positions, params, palette, current, colours, dark
+        case roundS = "round_s"
         case whiteBase = "white_base"
     }
 
@@ -274,6 +277,7 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
         members = (try? c.decode([Item].self, forKey: .members)) ?? []
         positions = (try? c.decode([Double].self, forKey: .positions)) ?? []
         params = (try? c.decode(EffectParams.self, forKey: .params)) ?? EffectParams()
+        roundS = try? c.decode(Double.self, forKey: .roundS)
         palette = try? c.decode(Int.self, forKey: .palette)
         current = (try? c.decode(Bool.self, forKey: .current)) ?? false
         colours = (try? c.decode([EffectColour].self, forKey: .colours)) ?? []

@@ -148,7 +148,7 @@ and Rate 1 to 4. A chase follows one through its **Speed source** on the Chase t
 If a chase follows a master that does not exist, it runs at its own BPM until you make one with
 that number.
 
-Effects follow speed masters too, through their speed chips or a playback's *Speed source*, and a **Size
+Effects follow speed masters too, through *Follows* in the Effect window or a playback's *Speed source*, and a **Size
 master** sets the size of the shapes that follow it (see [Size masters](effects.md#size-masters)).
 
 ## The keyboard

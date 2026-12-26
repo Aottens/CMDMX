@@ -346,6 +346,9 @@ pub struct WheelState {
     /// IPC-46: a target auto-mixes this emitter (LIB-36); absent otherwise.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub auto: bool,
+    /// FX-101: the BPM master the Speed effect wheel rests for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follows: Option<u8>,
 }
 
 /// IPC-21: one fixture's programmer values.
@@ -435,6 +438,8 @@ pub struct EffectView {
     pub positions: Vec<f32>,
     /// FX-23: the pointed palette's parameters while it exists.
     pub params: Params,
+    /// FX-104: the seconds of one cycle at the effective speed; null when stopped.
+    pub round_s: Option<f64>,
     pub palette: Option<PaletteId>,
     pub current: bool,
     /// FX-38: the `ColourMix` list; empty for other shapes.
