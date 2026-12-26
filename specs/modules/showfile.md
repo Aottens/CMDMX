@@ -326,6 +326,14 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   `ignore_masters` (PAT-55); both are written only when set. An older show loads with neither: its haze stays as it was until Update profile
   (PAT-56). Tests `shw_53_…`.
 
+- **SHW-54** **The next schema: dips** (SHW-04 migration; `effects.md` FX-105, IDEA-100). Nothing is added to the file;
+  the step keeps an older show's light as it was. Until now blend `Multiply` had no effect on a playback's dimmer
+  effect; from FX-105 on it dips. So in the cues of an older show every absolute entry with `Multiply` whose only
+  attribute is an `Htp` one gets `Over`, which gives the same frames. An entry that drives other attributes too (a map
+  on *Both*, steps with a colour) keeps its blend, as its colour needs it, and the show gives one notice per playback
+  when it opens (IPC-49): "1.3 cue 2: its effect now dips the light of other playbacks". The programmer and the palettes
+  keep theirs. Tests `shw_54_…`.
+
 ## Schema sketch (v1)
 
 ```json

@@ -54,7 +54,7 @@ Turn the set of active sources (programmer, playbacks, masters) into one DMX fra
   *Amended by ADR-012 (P2-07, approved by owner 2026-12-08):* an entry on `Add` acts on top of the entries below it, down to the
   first `Replace` entry (`effects.md` FX-62), and a playback's absolute effect on an `Htp` attribute acts on that
   playback's own level, so several of them merge as intensities (FX-63). With no `Add` entry the rule above holds.
-- **ENG-16** A relative effect adds its offset to the base value; an absolute effect replaces it
+- **ENG-16** *(a playback's dip scales the merged level, before the stack: `effects.md` FX-105)* A relative effect adds its offset to the base value; an absolute effect replaces it
   (a playback's absolute effect on an `Htp` attribute replaces only that playback's level, FX-25).
   Either way the result is clamped to 0.0–1.0 (each component for a colour) before the group
   masters, so a Limit master stays a hard limit and the Grand Master scales a dimmer effect like

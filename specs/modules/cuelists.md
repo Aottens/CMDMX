@@ -699,7 +699,7 @@ values started early, so when that cue runs those attributes are already there a
   `mid_delay` (0–60 s, default 1 s) and `mid_fade` (0–60 s, default 2 s). A cue has `mid`: `List` (default) or `Never`
   (Titan's *MID Inhibit*: nothing starts moving in the dark while this cue is the current one, for a quiet moment).
   Chases and masters have neither. Switching the option applies from the next cue that completes.
-- **CUE-76** **When a fixture moves.** Each time a cue *n* of a list with `move_in_dark` on has completed its
+- **CUE-76** *(a lamp dipped to 0 is not dark: `effects.md` FX-109)* **When a fixture moves.** Each time a cue *n* of a list with `move_in_dark` on has completed its
   transition (every fade, delay and overlap of it done), and again when a fixture of the list goes dark later while *n*
   is still current, each fixture of the list that has an intensity attribute (group I) is looked at:
   - it is **dark**: every I attribute the list holds for it is 0 in *n*'s state, and its output on those attributes is

@@ -2,7 +2,7 @@
 
 Owner: `cmdmx-core::effect` (shapes, entries, clocks; pure), the merge in `cmdmx-core::engine`,
 `cmdmx-daemon` (IPC) and `subprojects/app` (Shapes workspace).
-Status: **FX-17 amended by owner 2026-12-24 (the Speed wheel's step, FIX-192)**. **FX-91..94 approved by owner 2026-12-09 (P2-11, every recommendation)**. **FX-82..90 approved by owner 2026-12-09 (P2-10, every recommendation); FX-90 amended by owner 2026-12-09 (`map.points`, PIX-03; a thumbnail's *Remove*, review of #412)**. **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
+Status: **FX-95..112 (P1-49, IDEA-99, IDEA-100): choices of the owner asked 2026-12-26, not yet built**. **FX-17 amended by owner 2026-12-24 (the Speed wheel's step, FIX-192)**. **FX-91..94 approved by owner 2026-12-09 (P2-11, every recommendation)**. **FX-82..90 approved by owner 2026-12-09 (P2-10, every recommendation); FX-90 amended by owner 2026-12-09 (`map.points`, PIX-03; a thumbnail's *Remove*, review of #412)**. **FX-76..81 approved by owner 2026-12-08 (P2-09, every recommendation)**. **FX-69..75 approved by owner 2026-12-08 (P2-08, every recommendation)**. **FX-62..68 approved by owner 2026-12-08 (P2-07, every recommendation)**. **FX-60 amended by owner 2026-12-08 (a size master's live `size`, FXM-04)**. **FX-54..61 approved by owner 2026-12-07 (P2-06, every recommendation)**. **FX-49..53 approved by owner 2026-12-07 (P2-05, every recommendation)**. **FX-01..44 approved by owner 2026-10-29 (P2-01, IDEA-18), the four owner decisions as proposed**;
 **FX-45 and the FX-06, 07, 14, 38 amendments (selection orders, P2-02) approved by owner 2026-10-29**. FX-46..48 approved by
 owner 2026-11-14 (IDEA-35 batch I, P1-42).
 Structural choices: ADR-011 (on top of ADR-007), ADR-014 (pixel effects). Merge
@@ -203,10 +203,10 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   deleted palette leaves its last parameters in the entry (as a value reference's fallback).
 
 ### Playback
-- **FX-24** A cue's entries start when the cue fires (FX-09) and stop with their source (kill,
+- **FX-24** *(a released dip fades out: FX-108)* A cue's entries start when the cue fires (FX-09) and stop with their source (kill,
   release, the next cue that does not track them). They act through ENG-15 at the playback's
   priority.
-- **FX-25** The playback's *m* (PBK-15..17, CUE-31) scales an entry: an absolute effect on an
+- **FX-25** *(a dip takes the place of no level: FX-105)* The playback's *m* (PBK-15..17, CUE-31) scales an entry: an absolute effect on an
   `Htp` attribute takes the place of the playback's own level of that attribute, scaled like any
   intensity (ENG-05), and that value merges with the other sources as any intensity does
   (ENG-01..04: the highest priority, then the highest value), so at *m* = 0 the playback adds
@@ -280,7 +280,7 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   button or a TouchOSC key can tap an effect's tempo.
 
 ### App: the Shapes workspace (amends `ui.md` UI-07, UI-08, UI-18)
-- **FX-36** The rail's Shapes entry is enabled and opens a fifth workspace (F5) with four windows:
+- **FX-36** *(three windows: FX-95)* The rail's Shapes entry is enabled and opens a fifth workspace (F5) with four windows:
   **Looks** (the gallery), **Effect** (the editor of the current entry), **Fixtures** (live, so the
   operator sees the effect), and **Effects** (the programmer's entries, with a tab for the effect
   palettes in the pool). The main context's *Shapes & Effects* softkey opens it.
@@ -288,7 +288,7 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   group hue, each with a small still drawing of its shape; looks no target can run are dimmed
   (FX-31). One tap applies the look to the targets (FX-14). A *Looks | Shapes* switch (as
   *Mix | Gels*, UI-32) shows the raw shapes per kind for operators who want them.
-- **FX-38** Effect editor, for the current entry, built from a few big controls, top to bottom:
+- **FX-38** *(another order: FX-95, 99..102)* Effect editor, for the current entry, built from a few big controls, top to bottom:
   **Size**, **Speed** (BPM field, Tap, the source chips `Free`, `BPM 1–8`, `Rate 1–4`, and
   `beats`), **Spread** (degrees, with chips 0°, 90°, 180°, 360° and *Every n*), then a fold-out
   *More* with Direction (→ ← ↔), Phase, Wings, Groups, Blocks, Mode (Rel/Abs), Top, Width or
@@ -296,7 +296,7 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   reorder, remove). No control the shape does not use is shown.
   *Amended (P2-02, approved by owner 2026-10-29):* *More* also has Flip and an Order row (Reverse, Shuffle,
   Sort; FX-45), UI-33.
-- **FX-39** Effects window: one row per programmer entry (look icon, look name, attribute group
+- **FX-39** *(a row in the Effect window: FX-96)* Effects window: one row per programmer entry (look icon, look name, attribute group
   hue, member count, BPM); a tap makes it current (FX-18); a swipe or the *Stop* button stops it
   (FX-19). Softkeys in the Shapes workspace: Stop FX, Restart, Tap, and Record as in the main
   context (an effect palette is a palette with entries, FX-22).
@@ -308,9 +308,9 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   entry, lit while the effect wheels are on, and a tap turns them on again. Tapping a look or an
   Effects row turns them on too. (The fixtures' own FX-group attributes stay reachable outside
   the Shapes workspace.)
-- **FX-41** The fixture tiles show output values with the effect in (as today), so the operator
+- **FX-41** *(the drawing moves: FX-98)* The fixture tiles show output values with the effect in (as today), so the operator
   sees the chase run on the tiles; the app animates nothing itself.
-- **FX-42** Under the Spread control a strip shows one cycle of the shape with a dot per member at
+- **FX-42** *(the drawing: FX-97)* Under the Spread control a strip shows one cycle of the shape with a dot per member at
   its position from `positions` (FX-33), so spread, wings, groups and blocks are visible before the
   operator looks up at the rig. A `HueShift` on a base without saturation says so under Size
   ("The base colour is white: Hue shift shows nothing").
@@ -330,7 +330,7 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
 Checks: `tests/manual/runs/2026-11-14-I-checks.md`. Titan: *Playback Options* (Effects tab: *Shape Size*), *User Settings*
 (*Swop Shapes*), and, search only, the v14 release notes (*Mask Shapes* replaced *Block Shapes*). Questions in `cuelists.md`,
 *Owner decisions (P1-42)*.
-- **FX-46** **Shape size per playback** (I8; amends FX-25 and owner decision 3; P1-42 question 8). A playback option
+- **FX-46** *(never for a dip: FX-107)* **Shape size per playback** (I8; amends FX-25 and owner decision 3; P1-42 question 8). A playback option
   `shape_size`: `Fader` (default, FX-25 as now), `Fixed` (no entry follows *m*: the size is the recorded size and an absolute
   effect on an `Htp` attribute is not scaled by *m*) or `HtpFader` (entries on `Htp` attributes follow *m* as FX-25, the others
   are `Fixed`). The kill point still ends every entry with its playback (PBK-19). Playback Options show it on the Handle tab of a
@@ -508,7 +508,7 @@ whether it **replaces** what is below it (the default, as now) or **adds** on to
   runs a `Circle` of size 0.2 on spots 301–306 and the programmer adds a `Tilt wave` (`LineTilt`, size 0.1, `Add`):
   Tilt = base + the circle's *y* + the wave's *y*, Pan follows the circle only. A `HueShift` added on a `Rainbow` turns
   the rainbow's hue. Tests `fx_62_…`.
-- **FX-63** **Dimmer shapes of several playbacks** (widens FX-25). A playback's absolute entry on an `Htp` attribute is
+- **FX-63** *(a dip acts on the merged level: FX-105)* **Dimmer shapes of several playbacks** (widens FX-25). A playback's absolute entry on an `Htp` attribute is
   not stacked: as FX-25 says, it takes the place of that playback's own level. So the dimmer shapes of several
   playbacks on the same fixtures each act on their own playback's level and merge as intensities do (ENG-01..04: the
   higher priority, then the higher value); today only the top playback's shape acts. A `Dimmer chase` on 1.1 and
@@ -746,7 +746,7 @@ its own value), so a cyan and a magenta layer half a cycle apart show only magen
 spread, phase and wings when the current entry is a pixel effect that uses none of them. Titan combines its
 pixel-mapper layers by opacity and grandMA3 phasers on the same attribute by priority; neither offers what an operator
 reaches for here, so CMDMX takes the four blends of any picture tool: over, add, the highest, multiply.
-- **FX-91** **Blend** (amends FX-62; IDEA-59). An entry gains `blend`: `Over` (default), `Add`, `Max` or `Multiply`.
+- **FX-91** *(on a playback's dimmer *Multiply* is a dip: FX-105)* **Blend** (amends FX-62; IDEA-59). An entry gains `blend`: `Over` (default), `Add`, `Max` or `Multiply`.
   It says how an absolute entry acts on the value below it in the stack (FX-62), the base for the lowest. With *v* the
   value below and *x* the entry's own output scaled by its size (for a scalar wave size · *w*, for a colour shape or a
   map size · *e* per component in linear target RGB, PBK-15): `Over` is FX-05 as now; `Add` gives *v* + *x*; `Max` the
@@ -771,6 +771,146 @@ reaches for here, so CMDMX takes the four blends of any picture tool: over, add,
   map's wheels; `tests/manual/fx-blend.md` on Art-Net (Claude listens): the cyan and magenta layers of FX-91 with
   `Add`, then `Max`; a `Multiply` dimmer wave over a cue; a *Ripple* map added over a colour wash with `Add`; and a
   map's Angle turned past 360° on the wheels. Tests: the run file.
+
+### An Effect window that explains itself (IDEA-99, P1-49)
+Research: `docs/research/fx-layout.md`. Borrowed: the few big controls first from Titan and MagicQ's simple view, the
+moving path with a dot per fixture from QLC+ and grandMA3, controls that change with the choice from grandMA3, a round
+in seconds from QLC+. The engine's effects do not change; the window shows and sends what it did, in another order.
+**IDEA-98** (playbacks on buttons) later adds its target to FX-103's row; it is not specified here.
+- **FX-95** **The window and its place** (amends FX-36, FX-38 and `ui.md` UI-08). The Shapes workspace has three
+  windows: **Looks** and **Fixtures** on the left as now, **Effect** over the whole right half. From top to bottom: the
+  title, the running effects (FX-96), the drawing (FX-97), the three controls (FX-99), the *Follows* line (FX-101), the
+  tabs with the open tab's content (FX-102), and *Goes to* (FX-103). Only the open tab's content scrolls; everything
+  else is always in view. At UI-01's smallest window (1280 × 800 pt) the drawing keeps at least 90 pt of height and the
+  tab's content 72 pt; in a higher window both grow, the drawing to at most 40 % of the window's height. With no effect
+  in the programmer the window says only "Tap a look to start an effect". Checked by hand at
+  1280 × 800 and full screen.
+- **FX-96** **The running effects** (replaces the Effects window of FX-39; amends FX-61, 68, 75). One row of chips above
+  the drawing, one per programmer entry, the top layer first: look name, **+** on an adding layer, **REC** while it
+  records, the count of a finished one, which is dimmed. A tap makes it current (FX-18); its **×** removes that entry
+  only (`effect.remove`); the row scrolls sideways when it is full. The effect palettes move to the Looks window, whose
+  switch becomes *Looks | Shapes | Palettes*. The softkeys Stop FX, Restart, Tap and Record stay as FX-39 has them.
+- **FX-97** **The drawing** (replaces the strip of FX-42 and the canvas of FX-90). It shows the current entry as large
+  as its place allows, with a dot per member; more than 64 members show 64, evenly picked. A **path**: its outline, each
+  dot at its member's phase (FX-08). A **wave**: one cycle, the dots on the curve. A **colour**: the band of its
+  colours, the dots along it. **Steps**: a block per step as wide as its time (FX-70), with its swatch, value or palette
+  name, the dots running over them; a tap picks the step that the Shape tab edits. A **pixel effect** (`Map`): the
+  canvas of FX-90, each dot at its place on the plan in the live colour its lamp gives, as the Plan draws it; a drag
+  sets `centre`. A dot's size follows FX-81. The warnings of FX-42, FX-78 and FX-90 stand in the drawing, in amber.
+- **FX-98** **It moves** (amends FX-41). The dots move at the effect's speed, in its direction, there and back on
+  `Bounce`, and stand still at speed 0, while it records and once it is finished. The motion shows shape, order and
+  speed, not the moment: the dots need not be where the lamps are, as the clock is not sent (FX-33); the manual says so.
+  Where a form is random the dots move over its still. With macOS's *Reduce motion* they stand still at their offsets.
+  The motion runs on layers through Core Animation without a SwiftUI update per frame (UI-71), and a hidden workspace or
+  a covered window runs none (UI-81). `scripts/app-cpu.sh` gains `--effect` (Shapes open, a circle and a dimmer wave on
+  30 fixtures): the app stays within UI-70's 15 %, and within 2 points of the same rig with *Reduce motion* on.
+- **FX-99** **Three controls** (amends FX-38, FX-60, FX-81). **Speed** with *Tap*, **Size** and **Spread**, each a
+  slider with a number field; a pixel effect has **Angle** in place of Spread, as it has no spread (FX-82). A number
+  field sends on Return and when it is left with a changed value, and goes back on Esc (UI-44); this takes the Shapes
+  part of FIX-173. For a **path**, Speed reads as seconds a round with the BPM beside it ("20 s a round · 3 BPM"), and a
+  number typed is seconds; for every other shape as BPM with the seconds of a cycle beside it. Speed 0 reads *stopped*,
+  and typing 0 stops either kind. The seconds are the engine's (FX-104) and count `beats` and the master that is
+  followed.
+- **FX-100** **The sliders' travel** (replaces FIX-193). With *x* from 0 (left) to 1: a path gives 0.25 · 240^*x* rounds
+  a minute, so 0.25 (four minutes) at the left, 15.5 s half way and 1 s at the right end; its first hundredth is
+  *stopped*. Every other shape gives 600 · *x*³ BPM: 9.4 at a quarter, 75 half way, 253 at three quarters. A speed
+  outside a slider's travel puts the knob at the nearest end and is kept until the knob is moved. Only the place of the
+  knob is the app's.
+- **FX-101** **The *Follows* line** (replaces the rows of source chips; amends FX-38, FX-60; replaces the app's part of
+  FIX-194). One line, "Follows: own tempo · own size", with the master's name and tempo or level when one is followed
+  ("Follows: BPM 1, Drums, 96 BPM · Size 2, 50 %"). A tap opens a list in place of the tab content: *own tempo*, BPM
+  1–8, Rate 1–4, then *own size*, Size 1–4, and *Beats* (FX-06, FX-78). Masters that exist come first with name and
+  value; the others are greyed, and can be chosen. While the entry follows a BPM master that exists, the Speed slider
+  and field are grey, show that master's tempo and say "follows BPM 1", and so does the Speed wheel's reading; Tap taps
+  the master (FX-10). On *Rate n*, on a master that is not there and on a Size master the entry's own value still
+  counts, so its control stays live. A missing master reads "BPM 3, not there: own tempo".
+- **FX-102** **Three tabs** (replaces *More* of FX-38, 61, 68, 75, 81, 90, 92). No control the shape does not use is
+  shown, and an empty tab is greyed. The open tab is kept as UI-94 keeps a window's state.
+
+  | Kind | Spread | Shape | Advanced |
+  |---|---|---|---|
+  | Wave, path, colour | 0°, 90°, 180°, 360°, Direction, Wings, Every n (`groups`), Blocks, Flip, Order, Size →, Speed → | the other forms of its kind (FX-53), Width, Crossfade, the colours | Phase, Mode, Top, Cycles, Stack, Blend |
+  | Steps | the same | the picked step's Time, Fade and Ease, move, insert, remove (FX-75) | the same |
+  | Pixel effect | Direction | Source with its text or images, Output, Zoom, Repeat, Crossfade, the colours | Top, Cycles, Stack, Blend |
+
+  While a step effect records, the Shape tab opens by itself, once, and the softkeys are FX-75's.
+- **FX-103** **Goes to** (new). At the bottom of the window: **Playback**, **Cue**, **Palette**. Each arms the Record
+  that is there already (UI-18), with its mask and options, and the message zone says what to tap: "Tap an empty fader",
+  "Tap the fader of a cue list", "Tap an empty palette". *Palette* shows the Groups + Palettes workspace and comes back
+  to Shapes when the palette is stored or Record is cancelled. The armed button is lit, and a second tap on it cancels.
+  The three are greyed while a step effect records and in an app that may not record. What is recorded, and what the
+  programmer keeps, is as Record does it (FX-21, FX-22).
+- **FX-104** **On the wire, the manual and the run.** The entries (FX-33) gain `round_s`: the seconds of one cycle at
+  the effective speed, `beats` and master included, `null` when stopped; a followed master's change of tempo sends it.
+  `effect.set {param: "round_s", value}` (0 to 86 400, 0 stops) sets the `bpm` that gives that cycle with the entry's
+  `beats`, limited to 600 (FX-06), one undo step that coalesces as `bpm` does (FX-20); while the entry follows an
+  existing BPM master it is refused, as it would change nothing to see. No show schema change. The manual's *Shapes and
+  effects* page is rewritten to this order with new pictures, and its part on speed names a BPM master's *Fader maximum*
+  for slow movers. `tests/manual/fx-window.md` (Claude drives, on Art-Net): a circle at 20 s a round typed and by
+  slider, a chase on a BPM master, a step effect recorded, a pixel effect turned, each of the three *Goes to*, all at
+  1280 × 800. Tests `fx_104_…`: a round at `beats` 1 and 4, on a BPM and a Rate master, at 0, over the limit, one undo.
+
+### Effects that dip (IDEA-100, P1-49)
+Research, with what the engine does today: `docs/research/fx-dip.md`. A look at full on one fader hides a dimmer effect
+on another, as the highest level wins (FX-25, FX-63); a relative one shows half its wave there and lights lamps that
+were dark. A **dip** only takes light away: MagicQ's *Minus*, sized by the fader as in Titan and Eos, the lowest winning
+as with Onyx's inhibitive submasters. Titan has no switch for it: its relative shapes swing both ways, and only an
+edited shape file subtracts.
+- **FX-105** **What a dip is** (amends FX-25, FX-63, FX-91 and ENG-16). An entry of a playback that is `Absolute`, has
+  blend `Multiply` and drives an `Htp` attribute is a dip on it: it proposes no level, and the playback's own level, if
+  it has one, merges as any. After the merge of the playbacks and their shapes (FX-63), before the stack of FX-62, the
+  zones and the masters (ENG-14), the intensity is multiplied by the dip's factor *d* = 1 − *m* · *s* · (1 − *w*),
+  limited to 0–1: *w* the shape's output (a map's brightness, a step's value), *s* its size with its sources (FX-55, 56,
+  76), *m* the playback's level (FX-107). So *d* is never above 1: a dip never lifts anything, and a lamp nobody lights
+  stays dark. `top` has no part in it. A `Sine` of size 100 % at full over a look at 80 % runs 0–80 %; of size 50 %,
+  40–80 %. A member that is out of its cycles (FX-58) is not dipped. `Add` and `Max` stay without effect on such an
+  entry. A dimmer effect with `Multiply` in the programmer already dims what is under it (FX-91) and does not change, so
+  what was built in the programmer now looks the same from a fader. Tests `fx_105_…`, scenario `FX-105-*.json`.
+- **FX-106** **What it reaches, and several at once.** A dip acts where the level that wins the merge has the dip's
+  priority or a lower one; a look of higher priority is not dipped (ENG-03). A value in the programmer or a located one
+  wins at Programmer priority, so it is not dipped by a playback below *VeryHigh*: what the operator holds by hand stays
+  lit. A value that a timed Clear fades out (ENG-10) is not dipped either; the output is the higher of it and the dipped
+  rest, so Clear makes no jump. Where several dips act on one lamp the lowest factor counts, not their product: two of
+  50 % give 50 %. Highlight is not dipped (PRG-26). Mask Shapes and Swop stop a dip as any shape (FX-47, 48); Shape
+  behaviour does not concern it (FX-66). Tests `fx_106_…`: each priority, a programmer value, a timed Clear, two dips, a
+  mask.
+- **FX-107** **The fader is the depth** (amends FX-46). *m* is the playback's intensity master, fade-in, fade-out, Flash
+  and a timeline's fader included, whatever *Shape size* says: at 0 nothing is dipped, at 100 % the full dip. So a fader
+  that is opened or closed never makes the light jump. Swop on a playback whose current cue holds dips and no intensity
+  or other dimmer effect of its own acts as Flash (amends PBK-27), since silencing the rest would leave nothing to dip
+  and black out the rig. Tests `fx_107_…`: the output at fader 0, 1, 50 and 100 %, `Fixed`, a fade-in, Flash, Swop.
+- **FX-108** **Letting go** (amends FX-24, FX-26, FX-92, PBK-47). A dip that is released (PBK-22, 23, 52, CUE-17) runs
+  on while *m* falls evenly from its value then to 0 over the release time, so the light comes back in that time and not
+  at once; fired again meanwhile, the depth is the greater of the fall and the new *m*. A kill by the fader has no dip
+  left. A playback group (PBK-25) ends it as it ends an intensity: over `fade_out` in fader mode 1, else at once. On a
+  Go a dip fades in and out over the Dimmer's fade time; a dip and an entry that is none do not pair, but crossfade.
+  Tests `fx_108_…` and a scenario of a release over 2 s and of a list from a dip to none.
+- **FX-109** **What ends it at once.** The fader to 0 (in fader mode 1 over its fade-out), Flash let go, Swop on another
+  playback, a programmer or located value on the lamps, or a look of higher priority. Group masters, the Grand Master
+  and DBO work after the dip (GRM-06, PBK-30): a *Limit* stays a limit, an *HTP* master lifts a dipped lamp to its
+  level, and blackout is black. A lamp dipped to 0 does not count as dark for Move In Dark (CUE-76), so no mover travels
+  in a dip's dark moment. Tests `fx_109_…`: each of these, GM 50 %, DBO, each group master mode.
+- **FX-110** **It shows why the stage is dark** (amends ENG-25, FX-42, PBK-37). `explain` names the dip that acted, with
+  its playback and *d*. The live state of a playback carries `dips`: true while it is on with *m* above 0 and its
+  current cue holds a dip, and while that dip fades out; its strip then says **DIPS** in amber, and so does its row in
+  Active playbacks. The snapshot's stored part carries `holds_dip`, so a dip's strip shows a ▼ when it is off. In the
+  programmer a dip with nothing to dim says "No light here to dip: bring up a look first", from the entry's `dark` flag,
+  which for a dip is true when its first member's intensity under it is 0. Tests `fx_110_…`.
+- **FX-111** **Choosing it.** In the drawing's corner a dimmer effect has the switch **Adds light | Dips light**; every
+  look starts on *Adds*, as now. It sends `effect.set {param: "light", value: "Adds" | "Dips"}`: `Dips` sets `mode`
+  Absolute and `blend` Multiply, `Adds` sets `mode` Absolute and `blend` Over, one undo step (FX-20); the entries
+  (FX-33) carry `light`, `null` for an entry without an `Htp` attribute or with another blend or mode, where neither
+  side is lit. On an entry without an `Htp` attribute it is refused. A `Map` with output `Both` and a step effect with a
+  Dimmer among others have it too; the blend then also counts for their colour, as FX-91 says. For a dip the wave is
+  drawn as light taken from a full field, Size reads "60 % · down to 40 %", and *Top* and *Mode* are not shown. Tests
+  `fx_111_…`.
+- **FX-112** **The show, the assistant, the manual and the run.** Show schema: SHW-54. The assistant's `effect.set`
+  covers `light` (AST-06). A second Mac, a control surface and Easy need nothing of their own: a dip is a playback like
+  any. The manual's *Shapes and effects* page gains *Effects that dip*, with what ends one, and says that a relative
+  dimmer effect also lights dark lamps. `tests/manual/fx-dip.md` on Art-Net (Claude listens): a look at full with a
+  dipping wave on another fader moved slowly from 0 to full and back, a release over 2 s, a lamp the look does not
+  light, a programmer value held in it, a second dip, DBO, and a show saved with 0.14.0. Every older scenario gives its
+  old bytes.
 
 ## Scenario test format
 Scenario files `tests/scenarios/FX-nn-*.json` (format of `engine-merge.md`) gain an `effect`
