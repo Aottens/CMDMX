@@ -488,7 +488,7 @@ fn fx_17_the_effect_wheels() {
     e.turn_wheel("Wings", 1, Coarse).unwrap();
     let p = entry(&e, id).params;
     assert!((p.size - 0.9).abs() < 1e-4, "size 1 % a step: {}", p.size);
-    assert!((p.bpm - 125.0).abs() < 1e-4, "BPM 1 a step");
+    assert!((p.bpm - 139.11).abs() < 0.01, "BPM 3 % a step: {}", p.bpm);
     assert!((p.spread - 390.0).abs() < 1e-4, "spread 15° a step");
     assert!((p.phase - 15.0).abs() < 1e-4, "phase 15° a step");
     assert!((p.width - 0.30).abs() < 1e-4, "width 1 % a step");
@@ -520,6 +520,108 @@ fn fx_17_the_effect_wheels() {
     );
     e.set_effect_wheels(false);
     assert!(!e.wheel_layout().iter().any(|w| w == "Size"));
+}
+
+/// The BPM of a dimmer wave after the Speed wheel's `turns`, from `bpm`.
+fn speed_after(bpm: f32, turns: &[i32]) -> f32 {
+    let mut e = rig();
+    let id = apply(&mut e, &[201, 202], "Dimmer wave");
+    e.set_effect_wheels(true);
+    e.effect_set(EffectSet::Bpm(bpm)).unwrap();
+    for steps in turns {
+        e.turn_wheel("Speed", *steps, Coarse).unwrap();
+    }
+    entry(&e, id).params.bpm
+}
+
+#[test]
+fn fx_17_a_speed_step_is_three_percent_at_a_slow_and_a_fast_tempo() {
+    for (from, to) in [(8.0, 8.24), (120.0, 123.6)] {
+        let got = speed_after(from, &[1]);
+        assert!((got - to).abs() < 0.01, "{from} BPM up: {got}");
+    }
+    for (from, to) in [(8.0, 7.767), (120.0, 116.505)] {
+        let got = speed_after(from, &[-1]);
+        assert!((got - to).abs() < 0.01, "{from} BPM down: {got}");
+    }
+    assert!(speed_after(20.0, &[84]) < 240.0);
+    assert!(speed_after(20.0, &[85]) >= 240.0, "85 steps from 20 to 240");
+}
+
+#[test]
+fn fx_17_a_speed_step_is_the_same_at_every_resolution_and_in_one_turn_or_many() {
+    use cmdmx_core::programmer::Resolution;
+    for from in [2.0, 8.0, 120.0] {
+        let one = speed_after(from, &[10]);
+        let many = speed_after(from, &[1; 10]);
+        assert!((one - many).abs() < 0.02, "{from}: {one} and {many}");
+        for resolution in [Resolution::Fine, Resolution::Normal, Resolution::Coarse] {
+            let mut e = rig();
+            let id = apply(&mut e, &[201, 202], "Dimmer wave");
+            e.set_effect_wheels(true);
+            e.effect_set(EffectSet::Bpm(from)).unwrap();
+            e.turn_wheel("Speed", 10, resolution).unwrap();
+            assert_eq!(entry(&e, id).params.bpm, one, "{from} at {resolution:?}");
+        }
+    }
+}
+
+#[test]
+fn fx_17_turning_the_speed_wheel_back_lands_where_it_started() {
+    for from in [2.0, 3.3, 3.5, 8.0, 20.0, 120.0, 400.0] {
+        for n in [1, 5, 12] {
+            for turns in [[n, -n], [-n, n]] {
+                let got = speed_after(from, &turns);
+                assert!((got - from).abs() < 0.1, "{from} by {turns:?}: {got}");
+            }
+            // Click by click, as a wheel sends it.
+            let mut clicks = vec![1; n as usize];
+            clicks.extend(vec![-1; n as usize]);
+            let got = speed_after(from, &clicks);
+            assert!((got - from).abs() < 0.1, "{from}, {n} clicks: {got}");
+        }
+    }
+}
+
+#[test]
+fn fx_17_the_speed_wheel_reaches_both_ends_and_never_sticks() {
+    let mut e = rig();
+    let id = apply(&mut e, &[201, 202], "Dimmer wave");
+    e.set_effect_wheels(true);
+    e.effect_set(EffectSet::Bpm(0.0)).unwrap();
+    let mut last = 0.0;
+    for _ in 0..1000 {
+        e.turn_wheel("Speed", 1, Coarse).unwrap();
+        let bpm = entry(&e, id).params.bpm;
+        if bpm == 600.0 {
+            break;
+        }
+        assert!(bpm - last > 0.098, "a step up from {last} gives {bpm}");
+        last = bpm;
+    }
+    assert_eq!(entry(&e, id).params.bpm, 600.0);
+    e.turn_wheel("Speed", 1, Coarse).unwrap();
+    assert_eq!(entry(&e, id).params.bpm, 600.0, "held at the top");
+    last = 600.0;
+    for _ in 0..1000 {
+        e.turn_wheel("Speed", -1, Coarse).unwrap();
+        let bpm = entry(&e, id).params.bpm;
+        if bpm == 0.0 {
+            break;
+        }
+        assert!(last - bpm > 0.098, "a step down from {last} gives {bpm}");
+        last = bpm;
+    }
+    assert_eq!(entry(&e, id).params.bpm, 0.0, "exactly 0: stopped");
+    e.turn_wheel("Speed", -1, Coarse).unwrap();
+    assert_eq!(entry(&e, id).params.bpm, 0.0, "held at the bottom");
+    // A slow effect stops on the click that reaches 0, without a rest of BPM behind it.
+    assert_eq!(speed_after(0.3, &[-1, -1, -1]), 0.0);
+    for from in [0.0, 3.0, 8.0, 600.0] {
+        assert_eq!(speed_after(from, &[i32::MAX]), 600.0);
+        assert_eq!(speed_after(from, &[i32::MIN]), 0.0);
+        assert_eq!(speed_after(from, &[0]), from, "no step, no change");
+    }
 }
 
 // ---------- FX-18: select ----------
