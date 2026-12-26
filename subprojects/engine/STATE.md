@@ -1,8 +1,16 @@
 # engine — State
 
-_Last updated: 2026-12-24 (FIX-175, FIX-176; before it FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
+_Last updated: 2026-12-26 (FIX-140, FIX-192; before it FIX-175, FIX-176, FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
 
 ## Current step
+FIX-140 (2026-12-26, CTL-37): OSC sends the name the strip shows through the shared `strip_name` (`cmdmx-daemon/src/ipc.rs`): the legend,
+else a group master's group, else the home handle ("2.3"), `""` for an empty slot. An unfolded list's slots and `page/legend` follow the
+same rule. A Stream Deck key does not yet (FIX-199).
+
+FIX-192 (2026-12-26, FX-17): the Speed effect wheel steps through `speed_step`, a scale that is linear (0.1 BPM a step) up to 3.43 BPM and
+logarithmic (3 %) above it, so n steps are n turns of 1 and turning back is exact; rounded to 0.001 BPM, so it reaches 0. Every resolution
+gives the same step, as on the other effect wheels.
+
 FIX-176 (2026-12-24, PBK-25): `fire` puts a group mate in fader mode 1 out with the fall of PBK-47 (`start_htp_fall`, now with a duration):
 `fade_out` × its master, so full scale per fade-out. It is killed at once as before (`kill_playback`), so LTP, cue lists, chases, modes 0 and 2
 are unchanged. A timeline event brings its mates' masters up to its own moment first (`timeline_do`), so a jump gives the same fall.

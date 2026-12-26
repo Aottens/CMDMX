@@ -244,7 +244,8 @@ fn fx_93_zoom_repeat_and_crossfade_step_and_hold_at_their_ends() {
     e.turn_wheel("Size", -10, Coarse).unwrap();
     assert!((entry(&e, id).params.size - 0.9).abs() < 1e-4);
     e.turn_wheel("Speed", 5, Coarse).unwrap();
-    assert!((entry(&e, id).params.bpm - 25.0).abs() < 1e-4);
+    let bpm = entry(&e, id).params.bpm;
+    assert!((bpm - 23.185).abs() < 0.01, "speed 3 % a step: {bpm}");
     assert!(
         e.turn_wheel("Spread", 1, Coarse).is_err(),
         "a map has no Spread wheel"
