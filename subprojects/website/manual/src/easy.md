@@ -39,7 +39,8 @@ Every change is one step in the show, so ⌘Z takes it back, and a second Mac se
 ### One look at a time
 
 Turn on **Solo** for a section and a look turned on there turns the other looks of that section off, so one look of
-the section is on at a time. Playback groups keep working beside it.
+the section is on at a time. Playback groups keep working beside it. A playback that only
+[dips](effects.md#effects-that-dip) leaves the looks up, since it dips one of them; a look turned on puts it out.
 
 ### Fades
 
@@ -75,7 +76,8 @@ The Easy screen fills the display. A thin bar on top shows the show name, the ou
 is live), the clock and **Leave Easy**. Below it the sections, with their tiles:
 
 - A **look** is outlined green with a green strip while it is on, amber while it fades in or out, and grey when it
-  is off. A tap turns it on or off.
+  is off. A tap turns it on or off. **DIPS** in amber: it takes light away from the other looks
+  (see [Effects that dip](effects.md#effects-that-dip)).
 - A **list** shows its legend, the current cue in large type and the next one below it, a large **Go** and a **Back**.
   When its fader is below full it says so in amber.
 - A **fader** or the **Grand Master** is a level bar to drag, with its max marked.

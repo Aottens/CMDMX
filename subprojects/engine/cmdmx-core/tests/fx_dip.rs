@@ -1,4 +1,4 @@
-//! Effects that dip (DIP-01, 02, P1-49): `specs/modules/effects.md` FX-105..111 and `showfile.md` SHW-54.
+//! Effects that dip (DIP-01..03, P1-49): `specs/modules/effects.md` FX-105..112 and `showfile.md` SHW-54.
 //! What reaches the frame over time is also in the scenarios `tests/scenarios/FX-105-*.json` and
 //! `FX-108-*.json`; that a dip allocates nothing per tick is in `tests/fx_dip_alloc.rs`; every older
 //! scenario's bytes are `tests/fx_67_golden.rs`.
@@ -1310,12 +1310,16 @@ fn fx_111_the_switch_sets_mode_and_blend_and_the_entry_says_which() {
         (v.light, v.blend, v.params.mode),
         (Some(Light::Dips), Blend::Multiply, Mode::Absolute)
     );
+    // A dip has no Top, on the wheels either.
+    e.set_effect_wheels(true);
+    assert!(!e.wheel_layout().contains(&"Top".to_string()));
     e.effect_set(EffectSet::Light(Light::Adds)).unwrap();
     let v = view(&e);
     assert_eq!(
         (v.light, v.blend, v.params.mode),
         (Some(Light::Adds), Blend::Over, Mode::Absolute)
     );
+    assert!(e.wheel_layout().contains(&"Top".to_string()));
     // Neither side is lit with another blend or mode, and either side brings it back.
     e.effect_set(EffectSet::Blend(Blend::Max)).unwrap();
     assert_eq!(view(&e).light, Some(Light::Other));
@@ -1370,6 +1374,46 @@ fn fx_111_every_look_starts_on_adds() {
             );
         }
     }
+}
+
+// ---------- FX-112: Easy ----------
+
+/// In a solo section a playback that only dips leaves the looks up; a look still puts it out.
+#[test]
+fn fx_112_in_a_solo_section_a_dip_leaves_the_looks_up() {
+    let list = json!({ "tracking": true, "fader": "KillWithOff", "fire_first_cue": true,
+        "loop": "StopOnFinal" });
+    let mut e = rig(json!([
+        look(1.0),
+        pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)])),
+        pb(3, json!({ "202": { "Dimmer": 1.0 } }), json!([])),
+        // It dips and holds a level of its own: a look like any.
+        pb(4, json!({ "202": { "Dimmer": 1.0 } }), json!([dip(&["201"], 0.5, 0.0)])),
+        { "id": 5, "list": list, "cues": [
+            { "values": {}, "effects": [dip(&["201"], 0.5, 0.0)] },
+            { "values": { "202": { "Dimmer": 1.0 } } } ] },
+    ]));
+    let tile = |id: u32| json!({ "kind": "look", "playback": id });
+    e.set_easy(
+        serde_json::from_value(json!([ { "name": "Looks", "solo": true,
+            "tiles": [tile(1), tile(2), tile(3), tile(4), tile(5)] } ]))
+        .unwrap(),
+    )
+    .unwrap();
+    let mut now = 0.0;
+    let mut tap = |e: &mut Engine, tile: usize| {
+        now += 0.025;
+        e.easy_tap(0, tile, None, now).unwrap();
+        e.tick(now);
+        [1, 2, 3, 4, 5].map(|id| e.playback_state(id).map_or(0.0, |s| s.level))
+    };
+    assert_eq!(tap(&mut e, 0), [1.0, 0.0, 0.0, 0.0, 0.0]);
+    assert_eq!(tap(&mut e, 1), [1.0, 1.0, 0.0, 0.0, 0.0]);
+    at(&e, P1, 128);
+    // The list starts on a cue that only dips.
+    assert_eq!(tap(&mut e, 4), [1.0, 1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(tap(&mut e, 2), [0.0, 0.0, 1.0, 0.0, 0.0]);
+    assert_eq!(tap(&mut e, 3), [0.0, 0.0, 0.0, 1.0, 0.0]);
 }
 
 // ---------- SHW-54: an older show keeps its light ----------

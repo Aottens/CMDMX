@@ -28,6 +28,7 @@ struct WhyReply: Decodable, Equatable {
         var level: Double?
         var enabled: Bool?
         var value: ProgrammerValue?
+        var factor: Double?
     }
     struct Attribute: Decodable, Equatable, Identifiable {
         let name: String
@@ -213,6 +214,9 @@ struct FixtureInfoSheet: View {
             case "TakeOver": return "\(name) takes it over at \(level)"
             default: return m.level == 0 ? "\(name) scales it to 0 %" : "\(name) scales it by \(level)"
             }
+        case "dip":   // FX-110
+            let handle = m.playback.flatMap(engine.playback)?.homeHandle
+            return "\(m.legend ?? "Playback")\(handle.map { " (\($0))" } ?? "") dips it to \(percent(m.factor ?? 1))"
         case "grand_master": return "Grand Master at \(level)"
         case "frozen": return "frozen at \(m.value.map(Self.plain) ?? "?")"
         case "dbo": return "DBO is on"

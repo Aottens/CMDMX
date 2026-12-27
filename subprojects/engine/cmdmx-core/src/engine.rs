@@ -7300,7 +7300,9 @@ impl Engine {
                 if on {
                     return self.set_fader(id, 0.0, now);
                 }
-                let solo = self.easy.sections.get(section).is_some_and(|s| s.solo);
+                // FX-112: a dip leaves the looks up, the one it dips may be among them.
+                let solo = self.easy.sections.get(section).is_some_and(|s| s.solo)
+                    && !self.fires_only_dips(id);
                 let others: Vec<PlaybackId> = (self.easy.sections.get(section))
                     .filter(|_| solo)
                     .map(|s| {
@@ -10638,6 +10640,37 @@ impl Engine {
         let (Some(fx), Some(playback)) = (self.cue_fx.get(&id), self.playbacks.get(&id)) else {
             return false;
         };
+        let runs = fx.runs.iter().filter(|r| !r.leaving);
+        let at = cue_index(playback, self.states.get(&id));
+        self.cue_only_dips(playback, at, runs.map(|r| (&r.entry, r.htp_only)))
+    }
+
+    /// FX-112: what a fire of the playback would show only dips. A list that fires starts on its
+    /// next cue (CUE-16, 28), so this is judged before the fader is raised.
+    fn fires_only_dips(&self, id: PlaybackId) -> bool {
+        let Some(playback) = self.playbacks.get(&id) else {
+            return false;
+        };
+        let state = self.states.get(&id);
+        let goes = is_list(playback)
+            && !state.is_some_and(PlaybackState::is_active)
+            && (playback.kind == PlaybackKind::Chase || playback.list.fire_first_cue);
+        let at = match state.filter(|_| goes) {
+            Some(s) => (s.run.next_cue(playback))
+                .and_then(|n| playback.cues.iter().position(|c| c.number == n)),
+            None => cue_index(playback, state),
+        };
+        let entries = at.map(|i| playback.effect_state(i)).unwrap_or_default();
+        self.cue_only_dips(playback, at, entries.iter().map(|e| (e, self.htp_only(e))))
+    }
+
+    /// FX-107: the entries and the values of the cue at `at` hold a dip and no other intensity.
+    fn cue_only_dips<'a>(
+        &self,
+        playback: &Playback,
+        at: Option<usize>,
+        entries: impl Iterator<Item = (&'a effect::Entry, bool)>,
+    ) -> bool {
         let htp = |item: Item, name: &str| {
             let mode =
                 (self.fixtures.get(&item.fixture)).and_then(|f| resolve_mode(&self.profiles, f));
@@ -10645,16 +10678,16 @@ impl Engine {
                 .is_some_and(|l| l.kind == AttributeKind::Htp)
         };
         let (mut dip, mut other) = (false, false);
-        for r in fx.runs.iter().filter(|r| !r.leaving) {
-            if is_dip(&self.palettes, &r.entry, r.htp_only) {
+        for (entry, htp_only) in entries {
+            if is_dip(&self.palettes, entry, htp_only) {
                 dip = true;
             } else {
                 other |=
-                    (r.entry.members.iter()).any(|m| r.entry.attributes.iter().any(|a| htp(*m, a)));
+                    (entry.members.iter()).any(|m| entry.attributes.iter().any(|a| htp(*m, a)));
             }
         }
         dip && !other
-            && cue_index(playback, self.states.get(&id)).is_some_and(|at| {
+            && at.is_some_and(|at| {
                 !(playback.state_values(at).flat_map(|v| v.iter()))
                     .any(|(item, a)| a.keys().any(|name| htp(*item, name)))
             })
@@ -10725,9 +10758,11 @@ impl Engine {
             // FX-93: the layout follows the entry.
             let p = pointed(&self.palettes, e);
             let mut names = vec!["Size", "Speed"];
+            // FX-111: a dip has no Top.
+            let dips = self.light(e) == Some(effect::Light::Dips);
             if let Some(m) = &e.map {
                 names.extend(["Angle", "Zoom", "Repeat", "Crossfade"]);
-                if m.output != effect::MapOutput::Colour {
+                if m.output != effect::MapOutput::Colour && !dips {
                     names.push("Top");
                 }
                 names.push("Beats");
@@ -10742,7 +10777,7 @@ impl Engine {
                     }
                     _ => {}
                 }
-                if p.mode == effect::Mode::Absolute {
+                if p.mode == effect::Mode::Absolute && !dips {
                     names.push("Top");
                 }
                 names.extend(["Beats", "Wings", "Size →", "Speed →"]);

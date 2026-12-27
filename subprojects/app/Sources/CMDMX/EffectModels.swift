@@ -253,6 +253,9 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
     var adds: Bool { stack == "Add" }
     /// FX-92: "Over" (the default), "Add", "Max" or "Multiply".
     let blend: String
+    /// FX-111: "Adds", "Dips" or "Other"; nil when the entry cannot be a dip.
+    let light: String?
+    var dips: Bool { light == "Dips" }
     /// The look, else the shape; a map reads as its source ("Radial map").
     var title: String { look ?? (shape.kind == .map ? "\(shape.title) map" : shape.title) }
     /// FX-75: the steps of a `Steps` entry, and whether it is still being recorded (it does not act then).
@@ -263,7 +266,7 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
     let unplaced: Int
 
     private enum CodingKeys: String, CodingKey {
-        case id, look, finished, stack, blend, steps, recording, map, unplaced, shape, attributes, members, positions, params, palette, current, colours, dark
+        case id, look, finished, stack, blend, light, steps, recording, map, unplaced, shape, attributes, members, positions, params, palette, current, colours, dark
         case roundS = "round_s"
         case whiteBase = "white_base"
     }
@@ -286,6 +289,7 @@ struct EffectEntry: Decodable, Identifiable, Equatable {
         finished = (try? c.decode(Bool.self, forKey: .finished)) ?? false
         stack = (try? c.decode(String.self, forKey: .stack)) ?? "Replace"
         blend = (try? c.decode(String.self, forKey: .blend)) ?? "Over"
+        light = try? c.decode(String.self, forKey: .light)
         steps = ((try? c.decode([Tolerant<EffectStep>].self, forKey: .steps)) ?? []).compactMap(\.value)
         recording = (try? c.decode(Bool.self, forKey: .recording)) ?? false
         map = try? c.decode(EffectMap.self, forKey: .map)

@@ -95,6 +95,9 @@ spread, wings and groups do before you look up at the rig:
 - a **pixel effect** as the canvas it is drawn on, with every fixture or cell at its place in the colour it gives now;
   drag to move its centre.
 
+On a dimmer effect the corner of the drawing has the switch **Adds light | Dips light** (see
+[Effects that dip](#effects-that-dip)).
+
 The dots move at the speed and in the direction of the effect, and stand still when it is stopped, has finished or is
 being recorded. They show the shape, the order and the speed, not the moment: a dot need not be where its lamp is right
 now. With *Reduce motion* on in the Mac's accessibility settings they do not move.
@@ -103,7 +106,8 @@ With **Size →** the dots grow or shrink along the row, as the effect does. Wit
 
 The drawing also says why an effect shows nothing. A hue shift on a white base does nothing ("The base colour is white:
 Hue shift shows nothing"). A colour or position effect on fixtures at intensity 0 cannot be seen ("Intensity is 0: this
-effect shows nothing"): give them some intensity, for example `@100`.
+effect shows nothing"): give them some intensity, for example `@100`. A dip on dark lamps says "No light here to dip:
+bring up a look first".
 
 ### Speed, Size and Spread
 
@@ -307,8 +311,9 @@ that says how the layer meets what lies below it (the base, for the lowest one):
   them by the wave and never lifts them above the cue; at size 0 the cue stays as it is.
 
 The chips show for absolute effects on one value or a colour. A relative effect already adds, and a position path has
-no sensible sum, so they have no Blend row. A playback's own dimmer shape takes the place of its level as before; its
-blend counts only when it is a layer in the programmer.
+no sensible sum, so they have no Blend row. On a playback, a dimmer effect takes the place of that playback's level with
+*Over*, *Add* and *Max* alike; with *Multiply* it dips, which is what **Dips light** sets (see
+[Effects that dip](#effects-that-dip)).
 
 Layers go into cues and palettes with their setting and their blend. On a Go, the effects of the old and new cue pair by shape (the
 first circle with the first circle), so a circle carries on and a layer that only one cue holds fades in or out. With
@@ -321,6 +326,47 @@ chase** on one playback and a **Sparkle** on another over the same pars show the
 the playback's shapes running whatever later sets their attributes; **LTP** lets a later change of the same or higher
 priority stop them there. Set a list with a circle to LTP and set Pan in the programmer: the fixture stands at that
 Pan while its Tilt still circles. The next Go on the list runs the circle again, around the programmer's Pan.
+
+## Effects that dip
+
+A look stands at full and you want it to pulse. A dimmer effect on another fader does nothing there: intensities mix by
+the highest, and the look is already at full. Let the effect **dip** instead: it then only takes light away.
+
+1. Select the fixtures and tap a dimmer look, for example **Dimmer wave**.
+2. In the corner of the drawing tap **Dips light**. The drawing now shows the light that is left: a full field with the
+   wave cut out of it.
+3. Set **Size**: "60 % · down to 40 %" takes at most 60 % away. **Speed** and **Spread** work as always. A dip has no
+   *Top* and no *Mode*.
+4. Send it to a fader of its own with *Goes to* › **Playback** and clear the programmer.
+
+The fader is the depth. At 0 nothing happens, at 100 % the lamps dip as far as *Size* says, and opening or closing it
+never makes the light jump. A lamp that no look lights stays dark, and nothing ever gets brighter than the look. A strip
+that dips says **DIPS** in amber, and so do its row in Active playbacks and its tile in Easy; when it is off, a **▼** on
+the strip says that it holds a dip. The fixture's info names the dip that takes light away.
+
+What it reaches:
+
+- looks of its own priority and lower. A look on a higher priority is not dipped;
+- not what you hold in the programmer: a lamp you take in hand goes to your value at once (a dip on *Very high*
+  priority does reach it);
+- with several dips on one lamp the deepest counts, they do not add up.
+
+What ends it:
+
+- its fader to 0, Flash let go, a **Swop** on another playback or a *Mask shapes* above it: at once;
+- **Release**: the light comes back over the release time, while the wave runs on. Release the look and the dip
+  together and the light only goes down from where it is, whatever their two release times are;
+- a Go to a cue without it: over that cue's fade.
+
+**Swop** on a playback that only dips works as Flash, since silencing the look would leave nothing to dip. In an Easy
+section with **Solo**, a tap on such a playback leaves the looks up. The group masters, the Grand
+Master and DBO work after the dip: blackout is black.
+
+A **relative** dimmer effect (*Mode* › **Rel**) is something else: it swings around the level, up as well as down, so it
+also lights lamps that were dark, and over a look at full only the half below it shows.
+
+In the programmer a dip also dims the values you hold there. In a show saved by 0.14 or older a playback's dimmer effect with
+blend *Multiply* did not dip; opening the show turns that blend into *Over*, so its light stays as it was.
 
 ## Step effects
 
