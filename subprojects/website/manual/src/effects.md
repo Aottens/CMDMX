@@ -355,7 +355,8 @@ What ends it:
 
 - its fader to 0, Flash let go, a **Swop** on another playback or a *Mask shapes* above it: at once;
 - **Release**: the light comes back over the release time, while the wave runs on. Release the look and the dip
-  together and the light only goes down from where it is, whatever their two release times are;
+  together and the light only goes down from where it is, whatever their two release times are. The exception for now:
+  the cells of a lamp with one dimmer channel for all its cells, such as many RGB bars, can get lighter on the way out;
 - a Go to a cue without it: over that cue's fade.
 
 **Swop** on a playback that only dips works as Flash, since silencing the look would leave nothing to dip. In an Easy
