@@ -31,9 +31,13 @@ struct EffectDrawing: View {
         if entry.shape.kind == .steps {
             for p in engine.palettes { names[p.id] = p.legend.isEmpty ? "P\(p.number)" : p.legend }
         }
-        // The warnings have lines of their own, so they hide no dot.
+        // The warnings and the switch have a row of their own, so they hide no dot.
         return VStack(alignment: .leading, spacing: 0) {
-            warnings
+            HStack(alignment: .top, spacing: 4) {
+                warnings
+                Spacer(minLength: 0)
+                if entry.light != nil { lightSwitch }
+            }
             GeometryReader { geo in
                 Canvas { ctx, size in
                     switch entry.shape.kind {
@@ -95,7 +99,9 @@ struct EffectDrawing: View {
         var lines: [String] = []
         if entry.recording { lines.append("Recording: the effect runs after Finish") }
         if entry.whiteBase { lines.append("The base colour is white: Hue shift shows nothing") }
-        if entry.dark { lines.append("Intensity is 0: this effect shows nothing") }
+        if entry.dark {
+            lines.append(entry.dips ? "No light here to dip: bring up a look first" : "Intensity is 0: this effect shows nothing")
+        }
         if entry.map != nil, entry.unplaced > 0 {
             lines.append(entry.unplaced == 1 ? "1 fixture has no place on the plan" : "\(entry.unplaced) fixtures have no place on the plan")
         }
@@ -117,6 +123,20 @@ struct EffectDrawing: View {
         }
     }
 
+    /// FX-111: neither side is lit for another blend or mode ("Other").
+    private var lightSwitch: some View {
+        HStack(spacing: 2) {
+            ForEach(["Adds", "Dips"], id: \.self) { value in
+                let on = entry.light == value
+                Button("\(value) light") { engine.setEffect("light", value) }
+                    .buttonStyle(ChipStyle(on: on))
+                    .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .fixedSize()
+        .padding(.horizontal, 6).padding(.top, 2)
+    }
+
     // MARK: Kinds
 
     private func path(_ ctx: inout GraphicsContext, _ size: CGSize) {
@@ -127,7 +147,17 @@ struct EffectDrawing: View {
     private func wave(_ ctx: inout GraphicsContext, _ size: CGSize) {
         let r = CGRect(origin: .zero, size: size).insetBy(dx: 10, dy: 10)
         let (name, width) = (entry.shape.name, entry.params.width)
-        ctx.stroke(ShapePicture.wavePath(name, in: r, width: width), with: .color(t.fg3), lineWidth: 1.5)
+        let curve = ShapePicture.wavePath(name, in: r, width: width)
+        if entry.dips {   // FX-111: light taken from a full field; under the curve is what is left
+            ctx.fill(Path(r), with: .color(t.bg))
+            ctx.stroke(Path(r), with: .color(t.line2), lineWidth: 1)
+            var left = curve
+            left.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+            left.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+            left.closeSubpath()
+            ctx.fill(left, with: .color(t.fg3.opacity(0.75)))
+        }
+        ctx.stroke(curve, with: .color(t.fg3), lineWidth: 1.5)
     }
 
     private func colour(_ ctx: inout GraphicsContext, _ size: CGSize) {

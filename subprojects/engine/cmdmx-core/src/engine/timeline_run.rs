@@ -920,7 +920,7 @@ impl Engine {
         // TML-09: effects start at their beginning, not as if they had run since their event.
         for t in run.tracks.iter().filter(|t| t.driven) {
             if let Some(fx) = self.cue_fx.get_mut(&t.playback) {
-                for r in &mut fx.runs {
+                for r in fx.all_mut() {
                     r.last = r.last.max(now);
                 }
             }
@@ -1011,9 +1011,8 @@ impl Engine {
         if let Some(state) = self.states.get_mut(&pb) {
             state.run.skip_time(by);
         }
-        let runs = self.cue_fx.get_mut(&pb).into_iter();
-        for r in runs.flat_map(|f| &mut f.runs) {
-            r.skip_time(by);
+        if let Some(fx) = self.cue_fx.get_mut(&pb) {
+            fx.skip_time(by);
         }
     }
 
@@ -2076,8 +2075,15 @@ impl Engine {
                             _ => continue,
                         },
                     };
-                    let held =
-                        merge_attribute(&src, fixture, mode, &l, s, (item.cell, &|_| false), None);
+                    let held = merge_attribute(
+                        &src,
+                        fixture,
+                        mode,
+                        &l,
+                        s,
+                        (item.cell, &|_| false, Parts::All),
+                        None,
+                    );
                     let Some(h) = held else {
                         continue;
                     };

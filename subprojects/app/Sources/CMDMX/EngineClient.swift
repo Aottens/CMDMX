@@ -66,6 +66,8 @@ struct PlaybackLive: Decodable, Equatable {
     var latched = false
     /// PBK-35, EZY-09: active and its intensity is still fading in or out.
     var fading = false
+    /// FX-110: it dips now, a released dip on its way out included.
+    var dips = false
     /// Orders the active playbacks by when they fired; nil while off or releasing.
     var fired: Int?
     /// CUE-40, IPC-28: lists and chases only.
@@ -90,7 +92,7 @@ struct PlaybackLive: Decodable, Equatable {
         return copy
     }
 
-    private enum CodingKeys: String, CodingKey { case level, state, fading, flash, latched, fired, cue, bpm, multiplier, holding, size }
+    private enum CodingKeys: String, CodingKey { case level, state, fading, dips, flash, latched, fired, cue, bpm, multiplier, holding, size }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -99,6 +101,7 @@ struct PlaybackLive: Decodable, Equatable {
         flash = (try? c.decode(Bool.self, forKey: .flash)) ?? false
         latched = (try? c.decode(Bool.self, forKey: .latched)) ?? false
         fading = (try? c.decode(Bool.self, forKey: .fading)) ?? false
+        dips = (try? c.decode(Bool.self, forKey: .dips)) ?? false
         fired = try? c.decode(Int.self, forKey: .fired)
         cue = try? c.decode(CueLive.self, forKey: .cue)
         bpm = try? c.decode(Double.self, forKey: .bpm)
@@ -398,10 +401,12 @@ struct PlaybackStored: Decodable, Identifiable, Equatable {
     let master: MasterInfo?
     /// CUE-25, IPC-28: what the two handle buttons do now (upper, lower); `None` = no function.
     let buttons: [String]
+    /// FX-110: a stored cue holds a dip.
+    let holdsDip: Bool
 
     private enum CodingKeys: String, CodingKey {
         case id, page, slot, legend, icon, halo, options, times, groups, kind, cues, list, chase, master, buttons
-        case autoIcon = "auto_icon"
+        case autoIcon = "auto_icon", holdsDip = "holds_dip"
     }
 
     init(from decoder: Decoder) throws {
@@ -423,6 +428,7 @@ struct PlaybackStored: Decodable, Identifiable, Equatable {
         master = try? c.decode(MasterInfo.self, forKey: .master)
         let pair = (try? c.decode([String].self, forKey: .buttons)) ?? []
         buttons = pair.count == 2 ? pair : ["None", "None"]
+        holdsDip = (try? c.decode(Bool.self, forKey: .holdsDip)) ?? false
     }
 
     var isMaster: Bool { kind == "BpmMaster" || kind == "RateMaster" || isSizeMaster || isGroupMaster }
@@ -3759,14 +3765,10 @@ final class EngineClient {
     /// Keeps the engine's live values per playback id. A held fader parks only the level (UI-22);
     /// the state is always shown as the engine reports it, so a mode-1 fade-out stays green.
     private func storeLive(id: Int, _ new: PlaybackLive) {
-        var state = playbackLive[id] ?? PlaybackLive()
-        state.flash = new.flash; state.latched = new.latched; state.fading = new.fading; state.fired = new.fired
-        state.state = new.state
-        state.cue = new.cue; state.bpm = new.bpm; state.multiplier = new.multiplier; state.holding = new.holding; state.size = new.size
+        var state = new
         if heldFaders[id] != nil {
-            heldFaders[id] = .some(new.level.clamped01)
-        } else {
-            state.level = new.level.clamped01
+            heldFaders[id] = .some(new.level)
+            state.level = playbackLive[id]?.level ?? 0
         }
         playbackLive[id] = state
         releaseIfEchoed(id)

@@ -23,7 +23,8 @@ Each strip shows, from top to bottom:
 - the **legend area**: a coloured top bar (the **halo**), the legend on the left, or the handle
   number while there is no legend, and an icon on the right. A second line says more for some
   kinds: `Q3 › 4` on a cue list (current and next cue), `2/8 · 120` on a chase (step and BPM), or
-  what a master does;
+  what a master does. **DIPS** in amber there: an [effect that dips](effects.md#effects-that-dip) takes light away now;
+  **▼**: the playback holds one and is off;
 - the **level bar** with the level in %. Drag it, or scroll over it (Option for fine steps, Shift
   for big ones). A drag moves the level by the distance you drag, from where it is, so a click
   anywhere on the bar changes nothing;

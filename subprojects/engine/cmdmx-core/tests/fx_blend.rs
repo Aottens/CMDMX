@@ -12,7 +12,8 @@
 //! - The merge (FX-91): with *v* the value below and *x* the entry's own output scaled by its size
 //!   (a scalar wave size · *w*; a colour shape or a map size · *e* per component): `Over` as FX-05,
 //!   `Add` *v* + *x*, `Max` the higher per component, `Multiply` *v* · (1 − size + *x*); then the
-//!   clamp. A playback's absolute entry on an `Htp` attribute ignores its blend (FX-63).
+//!   clamp. A playback's absolute entry on an `Htp` attribute ignores `Add` and `Max` (FX-63);
+//!   with `Multiply` it is a dip (FX-105, `tests/fx_dip.rs`).
 //!
 //! Sine: *w*(θ) = (1 − cos 2πθ) / 2, so *w* is 0 at θ 0, ½ at θ ¼ and 1 at θ ½.
 
@@ -338,8 +339,8 @@ fn fx_91_blend_is_refused_on_a_relative_entry_and_on_a_path() {
 #[test]
 fn fx_91_a_playbacks_absolute_htp_entry_ignores_its_blend() {
     // As fx_63_an_absolute_add_shape_takes_the_place_of_the_level: the shape takes the place of
-    // the playback's level whatever its blend.
-    for blend in [Blend::Add, Blend::Max, Blend::Multiply] {
+    // the playback's level with `Add` and `Max` too; `Multiply` is a dip (FX-105).
+    for blend in [Blend::Add, Blend::Max] {
         let mut e = rig();
         e.set_programmer_value(201, "Dimmer", 0.6).unwrap();
         select(&mut e, &[201]);
@@ -538,9 +539,9 @@ fn blended_show() -> serde_json::Value {
 
 #[test]
 fn shw_42_blend_saves_as_schema_26_and_round_trips() {
-    assert_eq!(SCHEMA_VERSION, 34);
+    assert_eq!(SCHEMA_VERSION, 35);
     let v = blended_show();
-    assert_eq!(v["schema_version"], json!(34));
+    assert_eq!(v["schema_version"], json!(35));
     let effects = &v["playbacks"]["playbacks"][0]["cues"][0]["effects"];
     assert_eq!(effects[1]["blend"], json!("Add"));
     let json = v.to_string();
@@ -563,7 +564,7 @@ fn shw_42_a_schema_25_show_loads_with_every_entry_over() {
         x.as_object_mut().unwrap().remove("blend");
     }
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 9, "{migrations:?}");
+    assert_eq!(migrations.len(), 10, "{migrations:?}");
     assert!(migrations[0].starts_with("25 -> 26"), "{migrations:?}");
     let (loaded, _) = Engine::from_show(&show);
     let cue = &loaded.playback(1).unwrap().cues[0];
@@ -574,6 +575,6 @@ fn shw_42_a_schema_25_show_loads_with_every_entry_over() {
 #[test]
 fn shw_42_a_newer_schema_is_refused() {
     let mut v = blended_show();
-    v["schema_version"] = json!(35);
+    v["schema_version"] = json!(36);
     assert!(Show::from_json(&v.to_string()).is_err());
 }

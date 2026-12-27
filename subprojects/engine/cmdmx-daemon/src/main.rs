@@ -7727,6 +7727,49 @@ mod tests {
         assert_eq!(round(&e), serde_json::Value::Null, "stopped");
     }
 
+    // ---- DIP-02: Adds light or Dips light (FX-111) -----------------------------------------
+
+    #[test]
+    fn fx_111_the_switch_over_ipc_is_one_undo_step() {
+        let mut e = demo_engine().unwrap();
+        let mut h = History::default();
+        for json in [
+            WASHES,
+            r#"{"v":1,"cmd":"effect.apply","shape":{"Wave":"Sine"}}"#,
+            r#"{"v":1,"cmd":"effect.set","param":"mode","value":"Relative"}"#,
+        ] {
+            undo_run(&mut e, &mut h, json).unwrap();
+        }
+        let light = |e: &Engine| view(e)["effects"][0]["light"].clone();
+        assert_eq!(light(&e), serde_json::json!("Other"));
+        let n = h.len();
+        let set =
+            |v: &str| format!(r#"{{"v":1,"cmd":"effect.set","param":"light","value":"{v}"}}"#);
+        undo_run(&mut e, &mut h, &set("Dips")).unwrap();
+        assert_eq!(light(&e), serde_json::json!("Dips"));
+        assert_eq!((h.len(), h.undo_label()), (n + 1, Some("Effect light")));
+        for bad in ["Other", "Dim"] {
+            assert!((ipc::parse_command(&set(bad)).map_err(drop))
+                .and_then(|c| run(&mut e, &mut h, c, 0.0).map_err(drop))
+                .is_err());
+        }
+        undo_run(&mut e, &mut h, r#"{"v":1,"cmd":"undo"}"#).unwrap();
+        let entry = view(&e)["effects"][0].clone();
+        assert_eq!(entry["light"], serde_json::json!("Other"));
+        assert_eq!(entry["params"]["mode"], serde_json::json!("Relative"));
+        assert_eq!(entry["blend"], serde_json::json!("Over"));
+        // A circle cannot dip.
+        undo_run(
+            &mut e,
+            &mut h,
+            r#"{"v":1,"cmd":"effect.apply","look":"Circle"}"#,
+        )
+        .unwrap();
+        let entries = view(&e)["effects"].clone();
+        assert!(entries.as_array().unwrap().last().unwrap()["light"].is_null());
+        assert!(undo_run(&mut e, &mut h, &set("Dips")).is_err());
+    }
+
     #[test]
     fn fx_101_a_resting_speed_wheel_says_so_and_leaves_no_undo_step() {
         let mut e = demo_engine().unwrap();

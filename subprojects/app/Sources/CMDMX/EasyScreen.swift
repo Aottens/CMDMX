@@ -150,6 +150,11 @@ private struct EasyTileView: View {
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(color, lineWidth: filled ? 2 : 1))
     }
 
+    /// FX-110: the playback takes light away now.
+    @ViewBuilder private var dipsMark: some View {
+        if info?.live.dips == true { Text("DIPS").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.amber).fixedSize() }
+    }
+
     /// EZY-09: green while active, amber while it fades or releases, grey when off.
     private var look: some View {
         let state = info?.live.state
@@ -158,8 +163,11 @@ private struct EasyTileView: View {
         return Button { engine.easyTap(section: section, tile: index) } label: {
             frame(color: color, filled: state == "active" || state == "releasing", strip: state == "active" || state == "releasing") {
                 HStack(alignment: .top, spacing: 6) {
-                    Text(legend).font(Typo.legend(22, .semibold)).foregroundStyle(info == nil ? t.fg3 : t.fg).lineLimit(3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(legend).font(Typo.legend(22, .semibold)).foregroundStyle(info == nil ? t.fg3 : t.fg).lineLimit(3)
+                        dipsMark
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if let info, info.stored.icon != nil || info.stored.autoIcon != nil { PlaybackIcon(info: info).frame(width: 26, height: 22) }
                 }
             }
@@ -175,7 +183,10 @@ private struct EasyTileView: View {
         return frame(color: running ? t.green : t.fg3, filled: running) {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(legend).font(Typo.legend(Typo.large, .semibold)).foregroundStyle(info == nil ? t.fg3 : t.fg2).lineLimit(1)
+                    HStack(spacing: 8) {
+                        Text(legend).font(Typo.legend(Typo.large, .semibold)).foregroundStyle(info == nil ? t.fg3 : t.fg2).lineLimit(1)
+                        dipsMark
+                    }
                     if let info, let current = cue?.current {
                         Text(cueName(current, chase: chase) + " " + (info.cue(current)?.legend ?? "")).font(Typo.legend(22, .semibold))
                             .foregroundStyle(t.green).lineLimit(1)

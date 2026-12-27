@@ -1,0 +1,21 @@
+{
+  "spec": "FX-108",
+  "profiles": {"dimmer": {"attributes": [{"name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1}]}},
+  "patch": [
+    {"id": 201, "profile": "dimmer", "universe": 1, "address": 1}
+  ],
+  "playbacks": [
+    {"id": 1, "release_time": 2.0, "cues": [{"values": {"201": {"Dimmer": 1.0}}, "effects": [{"shape": {"Wave": "Sine"}, "attributes": ["Dimmer"], "members": ["201"], "blend": "Multiply", "params": {"size": 1.0, "bpm": 60.0, "mode": "Absolute"}}]}]}
+  ],
+  "actions": [
+    {"t": 0.0, "fader": {"playback": 1, "level": 1.0}},
+    {"t": 1.25, "release": {"playback": 1}}
+  ],
+  "expect": [
+    {"t": 1.0, "universe": 1, "channels": {"1": 0}},
+    {"t": 1.25, "universe": 1, "channels": {"1": 128}},
+    {"t": 1.75, "universe": 1, "channels": {"1": 96}},
+    {"t": 2.25, "universe": 1, "channels": {"1": 64}},
+    {"t": 3.25, "universe": 1, "channels": {"1": 0}}
+  ]
+}

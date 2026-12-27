@@ -333,6 +333,11 @@ private struct StripLegend: View {
     @ViewBuilder private func meta(_ info: PlaybackInfo) -> some View {
         let paging = info.stored.options.paging
         HStack(spacing: 3) {
+            if info.live.dips {   // FX-110
+                Text("DIPS").foregroundStyle(t.amber).fixedSize()
+            } else if info.stored.holdsDip && info.live.state == "off" {
+                Text("▼").accessibilityLabel("Holds an effect that dips")
+            }
             if paging != "Unlocked" && info.stored.page != page {
                 Image(systemName: paging == "Locked" ? "lock.fill" : "lock").font(.system(size: 8))
                 Text(verbatim: "page \(info.stored.page)")

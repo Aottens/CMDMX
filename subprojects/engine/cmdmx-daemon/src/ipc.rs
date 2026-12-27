@@ -3678,6 +3678,8 @@ struct StoredInfo {
     master: Option<Master>,
     /// CUE-25: what the two buttons of the handle do now.
     buttons: [Button; 2],
+    /// FX-110: a stored cue holds a dip.
+    holds_dip: bool,
 }
 
 /// CUE-40: a cue without its values.
@@ -3739,6 +3741,8 @@ struct LiveInfo {
     state: &'static str,
     /// PBK-35, EZY-09: active and its intensity is still fading in or out.
     fading: bool,
+    /// FX-110: it dips now, a released dip included.
+    dips: bool,
     /// Held or latched.
     flash: bool,
     latched: bool,
@@ -3943,6 +3947,7 @@ fn stored_infos(engine: &Engine) -> Vec<StoredInfo> {
                 buttons: engine
                     .handle_buttons(p.id)
                     .unwrap_or([Button::None, Button::None]),
+                holds_dip: engine.holds_dip(p.id),
             }
         })
         .collect()
@@ -3998,11 +4003,13 @@ fn live_info(engine: &Engine, id: PlaybackId) -> LiveInfo {
         .playback(id)
         .is_some_and(|p| p.kind == cmdmx_core::playback::Kind::GroupMaster)
         .then(|| engine.holding(id));
+    let dips = engine.dips(id);
     let Some(s) = engine.playback_state(id) else {
         return LiveInfo {
             level: 0.0,
             state: "off",
             fading: false,
+            dips,
             flash: false,
             latched: false,
             fired: None,
@@ -4023,6 +4030,7 @@ fn live_info(engine: &Engine, id: PlaybackId) -> LiveInfo {
             "off"
         },
         fading: s.is_fading(),
+        dips,
         flash: s.flash || s.latched,
         latched: s.latched,
         fired: s.activated,
@@ -5460,6 +5468,12 @@ struct WhyOther {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum WhyModifier {
+    /// FX-110.
+    Dip {
+        playback: PlaybackId,
+        legend: Option<String>,
+        factor: f32,
+    },
     Master {
         playback: PlaybackId,
         legend: Option<String>,
@@ -5534,6 +5548,11 @@ pub fn why(engine: &Engine, fixture: FixtureId) -> Result<String, CoreError> {
                         mode,
                         level,
                         enabled,
+                    },
+                    Modifier::Dip { playback, factor } => WhyModifier::Dip {
+                        playback,
+                        legend: playback_label(engine, playback),
+                        factor,
                     },
                     Modifier::GrandMaster(level) => WhyModifier::GrandMaster { level },
                     Modifier::Dbo => WhyModifier::Dbo,
@@ -8537,6 +8556,63 @@ mod tests {
         assert_eq!(view["effects"][0]["blend"], json!("Add"));
     }
 
+    // ---- DIP-02: dips over IPC (FX-110, FX-111) ------------------------------------------------
+
+    /// Playback 2: a standing sine of size 50 % on fixture 1 that dips.
+    fn with_dip() -> Engine {
+        let mut e = engine();
+        let mut dip = Playback::new(2, 1, 2, BTreeMap::new());
+        dip.release_time = Some(2.0);
+        dip.cues[0].effects = vec![serde_json::from_value(json!({
+            "shape": {"Wave": "Sine"}, "attributes": ["Dimmer"], "members": ["1"],
+            "blend": "Multiply", "params": {"size": 0.5, "bpm": 0.0, "mode": "Absolute"}}))
+        .unwrap()];
+        e.add_playback(dip);
+        e.set_playback_legend(2, "Puls", None, None).unwrap();
+        e
+    }
+
+    #[test]
+    fn fx_110_a_strip_says_when_it_dips_and_that_it_holds_one() {
+        let mut e = with_dip();
+        let stored = serde_json::to_value(stored_infos(&e)).unwrap();
+        assert_eq!(stored[0]["holds_dip"], json!(false));
+        assert_eq!(stored[1]["holds_dip"], json!(true));
+        let mut published = Published::new(&e, &[], &show_state());
+        let mut dips = |e: &Engine| -> Vec<(u64, bool)> {
+            (published.diff(e, &[], &show_state()).iter())
+                .map(|m| parse(m))
+                .filter(|m| m["type"] == "playback")
+                .map(|m| (m["id"].as_u64().unwrap(), m["dips"].as_bool().unwrap()))
+                .collect()
+        };
+        e.set_fader(1, 1.0, 0.0).unwrap();
+        e.set_fader(2, 0.5, 0.0).unwrap();
+        e.tick(0.0);
+        assert_eq!(dips(&e), [(1, false), (2, true)]);
+        e.release_playback(2, 0.0).unwrap();
+        e.tick(0.025);
+        assert_eq!(dips(&e), [(2, true)], "while it fades out");
+        e.tick(1.0);
+        assert_eq!(dips(&e), [], "nothing to send meanwhile");
+        e.tick(3.0);
+        assert_eq!(dips(&e), [(2, false)]);
+    }
+
+    #[test]
+    fn fx_110_why_names_the_dip() {
+        let mut e = with_dip();
+        e.set_fader(1, 1.0, 0.0).unwrap();
+        e.set_fader(2, 1.0, 0.0).unwrap();
+        e.tick(0.0);
+        let v = parse(&why(&e, 1).unwrap());
+        let dimmer = &v["attributes"][0];
+        assert_eq!(dimmer["value"], json!(0.5));
+        let modifiers = dimmer["modifiers"].as_array().unwrap();
+        let dip = json!({"kind": "dip", "playback": 2, "legend": "Puls", "factor": 0.5});
+        assert!(modifiers.contains(&dip), "{modifiers:?}");
+    }
+
     #[test]
     fn fx_75_the_entries_carry_steps_and_recording() {
         let mut e = engine();
@@ -10232,7 +10308,7 @@ mod tests {
         v.as_object_mut().unwrap().remove("fired");
         assert_eq!(
             v,
-            json!({"v":1,"type":"playback","id":1,"level":0.5,"state":"active","fading":false,
+            json!({"v":1,"type":"playback","id":1,"level":0.5,"state":"active","fading":false,"dips":false,
                    "flash":false,"latched":false,"cue":null,"bpm":null,"multiplier":null})
         );
         e.tick(0.05);
@@ -11282,7 +11358,7 @@ mod tests {
     fn playback_entry() -> Value {
         json!({"id":1,"page":1,"slot":1,"legend":"","icon":null,
                "auto_icon":{"value":{"attribute":"Dimmer","value":1.0}},"halo":null,
-               "level":0.0,"state":"off","fading":false,"flash":false,"latched":false,"fired":null,
+               "level":0.0,"state":"off","fading":false,"dips":false,"holds_dip":false,"flash":false,"latched":false,"fired":null,
                "groups":["I"],
                "options":{"priority":"Normal","fader_mode":0,"kill_point":"FadeOutComplete","shape_size":"Fader",
                           "shape_speed_source":"Entry","shape_size_source":"Entry","shape_speed":"Fixed","mask_shapes":[],"shape_behaviour":"Overlay",
@@ -11379,7 +11455,7 @@ mod tests {
         v.as_object_mut().unwrap().remove("fired");
         assert_eq!(
             v,
-            json!({"v":1,"type":"playback","id":1,"level":0.0,"state":"active","fading":false,
+            json!({"v":1,"type":"playback","id":1,"level":0.0,"state":"active","fading":false,"dips":false,
                    "flash":true,"latched":false,"cue":null,"bpm":null,"multiplier":null})
         );
         e.set_flash(1, false, 0.025).unwrap();
@@ -11390,7 +11466,7 @@ mod tests {
         v.as_object_mut().unwrap().remove("fired");
         assert_eq!(
             v,
-            json!({"v":1,"type":"playback","id":1,"level":0.0,"state":"active","fading":false,
+            json!({"v":1,"type":"playback","id":1,"level":0.0,"state":"active","fading":false,"dips":false,
                    "flash":true,"latched":true,"cue":null,"bpm":null,"multiplier":null}),
             "flash means held or latched"
         );

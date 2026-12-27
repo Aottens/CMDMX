@@ -346,7 +346,7 @@ struct LooksWindow: View {
 // MARK: - Controls of the editor
 
 /// A larger variant of `ModeButton` for the editor's chips.
-private struct ChipStyle: ButtonStyle {
+struct ChipStyle: ButtonStyle {
     @Environment(\.theme) private var t
     let on: Bool
     func makeBody(configuration: Configuration) -> some View {
@@ -764,13 +764,15 @@ struct EffectWindow: View {
         let p = e.params
         grid {
             if let m = e.map {
-                if m.output != "Colour" { topSlider(p) }
+                if m.output != "Colour", !e.dips { topSlider(p) }
             } else {
                 FxSlider(title: "Phase", value: p.phase, range: 0...360, readout: { "\(Int($0.rounded()))°" }) { engine.setEffect("phase", $0) }
-                chipRow("Mode") {
-                    Chips(items: [("Rel", "Relative"), ("Abs", "Absolute")], selected: p.mode) { engine.setEffect("mode", $0) }
+                if !e.dips {   // FX-111: a dip has no Mode and no Top
+                    chipRow("Mode") {
+                        Chips(items: [("Rel", "Relative"), ("Abs", "Absolute")], selected: p.mode) { engine.setEffect("mode", $0) }
+                    }
+                    if e.shape.kind == .wave, p.mode == "Absolute" { topSlider(p) }
                 }
-                if e.shape.kind == .wave, p.mode == "Absolute" { topSlider(p) }
             }
             HStack(spacing: 8) {   // FX-61
                 Text("Cycles").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2)
@@ -809,7 +811,9 @@ struct EffectWindow: View {
         let p = e.params
         return VStack(alignment: .leading, spacing: 4) {
             WithMasters { speedControl(e) }
-            BigControl(title: "Size", number: p.size * 100, numberRange: 0...100, unit: "%", knob: p.size, knobRange: 0...1,
+            // FX-111: a dip says how low it goes.
+            BigControl(title: "Size", number: p.size * 100, numberRange: 0...100,
+                       unit: e.dips ? "% · down to \(Int((100 - p.size * 100).rounded())) %" : "%", knob: p.size, knobRange: 0...1,
                        typed: { engine.setEffect("size", $0 / 100) }, slid: { engine.setEffect("size", ($0 * 100).rounded() / 100) }) { EmptyView() }
             if let m = e.map {
                 degreesControl("Angle", m.angle, 0...360, "angle")

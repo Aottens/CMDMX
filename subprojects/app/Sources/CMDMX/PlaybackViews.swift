@@ -494,7 +494,11 @@ struct ActivePlaybacksWindow: View {
         } label: {
             HStack(spacing: 0) {
                 Text(p.homeHandle).font(Typo.mono(Typo.body)).foregroundStyle(t.fg2).frame(width: Self.widths[0], alignment: .leading)
-                Text(engine.shownLegend(p)).font(Typo.legend()).foregroundStyle(t.fg).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 5) {
+                    Text(engine.shownLegend(p)).font(Typo.legend()).foregroundStyle(t.fg).lineLimit(1)
+                    if p.live.dips { Text("DIPS").font(Typo.mono(Typo.small)).foregroundStyle(t.amber).fixedSize() }   // FX-110
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 LiveLabel(tick: engine.livePlaybacks.tick(p.id), text: { percent($0.level) }, size: Typo.body, color: t.fg, sample: "100 %")   // UI-71
                     .frame(width: Self.widths[2], alignment: .leading)
                 Text(releasing ? "releasing" : "active").font(Typo.mono(Typo.small))

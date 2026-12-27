@@ -532,11 +532,40 @@ struct CueFx {
     /// FX-66: the engine's activation sequence when the current cue's runs were built.
     started: u64,
     runs: Vec<Run>,
+    /// FX-108: released dips on their way out; they outlive the activation.
+    falling: Vec<DipFall>,
+}
+
+/// FX-108: a released dip: its run goes on while its depth falls from `m` to 0.
+#[derive(Debug)]
+struct DipFall {
+    run: Run,
+    m: f32,
+    /// Set by the first tick after the release, as a `Release`'s.
+    start: Option<Timestamp>,
+    duration: f32,
+    /// The fader level at the release, for FX-57, and the activation, for FX-48.
+    level: f32,
+    activated: u64,
+}
+
+impl DipFall {
+    fn depth(&self, now: Timestamp) -> f32 {
+        let elapsed = self.start.map_or(-1.0, |s| (now - s) as f32);
+        self.m * (1.0 - fade_progress(elapsed, self.duration))
+    }
+
+    fn finished(&self, now: Timestamp) -> bool {
+        self.start
+            .is_some_and(|s| (now - s) as f32 >= self.duration)
+    }
 }
 
 /// FX-24, 26: one entry of a playback's cue, with its own clock.
 #[derive(Debug)]
 struct Run {
+    /// FX-105: [`effect::Entry::htp_only`], worked out when the run is built.
+    htp_only: bool,
     /// The entry as the cue state gives it, members cut to those this run drives.
     entry: effect::Entry,
     clock: Clock,
@@ -617,6 +646,24 @@ impl Run {
 }
 
 impl CueFx {
+    /// The runs of the cue, then the falling dips.
+    fn all(&self) -> impl Iterator<Item = &Run> {
+        (self.runs.iter()).chain(self.falling.iter().map(|f| &f.run))
+    }
+
+    fn all_mut(&mut self) -> impl Iterator<Item = &mut Run> {
+        (self.runs.iter_mut()).chain(self.falling.iter_mut().map(|f| &mut f.run))
+    }
+
+    /// TML-34: falling dips move along with a jump.
+    fn skip_time(&mut self, by: f64) {
+        self.runs.iter_mut().for_each(|r| r.skip_time(by));
+        for f in &mut self.falling {
+            f.run.skip_time(by);
+            f.start = f.start.map(|s| s + by);
+        }
+    }
+
     /// PAT-26: the runs that are not leaving take members, positions and count from the cue state
     /// `incoming` as it is now; clocks, starts, blends and ramps stay. A run left empty stays, so
     /// an undo brings its entry back on its clock; a member no run holds joins the first run of
@@ -687,6 +734,8 @@ impl CueFx {
         palettes: &BTreeMap<PaletteId, Palette>,
         now: Timestamp,
         chase_fade: Option<f32>,
+        // FX-105: a list or chase, and `Entry::htp_only`.
+        (list, htp_only): (bool, &dyn Fn(&effect::Entry) -> bool),
     ) {
         let fresh = self.cue.is_none();
         // CUE-56: delay, fade in, delay out, fade out. CUE-81: a chase step takes its crossfade.
@@ -706,10 +755,12 @@ impl CueFx {
             let (delay, fade, _, _) = times(entry.group);
             let start = now + f64::from(delay);
             let mut rest = entry;
+            let dip = is_dip(palettes, &rest, htp_only(&rest));
             for a in &mut before {
                 let same = a.entry.shape == rest.shape
                     && a.entry.attributes == rest.attributes
-                    && a.entry.steps == rest.steps; // FX-73
+                    && a.entry.steps == rest.steps // FX-73
+                    && is_dip(palettes, &a.entry, a.htp_only) == dip; // FX-108
                 if a.leaving || !same || !rest.members.iter().any(|m| a.entry.members.contains(m)) {
                     continue;
                 }
@@ -740,6 +791,7 @@ impl CueFx {
                 };
                 let hold = taken.members.clone();
                 runs.push(Run {
+                    htp_only: htp_only(&taken),
                     blend: ((differs || map_blend.is_some()) && fade > 0.0)
                         .then_some((was, start, fade)),
                     map_blend,
@@ -754,14 +806,28 @@ impl CueFx {
                 a.entry.drop_members(|m| hold.contains(m));
             }
             if !rest.members.is_empty() {
+                // FX-108: fired again during a fall, a dip keeps its clock.
+                let fall = self.falling.iter().map(|f| &f.run).find(|f| {
+                    dip && f.entry.shape == rest.shape
+                        && f.entry.attributes == rest.attributes
+                        && f.entry.steps == rest.steps
+                        && rest.members.iter().any(|m| f.entry.members.contains(m))
+                });
+                // FX-107: a list's dip fades in on its first cue too, and waits out its delay.
+                let ramp = if dip && list {
+                    fade > 0.0 || delay > 0.0
+                } else {
+                    !fresh && fade > 0.0
+                };
                 runs.push(Run {
+                    htp_only: htp_only(&rest),
                     entry: rest,
-                    clock: Clock::new(),
-                    members: Vec::new(),
-                    start,
-                    last: start,
+                    clock: fall.map_or_else(Clock::new, |f| f.clock),
+                    members: fall.map_or_else(Vec::new, |f| f.members.clone()),
+                    start: fall.map_or(start, |f| f.start),
+                    last: fall.map_or(start, |f| f.last),
                     blend: None,
-                    ramp: (!fresh && fade > 0.0).then_some((start, fade)),
+                    ramp: ramp.then_some((start, fade)),
                     leaving: false,
                     map_blend: None,
                 });
@@ -773,7 +839,9 @@ impl CueFx {
             }
             if !a.leaving {
                 let (_, _, delay, fade) = times(a.entry.group);
-                if fade <= 0.0 {
+                // FX-108: a dip with only a delay waits it out.
+                let waits = delay > 0.0 && is_dip(palettes, &a.entry, a.htp_only);
+                if fade <= 0.0 && !waits {
                     continue;
                 }
                 a.leaving = true;
@@ -993,6 +1061,11 @@ pub struct Proposal {
 /// ENG-25: what changed the value after the merge, in the order the tick applies it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Modifier {
+    /// FX-110: the deepest dip that took light away; `factor` is its *d*.
+    Dip {
+        playback: PlaybackId,
+        factor: f32,
+    },
     Effect,
     /// A group master holding the fixture (GRM-06..10), also at full; `level` is what it applies.
     Master {
@@ -4328,8 +4401,9 @@ impl Engine {
 
     fn release_inner(&mut self, id: PlaybackId, now: Timestamp) {
         let release = self.playbacks.get(&id).and_then(|p| p.release_time);
-        self.start_htp_fall(id, release.unwrap_or(self.settings.release_time), now);
+        let dips = self.start_htp_fall(id, release.unwrap_or(self.settings.release_time), now);
         self.kill_playback(id, true, None);
+        self.keep_dips(id, dips, now);
     }
 
     /// PBK-52: release every active playback in the scope, each as its own Release. Masters are
@@ -4384,14 +4458,16 @@ impl Engine {
 
     /// PBK-47, PBK-25: before a Release or a group kill takes the playback out, note each HTP level
     /// it outputs now (master included); `merge_attribute` lets them fall to 0 in `duration`,
-    /// counted from the next tick.
-    fn start_htp_fall(&mut self, id: PlaybackId, duration: f32, now: Timestamp) {
-        let (Some(state), Some(playback)) = (self.states.get(&id), self.playbacks.get(&id)) else {
-            return;
-        };
-        if !state.is_active() {
-            return;
+    /// counted from the next tick. FX-108: each from the level on stage; the playback's dips are
+    /// taken out and returned, for `keep_dips` after the kill.
+    fn start_htp_fall(&mut self, id: PlaybackId, duration: f32, now: Timestamp) -> Vec<DipFall> {
+        if !self.states.get(&id).is_some_and(PlaybackState::is_active) {
+            return Vec::new();
         }
+        self.run_clocks_to(id, now);
+        let (Some(state), Some(playback)) = (self.states.get(&id), self.playbacks.get(&id)) else {
+            return Vec::new();
+        };
         let stored: Vec<(Item, String, Stored)> = if is_list(playback) {
             let at = |item: Item, name: &str| {
                 let fixture = self.fixtures.get(&item.fixture)?;
@@ -4427,7 +4503,10 @@ impl Engine {
             if !value.same_kind(&l.default) {
                 continue;
             }
-            let value = value.scaled(state.out_master());
+            let mut value = value.scaled(state.out_master());
+            if !(name == DIMMER && item.cell.is_some_and(|c| mode.virtual_cell_dimmer(c))) {
+                value = self.shown_level(id, (item, fixture, mode, &l), value, now);
+            }
             if value.level() > 0.0 {
                 entries
                     .entry(item)
@@ -4435,14 +4514,150 @@ impl Engine {
                     .insert(name, (value, Value::Level(0.0)));
             }
         }
+        // FX-108: from the levels above, before the dips leave the runs.
+        let dips = self.take_dips(id, duration, now);
         if entries.is_empty() {
-            return;
+            return dips;
         }
         if let Some(state) = self.states.get_mut(&id) {
             state.falls.push(Release {
                 start: None,
                 duration,
                 entries,
+            });
+        }
+        dips
+    }
+
+    /// FX-108: "on stage at that moment": before a release reads the effects, their clocks run on
+    /// to `now`. Only where a dip or a shape of this playback is in the sum.
+    fn run_clocks_to(&mut self, id: PlaybackId, now: Timestamp) {
+        let dips = |f: &CueFx| {
+            f.all()
+                .any(|r| is_dip(&self.palettes, &r.entry, r.htp_only))
+        };
+        let shapes = |f: &CueFx| f.runs.iter().any(|r| r.htp_only);
+        // Others' clocks only matter for their dips.
+        let all = self.cue_fx.values().any(dips);
+        if !all && !self.cue_fx.get(&id).is_some_and(shapes) {
+            return;
+        }
+        let mut fx = std::mem::take(&mut self.cue_fx);
+        for (pid, f) in fx.iter_mut().filter(|(pid, _)| all || **pid == id) {
+            let owner = self.playbacks.get(pid);
+            let state = self.states.get(pid);
+            let level = state.map_or(0.0, PlaybackState::effective_level);
+            for r in f.runs.iter_mut().filter(|r| now > r.last) {
+                self.advance_run(r, owner, level, now);
+            }
+            let again = state.is_some_and(PlaybackState::is_active);
+            for fall in f.falling.iter_mut().filter(|f| now > f.run.last) {
+                let level = if again { level } else { fall.level };
+                self.advance_run(&mut fall.run, owner, level, now);
+            }
+        }
+        self.cue_fx = fx;
+    }
+
+    /// FX-108: what the HTP attribute of an active playback shows on stage, from its own `level`:
+    /// its shape in the level's place (FX-63), times the dips of its priority or higher.
+    fn shown_level(
+        &self,
+        id: PlaybackId,
+        (item, fixture, mode, l): (Item, &Fixture, &Mode, &LogicalAttribute),
+        level: Value,
+        now: Timestamp,
+    ) -> Value {
+        let effects = EffectSources {
+            programmer: &[],
+            live: &self.effect_live,
+            programmer_activated: 0,
+            palettes: &self.palettes,
+            playbacks: &self.playbacks,
+            states: &self.states,
+            cue_fx: &self.cue_fx,
+            swop_owner: self.swop_owner,
+            swop_shapes: self.settings.swop_shapes,
+            size_factors: self.size_factors(),
+        };
+        let resolve = |s| resolve_stored(&self.palettes, item, fixture, mode, l.name, s);
+        let Some(priority) = self.playbacks.get(&id).map(|p| p.priority) else {
+            return level;
+        };
+        let shape = self.cue_fx.get(&id).and_then(|fx| {
+            let layer = layer_of(&effects, id, fx, (item, l.group, true), None)?;
+            let at = (level, 1.0, now, false);
+            playback_layer(
+                &effects,
+                &layer,
+                (item, l.name, true),
+                at,
+                (true, level),
+                &resolve,
+            )
+        });
+        let value = shape.unwrap_or(level);
+        // FX-106: a cell with its own Dimmer under no master takes its fixture's dips too.
+        let also = also_dipped(mode, item, l.name);
+        let at = (1.0, now, Some(priority));
+        let d = dip_factor(&effects, (item, also), (l.name, l.group), at, &resolve);
+        d.map_or(value, |(_, d)| value.scaled(d))
+    }
+
+    /// FX-108: move the dips of a playback that is about to go into falls of `duration`; the
+    /// falls it already had come along. After a timeline jump effects start at their beginning
+    /// (TML-09), so there is no run to take then.
+    fn take_dips(&mut self, id: PlaybackId, duration: f32, now: Timestamp) -> Vec<DipFall> {
+        let (Some(state), Some(fx)) = (self.states.get(&id), self.cue_fx.get_mut(&id)) else {
+            return Vec::new();
+        };
+        let mut falling = std::mem::take(&mut fx.falling);
+        let (dips, rest): (Vec<Run>, Vec<Run>) = std::mem::take(&mut fx.runs)
+            .into_iter()
+            .partition(|r| is_dip(&self.palettes, &r.entry, r.htp_only));
+        fx.runs = rest;
+        for mut run in dips {
+            let mut m = state.out_master() * run.weight(now);
+            // Released twice: the deeper one counts, the older ramp is dropped.
+            falling.retain(|old| {
+                let e = &old.run.entry;
+                let same = e.shape == run.entry.shape
+                    && e.attributes == run.entry.attributes
+                    && e.steps == run.entry.steps
+                    && e.members == run.entry.members;
+                if same {
+                    m = m.max(old.depth(now));
+                }
+                !same
+            });
+            (run.ramp, run.leaving) = (None, false);
+            if m > 0.0 {
+                falling.push(DipFall {
+                    run,
+                    m,
+                    start: None,
+                    duration,
+                    level: state.effective_level(),
+                    activated: fx.activated,
+                });
+            }
+        }
+        falling
+    }
+
+    /// FX-108: the falls of `take_dips` go on after the kill. An empty `Release` shows the
+    /// playback as releasing while they do.
+    fn keep_dips(&mut self, id: PlaybackId, falling: Vec<DipFall>, now: Timestamp) {
+        let left = |f: &DipFall| f.duration - f.start.map_or(0.0, |s| (now - s) as f32);
+        let Some(longest) = falling.iter().map(left).reduce(f32::max) else {
+            return;
+        };
+        self.cue_fx.entry(id).or_default().falling = falling;
+        if let Some(state) = self.states.get_mut(&id) {
+            state.falls.push(Release {
+                start: None,
+                duration: longest.max(0.0),
+                entries: BTreeMap::new(),
             });
         }
     }
@@ -5086,12 +5301,14 @@ impl Engine {
                     .map(|p| p.times().fade_out)
                     .filter(|fade_out| *fade_out > 0.0)
                     .zip(self.states.get(&other));
+                let now = self.last_tick.unwrap_or_default();
+                let mut dips = Vec::new();
                 if let Some((fade_out, state)) = fall {
                     let duration = fade_out * state.master;
-                    let now = self.last_tick.unwrap_or_default(); // only a list reads it
-                    self.start_htp_fall(other, duration, now);
+                    dips = self.start_htp_fall(other, duration, now);
                 }
                 self.kill_playback(other, false, None);
+                self.keep_dips(other, dips, now);
             }
         }
         true
@@ -5129,7 +5346,14 @@ impl Engine {
         if !state.is_active() {
             return;
         }
-        self.cue_fx.remove(&id);
+        // FX-109: a kill ends its dips at once, older falls too.
+        if self
+            .cue_fx
+            .remove(&id)
+            .is_some_and(|f| !f.falling.is_empty())
+        {
+            state.falls.retain(|f| !f.entries.is_empty());
+        }
         add_merged_origins(playback, state, &self.fixtures, &self.profiles, &self.held);
         // Cleared below anyway: its names move into the release.
         let from = std::mem::take(&mut state.from);
@@ -5211,6 +5435,9 @@ impl Engine {
     /// its kill point (PBK-19).
     fn update_playbacks(&mut self, now: Timestamp) {
         let mut done = Updated::default();
+        for f in self.cue_fx.values_mut().flat_map(|f| &mut f.falling) {
+            f.start.get_or_insert(now); // FX-108: as a release's clock
+        }
         // The tempo of every chase, before the states are borrowed (CUE-29).
         let tempos: BTreeMap<PlaybackId, f32> = (self.playbacks.values())
             .filter(|p| p.kind == PlaybackKind::Chase)
@@ -5248,6 +5475,14 @@ impl Engine {
     /// timeline event does at its own moment (TML-05). The Swop owner is left to the tick.
     fn update_one(&mut self, id: PlaybackId, now: Timestamp) {
         let mut done = Updated::default();
+        for f in self
+            .cue_fx
+            .get_mut(&id)
+            .into_iter()
+            .flat_map(|f| &mut f.falling)
+        {
+            f.start.get_or_insert(now);
+        }
         let tempos: BTreeMap<PlaybackId, f32> = (self.playbacks.get(&id).into_iter())
             .filter(|p| p.kind == PlaybackKind::Chase)
             .map(|p| (p.id, self.chase_bpm(&p.chase)))
@@ -7065,7 +7300,9 @@ impl Engine {
                 if on {
                     return self.set_fader(id, 0.0, now);
                 }
-                let solo = self.easy.sections.get(section).is_some_and(|s| s.solo);
+                // FX-112: a dip leaves the looks up, the one it dips may be among them.
+                let solo = self.easy.sections.get(section).is_some_and(|s| s.solo)
+                    && !self.fires_only_dips(id);
                 let others: Vec<PlaybackId> = (self.easy.sections.get(section))
                     .filter(|_| solo)
                     .map(|s| {
@@ -9310,7 +9547,9 @@ impl Engine {
 
     /// FX-42: a non-intensity effect whose first member's intensity in its base is 0 shows nothing.
     fn dark(&self, e: &effect::Entry) -> bool {
-        if e.group == AttributeGroup::I {
+        // FX-110: a dip has nothing to dim where no light is.
+        let dip = self.light(e) == Some(effect::Light::Dips);
+        if e.group == AttributeGroup::I && !dip {
             return false;
         }
         let Some(item) = e.members.first().copied() else {
@@ -9321,6 +9560,48 @@ impl Engine {
             return false;
         };
         matches!(self.start_value(item, &l), Value::Level(v) if v < 0.001)
+            && !(dip && self.lit_by_effect(item))
+    }
+
+    /// FX-110: a playback's effect that is no dip drives the item's Dimmer: light to dip,
+    /// whatever its phase.
+    fn lit_by_effect(&self, item: Item) -> bool {
+        self.cue_fx.iter().any(|(id, fx)| {
+            (self.states.get(id)).is_some_and(|s| s.is_active() && s.out_master() > 0.0)
+                && fx.runs.iter().any(|r| {
+                    !is_dip(&self.palettes, &r.entry, r.htp_only) && r.index(item, DIMMER).is_some()
+                })
+        })
+    }
+
+    /// FX-111: the side of the switch a programmer entry is on; `None` when it cannot dip.
+    fn light(&self, e: &effect::Entry) -> Option<effect::Light> {
+        use effect::{Blend, Light, Mode};
+        self.htp_only(e)
+            .then(|| match (pointed(&self.palettes, e).mode, e.blend) {
+                (Mode::Absolute, Blend::Multiply) => Light::Dips,
+                (Mode::Absolute, Blend::Over) => Light::Adds,
+                _ => Light::Other,
+            })
+    }
+
+    /// FX-110: the playback is on and dips, or a dip it released is still on its way out.
+    pub fn dips(&self, id: PlaybackId) -> bool {
+        let Some(fx) = self.cue_fx.get(&id) else {
+            return false;
+        };
+        let on = (self.states.get(&id)).is_some_and(|s| s.is_active() && s.out_master() > 0.0)
+            && (fx.runs.iter()).any(|r| is_dip(&self.palettes, &r.entry, r.htp_only));
+        let now = self.last_tick.unwrap_or_default();
+        on || fx.falling.iter().any(|f| !f.finished(now))
+    }
+
+    /// FX-110: a stored cue of the playback holds a dip.
+    pub fn holds_dip(&self, id: PlaybackId) -> bool {
+        self.playbacks.get(&id).is_some_and(|p| {
+            (p.cues.iter().flat_map(|c| &c.effects))
+                .any(|e| is_dip(&self.palettes, e, self.htp_only(e)))
+        })
     }
 
     /// FX-14: the entry of `spec` on the targets that have its attributes.
@@ -9498,6 +9779,14 @@ impl Engine {
             ),
             _ => None,
         };
+        if let EffectSet::Light(light) = set {
+            let can = self.programmer.effects.iter().find(|e| e.id == id);
+            if light == effect::Light::Other || !can.is_some_and(|e| self.htp_only(e)) {
+                return Err(CoreError::InvalidOption(
+                    "light (Only a dimmer effect dips)".into(),
+                ));
+            }
+        }
         let round_bpm = match set {
             EffectSet::RoundS(seconds) => self.round_bpm(seconds)?,
             _ => 0.0,
@@ -9579,6 +9868,14 @@ impl Engine {
             EffectSet::Blocks(v) => p.blocks = v,
             EffectSet::Flip(v) => p.flip = v,
             // FX-58: two decimals; NaN stays NaN and validate refuses it.
+            EffectSet::Light(light) => {
+                p.mode = effect::Mode::Absolute;
+                entry.blend = if light == effect::Light::Dips {
+                    effect::Blend::Multiply
+                } else {
+                    effect::Blend::Over
+                };
+            }
             EffectSet::Cycles(v) => p.cycles = (v * 100.0).round() / 100.0,
             EffectSet::Order(tool) => {
                 // FX-45: reorder the members; the parameters, palette and clock stay.
@@ -10145,10 +10442,7 @@ impl Engine {
     /// the merge. Does nothing (and allocates nothing) while no map is stale.
     fn refresh_maps(&mut self) {
         let blind = self.blind.iter().flat_map(|b| b.effects.iter());
-        let runs = self
-            .cue_fx
-            .values()
-            .flat_map(|f| f.runs.iter().map(|r| &r.entry));
+        let runs = self.cue_fx.values().flat_map(CueFx::all).map(|r| &r.entry);
         let any_map =
             (self.programmer.effects.iter().chain(blind).chain(runs)).any(|e| e.map.is_some());
         if !any_map {
@@ -10159,10 +10453,7 @@ impl Engine {
             e.map.is_some() && (e.canvas.epoch != epoch || e.canvas.points.len() != e.members.len())
         };
         let blind = self.blind.iter().flat_map(|b| b.effects.iter());
-        let runs = self
-            .cue_fx
-            .values()
-            .flat_map(|f| f.runs.iter().map(|r| &r.entry));
+        let runs = self.cue_fx.values().flat_map(CueFx::all).map(|r| &r.entry);
         let any = self
             .programmer
             .effects
@@ -10188,7 +10479,7 @@ impl Engine {
             }
         }
         let mut fx = std::mem::take(&mut self.cue_fx);
-        for r in fx.values_mut().flat_map(|f| f.runs.iter_mut()) {
+        for r in fx.values_mut().flat_map(CueFx::all_mut) {
             if stale(&r.entry) {
                 self.remake_canvas(&mut r.entry, epoch, &mut notes);
             }
@@ -10204,6 +10495,9 @@ impl Engine {
     fn follow_cue_effects(&mut self) {
         let mut fx = std::mem::take(&mut self.cue_fx);
         for (id, f) in &mut fx {
+            for r in f.all_mut() {
+                r.htp_only = self.htp_only(&r.entry); // FX-105
+            }
             let Some(playback) = self.playbacks.get(id) else {
                 continue;
             };
@@ -10212,6 +10506,9 @@ impl Engine {
             };
             if f.cue.is_some() && playback.cues.get(i).map(|c| c.number) == f.cue {
                 f.follow(&playback.effect_state(i));
+                for r in &mut f.runs {
+                    r.htp_only = self.htp_only(&r.entry);
+                }
             }
         }
         self.cue_fx = fx;
@@ -10240,7 +10537,10 @@ impl Engine {
         }
         let current = fx.entry(id).or_default();
         if current.activated != activated {
-            *current = CueFx::default();
+            *current = CueFx {
+                falling: std::mem::take(&mut current.falling),
+                ..CueFx::default()
+            };
         }
         let incoming = playback.effect_state(at.unwrap_or(0));
         // The first cue of a non-list is the cue; its delay holds the start (FX-24).
@@ -10250,7 +10550,9 @@ impl Engine {
             let step = if bpm > 0.0 { 60.0 / bpm } else { 0.0 };
             step * playback.chase.crossfade / 100.0
         });
-        current.start(incoming, cue, &self.palettes, now, chase_fade);
+        let htp_only = |e: &effect::Entry| self.htp_only(e);
+        let how: (bool, &dyn Fn(&effect::Entry) -> bool) = (is_list(playback), &htp_only);
+        current.start(incoming, cue, &self.palettes, now, chase_fade, how);
         current.activated = activated;
         current.started = self.activation_seq;
     }
@@ -10261,55 +10563,151 @@ impl Engine {
     /// its next start; a patch change (PAT-26) and a Remove (CUE-59, 60) are followed; a Back starts with the cue's delay.
     fn tick_cue_effects(&mut self, now: Timestamp) {
         let mut fx = std::mem::take(&mut self.cue_fx);
-        fx.retain(|id, _| self.states.get(id).is_some_and(PlaybackState::is_active));
+        fx.retain(|id, f| {
+            let active = self.states.get(id).is_some_and(PlaybackState::is_active);
+            if !active {
+                f.runs.clear();
+            }
+            active || !f.falling.is_empty()
+        });
         for (id, playback) in &self.playbacks {
             self.start_cue_runs(&mut fx, *id, playback, now);
         }
         for (id, f) in fx.iter_mut() {
             let owner = self.playbacks.get(id);
-            let level = self
-                .states
-                .get(id)
-                .map_or(0.0, PlaybackState::effective_level);
+            let state = self.states.get(id);
+            let level = state.map_or(0.0, PlaybackState::effective_level);
             for r in &mut f.runs {
-                let p = r.params(&self.palettes, now);
-                // FX-56: the playback's source takes the place of the entry's.
-                let source = match owner.map(|o| o.shape_speed_source) {
-                    Some(ShapeSpeedSource::Free) => None,
-                    Some(ShapeSpeedSource::Bpm(n)) => Some((MasterKind::Bpm, n)),
-                    Some(ShapeSpeedSource::Rate(n)) => Some((MasterKind::Rate, n)),
-                    _ => speed_source(p.speed_source),
-                };
-                let mut rate = effect::rate(self.speed(p.bpm, source), r.entry.cycle_beats(&p));
-                // FX-57: the fader sets the speed; the clock only advances, never jumps (FX-09).
-                rate *= match owner.map(|o| o.shape_speed) {
-                    Some(ShapeSpeed::Fader) => f64::from(level),
-                    Some(ShapeSpeed::Fader200) => 2.0 * f64::from(level),
-                    _ => 1.0,
-                };
-                let from = r.last.max(r.start);
-                size_member_clocks(&mut r.members, &r.clock, p.speed_to, r.entry.count);
-                if now > from {
-                    r.clock.advance(now - from, rate);
-                    advance_member_clocks(&mut r.members, now - from, rate, p.speed_to);
-                }
-                r.last = now;
-                let over = |(start, fade): (Timestamp, f32)| (now - start) as f32 >= fade;
-                if let (Some((_, s, f)), Some(mb)) = (r.blend, &r.map_blend) {
-                    mb.apply(&mut r.entry, fade_progress((now - s) as f32, f));
-                }
-                if r.blend.is_some_and(|(_, s, f)| over((s, f))) {
-                    r.blend = None;
-                    r.map_blend = None;
-                }
-                if !r.leaving && r.ramp.is_some_and(over) {
-                    r.ramp = None;
-                }
+                self.advance_run(r, owner, level, now);
+            }
+            // FX-108: a falling dip runs on, at the fader it had until fired again.
+            let again = state.is_some_and(PlaybackState::is_active);
+            for fall in &mut f.falling {
+                let level = if again { level } else { fall.level };
+                self.advance_run(&mut fall.run, owner, level, now);
             }
             f.runs
                 .retain(|r| !(r.leaving && r.ramp.is_some_and(|(s, f)| (now - s) as f32 >= f)));
         }
         self.cue_fx = fx;
+    }
+
+    /// FX-24, 26: one run's clock by Δt · rate, its cue fades along.
+    fn advance_run(&self, r: &mut Run, owner: Option<&Playback>, level: f32, now: Timestamp) {
+        let p = r.params(&self.palettes, now);
+        // FX-56: the playback's source takes the place of the entry's.
+        let source = match owner.map(|o| o.shape_speed_source) {
+            Some(ShapeSpeedSource::Free) => None,
+            Some(ShapeSpeedSource::Bpm(n)) => Some((MasterKind::Bpm, n)),
+            Some(ShapeSpeedSource::Rate(n)) => Some((MasterKind::Rate, n)),
+            _ => speed_source(p.speed_source),
+        };
+        let mut rate = effect::rate(self.speed(p.bpm, source), r.entry.cycle_beats(&p));
+        // FX-57: the fader sets the speed; the clock only advances, never jumps (FX-09).
+        rate *= match owner.map(|o| o.shape_speed) {
+            Some(ShapeSpeed::Fader) => f64::from(level),
+            Some(ShapeSpeed::Fader200) => 2.0 * f64::from(level),
+            _ => 1.0,
+        };
+        let from = r.last.max(r.start);
+        size_member_clocks(&mut r.members, &r.clock, p.speed_to, r.entry.count);
+        if now > from {
+            r.clock.advance(now - from, rate);
+            advance_member_clocks(&mut r.members, now - from, rate, p.speed_to);
+        }
+        r.last = now;
+        let over = |(start, fade): (Timestamp, f32)| (now - start) as f32 >= fade;
+        if let (Some((_, s, f)), Some(mb)) = (r.blend, &r.map_blend) {
+            mb.apply(&mut r.entry, fade_progress((now - s) as f32, f));
+        }
+        if r.blend.is_some_and(|(_, s, f)| over((s, f))) {
+            r.blend = None;
+            r.map_blend = None;
+        }
+        if !r.leaving && r.ramp.is_some_and(over) {
+            r.ramp = None;
+        }
+    }
+
+    /// FX-105: `Entry::htp_only` in this patch.
+    fn htp_only(&self, e: &effect::Entry) -> bool {
+        e.htp_only(&|id| resolve_mode(&self.profiles, self.fixtures.get(&id)?))
+    }
+
+    /// FX-107: the current cue of a playback holds or tracks a dip, and no intensity or other
+    /// dimmer effect. Allocation-free.
+    fn only_dips(&self, id: PlaybackId) -> bool {
+        let (Some(fx), Some(playback)) = (self.cue_fx.get(&id), self.playbacks.get(&id)) else {
+            return false;
+        };
+        let runs = fx.runs.iter().filter(|r| !r.leaving);
+        let at = cue_index(playback, self.states.get(&id));
+        self.cue_only_dips(playback, at, runs.map(|r| (&r.entry, r.htp_only)))
+    }
+
+    /// FX-112: what a fire of the playback would show only dips. A list that fires starts on its
+    /// next cue (CUE-16, 28), so this is judged before the fader is raised.
+    fn fires_only_dips(&self, id: PlaybackId) -> bool {
+        let Some(playback) = self.playbacks.get(&id) else {
+            return false;
+        };
+        let state = self.states.get(&id);
+        let goes = is_list(playback)
+            && !state.is_some_and(PlaybackState::is_active)
+            && (playback.kind == PlaybackKind::Chase || playback.list.fire_first_cue);
+        let at = match state.filter(|_| goes) {
+            Some(s) => (s.run.next_cue(playback))
+                .and_then(|n| playback.cues.iter().position(|c| c.number == n)),
+            None => cue_index(playback, state),
+        };
+        let entries = at.map(|i| playback.effect_state(i)).unwrap_or_default();
+        self.cue_only_dips(playback, at, entries.iter().map(|e| (e, self.htp_only(e))))
+    }
+
+    /// FX-107: the entries and the values of the cue at `at` hold a dip and no other intensity.
+    fn cue_only_dips<'a>(
+        &self,
+        playback: &Playback,
+        at: Option<usize>,
+        entries: impl Iterator<Item = (&'a effect::Entry, bool)>,
+    ) -> bool {
+        let htp = |item: Item, name: &str| {
+            let mode =
+                (self.fixtures.get(&item.fixture)).and_then(|f| resolve_mode(&self.profiles, f));
+            mode.and_then(|m| m.item_logical(item.cell, name))
+                .is_some_and(|l| l.kind == AttributeKind::Htp)
+        };
+        let (mut dip, mut other) = (false, false);
+        for (entry, htp_only) in entries {
+            if is_dip(&self.palettes, entry, htp_only) {
+                dip = true;
+            } else {
+                other |=
+                    (entry.members.iter()).any(|m| entry.attributes.iter().any(|a| htp(*m, a)));
+            }
+        }
+        dip && !other
+            && at.is_some_and(|at| {
+                !(playback.state_values(at).flat_map(|v| v.iter()))
+                    .any(|(item, a)| a.keys().any(|name| htp(*item, name)))
+            })
+    }
+
+    /// FX-107: a Swop on a playback that only dips is a Flash; the latest other Swop wins.
+    fn settle_swop(&mut self) {
+        // Otherwise the owner of `update_playbacks` stands.
+        if !self.swop_owner.is_some_and(|o| self.only_dips(o)) {
+            return;
+        }
+        self.swop_owner = (self.states.iter())
+            .filter(|(id, s)| {
+                let master = || {
+                    (self.playbacks.get(id)).is_some_and(|p| p.kind == PlaybackKind::GroupMaster)
+                };
+                s.swop && (s.is_active() || master()) && !self.only_dips(**id)
+            })
+            .max_by_key(|(_, s)| s.swop_seq)
+            .map(|(id, _)| *id);
     }
 
     /// PRG-18: the attribute group the wheels show; always accepted.
@@ -10360,9 +10758,11 @@ impl Engine {
             // FX-93: the layout follows the entry.
             let p = pointed(&self.palettes, e);
             let mut names = vec!["Size", "Speed"];
+            // FX-111: a dip has no Top.
+            let dips = self.light(e) == Some(effect::Light::Dips);
             if let Some(m) = &e.map {
                 names.extend(["Angle", "Zoom", "Repeat", "Crossfade"]);
-                if m.output != effect::MapOutput::Colour {
+                if m.output != effect::MapOutput::Colour && !dips {
                     names.push("Top");
                 }
                 names.push("Beats");
@@ -10377,7 +10777,7 @@ impl Engine {
                     }
                     _ => {}
                 }
-                if p.mode == effect::Mode::Absolute {
+                if p.mode == effect::Mode::Absolute && !dips {
                     names.push("Top");
                 }
                 names.extend(["Beats", "Wings", "Size →", "Speed →"]);
@@ -10735,7 +11135,7 @@ impl Engine {
                 mode,
                 l,
                 self.last_tick.unwrap_or_default(),
-                (item.cell, &|_| false),
+                (item.cell, &|_| false, Parts::All),
                 None,
             )
             .map(|c| c.value)
@@ -10965,6 +11365,7 @@ impl Engine {
                     palette: e.palette,
                     stack: e.stack,
                     blend: e.blend,
+                    light: self.light(e),
                     steps: e.steps.clone(),
                     recording: e.recording,
                     map: match (e.shape, &e.map) {
@@ -12238,7 +12639,7 @@ impl Engine {
                 e.refresh();
             }
         }
-        for r in self.cue_fx.values_mut().flat_map(|f| f.runs.iter_mut()) {
+        for r in self.cue_fx.values_mut().flat_map(CueFx::all_mut) {
             release(&mut r.entry);
         }
         for stored in self
@@ -12441,6 +12842,7 @@ impl Engine {
         self.update_playbacks(now);
         self.tick_effects(now);
         self.tick_cue_effects(now);
+        self.settle_swop();
         self.refresh_maps();
         // ZON-08: the zones' fixtures merge like any (with no zone acting on them), then ZON-02,
         // 07: the zones' members when the places moved, their clocks and composites.
@@ -12500,7 +12902,7 @@ impl Engine {
                     }
                 }
                 if l.group == AttributeGroup::I
-                    && out.after_masters.is_some_and(|v| v > 0.0)
+                    && (out.after_masters.is_some_and(|v| v > 0.0) || out.dipped_lit)
                     && self.mid_lit.last() != Some(fixture_id)
                 {
                     self.mid_lit.push(*fixture_id);
@@ -12643,6 +13045,9 @@ impl Engine {
             }
             state.falls.retain(|f| !f.finished(now)); // PBK-47
         }
+        for f in self.cue_fx.values_mut() {
+            f.falling.retain(|f| !f.finished(now)); // FX-108
+        }
         self.drop_idle_sources();
     }
 
@@ -12686,10 +13091,10 @@ impl Engine {
         items
     }
 
-    /// FX-82: the cells the maps of the running cue effects drive.
+    /// FX-82: the cells the maps of the running cue effects drive; FX-106: and the dips.
     fn map_cells(&self) -> impl Iterator<Item = Item> + '_ {
-        let runs = self.cue_fx.values().flat_map(|f| f.runs.iter());
-        runs.filter(|r| r.entry.map.is_some())
+        let runs = self.cue_fx.values().flat_map(CueFx::all);
+        runs.filter(|r| r.entry.map.is_some() || is_dip(&self.palettes, &r.entry, r.htp_only))
             .flat_map(|r| r.entry.members.iter().copied())
             .filter(|i| i.cell.is_some())
     }
@@ -13865,6 +14270,15 @@ struct Pass<'a> {
     now: Timestamp,
 }
 
+/// What a dip did to one attribute, out of [`with_effect`].
+#[derive(Clone, Copy, Default)]
+struct Dipped {
+    /// FX-109: the level under the dips (Move In Dark).
+    level: f32,
+    /// FX-110: the playback of the lowest factor that took light away, with that factor.
+    by: Option<(PlaybackId, f32)>,
+}
+
 /// What the tick takes from one attribute.
 struct Out {
     value: Value,
@@ -13872,6 +14286,8 @@ struct Out {
     held: Option<Value>,
     /// HTP: the level after the group masters, before the Grand Master (GRM-10).
     after_masters: Option<f32>,
+    /// FX-109: a dip acted on a level that the masters leave above 0 (Move In Dark).
+    dipped_lit: bool,
 }
 
 impl Pass<'_> {
@@ -13894,13 +14310,14 @@ impl Pass<'_> {
             mode,
             l,
             self.now,
-            (None, &|_| false),
+            (None, &|_| false, Parts::All),
             others,
         );
         // PRG-26 (ENG-14): Highlight replaces the merged value, never the held one.
         let lit = self.highlight.value(item, mode, l);
         // ENG-14: the programmer effect sits on the base value, before the masters.
         let effected = std::cell::Cell::new(false);
+        let dipped = std::cell::Cell::new(Dipped::default());
         let fx = |base: Value| {
             let htp = l.kind == AttributeKind::Htp;
             let v = with_effect(
@@ -13910,15 +14327,16 @@ impl Pass<'_> {
                 (base, merged),
                 round,
                 self.now,
+                (None, false, &dipped),
                 (
-                    &|exclude| {
+                    &|parts, exclude| {
                         merge_attribute(
                             self.sources,
                             fixture,
                             mode,
                             l,
                             self.now,
-                            (None, exclude),
+                            (None, exclude, parts),
                             None,
                         )
                     },
@@ -13939,6 +14357,7 @@ impl Pass<'_> {
                 value: lit.unwrap_or_else(|| fx(v)),
                 held: Some(v),
                 after_masters: None,
+                dipped_lit: false,
             },
             (winner, AttributeKind::Htp) => {
                 // ENG-07: nobody proposing is 0. GRM-06: the group masters, then the GM.
@@ -13948,12 +14367,17 @@ impl Pass<'_> {
                     value: v.scaled(self.grand_master()),
                     held: None,
                     after_masters: Some(v.level()),
+                    dipped_lit: (self.masters)
+                        .apply(fixture.id, Value::Level(dipped.get().level))
+                        .level()
+                        > 0.0,
                 }
             }
             (None, AttributeKind::Ltp) => Out {
                 value: lit.unwrap_or_else(|| fx(held_or_default)),
                 held: None,
                 after_masters: None,
+                dipped_lit: false,
             },
         };
         if let Some(t) = trace {
@@ -13963,7 +14387,8 @@ impl Pass<'_> {
                 AttributeKind::Ltp => held_or_default,
             });
             let htp = l.kind == AttributeKind::Htp;
-            self.modifiers(t, fixture.id, mode, l, lit.is_some(), effected.get(), htp);
+            let effect = (dipped.get().by, effected.get());
+            self.modifiers(t, fixture.id, mode, l, lit.is_some(), effect, htp);
         }
         out
     }
@@ -13988,7 +14413,7 @@ impl Pass<'_> {
             mode,
             l,
             self.now,
-            (Some(c), &|_| false),
+            (Some(c), &|_| false, Parts::All),
             others,
         );
         // A fixture's highlight counts for every cell but its own virtual Dimmer.
@@ -14000,6 +14425,7 @@ impl Pass<'_> {
         let winner = merged.map(|c| c.value);
         let held_or_default = held_value(held, item, l.name).unwrap_or(l.default);
         let effected = std::cell::Cell::new(false);
+        let dipped = std::cell::Cell::new(Dipped::default());
         let fx = |base: Value| {
             let htp = l.kind == AttributeKind::Htp;
             let v = with_effect(
@@ -14009,15 +14435,16 @@ impl Pass<'_> {
                 (base, merged),
                 1.0,
                 self.now,
+                (also_dipped(mode, item, l.name), virtual_dimmer, &dipped),
                 (
-                    &|exclude| {
+                    &|parts, exclude| {
                         merge_attribute(
                             self.sources,
                             fixture,
                             mode,
                             l,
                             self.now,
-                            (Some(c), exclude),
+                            (Some(c), exclude, parts),
                             None,
                         )
                     },
@@ -14068,7 +14495,7 @@ impl Pass<'_> {
                 mode,
                 l,
                 lit.is_some(),
-                effected.get(),
+                (dipped.get().by, effected.get()),
                 masters,
             );
         }
@@ -14076,6 +14503,7 @@ impl Pass<'_> {
             value,
             held,
             after_masters: None,
+            dipped_lit: false,
         }
     }
 
@@ -14097,7 +14525,7 @@ impl Pass<'_> {
         mode: &Mode,
         l: &LogicalAttribute,
         highlighted: bool,
-        effected: bool,
+        (dip, effected): (Option<(PlaybackId, f32)>, bool),
         masters: bool,
     ) {
         if t.winner.is_some_and(|c| c.via.located) {
@@ -14105,6 +14533,9 @@ impl Pass<'_> {
         }
         if highlighted {
             t.modifiers.push(Modifier::Highlight);
+        }
+        if let Some((playback, factor)) = dip {
+            t.modifiers.push(Modifier::Dip { playback, factor });
         }
         if effected {
             t.modifiers.push(Modifier::Effect);
@@ -14239,9 +14670,172 @@ type Excluded<'a> = dyn Fn(PlaybackId) -> bool + 'a;
 /// What the stack of one attribute is about: the item, the attribute, whether it is `Htp`.
 type Acting<'a> = (Item, &'a str, bool);
 
-/// FX-63: an absolute run on an `Htp` attribute is a shape of intensity, not a layer of the stack.
-fn is_shape(src: &EffectSources, r: &Run, htp: bool) -> bool {
-    htp && pointed(src.palettes, &r.entry).mode == effect::Mode::Absolute
+/// What a run is on an attribute. FX-63: an absolute run on an `Htp` attribute is a shape of
+/// intensity, not a layer of the stack. FX-105: with `Multiply` it is a dip, neither of the two.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Layer,
+    Shape,
+    Dip,
+}
+
+fn role(src: &EffectSources, r: &Run, htp: bool) -> Role {
+    if !htp || pointed(src.palettes, &r.entry).mode != effect::Mode::Absolute {
+        Role::Layer
+    } else if is_dip(src.palettes, &r.entry, r.htp_only) {
+        Role::Dip
+    } else {
+        Role::Shape
+    }
+}
+
+/// FX-105: `Absolute` (its live parameters), its own blend `Multiply`, `Htp` attributes only.
+fn is_dip(palettes: &BTreeMap<PaletteId, Palette>, entry: &effect::Entry, htp_only: bool) -> bool {
+    htp_only
+        && entry.blend == effect::Blend::Multiply
+        && pointed(palettes, entry).mode == effect::Mode::Absolute
+}
+
+/// FX-106: the fixture item whose dips a cell takes on top of its own: a cell with its own Dimmer
+/// channel under no master Dimmer (a master would dip it twice).
+fn also_dipped(mode: &Mode, item: Item, attribute: &str) -> Option<Item> {
+    let c = item.cell?;
+    (attribute == DIMMER
+        && !mode.virtual_cell_dimmer(c)
+        && mode.attribute(DIMMER).is_none()
+        && !mode.has_virtual_dimmer())
+    .then_some(Item::fixture(item.fixture))
+}
+
+/// FX-105..109: the lowest factor *d* of the dips on the items' `attribute` whose priority is at
+/// least `from`, with the playback that has it; `None` when no dip is open there.
+fn dip_factor(
+    src: &EffectSources,
+    (item, also): (Item, Option<Item>),
+    (attribute, group): (&str, AttributeGroup),
+    (round, now, from): (f32, Timestamp, Option<Priority>),
+    resolve: Resolver,
+) -> Option<(PlaybackId, f32)> {
+    let mut lowest: Option<(PlaybackId, f32)> = None;
+    for (id, fx) in src.cue_fx {
+        // Before the scan for a mask: most shows hold no dip.
+        if !fx.all().any(|r| is_dip(src.palettes, &r.entry, r.htp_only)) {
+            continue;
+        }
+        let (Some(playback), Some(state)) = (src.playbacks.get(id), src.states.get(id)) else {
+            continue;
+        };
+        if from.is_some_and(|p| playback.priority < p) {
+            continue;
+        }
+        let stopped = |activated| stopped(src, *id, activated, (item.fixture, group, true));
+        let mut take = |r: &Run, depth: f32| {
+            if depth <= 0.0 || role(src, r, true) != Role::Dip {
+                return;
+            }
+            for member in [Some(item), also].into_iter().flatten() {
+                let Some(i) = r.index(member, attribute) else {
+                    continue;
+                };
+                let mut p = r.params(src.palettes, now);
+                p.size *= src.size_factor(match playback.shape_size_source {
+                    ShapeSizeSource::Size(n) => effect::SizeSource::Size(n),
+                    ShapeSizeSource::Entry => p.size_source,
+                });
+                // 1 − s(1 − w); 1 while the member is not acted on.
+                let f = r.entry.at_raw_as(
+                    effect::Blend::Multiply,
+                    &p,
+                    i,
+                    clock_of(&r.entry, &r.members, &r.clock, i),
+                    attribute,
+                    (Value::Level(1.0), round),
+                    resolve,
+                );
+                let d = (1.0 - depth * (1.0 - f.level())).clamp(0.0, 1.0);
+                if lowest.is_none_or(|(_, l)| d < l) {
+                    lowest = Some((*id, d));
+                }
+            }
+        };
+        if state.activated.is_some_and(|a| !stopped(a)) {
+            for r in &fx.runs {
+                take(r, state.out_master() * r.weight(now));
+            }
+        }
+        for fall in fx.falling.iter().filter(|f| !stopped(f.activated)) {
+            take(&fall.run, fall.depth(now));
+        }
+    }
+    lowest
+}
+
+/// FX-47, 48: a held Swop or a later playback's Mask Shapes holds this playback's effects on
+/// the attribute group of the fixture still.
+fn stopped(
+    src: &EffectSources,
+    id: PlaybackId,
+    activated: u64,
+    (fixture, group, htp): (FixtureId, AttributeGroup, bool),
+) -> bool {
+    // FX-47: a held Swop stops the others' shapes (all, or those on Htp attributes).
+    if src.swop_owner.is_some_and(|o| o != id) && (src.swop_shapes == SwopShapes::All || htp) {
+        return true;
+    }
+    let Some(priority) = src.playbacks.get(&id).map(|p| p.priority) else {
+        return true;
+    };
+    // FX-48: a later playback of the same or higher priority holds this group still.
+    // ponytail: O(playbacks) per candidate; index the maskers per tick if needed.
+    src.playbacks.iter().any(|(pid, p)| {
+        *pid != id
+            && p.mask_shapes.contains(&group)
+            && p.priority >= priority
+            && (src.states.get(pid))
+                .and_then(|s| s.activated)
+                .is_some_and(|a| a > activated)
+            && src.holds(*pid, fixture)
+    })
+}
+
+/// A playback as a layer of the stack, `None` when it takes no part here.
+fn layer_of<'a>(
+    src: &EffectSources<'a>,
+    id: PlaybackId,
+    fx: &'a CueFx,
+    (item, group, htp): (Item, AttributeGroup, bool),
+    merged: Option<Candidate>,
+) -> Option<PlaybackLayer<'a>> {
+    let (playback, state) = (src.playbacks.get(&id)?, src.states.get(&id)?);
+    let activated = state.activated?;
+    if stopped(src, id, activated, (item.fixture, group, htp)) {
+        return None;
+    }
+    // FX-66: a later source of the same or a higher rank holds this playback's shapes still.
+    if !htp
+        && playback.shape_behaviour == crate::playback::ShapeBehaviour::Ltp
+        && merged.is_some_and(|c| {
+            c.priority >= playback.priority
+                && c.activated > fx.started
+                && c.via.playback.map(|(p, _)| p) != Some(id)
+        })
+    {
+        return None;
+    }
+    // FX-46: the size the master gives this playback's shapes.
+    let m = match playback.shape_size {
+        ShapeSize::Fader => state.out_master(),
+        ShapeSize::HtpFader if htp => state.out_master(),
+        _ => 1.0,
+    };
+    Some(PlaybackLayer {
+        id,
+        priority: playback.priority,
+        activated,
+        fx,
+        m,
+        size: playback.shape_size_source,
+    })
 }
 
 impl Layer<'_> {
@@ -14272,7 +14866,9 @@ impl Layer<'_> {
                 for leaving in [true, false] {
                     let acting = || {
                         runs_acting(l.fx, item, attribute)
-                            .filter(move |(_, r, _)| r.leaving == leaving && !is_shape(src, r, htp))
+                            .filter(move |(_, r, _)| {
+                                r.leaving == leaving && role(src, r, htp) == Role::Layer
+                            })
                             .map(|(n, r, _)| (n, r.entry.stack))
                     };
                     let from = last_replace(acting());
@@ -14287,7 +14883,20 @@ impl Layer<'_> {
 }
 
 /// FX-63: the merge without a set of playbacks.
-type Rest<'a> = &'a dyn Fn(&Excluded) -> Option<Candidate>;
+type Rest<'a> = &'a dyn Fn(Parts, &Excluded) -> Option<Candidate>;
+
+/// FX-106: which sources a merge takes. A dip splits it: it dims the levels, not a release fall,
+/// and a timed Clear's value only as a playback of Programmer priority or higher would.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Parts {
+    All,
+    /// The playbacks' levels and the programmer.
+    Levels,
+    /// PBK-47: the release falls.
+    Falls,
+    /// ENG-10: the value a timed Clear fades out.
+    Clearing,
+}
 /// FX-69: resolves a stored value for one member and attribute (PAL-11).
 type Resolver<'a> = &'a dyn Fn(Stored) -> Value;
 
@@ -14381,9 +14990,10 @@ fn playback_layer(
             v
         }
     };
+    let want = if shapes { Role::Shape } else { Role::Layer };
     let acting = |leaving: bool| {
         runs_acting(l.fx, item, attribute)
-            .filter(move |(_, r, _)| r.leaving == leaving && is_shape(src, r, htp) == shapes)
+            .filter(move |(_, r, _)| r.leaving == leaving && role(src, r, htp) == want)
     };
     // A shape takes the place of the level whatever its stack.
     let bottom_of = |leaving: bool| {
@@ -14456,6 +15066,7 @@ fn offer_layer<'a>(
 /// ponytail: O(playbacks² × runs × members) per attribute and tick (each step of a pass looks the
 /// next layer up again), no allocation; sort the layers once per tick if dozens of playbacks ever
 /// show it (FX-13).
+#[allow(clippy::too_many_arguments)]
 fn with_effect<'a>(
     src: &'a EffectSources<'a>,
     item: Item,
@@ -14463,53 +15074,11 @@ fn with_effect<'a>(
     (base, merged): (Value, Option<Candidate>),
     round: f32,
     now: Timestamp,
+    // FX-106: see `also_dipped`; a virtual cell Dimmer; out, what the dips did.
+    (also, simple, out_dip): (Option<Item>, bool, &std::cell::Cell<Dipped>),
     (rest, resolve): (Rest, Resolver),
 ) -> Option<Value> {
-    // The playback as a layer, `None` when it takes no part here.
-    let layer_of = |id: PlaybackId, fx: &'a CueFx| -> Option<PlaybackLayer<'a>> {
-        let (playback, state) = (src.playbacks.get(&id)?, src.states.get(&id)?);
-        let activated = state.activated?;
-        // FX-47: a held Swop stops the others' shapes (all, or those on Htp attributes).
-        if src.swop_owner.is_some_and(|o| o != id) && (src.swop_shapes == SwopShapes::All || htp) {
-            return None;
-        }
-        // FX-66: a later source of the same or a higher rank holds this playback's shapes still.
-        if !htp
-            && playback.shape_behaviour == crate::playback::ShapeBehaviour::Ltp
-            && merged.is_some_and(|c| {
-                c.priority >= playback.priority
-                    && c.activated > fx.started
-                    && c.via.playback.map(|(p, _)| p) != Some(id)
-            })
-        {
-            return None;
-        }
-        // FX-48: a later playback of the same or higher priority holds this group still.
-        // ponytail: O(playbacks) per candidate; index the maskers per tick if needed.
-        let masked = src.playbacks.iter().any(|(pid, p)| {
-            *pid != id
-                && p.mask_shapes.contains(&group)
-                && p.priority >= playback.priority
-                && (src.states.get(pid))
-                    .and_then(|s| s.activated)
-                    .is_some_and(|a| a > activated)
-                && src.holds(*pid, item.fixture)
-        });
-        // FX-46: the size the master gives this playback's shapes.
-        let m = match playback.shape_size {
-            ShapeSize::Fader => state.out_master(),
-            ShapeSize::HtpFader if htp => state.out_master(),
-            _ => 1.0,
-        };
-        (!masked).then_some(PlaybackLayer {
-            id,
-            priority: playback.priority,
-            activated,
-            fx,
-            m,
-            size: playback.shape_size_source,
-        })
-    };
+    let layer_of = |id, fx| layer_of(src, id, fx, (item, group, htp), merged);
     // The layer with the largest key (`top`, else the smallest) strictly between `lo` and `hi`.
     let next = |lo: Option<LayerKey>, hi: Option<LayerKey>, top: bool| {
         let mut found: Option<(LayerKey, Layer)> = None;
@@ -14520,7 +15089,7 @@ fn with_effect<'a>(
         for (id, fx) in src.cue_fx {
             // FX-63: a playback with shapes only drives nothing in the stack.
             let drives = (fx.runs.iter())
-                .any(|r| r.index(item, attribute).is_some() && !is_shape(src, r, htp));
+                .any(|r| r.index(item, attribute).is_some() && role(src, r, htp) == Role::Layer);
             if let Some(l) = layer_of(*id, fx).filter(|_| drives) {
                 consider(Layer::Playback(l));
             }
@@ -14550,21 +15119,83 @@ fn with_effect<'a>(
     };
     // Only when a shape acts: the merge without the shape playbacks is a second merge.
     let shaped = htp && src.cue_fx.keys().any(|id| shape_of(*id).is_some());
-    let mut intensity: Option<(Priority, Value)> = None;
-    if shaped {
-        intensity = rest(&|id| shape_of(id).is_some()).map(|c| (c.priority, c.value));
+    let others = |parts| rest(parts, &|id| shape_of(id).is_some()).map(|c| (c.priority, c.value));
+    // The levels of `parts`, with the shapes: the higher priority, then the higher level.
+    let with_shapes = |parts| {
+        let mut out = others(parts);
         for id in src.cue_fx.keys() {
             let Some((p, v)) = shape_of(*id) else {
                 continue;
             };
-            if intensity.is_none_or(|(hp, hv)| p > hp || (p == hp && v.level() >= hv.level())) {
-                intensity = Some((p, v));
+            if out.is_none_or(|(hp, hv)| p > hp || (p == hp && v.level() >= hv.level())) {
+                out = Some((p, v));
             }
+        }
+        out
+    };
+    // FX-105, 106: dips act on the merged level, before the stack.
+    let dip = |from| {
+        htp.then(|| {
+            let at = (round, now, from);
+            dip_factor(src, (item, also), (attribute, group), at, resolve)
+        })
+        .flatten()
+    };
+    let dipping = dip(None).is_some();
+    let mut intensity: Option<(Priority, Value)> = None;
+    let mut dipped = false;
+    if dipping && !simple {
+        let level = with_shapes(Parts::Levels);
+        if let Some(by) = dip(level.map(|l| l.0)) {
+            let d = by.1;
+            // FX-110: named only when it took light away.
+            let mut by = (d < 1.0 && level.is_some_and(|l| l.1.level() > 0.0)).then_some(by);
+            // A release fall merges undipped (FX-108), the higher priority, then value.
+            let fall = others(Parts::Falls);
+            let mut out = level.map(|(p, v)| (p, v.scaled(d)));
+            if let Some(f) = fall {
+                if out.is_none_or(|o| f.0 > o.0 || (f.0 == o.0 && f.1.level() > o.1.level())) {
+                    out = Some(f);
+                }
+            }
+            let mut under = (level.iter().chain(&fall)).fold(0.0, |u, l| l.1.level().max(u));
+            // ENG-10: the higher of the clearing value and the dipped rest.
+            if out.is_none_or(|o| o.0 <= Priority::Programmer) {
+                if let Some((p, v)) = others(Parts::Clearing) {
+                    under = v.level().max(under);
+                    let c = dip(Some(Priority::Programmer));
+                    if v.level() > 0.0 {
+                        let deeper = |c: &(_, f32)| c.1 < by.map_or(1.0, |b| b.1);
+                        by = c.filter(deeper).or(by);
+                    }
+                    let v = v.scaled(c.map_or(1.0, |c| c.1));
+                    if out.is_none_or(|o| v.level() > o.1.level()) {
+                        out = Some((p, v));
+                    }
+                }
+            }
+            out_dip.set(Dipped { level: under, by });
+            (intensity, dipped) = (out, true);
+        }
+    }
+    if !dipped && shaped {
+        intensity = with_shapes(Parts::All);
+    }
+    // ponytail: a virtual cell Dimmer is dipped whole, falls and a timed Clear included.
+    if dipping && simple {
+        let from = intensity.map(|i| i.0).or(merged.map(|c| c.priority));
+        if let Some((id, d)) = dip(from) {
+            let v = intensity.map_or(base, |i| i.1);
+            let level = v.level();
+            let by = (d < 1.0 && level > 0.0).then_some((id, d));
+            out_dip.set(Dipped { level: 0.0, by });
+            intensity = Some((from.unwrap_or(Priority::Normal), v.scaled(d)));
+            dipped = true;
         }
     }
     let base = intensity.map_or(base, |(_, v)| v);
     // Up: from the bottom (or `base`) to the top, one value on the other.
-    let (mut value, mut acted, mut lo) = (base, shaped, None);
+    let (mut value, mut acted, mut lo) = (base, shaped || dipped, None);
     let mut apply = |layer: Layer| {
         let at = (value, round, now, raw);
         let on = (item, attribute);
@@ -14725,7 +15356,7 @@ fn merge_attribute(
     attr: &LogicalAttribute,
     now: Timestamp,
     // ENG-16, FX-63: `exclude` leaves playbacks out (their own level and release falls).
-    (cell, exclude): (Option<u16>, &Excluded),
+    (cell, exclude, parts): (Option<u16>, &Excluded, Parts),
     // ENG-25: the losing HTP proposals go here when `explain` asks; the tick passes `None`.
     mut others: Option<&mut Vec<Candidate>>,
 ) -> Option<Candidate> {
@@ -14752,6 +15383,7 @@ fn merge_attribute(
         resolve_stored(src.palettes, item, fixture, mode, attr.name, stored)
     };
 
+    let levels = matches!(parts, Parts::All | Parts::Levels);
     let all = (src.only.is_none())
         .then(|| (src.playbacks.iter()).filter_map(|(id, p)| Some((*id, p, src.states.get(id)?))));
     let some = src.only.map(|o| o.0).into_iter().flatten().copied();
@@ -14759,7 +15391,7 @@ fn merge_attribute(
         .into_iter()
         .flatten()
         .chain(some)
-        .filter(|h| !exclude(h.0))
+        .filter(|h| levels && !exclude(h.0))
     {
         let Some(activated) = state.activated else {
             continue;
@@ -14853,7 +15485,7 @@ fn merge_attribute(
 
     // PBK-47: a Released playback's HTP levels fall to 0 (the virtual cell Dimmer towards full,
     // PRG-47) over its release time, merging HTP; a Swop silences them (PBK-27).
-    if attr.kind == AttributeKind::Htp {
+    if attr.kind == AttributeKind::Htp && matches!(parts, Parts::All | Parts::Falls) {
         for (id, state) in src.states {
             if src.swop_owner.is_some_and(|owner| owner != *id) || exclude(*id) {
                 continue;
@@ -14888,7 +15520,7 @@ fn merge_attribute(
 
     // ENG-04: manual values are absolute and sit at Priority::Programmer.
     palette.set(None);
-    let proposal = items.iter().copied().find_map(|item| {
+    let proposal = items.iter().copied().filter(|_| levels).find_map(|item| {
         (src.programmer.stored_item(item, attr.name))
             .map(|s| resolve_for(item, s))
             .filter(|v| v.same_kind(&attr.default))
@@ -14922,6 +15554,7 @@ fn merge_attribute(
     if let Some(fade) = items
         .iter()
         .copied()
+        .filter(|_| matches!(parts, Parts::All | Parts::Clearing))
         .find_map(|item| src.programmer.clearing(item, attr.name))
     {
         if !best
