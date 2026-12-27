@@ -18,9 +18,11 @@ Usage:
       every agent reported, 1 when not (ARV-03).
       Used by .github/workflows/review.yml before it writes findings.json.
   risk-gate.py --base origin/main [--findings findings.json] [--round N] [--failed-check NAME]...
-               [--check-runs runs.json]
+               [--check-runs runs.json] [--reviewed=SHA]
                [--comment out.md] [--body-out body.md]
       --check-runs: the GitHub check_runs list; only the latest run of each check counts (ARV-07).
+      --reviewed: the commit the review read; a finding fixed and recorded as fixed since no longer weighs (ARV-06).
+                  With `=`: the value comes from the PR and must not be read as an option.
       Decides from `git diff --numstat <base>...HEAD`; PR_TITLE and PR_BODY come from the environment.
       A finding outside the diff (line < 1, or a file the PR does not change) is not reviewed: red (ARV-19).
       Findings whose file:line the PR's added records/ and STATE.md lines lack make a green lane amber (ARV-18).
@@ -123,6 +125,49 @@ def worst_finding(findings):
     return SEVERITIES[max(levels)] if levels and max(levels) >= 0 else None
 
 
+def names(text, where):
+    """Whether `text` names this file:line exactly (ARV-06, ARV-18)."""
+    return re.search(rf"(?<![\w./-]){re.escape(where)}(?!\d)", text) is not None
+
+
+def fixed_record(path, text, where):
+    """ARV-06: a FIX task with one Status line, done and no "not a defect", that names the file:line."""
+    status = [line[7:].strip() for line in text.splitlines() if line.startswith("Status:")]
+    return (re.fullmatch(r"records/tasks/FIX-\d+\.md", path) is not None and len(status) == 1
+            and status[0].startswith("done (") and "not a defect" not in status[0] and names(text, where))
+
+
+def fixed_findings(findings, pr_paths, reviewed, cwd):
+    """ARV-06: the findings fixed and recorded as fixed since the review; [] as soon as that cannot be told."""
+    # `reviewed` comes from a file the PR's own run wrote: nothing but a full sha reaches git.
+    # A path git quoted cannot be read back, and it could be an open record.
+    if not re.fullmatch(r"[0-9a-f]{40}", reviewed) or any(p.startswith('"') for p in pr_paths):
+        return []
+    git = lambda *a: subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, errors="replace")
+    ancestor = git("merge-base", "--is-ancestor", reviewed, "HEAD")
+    diff = git("diff", "--name-only", "--no-renames", "-z", reviewed, "HEAD")
+    if ancestor.returncode or diff.returncode:
+        return []
+    changed = [p for p in diff.stdout.split("\0") if p]
+    if not keep_review(changed, findings, pr_paths):  # ARV-04, ARV-19
+        return []
+
+    def show(rev, path):  # an absent file reads as ""
+        out = git("show", f"{rev}:{path}")
+        return "" if out.returncode else out.stdout
+
+    where = [f"{x['file']}:{x['line']}" for x in findings]
+    head = {p: show("HEAD", p) for p in pr_paths if p == "STATE.md" or p.startswith("records/")}
+    new = {w: {p for p, text in head.items()
+               if fixed_record(p, text, w) and not fixed_record(p, show(reviewed, p), w)} for w in set(where)}
+    # A record alone fixes nothing.
+    if not set(changed) & set(pr_paths) - set().union(*new.values()):
+        return []
+    return [x for x, w in zip(findings, where)
+            if x["file"].endswith(".md") and x["severity"] != "blocker" and len(new[w]) >= where.count(w)
+            and not any(names(text, w) and not fixed_record(p, text, w) for p, text in head.items())]
+
+
 def is_test_or_doc(path):
     parts = path.split("/")
     name = parts[-1]
@@ -155,11 +200,13 @@ def changes_criteria(old_text, new_text):
     return criteria(old_text) != criteria(new_text)
 
 
-def decide(rows, findings, review_round=1, failed_checks=(), title="", body="", recorded="", criteria_changed=()):
+def decide(rows, findings, review_round=1, failed_checks=(), title="", body="", recorded="", criteria_changed=(),
+           fixed=()):
     paths = [path for _, _, path in rows]
     outside = [x for x in findings or [] if outside_diff(x, paths)]
     findings = [x for x in findings if x not in outside] if findings is not None else None
-    worst = worst_finding(findings or [])
+    weighing = [x for x in findings or [] if x not in fixed]  # ARV-06
+    worst = worst_finding(weighing)
     level = worst_impact([path for _, _, path in rows])
     if criteria_changed:
         level = "high"
@@ -178,8 +225,9 @@ def decide(rows, findings, review_round=1, failed_checks=(), title="", body="", 
     if re.search(r"sub-release|(?<![\w.])v?\d+\.\d+\.0(?![\w.])", title):
         red.append("names a sub-release")
     # ARV-18: every finding must be recorded by file:line in the PR's added records/ or STATE.md lines.
-    where = [f"{x['file']}:{x['line']}" for x in findings or []]
-    unrecorded = [f"not recorded: {w}" for w in where if not re.search(rf"(?<![\w./-]){re.escape(w)}(?!\d)", recorded)]
+    where = [f"{x['file']}:{x['line']}" for x in weighing]
+    unrecorded = [f"not recorded: {w}" for w in where if not names(recorded, w)]
+    reasons += [f"fixed: {x['file']}:{x['line']}" for x in findings or [] if x in fixed]
     if lane == "green" and unrecorded:
         lane = "amber"
     return ("red" if red else lane), reasons + red + unrecorded
@@ -309,6 +357,7 @@ def main():
     ap.add_argument("--round", type=int, default=1)
     ap.add_argument("--failed-check", action="append", default=[])
     ap.add_argument("--check-runs")
+    ap.add_argument("--reviewed", default="")
     ap.add_argument("--automerge", default="")
     ap.add_argument("--comment")
     ap.add_argument("--body-out")
@@ -356,12 +405,14 @@ def main():
         show = lambda rev, path: subprocess.run(["git", "show", f"{rev}:{path}"], cwd=root, capture_output=True,
                                                 text=True).stdout
         criteria_changed = [p for p in changed if changes_criteria(show(old_base, p), show("HEAD", p))]
-        lane, reasons = decide(rows, findings, args.round, args.failed_check, title, body, recorded, criteria_changed)
+        fixed = fixed_findings(findings or [], [r[2] for r in rows], args.reviewed, root)
+        lane, reasons = decide(rows, findings, args.round, args.failed_check, title, body, recorded, criteria_changed,
+                               fixed)
         print(lane)
         print("\n".join(f"- {r}" for r in reasons))
         if args.comment:
             with open(args.comment, "w") as handle:
-                handle.write(comment(lane, reasons, "high" if criteria_changed else worst_impact([r[2] for r in rows]), worst_finding(findings or []), automerge_on(args.automerge)))
+                handle.write(comment(lane, reasons, "high" if criteria_changed else worst_impact([r[2] for r in rows]), worst_finding([x for x in findings or [] if x not in fixed]), automerge_on(args.automerge)))
         if args.body_out:
             with open(args.body_out, "w") as handle:
                 handle.write(with_lane(body, lane))
