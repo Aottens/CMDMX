@@ -74,8 +74,8 @@ the message line names where the function works, nothing else happens and the fu
 | Latch | no | no | no | press Flash instead | no |
 | Unfold | no | unfolds (not on a cell button) | no | a cue list or chase onto the faders | no |
 
-Fixtures are changed on the Patch screen, so Delete, Copy, Move and Set Legend on a fixture point there. A cell in the
-Effects window only applies, so with anything armed it is refused. A row of Active playbacks releases, so only
+Fixtures are changed on the Patch screen, so Delete, Copy, Move and Set Legend on a fixture point there. An effect
+palette in the Looks window only applies, so with anything armed it is refused. A row of Active playbacks releases, so only
 with Release armed or nothing armed. With Copy, Move or Delete armed, ⇧-tap and ⌘-tap pick several: see
 [Working on many at once](playbacks.md#working-on-many-at-once).
 

@@ -16,8 +16,8 @@ Setup: a fresh shows folder so the real one stays untouched, Art-Net to 127.0.0.
 - Art-Net listener on universe 0; the run file names the Dimmer, Red/Green/Blue and Pan channels it reads.
 
 ## Size over the members (FX-76, FX-81)
-- [ ] Stap 1: pars 1–8 at full, Shapes workspace, **Dimmer wave**, Spread 360°. More › Wings 2. In the Effect editor
-      **Size →** 25 %: the strip draws the dots big at both ends and small in the middle; on Art-Net pars 1 and 8 swing
+- [ ] Stap 1: pars 1–8 at full, Shapes workspace, **Dimmer wave**, Spread 360°. Spread › Wings 2. In the Effect window
+      **Size →** 25 %: the drawing shows the dots big at both ends and small in the middle; on Art-Net pars 1 and 8 swing
       the full size, pars 4 and 5 about a quarter of it. Flip: the other way round.
 - [ ] Stap 2: the FX wheels show page 3 *Size →* and *Speed →*; *Size →* reads 25 %, a turn changes it and the editor follows.
 
