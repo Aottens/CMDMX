@@ -9,7 +9,7 @@ files in `records/`. `scripts/records.py` shows them together, `scripts/dashboar
 
 ## Next
 1. The service candidate (REL-26), with Easy on a tablet in it (IDEA-06; the owner's iPads: WRB-05).
-2. Before 1.0 (owner): FIX-139, DIP-01..03; then the LD run (REL-35), his word; a patch: REL-26.
+2. Before 1.0 (owner): FIX-139; then the LD run (REL-35), his word; a patch: REL-26.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. Releases get themes (`DECISIONS.md`, 2026-12-26): effects first; proposed: playing live (SPG-01), timeline (TLB-03).
 5. Fixture extras wait on XTR-07's run; the lamps blackout passes by on two choices of the owner (LIB-08, LIB-47).
