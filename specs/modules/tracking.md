@@ -13,7 +13,7 @@ state reads it from `main`.
   RCD-09 (`records.md`, 2026-12-27): every build had to rewrite the same lines, so builds conflicted.
 - **TRK-09** Every task id is used once, over `records/tasks/` and `BACKLOG.md` (RCD-08). CI fails otherwise (VS8-10 had two
   rows; one hid the other's `todo`).
-- **TRK-10** With `PR_TITLE` set, every task id in the title has a status that is not `todo`, and `PR_BODY` has a
+- **TRK-10** With `PR_TITLE` set, every task id in the title has a status that is not `todo` or `doing`, and `PR_BODY` has a
   `## Tracking` section; CI fails otherwise. A title that starts with `specs:` skips the id rule but not the
   `## Tracking` rule: a spec PR names criteria, and a criterion can share its id with a build task (#499 named LNK-03).
   Run it locally before `gh pr create` with the planned title and body (CLAUDE.md step 5). Approved by owner

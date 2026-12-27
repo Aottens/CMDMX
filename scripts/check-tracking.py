@@ -18,7 +18,7 @@ The records (specs/modules/records.md):
 - A run file from 2026-10-24 on has `## Open points`: `- none`, or one line per point ending in
   `→ <where it went>` (a task id, an IDEA id or an existing file in backticks).
 - A run file with `-LD-` in its name has every section of LD_SECTIONS (LDR-18).
-- With PR_TITLE set (TRK-10): every task id in the title is not `todo` (the PR updates its status), unless
+- With PR_TITLE set (TRK-10): every task id in the title is not `todo` or `doing` (the PR updates its status), unless
   the title starts with `specs:`, and PR_BODY has a `## Tracking` section.
 - With a `specs:` PR_TITLE (RSC-09): PR_BODY has a `## Research` section holding the path of an existing
   docs/research/<topic>.md, or `none needed:` with a reason on the same line.
@@ -156,9 +156,10 @@ for path, id, text in records.folder(files, "ideas"):  # RCD-05
             errors.append(f"{path}: needs a `{name}:` line")
 
 history = files.get("IDEAS.md", "")
-said_open = rf"({TASK})(?: #\d+)?`?,? (?:(?:is|at|still) )*(?:todo|doing|gate ?3|blocked)\b"
+# Also the short forms `FXL-01..04 todo` (expand) and `FXL-04, 05 todo`.
+said_open = rf"({TASK})(?: #\d+)?(?:(?:,| and) \d+)*`?,? (?:(?:is|at|still) )*(?:todo|doing|gate ?3|blocked)\b"
 for path, text in [("IDEAS.md", history)] + [(path, text) for path, _, text in records.folder(files, "ideas")]:
-    for id in dict.fromkeys(re.findall(said_open, text)):
+    for id in dict.fromkeys(re.findall(said_open, records.expand(text))):
         if id in status:
             errors.append(f"{path}: says how {id} stands; name the task only, the overview adds its status (RCD-05)")
 
@@ -244,8 +245,8 @@ if os.environ.get("PR_TITLE") and "## Tracking" not in os.environ.get("PR_BODY",
 
 title = os.environ.get("PR_TITLE", "")
 for task in [] if title.startswith("specs:") else re.findall(TASK, title):  # TRK-10
-    if status.get(task) == "todo":
-        errors.append(f"{tasks[task].where}: {task} is in the PR title but still todo; set it to done (date, #PR)")
+    if status.get(task) in ("todo", "doing"):
+        errors.append(f"{tasks[task].where}: {task} is in the PR title but still {status[task]}; set it to done (date, #PR)")
 
 def pr_section(name):
     """The text under `## <name>` in PR_BODY, or "" when the section is missing."""

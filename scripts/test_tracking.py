@@ -208,7 +208,8 @@ def rcd_05_a_good_idea_passes_and_a_broken_one_fails():
 
 
 def rcd_05_an_idea_does_not_say_that_a_task_is_open():
-    for said in ("FXL-04 todo", "FXL-01..05, FXL-04 doing", "FXL-04 gate3", "FXL-04 at gate 3", "FXL-04 is blocked"):
+    for said in ("FXL-04 todo", "FXL-01..05, FXL-04 doing", "FXL-04 gate3", "FXL-04 at gate 3", "FXL-04 is blocked",
+                 "FXL-01..04 todo", "FXL-01..03 done, FXL-04, 05 todo", "FXL-03 and FXL-04 todo"):
         idea = f"# IDEA-900 — A thing\n\nStatus: specified; {said}\nPhase: 2\nModule: UI\n\nIt.\n"
         out = check_with(files={"records/ideas/IDEA-900.md": idea})
         assert "records/ideas/IDEA-900.md" in out and "FXL-04" in out, f"{said}: {out}"
@@ -343,9 +344,10 @@ def rcd_10_finished_tasks_in_a_range_are_marked():
 
 
 def rcd_09_next_with_an_open_task_inside_a_range_passes():
-    tst = {f"records/tasks/TST-0{n}.md": task(f"TST-0{n}", s) for n, s in ((1, FINISHED), (2, "todo"))}
+    # Not TST-01: that one is in the history.
+    tst = {f"records/tasks/TST-{n}.md": task(f"TST-{n}", s) for n, s in ((91, FINISHED), (92, "todo"))}
     finish = {f"records/tasks/{open_tasks()[0]}.md": field("Status", FINISHED)}
-    out = check_with(prepare=as_branch({**finish, **tst, "STATE.md": next_of("- TST-01..02")}))
+    out = check_with(prepare=as_branch({**finish, **tst, "STATE.md": next_of("- TST-91..92")}))
     assert "tracking ok" in out and "names no open task" not in out, out
 
 
@@ -477,6 +479,13 @@ def a_todo_task():
 def trk_10_todo_task_in_title_fails():
     task = a_todo_task()
     out = check_with(lambda s: s, env={"PR_TITLE": f"core: build it ({task})", "PR_BODY": "## Tracking"})
+    assert f"{task} is in the PR title" in out, out
+
+
+def trk_10_rcd_15_a_task_left_at_doing_in_the_title_fails():
+    task = a_todo_task()
+    out = check_with(files={f"records/tasks/{task}.md": field("Status", "doing")},
+                     env={"PR_TITLE": f"core: build it ({task})", "PR_BODY": "## Tracking"})
     assert f"{task} is in the PR title" in out, out
 
 
