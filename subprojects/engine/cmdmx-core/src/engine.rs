@@ -15991,6 +15991,31 @@ fn merge_attribute(
         offer(&mut best, attr.kind, candidate, &mut others);
     }
 
+    // ENG-04: manual values are absolute and sit at Priority::Programmer.
+    palette.set(None);
+    let proposal = items
+        .iter()
+        .copied()
+        .filter(|_| levels || track)
+        .find_map(|item| {
+            (src.programmer.stored_item(item, attr.name))
+                .map(|s| resolve_for(item, s))
+                .filter(|v| v.same_kind(&attr.default))
+                .map(|to| match src.programmer.fade(item, attr.name) {
+                    Some(fade) => (fade.at(to, now), false), // PAL-13
+                    None => (to, false),
+                })
+                // PRG-25: a located value sits under the programmer value, at the same priority.
+                .or_else(|| {
+                    let located = src.programmer.located_value(item, attr.name)?;
+                    Some((located, true)).filter(|(v, _)| v.same_kind(&attr.default))
+                })
+        });
+    // ENG-04: a fall stays under the hand, also where only the falls are asked for.
+    if track && proposal.is_some() {
+        floor = floor.max(Some(Priority::Programmer));
+    }
+
     // PBK-47: a Released playback's HTP levels fall to 0 (the virtual cell Dimmer towards full,
     // PRG-47) over its release time, merging HTP; a Swop silences them (PBK-27).
     if attr.kind == AttributeKind::Htp && matches!(parts, Parts::All | Parts::Falls) {
@@ -16039,23 +16064,7 @@ fn merge_attribute(
         }
     }
 
-    // ENG-04: manual values are absolute and sit at Priority::Programmer.
-    palette.set(None);
-    let proposal = items.iter().copied().filter(|_| levels).find_map(|item| {
-        (src.programmer.stored_item(item, attr.name))
-            .map(|s| resolve_for(item, s))
-            .filter(|v| v.same_kind(&attr.default))
-            .map(|to| match src.programmer.fade(item, attr.name) {
-                Some(fade) => (fade.at(to, now), false), // PAL-13
-                None => (to, false),
-            })
-            // PRG-25: a located value sits under the programmer value, at the same priority.
-            .or_else(|| {
-                let located = src.programmer.located_value(item, attr.name)?;
-                Some((located, true)).filter(|(v, _)| v.same_kind(&attr.default))
-            })
-    });
-    if let Some((value, located)) = proposal {
+    if let Some((value, located)) = proposal.filter(|_| levels) {
         let candidate = Candidate {
             priority: Priority::Programmer,
             activated: src.programmer.activated(),

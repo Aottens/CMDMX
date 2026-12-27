@@ -1339,6 +1339,47 @@ fn prg_47_a_cell_rises_to_full_as_its_master_falls_beside_what_stays_on_it() {
     assert_eq!(seen.len(), 2, "the chase stands still");
 }
 
+/// Third review of #650 (FIX-219): a look at VeryHigh that falls does not take one of a lower priority along over the
+/// programmer or a Locate.
+#[test]
+fn eng_04_a_fall_stays_under_the_programmer_beside_one_at_very_high() {
+    let level = |id: u32, time: f32, priority: &str| {
+        with(
+            pb(id, json!({ "201": { "Dimmer": 0.9 } }), json!([])),
+            json!({ "priority": priority, "release_time": time }),
+        )
+    };
+    for (normal, located) in [
+        ("Low", false),
+        ("Normal", false),
+        ("High", false),
+        ("Normal", true),
+    ] {
+        let run = |with_low: bool| {
+            let mut e = rig(json!([level(1, 5.0, normal), level(2, 1.0, "VeryHigh")]));
+            up(&mut e, 1, if with_low { 1.0 } else { 0.0 }, 0.0);
+            up(&mut e, 2, 1.0, 0.0);
+            select(&mut e, &[201]);
+            if located {
+                e.locate(&[AttributeGroup::I]).unwrap();
+            } else {
+                e.set_programmer_level("Dimmer", 0.02).unwrap();
+            }
+            e.tick(0.0);
+            e.release_scope(ReleaseScope::All, 0.0).unwrap();
+            (1..=90)
+                .map(|i| {
+                    e.tick(f64::from(i) * TICK);
+                    dmx(&e, P1)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(run(true), run(false), "{normal}");
+        let hand = if located { 255 } else { 5 };
+        assert_eq!(run(true).last(), Some(&hand), "{normal}: the hand holds");
+    }
+}
+
 /// Second review of #650: the falls go through the group masters like what stands (GRM-06).
 #[test]
 fn fx_108_a_fall_under_a_group_master_does_not_get_lighter_when_a_look_comes_up() {
