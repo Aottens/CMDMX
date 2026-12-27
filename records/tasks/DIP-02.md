@@ -1,6 +1,6 @@
 # DIP-02
 
-Status: todo
+Status: doing
 Size: S
 Group: effect-window
 Spec: FX-110, 111

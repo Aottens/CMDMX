@@ -1,6 +1,6 @@
 # DIP-01
 
-Status: todo
+Status: doing
 Size: M
 Group: effect-window
 Spec: FX-105..109, SHW-54
