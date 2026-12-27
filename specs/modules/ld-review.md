@@ -29,7 +29,7 @@ release steps (REL-35) and points here.
 ## Independence
 - **LDR-01** **The brief.** Each scenario is run by a fresh LD subagent whose brief holds only: the persona (LDR-03),
   the scenario, the path of a copy of the manual, the means it may use (LDR-10) and the venue's rules (LDR-13) in user
-  words. It names no file of the repo and holds nothing from specs, code, `BACKLOG.md`, `IDEAS.md`, `STATE.md`,
+  words. It names no file of the repo and holds nothing from specs, code, `records/`, `BACKLOG.md`, `IDEAS.md`, `STATE.md`,
   `DECISIONS.md`, earlier run files or FIX rows, and no criterion id. The skill builds the brief from the persona text
   and the scenario file only.
 - **LDR-02** **What the LD sees.** The LD sees what a user sees: the app, CMDMXVIZ, the assistant as a user would ask it,
@@ -98,7 +98,7 @@ release steps (REL-35) and points here.
   `## What the LD tried`, `## Where it got stuck`, `## What it could not find`, `## Manual and app disagree`,
   `## Safety` (LDR-02's breaches, LDR-14's checks) and `## Open points`, each point ending in `→ FIX-nn`. The LD's
   words are quoted as it reported them; a section with nothing in it says `- none`.
-- **LDR-16** **FIX rows.** Every finding becomes a `FIX-nn` row under *Fixes from reviews* in `BACKLOG.md`, written
+- **LDR-16** **FIX rows.** Every finding becomes a `FIX-nn` task in `records/tasks/` (group `fixes`), written
   as an owner report ("LD run (candidate <version>, <date>, scenario <name>): …"), then, by the orchestrator, where it
   is in the app, code and manual (`file:line`) and the criterion it touches, with a proposal, as FIX-141..143 do. A
   finding that an open FIX row already holds extends that row instead of a new one. The run never fixes what it finds.
@@ -110,7 +110,7 @@ release steps (REL-35) and points here.
 ## Place in the release
 - **LDR-19** **Just before the tag.** The run happens on the candidate, after `main`'s CI is green and before
   `git tag -a` (REL-35). The tag goes on the candidate's commit, or on a later `main` commit that differs from it only
-  in tracking files (`BACKLOG.md`, `STATE.md`, run files), so the run's PR may merge first.
+  in tracking files (`records/`, `STATE.md`, run files), so the run's PR may merge first.
 - **LDR-20** **The owner decides.** The run never blocks the tag by itself and has no CI gate: the owner reads the
   findings and says whether one needs a fix first or the tag goes out.
 - **LDR-21** **Not gate 3.** Real lamps, the Eurolite, control surfaces and a second Mac stay in `tests/hardware/`
