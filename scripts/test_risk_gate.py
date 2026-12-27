@@ -709,6 +709,237 @@ def test_arv_18_rcd_13_a_finding_is_recorded_in_a_file_of_its_own():
         assert ("not recorded: docs/x.md:1" not in out) == recorded, f"{where}: {out}"
 
 
+def fix_task(where, status="done (2026-12-27, #646)", id="FIX-211", extra=""):
+    return f"# {id}\n\nStatus: {status}\nSize: S\nGroup: fixes\nSpec: TRK-05\n\nStale line (`{where}`).\n{extra}"
+
+
+def gate_after_review(findings, after, reviewed=None, review_round=1, sha=None, extra=(), base=None):
+    """The gate CLI on a PR of two pushes: `reviewed` ({path: text}) was read by the review, `after` came later.
+    `base` is on main before both. Returns (lane, reasons)."""
+    import json
+    import shutil
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp) / "repo"
+        (repo / "scripts").mkdir(parents=True)
+        shutil.copy(SCRIPT, repo / "scripts/risk-gate.py")
+
+        def git(*a):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=repo,
+                                  capture_output=True, text=True, check=True).stdout.strip()
+
+        def commit(texts):
+            for name, text in texts.items():
+                (repo / name).parent.mkdir(parents=True, exist_ok=True)
+                (repo / name).write_text(text)
+            git("add", ".")
+            git("commit", "-qm", "push", "--allow-empty")
+            return git("rev-parse", "HEAD")
+
+        git("init", "-q")
+        start = commit(base or {})
+        read = commit(reviewed or {APP: "a\n", "records/tasks/FXL-04.md": "# FXL-04\n"})
+        commit(after)
+        path = Path(tmp) / "findings.json"
+        path.write_text(json.dumps(findings))
+        out = subprocess.run([sys.executable, repo / "scripts/risk-gate.py", "--base", start, "--findings", path,
+                              "--round", str(review_round), f"--reviewed={read if sha is None else sha}", *extra],
+                             capture_output=True, text=True, cwd=repo)
+        assert out.returncode == 0, out.stderr
+        lane, *reasons = out.stdout.splitlines()
+        return lane, [r[2:] for r in reasons]
+
+
+APP = "subprojects/app/Sources/A.swift"
+STALE = f("minor", file="records/tasks/FXL-04.md", line=3)  # as on #646: the fix is in another low file
+WHERE = "records/tasks/FXL-04.md:3"
+FIXED = {"IDEAS.md": "mended\n", "records/tasks/FIX-211.md": fix_task(WHERE)}
+
+
+def test_arv_06_pr_646_fixed_and_recorded_goes_green():
+    lane, reasons = gate_after_review([STALE], FIXED)
+    assert lane == "green", reasons
+    assert f"fixed: {WHERE}" in reasons and "impact medium, worst finding none → green" in reasons
+    assert not any(r.startswith("not recorded") for r in reasons), reasons
+
+
+def test_arv_06_pr_640_fixed_and_recorded_goes_green():
+    # Two findings of one review in one task; the fix is in README.md and STATE.md.
+    pr = {"records/decisions/x.md": "1.0 is not near\n", "STATE.md": "order\n"}
+    found = [f("minor", file="records/decisions/x.md", line=10), f("minor", file="STATE.md", line=14)]
+    task = fix_task("records/decisions/x.md:10", id="FIX-201", extra="And `STATE.md:14`.\n")
+    after = {"README.md": "mended\n", "STATE.md": "mended\n", "records/tasks/FIX-201.md": task}
+    lane, reasons = gate_after_review(found, after, pr)
+    assert lane == "green", reasons
+
+
+def test_arv_06_task_from_main_set_to_done_counts():
+    todo = {"records/tasks/FIX-211.md": fix_task(WHERE, "todo")}
+    lane, reasons = gate_after_review([STALE], FIXED, base=todo)
+    assert lane == "green", reasons
+
+
+def test_arv_06_only_a_done_record_of_that_line_counts():
+    task = "records/tasks/FIX-211.md"
+    for text in (fix_task(WHERE, "todo"), fix_task(WHERE, "doing"), fix_task(WHERE, "done (2026-12-27, not a defect)"),
+                 fix_task(WHERE, "blocked: x"), fix_task(WHERE, "done"), fix_task(WHERE + "0"),
+                 fix_task("records/tasks/FXL-04.md:4"), fix_task("FXL-04.md:3"),
+                 fix_task(WHERE, "todo", extra="\n## Built\nStatus: done (2026-12-27, #646)\n"),
+                 fix_task(WHERE, extra="Status: todo\n")):
+        lane, reasons = gate_after_review([STALE], {**FIXED, task: text})
+        assert lane == "amber" and f"fixed: {WHERE}" not in reasons, (text, reasons)
+    # Not a FIX task: a done build task that names the line records nothing fixed.
+    after = {"IDEAS.md": "mended\n", "records/tasks/FXL-05.md": fix_task(WHERE, id="FXL-05")}
+    assert gate_after_review([STALE], after)[0] == "amber"
+
+
+def test_arv_06_todo_record_stays_amber():
+    lane, reasons = gate_after_review([STALE], {**FIXED, "records/tasks/FIX-211.md": fix_task(WHERE, "todo")})
+    assert lane == "amber" and "impact medium, worst finding minor → amber" in reasons, reasons
+    assert not any(r.startswith("not recorded") for r in reasons), reasons
+
+
+def test_arv_18_unrecorded_finding_after_a_fix_stays_amber():
+    lane, reasons = gate_after_review([STALE], {"IDEAS.md": "mended\n"})
+    assert lane == "amber" and f"not recorded: {WHERE}" in reasons, reasons
+    # One of two is fixed: the other still weighs.
+    lane, reasons = gate_after_review([STALE, f("minor", file=APP, line=1)], FIXED)
+    assert lane == "amber" and f"fixed: {WHERE}" in reasons and f"not recorded: {APP}:1" in reasons, reasons
+
+
+def test_arv_06_a_later_review_that_reports_it_again_counts():
+    # The record was done before this review read the PR.
+    pr = {APP: "a\n", "records/tasks/FXL-04.md": "# FXL-04\n", **FIXED}
+    assert gate_after_review([STALE], {"README.md": "x\n"}, pr)[0] == "amber"
+    # Touching the old record does not make it new.
+    touched = {"README.md": "x\n", "records/tasks/FIX-211.md": fix_task(WHERE, extra="Again.\n")}
+    assert gate_after_review([STALE], touched, pr)[0] == "amber"
+    # A new record next to the old one does.
+    lane, reasons = gate_after_review([STALE], {"README.md": "x\n", "records/tasks/FIX-213.md": fix_task(WHERE, id="FIX-213")}, pr)
+    assert lane == "green", reasons
+
+
+def test_arv_06_two_findings_on_one_line_need_two_records():
+    two = [STALE, {**STALE, "summary": "another"}]
+    lane, reasons = gate_after_review(two, FIXED)
+    assert lane == "amber" and f"fixed: {WHERE}" not in reasons, reasons
+    lane, reasons = gate_after_review(two, {**FIXED, "records/tasks/FIX-213.md": fix_task(WHERE, id="FIX-213")})
+    assert lane == "green", reasons
+
+
+def test_arv_06_a_second_record_that_says_open_wins():
+    for name, text in (("records/tasks/FIX-213.md", fix_task(WHERE, "todo", "FIX-213")),
+                       ("records/tasks/FIX-213.md", fix_task(WHERE, "done (2026-12-27, not a defect)", "FIX-213")),
+                       ("records/owner/line.md", f"# Which?\n\nKind: decide\n\n`{WHERE}`\n"),
+                       ("records/tasks/FXL-06.md", fix_task(WHERE, "todo", "FXL-06")),
+                       ("STATE.md", f"Still open: `{WHERE}`\n")):
+        lane, reasons = gate_after_review([STALE], {**FIXED, name: text})
+        assert lane == "amber" and f"fixed: {WHERE}" not in reasons, (name, reasons)
+
+
+def test_arv_06_a_record_alone_fixes_nothing():
+    assert gate_after_review([STALE], {"records/tasks/FIX-211.md": fix_task(WHERE)})[0] == "amber"
+
+
+def test_arv_06_a_finding_in_code_needs_a_new_review():
+    after = {"STATE.md": "x\n", "records/tasks/FIX-211.md": fix_task(f"{APP}:1")}
+    for severity in ("minor", "major"):
+        lane, reasons = gate_after_review([f(severity, file=APP, line=1)], after)
+        assert lane == "amber" and f"fixed: {APP}:1" not in reasons, reasons
+
+
+def test_arv_06_records_of_two_findings_are_not_each_others_fix():
+    pr = {APP: "a\n", "docs/a.md": "a\n", "docs/b.md": "b\n"}
+    found = [f("minor", file="docs/a.md", line=1), f("minor", file="docs/b.md", line=1)]
+    records = {"records/tasks/FIX-211.md": fix_task("docs/a.md:1"),
+               "records/tasks/FIX-213.md": fix_task("docs/b.md:1", id="FIX-213")}
+    assert gate_after_review(found, records, pr)[0] == "amber"
+    assert gate_after_review(found, {**records, "README.md": "mended\n"}, pr)[0] == "green"
+
+
+def test_arv_06_change_no_review_read_keeps_the_weight():
+    # The run of a push that changed code was cancelled by the next push, so the kept review is older than that code.
+    for path in (APP, "subprojects/app/Sources/B.swift", "records/decisions/y.md"):
+        lane, reasons = gate_after_review([STALE], {**FIXED, path: "b\n"})
+        assert lane == "amber" and f"fixed: {WHERE}" not in reasons, (path, reasons)
+    # A low file that a finding names is read again too (ARV-04).
+    found = f("minor", file="IDEAS.md", line=1)
+    pr = {APP: "a\n", "IDEAS.md": "a\n"}
+    after = {"IDEAS.md": "b\n", "records/tasks/FIX-211.md": fix_task("IDEAS.md:1")}
+    assert gate_after_review([found], after, pr)[0] == "amber"
+
+
+def test_arv_06_unknown_reviewed_commit_keeps_the_weight():
+    for sha in ("", "HEAD~1", "--output=x", "0" * 40):
+        lane, reasons = gate_after_review([STALE], FIXED, sha=sha)
+        assert lane == "amber" and f"fixed: {WHERE}" not in reasons, (sha, reasons)
+
+
+def test_arv_06_a_reviewed_commit_that_is_no_ancestor_keeps_the_weight():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        git = lambda *a: subprocess.run(["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                        capture_output=True, text=True, check=True).stdout.strip()
+        git("init", "-q", "-b", "main")
+        git("commit", "-qm", "base", "--allow-empty")
+        git("checkout", "-qb", "old")
+        git("commit", "-qm", "before the rebase", "--allow-empty")
+        old = git("rev-parse", "HEAD")
+        git("checkout", "-q", "main")
+        for path, text in FIXED.items():
+            (repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (repo / path).write_text(text)
+        git("add", ".")
+        git("commit", "-qm", "rebased")
+        pr = [*FIXED, "records/tasks/FXL-04.md"]
+        assert gate.fixed_findings([STALE], pr, old, cwd=tmp) == []
+        assert gate.fixed_findings([STALE], pr, git("rev-parse", "HEAD~1"), cwd=tmp) == [STALE]
+
+
+def test_arv_06_blocker_and_major():
+    lane, reasons = gate_after_review([{**STALE, "severity": "blocker"}], FIXED)
+    assert lane == "red" and f"fixed: {WHERE}" not in reasons, reasons
+    lane, reasons = gate_after_review([{**STALE, "severity": "blocker", "verdict": "plausible"}], FIXED)
+    assert lane == "amber" and f"fixed: {WHERE}" not in reasons, reasons
+    assert gate_after_review([{**STALE, "severity": "major"}], FIXED)[0] == "green"
+
+
+def test_arv_06_red_reasons_stay_red_when_fixed():
+    pr = {APP: "a\n", "records/tasks/FXL-04.md": "# FXL-04\n"}
+    crit = {**pr, "specs/modules/x.md": "- **ENG-01** new\n"}
+    for name, args in {
+        "size": dict(reviewed={**pr, APP: "a\n" * 601}),
+        "high impact": dict(reviewed={**pr, "CLAUDE.md": "x\n"}),
+        "criterion": dict(reviewed=crit),
+        "failed check": dict(extra=("--failed-check", "build")),
+        "fix rounds": dict(review_round=3),
+    }.items():
+        lane, reasons = gate_after_review([STALE], FIXED, **args)
+        assert lane == "red" and f"fixed: {WHERE}" in reasons, (name, reasons)
+    # A finding outside the diff is no review at all (ARV-19).
+    lane, reasons = gate_after_review([STALE, PR_317], FIXED)
+    assert lane == "red" and f"fixed: {WHERE}" not in reasons, reasons
+
+
+def test_arv_09_comment_marks_the_cell_without_the_fixed_finding():
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "c.md"
+        gate_after_review([STALE], FIXED, extra=("--comment", str(out)))
+        text = out.read_text()
+    assert "| none | green | **green** | red |" in text and f"- fixed: {WHERE}" in text
+
+
+def test_arv_04_the_reviewed_commit_travels_with_the_findings():
+    review = (ROOT / ".github/workflows/review.yml").read_text()
+    write = review[review.index("write findings and summary"):review.index("name: risk-gate")]
+    kept, fresh = write[:write.index('"$HAS_TOKEN" != true')], write[write.index("> findings/findings.json"):]
+    assert "cp earlier/* findings/" in kept and "reviewed.txt" not in kept
+    assert "> findings/reviewed.txt" in fresh
+    # Both gates read it: the one that comments and main's, which merges.
+    for name in ("review.yml", "automerge.yml"):
+        text = (ROOT / ".github/workflows" / name).read_text()
+        assert "findings/reviewed.txt" in text and '--reviewed="$reviewed"' in text, name
+
+
 def test_arv_16_shadow_run_file_lists_five_prs():
     run_file = ROOT / "tests/manual/runs/2026-11-16-ARB-03.md"
     text = run_file.read_text()

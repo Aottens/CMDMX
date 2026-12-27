@@ -9,7 +9,9 @@ rood de problemen teruggeven aan het project, zodat het harnas ze bij een volgen
 the owner 2026-11-14**. ARV-01, ARV-03, ARV-05 and ARV-07 amended 2026-11-15 after eight PRs that were all red, some
 for the wrong reasons (owner: "ja, alle vier"), **approved by the owner 2026-11-15**. ARV-03 and ARV-04 amended and ARV-19
 added 2026-11-15 after #317, whose reviewers had not reported when the review returned (owner: "ja, bouwen"), **approved by the
-owner 2026-11-15**.
+owner 2026-11-15**. ARV-04, ARV-06, ARV-11, ARV-13 and ARV-18 amended 2026-12-27 after #640 and #646, which stayed amber
+on a finding that was fixed (FIX-212): the rule that a fixed and recorded finding no longer weighs is the owner's choice of 2026-12-27, its limits
+are the session's, text checked by the spec reader.
 
 The owner reviews and merges every PR (gate 2) but cannot catch a defect by reading a diff (DECISIONS 2026-10-24).
 A reviewer on GitHub that did not write the code, and a fixed rule that decides from its findings and the paths,
@@ -52,8 +54,10 @@ stays readable afterwards (sources in IDEA-57).
   last `findings.json` of the PR. So rewriting `STATE.md` or adding a record does not start another round. A push
   that changes a file a finding of the last review names, other than `STATE.md` and the `low` ones in `records/`, is reviewed again,
   whatever its impact, so a fixed finding does not stay on the PR. A finding in those files that the PR fixes is
-  recorded as a `FIX-nn` task that is already `done`, so recording never starts a round. A review with a finding outside
-  the diff (ARV-19) is never kept: the next push is reviewed again.
+  recorded as a `FIX-nn` task that is already `done`, so recording never starts a round. The same goes for a finding
+  whose fix is only in `low` files that it does not name, so that no review looks again: it stops counting once it is recorded
+  as fixed (ARV-06, amended 2026-12-27). The artifact keeps the commit that was reviewed (`reviewed.txt`) with the findings
+  and the round, and a kept review passes it on unchanged. A review with a finding outside the diff (ARV-19) is never kept: the next push is reviewed again.
 
 ## The gate
 - **ARV-05** `scripts/risk-gate.py` gives each changed file an impact from one table at the top of the script; the
@@ -83,6 +87,27 @@ stays readable afterwards (sources in IDEA-57).
   | major | amber | amber | red |
   | blocker | red | red | red |
 
+  Amended 2026-12-27 (owner; #640, #646): a finding that the PR has fixed and recorded as fixed after the review no longer counts
+  for the worst finding, and the gate names it as the reason `fixed: <file:line>`. A **fixed record** of a finding is a file
+  `records/tasks/FIX-nn.md` with one `Status:` line, which reads `done (…)` and not `not a defect`, that names the finding's
+  `file:line` exactly as the review gave it. The finding counts as fixed only when all of this holds, and counts as before when
+  one of them does not or cannot be told:
+  - the reviewed commit is known and is an ancestor of the PR's head, and the files changed between the two would all have kept
+    the review (ARV-04), so nothing a review should have read has changed since;
+  - the PR adds or changes a fixed record of it that was not yet one at the reviewed commit, so a finding that a later review
+    reports again counts again, whatever was recorded before;
+  - there are at least as many of those records as findings of that review on the same `file:line`;
+  - nothing else in `records/` or `STATE.md` that the PR adds or changes names that `file:line`, except an earlier fixed record:
+    a task still open, `not a defect` or a question about it keeps the weight;
+  - since the reviewed commit the PR also changed a file that is not a new fixed record of any finding: a record alone fixes
+    nothing;
+  - the finding is in a `.md` file: a defect in code is fixed by a change to code, and that gets a new review;
+  - the finding is no `blocker`, `plausible` or not.
+
+  This is the one place where the session's own word lifts an amber, which is why the limits are strict; it cannot tell a fix
+  from a record that claims one. It takes away only the finding's weight in the table: every red reason of
+  ARV-07 and ARV-19 stays, and a third review with findings stays red also when they are fixed.
+
 - **ARV-07** The lane is red, whatever the table says, when: a required check fails; the PR is *not reviewed*; it
   changes more than 600 lines of code; the fix rounds are used up (ARV-11); or its title names a sub-release (a
   version `x.y.0` or the word). Not counted as code: tests (a path with a `tests` directory, a file `tests.rs` or
@@ -98,7 +123,9 @@ stays readable afterwards (sources in IDEA-57).
   the reasons, and sets one label of `risk: green`, `risk: amber`, `risk: owner`.
 - **ARV-18** The gate names every finding of the last review whose `file:line` the PR's own changes to `records/`
   and `STATE.md` do not contain, as the reason `not recorded: <file:line>`. A green PR with such a finding is amber,
-  so the harness records it (ARV-13) before it merges; on red the comment shows what is still to be recorded.
+  so the harness records it (ARV-13) before it merges; on red the comment shows what is still to be recorded. A
+  finding that counts as fixed (ARV-06) is recorded; one recorded as a task still open is recorded and keeps its weight in the
+  table (amended 2026-12-27).
 - **ARV-19** A finding with no place in the PR's diff, a line below 1 or a file the PR does not change, is no defect
   but a review that did not finish (on #317 it was `N/A:0`, "review incomplete, re-run the review"). The PR is *not
   reviewed* and red, with the reason `not reviewed: finding outside the diff (<file:line>), re-run the review`; such a
@@ -115,7 +142,9 @@ stays readable afterwards (sources in IDEA-57).
   test that carries the id of the criterion it broke, and pushes; review and gate run again. At most two fix rounds:
   a third review that still has findings makes the PR red. A fix that needs a criterion changed is not made; the PR
   goes red with that question for the owner. An amber whose only reasons are `not recorded` (ARV-18) is cleared by
-  recording (ARV-13), not by a fix round.
+  recording (ARV-13), not by a fix round; so is a finding whose fix is only in `low` files that start no review, by a
+  `FIX-nn` task that is `done` (ARV-06, amended 2026-12-27). A finding that ARV-06 does not clear and that no push gets
+  reviewed again, one that is no defect for instance, gets a new review by closing and reopening the PR; it counts as a round.
 - **ARV-12** Red: the session first records the findings the PR leaves (ARV-13), then says so in chat with the gate's
   reasons, and the owner reviews and merges as today. With a confirmed blocker the owner either has it fixed in the PR
   (review and gate run again) or merges it as it is, recorded.
@@ -128,7 +157,8 @@ stays readable afterwards (sources in IDEA-57).
     its `file:line` and the criterion;
   - a blocker too, marked `blocker`, so one the owner merges as it is stays known (ARV-12).
 
-  A task whose finding a later review of the same PR no longer reports is removed again in that PR.
+  A task still open whose finding a later review of the same PR no longer reports is removed again in that PR; a fixed record
+  (ARV-06) stays.
 - **ARV-14** A fix block: the harness may build open `FIX-nn` tasks without asking the owner, since they repair
   criteria that exist and need no spec. At most three rows per build, in its own session, branch and PR, through the
   same review and gate. It starts none while another fix block's PR is open. A `plausible` row is first checked

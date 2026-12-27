@@ -115,7 +115,8 @@ What the session does with the risk gate's lane once its PR is open (`specs/modu
 - **Record** (ARV-13) every finding the PR does not fix, whatever its lane, before it merges: a task
   `records/tasks/FIX-nn.md` in the group `fixes` with the finding, its `file:line`, the criterion, the PR, and `plausible` or
   `blocker` when it is one; a finding whose fix needs a criterion changed goes in `records/owner/`.
-  A finding the PR fixes in `records/` or `STATE.md` is a `FIX-nn` task already `done`.
+  A finding the PR fixes in `low` files only, without a new review, is a `FIX-nn` task that is `done`, set after the review and
+  naming its `file:line`; in a `.md` file it then no longer weighs (ARV-06). Never write `done` for one that is not fixed.
 - **Fix block** (ARV-14): the harness may build open `FIX-nn` tasks without asking the owner, at most three per build,
   in its own session, branch and PR, through the same review and gate; none while another fix block's PR is open. A
   `plausible` task is checked against the code first; one that is no defect closes `done (<date>, not a defect)`.

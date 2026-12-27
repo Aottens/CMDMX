@@ -118,7 +118,7 @@ jobs:
           }
           mkdir findings
           if [ "$KEEP" = true ]; then
-            cp earlier/findings.json earlier/round.txt findings/
+            cp earlier/* findings/
             echo "## Review kept" >> "$GITHUB_STEP_SUMMARY"
             echo "This push changed only low files and none a finding names, so the earlier review is kept (ARV-04)." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$HAS_TOKEN" != true ]; then
@@ -141,6 +141,8 @@ jobs:
           else
             printf '%s' "$OUTPUT" | jq '.findings' > findings/findings.json
             echo $((EARLIER_ROUND + 1)) > findings/round.txt
+            # Read after the review, so a push meanwhile makes the gate strict (ARV-06).
+            gh pr view "${{ github.event.pull_request.number }}" --json headRefOid --jq .headRefOid > findings/reviewed.txt || true
             echo "## Review findings (round $(cat findings/round.txt))" >> "$GITHUB_STEP_SUMMARY"
           fi
           scripts/risk-gate.py --table findings/findings.json >> "$GITHUB_STEP_SUMMARY"
@@ -205,7 +207,8 @@ jobs:
           # ponytail: checks still running are not failures here, and a superseded run does not count (only the latest per check); ARB-03's required checks hold the merge until they pass.
           gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" --jq .check_runs > check-runs.json
           round=$(cat findings/round.txt 2>/dev/null || echo 1)
-          scripts/risk-gate.py --base "origin/$BASE_REF" --findings findings/findings.json --round "$round" \
+          reviewed=$(cat findings/reviewed.txt 2>/dev/null || true)
+          scripts/risk-gate.py --base "origin/$BASE_REF" --findings findings/findings.json --round "$round" --reviewed="$reviewed" \
             --automerge "$AUTOMERGE" --check-runs check-runs.json --comment comment.md --body-out body.md | tee gate.txt
           echo "lane=$(head -n 1 gate.txt)" >> "$GITHUB_OUTPUT"
           { echo "## risk-gate"; cat gate.txt; } >> "$GITHUB_STEP_SUMMARY"
