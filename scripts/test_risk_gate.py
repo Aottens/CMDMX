@@ -139,6 +139,8 @@ def test_arv_04_low_only_push_keeps_the_review():
     assert gate.worst_impact(["STATE.md", "BACKLOG.md", "subprojects/app/STATE.md"]) == "low"
     assert gate.worst_impact(["STATE.md", "subprojects/app/Sources/X.swift"]) == "medium"
     assert gate.keep_review(["STATE.md", "IDEAS.md"], [f("minor", file="x.rs", line=7)])
+    # A decision is medium: a push with one in it is reviewed (RCD-13).
+    assert not gate.keep_review(["records/decisions/2026-12-28-x.md"], [])
     assert gate.keep_review(["STATE.md"], [])
     assert not gate.keep_review(["STATE.md", "subprojects/app/Sources/X.swift"], [])
     assert not gate.keep_review(["STATE.md", "CLAUDE.md"], [])
@@ -152,8 +154,9 @@ def test_arv_04_push_to_a_file_a_finding_names_is_reviewed_again():
 
 
 def test_arv_04_recording_never_starts_a_round():
-    found = [f("minor", file="BACKLOG.md", line=3), f("minor", file="STATE.md", line=5)]
-    assert gate.keep_review(["BACKLOG.md", "STATE.md"], found)
+    found = [f("minor", file="records/tasks/FIX-207.md", line=3), f("minor", file="STATE.md", line=5)]
+    assert gate.keep_review(["records/tasks/FIX-207.md", "STATE.md"], found)
+    assert gate.keep_review(["records/tasks/FIX-208.md", "records/owner/x.md"], [f("minor", file="x.rs", line=7)])
     # A subproject's STATE.md is not where findings are recorded: a finding on it is reviewed again.
     assert not gate.keep_review(["subprojects/app/STATE.md"], [f("minor", file="subprojects/app/STATE.md")])
 
@@ -189,12 +192,13 @@ def test_arv_05_path_table():
             ".github/review-prompt.md", "subprojects/visualiser/Cargo.lock", ".github/workflows/visualiser.yml"]
     medium = ["subprojects/app/Sources/App/Main.swift", "subprojects/engine/cmdmx-control/src/lib.rs",
               "subprojects/engine/profiles/par.json", "touchosc/generate.py", "scripts/check-tracking.py",
-              "scripts/dashboard.py", "DECISIONS.md", "subprojects/engine/INTERFACE.md",
+              "scripts/dashboard.py", "scripts/records.py", "DECISIONS.md", "records/decisions/2026-12-28-x.md", "subprojects/engine/INTERFACE.md",
               "subprojects/app/INTERFACE.md", "specs/modules/autoreview.md", "specs/PRD.md",
               "subprojects/visualiser/cmdmx-viz/src/main.rs", "subprojects/visualiser/cmdmx-scene/src/stage.rs",
               "subprojects/visualiser/Cargo.toml", "subprojects/engine/cmdmx-mcp/src/main.rs",
               "subprojects/engine/cmdmx-mcp/Cargo.toml"]
-    low = ["README.md", "STATE.md", "BACKLOG.md", "IDEAS.md", "subprojects/engine/STATE.md",
+    low = ["README.md", "STATE.md", "BACKLOG.md", "IDEAS.md", "records/tasks/FIX-207.md", "records/groups/fixes.md",
+           "records/ideas/IDEA-101.md", "records/owner/x.md", "subprojects/engine/STATE.md",
            "subprojects/website/manual/src/patch.md", "docs/research/x.md", "tests/manual/app-patch.md",
            "tests/fixtures/shows/church-demo.cmdmx.json", "tests/scenarios/eng-01-htp.json"]
     for path in high:
@@ -471,8 +475,9 @@ def test_arv_18_only_added_lines_record():
     assert "k.rs:1" not in text and "g.rs:2" not in text and "b/BACKLOG.md" not in text
 
 
-def gate_in_repo(tmp, findings, changed="docs/x.md", extra=()):
-    """Run the gate CLI in a throwaway repo whose last commit changes `changed`, against HEAD~1."""
+def gate_in_repo(tmp, findings, changed="docs/x.md", extra=(), also=None):
+    """Run the gate CLI in a throwaway repo whose last commit changes `changed`, against HEAD~1. `also` is
+    {path: text} that the commit writes too."""
     import json
     import shutil
     repo = Path(tmp) / "repo"
@@ -485,6 +490,9 @@ def gate_in_repo(tmp, findings, changed="docs/x.md", extra=()):
     git("commit", "-qm", "base")
     (repo / changed).parent.mkdir(parents=True, exist_ok=True)
     (repo / changed).write_text("x\n")
+    for name, text in (also or {}).items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text)
     git("add", ".")
     git("commit", "-qm", "change")
     path = Path(tmp) / "findings.json"
@@ -687,8 +695,18 @@ def test_arv_11_14_claude_md_has_the_fix_block():
         assert rule in block, rule
 
 
-def test_arv_13_backlog_has_fixes_from_reviews():
-    assert "### Fixes from reviews (ARV-13, ARV-14)" in (ROOT / "BACKLOG.md").read_text()
+def test_arv_13_records_have_the_group_fixes():
+    assert "# Fixes from reviews (ARV-13, ARV-14)" in (ROOT / "records/groups/fixes.md").read_text()
+
+
+def test_arv_18_rcd_13_a_finding_is_recorded_in_a_file_of_its_own():
+    import tempfile
+    found = [f("minor", file="docs/x.md", line=1)]
+    for where, recorded in (("records/tasks/FIX-207.md", True), ("records/owner/x.md", True), ("STATE.md", True),
+                            ("IDEAS.md", False), ("docs/y.md", False)):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = gate_in_repo(Path(tmp), found, also={where: "It is at `docs/x.md:1`.\n"}).stdout
+        assert ("not recorded: docs/x.md:1" not in out) == recorded, f"{where}: {out}"
 
 
 def test_arv_16_shadow_run_file_lists_five_prs():

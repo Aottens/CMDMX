@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""Check that BACKLOG.md, IDEAS.md and the run files are kept up to date (run by CI, also locally).
+"""Check that the records, STATE.md and the run files are kept up to date (run by CI, also locally).
 
-- Every BACKLOG id is used once.
-- Every BACKLOG row's Status starts with todo, doing, done, gate3 or blocked.
-- A gate3 status names a checklist path (in backticks) that exists.
-- Every `### IDEA-nn` section in IDEAS.md has an index row, and every row a section.
-- A task status named in an IDEAS index row ("VS2-26 todo") matches its BACKLOG row.
+The records (specs/modules/records.md):
+- RCD-02/03: a task file has its heading, Status, Size, Group, Spec and sentence; a gate3 names a checklist that
+  exists; gate3 and blocked say under `## Owner`, in at most OWNER_MAX_LINES lines, what is waited for. An owner file
+  has a title, `Kind: decide|do`, a text and, when answered, `(owner, <date>)`.
+- RCD-05/06: an idea file has its heading, Status, Phase and Module; no idea says that a task is open. A decision file
+  is dated, titled, and `Changes:` names a decision that exists. Every `### IDEA-nn` in IDEAS.md has a row and back.
+- RCD-07: BACKLOG.md and DECISIONS.md are history: every row is done and, against the base commit, neither file
+  changes (but for the PR that brings in records/). IDEAS.md takes no id above IDEAS_MAX.
+- RCD-08/TRK-09: an id is used once, over the files and the history.
+- RCD-09: STATE.md has exactly STATE_SECTIONS, at most STATE_MAX_LINES lines of STATUS_MAX_WIDTH characters and no
+  version number. README.md's `## Status` has at most STATUS_MAX_LINES lines of STATUS_MAX_WIDTH characters, no version
+  number and names no task. ## Next names an open task, and ## Status links groups that have one: these two fail a PR
+  that finishes a task and are a `warning:` on any other.
+
 - A run file from 2026-10-24 on has `## Open points`: `- none`, or one line per point ending in
-  `→ <where it went>` (a BACKLOG id, an IDEA id or an existing file in backticks).
+  `→ <where it went>` (a task id, an IDEA id or an existing file in backticks).
 - A run file with `-LD-` in its name has every section of LD_SECTIONS (LDR-18).
-- README.md's `## Status` has at most STATUS_MAX_LINES lines of STATUS_MAX_WIDTH characters, no version
-  number (link the latest release), and names a not-yet-done BACKLOG id (what is next), none done.
-- STATE.md (TRK-01..03): exactly STATE_SECTIONS, at most STATE_MAX_LINES lines of STATUS_MAX_WIDTH characters, no
-  version number, no done task named; ## Next names an open task; every gate3 task is under
-  ## Waiting on the owner, every blocked task under ## Blocked and only those there.
-- With PR_TITLE set (TRK-10): every backlog task id in the title is not `todo` (the PR updates its row), unless
+- With PR_TITLE set (TRK-10): every task id in the title is not `todo` (the PR updates its status), unless
   the title starts with `specs:`, and PR_BODY has a `## Tracking` section.
 - With a `specs:` PR_TITLE (RSC-09): PR_BODY has a `## Research` section holding the path of an existing
   docs/research/<topic>.md, or `none needed:` with a reason on the same line.
@@ -22,10 +26,9 @@
   `## Choices` section with `none needed: <why>` or at most MAX_CHOICES answered questions, none left open.
 
 With --summary <base> it prints, in Markdown, what this branch changes against <base>: new and
-moved BACKLOG and IDEAS rows and the open points of the run files it touches. CI writes it to the
-job summary; paste it into the PR description under "## Tracking". It also warns (never fails)
-when subprojects/app/Sources changes without subprojects/website/manual/ (WEB-33), and when a row
-moved to done/gate3 but README `## Status` is unchanged.
+moved tasks and ideas, new decisions, owner files added, answered or removed, and the open points of the run files it
+touches. CI writes it to the job summary; paste it into the PR description under "## Tracking". It also warns (never
+fails) when subprojects/app/Sources changes without subprojects/website/manual/ (WEB-33).
 
 Usage: scripts/check-tracking.py [--summary origin/main]  (PR_TITLE="core: … (VS2-26)" to check a title)
 """
@@ -37,33 +40,23 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import records
+from records import TASK
+
 ROOT = Path(__file__).resolve().parent.parent
 STATUSES = ("todo", "doing", "done", "gate3", "blocked")
-TASK = r"[A-Z][A-Z0-9]*-[0-9A-Za-z.]+"
+SIZES = ("S", "M", "L", "XL")
+IDEAS_MAX = 100
+OWNER_MAX_LINES = 5
 RUNS_FROM = "2026-10-24"
 STATUS_MAX_LINES = 8
 STATUS_MAX_WIDTH = 120
-STATE_MAX_LINES = 70
+STATE_MAX_LINES = 40
 LD_SECTIONS = ["Build", "Scenarios", "What the LD tried", "Where it got stuck", "What it could not find",
                "Manual and app disagree", "Safety", "Open points"]
-STATE_SECTIONS = ["Now", "Next", "Waiting on the owner", "Blocked", "Owner to decide", "Good to know"]
+STATE_SECTIONS = ["Now", "Next", "Good to know"]
 MAX_CHOICES = 3
-errors = []
-
-
-def backlog_rows(text):
-    """{id: (line number, task text, status cell)} of every BACKLOG table row."""
-    rows = {}
-    for n, line in enumerate(text.splitlines(), 1):
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if line.startswith("| ") and cells[0] not in ("Id", "---"):
-            rows[cells[0]] = (n, cells[1], cells[-1])
-    return rows
-
-
-def idea_rows(text):
-    """{IDEA-nn: (idea text, status cell)} of the IDEAS index table."""
-    return {m[0]: (m[1].strip(), m[2].strip()) for m in re.findall(r"^\| (IDEA-\d+) \|([^|]*)\|([^|]*)\|", text, re.M)}
+errors, warnings = [], []
 
 
 def open_points(text):
@@ -78,32 +71,113 @@ def status_text(readme):
     return m.group(1) if m else ""
 
 
-backlog_text = (ROOT / "BACKLOG.md").read_text()
-backlog = backlog_rows(backlog_text)
-for task, count in Counter(re.findall(r"^\| ([^|]+?) \|", backlog_text, re.M)).items():
-    if count > 1 and task not in ("Id", "---"):
-        errors.append(f"BACKLOG.md: {task} is used by {count} rows; one row would hide the other's status")
-status = {task: cell.split(":")[0].split(" ")[0] for task, (_, _, cell) in backlog.items()}
-for task, (n, _, cell) in backlog.items():
-    if status[task] not in STATUSES:
-        errors.append(f"BACKLOG.md:{n}: {task} status must start with one of {', '.join(STATUSES)}: {cell[:60]}")
-    if status[task] == "gate3":
-        path = re.match(r"gate3: `([^`]+)`", cell)
-        if not path or not (ROOT / path.group(1)).exists():
-            errors.append(f"BACKLOG.md:{n}: {task} gate3 needs an existing checklist: gate3: `tests/…`")
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
 
-ideas_text = (ROOT / "IDEAS.md").read_text()
-ideas = idea_rows(ideas_text)
-sections = set(re.findall(r"^### (IDEA-\d+)\b", ideas_text, re.M))
-for idea in sorted(sections - set(ideas)):
+
+def base_commit():
+    """The commit this branch is compared with, or "" (only a pull_request run must have one)."""
+    in_ci = os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+    # In CI, HEAD is the merge commit GitHub made and its first parent is main as it was then; origin/main may
+    # have moved on since. Elsewhere it is where the branch left main.
+    base = git("rev-parse", "--verify", "-q", "HEAD^1").strip() if in_ci else git("merge-base", "origin/main", "HEAD").strip()
+    if in_ci and not base:
+        errors.append("cannot compare with main: HEAD has no first parent (fetch-depth: 2 in tracking.yml)")
+    return base
+
+
+files = records.read()
+tasks, ideas, decisions = records.tasks(files), records.ideas(files), records.decisions(files)
+status = {id: task.state for id, task in tasks.items()}
+base = base_commit()
+old_files = records.read(base) if base else {}
+old_tasks = records.tasks(old_files)
+had_records = any(path.startswith("records/") for path in old_files)
+
+if had_records:  # RCD-07
+    for name in ("BACKLOG.md", "DECISIONS.md"):
+        if files.get(name) != old_files.get(name):
+            errors.append(f"{name} is history and is not changed any more; write a file in records/")
+
+rows = list(records.backlog_rows(files.get("BACKLOG.md", "")))
+for n, cells, _ in rows:
+    if status[cells[0]] != "done" and tasks[cells[0]].where.startswith("BACKLOG.md"):
+        errors.append(f"BACKLOG.md:{n}: {cells[0]} is not done; an open task is a file in records/tasks/")
+
+# RCD-08, TRK-09
+used = [cells[0] for _, cells, _ in rows] + [id for _, id, _ in records.folder(files, "tasks")]
+used += [id for id, idea in records.ideas({"IDEAS.md": files.get("IDEAS.md", "")}).items()]
+used += [id for _, id, _ in records.folder(files, "ideas")]
+for id, count in Counter(used).items():
+    if count > 1:
+        errors.append(f"{id} is used by {count} records; one would hide the other (`scripts/records.py new <prefix>`)")
+
+for path, id, text in records.folder(files, "tasks"):  # RCD-02, RCD-03
+    cell, state = tasks[id].status, status[id]
+    if text.split("\n", 1)[0].strip() != f"# {id}":
+        errors.append(f"{path}: the heading must be `# {id}`, as the file is named")
+    for name in ("Status", "Size", "Group", "Spec"):
+        if not records.field(text, name):
+            errors.append(f"{path}: needs a `{name}:` line")
+    if cell and state not in STATUSES:
+        errors.append(f"{path}: status must start with one of {', '.join(STATUSES)}: {cell[:60]}")
+    if tasks[id].size and tasks[id].size not in SIZES:
+        errors.append(f"{path}: Size must be one of {', '.join(SIZES)}")
+    if tasks[id].slug and f"records/groups/{tasks[id].slug}.md" not in files:
+        errors.append(f"{path}: Group `{tasks[id].slug}` has no file in records/groups/")
+    if not tasks[id].text:
+        errors.append(f"{path}: needs the task in one sentence below its fields")
+    if state == "gate3":
+        checklist = re.match(r"gate3: `([^`]+)`", cell)
+        if not checklist or not (ROOT / checklist.group(1)).exists():
+            errors.append(f"{path}: gate3 needs an existing checklist: gate3: `tests/…`")
+    if state in ("gate3", "blocked"):
+        said = [line for line in tasks[id].owner.splitlines() if line.strip()]
+        if not said:
+            errors.append(f"{path}: {state} needs a `## Owner` section: what he must do, or what it waits for")
+        if len(said) > OWNER_MAX_LINES:
+            errors.append(f"{path}: ## Owner has {len(said)} lines, at most {OWNER_MAX_LINES} lines")
+
+for path, item in records.owner(files).items():  # RCD-03
+    if not item.title:
+        errors.append(f"{path}: must start with `# <title>`")
+    if item.kind not in ("decide", "do"):
+        errors.append(f"{path}: needs `Kind: decide` or `Kind: do`")
+    if item.answer is not None and not re.fullmatch(r".*\w.* \(owner, \d{4}-\d\d-\d\d\)", item.answer):
+        errors.append(f"{path}: Answer must be `Answer: <what he said> (owner, <YYYY-MM-DD>)`")
+    if not item.body:
+        errors.append(f"{path}: needs a text that says what he must decide or do")
+
+for path, id, text in records.folder(files, "ideas"):  # RCD-05
+    if not records.heading(text).startswith(f"{id} — "):
+        errors.append(f"{path}: the heading must be `# {id} — <title>`, as the file is named")
+    for name in ("Status", "Phase", "Module"):
+        if not records.field(text, name):
+            errors.append(f"{path}: needs a `{name}:` line")
+
+history = files.get("IDEAS.md", "")
+said_open = rf"({TASK})(?: #\d+)?`?,? (?:(?:is|at|still) )*(?:todo|doing|gate ?3|blocked)\b"
+for path, text in [("IDEAS.md", history)] + [(path, text) for path, _, text in records.folder(files, "ideas")]:
+    for id in dict.fromkeys(re.findall(said_open, text)):
+        if id in status:
+            errors.append(f"{path}: says how {id} stands; name the task only, the overview adds its status (RCD-05)")
+
+indexed = set(re.findall(r"^\| (IDEA-\d+) \|", history, re.M))
+headed = set(re.findall(r"^### (IDEA-\d+)\b", history, re.M))
+for idea in sorted(headed - indexed):
     errors.append(f"IDEAS.md: {idea} has a section but no row in the index table")
-for idea in sorted(set(ideas) - sections):
+for idea in sorted(indexed - headed):
     errors.append(f"IDEAS.md: {idea} has an index row but no section")
-for idea, (_, cell) in ideas.items():
-    for ids, said in re.findall(rf"((?:{TASK}(?: #\d+)?(?:,| and)? )+)({'|'.join(STATUSES)})\b", cell):
-        for task in re.findall(TASK, ids):
-            if task in status and status[task] != said:
-                errors.append(f"IDEAS.md: {idea} says {task} {said}, BACKLOG says {status[task]}")
+for idea in sorted(i for i in indexed | headed if int(i[5:]) > IDEAS_MAX):
+    errors.append(f"IDEAS.md: {idea} is new; a new idea is a file in records/ideas/")
+
+known = {f"{d.date} — {d.title}" for d in decisions}
+for path, name, text in records.folder(files, "decisions"):  # RCD-06
+    if not re.match(r"\d{4}-\d\d-\d\d-", name) or not records.heading(text):
+        errors.append(f"{path}: a decision is `<YYYY-MM-DD>-<slug>.md` and starts with `# <title>`")
+    for old in records.changes(text):
+        if old not in known:
+            errors.append(f"{path}: Changes names no decision: {old[:60]}")
 
 for run in sorted(ROOT.glob("tests/*/runs/*.md")):
     if run.name[:10] < RUNS_FROM:
@@ -127,24 +201,6 @@ for run in sorted(ROOT.glob("tests/*/runs/*.md")):
             errors.append(f"{where}: open point needs `→ <BACKLOG id | IDEA id | `existing file`>`: {point[:60]}")
 
 
-def backlog_ids(text):
-    """The BACKLOG ids named in text, in order. TASK also takes a file suffix (`P1-38.md`) and trailing
-    punctuation, so a match drops `.<part>` from its end until it is an id; ids like UX-02.0 keep their dot."""
-    found = []
-    for i in re.findall(TASK, text):
-        i = i.rstrip(".,")
-        while i not in status and "." in i:
-            i = i.rsplit(".", 1)[0]
-        if i in status:
-            found.append(i)
-    return found
-
-
-def named(text):
-    """The BACKLOG ids named in text."""
-    return set(backlog_ids(text))
-
-
 readme = (ROOT / "README.md").read_text()
 status_lines = [line for line in status_text(readme).splitlines() if line.strip()]
 if len(status_lines) > STATUS_MAX_LINES:
@@ -155,20 +211,22 @@ for line in status_lines:
 status_blob = "\n".join(status_lines)
 if re.search(r"\bv?\d+\.\d+\.\d+\b", status_blob):
     errors.append("README.md: ## Status names a version number; link the latest release instead, a version there is stale once a tag is pushed")
-status_ids = backlog_ids(status_blob)
-if not status_ids:
-    errors.append("README.md: ## Status names no BACKLOG id; name what is next")
-for task in dict.fromkeys(status_ids):
-    if status[task] == "done":
-        errors.append(f"README.md: ## Status names {task}, which is done; rewrite the status")
+for task in dict.fromkeys(records.named(status_blob, status)):
+    errors.append(f"README.md: ## Status names {task}; link what is next as a group (records/groups/<slug>.md)")
 
+# RCD-09: two builds can together finish the last open task, so these only fail the PR that finishes one.
+finishes = any(state == "done" and id in old_tasks and old_tasks[id].state != "done" for id, state in status.items())
+late = errors if finishes else warnings
+groups = re.findall(r"records/groups/([\w.-]+)\.md", status_blob)
+if not groups:
+    late.append("README.md: ## Status links no group; link what is next (records/groups/<slug>.md)")
+for slug in dict.fromkeys(groups):
+    if f"records/groups/{slug}.md" not in files:
+        errors.append(f"README.md: ## Status links records/groups/{slug}.md, which does not exist")
+    elif not any(t.slug == slug and t.state != "done" for t in tasks.values()):
+        late.append(f"README.md: ## Status links the group {slug}, which has no open task; rewrite the status")
 
-def state_section(text, title):
-    m = re.search(rf"^## {title}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
-    return m.group(1) if m else ""
-
-
-state = (ROOT / "STATE.md").read_text()
+state = files.get("STATE.md", "")
 if re.findall(r"^## (.+)$", state, re.M) != STATE_SECTIONS:
     errors.append(f"STATE.md: its sections must be exactly: {', '.join(STATE_SECTIONS)}")
 if len(state.splitlines()) > STATE_MAX_LINES:
@@ -178,18 +236,8 @@ for n, line in enumerate(state.splitlines(), 1):
         errors.append(f"STATE.md:{n}: {len(line)} characters, at most {STATUS_MAX_WIDTH}")
 if re.search(r"\bv?\d+\.\d+\.\d+\b", state):
     errors.append("STATE.md: names a version number; a version there is stale once a tag is pushed")
-for task in sorted(named(state)):
-    if status[task] == "done":
-        errors.append(f"STATE.md: names {task}, which is done; rewrite the handoff")
-if not any(status[t] != "done" for t in named(state_section(state, "Next"))):
-    errors.append("STATE.md: ## Next names no open BACKLOG task; say what is next")
-waiting, blocked = named(state_section(state, "Waiting on the owner")), named(state_section(state, "Blocked"))
-for task in sorted(t for t in status if status[t] == "gate3" and t not in waiting):
-    errors.append(f"STATE.md: {task} is gate3 in BACKLOG but not under ## Waiting on the owner")
-for task in sorted(t for t in status if status[t] == "blocked" and t not in blocked):
-    errors.append(f"STATE.md: {task} is blocked in BACKLOG but not under ## Blocked")
-for task in sorted(t for t in blocked if status[t] != "blocked"):
-    errors.append(f"STATE.md: {task} is under ## Blocked but {status[task]} in BACKLOG")
+if not any(status[t] != "done" for t in records.named(records.sections(state).get("Next", ""), status)):
+    late.append("STATE.md: ## Next names no open task; say what is next")
 
 if os.environ.get("PR_TITLE") and "## Tracking" not in os.environ.get("PR_BODY", ""):
     errors.append("PR description: add a `## Tracking` section with `scripts/check-tracking.py --summary origin/main`")
@@ -197,7 +245,7 @@ if os.environ.get("PR_TITLE") and "## Tracking" not in os.environ.get("PR_BODY",
 title = os.environ.get("PR_TITLE", "")
 for task in [] if title.startswith("specs:") else re.findall(TASK, title):  # TRK-10
     if status.get(task) == "todo":
-        errors.append(f"BACKLOG.md: {task} is in the PR title but still todo; set it to done (date, #PR)")
+        errors.append(f"{tasks[task].where}: {task} is in the PR title but still todo; set it to done (date, #PR)")
 
 def pr_section(name):
     """The text under `## <name>` in PR_BODY, or "" when the section is missing."""
@@ -212,19 +260,9 @@ if title.startswith("specs:"):  # RSC-09
         errors.append("PR description: a `specs:` PR needs a `## Research` section with an existing `docs/research/<topic>.md` or `none needed: <why>`")
 
 
-def git(*args):
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
-
-
 def changed_criteria():
     """The files under specs/ whose criteria this branch changes, by the risk gate's own rule (ARV-05)."""
-    in_ci = os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
-    # In CI, HEAD is the merge commit GitHub made and its first parent is main as it was then; origin/main may
-    # have moved on since. Elsewhere it is where the branch left main.
-    base = git("rev-parse", "--verify", "-q", "HEAD^1").strip() if in_ci else git("merge-base", "origin/main", "HEAD").strip()
     if not base:
-        if in_ci:
-            errors.append("CHO-11: cannot compare the criteria with main: HEAD has no first parent (fetch-depth: 2 in tracking.yml)")
         return []
     spec = importlib.util.spec_from_file_location("risk_gate", ROOT / "scripts/risk-gate.py")
     gate = importlib.util.module_from_spec(spec)
@@ -256,18 +294,29 @@ if title:  # CHO-11
 
 def summary(base):
     out = [f"### Tracking changes against `{base}`", ""]
-    old = backlog_rows(git("show", f"{base}:BACKLOG.md"))
-    for task, (_, text, cell) in backlog.items():
-        if task not in old:
-            out.append(f"- **New task {task}** ({cell}): {text[:140]}")
-        elif old[task][2] != cell:
-            out.append(f"- **{task}** {old[task][2][:60]} → **{cell[:100]}** — {text[:80]}")
-    old_ideas = idea_rows(git("show", f"{base}:IDEAS.md"))
-    for idea, (text, cell) in ideas.items():
-        if idea not in old_ideas:
-            out.append(f"- **New idea {idea}** ({cell}): {text}")
-        elif old_ideas[idea][1] != cell:
-            out.append(f"- **{idea}** {old_ideas[idea][1]} → **{cell}** — {text}")
+    before = records.read(base)
+    old = records.tasks(before)
+    for id, task in tasks.items():
+        if id not in old:
+            out.append(f"- **New task {id}** ({task.status}): {task.text[:140]}")
+        elif old[id].status != task.status:
+            out.append(f"- **{id}** {old[id].status[:60]} → **{task.status[:100]}** — {task.text[:80]}")
+    old_ideas = records.ideas(before)
+    for id, idea in ideas.items():
+        if id not in old_ideas:
+            out.append(f"- **New idea {id}** ({idea.status}): {idea.title}")
+        elif old_ideas[id].status != idea.status:
+            out.append(f"- **{id}** {old_ideas[id].status} → **{idea.status}** — {idea.title}")
+    old_decisions = {(d.date, d.title) for d in records.decisions(before)}
+    out += [f"- **New decision** {d.date}: {d.title}" for d in decisions if (d.date, d.title) not in old_decisions]
+    if any(path.startswith("records/") for path in before):  # else every owner file is the migration's
+        was, now = records.owner(before), records.owner(files)
+        for path, item in now.items():
+            if path not in was:
+                out.append(f"- **For the owner** ({item.kind}): {item.title}")
+            if item.answer and (path not in was or was[path].answer != item.answer):
+                out.append(f"- **Answered** {item.title}: {item.answer}")
+        out += [f"- **Removed for the owner:** {was[path].title}" for path in was if path not in now]
     for name in git("diff", "--name-only", base, "--", "tests/manual/runs", "tests/hardware/runs").split():
         points = open_points((ROOT / name).read_text()) if (ROOT / name).exists() else None
         out.append(f"- Run `{name}`, open points: " + ("none" if not points or points == ["none"] else ""))
@@ -276,17 +325,15 @@ def summary(base):
     if any(f.startswith("subprojects/app/Sources") for f in changed) and not any(
             f.startswith("subprojects/website/manual/") for f in changed):
         out.append("- **Warning (WEB-33):** changes subprojects/app/Sources but not the manual (subprojects/website/manual/)")
-    moved = [t for t, (_, _, cell) in backlog.items() if status[t] in ("done", "gate3")
-             and (old[t][2].split(":")[0].split(" ")[0] if t in old else "") != status[t]]
-    if moved and status_text(readme) == status_text(git("show", f"{base}:README.md")):
-        out.append(f"- **Warning:** {', '.join(moved)} finished but README ## Status did not change: is it still true?")
     if len(out) == 2:
-        out.append("No BACKLOG, IDEAS or run-file changes.")
+        out.append("No record or run-file changes.")
     return "\n".join(out)
 
 
 if "--summary" in sys.argv:
     print(summary(sys.argv[sys.argv.index("--summary") + 1]))
     print()
+for warning in warnings:
+    print(f"warning: {warning}")
 print("\n".join(errors) or "tracking ok")
 sys.exit(1 if errors else 0)
