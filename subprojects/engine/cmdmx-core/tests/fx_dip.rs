@@ -982,6 +982,101 @@ fn fx_108_a_dip_and_a_chase_of_the_same_shape_crossfade() {
     at(&e, P1, 128);
 }
 
+/// Finding of #649: the look is on the strip, the dips are on its two cells, which have real channels.
+#[test]
+fn fx_108_a_dip_on_the_cells_of_a_whole_look_starts_the_fall_per_cell() {
+    let full = json!({ "902": { "Dimmer": 1.0 } });
+    for (look_time, dip_time) in [(2.0, 2.0), (5.0, 0.0)] {
+        let mut e = rig(json!([
+            with(
+                pb(1, full.clone(), json!([])),
+                json!({ "release_time": look_time })
+            ),
+            with(
+                pb(
+                    2,
+                    json!({}),
+                    json!([dip(&["902.1"], 1.0, 0.0), dip(&["902.2"], 0.5, 0.0)])
+                ),
+                json!({ "release_time": dip_time })
+            )
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        assert_eq!((dmx(&e, STRIP), dmx(&e, STRIP + 1)), (0, 128));
+        e.release_scope(ReleaseScope::All, 0.0).unwrap();
+        e.tick(0.025);
+        assert_eq!((dmx(&e, STRIP), dmx(&e, STRIP + 1)), (0, 128));
+        only_down(&mut e, STRIP, 0.025, 1.025, "the cell at the bottom");
+        at(&e, STRIP + 1, (128.0 * (1.0 - 1.0 / look_time)) as u8);
+    }
+}
+
+/// Finding of #649, older than dips: 50 % with its own relative sine of 50 % at its low point stands at 25 %.
+#[test]
+fn fx_108_a_release_counts_the_relative_effects_that_go_with_it() {
+    let mut low = wave("Sine", &["201"], 0.5, 0.0, "Over");
+    low["params"]["mode"] = json!("Relative");
+    let two = json!({ "release_time": 2.0 });
+    let half = json!({ "201": { "Dimmer": 0.5 } });
+    for own in [true, false] {
+        let (a, b) = if own {
+            (json!([low.clone()]), json!([]))
+        } else {
+            (json!([]), json!([low.clone()]))
+        };
+        let mut e = rig(json!([
+            with(pb(1, half.clone(), a), two.clone()),
+            with(pb(2, json!({}), b), two.clone())
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        let from = dmx(&e, P1);
+        assert!(from < 70, "{from}");
+        e.release_scope(ReleaseScope::All, 0.0).unwrap();
+        e.tick(0.025);
+        at(&e, P1, from);
+        tick_to(&mut e, 0.025, 1.025);
+        at(&e, P1, from / 2);
+    }
+    // One that stays on goes on acting on the light that falls: nothing jumps, and nothing counts twice.
+    let mut e = rig(json!([
+        with(pb(1, half, json!([])), two),
+        pb(2, json!({}), json!([low]))
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    let from = dmx(&e, P1);
+    e.release_playback(1, 0.0).unwrap();
+    e.tick(0.025);
+    at(&e, P1, from);
+}
+
+/// A look under one of a higher priority is not on stage: released together, it does not flash up when the
+/// one on top is gone.
+#[test]
+fn fx_108_a_look_that_is_not_on_stage_does_not_flash_up_on_the_way_out() {
+    for level in [0.0, 0.3] {
+        let mut e = rig(json!([
+            with(look(1.0), json!({ "release_time": 5.0 })),
+            with(
+                pb(2, json!({ "201": { "Dimmer": level } }), json!([])),
+                json!({ "release_time": 1.0, "priority": "High" })
+            )
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        at(&e, P1, (level * 255.0) as u8);
+        e.release_scope(ReleaseScope::All, 0.0).unwrap();
+        only_down(&mut e, P1, 0.0, 5.2, &format!("on top at {level}"));
+        assert_eq!(dmx(&e, P1), 0);
+    }
+}
+
 // ---------- FX-109: what ends it at once ----------
 
 #[test]

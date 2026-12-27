@@ -1446,6 +1446,9 @@ pub(crate) struct Release {
     pub(crate) start: Option<Timestamp>,
     pub(crate) duration: f32,
     pub(crate) entries: BTreeMap<Item, BTreeMap<String, (Value, Value)>>,
+    /// FX-108: of a fall that holds a master Dimmer, the factor each virtual cell Dimmer had on stage at the
+    /// Release; a cell not here had 1.
+    pub(crate) cells: BTreeMap<Item, f32>,
 }
 
 impl Release {

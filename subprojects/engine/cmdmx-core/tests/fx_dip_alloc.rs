@@ -96,3 +96,43 @@ fn fx_105_a_dip_allocates_nothing_per_tick() {
     let falling = steady(&mut dip, 160);
     assert!(falling <= base, "falling: {falling}, a chase: {base}");
 }
+
+/// FIX-214: the fall of a look over dipped cells, with their own channels and with virtual Dimmers, against the same
+/// rig with the look standing.
+#[test]
+fn fx_108_a_fall_over_dipped_cells_allocates_nothing_per_tick() {
+    let rgb = |a: u16| {
+        json!({ "attributes": [], "colour": { "system": "RGB", "components": [
+        { "channel": a }, { "channel": a + 1 }, { "channel": a + 2 } ] } })
+    };
+    let dimmer = |c: u16| json!({ "name": "Dimmer", "group": "I", "kind": "Htp", "channel": c });
+    let mode = |footprint: u16, attributes, cells| {
+        json!({ "manufacturer": "T", "model": "T", "source": "channel-list", "modes": [
+            { "name": "m", "footprint": footprint, "attributes": attributes, "cells": cells } ] })
+    };
+    let own = |c: u16| json!({ "attributes": [dimmer(c)] });
+    let cells = ["901.1", "901.2", "902.1", "902.2"];
+    let scenario: Scenario = serde_json::from_value(json!({
+        "spec": "FX-108",
+        "profiles": { "bar": mode(7, json!([dimmer(1)]), json!([rgb(2), rgb(5)])),
+            "strip": mode(2, json!([]), json!([own(1), own(2)])) },
+        "patch": [ { "id": 901, "profile": "bar", "universe": 1, "address": 1 },
+            { "id": 902, "profile": "strip", "universe": 1, "address": 11 } ],
+        "playbacks": [
+            { "id": 1, "release_time": 60.0, "cues": [ { "values":
+                { "901": { "Dimmer": 1.0 }, "902": { "Dimmer": 1.0 } } } ] },
+            { "id": 2, "cues": [ { "values": {}, "effects": [
+                { "shape": { "Wave": "Sine" }, "attributes": ["Dimmer"], "members": cells, "blend": "Multiply",
+                  "params": { "size": 0.8, "bpm": 60.0, "mode": "Absolute" } } ] } ] },
+        ],
+        "expect": [],
+    }))
+    .unwrap();
+    let mut e = build_engine(&scenario).unwrap();
+    e.set_fader(1, 1.0, 0.0).unwrap();
+    e.set_fader(2, 1.0, 0.0).unwrap();
+    let base = steady(&mut e, 0);
+    e.release_playback(1, 2.0).unwrap();
+    let falling = steady(&mut e, 80);
+    assert!(falling <= base, "falling: {falling}, standing: {base}");
+}

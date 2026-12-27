@@ -127,6 +127,13 @@ pub(super) struct TimelineRun {
 }
 
 impl TimelineRun {
+    /// The playbacks the timeline drives: a Release of it takes them along (TML-06).
+    pub(super) fn driven(&self) -> impl Iterator<Item = PlaybackId> + '_ {
+        self.tracks.iter().filter(|t| t.driven).map(|t| t.playback)
+    }
+}
+
+impl TimelineRun {
     /// Back to 0; a wake is a position, so it moves along and keeps its time left.
     fn rewind(&mut self) {
         for (at, _) in self.tracks.iter_mut().filter_map(|t| t.wake.as_mut()) {
@@ -522,6 +529,21 @@ impl Engine {
         now: Timestamp,
         keep: Option<&[PlaybackId]>,
     ) {
+        let going: Vec<PlaybackId> = (run.driven())
+            .filter(|id| !keep.is_some_and(|k| k.contains(id)))
+            .collect();
+        let mut falls = self.release_falls(&going, now);
+        self.timeline_release_with(run, now, keep, &mut falls);
+    }
+
+    /// `timeline_release_run` with falls that are worked out already (FX-108: Release all).
+    pub(super) fn timeline_release_with(
+        &mut self,
+        run: TimelineRun,
+        now: Timestamp,
+        keep: Option<&[PlaybackId]>,
+        falls: &mut BTreeMap<PlaybackId, Release>,
+    ) {
         for t in run.tracks.iter().filter(|t| t.driven) {
             if keep.is_some_and(|k| k.contains(&t.playback)) {
                 // TML-11: the link goes over with its list (a killed list has none, PBK-25).
@@ -536,7 +558,7 @@ impl Engine {
                 }
                 continue;
             }
-            self.release_inner(t.playback, now);
+            self.release_now(t.playback, falls.remove(&t.playback), true, now);
             if let Some(state) = self.states.get_mut(&t.playback) {
                 state.over = None;
             }
@@ -1596,6 +1618,7 @@ impl Engine {
         };
         let list = self.playbacks.get(&pb).is_some_and(is_list);
         let Some(n) = cue else {
+            self.timeline_masters(run, pb, s);
             self.release_inner(pb, s);
             self.update_one(pb, s); // the falls count from `s`
             return;
@@ -1609,6 +1632,24 @@ impl Engine {
         self.fire(pb);
         self.update_one(pb, s);
         self.take_link(run, ti, pos, s);
+    }
+
+    /// FX-108: a release starts from the level on stage, which looks of a higher priority and values on cells decide
+    /// too, so their masters are brought to `s` first: a jump has not ticked them, and playing has them a tick behind.
+    /// Both must give the same frames (TML-09).
+    fn timeline_masters(&mut self, run: &TimelineRun, going: PlaybackId, s: Timestamp) {
+        let Some(own) = self.playbacks.get(&going).map(|p| p.priority) else {
+            return;
+        };
+        for t in run.tracks.iter().filter(|t| t.playback != going) {
+            let on_cells = |p: &Playback| {
+                (p.values().into_iter().flatten()).any(|(item, _)| item.cell.is_some())
+            };
+            let counts = |p: &&Playback| !is_list(p) && (p.priority > own || on_cells(p));
+            if self.playbacks.get(&t.playback).filter(counts).is_some() {
+                self.update_one(t.playback, s);
+            }
+        }
     }
 
     /// CUE-20: an armed link is the timeline's, so it stands still while it is paused.
@@ -2045,6 +2086,7 @@ impl Engine {
                 palettes: &self.palettes,
                 swop_owner: self.swop_owner,
                 only: holding.map(|_| (on.as_slice(), going.as_slice())),
+                no_falls: false,
             };
             for same in group.chunk_by(|a, b| a.0 == b.0) {
                 let Some(&(item, ..)) = same.first() else {
