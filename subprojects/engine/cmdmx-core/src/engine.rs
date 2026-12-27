@@ -14377,17 +14377,7 @@ impl<'a> LetGo<'a> {
         let Some(fixture) = self.engine.fixtures.get(&item.fixture) else {
             return value;
         };
-        let of = StackOf {
-            item,
-            attribute: l.name,
-            group: l.group,
-            htp: true,
-            merged: None,
-        };
-        let bottom = stack_bottom(&self.effects, of);
-        let at = (Value::Level(value), 1.0, self.now);
-        let resolve = |s| resolve_stored(self.effects.palettes, item, fixture, mode, l.name, s);
-        stack_up(&self.effects, of, &bottom, at, &resolve).map_or(value, |v| v.level())
+        stacked(&self.effects, (fixture, mode, l), item, value, self.now)
     }
 
     /// What playback `id` shows on the attribute from its own `level`: its shape in the level's place (FX-63),
@@ -14572,8 +14562,11 @@ impl<'a> LetGo<'a> {
                 continue;
             }
             for (cell, c) in self.cells(item.fixture) {
-                if let Some(k) = self.cell_factor(fixture, mode, c).filter(|k| *k < 1.0) {
-                    cells.insert(cell, k);
+                if let Some(f) = self
+                    .cell_factor(fixture, mode, c)
+                    .filter(|f| *f != (1.0, 1.0))
+                {
+                    cells.insert(cell, f);
                 }
             }
         }
@@ -14585,8 +14578,9 @@ impl<'a> LetGo<'a> {
         })
     }
 
-    /// The factor a virtual cell Dimmer has on stage, as the playbacks give it.
-    fn cell_factor(&self, fixture: &Fixture, mode: &Mode, c: u16) -> Option<f32> {
+    /// The factor a virtual cell Dimmer has on stage, as the playbacks give it, and what the dips and the
+    /// effects made of it (see [`Release::cells`]).
+    fn cell_factor(&self, fixture: &Fixture, mode: &Mode, c: u16) -> Option<(f32, f32)> {
         if !mode.virtual_cell_dimmer(c) {
             return None;
         }
@@ -14598,6 +14592,11 @@ impl<'a> LetGo<'a> {
         };
         let merged = merge(Parts::All, &|_| false);
         let base = merged.map_or(l.default, |c| c.value);
+        let under = std::cell::Cell::new((base.level(), 1.0));
+        let keep = |u: UnderDips| {
+            under.set((u.undipped, u.dip));
+            u.value
+        };
         let v = with_effect(
             &self.effects,
             item,
@@ -14605,12 +14604,15 @@ impl<'a> LetGo<'a> {
             (base, merged),
             1.0,
             self.now,
-            (None, Some(&|v| v), &Default::default()),
+            (None, Some(&keep), &Default::default()),
             (&merge, &|s| {
                 resolve_stored(self.effects.palettes, item, fixture, mode, l.name, s)
             }),
         );
-        Some(v.unwrap_or(base).level())
+        let k = v.unwrap_or(base).level();
+        let (undipped, dip) = under.get();
+        let d = if undipped > 0.0 { k / undipped } else { dip };
+        Some((k, d))
     }
 
     /// FX-108: the falls already running start anew where that is lower than where they are, and end when they
@@ -14651,8 +14653,28 @@ impl<'a> LetGo<'a> {
         };
         let stays = |p| going.contains(&p);
         let at = (cell, &stays as &Excluded, Parts::Levels);
-        merge_attribute(&sources, fixture, mode, l, self.now, at, None)
+        if merge_attribute(&sources, fixture, mode, l, self.now, at, None)
             .is_some_and(|w| w.priority > priority)
+        {
+            return true;
+        }
+        // FX-63: a shape of higher priority that stays covers too.
+        let effects = &self.effects;
+        let item = cell.map_or(Item::fixture(fixture.id), |c| Item::cell(fixture.id, c));
+        let resolve = |s| resolve_stored(effects.palettes, item, fixture, mode, l.name, s);
+        let base = Value::Level(0.0);
+        effects.cue_fx.iter().any(|(&other, fx)| {
+            let higher = (effects.playbacks.get(&other)).is_some_and(|p| p.priority > priority);
+            if !higher || going.contains(&other) {
+                return false;
+            }
+            let Some(layer) = layer_of(effects, other, fx, (item, l.group, true), None) else {
+                return false;
+            };
+            let at = (base, 1.0, self.now, false);
+            let on = (item, l.name, true);
+            playback_layer(effects, &layer, on, at, (true, base), &resolve).is_some()
+        })
     }
 
     fn lower(&self, id: PlaybackId, fall: &Release) -> Option<Release> {
@@ -14734,10 +14756,10 @@ impl<'a> LetGo<'a> {
                 else {
                     continue;
                 };
-                let k = fall.cells.get(&cell).copied().unwrap_or(1.0);
+                let (k, d) = fall.cells.get(&cell).copied().unwrap_or((1.0, 1.0));
                 let new = self.stack(cell, &l, k, mode);
                 if lower(new, k) {
-                    cells.push((cell, new));
+                    cells.push((cell, (new, d * new / k)));
                 }
             }
         }
@@ -14748,14 +14770,35 @@ impl<'a> LetGo<'a> {
     }
 }
 
+/// `value` with the effect stack of `effects` on a Htp attribute.
+fn stacked(
+    effects: &EffectSources,
+    (fixture, mode, l): (&Fixture, &Mode, &LogicalAttribute),
+    item: Item,
+    value: f32,
+    now: Timestamp,
+) -> f32 {
+    let of = StackOf {
+        item,
+        attribute: l.name,
+        group: l.group,
+        htp: true,
+        merged: None,
+    };
+    let bottom = stack_bottom(effects, of);
+    let at = (Value::Level(value), 1.0, now);
+    let resolve = |s| resolve_stored(effects.palettes, item, fixture, mode, l.name, s);
+    stack_up(effects, of, &bottom, at, &resolve).map_or(value, |v| v.level())
+}
+
 /// FX-108: a master Dimmer that falls, as [`Pass::hold`] finds it.
 struct Hold {
     master: f32,
-    without: f32,
+    /// The master without the falls; 0 where the falls outrank it.
+    standing: f32,
     without_rank: Option<Priority>,
-    /// The highest level and the highest priority among the falls.
-    top: f32,
-    rank: Priority,
+    /// What the masters and the running effects make of the falls.
+    scale: f32,
 }
 
 /// ENG-25: what the value of one attribute needs, for the tick and for `explain` alike, so the
@@ -14939,14 +14982,14 @@ impl Pass<'_> {
         let effected = std::cell::Cell::new(false);
         let dipped = std::cell::Cell::new(Dipped::default());
         // FX-108: not under the programmer, whose value is the hand's.
-        let held_down = |v: f32| match hold {
+        let held_down = |u: UnderDips| match hold {
             Some(h) if !merged.is_some_and(|c| c.via.playback.is_none()) => {
-                self.under_fall(h, item, v)
+                self.under_fall(h, item, &u)
             }
-            _ => v,
+            _ => u.value,
         };
-        let virtual_cell: Option<&dyn Fn(f32) -> f32> =
-            virtual_dimmer.then_some(&held_down as &dyn Fn(f32) -> f32);
+        let virtual_cell: VirtualCell =
+            virtual_dimmer.then_some(&held_down as &dyn Fn(UnderDips) -> f32);
         let fx = |base: Value| {
             let htp = l.kind == AttributeKind::Htp;
             let v = with_effect(
@@ -15067,37 +15110,56 @@ impl Pass<'_> {
             .filter(|f| out.rank.is_none_or(|p| f.2 >= p))
             .map(|(level, _, priority)| (level, priority))
             .reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))?;
+        let standing = match out.rank {
+            Some(p) if p < rank => 0.0,
+            _ => out.after_masters.unwrap_or(0.0),
+        };
+        let scale = if top <= 0.0 {
+            0.0
+        } else if master > standing {
+            master / top
+        } else {
+            // GRM-06: the falls through the effects and the group masters, like what stands.
+            let item = Item::fixture(fixture.id);
+            let v = stacked(self.effects, (fixture, mode, &l), item, top, self.now);
+            self.masters.apply(fixture.id, Value::Level(v)).level() / top
+        };
         Some(Hold {
             master,
-            without: out.after_masters.unwrap_or(0.0),
+            standing,
             without_rank: out.rank,
-            top,
-            rank,
+            scale,
         })
     }
 
-    /// FX-108: a virtual cell Dimmer under a falling master, from `value` as it is now: the light of the cell is
-    /// the higher of what stands (the master without the falls, times `value`) and what falls (each fall, times
-    /// the factor the cell had when it was let go).
-    fn under_fall(&self, hold: &Hold, item: Item, value: f32) -> f32 {
-        let standing = match hold.without_rank {
-            Some(p) if p < hold.rank => 0.0,
-            _ => hold.without,
-        };
+    /// FX-108: a virtual cell Dimmer under a falling master, from its value as it is now: the light of the cell
+    /// is the higher of what stands (the master without the falls, times that value) and what falls (each fall,
+    /// times the cell's factor: who stands on the cell times `d`, else the `k` of the Release).
+    fn under_fall(&self, hold: &Hold, item: Item, under: &UnderDips) -> f32 {
         if hold.master <= 0.0 {
-            return value;
+            return under.value;
         }
-        // What the masters and the running effects make of the falls.
-        let s = match hold.top {
-            top if top <= 0.0 => 0.0,
-            top if hold.master > standing => hold.master / top,
-            top => (standing / top).min(1.0),
-        };
+        let on_cell = (under.standing)();
         let falling = (self.master_falls(item.fixture))
             .filter(|f| hold.without_rank.is_none_or(|p| f.2 >= p))
-            .map(|(level, fall, _)| level * s * fall.cells.get(&item).copied().unwrap_or(1.0))
+            .map(|(level, fall, priority)| {
+                let (k, d) = fall.cells.get(&item).copied().unwrap_or((1.0, 1.0));
+                let factor = match on_cell {
+                    None => k,
+                    // ENG-03: the fall holds this cell too: it does not drop when only one of two goes.
+                    Some((p, v))
+                        if p <= priority
+                            && (fall.entries.get(&item))
+                                .is_some_and(|a| a.contains_key(DIMMER)) =>
+                    {
+                        (v * d).max(k)
+                    }
+                    Some((_, v)) => v * d,
+                };
+                level * hold.scale * factor
+            })
             .fold(0.0, f32::max);
-        ((standing * value).max(falling) / hold.master).clamp(0.0, 1.0)
+        ((hold.standing * under.value).max(falling) / hold.master).clamp(0.0, 1.0)
     }
 
     /// PBK-30: DBO is a Grand Master of 0 for the HTP output, whoever proposes it.
@@ -15750,8 +15812,18 @@ fn stack_up(
     })
 }
 
-/// A virtual cell Dimmer: makes its value under the stack from the one after the dips (FX-108).
-type VirtualCell<'a> = Option<&'a dyn Fn(f32) -> f32>;
+/// FX-108: what a virtual cell Dimmer makes its value under the stack from.
+struct UnderDips<'a> {
+    /// The value after the dips, the one before them and their factor.
+    value: f32,
+    undipped: f32,
+    dip: f32,
+    /// The priority and level, under the dips, of who stands on it (no release falls).
+    standing: &'a dyn Fn() -> Option<(Priority, f32)>,
+}
+
+/// A virtual cell Dimmer: makes its value under the stack (FX-108).
+type VirtualCell<'a> = Option<&'a dyn Fn(UnderDips) -> f32>;
 
 /// ENG-14..16, FX-62: `base` with the effects on `item`'s `attribute`, `None` when none acts.
 ///
@@ -15874,6 +15946,8 @@ fn with_effect<'a>(
     if !dipped && shaped {
         intensity = with_shapes(Parts::All);
     }
+    let undipped = intensity.map_or(base, |i| i.1).level();
+    let mut factor = 1.0;
     // ponytail: a virtual cell Dimmer is dipped whole, falls and a timed Clear included.
     if dipping && simple {
         let from = intensity.map(|i| i.0).or(merged.map(|c| c.priority));
@@ -15887,12 +15961,17 @@ fn with_effect<'a>(
                 rank: None,
             });
             intensity = Some((from.unwrap_or(Priority::Normal), v.scaled(d)));
-            dipped = true;
+            (factor, dipped) = (d, true);
         }
     }
     if let Some(make) = virtual_cell {
         let cd = intensity.map_or(base, |i| i.1).level();
-        let v = make(cd);
+        let v = make(UnderDips {
+            value: cd,
+            undipped,
+            dip: factor,
+            standing: &|| with_shapes(Parts::Levels).map(|(p, v)| (p, v.level())),
+        });
         if v != cd {
             let priority = intensity
                 .map(|i| i.0)

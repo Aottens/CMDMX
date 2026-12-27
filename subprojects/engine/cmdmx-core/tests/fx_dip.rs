@@ -72,7 +72,7 @@ fn rig(playbacks: Json) -> Engine {
             { "id": 901, "profile": "bar", "universe": 1, "address": BAR },
             { "id": 902, "profile": "strip", "universe": 1, "address": STRIP },
         ],
-        "groups": [ { "id": 1, "fixtures": [201] } ],
+        "groups": [ { "id": 1, "fixtures": [201] }, { "id": 2, "fixtures": [901] } ],
         "playbacks": playbacks,
         "expect": [],
     }))
@@ -1154,19 +1154,24 @@ fn fx_108_a_fall_never_rises_above_a_look_of_higher_priority_that_stays() {
 /// Review of #650: what covers a fall for a moment and stays does not end it when something else is released (PBK-27, 47).
 #[test]
 fn fx_108_a_covered_fall_comes_back_as_it_was_after_an_unrelated_release() {
-    for cover in ["swop", "high"] {
+    for cover in ["swop", "high", "shape"] {
         let run = |unrelated: bool| {
             let two = json!({ "201": { "Dimmer": 1.0 }, "901": { "Dimmer": 1.0 }, "902": { "Dimmer": 1.0 } });
             let dark = json!({ "201": { "Dimmer": 0.1 }, "901": { "Dimmer": 0.1 }, "902": { "Dimmer": 0.1 } });
-            let high = if cover == "high" {
-                dark
+            let high = match cover {
+                "high" => dark,
+                "shape" => json!({}),
+                _ => json!({ "301": { "Dimmer": 1.0 } }),
+            };
+            let shape = if cover == "shape" {
+                json!([wave("Sine", &["201", "901", "902"], 0.3, 60.0, "Over")])
             } else {
-                json!({ "301": { "Dimmer": 1.0 } })
+                json!([])
             };
             let mut e = rig(json!([
                 with(pb(1, two, json!([])), json!({ "release_time": 10.0 })),
                 pb(2, json!({ "202": { "Dimmer": 1.0 } }), json!([])),
-                with(pb(3, high, json!([])), json!({ "priority": "High" })),
+                with(pb(3, high, shape), json!({ "priority": "High" })),
                 pb(4, json!({}), json!([dip(&["901.1", "902.1"], 0.5, 0.0)])),
             ]));
             for id in [1, 2, 4] {
@@ -1193,6 +1198,191 @@ fn fx_108_a_covered_fall_comes_back_as_it_was_after_an_unrelated_release() {
                 .collect::<Vec<_>>()
         };
         assert_eq!(run(true), run(false), "{cover}");
+    }
+}
+
+/// A chase of one cell of bar 901 at a time that stays on.
+fn cell_chase(id: u32) -> Json {
+    let step =
+        |a: f32| json!({ "values": { "901.1": { "Dimmer": a }, "901.2": { "Dimmer": 1.0 - a } } });
+    json!({ "id": id, "kind": "Chase", "chase": { "bpm": 240.0, "crossfade": 0.0, "direction": "Forward",
+        "loop": "Loop", "speed_source": "Free" }, "cues": [step(1.0), step(0.0)] })
+}
+
+/// Second review of #650: who holds a virtual cell Dimmer and stays keeps it while the master falls (ENG-03).
+#[test]
+fn fx_108_a_falling_master_leaves_the_cells_to_who_holds_them() {
+    let bar = |time: f32| {
+        with(
+            pb(1, json!({ "901": { "Dimmer": 1.0 } }), json!([])),
+            json!({ "release_time": time }),
+        )
+    };
+    for priority in ["Low", "Normal", "High"] {
+        let dark = pb(2, json!({ "901.1": { "Dimmer": 0.0 } }), json!([]));
+        let mut e = rig(json!([
+            bar(10.0),
+            with(dark, json!({ "priority": priority }))
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        e.tick(0.0);
+        e.release_playback(1, 0.0).unwrap();
+        tick_to(&mut e, 0.0, 0.5);
+        at(&e, BAR + 1, 255);
+        up(&mut e, 2, 1.0, 0.5);
+        tick_to(&mut e, 0.5, 2.0);
+        at(&e, BAR + 1, 0);
+        at(&e, BAR + 4, 255);
+    }
+    // A chase over the cells runs on; what a dip took goes on being taken from the light that falls.
+    for (dips, dip_goes) in [(false, false), (true, false), (true, true)] {
+        let run = |release: bool| {
+            let mut e = rig(json!([
+                bar(4.0),
+                cell_chase(2),
+                pb(3, json!({}), json!([dip(&["901.1", "901.2"], 0.5, 0.0)]))
+            ]));
+            up(&mut e, 1, 1.0, 0.0);
+            up(&mut e, 2, 1.0, 0.0);
+            if dips {
+                up(&mut e, 3, 1.0, 0.0);
+            }
+            e.tick(0.0);
+            if release {
+                e.release_playback(1, 0.0).unwrap();
+                if dip_goes {
+                    e.release_playback(3, 0.0).unwrap();
+                }
+            }
+            (1..=140)
+                .map(|i| {
+                    e.tick(f64::from(i) * TICK);
+                    [BAR + 1, BAR + 4].map(|a| dmx(&e, a))
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(run(true), run(false), "dips {dips}, dip goes {dip_goes}");
+    }
+}
+
+/// Second review of #650: the falls go through the group masters like what stands (GRM-06).
+#[test]
+fn fx_108_a_fall_under_a_group_master_does_not_get_lighter_when_a_look_comes_up() {
+    for (mode, at_rest) in [("Scale", 0.5), ("Limit", 0.3)] {
+        let master = json!({ "id": 7, "kind": "GroupMaster",
+            "master": { "group": 2, "mode": mode, "scale": 100, "enabled": true, "level": 0.0 } });
+        let mut e = rig(json!([
+            with(
+                pb(1, json!({ "901": { "Dimmer": 0.5 } }), json!([])),
+                json!({ "release_time": 4.0 })
+            ),
+            pb(
+                2,
+                json!({ "901": { "Dimmer": 1.0 }, "901.1": { "Dimmer": 0.0 } }),
+                json!([])
+            ),
+            master
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 7, at_rest, 0.0);
+        e.tick(0.0);
+        e.release_playback(1, 0.0).unwrap();
+        tick_to(&mut e, 0.0, 0.5);
+        let light = |e: &Engine| f64::from(dmx(e, BAR)) * f64::from(dmx(e, BAR + 1)) / 255.0;
+        let mut last = light(&e);
+        assert!(last > 50.0, "{mode}: {last}");
+        up(&mut e, 2, 1.0, 0.5);
+        for i in 21..=200 {
+            e.tick(f64::from(i) * TICK);
+            let now = light(&e);
+            assert!(now <= last + 1.5, "{mode}: {last} -> {now} at tick {i}");
+            last = now;
+        }
+        assert!(last < 1.0, "{mode}: {last}");
+    }
+}
+
+/// Two looks fall while two others come up and go, by fader or Swop: a release of something else on another lamp
+/// changes nothing for them.
+#[test]
+fn fx_108_a_release_leaves_the_falls_of_others_alone() {
+    let mut seed = 0_u64;
+    let mut dice = move |n: u64| {
+        seed = (seed.wrapping_add(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xD129_0F9B_5C2B_3A4D);
+        (seed >> 33) % n
+    };
+    let lamps = ["201", "901", "901.1"];
+    for case in 0..300 {
+        let mut all = vec![pb(8, json!({ "202": { "Dimmer": 1.0 } }), json!([]))];
+        for id in 1..=4 {
+            let (mut values, mut effects) = (json!({}), Vec::new());
+            for lamp in lamps {
+                if dice(2) == 0 {
+                    values[lamp] = json!({ "Dimmer": dice(6) as f32 / 5.0 });
+                }
+            }
+            if dice(2) == 0 {
+                let blend = ["Over", "Multiply"][dice(2) as usize];
+                let (size, bpm) = (0.2 * (1 + dice(5)) as f32, [0.0, 60.0][dice(2) as usize]);
+                let mut wave = wave("Sine", &[lamps[dice(3) as usize]], size, bpm, blend);
+                if dice(3) == 0 && blend == "Over" {
+                    wave["params"]["mode"] = json!("Relative");
+                }
+                effects.push(wave);
+            }
+            let priority = ["Low", "Normal", "Normal", "High"][dice(4) as usize];
+            all.push(with(
+                pb(id, values, json!(effects)),
+                json!({ "priority": priority, "release_time": 1 + dice(4) }),
+            ));
+        }
+        // When 1 and 2 go; when 3 and 4 come and go, and whether by Swop; when 8 goes.
+        let falls = [1 + dice(8), 1 + dice(8)];
+        let covers = [3, 4].map(|id| {
+            let from = 1 + dice(20);
+            (id, from, from + 2 + dice(20), dice(3) == 0)
+        });
+        let when = 3 + dice(38);
+        let run = |unrelated: bool| {
+            let mut e = rig(json!(all));
+            for id in [1, 2, 8] {
+                up(&mut e, id, 1.0, 0.0);
+            }
+            e.tick(0.0);
+            let mut seen = Vec::new();
+            for i in 1..=50 {
+                let t = i as f64 * TICK;
+                for (id, at) in (1..).zip(falls) {
+                    if i == at {
+                        e.release_playback(id, t).unwrap();
+                    }
+                }
+                for (id, from, to, swop) in covers {
+                    if i == from || i == to {
+                        match swop {
+                            true => e.set_swop(id, i == from, t).unwrap(),
+                            false => up(&mut e, id, if i == from { 1.0 } else { 0.0 }, t),
+                        }
+                    }
+                }
+                if i == when && unrelated {
+                    e.release_playback(8, t).unwrap();
+                }
+                e.tick(t);
+                let bar = f64::from(dmx(&e, BAR));
+                let cell = |a| (bar * f64::from(dmx(&e, a)) / 255.0).round() as i32;
+                seen.push([i32::from(dmx(&e, P1)), cell(BAR + 1), cell(BAR + 4)]);
+            }
+            seen
+        };
+        for (i, (a, b)) in (1..).zip(run(true).into_iter().zip(run(false))) {
+            let same = a.iter().zip(&b).all(|(a, b)| (a - b).abs() <= 2);
+            assert!(
+                same,
+                "case {case}, tick {i}: {a:?}, without the release at {when} {b:?}\n{falls:?} {covers:?}\n{}",
+                json!(all)
+            );
+        }
     }
 }
 
