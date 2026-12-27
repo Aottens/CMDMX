@@ -1055,6 +1055,109 @@ fn fx_108_a_release_counts_the_relative_effects_that_go_with_it() {
     at(&e, P1, from);
 }
 
+/// FIX-217: release commands that arrive between two ticks go as one command does, whatever their order: what went
+/// first still counts for what was on stage.
+#[test]
+fn fx_108_releases_within_one_tick_go_as_one() {
+    let lamps = ["201", "901", "901.1", "902", "902.1"];
+    let level = |l: f32| {
+        let all = lamps.map(|id| (id.to_string(), json!({ "Dimmer": l })));
+        Json::Object(all.into_iter().collect())
+    };
+    let low = |mode: &str, blend: &str| {
+        let mut w = wave("Sine", &lamps, 0.5, 0.0, blend);
+        w["params"]["mode"] = json!(mode);
+        json!([w])
+    };
+    let none = || json!([]);
+    // What lowers or covers the look, beside a look at 50 %.
+    for (what, over, priority) in [
+        (
+            "relative",
+            pb(1, json!({}), low("Relative", "Over")),
+            "Normal",
+        ),
+        (
+            "dip",
+            pb(1, json!({}), low("Absolute", "Multiply")),
+            "Normal",
+        ),
+        (
+            "shape on top",
+            pb(1, json!({}), low("Absolute", "Over")),
+            "High",
+        ),
+        ("look on top", pb(1, level(0.1), none()), "High"),
+        ("look below", pb(1, level(0.8), none()), "Low"),
+    ] {
+        for (first, second) in [(2.0, 2.0), (0.0, 4.0), (4.0, 1.0)] {
+            // `None`: one command for all.
+            let run = |order: Option<[u32; 3]>| {
+                let mut e = rig(json!([
+                    with(
+                        over.clone(),
+                        json!({ "priority": priority, "release_time": first })
+                    ),
+                    with(pb(2, level(0.5), none()), json!({ "release_time": second })),
+                    with(
+                        pb(3, json!({ "202": { "Dimmer": 1.0 } }), none()),
+                        json!({ "release_time": 1.0 })
+                    ),
+                ]));
+                for id in [1, 2, 3] {
+                    up(&mut e, id, 1.0, 0.0);
+                }
+                tick_to(&mut e, 0.0, 0.5);
+                match order {
+                    None => e.release_scope(ReleaseScope::All, 0.5).unwrap(),
+                    Some(ids) => {
+                        for (i, id) in (0_u8..).zip(ids) {
+                            e.release_playback(id, 0.5 + 0.005 * f64::from(i)).unwrap();
+                        }
+                    }
+                }
+                (21..=200)
+                    .map(|i| {
+                        e.tick(f64::from(i) * TICK);
+                        [P1, P2, BAR, BAR + 1, BAR + 4, STRIP, STRIP + 1].map(|a| dmx(&e, a))
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let one = run(None);
+            for order in [[1, 2, 3], [2, 1, 3], [3, 1, 2], [2, 3, 1]] {
+                for (i, (a, b)) in run(Some(order)).iter().zip(&one).enumerate() {
+                    assert!(
+                        a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 1),
+                        "{what}, {first} s and {second} s, {order:?}, tick {i}: {a:?}, in one command {b:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// FIX-217: a playback that is fired again within the tick stands; the one released after it falls beside it.
+#[test]
+fn fx_108_one_fired_again_within_the_tick_is_not_taken_along() {
+    let mut e = rig(json!([
+        with(look(0.8), json!({ "release_time": 2.0 })),
+        with(
+            pb(2, json!({ "202": { "Dimmer": 0.5 } }), json!([])),
+            json!({ "release_time": 2.0 })
+        ),
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    e.release_playback(1, 0.0).unwrap();
+    up(&mut e, 1, 0.0, 0.0);
+    up(&mut e, 1, 1.0, 0.0);
+    e.release_playback(2, 0.0).unwrap();
+    tick_to(&mut e, 0.0, 3.0);
+    at(&e, P1, 204);
+    at(&e, P2, 0);
+}
+
 /// A look under one of a higher priority is not on stage: released together, it does not flash up when the
 /// one on top is gone.
 #[test]

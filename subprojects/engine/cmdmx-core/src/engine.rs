@@ -438,6 +438,9 @@ pub struct Engine {
     effect_wheels: bool,
     /// FX-24: the effects of each active playback's cue. Live state.
     cue_fx: BTreeMap<PlaybackId, CueFx>,
+    /// FX-108: what was let go since the last tick, as it was just before: releases within one tick go as one.
+    /// `None` while a tick runs: what happens in it has its own moment.
+    gone: Option<BTreeMap<PlaybackId, WasOn>>,
     /// CUE-70: the unfolded list and the cue page its faders show. Live state: not in the show or
     /// the edit state.
     unfold: Option<(PlaybackId, u16)>,
@@ -512,6 +515,14 @@ struct EntrySpec {
     map: Option<effect::Map>,
 }
 
+/// FX-108: a playback as it was just before it was let go, and the time its fall got (`None`: no fall).
+#[derive(Debug)]
+struct WasOn {
+    state: PlaybackState,
+    fx: Option<CueFx>,
+    duration: Option<f32>,
+}
+
 /// FX-24: the index of the cue a playback runs now, if any.
 fn cue_index(playback: &Playback, state: Option<&PlaybackState>) -> Option<usize> {
     if is_list(playback) {
@@ -523,7 +534,7 @@ fn cue_index(playback: &Playback, state: Option<&PlaybackState>) -> Option<usize
 }
 
 /// FX-24: the effects a playback's current cue runs. Live state, never saved.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 struct CueFx {
     /// The playback's activation this was built for: a new one starts over.
     activated: u64,
@@ -537,7 +548,7 @@ struct CueFx {
 }
 
 /// FX-108: a released dip: its run goes on while its depth falls from `m` to 0.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct DipFall {
     run: Run,
     m: f32,
@@ -562,7 +573,7 @@ impl DipFall {
 }
 
 /// FX-24, 26: one entry of a playback's cue, with its own clock.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Run {
     /// FX-105: [`effect::Entry::htp_only`], worked out when the run is built.
     htp_only: bool,
@@ -584,7 +595,7 @@ struct Run {
 }
 
 /// FX-87: a map's picture and colours between two cues.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct MapBlend {
     from: effect::Map,
     /// Empty when the lists differ in length: the new list shows at once.
@@ -1201,6 +1212,7 @@ impl Engine {
             effect_live: BTreeMap::new(),
             effect_wheels: false,
             cue_fx: BTreeMap::new(),
+            gone: Some(BTreeMap::new()),
             unfold: None,
             unfold_cues: BTreeMap::new(),
             timeline: None,
@@ -4432,6 +4444,16 @@ impl Engine {
 
     /// One playback goes, with the fall `falls_of` worked out for it (`None`: it has none).
     fn release_now(&mut self, id: PlaybackId, fall: Option<Release>, all: bool, now: Timestamp) {
+        if let Some(gone) = &mut self.gone {
+            if let Some(state) = self.states.get(&id).filter(|s| s.is_active()) {
+                let was = WasOn {
+                    state: state.clone(),
+                    fx: self.cue_fx.get(&id).cloned(),
+                    duration: fall.as_ref().map(|f| f.duration),
+                };
+                gone.insert(id, was);
+            }
+        }
         let mut dips = Vec::new();
         if let Some(fall) = fall {
             // FX-108: the dips leave the runs.
@@ -4515,7 +4537,8 @@ impl Engine {
     /// (master included), which `merge_attribute` lets fall to 0 in its `duration`, counted from the next tick.
     /// `going` are all that go at this moment; one without a duration gets no fall (nor do its dips) but its
     /// effects still count as going. FX-108: each from the level on stage. The falls already running start anew
-    /// from there too.
+    /// from there too. What was let go since the last tick goes along: it is put back as it was for the
+    /// calculation, and its own fall is worked out anew.
     fn falls_of(
         &mut self,
         going: &[(PlaybackId, Option<f32>)],
@@ -4523,24 +4546,67 @@ impl Engine {
     ) -> BTreeMap<PlaybackId, Release> {
         let active = |id: &PlaybackId| self.states.get(id).is_some_and(PlaybackState::is_active);
         let going: Vec<_> = going.iter().copied().filter(|g| active(&g.0)).collect();
-        let ids: Vec<PlaybackId> = going.iter().map(|g| g.0).collect();
+        let mut ids: Vec<PlaybackId> = going.iter().map(|g| g.0).collect();
         if ids.is_empty() {
             return BTreeMap::new();
         }
+        let gone = self.gone.take();
+        // (playback, fall time, place of its fall, its own state and effects, kept aside)
+        let mut back = Vec::new();
+        for (&id, was) in gone.iter().flatten() {
+            if ids.contains(&id) || !self.playbacks.contains_key(&id) {
+                continue;
+            }
+            let Some(state) = self.states.get_mut(&id).filter(|s| !s.is_active()) else {
+                continue;
+            };
+            let mut before = was.state.clone();
+            before.falls = state.falls.clone();
+            // The fall it got then is the last that has not started; an empty one shows its dips and stays.
+            let got = |f: &Release| f.start.is_none() && !f.entries.is_empty();
+            let at = before.falls.iter().rposition(got);
+            if let Some(at) = at.filter(|_| was.duration.is_some()) {
+                before.falls.remove(at);
+            }
+            let at = at.unwrap_or(before.falls.len());
+            let own = std::mem::replace(state, before);
+            let own_fx = match &was.fx {
+                Some(fx) => self.cue_fx.insert(id, fx.clone()),
+                None => self.cue_fx.remove(&id),
+            };
+            back.push((id, was.duration, at, own, own_fx));
+        }
+        ids.extend(back.iter().map(|b| b.0));
         self.run_clocks_to(&ids, now);
-        let (falls, lowered) = {
+        let (falls, anew, lowered) = {
             let none = Programmer::default();
             let cx = self.letting_go(&ids, &none, now);
             let falls: BTreeMap<PlaybackId, Release> = (going.iter())
                 .filter_map(|&(id, duration)| Some((id, cx.fall_of(id, duration?)?)))
                 .collect();
-            (falls, cx.lowered())
+            let anew: Vec<Option<Release>> = (back.iter()).map(|b| cx.fall_of(b.0, b.1?)).collect();
+            (falls, anew, cx.lowered())
         };
         for (id, n, fall) in lowered {
             if let Some(slot) = self.states.get_mut(&id).and_then(|s| s.falls.get_mut(n)) {
                 *slot = fall;
             }
         }
+        for ((id, _, at, mut own, own_fx), fall) in back.into_iter().zip(anew) {
+            let Some(state) = self.states.get_mut(&id) else {
+                continue;
+            };
+            own.falls = std::mem::take(&mut state.falls);
+            if let Some(fall) = fall.filter(|f| !f.entries.is_empty()) {
+                own.falls.insert(at.min(own.falls.len()), fall);
+            }
+            *state = own;
+            match own_fx {
+                Some(fx) => self.cue_fx.insert(id, fx),
+                None => self.cue_fx.remove(&id),
+            };
+        }
+        self.gone = gone;
         falls
     }
 
@@ -5309,6 +5375,10 @@ impl Engine {
             })
             .collect();
         let now = self.last_tick.unwrap_or_default();
+        // FX-108: what it was before an earlier release in this tick is no longer put back.
+        if let Some(gone) = &mut self.gone {
+            gone.remove(&id);
+        }
         // FX-108: before this one is in: its Mask Shapes does not count for what was on stage.
         let mut falls = self.falls_of(&going, now);
         let Some(state) = self.states.get_mut(&id) else {
@@ -12850,6 +12920,7 @@ impl Engine {
     /// through [`Engine::drain_warnings`], and the previous value of that
     /// slot survives (ENG-12).
     pub fn tick(&mut self, now: Timestamp) {
+        self.gone = None; // FX-108: until the end of this tick
         self.last_tick = Some(now);
         // PAT-50: a macro ends on the tick its hold runs out, or with its fixture.
         let fixtures = &self.fixtures;
@@ -13070,6 +13141,7 @@ impl Engine {
             f.falling.retain(|f| !f.finished(now)); // FX-108
         }
         self.drop_idle_sources();
+        self.gone = Some(BTreeMap::new());
     }
 
     /// CUE-75..77: after the merge, the active cue lists move their dark fixtures.
