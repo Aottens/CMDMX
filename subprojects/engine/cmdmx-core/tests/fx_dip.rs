@@ -1234,8 +1234,8 @@ fn fx_108_a_falling_master_leaves_the_cells_to_who_holds_them() {
         at(&e, BAR + 1, 0);
         at(&e, BAR + 4, 255);
     }
-    // A chase over the cells runs on; what a dip took goes on being taken from the light that falls.
-    for (dips, dip_goes) in [(false, false), (true, false), (true, true)] {
+    // A chase over the cells runs on, under a dip that stays too.
+    for dips in [false, true] {
         let run = |release: bool| {
             let mut e = rig(json!([
                 bar(4.0),
@@ -1250,9 +1250,6 @@ fn fx_108_a_falling_master_leaves_the_cells_to_who_holds_them() {
             e.tick(0.0);
             if release {
                 e.release_playback(1, 0.0).unwrap();
-                if dip_goes {
-                    e.release_playback(3, 0.0).unwrap();
-                }
             }
             (1..=140)
                 .map(|i| {
@@ -1261,8 +1258,85 @@ fn fx_108_a_falling_master_leaves_the_cells_to_who_holds_them() {
                 })
                 .collect::<Vec<_>>()
         };
-        assert_eq!(run(true), run(false), "dips {dips}, dip goes {dip_goes}");
+        assert_eq!(run(true), run(false), "dips {dips}");
     }
+}
+
+/// Third review of #650 (FIX-218): a cell without a Dimmer channel of its own rises to full while its master falls, as
+/// each playback that goes lets its own level on it go, and what stays on it is merged live, by priority and level.
+#[test]
+fn prg_47_a_cell_rises_to_full_as_its_master_falls_beside_what_stays_on_it() {
+    let look = |cell: Option<f32>| {
+        let mut values = json!({ "901": { "Dimmer": 1.0 } });
+        if let Some(cell) = cell {
+            values["901.1"] = json!({ "Dimmer": cell });
+        }
+        with(pb(1, values, json!([])), json!({ "release_time": 2.0 }))
+    };
+    let cell = |id: u32, level: f32, priority: &str| {
+        with(
+            pb(id, json!({ "901.1": { "Dimmer": level } }), json!([])),
+            json!({ "priority": priority, "release_time": 2.0 }),
+        )
+    };
+    let light = |e: &Engine| f64::from(dmx(e, BAR)) * f64::from(dmx(e, BAR + 1)) / 255.0;
+    // The light of cell 1 with the look released, `also` with it and the rest standing; `on_cell` is what the cell
+    // gives at `k` of the way.
+    let falls = |all: Json, also: &[u32], what: &str, on_cell: &dyn Fn(f64) -> f64| {
+        let ids: Vec<u32> = (all.as_array().unwrap().iter())
+            .map(|p| p["id"].as_u64().unwrap() as u32)
+            .collect();
+        let mut e = rig(all);
+        for id in ids {
+            up(&mut e, id, 1.0, 0.0);
+        }
+        e.tick(0.0);
+        for id in [1].iter().chain(also) {
+            e.release_playback(*id, 0.0).unwrap();
+        }
+        for i in 0..80 {
+            e.tick(f64::from(i + 1) * TICK);
+            let k = f64::from(i) * TICK / 2.0;
+            let expected = 255.0 * (1.0 - k) * on_cell(k);
+            let got = light(&e);
+            assert!(
+                (got - expected).abs() < 2.5,
+                "{what}, tick {}: {got:.1}, expected {expected:.1}",
+                i + 1
+            );
+        }
+    };
+    let rise = |from: f64| move |k: f64| from + (1.0 - from) * k;
+    falls(
+        json!([look(Some(0.2)), cell(2, 1.0, "Low")]),
+        &[],
+        "a look of lower priority stays",
+        &rise(0.2),
+    );
+    falls(
+        json!([look(Some(0.2)), cell(2, 0.6, "Normal")]),
+        &[],
+        "a look of the same priority stays",
+        &|k| rise(0.2)(k).max(0.6),
+    );
+    falls(
+        json!([look(Some(0.2)), cell(2, 0.8, "Normal")]),
+        &[2],
+        "another one goes too",
+        &rise(0.8),
+    );
+    // A chase that stays runs on, whether the look that goes held the cells or not.
+    let mut e = rig(json!([look(Some(0.2)), cell_chase(2)]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    e.release_playback(1, 0.0).unwrap();
+    let mut seen = std::collections::BTreeSet::new();
+    for i in 1..=20 {
+        e.tick(f64::from(i) * TICK);
+        seen.insert(dmx(&e, BAR + 1) == 255);
+    }
+    assert_eq!(seen.len(), 2, "the chase stands still");
 }
 
 /// Second review of #650: the falls go through the group masters like what stands (GRM-06).

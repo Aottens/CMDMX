@@ -2086,7 +2086,6 @@ impl Engine {
                 palettes: &self.palettes,
                 swop_owner: self.swop_owner,
                 only: holding.map(|_| (on.as_slice(), going.as_slice())),
-                no_falls: false,
             };
             for same in group.chunk_by(|a, b| a.0 == b.0) {
                 let Some(&(item, ..)) = same.first() else {
