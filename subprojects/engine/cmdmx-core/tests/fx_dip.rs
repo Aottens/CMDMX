@@ -1,4 +1,4 @@
-//! Effects that dip (DIP-01, P1-49): `specs/modules/effects.md` FX-105..109 and `showfile.md` SHW-54.
+//! Effects that dip (DIP-01, 02, P1-49): `specs/modules/effects.md` FX-105..111 and `showfile.md` SHW-54.
 //! What reaches the frame over time is also in the scenarios `tests/scenarios/FX-105-*.json` and
 //! `FX-108-*.json`; that a dip allocates nothing per tick is in `tests/fx_dip_alloc.rs`; every older
 //! scenario's bytes are `tests/fx_67_golden.rs`.
@@ -17,8 +17,8 @@
 mod common;
 
 use cmdmx_core::attribute::AttributeGroup;
-use cmdmx_core::effect::{Blend, EffectApply, EffectSet, Shape, Wave};
-use cmdmx_core::engine::Engine;
+use cmdmx_core::effect::{Blend, EffectApply, EffectSet, Light, Mode, Shape, Wave, LOOKS};
+use cmdmx_core::engine::{Engine, Modifier, Source};
 use cmdmx_core::playback::{
     ListAction, Playback, PlaybackRecord, ReleaseScope, ShapeBehaviour, ShapeSize,
 };
@@ -1144,6 +1144,231 @@ fn fx_109_a_lamp_dipped_to_0_does_not_count_as_dark_for_move_in_dark() {
         tick_to(&mut e, 0.5, 2.5);
         assert_eq!(dmx(&e, SPOT), 0);
         assert_eq!(dmx(&e, PAN), if moves { 255 } else { 0 }, "lit {lit}");
+    }
+}
+
+// ---------- FX-110: it shows why the stage is dark ----------
+
+/// The dips `explain` names on par `fixture`'s Dimmer.
+fn named(e: &Engine, fixture: u32) -> Vec<(u32, f32)> {
+    let all = e.explain(fixture).unwrap();
+    let dimmer = all.iter().find(|x| x.name == "Dimmer").unwrap();
+    (dimmer.modifiers.iter())
+        .filter_map(|m| match m {
+            Modifier::Dip { playback, factor } => Some((*playback, *factor)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn fx_110_explain_names_the_dip_that_acted_and_its_factor() {
+    let mut e = rig(json!([
+        look(0.8),
+        pb(2, json!({}), json!([dip(&["201", "202"], 0.5, 0.0)])),
+        pb(3, json!({}), json!([dip(&["201"], 0.75, 0.0)])),
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    e.tick(0.0);
+    assert_eq!(named(&e, 201), []);
+    up(&mut e, 2, 1.0, 0.025);
+    e.tick(0.025);
+    assert_eq!(named(&e, 201), [(2, 0.5)]);
+    // The look stays the source; the value is what leaves.
+    let all = e.explain(201).unwrap();
+    assert_eq!(
+        all[0].base.source,
+        Source::Playback { id: 1, cue: None },
+        "the look still gives the level"
+    );
+    // The deepest one is named, and nothing on a lamp nobody lights.
+    up(&mut e, 3, 1.0, 0.05);
+    e.tick(0.05);
+    assert_eq!(named(&e, 201), [(3, 0.25)]);
+    assert_eq!(named(&e, 202), []);
+    // A dip that takes nothing away (its fader low, its wave at the top) is not named.
+    select(&mut e, &[201]);
+    e.set_programmer_level("Dimmer", 1.0).unwrap();
+    e.tick(0.075);
+    assert_eq!(named(&e, 201), [], "the hand is not dipped");
+}
+
+#[test]
+fn fx_110_a_released_dip_is_named_until_it_is_gone() {
+    let mut e = rig(json!([
+        look(1.0),
+        with(
+            pb(2, json!({}), json!([dip(&["201"], 1.0, 0.0)])),
+            json!({ "release_time": 2.0 })
+        )
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    assert!(e.dips(2) && !e.dips(1));
+    e.release_playback(2, 0.0).unwrap();
+    e.tick(0.025);
+    tick_to(&mut e, 0.025, 1.025);
+    let n = named(&e, 201);
+    assert!(
+        n.len() == 1 && n[0].0 == 2 && (n[0].1 - 0.5).abs() < 0.01,
+        "{n:?}"
+    );
+    assert!(e.dips(2), "while it fades out");
+    tick_to(&mut e, 1.025, 2.1);
+    assert_eq!(named(&e, 201), []);
+    assert!(!e.dips(2));
+}
+
+#[test]
+fn fx_110_dips_follows_the_fader_and_the_current_cue_and_holds_dip_the_stored_one() {
+    let list = json!({ "tracking": true, "fader": "KillWithOff", "fire_first_cue": true,
+        "loop": "StopOnFinal" });
+    let mut e = rig(json!([
+        look(1.0),
+        { "id": 2, "list": list, "cues": [
+            { "values": { "202": { "Dimmer": 1.0 } } },
+            { "values": {}, "effects": [dip(&["201"], 0.5, 0.0)] },
+            { "values": { "202": { "Dimmer": 0.5 } } },
+            { "values": {}, "effects": [dip(&["201"], 0.5, 0.0)], "track": "Block" } ] },
+        pb(3, json!({}), json!([wave("Sine", &["201"], 1.0, 60.0, "Over")])),
+    ]));
+    assert!(!e.holds_dip(1) && e.holds_dip(2) && !e.holds_dip(3));
+    assert!(!e.dips(2), "it is off");
+    up(&mut e, 2, 1.0, 0.0);
+    up(&mut e, 3, 1.0, 0.0);
+    e.tick(0.0);
+    assert!(!e.dips(2) && !e.dips(3));
+    // Its own cue, then a cue that tracks it.
+    for i in 0..3 {
+        let t = 0.6 * (i + 1) as f64;
+        e.cuelist(Some(2), ListAction::Go, t).unwrap();
+        e.tick(t);
+        assert!(e.dips(2), "cue {}", i + 2);
+    }
+    up(&mut e, 2, 0.0, 2.5);
+    e.tick(2.5);
+    assert!(!e.dips(2));
+}
+
+/// `dark` of a dip in the programmer: nothing under its first member.
+#[test]
+fn fx_110_a_dip_on_dark_lamps_says_there_is_no_light_to_dip() {
+    let mut e = rig(json!([look(0.8)]));
+    sine(&mut e, 201);
+    let dark = |e: &Engine| e.programmer_view().effects[0].dark;
+    e.tick(0.0);
+    assert!(!dark(&e), "an effect that adds light is never dark");
+    e.effect_set(EffectSet::Light(Light::Dips)).unwrap();
+    e.tick(0.025);
+    assert!(dark(&e));
+    up(&mut e, 1, 1.0, 0.05);
+    for i in 0..40 {
+        e.tick(0.05 + f64::from(i) * TICK);
+        assert!(!dark(&e), "the light under it, not after it: tick {i}");
+    }
+}
+
+/// A chase of another playback is light to dip as well, though no level is held anywhere.
+#[test]
+fn fx_110_a_chase_under_a_dip_is_light() {
+    let mut e = rig(json!([pb(
+        1,
+        json!({}),
+        json!([wave("Sine", &["201"], 1.0, 60.0, "Over")])
+    )]));
+    up(&mut e, 1, 1.0, 0.0);
+    sine(&mut e, 201);
+    e.effect_set(EffectSet::Light(Light::Dips)).unwrap();
+    for i in 0..40 {
+        e.tick(f64::from(i) * TICK);
+        assert!(!e.programmer_view().effects[0].dark, "tick {i}");
+    }
+}
+
+// ---------- FX-111: choosing it ----------
+
+/// The programmer's sine on the Dimmer of `fixture`.
+fn sine(e: &mut Engine, fixture: u32) {
+    select(e, &[fixture]);
+    e.effect_apply(&EffectApply::Shape {
+        shape: Shape::Wave(Wave::Sine),
+        attribute: None,
+    })
+    .unwrap();
+}
+
+#[test]
+fn fx_111_the_switch_sets_mode_and_blend_and_the_entry_says_which() {
+    let mut e = rig(json!([]));
+    sine(&mut e, 201);
+    let view = |e: &Engine| e.programmer_view().effects[0].clone();
+    assert_eq!(view(&e).light, Some(Light::Adds));
+    e.effect_set(EffectSet::Light(Light::Dips)).unwrap();
+    let v = view(&e);
+    assert_eq!(
+        (v.light, v.blend, v.params.mode),
+        (Some(Light::Dips), Blend::Multiply, Mode::Absolute)
+    );
+    e.effect_set(EffectSet::Light(Light::Adds)).unwrap();
+    let v = view(&e);
+    assert_eq!(
+        (v.light, v.blend, v.params.mode),
+        (Some(Light::Adds), Blend::Over, Mode::Absolute)
+    );
+    // Neither side is lit with another blend or mode, and either side brings it back.
+    e.effect_set(EffectSet::Blend(Blend::Max)).unwrap();
+    assert_eq!(view(&e).light, Some(Light::Other));
+    e.effect_set(EffectSet::Light(Light::Dips)).unwrap();
+    assert_eq!(view(&e).light, Some(Light::Dips));
+    e.effect_set(EffectSet::Light(Light::Adds)).unwrap();
+    e.effect_set(EffectSet::Mode(Mode::Relative)).unwrap();
+    assert_eq!(view(&e).light, Some(Light::Other));
+    e.effect_set(EffectSet::Light(Light::Dips)).unwrap();
+    assert_eq!(view(&e).params.mode, Mode::Absolute);
+    assert!(e.effect_set(EffectSet::Light(Light::Other)).is_err());
+    assert_eq!(view(&e).light, Some(Light::Dips));
+}
+
+#[test]
+fn fx_111_an_entry_that_cannot_dip_has_no_switch_and_refuses_it() {
+    let mut e = rig(json!([]));
+    select(&mut e, &[301]);
+    e.effect_apply(&EffectApply::Shape {
+        shape: Shape::Wave(Wave::Sine),
+        attribute: Some("Pan".into()),
+    })
+    .unwrap();
+    let before = e.programmer_view().effects[0].clone();
+    assert_eq!(before.light, None);
+    assert!(e.effect_set(EffectSet::Light(Light::Dips)).is_err());
+    assert!(e.effect_set(EffectSet::Light(Light::Adds)).is_err());
+    assert_eq!(e.programmer_view().effects[0], before);
+    // A pixel effect has it with output Dimmer only.
+    let mut e = rig(json!([]));
+    select(&mut e, &[201, 202]);
+    e.effect_apply(&EffectApply::Look("Ripple".into())).unwrap();
+    assert_eq!(e.programmer_view().effects[0].light, Some(Light::Adds));
+}
+
+#[test]
+fn fx_111_every_look_starts_on_adds() {
+    let mut e = rig(json!([look(1.0)]));
+    for l in LOOKS.iter() {
+        e.clear();
+        e.clear();
+        select(&mut e, &[201, 202, 301, 251]);
+        if e.effect_apply(&EffectApply::Look(l.name.into())).is_err() {
+            continue;
+        }
+        let v = e.programmer_view().effects;
+        for x in &v {
+            assert!(
+                !matches!(x.light, Some(Light::Dips)),
+                "{} starts as a dip",
+                l.name
+            );
+        }
     }
 }
 

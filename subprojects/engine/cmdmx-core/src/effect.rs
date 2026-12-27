@@ -1234,10 +1234,20 @@ pub enum EffectApply {
     Palette(u32),
 }
 
+/// FX-111: whether a dimmer effect adds light or dips it; `Other` is neither side of the switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Light {
+    Adds,
+    Dips,
+    Other,
+}
+
 /// FX-16: one parameter of the current entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EffectSet {
+    /// FX-111: the switch of a dimmer effect (`mode` and `blend` in one).
+    Light(Light),
     Size(f32),
     Top(f32),
     Bpm(f32),
@@ -1321,6 +1331,7 @@ impl EffectSet {
             EffectSet::Output(_) => "output",
             EffectSet::Text(_) => "text",
             EffectSet::Image(_) => "image",
+            EffectSet::Light(_) => "light",
         }
     }
 }

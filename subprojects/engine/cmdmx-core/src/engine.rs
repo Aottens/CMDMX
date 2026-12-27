@@ -1061,6 +1061,11 @@ pub struct Proposal {
 /// ENG-25: what changed the value after the merge, in the order the tick applies it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Modifier {
+    /// FX-110: the deepest dip that took light away; `factor` is its *d*.
+    Dip {
+        playback: PlaybackId,
+        factor: f32,
+    },
     Effect,
     /// A group master holding the fixture (GRM-06..10), also at full; `level` is what it applies.
     Master {
@@ -4596,7 +4601,7 @@ impl Engine {
         let also = also_dipped(mode, item, l.name);
         let at = (1.0, now, Some(priority));
         let d = dip_factor(&effects, (item, also), (l.name, l.group), at, &resolve);
-        d.map_or(value, |d| value.scaled(d))
+        d.map_or(value, |(_, d)| value.scaled(d))
     }
 
     /// FX-108: move the dips of a playback that is about to go into falls of `duration`; the
@@ -9540,7 +9545,9 @@ impl Engine {
 
     /// FX-42: a non-intensity effect whose first member's intensity in its base is 0 shows nothing.
     fn dark(&self, e: &effect::Entry) -> bool {
-        if e.group == AttributeGroup::I {
+        // FX-110: a dip has nothing to dim where no light is.
+        let dip = self.light(e) == Some(effect::Light::Dips);
+        if e.group == AttributeGroup::I && !dip {
             return false;
         }
         let Some(item) = e.members.first().copied() else {
@@ -9551,6 +9558,48 @@ impl Engine {
             return false;
         };
         matches!(self.start_value(item, &l), Value::Level(v) if v < 0.001)
+            && !(dip && self.lit_by_effect(item))
+    }
+
+    /// FX-110: a playback's effect that is no dip drives the item's Dimmer: light to dip,
+    /// whatever its phase.
+    fn lit_by_effect(&self, item: Item) -> bool {
+        self.cue_fx.iter().any(|(id, fx)| {
+            (self.states.get(id)).is_some_and(|s| s.is_active() && s.out_master() > 0.0)
+                && fx.runs.iter().any(|r| {
+                    !is_dip(&self.palettes, &r.entry, r.htp_only) && r.index(item, DIMMER).is_some()
+                })
+        })
+    }
+
+    /// FX-111: the side of the switch a programmer entry is on; `None` when it cannot dip.
+    fn light(&self, e: &effect::Entry) -> Option<effect::Light> {
+        use effect::{Blend, Light, Mode};
+        self.htp_only(e)
+            .then(|| match (pointed(&self.palettes, e).mode, e.blend) {
+                (Mode::Absolute, Blend::Multiply) => Light::Dips,
+                (Mode::Absolute, Blend::Over) => Light::Adds,
+                _ => Light::Other,
+            })
+    }
+
+    /// FX-110: the playback is on and dips, or a dip it released is still on its way out.
+    pub fn dips(&self, id: PlaybackId) -> bool {
+        let Some(fx) = self.cue_fx.get(&id) else {
+            return false;
+        };
+        let on = (self.states.get(&id)).is_some_and(|s| s.is_active() && s.out_master() > 0.0)
+            && (fx.runs.iter()).any(|r| is_dip(&self.palettes, &r.entry, r.htp_only));
+        let now = self.last_tick.unwrap_or_default();
+        on || fx.falling.iter().any(|f| !f.finished(now))
+    }
+
+    /// FX-110: a stored cue of the playback holds a dip.
+    pub fn holds_dip(&self, id: PlaybackId) -> bool {
+        self.playbacks.get(&id).is_some_and(|p| {
+            (p.cues.iter().flat_map(|c| &c.effects))
+                .any(|e| is_dip(&self.palettes, e, self.htp_only(e)))
+        })
     }
 
     /// FX-14: the entry of `spec` on the targets that have its attributes.
@@ -9728,6 +9777,14 @@ impl Engine {
             ),
             _ => None,
         };
+        if let EffectSet::Light(light) = set {
+            let can = self.programmer.effects.iter().find(|e| e.id == id);
+            if light == effect::Light::Other || !can.is_some_and(|e| self.htp_only(e)) {
+                return Err(CoreError::InvalidOption(
+                    "light (Only a dimmer effect dips)".into(),
+                ));
+            }
+        }
         let round_bpm = match set {
             EffectSet::RoundS(seconds) => self.round_bpm(seconds)?,
             _ => 0.0,
@@ -9809,6 +9866,14 @@ impl Engine {
             EffectSet::Blocks(v) => p.blocks = v,
             EffectSet::Flip(v) => p.flip = v,
             // FX-58: two decimals; NaN stays NaN and validate refuses it.
+            EffectSet::Light(light) => {
+                p.mode = effect::Mode::Absolute;
+                entry.blend = if light == effect::Light::Dips {
+                    effect::Blend::Multiply
+                } else {
+                    effect::Blend::Over
+                };
+            }
             EffectSet::Cycles(v) => p.cycles = (v * 100.0).round() / 100.0,
             EffectSet::Order(tool) => {
                 // FX-45: reorder the members; the parameters, palette and clock stay.
@@ -11265,6 +11330,7 @@ impl Engine {
                     palette: e.palette,
                     stack: e.stack,
                     blend: e.blend,
+                    light: self.light(e),
                     steps: e.steps.clone(),
                     recording: e.recording,
                     map: match (e.shape, &e.map) {
@@ -14169,6 +14235,15 @@ struct Pass<'a> {
     now: Timestamp,
 }
 
+/// What a dip did to one attribute, out of [`with_effect`].
+#[derive(Clone, Copy, Default)]
+struct Dipped {
+    /// FX-109: the level under the dips (Move In Dark).
+    level: f32,
+    /// FX-110: the playback of the lowest factor that took light away, with that factor.
+    by: Option<(PlaybackId, f32)>,
+}
+
 /// What the tick takes from one attribute.
 struct Out {
     value: Value,
@@ -14207,8 +14282,7 @@ impl Pass<'_> {
         let lit = self.highlight.value(item, mode, l);
         // ENG-14: the programmer effect sits on the base value, before the masters.
         let effected = std::cell::Cell::new(false);
-        // FX-109: the level a dip acted on.
-        let undipped = std::cell::Cell::new(0.0);
+        let dipped = std::cell::Cell::new(Dipped::default());
         let fx = |base: Value| {
             let htp = l.kind == AttributeKind::Htp;
             let v = with_effect(
@@ -14218,7 +14292,7 @@ impl Pass<'_> {
                 (base, merged),
                 round,
                 self.now,
-                (None, false, &undipped),
+                (None, false, &dipped),
                 (
                     &|parts, exclude| {
                         merge_attribute(
@@ -14259,7 +14333,7 @@ impl Pass<'_> {
                     held: None,
                     after_masters: Some(v.level()),
                     dipped_lit: (self.masters)
-                        .apply(fixture.id, Value::Level(undipped.get()))
+                        .apply(fixture.id, Value::Level(dipped.get().level))
                         .level()
                         > 0.0,
                 }
@@ -14278,7 +14352,8 @@ impl Pass<'_> {
                 AttributeKind::Ltp => held_or_default,
             });
             let htp = l.kind == AttributeKind::Htp;
-            self.modifiers(t, fixture.id, mode, l, lit.is_some(), effected.get(), htp);
+            let effect = (dipped.get().by, effected.get());
+            self.modifiers(t, fixture.id, mode, l, lit.is_some(), effect, htp);
         }
         out
     }
@@ -14315,6 +14390,7 @@ impl Pass<'_> {
         let winner = merged.map(|c| c.value);
         let held_or_default = held_value(held, item, l.name).unwrap_or(l.default);
         let effected = std::cell::Cell::new(false);
+        let dipped = std::cell::Cell::new(Dipped::default());
         let fx = |base: Value| {
             let htp = l.kind == AttributeKind::Htp;
             let v = with_effect(
@@ -14324,11 +14400,7 @@ impl Pass<'_> {
                 (base, merged),
                 1.0,
                 self.now,
-                (
-                    also_dipped(mode, item, l.name),
-                    virtual_dimmer,
-                    &std::cell::Cell::new(0.0),
-                ),
+                (also_dipped(mode, item, l.name), virtual_dimmer, &dipped),
                 (
                     &|parts, exclude| {
                         merge_attribute(
@@ -14388,7 +14460,7 @@ impl Pass<'_> {
                 mode,
                 l,
                 lit.is_some(),
-                effected.get(),
+                (dipped.get().by, effected.get()),
                 masters,
             );
         }
@@ -14418,7 +14490,7 @@ impl Pass<'_> {
         mode: &Mode,
         l: &LogicalAttribute,
         highlighted: bool,
-        effected: bool,
+        (dip, effected): (Option<(PlaybackId, f32)>, bool),
         masters: bool,
     ) {
         if t.winner.is_some_and(|c| c.via.located) {
@@ -14426,6 +14498,9 @@ impl Pass<'_> {
         }
         if highlighted {
             t.modifiers.push(Modifier::Highlight);
+        }
+        if let Some((playback, factor)) = dip {
+            t.modifiers.push(Modifier::Dip { playback, factor });
         }
         if effected {
             t.modifiers.push(Modifier::Effect);
@@ -14598,15 +14673,15 @@ fn also_dipped(mode: &Mode, item: Item, attribute: &str) -> Option<Item> {
 }
 
 /// FX-105..109: the lowest factor *d* of the dips on the items' `attribute` whose priority is at
-/// least `from`; `None` when no dip is open there.
+/// least `from`, with the playback that has it; `None` when no dip is open there.
 fn dip_factor(
     src: &EffectSources,
     (item, also): (Item, Option<Item>),
     (attribute, group): (&str, AttributeGroup),
     (round, now, from): (f32, Timestamp, Option<Priority>),
     resolve: Resolver,
-) -> Option<f32> {
-    let mut lowest: Option<f32> = None;
+) -> Option<(PlaybackId, f32)> {
+    let mut lowest: Option<(PlaybackId, f32)> = None;
     for (id, fx) in src.cue_fx {
         // Before the scan for a mask: most shows hold no dip.
         if !fx.all().any(|r| is_dip(src.palettes, &r.entry, r.htp_only)) {
@@ -14643,7 +14718,9 @@ fn dip_factor(
                     resolve,
                 );
                 let d = (1.0 - depth * (1.0 - f.level())).clamp(0.0, 1.0);
-                lowest = Some(lowest.map_or(d, |l| l.min(d)));
+                if lowest.is_none_or(|(_, l)| d < l) {
+                    lowest = Some((*id, d));
+                }
             }
         };
         if state.activated.is_some_and(|a| !stopped(a)) {
@@ -14962,8 +15039,8 @@ fn with_effect<'a>(
     (base, merged): (Value, Option<Candidate>),
     round: f32,
     now: Timestamp,
-    // FX-106: see `also_dipped`; a virtual cell Dimmer; FX-109: out, the level a dip acted on.
-    (also, simple, undipped): (Option<Item>, bool, &std::cell::Cell<f32>),
+    // FX-106: see `also_dipped`; a virtual cell Dimmer; out, what the dips did.
+    (also, simple, out_dip): (Option<Item>, bool, &std::cell::Cell<Dipped>),
     (rest, resolve): (Rest, Resolver),
 ) -> Option<Value> {
     let layer_of = |id, fx| layer_of(src, id, fx, (item, group, htp), merged);
@@ -15034,7 +15111,10 @@ fn with_effect<'a>(
     let mut dipped = false;
     if dipping && !simple {
         let level = with_shapes(Parts::Levels);
-        if let Some(d) = dip(level.map(|l| l.0)) {
+        if let Some(by) = dip(level.map(|l| l.0)) {
+            let d = by.1;
+            // FX-110: named only when it took light away.
+            let mut by = (d < 1.0 && level.is_some_and(|l| l.1.level() > 0.0)).then_some(by);
             // A release fall merges undipped (FX-108), the higher priority, then value.
             let fall = others(Parts::Falls);
             let mut out = level.map(|(p, v)| (p, v.scaled(d)));
@@ -15048,13 +15128,18 @@ fn with_effect<'a>(
             if out.is_none_or(|o| o.0 <= Priority::Programmer) {
                 if let Some((p, v)) = others(Parts::Clearing) {
                     under = v.level().max(under);
-                    let v = v.scaled(dip(Some(Priority::Programmer)).unwrap_or(1.0));
+                    let c = dip(Some(Priority::Programmer));
+                    if v.level() > 0.0 {
+                        let deeper = |c: &(_, f32)| c.1 < by.map_or(1.0, |b| b.1);
+                        by = c.filter(deeper).or(by);
+                    }
+                    let v = v.scaled(c.map_or(1.0, |c| c.1));
                     if out.is_none_or(|o| v.level() > o.1.level()) {
                         out = Some((p, v));
                     }
                 }
             }
-            undipped.set(under);
+            out_dip.set(Dipped { level: under, by });
             (intensity, dipped) = (out, true);
         }
     }
@@ -15064,8 +15149,11 @@ fn with_effect<'a>(
     // ponytail: a virtual cell Dimmer is dipped whole, falls and a timed Clear included.
     if dipping && simple {
         let from = intensity.map(|i| i.0).or(merged.map(|c| c.priority));
-        if let Some(d) = dip(from) {
+        if let Some((id, d)) = dip(from) {
             let v = intensity.map_or(base, |i| i.1);
+            let level = v.level();
+            let by = (d < 1.0 && level > 0.0).then_some((id, d));
+            out_dip.set(Dipped { level: 0.0, by });
             intensity = Some((from.unwrap_or(Priority::Normal), v.scaled(d)));
             dipped = true;
         }
