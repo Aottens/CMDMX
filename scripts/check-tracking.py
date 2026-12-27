@@ -236,7 +236,7 @@ for n, line in enumerate(state.splitlines(), 1):
         errors.append(f"STATE.md:{n}: {len(line)} characters, at most {STATUS_MAX_WIDTH}")
 if re.search(r"\bv?\d+\.\d+\.\d+\b", state):
     errors.append("STATE.md: names a version number; a version there is stale once a tag is pushed")
-if not any(status[t] != "done" for t in records.named(records.sections(state).get("Next", ""), status)):
+if not any(status[t] != "done" for t in records.named(records.expand(records.sections(state).get("Next", "")), status)):
     late.append("STATE.md: ## Next names no open task; say what is next")
 
 if os.environ.get("PR_TITLE") and "## Tracking" not in os.environ.get("PR_BODY", ""):

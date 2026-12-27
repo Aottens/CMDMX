@@ -273,7 +273,7 @@ def rcd_07_an_open_task_or_a_new_idea_does_not_go_in_history():
     assert "IDEA-900" in out and "records/ideas/" in out, out
 
 
-def rcd_08_an_id_is_used_once():
+def rcd_08_trk_09_an_id_is_used_once():
     out = check_with(files={"records/tasks/REC-10.md": task("REC-10")})  # REC-10 is in the history
     assert "REC-10 is used" in out, out
     idea = "# IDEA-05 — Again\n\nStatus: new\nPhase: 2\nModule: UI\n\nIt.\n"
@@ -331,6 +331,22 @@ def rcd_10_the_overview_shows_what_is_open():
             assert said in out, f"{said}: {out}"
         assert "Old news." not in out, out
         assert len(out.splitlines()) < 260, len(out.splitlines())
+
+
+def rcd_10_finished_tasks_in_a_range_are_marked():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        copy_repo(tmp)
+        write(tmp, {"STATE.md": next_of("- TST-01..03, see `tests/manual/runs/2026-12-28-TST-02.md`"), "records/tasks/TST-01.md": task("TST-01"),
+                    "records/tasks/TST-02.md": task("TST-02", FINISHED), "records/tasks/TST-03.md": task("TST-03")})
+        assert "TST-01, TST-02 (done), TST-03, see `tests/manual/runs/2026-12-28-TST-02.md`" in records(tmp), records(tmp)[:300]
+
+
+def rcd_09_next_with_an_open_task_inside_a_range_passes():
+    tst = {f"records/tasks/TST-0{n}.md": task(f"TST-0{n}", s) for n, s in ((1, FINISHED), (2, "todo"))}
+    finish = {f"records/tasks/{open_tasks()[0]}.md": field("Status", FINISHED)}
+    out = check_with(prepare=as_branch({**finish, **tst, "STATE.md": next_of("- TST-01..02")}))
+    assert "tracking ok" in out and "names no open task" not in out, out
 
 
 def rcd_10_the_overview_of_a_commit():
@@ -399,6 +415,8 @@ def rcd_14_the_workflow_writes_one_issue_and_nothing_else():
     text = (ROOT / ".github/workflows/overview.yml").read_text()
     assert re.search(r"^permissions:\n  contents: read\n  issues: write\n(?! )", text, re.M), text
     assert "branches: [main]" in text and "pull_request" not in text
+    # A closed one is found and opened again, not made twice.
+    assert "--state all" in text and "gh issue reopen" in text
     assert "scripts/records.py" in text and "gh issue edit" in text and "gh issue create" in text and "--label overview" in text
 
 

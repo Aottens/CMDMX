@@ -35,9 +35,11 @@ jobs:
       - name: put it in the issue
         run: |
           gh label create overview --force --description "What waits and what is open, made from records/"
-          n=$(gh issue list --label overview --state open --limit 1 --json number --jq '.[0].number // empty')
+          n=$(gh issue list --label overview --state all --limit 1 --json number --jq '.[0].number // empty')
           if [ -n "$n" ]; then
             gh issue edit "$n" --body-file overview.md
+            # Closed by hand: open it again instead of making a second one.
+            if [ "$(gh issue view "$n" --json state --jq .state)" = CLOSED ]; then gh issue reopen "$n"; fi
           else
             gh issue create --title "Overview" --label overview --body-file overview.md
           fi

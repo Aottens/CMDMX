@@ -198,7 +198,7 @@ def state_of(files):
             line = f"- **{item.title}**{holds} — {' '.join(item.body.split())}"
             (decide if item.kind == "decide" else waiting).append(line)
     return {
-        "Next": re.sub(r"\b[A-Z][A-Z0-9]*-\d+[a-z]?\b(?!\.\.|\.md| \(done\))", mark, state.get("Next", "")),
+        "Next": re.sub(r"\b[A-Z][A-Z0-9]*-\d+[a-z]?\b(?!\.md| \(done\))", mark, expand(state.get("Next", ""))),
         "Waiting on the owner": "\n".join(waiting), "Owner to decide": "\n".join(decide),
         "Answered": "\n".join(answered), "Blocked": "\n".join(blocked),
         "Now": state.get("Now", ""), "Good to know": state.get("Good to know", ""),
