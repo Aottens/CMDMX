@@ -5,10 +5,12 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-use crate::attribute::AttributeGroup;
+use crate::attribute::{AttributeGroup, AttributeKind};
 use crate::colour::TargetColour;
 use crate::image::{Image, ImageId};
 use crate::palette::PaletteId;
+use crate::patch::FixtureId;
+use crate::profile::Mode as ProfileMode;
 use crate::programmer::Item;
 use crate::value::{Stored, Value};
 use crate::zone::{Map3, Source3};
@@ -1174,6 +1176,26 @@ pub struct Entry {
     /// The attribute group of `attributes`, for FX-19 and FX-21.
     #[serde(skip, default = "no_group")]
     pub(crate) group: AttributeGroup,
+}
+
+impl Entry {
+    /// FX-105: every attribute is `Htp` in the members' modes and none is `Ltp` (a member without
+    /// it does not count). Allocation-free; the show migration (SHW-54) asks the same.
+    pub(crate) fn htp_only<'a>(
+        &self,
+        mode_of: &dyn Fn(FixtureId) -> Option<&'a ProfileMode>,
+    ) -> bool {
+        let htp = |name: &String| {
+            let mut kinds = (self.members.iter())
+                .filter_map(|m| Some(mode_of(m.fixture)?.item_logical(m.cell, name)?.kind));
+            let mut any = false;
+            kinds.all(|k| {
+                any = true;
+                k == AttributeKind::Htp
+            }) && any
+        };
+        !self.attributes.is_empty() && self.attributes.iter().all(htp)
+    }
 }
 
 /// FX-62: how an entry meets the entries below it.

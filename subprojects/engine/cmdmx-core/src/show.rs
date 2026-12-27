@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::attribute::AttributeGroup;
 use crate::colour::ColourModel;
 use crate::easy::EasyView;
-use crate::effect::Entry;
+use crate::effect::{Blend, Entry};
+use crate::engine::resolve_mode;
 use crate::image::Image;
 use crate::output::{Node, NodeId, NodeKind};
 use crate::palette::{Palette, PaletteId, RecordBy};
@@ -28,7 +29,7 @@ use crate::zone::{Media, Zone};
 use crate::{CoreError, UniverseId};
 
 /// SHW-04: every change to the schema raises this and comes with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 34;
+pub const SCHEMA_VERSION: u32 = 35;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -293,9 +294,32 @@ impl Show {
         migrations.extend(lenient_effects(&mut value));
         migrations.extend(lenient_images(&mut value));
         migrations.extend(lenient_zones(&mut value));
-        let show =
+        let mut show: Show =
             serde_json::from_value(value).map_err(|e| CoreError::InvalidShow(e.to_string()))?;
+        if version < 35 {
+            keep_dimmer_light(&mut show);
+        }
         Ok((show, migrations))
+    }
+}
+
+/// SHW-54: before FX-105 `Multiply` had no effect on a playback's dimmer effect: `Over` gives the
+/// same frames, where now it would dip.
+fn keep_dimmer_light(show: &mut Show) {
+    let (profiles, fixtures) = (&show.profiles, &show.patch.fixtures);
+    let mode_of = |id| {
+        let fixture = fixtures.iter().find(|f| f.id == id)?;
+        resolve_mode(profiles, fixture)
+    };
+    let cues = show
+        .playbacks
+        .playbacks
+        .iter_mut()
+        .flat_map(|p| &mut p.cues);
+    for e in cues.flat_map(|c| &mut c.effects) {
+        if e.blend == Blend::Multiply && e.htp_only(&mode_of) {
+            e.blend = Blend::Over;
+        }
     }
 }
 
@@ -532,6 +556,12 @@ fn migrate(value: &mut serde_json::Value, version: u64) -> Vec<String> {
         }
         migrations
             .push("33 -> 34: a profile's Dimmer may hold a range, nothing else changes".into());
+    }
+    if version < 35 {
+        if let Some(show) = value.as_object_mut() {
+            show.insert("schema_version".into(), 35.into());
+        }
+        migrations.push("34 -> 35: dimmer effects may dip, older Multiply ones become Over".into());
     }
     migrations
 }

@@ -1439,8 +1439,17 @@ impl Engine {
             let mut vals = ZoneVals::default();
             for l in mode.logical_attributes() {
                 let layer = split_attribute(l.name);
-                let merge =
-                    || merge_attribute(&sources, fixture, mode, &l, now, (None, &|_| false), None);
+                let merge = || {
+                    merge_attribute(
+                        &sources,
+                        fixture,
+                        mode,
+                        &l,
+                        now,
+                        (None, &|_| false, Parts::All),
+                        None,
+                    )
+                };
                 if let Some((i, "Opacity")) = layer {
                     let v = merge().map_or(Value::Level(1.0), |c| c.value);
                     if let Some(lv) = vals.layers.get_mut(i) {
@@ -1460,7 +1469,7 @@ impl Engine {
                 let Some((i, what)) = layer else {
                     if l.name == INTENSITY {
                         vals.intensity = o.value.level();
-                        if o.after_masters.is_some_and(|v| v > 0.0) {
+                        if o.after_masters.is_some_and(|v| v > 0.0) || o.dipped_lit {
                             self.mid_lit.push(fixture.id);
                         }
                     }

@@ -157,7 +157,7 @@ fn shw_01_top_level_keys_in_order() {
     );
     let v: Json = serde_json::from_str(&json).unwrap();
     assert_eq!(v["schema_version"], json!(SCHEMA_VERSION));
-    assert_eq!(SCHEMA_VERSION, 34); // OUT-13, PRG-52, FX-29, CUE-58, SHW-26
+    assert_eq!(SCHEMA_VERSION, 35); // OUT-13, PRG-52, FX-29, CUE-58, SHW-26
     assert_eq!(
         v["meta"],
         json!({"name": "Church demo", "created": "2026-10-18T09:00:00Z",
@@ -579,7 +579,7 @@ fn grm_13_a_restart_keeps_the_masters_level_and_the_stage() {
 fn grm_13_a_schema_4_show_is_migrated() {
     let file = std::fs::read_to_string(V4_SHOW).unwrap();
     let (show, migrations) = Show::from_json(&file).unwrap();
-    assert_eq!(migrations.len(), 30, "{migrations:?}");
+    assert_eq!(migrations.len(), 31, "{migrations:?}");
     assert!(migrations[0].starts_with("4 -> 5"), "{migrations:?}");
     assert!(migrations[1].starts_with("5 -> 6"), "{migrations:?}"); // OUT-27
     assert!(migrations[2].starts_with("6 -> 7"), "{migrations:?}"); // PRG-52
@@ -664,7 +664,7 @@ fn schema_10(out: Json, edit: impl FnOnce(&mut Json)) -> Json {
 
 fn first_cue_of(v: &Json) -> (Show, cmdmx_core::playback::Cue) {
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 24, "{migrations:?}");
+    assert_eq!(migrations.len(), 25, "{migrations:?}");
     assert!(migrations[0].starts_with("10 -> 11"), "{migrations:?}");
     let (e, _) = Engine::from_show(&show);
     let cue = e.playbacks().next().unwrap().cues[0].clone();
@@ -834,7 +834,7 @@ fn cue_58_out_times_out_of_range_load_as_as_in_with_one_warning_each() {
 #[test]
 fn cue_58_schema_15_is_refused() {
     let mut v = as_json(&rig().to_show(meta()));
-    v["schema_version"] = json!(35);
+    v["schema_version"] = json!(36);
     assert!(Show::from_json(&v.to_string()).is_err());
 }
 
@@ -1205,7 +1205,7 @@ fn shw_25_the_report_stands_alone_and_prints_on_a4() {
 fn shw_26_go_guard_is_left_out_at_its_default_and_saved_otherwise() {
     let mut e = rig();
     let v = as_json(&e.to_show(meta()));
-    assert_eq!(v["schema_version"], json!(34));
+    assert_eq!(v["schema_version"], json!(35));
     assert!(
         v["settings"].get("go_guard").is_none(),
         "0.5 is the default"
@@ -1334,7 +1334,7 @@ fn shw_26_a_schema_14_show_loads_with_every_default() {
     let mut v = as_json(&rig().to_show(meta()));
     v["schema_version"] = json!(14);
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 20, "{migrations:?}");
+    assert_eq!(migrations.len(), 21, "{migrations:?}");
     assert!(migrations[0].starts_with("14 -> 15"), "{migrations:?}");
     let (e, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -1375,7 +1375,7 @@ fn shw_26_a_go_guard_out_of_range_loads_at_its_default_with_a_warning() {
 
 #[test]
 fn shw_47_a_uuid_is_saved_and_loaded_and_left_out_when_absent() {
-    assert_eq!(SCHEMA_VERSION, 34);
+    assert_eq!(SCHEMA_VERSION, 35);
     let mut e = rig();
     let v = as_json(&e.to_show(meta()));
     assert!(
@@ -1406,7 +1406,7 @@ fn shw_47_schema_30_migrates_by_raising_the_number_and_makes_no_uuid() {
     let mut v = as_json(&rig().to_show(meta()));
     v["schema_version"] = json!(30);
     let (show, lines) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(show.schema_version, 34);
+    assert_eq!(show.schema_version, 35);
     assert!(lines.iter().any(|l| l.starts_with("30 -> 31")), "{lines:?}");
     let (loaded, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -1420,7 +1420,7 @@ fn shw_47_schema_30_migrates_by_raising_the_number_and_makes_no_uuid() {
 
 #[test]
 fn shw_51_a_range_is_saved_and_loaded_and_an_older_show_keeps_its_profile() {
-    assert_eq!(SCHEMA_VERSION, 34);
+    assert_eq!(SCHEMA_VERSION, 35);
     let old = r#"{ "manufacturer": "T", "model": "Scan", "source": "user", "modes": [ {
         "name": "M", "footprint": 1, "attributes": [
         { "name": "Shutter", "group": "I", "kind": "Ltp", "channel": 1, "slots": [
@@ -1468,7 +1468,7 @@ fn shw_51_a_range_is_saved_and_loaded_and_an_older_show_keeps_its_profile() {
     let profile = v["profiles"].clone();
     v["schema_version"] = json!(33);
     let (migrated, lines) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrated.schema_version, 34);
+    assert_eq!(migrated.schema_version, 35);
     assert!(lines.iter().any(|l| l.starts_with("33 -> 34")), "{lines:?}");
     let (mut loaded, warnings) = Engine::from_show(&migrated);
     assert!(warnings.is_empty(), "{warnings:?}");

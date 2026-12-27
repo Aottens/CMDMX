@@ -1,0 +1,1245 @@
+//! Effects that dip (DIP-01, P1-49): `specs/modules/effects.md` FX-105..109 and `showfile.md` SHW-54.
+//! What reaches the frame over time is also in the scenarios `tests/scenarios/FX-105-*.json` and
+//! `FX-108-*.json`; that a dip allocates nothing per tick is in `tests/fx_dip_alloc.rs`; every older
+//! scenario's bytes are `tests/fx_67_golden.rs`.
+//!
+//! A dip is a playback's `Absolute` entry with blend `Multiply` that drives `Htp` attributes only.
+//! Sine: *w* is 0 at θ 0, ½ at θ ¼ and 1 at θ ½; at 0 BPM it stands still at θ 0, so a dip of size
+//! *s* on a fader at *m* gives the factor 1 − *m* · *s*.
+
+#![allow(
+    clippy::panic,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::indexing_slicing
+)]
+
+mod common;
+
+use cmdmx_core::attribute::AttributeGroup;
+use cmdmx_core::effect::{Blend, EffectApply, EffectSet, Shape, Wave};
+use cmdmx_core::engine::Engine;
+use cmdmx_core::playback::{
+    ListAction, Playback, PlaybackRecord, ReleaseScope, ShapeBehaviour, ShapeSize,
+};
+use cmdmx_core::scenario::{build_engine, Scenario};
+use cmdmx_core::show::{Meta, Show, SCHEMA_VERSION};
+use common::{dmx, select};
+use serde_json::{json, Value as Json};
+
+const TICK: f64 = 0.025;
+/// Pars 201 and 202, spot 301 (Dimmer, Pan), RGB par 251 (Dimmer, R, G, B), bar 901 (a master Dimmer
+/// and two RGB cells), strip 902 (two cells with a Dimmer channel each, no master).
+const P1: u16 = 1;
+const P2: u16 = 2;
+const SPOT: u16 = 11;
+const PAN: u16 = 12;
+const RGB: u16 = 21;
+const BAR: u16 = 31;
+const STRIP: u16 = 41;
+
+fn rig(playbacks: Json) -> Engine {
+    let rgb = |a: u16| {
+        json!({ "system": "RGB", "components": [
+        { "channel": a }, { "channel": a + 1 }, { "channel": a + 2 } ] })
+    };
+    let dimmer = |c: u16| json!({ "name": "Dimmer", "group": "I", "kind": "Htp", "channel": c });
+    let mode = |footprint: u16, attributes: Json, colour: Option<Json>, cells: Json| {
+        let mut m = json!({ "name": "m", "footprint": footprint, "attributes": attributes, "cells": cells });
+        if let Some(c) = colour {
+            m["colour"] = c;
+        }
+        json!({ "manufacturer": "T", "model": "T", "source": "channel-list", "modes": [m] })
+    };
+    let place = |x: f32| json!({ "x": x, "y": 0.0, "z": 0.0, "rot": 0.0 });
+    let scenario: Scenario = serde_json::from_value(json!({
+        "spec": "FX-105",
+        "profiles": {
+            "par": mode(1, json!([dimmer(1)]), None, json!([])),
+            "spot": mode(2, json!([dimmer(1),
+                { "name": "Pan", "group": "P", "kind": "Ltp", "channel": 2 }]), None, json!([])),
+            "rgb": mode(4, json!([dimmer(1)]), Some(rgb(2)), json!([])),
+            "bar": mode(7, json!([dimmer(1)]), None, json!([
+                { "colour": rgb(2), "attributes": [] }, { "colour": rgb(5), "attributes": [] }])),
+            "strip": mode(2, json!([]), None, json!([
+                { "attributes": [dimmer(1)] }, { "attributes": [dimmer(2)] }])),
+        },
+        "patch": [
+            { "id": 201, "profile": "par", "universe": 1, "address": P1, "place": place(0.0) },
+            { "id": 202, "profile": "par", "universe": 1, "address": P2, "place": place(1.0) },
+            { "id": 301, "profile": "spot", "universe": 1, "address": SPOT },
+            { "id": 251, "profile": "rgb", "universe": 1, "address": RGB },
+            { "id": 901, "profile": "bar", "universe": 1, "address": BAR },
+            { "id": 902, "profile": "strip", "universe": 1, "address": STRIP },
+        ],
+        "groups": [ { "id": 1, "fixtures": [201] } ],
+        "playbacks": playbacks,
+        "expect": [],
+    }))
+    .unwrap();
+    build_engine(&scenario).unwrap()
+}
+
+/// An absolute sine on the Dimmer of `members` with `Multiply`.
+fn dip(members: &[&str], size: f32, bpm: f32) -> Json {
+    wave("Sine", members, size, bpm, "Multiply")
+}
+
+fn wave(shape: &str, members: &[&str], size: f32, bpm: f32, blend: &str) -> Json {
+    json!({ "shape": { "Wave": shape }, "attributes": ["Dimmer"], "members": members, "blend": blend,
+        "params": { "size": size, "bpm": bpm, "mode": "Absolute" } })
+}
+
+/// Playback `id` with one cue: `values` (`{"201": {"Dimmer": 1.0}}`) and `effects`.
+fn pb(id: u32, values: Json, effects: Json) -> Json {
+    json!({ "id": id, "cues": [ { "values": values, "effects": effects } ] })
+}
+
+/// `pb` with more keys.
+fn with(mut playback: Json, keys: Json) -> Json {
+    for (k, v) in keys.as_object().unwrap() {
+        playback[k] = v.clone();
+    }
+    playback
+}
+
+/// Playback 1: par 201 at `level`.
+fn look(level: f32) -> Json {
+    pb(1, json!({ "201": { "Dimmer": level } }), json!([]))
+}
+
+fn up(e: &mut Engine, id: u32, level: f32, now: f64) {
+    e.set_fader(id, level, now).unwrap();
+}
+
+fn edit(e: &mut Engine, id: u32, f: impl FnOnce(&mut Playback)) {
+    let mut p = e.playback(id).unwrap().clone();
+    f(&mut p);
+    e.add_playback(p);
+}
+
+/// Tick from `from` (exclusive) to `to` (inclusive) in TICK steps.
+fn tick_to(e: &mut Engine, from: f64, to: f64) {
+    let mut t = from;
+    while t + TICK < to - 1e-9 {
+        t += TICK;
+        e.tick(t);
+    }
+    e.tick(to);
+}
+
+#[track_caller]
+fn at(e: &Engine, address: u16, expected: u8) {
+    let got = dmx(e, address);
+    assert!(
+        got.abs_diff(expected) <= 1,
+        "address {address}: expected {expected}, got {got}"
+    );
+}
+
+/// Ticks on to `to` and says that the light at `address` never gets lighter on the way.
+#[track_caller]
+fn only_down(e: &mut Engine, address: u16, from: f64, to: f64, what: &str) {
+    let mut last = dmx(e, address);
+    let mut t = from;
+    while t < to - 1e-9 {
+        t += TICK;
+        e.tick(t);
+        let now = dmx(e, address);
+        assert!(now <= last, "{what}: {last} -> {now} at {t:.3}");
+        last = now;
+    }
+}
+
+// ---------- FX-105: what a dip is ----------
+
+#[test]
+fn fx_105_a_sine_runs_the_look_down_to_dark_and_back() {
+    for (size, low) in [(1.0, 0), (0.5, 102)] {
+        let mut e = rig(json!([
+            look(0.8),
+            pb(2, json!({}), json!([dip(&["201"], size, 60.0)]))
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        at(&e, P1, low);
+        tick_to(&mut e, 0.0, 0.25);
+        at(&e, P1, low / 2 + 102);
+        tick_to(&mut e, 0.25, 0.5);
+        at(&e, P1, 204);
+        tick_to(&mut e, 0.5, 1.0);
+        at(&e, P1, low);
+    }
+}
+
+#[test]
+fn fx_105_a_lamp_nobody_lights_stays_dark_and_nothing_is_lifted() {
+    let mut e = rig(json!([
+        look(0.5),
+        pb(2, json!({}), json!([dip(&["201", "202"], 1.0, 60.0)]))
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    for i in 0..80 {
+        e.tick(f64::from(i) * TICK);
+        assert_eq!(dmx(&e, P2), 0);
+        assert!(dmx(&e, P1) <= 128, "{}", dmx(&e, P1));
+    }
+}
+
+#[test]
+fn fx_105_top_has_no_part_in_it() {
+    for top in [0.0, 0.3, 1.0] {
+        let mut d = dip(&["201"], 0.5, 0.0);
+        d["params"]["top"] = json!(top);
+        let mut e = rig(json!([look(0.8), pb(2, json!({}), json!([d]))]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        at(&e, P1, 102);
+    }
+}
+
+#[test]
+fn fx_105_the_playbacks_own_level_merges_as_any_and_is_dipped() {
+    let mut e = rig(json!([pb(
+        1,
+        json!({ "201": { "Dimmer": 0.8 } }),
+        json!([dip(&["201"], 0.5, 0.0)])
+    )]));
+    up(&mut e, 1, 1.0, 0.0);
+    e.tick(0.0);
+    at(&e, P1, 102);
+}
+
+#[test]
+fn fx_105_a_member_out_of_its_cycles_is_not_dipped() {
+    let mut d = dip(&["201"], 1.0, 60.0);
+    d["params"]["cycles"] = json!(1.0);
+    let mut e = rig(json!([look(1.0), pb(2, json!({}), json!([d]))]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    at(&e, P1, 0);
+    tick_to(&mut e, 0.0, 1.1);
+    at(&e, P1, 255);
+    tick_to(&mut e, 1.1, 2.0);
+    at(&e, P1, 255);
+}
+
+/// Over a look at full a dip of size 100 % gives the shape itself: what the same entry gives alone
+/// with `Over`.
+#[test]
+fn fx_105_a_map_and_steps_dip_by_their_brightness_and_value() {
+    let c = |v: f32| json!({ "r": v, "g": v, "b": v });
+    let map = |blend: &str| {
+        json!({ "shape": { "Map": "Radial" }, "attributes": ["Dimmer"], "members": ["201", "202"],
+            "blend": blend, "map": { "output": "Dimmer" }, "colours": [c(1.0), c(0.2)],
+            "params": { "size": 1.0, "bpm": 60.0, "mode": "Absolute", "top": 1.0 } })
+    };
+    let steps = |blend: &str| {
+        json!({ "shape": "Steps", "attributes": ["Dimmer"], "members": ["201", "202"], "blend": blend,
+            "steps": [ { "values": { "Dimmer": 0.2 } }, { "values": { "Dimmer": 0.9 } } ],
+            "params": { "size": 1.0, "bpm": 60.0, "mode": "Absolute", "top": 1.0 } })
+    };
+    for (dip, over) in [
+        (map("Multiply"), map("Over")),
+        (steps("Multiply"), steps("Over")),
+    ] {
+        let full = json!({ "201": { "Dimmer": 1.0 }, "202": { "Dimmer": 1.0 } });
+        let mut a = rig(json!([
+            pb(1, full, json!([])),
+            pb(2, json!({}), json!([dip.clone()]))
+        ]));
+        let mut b = rig(json!([pb(2, json!({}), json!([over]))]));
+        up(&mut a, 1, 1.0, 0.0);
+        up(&mut a, 2, 1.0, 0.0);
+        up(&mut b, 2, 1.0, 0.0);
+        let mut seen = std::collections::BTreeSet::new();
+        for i in 0..40 {
+            a.tick(f64::from(i) * TICK);
+            b.tick(f64::from(i) * TICK);
+            for address in [P1, P2] {
+                at(&a, address, dmx(&b, address));
+                seen.insert(dmx(&a, address));
+            }
+        }
+        assert!(seen.len() > 1, "it moves: {dip}");
+    }
+}
+
+#[test]
+fn fx_105_an_entry_that_drives_a_colour_too_is_never_a_dip() {
+    let c = |r: f32| json!({ "r": r, "g": 0.0, "b": 0.0 });
+    let steps = |blend: &str| {
+        json!({ "shape": "Steps", "attributes": ["Colour", "Dimmer"], "members": ["251"], "blend": blend,
+            "steps": [ { "values": { "Colour": c(1.0), "Dimmer": 0.2 } },
+                { "values": { "Colour": c(0.5), "Dimmer": 0.6 } } ],
+            "params": { "size": 1.0, "bpm": 60.0, "mode": "Absolute" } })
+    };
+    let mut dimmers = Vec::new();
+    for blend in ["Multiply", "Over"] {
+        let mut e = rig(json!([
+            pb(1, json!({ "251": { "Dimmer": 0.1 } }), json!([])),
+            pb(2, json!({}), json!([steps(blend)]))
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        let run: Vec<u8> = (0..40)
+            .map(|i| {
+                e.tick(f64::from(i) * TICK);
+                dmx(&e, RGB)
+            })
+            .collect();
+        dimmers.push(run);
+    }
+    assert_eq!(dimmers[0], dimmers[1]);
+    assert!(dimmers[0].contains(&153), "{:?}", dimmers[0]);
+}
+
+/// The programmer's `Multiply` dims as it did (FX-91) and works on top of the faders' dips; recorded
+/// it stays in the programmer, so the dip shows alone after a Clear.
+#[test]
+fn fx_105_the_programmers_multiply_works_on_top_and_a_recorded_one_dips() {
+    let mut e = rig(json!([
+        look(1.0),
+        pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)]))
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    select(&mut e, &[201]);
+    e.effect_apply(&EffectApply::Shape {
+        shape: Shape::Wave(Wave::Sine),
+        attribute: None,
+    })
+    .unwrap();
+    for s in [
+        EffectSet::Size(0.5),
+        EffectSet::Bpm(0.0),
+        EffectSet::Blend(Blend::Multiply),
+    ] {
+        e.effect_set(s).unwrap();
+    }
+    e.tick(0.0);
+    at(&e, P1, 128);
+    up(&mut e, 2, 1.0, 0.025);
+    e.tick(0.025);
+    at(&e, P1, 64);
+    up(&mut e, 2, 0.0, 0.05);
+    e.tick(0.05);
+    at(&e, P1, 128);
+    let recorded = e.record_playback(&PlaybackRecord::at(1, 5)).unwrap();
+    up(&mut e, recorded, 1.0, 0.075);
+    e.tick(0.075);
+    at(&e, P1, 64);
+    e.clear();
+    e.clear();
+    e.tick(0.1);
+    at(&e, P1, 128);
+}
+
+// ---------- FX-106: what it reaches ----------
+
+#[test]
+fn fx_106_it_dips_its_own_priority_and_lower_ones() {
+    let levels = ["Low", "Normal", "High", "Programmer", "VeryHigh"];
+    for (l, look_at) in levels.iter().enumerate() {
+        for (d, dip_at) in levels.iter().enumerate() {
+            let mut e = rig(json!([
+                with(look(0.8), json!({ "priority": look_at })),
+                with(
+                    pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)])),
+                    json!({ "priority": dip_at })
+                )
+            ]));
+            up(&mut e, 1, 1.0, 0.0);
+            up(&mut e, 2, 1.0, 0.0);
+            e.tick(0.0);
+            at(&e, P1, if d >= l { 102 } else { 204 });
+        }
+    }
+}
+
+#[test]
+fn fx_106_what_the_hand_holds_stays_lit_but_for_a_very_high_dip() {
+    for (priority, held) in [("Normal", 255), ("High", 255), ("VeryHigh", 128)] {
+        let mut e = rig(json!([
+            look(0.8),
+            with(
+                pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)])),
+                json!({ "priority": priority })
+            )
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        at(&e, P1, 102);
+        select(&mut e, &[201]);
+        e.set_programmer_level("Dimmer", 1.0).unwrap();
+        e.tick(0.025);
+        at(&e, P1, held);
+        e.clear();
+        e.clear();
+        e.tick(0.05);
+        at(&e, P1, 102);
+        select(&mut e, &[201]);
+        e.locate(&[AttributeGroup::I]).unwrap();
+        e.tick(0.075);
+        at(&e, P1, held);
+    }
+}
+
+#[test]
+fn fx_106_highlight_is_not_dipped() {
+    let mut e = rig(json!([
+        look(0.8),
+        pb(2, json!({}), json!([dip(&["201"], 1.0, 0.0)]))
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    select(&mut e, &[201]);
+    e.set_highlight(true).unwrap();
+    e.tick(0.0);
+    at(&e, P1, 255);
+}
+
+#[test]
+fn fx_106_a_timed_clear_fades_to_the_dipped_look_without_a_jump() {
+    for (priority, first) in [("Normal", 230), ("VeryHigh", 115)] {
+        let mut e = rig(json!([
+            look(0.8),
+            with(
+                pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)])),
+                json!({ "priority": priority })
+            )
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        select(&mut e, &[201]);
+        e.set_programmer_level("Dimmer", 0.9).unwrap();
+        e.tick(0.0);
+        at(&e, P1, first);
+        e.clear_timed(2.0, None).unwrap();
+        e.tick(0.025);
+        at(&e, P1, first);
+        only_down(&mut e, P1, 0.025, 1.0, priority);
+        // Half way: 115 of the hand's 230, above the dipped look; at a quarter the look is higher.
+        at(&e, P1, if priority == "Normal" { 118 } else { 102 });
+        only_down(&mut e, P1, 1.0, 3.0, priority);
+        at(&e, P1, 102);
+    }
+}
+
+#[test]
+fn fx_106_the_lowest_of_several_dips_counts_not_their_product() {
+    for (second, expected) in [(0.5, 128), (0.75, 64), (0.25, 128)] {
+        let mut e = rig(json!([
+            look(1.0),
+            pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)])),
+            pb(3, json!({}), json!([dip(&["201"], second, 0.0)]))
+        ]));
+        for id in 1..=3 {
+            up(&mut e, id, 1.0, 0.0);
+        }
+        e.tick(0.0);
+        at(&e, P1, expected);
+        // The same for two in one cue.
+        let mut top = dip(&["201"], second, 0.0);
+        top["stack"] = json!("Add");
+        let mut e = rig(json!([
+            look(1.0),
+            pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0), top]))
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        at(&e, P1, expected);
+    }
+}
+
+#[test]
+fn fx_106_it_dips_a_chase_of_another_playback_and_its_own() {
+    let chase = wave("Sine", &["201"], 1.0, 60.0, "Over");
+    let mut added = chase.clone();
+    added["stack"] = json!("Add");
+    for playbacks in [
+        json!([
+            pb(1, json!({}), json!([chase.clone()])),
+            pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)]))
+        ]),
+        json!([
+            pb(1, json!({}), json!([])),
+            pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0), added]))
+        ]),
+    ] {
+        let mut e = rig(playbacks);
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        at(&e, P1, 0);
+        tick_to(&mut e, 0.0, 0.5);
+        at(&e, P1, 128);
+    }
+}
+
+#[test]
+fn fx_106_mask_shapes_stops_it_and_shape_behaviour_does_not() {
+    let mut e = rig(json!([
+        pb(1, json!({}), json!([dip(&["201"], 0.5, 0.0)])),
+        with(look(0.8), json!({ "id": 2 }))
+    ]));
+    edit(&mut e, 1, |p| p.shape_behaviour = ShapeBehaviour::Ltp);
+    up(&mut e, 1, 1.0, 0.0);
+    e.tick(0.0);
+    up(&mut e, 2, 1.0, 0.025);
+    e.tick(0.025);
+    at(&e, P1, 102);
+    edit(&mut e, 2, |p| p.mask_shapes = vec![AttributeGroup::I]);
+    e.tick(0.05);
+    at(&e, P1, 204);
+    // Released it stays masked: it never comes back to dip on its way out.
+    e.release_playback(1, 0.05).unwrap();
+    for i in 0..100 {
+        e.tick(0.075 + f64::from(i) * TICK);
+        at(&e, P1, 204);
+    }
+}
+
+/// A fixture's dip reaches its cells also when a cell speaks for itself, once: through the master
+/// Dimmer where there is one, else on the cell's own.
+#[test]
+fn fx_106_it_reaches_a_cell_that_speaks_for_itself() {
+    let red = json!({ "r": 1.0, "g": 0.0, "b": 0.0 });
+    let mut e = rig(json!([
+        pb(
+            1,
+            json!({ "901": { "Dimmer": 1.0 }, "901.1": { "Colour": red },
+                "902": { "Dimmer": 1.0 }, "902.1": { "Dimmer": 0.8 } }),
+            json!([])
+        ),
+        pb(2, json!({}), json!([dip(&["901", "902"], 0.5, 0.0)])),
+        pb(3, json!({}), json!([dip(&["901.1", "902.2"], 0.5, 0.0)]))
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    e.tick(0.0);
+    let (bar, own, other) = (dmx(&e, BAR), dmx(&e, STRIP), dmx(&e, STRIP + 1));
+    assert_eq!((bar, own, other), (255, 204, 255));
+    assert_eq!(dmx(&e, BAR + 1), 255);
+    up(&mut e, 2, 1.0, 0.025);
+    e.tick(0.025);
+    at(&e, BAR, 128);
+    assert_eq!(
+        dmx(&e, BAR + 1),
+        255,
+        "the master dips it, not the cell too"
+    );
+    at(&e, STRIP, 102);
+    at(&e, STRIP + 1, 128);
+    up(&mut e, 2, 0.0, 0.05);
+    up(&mut e, 3, 1.0, 0.05);
+    e.tick(0.05);
+    // A dip on one cell: the bar's virtual cell Dimmer, the strip's own channel.
+    assert_eq!(dmx(&e, BAR), 255);
+    at(&e, BAR + 1, 128);
+    at(&e, STRIP, 204);
+    at(&e, STRIP + 1, 128);
+    // Released it fades out there too.
+    e.release_playback(3, 0.05).unwrap();
+    e.tick(0.075);
+    at(&e, BAR + 1, 128);
+    at(&e, STRIP + 1, 128);
+    tick_to(&mut e, 0.075, 10.0);
+    at(&e, BAR + 1, 255);
+    at(&e, STRIP + 1, 255);
+}
+
+// ---------- FX-107: the fader is the depth ----------
+
+#[test]
+fn fx_107_the_fader_opens_and_closes_it_without_a_jump() {
+    for size in [ShapeSize::Fader, ShapeSize::Fixed, ShapeSize::HtpFader] {
+        let mut e = rig(json!([
+            look(1.0),
+            pb(2, json!({}), json!([dip(&["201"], 1.0, 0.0)]))
+        ]));
+        edit(&mut e, 2, |p| p.shape_size = size);
+        up(&mut e, 1, 1.0, 0.0);
+        for (i, (level, expected)) in [(0.0, 255), (0.01, 252), (0.5, 128), (1.0, 0), (0.5, 128)]
+            .into_iter()
+            .enumerate()
+        {
+            let t = i as f64 * TICK;
+            up(&mut e, 2, level, t);
+            e.tick(t);
+            at(&e, P1, expected);
+        }
+    }
+}
+
+#[test]
+fn fx_107_fade_in_and_delay_count_on_a_memory_and_on_a_list_that_starts() {
+    let cue =
+        json!({ "values": {}, "effects": [dip(&["201"], 1.0, 0.0)], "delay": 0.5, "fade_in": 2.0 });
+    let list = json!({ "tracking": true, "fader": "KillWithOff", "fire_first_cue": true,
+        "loop": "StopOnFinal" });
+    for playback in [
+        json!({ "id": 2, "cues": [cue.clone()] }),
+        json!({ "id": 2, "list": list, "cues": [cue.clone(), { "values": {} }] }),
+    ] {
+        let mut e = rig(json!([look(1.0), playback]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        at(&e, P1, 255);
+        tick_to(&mut e, 0.0, 0.5);
+        at(&e, P1, 255);
+        tick_to(&mut e, 0.5, 1.5);
+        at(&e, P1, 128);
+        tick_to(&mut e, 1.5, 2.6);
+        at(&e, P1, 0);
+    }
+}
+
+#[test]
+fn fx_107_a_timelines_fader_counts() {
+    let mut e = rig(json!([
+        look(1.0),
+        pb(2, json!({}), json!([dip(&["201"], 1.0, 0.0)])),
+        { "id": 9, "kind": "Timeline", "timeline": { "length": 10000, "tracks": [
+            { "playback": 2, "clips": [ { "id": 1, "start": 0, "points": [[0, 1.0], [5000, 1.0]] } ] } ] } }
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 9, 0.5, 0.0);
+    e.cuelist(Some(9), ListAction::Go, 0.0).unwrap();
+    e.tick(0.0);
+    tick_to(&mut e, 0.0, 0.5);
+    at(&e, P1, 128);
+}
+
+#[test]
+fn fx_107_flash_dips_in_full_and_let_go_ends_it() {
+    let mut e = rig(json!([
+        look(1.0),
+        pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)]))
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    e.set_flash(2, true, 0.0).unwrap();
+    e.tick(0.0);
+    at(&e, P1, 128);
+    e.set_flash(2, false, 0.025).unwrap();
+    e.tick(0.025);
+    at(&e, P1, 255);
+}
+
+#[test]
+fn fx_107_swop_on_a_playback_that_only_dips_is_flash() {
+    let mut e = rig(json!([
+        look(1.0),
+        pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)])),
+        pb(3, json!({ "202": { "Dimmer": 1.0 } }), json!([]))
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    e.set_swop(2, true, 0.0).unwrap();
+    for i in 0..4 {
+        e.tick(f64::from(i) * TICK);
+        at(&e, P1, 128);
+    }
+    // Another Swop still silences the rest, whichever was pressed last.
+    e.set_swop(3, true, 0.1).unwrap();
+    e.tick(0.1);
+    assert_eq!((dmx(&e, P1), dmx(&e, P2)), (0, 255));
+    e.set_swop(2, false, 0.125).unwrap();
+    e.set_swop(2, true, 0.125).unwrap();
+    e.tick(0.125);
+    assert_eq!((dmx(&e, P1), dmx(&e, P2)), (0, 255));
+    e.set_swop(3, false, 0.15).unwrap();
+    e.tick(0.15);
+    at(&e, P1, 128);
+    e.set_swop(2, false, 0.175).unwrap();
+    e.tick(0.175);
+    at(&e, P1, 255);
+}
+
+#[test]
+fn fx_107_swop_on_a_dip_with_an_intensity_or_a_chase_of_its_own_stays_swop() {
+    let d = || dip(&["201"], 0.5, 0.0);
+    let list = json!({ "tracking": true, "fader": "KillWithOff", "fire_first_cue": true,
+        "loop": "StopOnFinal" });
+    let mut chase = wave("Sine", &["202"], 1.0, 60.0, "Over");
+    chase["stack"] = json!("Add");
+    for playback in [
+        pb(2, json!({ "202": { "Dimmer": 1.0 } }), json!([d()])),
+        pb(2, json!({}), json!([d(), chase])),
+        // The second cue only dips, but the first one's level is tracked into it.
+        json!({ "id": 2, "list": list, "cues": [
+            { "values": { "202": { "Dimmer": 1.0 } } }, { "values": {}, "effects": [d()] } ] }),
+    ] {
+        let mut e = rig(json!([look(1.0), playback.clone()]));
+        up(&mut e, 1, 1.0, 0.0);
+        e.tick(0.0);
+        e.set_swop(2, true, 0.025).unwrap();
+        e.tick(0.025);
+        if e.playback(2).unwrap().cues.len() > 1 {
+            e.cuelist(Some(2), ListAction::Go, 0.05).unwrap();
+        }
+        e.tick(0.05);
+        assert_eq!(dmx(&e, P1), 0, "{playback}");
+    }
+}
+
+// ---------- FX-108: letting go ----------
+
+#[test]
+fn fx_108_a_released_dip_lets_the_light_back_evenly() {
+    let mut e = rig(json!([
+        look(1.0),
+        with(
+            pb(2, json!({}), json!([dip(&["201"], 1.0, 0.0)])),
+            json!({ "release_time": 2.0 })
+        )
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    e.release_playback(2, 0.0).unwrap();
+    e.tick(1.0);
+    at(&e, P1, 0);
+    for i in 1..=80 {
+        e.tick(1.0 + f64::from(i) * TICK);
+        let expected = 255.0 * f64::from(i) * TICK / 2.0;
+        at(&e, P1, expected.round() as u8);
+        let releasing = e.playback_state(2).unwrap().is_releasing();
+        assert_eq!(releasing, i < 80, "shown as releasing at {i}");
+    }
+}
+
+#[test]
+fn fx_108_the_wave_runs_on_while_it_fades_and_a_new_fire_keeps_its_clock() {
+    let mut e = rig(json!([
+        look(1.0),
+        with(
+            pb(2, json!({}), json!([dip(&["201"], 1.0, 60.0)])),
+            json!({ "release_time": 4.0 })
+        )
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    tick_to(&mut e, 0.0, 1.0);
+    e.release_playback(2, 1.0).unwrap();
+    // The release counts from the next tick, at 1.025.
+    tick_to(&mut e, 1.0, 2.5);
+    at(&e, P1, 255);
+    tick_to(&mut e, 2.5, 3.025);
+    // 2 s of 4: half the depth; the wave is at its foot (θ 3.025).
+    at(&e, P1, 128);
+    // Fired again at 25 %: the fall is still deeper, and the wave stands where it was.
+    up(&mut e, 2, 0.0, 3.025);
+    up(&mut e, 2, 0.25, 3.025);
+    e.tick(3.05);
+    at(&e, P1, 132);
+    tick_to(&mut e, 3.05, 4.0);
+    // 2.975 s of 4: 25.6 %, the fall and the fader are about even.
+    at(&e, P1, 190);
+    tick_to(&mut e, 4.0, 4.5);
+    at(&e, P1, 255);
+    tick_to(&mut e, 4.5, 6.0);
+    at(&e, P1, 191);
+}
+
+/// Whatever the release times and the order, a Release of the look and the dip only goes down.
+#[test]
+fn fx_108_a_release_of_look_and_dip_only_goes_down() {
+    for start in [1.0, 1.25, 1.3, 1.6] {
+        for (look_time, dip_time) in [(2.0, 2.0), (5.0, 0.0), (0.0, 5.0), (2.0, 5.0), (5.0, 2.0)] {
+            for order in [vec![1, 2], vec![2, 1], vec![]] {
+                let what = format!("from {start}, look {look_time} s, dip {dip_time} s, {order:?}");
+                let mut e = rig(json!([
+                    with(look(1.0), json!({ "release_time": look_time })),
+                    with(
+                        pb(2, json!({}), json!([dip(&["201"], 1.0, 60.0)])),
+                        json!({ "release_time": dip_time })
+                    )
+                ]));
+                up(&mut e, 1, 1.0, 0.0);
+                up(&mut e, 2, 1.0, 0.0);
+                e.tick(0.0);
+                tick_to(&mut e, 0.0, start);
+                let from = dmx(&e, P1);
+                if order.is_empty() {
+                    e.release_scope(ReleaseScope::All, start).unwrap();
+                }
+                for id in order {
+                    e.release_playback(id, start).unwrap();
+                }
+                only_down(&mut e, P1, start, start + TICK, &what);
+                if look_time > 0.0 {
+                    at(&e, P1, from);
+                }
+                only_down(&mut e, P1, start + TICK, start + 1.025, &what);
+                if look_time > 0.0 {
+                    // Even: 1 s of the look's release time is gone.
+                    let left = f64::from(from) * (1.0 - 1.0 / look_time);
+                    at(&e, P1, left.round() as u8);
+                }
+                only_down(&mut e, P1, start + 1.025, start + 6.0, &what);
+                assert_eq!(dmx(&e, P1), 0, "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn fx_108_a_cue_that_holds_both_goes_down_from_where_it_is() {
+    let mut e = rig(json!([with(
+        pb(
+            1,
+            json!({ "201": { "Dimmer": 1.0 } }),
+            json!([dip(&["201"], 1.0, 60.0)])
+        ),
+        json!({ "release_time": 2.0 })
+    )]));
+    up(&mut e, 1, 1.0, 0.0);
+    e.tick(0.0);
+    tick_to(&mut e, 0.0, 0.25);
+    at(&e, P1, 128);
+    e.release_playback(1, 0.25).unwrap();
+    e.tick(0.275);
+    at(&e, P1, 128);
+    only_down(&mut e, P1, 0.275, 1.275, "both");
+    at(&e, P1, 64);
+    only_down(&mut e, P1, 1.275, 2.4, "both");
+    assert_eq!(dmx(&e, P1), 0);
+}
+
+/// "It starts from the level it has on stage": a chase of its own counts as well as a dip.
+#[test]
+fn fx_108_a_level_a_chase_drives_falls_from_where_it_is() {
+    let mut e = rig(json!([with(
+        pb(
+            1,
+            json!({ "201": { "Dimmer": 1.0 } }),
+            json!([wave("Sine", &["201"], 1.0, 60.0, "Over")])
+        ),
+        json!({ "release_time": 2.0 })
+    )]));
+    up(&mut e, 1, 1.0, 0.0);
+    e.tick(0.0);
+    tick_to(&mut e, 0.0, 0.25);
+    at(&e, P1, 128);
+    e.release_playback(1, 0.25).unwrap();
+    e.tick(0.275);
+    at(&e, P1, 128);
+    only_down(&mut e, P1, 0.275, 2.4, "chase");
+    assert_eq!(dmx(&e, P1), 0);
+}
+
+#[test]
+fn fx_108_a_release_does_not_start_from_a_dip_that_cannot_reach_the_look() {
+    let mut e = rig(json!([
+        with(
+            look(1.0),
+            json!({ "priority": "High", "release_time": 2.0 })
+        ),
+        pb(2, json!({}), json!([dip(&["201"], 1.0, 0.0)]))
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    at(&e, P1, 255);
+    e.release_playback(1, 0.0).unwrap();
+    e.tick(0.025);
+    at(&e, P1, 255);
+    tick_to(&mut e, 0.025, 1.025);
+    at(&e, P1, 128);
+}
+
+#[test]
+fn fx_108_released_twice_the_deeper_one_counts() {
+    let mut e = rig(json!([
+        look(1.0),
+        with(
+            pb(2, json!({}), json!([dip(&["201"], 1.0, 0.0)])),
+            json!({ "release_time": 4.0 })
+        )
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    e.release_playback(2, 0.0).unwrap();
+    e.tick(0.025);
+    tick_to(&mut e, 0.025, 1.025);
+    at(&e, P1, 64); // 75 % deep
+    up(&mut e, 2, 0.0, 1.025);
+    up(&mut e, 2, 0.1, 1.025);
+    e.tick(1.05);
+    e.release_playback(2, 1.05).unwrap();
+    e.tick(1.075);
+    at(&e, P1, 65);
+}
+
+#[test]
+fn fx_108_a_group_ends_it_as_it_ends_an_intensity() {
+    let cue = |effects: Json| json!({ "values": {}, "effects": effects, "fade_out": 2.0 });
+    for (mode, later) in [(0, 255), (1, 128)] {
+        let mut e = rig(json!([
+            look(1.0),
+            { "id": 2, "group": 1, "fader_mode": mode, "cues": [cue(json!([dip(&["201"], 1.0, 0.0)]))] },
+            with(pb(3, json!({ "202": { "Dimmer": 1.0 } }), json!([])), json!({ "group": 1 }))
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        at(&e, P1, 0);
+        up(&mut e, 3, 1.0, 0.025);
+        e.tick(0.025);
+        at(&e, P1, if mode == 0 { 255 } else { 0 });
+        tick_to(&mut e, 0.025, 1.025);
+        at(&e, P1, later);
+        tick_to(&mut e, 1.025, 2.1);
+        at(&e, P1, 255);
+    }
+}
+
+#[test]
+fn fx_108_a_look_a_group_ends_falls_from_its_dipped_level() {
+    let mut e = rig(json!([
+        { "id": 1, "group": 1, "fader_mode": 1,
+          "cues": [ { "values": { "201": { "Dimmer": 1.0 } }, "fade_out": 2.0 } ] },
+        pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)])),
+        with(pb(3, json!({ "202": { "Dimmer": 1.0 } }), json!([])), json!({ "group": 1 }))
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    at(&e, P1, 128);
+    up(&mut e, 3, 1.0, 0.025);
+    e.tick(0.025);
+    at(&e, P1, 128);
+    tick_to(&mut e, 0.025, 1.025);
+    at(&e, P1, 64);
+}
+
+/// A list of two cues, each with a fade of 2 s, on playback 2 over a look at full.
+fn go(first: Json, second: Json) -> Engine {
+    let cue = |effects: Json| json!({ "values": {}, "effects": effects, "fade_in": 2.0, "track": "Block" });
+    let mut e = rig(json!([
+        look(1.0),
+        { "id": 2, "cues": [cue(first), cue(second)],
+          "list": { "tracking": false, "fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal" } }
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    tick_to(&mut e, 0.0, 3.0);
+    e.cuelist(Some(2), ListAction::Go, 3.0).unwrap();
+    e.tick(3.0);
+    e
+}
+
+#[test]
+fn fx_108_on_a_go_a_dip_fades_in_and_out() {
+    let d = || json!([dip(&["201"], 1.0, 0.0)]);
+    let mut e = go(d(), json!([]));
+    at(&e, P1, 0);
+    tick_to(&mut e, 3.0, 4.0);
+    at(&e, P1, 128);
+    tick_to(&mut e, 4.0, 5.1);
+    at(&e, P1, 255);
+    let mut e = go(json!([]), d());
+    at(&e, P1, 255);
+    tick_to(&mut e, 3.0, 4.0);
+    at(&e, P1, 128);
+    tick_to(&mut e, 4.0, 5.1);
+    at(&e, P1, 0);
+}
+
+/// The same sine as a dip and as a chase does not pair (a changed blend would change at once, FX-92):
+/// they crossfade.
+#[test]
+fn fx_108_a_dip_and_a_chase_of_the_same_shape_crossfade() {
+    let d = || json!([dip(&["201"], 1.0, 0.0)]);
+    let over = || json!([wave("Sine", &["201"], 1.0, 0.0, "Over")]);
+    for (first, second) in [(d(), over()), (over(), d())] {
+        let mut e = go(first, second);
+        let mut last = dmx(&e, P1);
+        for i in 1..=100 {
+            e.tick(3.0 + f64::from(i) * TICK);
+            let now = dmx(&e, P1);
+            assert!(
+                now.abs_diff(last) <= 8,
+                "a jump: {last} -> {now} at tick {i}"
+            );
+            last = now;
+        }
+    }
+    // Two dips of one shape do pair: the size fades, 100 % to 50 %.
+    let mut e = go(d(), json!([dip(&["201"], 0.5, 0.0)]));
+    at(&e, P1, 0);
+    tick_to(&mut e, 3.0, 4.0);
+    at(&e, P1, 64);
+    tick_to(&mut e, 4.0, 5.1);
+    at(&e, P1, 128);
+}
+
+// ---------- FX-109: what ends it at once ----------
+
+#[test]
+fn fx_109_the_fader_to_0_ends_it_and_mode_1_fades_it() {
+    for (mode, later) in [(0, 255), (1, 128), (2, 255)] {
+        let mut e = rig(json!([
+            look(1.0),
+            { "id": 2, "fader_mode": mode, "release_time": 4.0, "cues": [
+                { "values": {}, "effects": [dip(&["201"], 1.0, 0.0)], "fade_out": 2.0 } ] }
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        at(&e, P1, 0);
+        up(&mut e, 2, 0.0, 0.025);
+        e.tick(0.025);
+        at(&e, P1, if mode == 1 { 0 } else { 255 });
+        tick_to(&mut e, 0.025, 1.025);
+        at(&e, P1, later);
+        tick_to(&mut e, 1.025, 2.1);
+        at(&e, P1, 255);
+    }
+}
+
+#[test]
+fn fx_109_the_fader_to_0_ends_an_older_fall_too() {
+    let mut e = rig(json!([
+        look(1.0),
+        with(
+            pb(2, json!({}), json!([dip(&["201"], 1.0, 0.0)])),
+            json!({ "release_time": 4.0 })
+        )
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.tick(0.0);
+    e.release_playback(2, 0.0).unwrap();
+    e.tick(0.025);
+    // On an inactive playback the fader only makes it ready to fire: the release goes on.
+    up(&mut e, 2, 0.0, 0.05);
+    e.tick(0.05);
+    at(&e, P1, 2);
+    up(&mut e, 2, 0.5, 0.075);
+    e.tick(0.075);
+    at(&e, P1, 3);
+    up(&mut e, 2, 0.0, 0.1);
+    e.tick(0.1);
+    at(&e, P1, 255);
+}
+
+#[test]
+fn fx_109_a_swop_elsewhere_stops_it_and_its_fall() {
+    let mut e = rig(json!([
+        look(1.0),
+        with(
+            pb(2, json!({}), json!([dip(&["201"], 1.0, 0.0)])),
+            json!({ "release_time": 4.0 })
+        )
+    ]));
+    up(&mut e, 2, 1.0, 0.0);
+    e.set_swop(1, true, 0.0).unwrap();
+    e.tick(0.0);
+    at(&e, P1, 255);
+    e.release_playback(2, 0.0).unwrap();
+    e.tick(0.025);
+    at(&e, P1, 255);
+}
+
+#[test]
+fn fx_109_a_look_of_higher_priority_ends_it() {
+    let mut e = rig(json!([
+        look(1.0),
+        pb(2, json!({}), json!([dip(&["201"], 1.0, 0.0)])),
+        with(
+            pb(3, json!({ "201": { "Dimmer": 0.5 } }), json!([])),
+            json!({ "priority": "High" })
+        )
+    ]));
+    for id in 1..=2 {
+        up(&mut e, id, 1.0, 0.0);
+    }
+    e.tick(0.0);
+    at(&e, P1, 0);
+    up(&mut e, 3, 1.0, 0.025);
+    e.tick(0.025);
+    at(&e, P1, 128);
+}
+
+#[test]
+fn fx_109_the_masters_and_blackout_work_after_it() {
+    let master = |mode: &str| {
+        json!({ "id": 9, "kind": "GroupMaster", "master":
+            { "group": 1, "mode": mode, "scale": 100, "enabled": true, "level": 0.5 } })
+    };
+    // A look at full dipped to 50 % (size 0.5); the master at 50 %, then at 75 %.
+    for (mode, half, higher) in [("Scale", 64, 96), ("Htp", 128, 191), ("Limit", 128, 128)] {
+        let mut e = rig(json!([
+            look(1.0),
+            pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)])),
+            master(mode)
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        e.tick(0.0);
+        at(&e, P1, half);
+        up(&mut e, 9, 0.75, 0.025);
+        e.tick(0.025);
+        at(&e, P1, higher);
+        up(&mut e, 9, 0.25, 0.05);
+        e.tick(0.05);
+        at(
+            &e,
+            P1,
+            if mode == "Scale" {
+                32
+            } else if mode == "Htp" {
+                128
+            } else {
+                64
+            },
+        );
+    }
+    let mut e = rig(json!([
+        look(1.0),
+        pb(2, json!({}), json!([dip(&["201"], 0.5, 0.0)]))
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    up(&mut e, 2, 1.0, 0.0);
+    e.set_grand_master(0.5).unwrap();
+    e.tick(0.0);
+    at(&e, P1, 64);
+    e.set_dbo(true);
+    e.tick(0.025);
+    assert_eq!(dmx(&e, P1), 0);
+}
+
+#[test]
+fn fx_109_a_lamp_dipped_to_0_does_not_count_as_dark_for_move_in_dark() {
+    let list = json!({ "id": 1, "cues": [
+            { "values": { "301": { "Dimmer": 1.0, "Pan": 0.0 } } },
+            { "values": { "301": { "Dimmer": 0.0 } } },
+            { "values": { "301": { "Dimmer": 1.0, "Pan": 1.0 } } } ],
+        "list": { "tracking": true, "fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal",
+            "move_in_dark": "Early", "mid_delay": 0.0, "mid_fade": 0.5 } });
+    for (lit, moves) in [(true, false), (false, true)] {
+        let mut e = rig(json!([
+            list,
+            pb(2, json!({ "301": { "Dimmer": 1.0 } }), json!([])),
+            pb(3, json!({}), json!([dip(&["301"], 1.0, 0.0)]))
+        ]));
+        if lit {
+            up(&mut e, 2, 1.0, 0.0);
+        }
+        up(&mut e, 3, 1.0, 0.0);
+        up(&mut e, 1, 1.0, 0.0);
+        e.tick(0.0);
+        assert_eq!(dmx(&e, SPOT), 0);
+        tick_to(&mut e, 0.0, 0.5);
+        e.cuelist(Some(1), ListAction::Go, 0.5).unwrap();
+        tick_to(&mut e, 0.5, 2.5);
+        assert_eq!(dmx(&e, SPOT), 0);
+        assert_eq!(dmx(&e, PAN), if moves { 255 } else { 0 }, "lit {lit}");
+    }
+}
+
+// ---------- SHW-54: an older show keeps its light ----------
+
+fn meta() -> Meta {
+    Meta {
+        name: "Dips".into(),
+        created: "2026-12-27T09:00:00Z".into(),
+        modified: "2026-12-27T09:00:00Z".into(),
+        app_version: "0.14.0".into(),
+    }
+}
+
+/// A look on 1, and on 2 a wave, a map on Dimmer, a map on both and a cue pointing at a palette, all
+/// absolute with `blend`.
+fn older(blend: &str) -> Json {
+    let c = |v: f32| json!({ "r": v, "g": v, "b": v });
+    let map = |attributes: Json, output: &str, members: Json| {
+        json!({ "shape": { "Map": "Radial" }, "attributes": attributes, "members": members, "blend": blend,
+            "map": { "output": output }, "colours": [c(1.0), c(0.2)],
+            "params": { "size": 0.8, "bpm": 60.0, "mode": "Absolute" } })
+    };
+    let mut pointing = wave("Triangle", &["301"], 0.5, 30.0, blend);
+    pointing["palette"] = json!(7);
+    let mut e = rig(json!([
+        look(0.6),
+        pb(
+            2,
+            json!({}),
+            json!([
+                wave("Sine", &["201"], 0.7, 60.0, blend),
+                map(json!(["Dimmer"]), "Dimmer", json!(["202"])),
+                map(json!(["Colour", "Dimmer"]), "Both", json!(["251"])),
+                pointing,
+            ])
+        )
+    ]));
+    let mut show: Json = serde_json::from_str(&e.to_show(meta()).to_json()).unwrap();
+    show["palettes"] = json!({ "next_id": 8, "palettes": [ { "id": 7, "number": 1, "window": "Colours",
+        "handle": 1, "legend": "Wave", "icon": null, "global": {}, "shared": {}, "fixtures": {}, "effects": [ { "shape": { "Wave": "Triangle" }, "attributes": ["Dimmer"], "blend": blend,
+            "params": { "size": 0.9, "bpm": 60.0, "mode": "Absolute" } } ] } ] });
+    e.tick(0.0);
+    show
+}
+
+fn blends(show: &Show) -> Vec<Blend> {
+    (show.playbacks.playbacks.iter())
+        .flat_map(|p| &p.cues)
+        .flat_map(|c| &c.effects)
+        .map(|x| x.blend)
+        .collect()
+}
+
+#[test]
+fn shw_54_an_older_show_keeps_its_light() {
+    assert_eq!(SCHEMA_VERSION, 35);
+    let run = |show: &Show| {
+        let (mut e, warnings) = Engine::from_show(show);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        (0..80)
+            .map(|i| {
+                e.tick(f64::from(i) * TICK);
+                e.frame(1).unwrap().slots()[..64].to_vec()
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut old = older("Multiply");
+    old["schema_version"] = json!(34);
+    let (show, migrations) = Show::from_json(&old.to_string()).unwrap();
+    assert_eq!(migrations.len(), 1, "{migrations:?}");
+    assert!(migrations[0].starts_with("34 -> 35"), "{migrations:?}");
+    // The map on both keeps its blend: it counts for the colour (FX-91).
+    use Blend::{Multiply, Over};
+    assert_eq!(blends(&show), [Over, Over, Multiply, Over]);
+    let palettes = serde_json::to_value(&show.palettes).unwrap();
+    assert_eq!(palettes["palettes"][0]["effects"][0]["blend"], "Multiply");
+    // What 0.14.0 gave: the blend of a dimmer effect on a playback had no effect.
+    let (mut over, _) = Show::from_json(&older("Over").to_string()).unwrap();
+    for p in &mut over.playbacks.playbacks {
+        for x in p.cues.iter_mut().flat_map(|c| &mut c.effects) {
+            if x.attributes.len() > 1 {
+                x.blend = Multiply;
+            }
+        }
+    }
+    assert_eq!(run(&show), run(&over));
+}
+
+#[test]
+fn shw_54_a_dip_is_saved_and_loaded() {
+    let new = older("Multiply");
+    assert_eq!(new["schema_version"], json!(35));
+    let (show, migrations) = Show::from_json(&new.to_string()).unwrap();
+    assert!(migrations.is_empty(), "{migrations:?}");
+    assert_eq!(blends(&show), [Blend::Multiply; 4]);
+}

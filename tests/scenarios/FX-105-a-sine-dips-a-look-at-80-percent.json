@@ -1,0 +1,22 @@
+{
+  "spec": "FX-105",
+  "profiles": {"dimmer": {"attributes": [{"name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1}]}},
+  "patch": [
+    {"id": 201, "profile": "dimmer", "universe": 1, "address": 1}
+  ],
+  "playbacks": [
+    {"id": 1, "cues": [{"values": {"201": {"Dimmer": 0.8}}}]},
+    {"id": 2, "cues": [{"values": {}, "effects": [{"shape": {"Wave": "Sine"}, "attributes": ["Dimmer"], "members": ["201"], "blend": "Multiply", "params": {"size": 1.0, "bpm": 60.0, "mode": "Absolute"}}]}]}
+  ],
+  "actions": [
+    {"t": 0.0, "fader": {"playback": 1, "level": 1.0}},
+    {"t": 0.0, "fader": {"playback": 2, "level": 1.0}}
+  ],
+  "expect": [
+    {"t": 0.0, "universe": 1, "channels": {"1": 0}},
+    {"t": 0.25, "universe": 1, "channels": {"1": 102}},
+    {"t": 0.5, "universe": 1, "channels": {"1": 204}},
+    {"t": 0.75, "universe": 1, "channels": {"1": 102}},
+    {"t": 1.0, "universe": 1, "channels": {"1": 0}}
+  ]
+}
