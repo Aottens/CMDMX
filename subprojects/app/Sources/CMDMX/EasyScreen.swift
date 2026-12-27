@@ -219,8 +219,11 @@ private struct EasyTileView: View {
         return frame(color: t.line2, filled: false) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(gm && (tile.legend ?? "").isEmpty ? "Grand Master" : legend).font(Typo.legend(Typo.large, .semibold))
-                        .foregroundStyle(gm || info != nil ? t.fg : t.fg3).lineLimit(1)
+                    HStack(spacing: 8) {
+                        Text(gm && (tile.legend ?? "").isEmpty ? "Grand Master" : legend).font(Typo.legend(Typo.large, .semibold))
+                            .foregroundStyle(gm || info != nil ? t.fg : t.fg3).lineLimit(1)
+                        if !gm { dipsMark }
+                    }
                     Spacer(minLength: 0)
                     if cap < 1 { Text("max \(Int((cap * 100).rounded())) %").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2) }
                 }
