@@ -1112,6 +1112,90 @@ fn fx_107_a_chase_that_ends_under_a_swop_on_a_dip_falls_from_its_dipped_level() 
     }
 }
 
+/// Review of #650: a look at Low that falls beside one at High says nothing under a Normal look or shape that stays (ENG-03).
+#[test]
+fn fx_108_a_fall_never_rises_above_a_look_of_higher_priority_that_stays() {
+    let full = |level: f32| json!({ "201": { "Dimmer": level }, "901": { "Dimmer": level } });
+    let low = json!({ "priority": "Low", "release_time": 10.0 });
+    let high = json!({ "priority": "High", "release_time": 1.0 });
+    for shape in [false, true] {
+        let stays = if shape {
+            let wave = |m| wave("Sine", &[m], 0.3, 0.0, "Over");
+            pb(2, json!({}), json!([wave("201"), wave("901")]))
+        } else {
+            pb(2, full(0.3), json!([]))
+        };
+        let run = |with_low: bool| {
+            let mut e = rig(json!([
+                with(pb(1, full(1.0), json!([])), low.clone()),
+                stays.clone(),
+                with(pb(3, full(0.8), json!([])), high.clone()),
+                pb(4, json!({}), json!([dip(&["901.1"], 0.5, 0.0)])),
+            ]));
+            up(&mut e, 1, if with_low { 1.0 } else { 0.0 }, 0.0);
+            for id in 2..=4 {
+                up(&mut e, id, 1.0, 0.0);
+            }
+            e.tick(0.0);
+            for id in [1, 3] {
+                e.release_playback(id, 0.0).unwrap();
+            }
+            (1..=60)
+                .map(|i| {
+                    e.tick(f64::from(i) * TICK);
+                    [P1, BAR, BAR + 1].map(|a| dmx(&e, a))
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(run(true), run(false), "shape {shape}");
+    }
+}
+
+/// Review of #650: what covers a fall for a moment and stays does not end it when something else is released (PBK-27, 47).
+#[test]
+fn fx_108_a_covered_fall_comes_back_as_it_was_after_an_unrelated_release() {
+    for cover in ["swop", "high"] {
+        let run = |unrelated: bool| {
+            let two = json!({ "201": { "Dimmer": 1.0 }, "901": { "Dimmer": 1.0 }, "902": { "Dimmer": 1.0 } });
+            let dark = json!({ "201": { "Dimmer": 0.1 }, "901": { "Dimmer": 0.1 }, "902": { "Dimmer": 0.1 } });
+            let high = if cover == "high" {
+                dark
+            } else {
+                json!({ "301": { "Dimmer": 1.0 } })
+            };
+            let mut e = rig(json!([
+                with(pb(1, two, json!([])), json!({ "release_time": 10.0 })),
+                pb(2, json!({ "202": { "Dimmer": 1.0 } }), json!([])),
+                with(pb(3, high, json!([])), json!({ "priority": "High" })),
+                pb(4, json!({}), json!([dip(&["901.1", "902.1"], 0.5, 0.0)])),
+            ]));
+            for id in [1, 2, 4] {
+                up(&mut e, id, 1.0, 0.0);
+            }
+            e.tick(0.0);
+            e.release_playback(1, 0.0).unwrap();
+            (1..=80)
+                .map(|i| {
+                    let t = f64::from(i) * TICK;
+                    match (i, cover) {
+                        (20, "swop") => e.set_swop(3, true, t).unwrap(),
+                        (30, "swop") => e.set_swop(3, false, t).unwrap(),
+                        (20, _) => up(&mut e, 3, 1.0, t),
+                        (30, _) => up(&mut e, 3, 0.0, t),
+                        _ => {}
+                    }
+                    if i == 25 && unrelated {
+                        e.release_playback(2, t).unwrap();
+                    }
+                    e.tick(t);
+                    [P1, BAR, BAR + 1, STRIP, STRIP + 1].map(|a| dmx(&e, a))
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(run(true), run(false), "{cover}");
+    }
+}
+
 // ---------- FX-109: what ends it at once ----------
 
 #[test]

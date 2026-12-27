@@ -14621,7 +14621,7 @@ impl<'a> LetGo<'a> {
         let mut out = Vec::new();
         for (&id, state) in &self.engine.states {
             for (n, fall) in state.falls.iter().enumerate() {
-                if let Some(new) = self.lower(fall) {
+                if let Some(new) = self.lower(id, fall) {
                     out.push((id, n, new));
                 }
             }
@@ -14629,7 +14629,33 @@ impl<'a> LetGo<'a> {
         out
     }
 
-    fn lower(&self, fall: &Release) -> Option<Release> {
+    /// PBK-27, 47: something that stays covers the fall of playback `id` on this attribute: another's Swop, or a
+    /// look of higher priority. It comes back as it was.
+    fn covered(
+        &self,
+        id: PlaybackId,
+        (fixture, mode, l): (&Fixture, &Mode, &LogicalAttribute),
+        cell: Option<u16>,
+    ) -> bool {
+        let going = self.effects.only.unwrap_or_default();
+        let owner = self.sources.swop_owner;
+        if owner.is_some_and(|o| o != id && !going.contains(&o)) {
+            return true;
+        }
+        let Some(priority) = self.effects.playbacks.get(&id).map(|p| p.priority) else {
+            return false;
+        };
+        let sources = MergeSources {
+            swop_owner: None,
+            ..self.sources
+        };
+        let stays = |p| going.contains(&p);
+        let at = (cell, &stays as &Excluded, Parts::Levels);
+        merge_attribute(&sources, fixture, mode, l, self.now, at, None)
+            .is_some_and(|w| w.priority > priority)
+    }
+
+    fn lower(&self, id: PlaybackId, fall: &Release) -> Option<Release> {
         let progress = fall.progress(self.now);
         if progress >= 1.0 {
             return None;
@@ -14663,6 +14689,9 @@ impl<'a> LetGo<'a> {
                 }
                 let v = from.level() * left;
                 let now_shown = |item: Item, l: &LogicalAttribute| {
+                    if self.covered(id, (fixture, mode, l), item.cell) {
+                        return v;
+                    }
                     let stacked = self.stack(item, l, v, mode);
                     stacked.min(self.stage(fixture, mode, l, item.cell)).min(v)
                 };
@@ -14691,6 +14720,11 @@ impl<'a> LetGo<'a> {
                 }
             }
             if item.cell.is_some() || !attributes.contains_key(DIMMER) || mode.cells.is_empty() {
+                continue;
+            }
+            // PBK-27: a covered master keeps the factors of its cells too.
+            let master = mode.logical(DIMMER);
+            if master.is_some_and(|l| self.covered(id, (fixture, mode, &l), None)) {
                 continue;
             }
             for (cell, c) in self.cells(item.fixture) {
@@ -15017,9 +15051,7 @@ impl Pass<'_> {
     /// FX-108: what the virtual cell Dimmers of a fixture need while its master falls; `None` while it does
     /// not. `master` is the master Dimmer's level as this tick has it, before the Grand Master.
     fn hold(&self, fixture: &Fixture, mode: &Mode, round: f32, master: f32) -> Option<Hold> {
-        let (top, rank) = (self.master_falls(fixture.id))
-            .map(|(level, _, priority)| (level, priority))
-            .reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))?;
+        self.master_falls(fixture.id).next()?;
         let without = MergeSources {
             no_falls: true,
             ..*self.sources
@@ -15030,6 +15062,11 @@ impl Pass<'_> {
         };
         let l = mode.logical(DIMMER)?;
         let out = pass.fixture_value(fixture, mode, &l, round, &BTreeMap::new(), None);
+        // ENG-03: a fall below what stands does not count.
+        let (top, rank) = (self.master_falls(fixture.id))
+            .filter(|f| out.rank.is_none_or(|p| f.2 >= p))
+            .map(|(level, _, priority)| (level, priority))
+            .reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))?;
         Some(Hold {
             master,
             without: out.after_masters.unwrap_or(0.0),
@@ -15044,7 +15081,6 @@ impl Pass<'_> {
     /// the factor the cell had when it was let go).
     fn under_fall(&self, hold: &Hold, item: Item, value: f32) -> f32 {
         let standing = match hold.without_rank {
-            Some(p) if p > hold.rank => return value,
             Some(p) if p < hold.rank => 0.0,
             _ => hold.without,
         };
@@ -15058,6 +15094,7 @@ impl Pass<'_> {
             top => (standing / top).min(1.0),
         };
         let falling = (self.master_falls(item.fixture))
+            .filter(|f| hold.without_rank.is_none_or(|p| f.2 >= p))
             .map(|(level, fall, _)| level * s * fall.cells.get(&item).copied().unwrap_or(1.0))
             .fold(0.0, f32::max);
         ((standing * value).max(falling) / hold.master).clamp(0.0, 1.0)
@@ -16034,6 +16071,11 @@ fn merge_attribute(
     };
 
     let levels = matches!(parts, Parts::All | Parts::Levels);
+    // ENG-03: the highest priority of a playback that stands here with an HTP level; a fall below it stays below.
+    let track = attr.kind == AttributeKind::Htp
+        && matches!(parts, Parts::All | Parts::Falls)
+        && !src.no_falls;
+    let mut floor: Option<Priority> = None;
     let all = (src.only.is_none())
         .then(|| (src.playbacks.iter()).filter_map(|(id, p)| Some((*id, p, src.states.get(id)?))));
     let some = src.only.map(|o| o.0).into_iter().flatten().copied();
@@ -16041,8 +16083,15 @@ fn merge_attribute(
         .into_iter()
         .flatten()
         .chain(some)
-        .filter(|h| levels && !exclude(h.0))
+        .filter(|_| levels || track)
     {
+        if exclude(id) {
+            // Its shape acts, so it stands.
+            if track {
+                floor = floor.max(Some(playback.priority));
+            }
+            continue;
+        }
         let Some(activated) = state.activated else {
             continue;
         };
@@ -16120,6 +16169,12 @@ fn merge_attribute(
             }
         };
 
+        if track {
+            floor = floor.max(Some(playback.priority));
+        }
+        if !levels {
+            continue;
+        }
         let candidate = Candidate {
             priority: playback.priority,
             activated: order,
@@ -16159,15 +16214,20 @@ fn merge_attribute(
                 running.map(|f| priority(f.0)).max()
             })
             .flatten();
-        // One that is over has no say beside one that runs: it must not win by priority with its 0.
-        for (id, fall, from) in falls().filter(|f| top.is_none() || !f.1.finished(now)) {
+        // One that is over has no say beside one that runs or a look that stands: it must not win by priority with
+        // its 0.
+        let alone = top.is_none() && floor.is_none();
+        for (id, fall, from) in falls().filter(|f| alone || !f.1.finished(now)) {
             let to = if own_only {
                 attr.default
             } else {
                 Value::Level(0.0)
             };
+            let own = priority(id);
             let candidate = Candidate {
-                priority: top.unwrap_or_else(|| priority(id)),
+                priority: top
+                    .filter(|_| floor.is_none_or(|f| own >= f))
+                    .unwrap_or(own),
                 activated: 0,
                 value: from.lerp(to, fall.progress(now)),
                 via: Via {
