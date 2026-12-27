@@ -33,7 +33,7 @@ Setup: two terminals and a fresh shows folder so the real one stays untouched.
       dot per par spread over one cycle. Spread chip 0°: all dots together, the pars flash
       together; 720°: two runs. *Every n* 3: every third par together.
 - [ ] Spread tab: Direction ← runs the chase the other way; Wings 2 runs it in from both ends (the
-      drawing's dots mirror). Width is shown (square wave), Crossfade is not.
+      drawing's dots mirror). Shape tab: Width is shown (square wave), Crossfade is not.
 - [ ] In Shapes, tap I: the encoders show Dimmer; tap FX (or a look, or a chip): the
       effect wheels are back (FX-17, FX-40 amended).
 - [ ] The encoders show Size, Speed, Spread, Phase with "100 %", "120 BPM", "360°", "0°"; turning

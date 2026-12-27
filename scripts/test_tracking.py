@@ -378,7 +378,7 @@ def rcd_10_show_finds_files_and_history():
     assert "Reduce motion" in records(ROOT, "show", "FXL-04")
     assert "done (2026-12-26, #644)" in records(ROOT, "show", "FXL-03")  # history
     out = records(ROOT, "show", "IDEA-99")  # IDEAS.md, with how its tasks stand
-    assert "FXL-04" in out and "todo" in out and "Owner's" in out, out
+    assert "FXL-03: done (" in out and "Owner's" in out, out
     assert "no record" in records(ROOT, "show", "NOPE-1")
 
 

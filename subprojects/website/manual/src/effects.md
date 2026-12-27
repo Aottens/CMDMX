@@ -73,8 +73,8 @@ attribute replaces it for those fixtures.
 ## Shaping it: the Effect window
 
 The Effect window edits the **current** effect: the one you started last, or the one you tapped in its top row. From
-top to bottom it has the running effects, a large drawing, three controls, the *Follows* line and three tabs. Only what
-is in the open tab scrolls; the rest is always in view.
+top to bottom it has the running effects, a large drawing, three controls, the *Follows* line, three tabs and
+*Goes to*. Only what is in the open tab scrolls; the rest is always in view.
 
 ### The running effects
 
@@ -92,7 +92,12 @@ spread, wings and groups do before you look up at the rig:
 - a **wave** as one cycle, low to high, with the dots on the curve;
 - a **colour** effect as the band of colours it runs through;
 - a **step effect** as a block for every step, as wide as its time; tap a block to edit that step;
-- a **pixel effect** as the canvas it is drawn on, with every fixture or cell at its place; drag to move its centre.
+- a **pixel effect** as the canvas it is drawn on, with every fixture or cell at its place in the colour it gives now;
+  drag to move its centre.
+
+The dots move at the speed and in the direction of the effect, and stand still when it is stopped, has finished or is
+being recorded. They show the shape, the order and the speed, not the moment: a dot need not be where its lamp is right
+now. With *Reduce motion* on in the Mac's accessibility settings they do not move.
 
 With **Size →** the dots grow or shrink along the row, as the effect does. With more than 64 fixtures it shows 64 of them.
 
@@ -178,6 +183,19 @@ A tab shows only the controls the shape uses.
   dimmer wave with 1 cycle rolls once through the rig. A part cycle stops mid-shape: 0.5 on a pan sweep swings
   out and back once. **Restart** runs a finished one-shot again.
 - **Stack** and **Blend**: how the effect joins what runs below it (see [Layers](#layers)).
+
+### Goes to
+
+At the bottom of the window you choose where the effect goes. Each button arms **Record**, and the message line says what
+to tap; tap the button again, or press Esc, to cancel.
+
+- **Playback**: tap an empty fader. The effect now runs from that fader.
+- **Cue**: tap the fader of a cue list, then **Append** on the softkeys for a new cue at its end, or **Merge**, **Insert** or
+  **Replace**.
+- **Palette**: the Groups + Palettes workspace opens; tap an empty palette. When it is stored, or you cancel, you are back
+  in Shapes. The palette keeps the effect without its fixtures (see [Effect palettes](#effect-palettes)).
+
+What is stored is what **Record** stores: everything in the programmer, with the mask you set on the softkeys.
 
 ## The effect wheels
 

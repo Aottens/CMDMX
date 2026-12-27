@@ -99,6 +99,9 @@ struct TimeCells: Equatable {
     var anchor: Double
 }
 
+/// FX-103: where the effect goes.
+enum GoesTo: String, CaseIterable { case playback = "Playback", cue = "Cue", palette = "Palette" }
+
 /// UI-only state shared by the zones. None of this reaches the engine.
 @MainActor
 @Observable
@@ -194,7 +197,9 @@ final class UIState {
     var fieldEscaped = false
     /// Record armed with the Record function button (UI-16); the next group or palette tap records.
     /// Disarming forgets the record choices below (they hold for one record only, PAL-29).
-    var recordArmed = false { didSet { if recordArmed { timeCells = nil; storedMark = nil } else { resetRecord() } } }
+    var recordArmed = false { didSet { if recordArmed { timeCells = nil; storedMark = nil } else { resetRecord(); endGoesTo() } } }
+    /// FX-103: Record was armed from the Effect window's Goes to row; it ends with Record, by any road.
+    var goesTo: GoesTo?
     /// Record + tap on a used cell: waiting for Replace / Merge / Quick Merge (PAL-06).
     var usedCell: UsedCell? { didSet { if usedCell != nil { usedCue = nil; usedGroup = nil } } }
     /// Record + tap on a used handle: waiting for Replace / Merge (PBK-38).
@@ -317,6 +322,12 @@ final class UIState {
     func resetRecord() {
         usedCell = nil; usedHandle = nil; usedGroup = nil; recordMask = nil; recordBy = nil; recordAs = "Auto"; maskMenu = false
         usedCue = nil; updateMode = nil; recordMaster = nil; recordMasterGroup = nil; building = nil
+    }
+
+    /// FX-103: Palette showed Groups + Palettes, so Shapes comes back, unless the operator went elsewhere.
+    private func endGoesTo() {
+        if goesTo == .palette, workspace == Workspace.palettes { workspace = Workspace.shapes }
+        goesTo = nil
     }
 
     /// UI-42: the one table. nil = the tap may go on (allowed, or nothing armed); else the message that
