@@ -1,8 +1,8 @@
 # visualiser — State
 
-_Last updated: 2026-12-21 (FIX-123)_
+## Built until 2026-12-27
+Closed: what a later build made is under `## Built` in its task (`records/tasks/`, RCD-04).
 
-## Current step
 FIX-123 (2026-12-21, VIS-36 and VIS-92 amended by the owner): a bar with more than one cell throws one pool.
 `cmdmx-scene/src/cells.rs`: `Source::Bar`, `Scene::pools` (what `rig.rs` spawns pools for; cones still per `sources`),
 `pool_share` (1 for the bar's pool), `bar_ray` (the middle of the first and last cell, their mean aim, the row as lens) and

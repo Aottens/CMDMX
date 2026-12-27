@@ -1,7 +1,7 @@
-# ColourmotionDMX — Decision Log
+# ColourmotionDMX — Decision Log until 2026-12-27
 
-Append-only. Newest at top. Each entry: date, decision, alternatives, why, reversal trigger.
-Long-form records live in `specs/ADRs/`; this log is the index.
+History, closed on 2026-12-27, newest at top; it is not changed any more, and CI fails a PR that does. Later decisions are
+files in `records/decisions/`; `scripts/records.py decisions [<word>]` lists both. Long-form records live in `specs/ADRs/`.
 
 ---
 

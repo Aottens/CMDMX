@@ -1,12 +1,16 @@
 # CLAUDE.md — how to work in this repo
 
 CMDMX is a show-proof, open-source macOS lighting console modelled on Avolites Titan.
-Read `PROJECT.md`, `STATE.md`, `ARCHITECTURE.md` and `DECISIONS.md` before doing anything. A checkout can lag: the
-session start prints `STATE.md` from `main`, and that one counts.
+Before doing anything read `PROJECT.md` and `ARCHITECTURE.md`, run `scripts/records.py --ref origin/main` (what is next, what
+waits for whom, the open tasks, which branch already has one), and look up the decisions on your subject with
+`scripts/records.py --ref origin/main decisions <word> …`; do not read `DECISIONS.md` or `BACKLOG.md` whole. A checkout can lag:
+the session start prints `STATE.md` from `main`, and that one counts.
 Talk to the owner in **Dutch**; write code, comments, specs and commits in **English**.
 
 ## The loop: spec → test → code → review
 
+0. **Claim it.** Set the task's file to `Status: doing`, commit and push the branch before you build, so other sessions
+   leave it alone (RCD-15).
 1. **Spec first.** Every feature has a spec in `specs/modules/<module>.md` with numbered
    acceptance criteria (`ENG-01`, `OUT-03`, …). No code for a criterion that has no number.
    If the spec is missing or unclear, write or extend it. The owner answers choices, he does not approve whole
@@ -30,20 +34,20 @@ Talk to the owner in **Dutch**; write code, comments, specs and commits in **Eng
    amber after its fix rounds and for red, the owner reviews and merges (gate 2; DECISIONS 2026-11-16). See *Fixes
    from reviews* below. Hardware-touching tasks ship with
    a checklist in `tests/hardware/` that only the owner can tick (gate 3).
-5. **Close the loop.** Update the subproject `STATE.md`, root `STATE.md`, `BACKLOG.md` and
-   `README.md` in the same PR. The README stays one screen, at most 100 lines: a new feature goes in the manual, not in
+5. **Close the loop** in the same PR, in files of your own (*Records* below): the task's file gets its status and, under
+   `## Built`, what you made and how. A subproject's `STATE.md`, root `STATE.md` and `README.md` change only when a line in
+   them is no longer true. The README stays one screen, at most 100 lines: a new feature goes in the manual, not in
    the README, and *What works today* keeps its about eight one-line bullets, where a line changes only when it is no
    longer true; `## Status` is rewritten, never appended to: where phase 1 stands and what
    is next, at most 8 lines of at most 120 characters, no version numbers (it links the latest release),
-   and next named by BACKLOG ids that are still open, so finishing a named task fails CI until the
-   status is rewritten (checked). Update the description whenever the project's direction
-   has moved. A decision made along the way goes in `DECISIONS.md` (and an ADR if it is
-   structural). **Merged = done:** the PR sets its own `BACKLOG.md` row to `done (date, #PR)`, or
+   and what is next as links to groups with open tasks, never task ids, so only the build that ends a group
+   rewrites it (checked, RCD-09). Update the description whenever the project's direction
+   has moved. A decision made along the way goes in `records/decisions/` (and an ADR if it is
+   structural). **Merged = done:** the PR sets its own task to `done (date, #PR)`, or
    `gate3: <checklist path>` when only the owner's hardware run is left; never `review`/`merged`.
    Open points found in a run go under `## Open points` in the run file, each ending in `→` its
-   backlog row, IDEA or checklist, made in that PR. Root `STATE.md` is the handoff (focus, next,
-   gate 3, blocked, owner decisions), not a log: rewrite it, never append, and name no finished task or version
-   (`tracking.md`). `scripts/check-tracking.py` checks this in CI. The owner sees the state live with
+   task, IDEA or checklist, made in that PR. Root `STATE.md` is the handoff (now, next, good to know), not a log:
+   rewrite it, never append, and name no version (RCD-09). `scripts/check-tracking.py` checks this in CI. The owner sees the state live with
    `scripts/dashboard.py`.
    A PR that changes user-visible behaviour updates the manual section it touches
    (`subprojects/website/manual/src/`) in the same PR (WEB-33); `check-tracking.py` warns when
@@ -52,7 +56,7 @@ Talk to the owner in **Dutch**; write code, comments, specs and commits in **Eng
    `scripts/check-tracking.py --summary origin/main` (new tasks, status moves, ideas, open points),
    so the owner sees in plain lines what the PR records without reading the tables. Before `gh pr create`, run it
    with the planned title and body, as CI does: `PR_TITLE="…" PR_BODY="$(cat body.md)" scripts/check-tracking.py`.
-   Every BACKLOG id in a title counts as done; a `specs:` title is exempt (TRK-10).
+   Every task id in a title counts as done; a `specs:` title is exempt (TRK-10).
    An app PR that touches `EngineClient` or a view that watches it also carries the line of
    `scripts/app-cpu.sh` (UI-70: at most 5 % idle, 15 % with `--demo`).
 6. **Clean up after the merge.** GitHub deletes the merged branch; delete the local ones too, in
@@ -61,15 +65,28 @@ Talk to the owner in **Dutch**; write code, comments, specs and commits in **Eng
    Worktrees of archived sessions go via the app (Settings › Storage, or `clean_up_worktrees`).
 
 Use the project-management conventions from the `project-manage` skill when available
-(session start: read STATE files; session end: handoff in STATE.md). Use the
+(session start: `scripts/records.py`; session end: the task's file, and `STATE.md` when the focus moved). Use the
 `project-orchestrator` agent in `.claude/agents/` for pre-flight and post-flight checks.
+
+## Records: one file each
+
+Tasks, ideas, decisions and what waits for the owner are files in `records/` (`specs/modules/records.md`), so builds that run
+beside each other do not write the same lines. `records/README.md` has the formats. Never commit an overview, and never
+add to `BACKLOG.md` or `DECISIONS.md`: they are history (checked).
+- `scripts/records.py new FIX` (or `IDEA`, or a task prefix) gives a free number; take it just before you commit. When another
+  PR took it after all, git conflicts on that one file: give yours a new number.
+- `scripts/records.py show <id>` prints one task or idea, from its file or from the history.
+- A question for the owner is a file in `records/owner/` with `Kind: decide`. When he answers, write `Answer: … (owner, <date>)`
+  in it in your next PR; the PR that acts on it deletes the file.
+- Main moved while your PR was open and it conflicts? In `records/` keep both sides; a real choice between two texts
+  is the task's own session's to make, never a guess.
 
 ## Builds: what goes together
 
 A build is one session, one branch and one PR. It holds one task or a few that belong together. Builds are
 written by lighter models, so the aim is a faster flow without a build outgrowing what one brief can carry.
-When a batch gets its build tasks, the main session proposes the builds in `BACKLOG.md`, in a `Builds:` line
-above the table, and the `spec-reader` checks them with the spec. Look critically: a task standing alone needs a
+When a batch gets its build tasks, the main session proposes the builds in the group's file (`records/groups/`), in a
+`Builds:` line, and the `spec-reader` checks them with the spec. Look critically: a task standing alone needs a
 reason too.
 
 - **Together** when the tasks are one behaviour across layers, one needs the other, or they change the same code.
@@ -95,21 +112,21 @@ What the session does with the risk gate's lane once its PR is open (`specs/modu
 - **Red** (ARV-12): record the findings first, then tell the owner in chat with the gate's reasons; the owner merges.
 - **Not reviewed** because a finding lies outside the diff (ARV-19): re-run the review (`gh run rerun <id>`), never
   record it.
-- **Record** (ARV-13) every finding the PR does not fix, whatever its lane, before it merges: a `FIX-nn` row under
-  *Fixes from reviews* in `BACKLOG.md` with the finding, its `file:line`, the criterion, the PR, and `plausible` or
-  `blocker` when it is one; a finding whose fix needs a criterion changed goes under *Owner to decide* in `STATE.md`.
-  A finding the PR fixes in `BACKLOG.md` or `STATE.md` is a `FIX-nn` row already `done`.
-- **Fix block** (ARV-14): the harness may build open `FIX-nn` rows without asking the owner, at most three per build,
+- **Record** (ARV-13) every finding the PR does not fix, whatever its lane, before it merges: a task
+  `records/tasks/FIX-nn.md` in the group `fixes` with the finding, its `file:line`, the criterion, the PR, and `plausible` or
+  `blocker` when it is one; a finding whose fix needs a criterion changed goes in `records/owner/`.
+  A finding the PR fixes in `records/` or `STATE.md` is a `FIX-nn` task already `done`.
+- **Fix block** (ARV-14): the harness may build open `FIX-nn` tasks without asking the owner, at most three per build,
   in its own session, branch and PR, through the same review and gate; none while another fix block's PR is open. A
-  `plausible` row is checked against the code first; one that is no defect closes `done (<date>, not a defect)`.
+  `plausible` task is checked against the code first; one that is no defect closes `done (<date>, not a defect)`.
 
 ## Ideas intake
 
-The owner drops ideas in chat. Record each one in `IDEAS.md` (id, intent, proposed phase,
-module, what it touches now, open questions) and ask the owner to confirm the phase. No
+The owner drops ideas in chat. Record each one in `records/ideas/` (id, intent, proposed phase,
+module, what it touches now, open questions; up to IDEA-100 they are in `IDEAS.md`) and ask the owner to confirm the phase. No
 criteria or code for an idea until its phase is planned. Phase 1 is `specs/PRD.md`; new ideas
-default to a later phase. If an idea forces a decision earlier, add only that decision to
-`BACKLOG.md` and say so.
+default to a later phase. If an idea forces a decision earlier, add only that decision in
+`records/decisions/` and say so.
 
 ## Show-proof rules (non-negotiable in engine code)
 

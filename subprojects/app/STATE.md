@@ -1,8 +1,8 @@
 # app — State
 
-_Last updated: 2026-12-26 (FXL-03, FXL-02)_
+## Built until 2026-12-27
+Closed: what a later build made is under `## Built` in its task (`records/tasks/`, RCD-04).
 
-## Current step
 FXL-03 (2026-12-26, FX-95..97, FX-102): Shapes has three windows (`WindowGrid`: Looks, Fixtures, Effect on the right half); the
 Effects window is gone. `EffectWindow` holds the chips, the drawing, the `BigControl`s, *Follows* and the tabs (`EffectTab`); only the
 open tab scrolls. `EffectDrawing.swift` is one still `Canvas` for every kind; `dots` places the members by FX-08 at clock 0, so FXL-04
