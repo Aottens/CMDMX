@@ -5470,6 +5470,8 @@ impl Engine {
             update_state(&mut cx, *id, state, now, &mut done);
         }
         self.swop_owner = done.swop.map(|(_, id)| id);
+        // FX-107, 108: settled before anything goes, so a fall starts at the level under the Swop that counts.
+        self.settle_swop();
         // PBK-17: of two Mode 2 looks reaching 0 together, the one that fired first writes last.
         done.kills.sort_unstable_by_key(|id| {
             std::cmp::Reverse(self.states.get(id).and_then(|s| s.activated))
@@ -10643,14 +10645,30 @@ impl Engine {
     }
 
     /// FX-107: the current cue of a playback holds or tracks a dip, and no intensity or other
-    /// dimmer effect. Allocation-free.
+    /// dimmer effect. Allocation-free once the runs of the cue are there.
     fn only_dips(&self, id: PlaybackId) -> bool {
-        let (Some(fx), Some(playback)) = (self.cue_fx.get(&id), self.playbacks.get(&id)) else {
+        let (Some(playback), state) = (self.playbacks.get(&id), self.states.get(&id)) else {
             return false;
         };
-        let runs = fx.runs.iter().filter(|r| !r.leaving);
-        let at = cue_index(playback, self.states.get(&id));
-        self.cue_only_dips(playback, at, runs.map(|r| (&r.entry, r.htp_only)))
+        let Some(activated) = state.and_then(|s| s.activated) else {
+            return false;
+        };
+        let at = cue_index(playback, state);
+        let cue = at.and_then(|i| playback.cues.get(i)).map(|c| c.number);
+        match (self.cue_fx.get(&id)).filter(|f| f.activated == activated && f.cue == cue) {
+            Some(fx) => {
+                let runs = fx.runs.iter().filter(|r| !r.leaving);
+                self.cue_only_dips(playback, at, runs.map(|r| (&r.entry, r.htp_only)))
+            }
+            // FX-107: in the tick of a fire or a cue change the runs are not built yet (`start_cue_runs`).
+            None => self.stored_only_dips(playback, at),
+        }
+    }
+
+    /// FX-107: the same of the stored entries of the cue at `at`. Allocates only when it has effects.
+    fn stored_only_dips(&self, playback: &Playback, at: Option<usize>) -> bool {
+        let entries = at.map(|i| playback.effect_state(i)).unwrap_or_default();
+        self.cue_only_dips(playback, at, entries.iter().map(|e| (e, self.htp_only(e))))
     }
 
     /// FX-112: what a fire of the playback would show only dips. A list that fires starts on its
@@ -10668,8 +10686,7 @@ impl Engine {
                 .and_then(|n| playback.cues.iter().position(|c| c.number == n)),
             None => cue_index(playback, state),
         };
-        let entries = at.map(|i| playback.effect_state(i)).unwrap_or_default();
-        self.cue_only_dips(playback, at, entries.iter().map(|e| (e, self.htp_only(e))))
+        self.stored_only_dips(playback, at)
     }
 
     /// FX-107: the entries and the values of the cue at `at` hold a dip and no other intensity.
@@ -10703,7 +10720,7 @@ impl Engine {
 
     /// FX-107: a Swop on a playback that only dips is a Flash; the latest other Swop wins.
     fn settle_swop(&mut self) {
-        // Otherwise the owner of `update_playbacks` stands.
+        // Otherwise the raw owner stands.
         if !self.swop_owner.is_some_and(|o| self.only_dips(o)) {
             return;
         }
@@ -12851,7 +12868,6 @@ impl Engine {
         self.update_playbacks(now);
         self.tick_effects(now);
         self.tick_cue_effects(now);
-        self.settle_swop();
         self.refresh_maps();
         // ZON-08: the zones' fixtures merge like any (with no zone acting on them), then ZON-02,
         // 07: the zones' members when the places moved, their clocks and composites.

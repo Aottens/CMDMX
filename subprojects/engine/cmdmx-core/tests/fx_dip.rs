@@ -1077,6 +1077,41 @@ fn fx_108_a_look_that_is_not_on_stage_does_not_flash_up_on_the_way_out() {
     }
 }
 
+/// Finding of #649: a chase that releases itself while Swop is held on a playback that only dips, which is a Flash.
+#[test]
+fn fx_107_a_chase_that_ends_under_a_swop_on_a_dip_falls_from_its_dipped_level() {
+    for swop in [0.0, 1.0] {
+        let mut e = rig(json!([
+            { "id": 1, "kind": "Chase", "release_time": 2.0, "chase": { "bpm": 60.0, "crossfade": 0.0,
+                "direction": "Forward", "loop": "Release", "speed_source": "Free" },
+              "cues": [ { "values": { "201": { "Dimmer": 1.0 } } } ] },
+            pb(2, json!({}), json!([dip(&["201"], 0.8, 0.0)])),
+            pb(3, json!({}), json!([dip(&["202"], 0.5, 0.0)]))
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        let (mut last, mut i) = (51, 0);
+        while i < 120 {
+            let t = f64::from(i) * TICK;
+            // Held from the start, or pressed for the very tick in which the chase ends.
+            if (t - swop).abs() < 1e-9 {
+                e.set_swop(3, true, t).unwrap();
+            }
+            e.tick(t);
+            let now = dmx(&e, P1);
+            let falling = e.playback_state(1).unwrap().activated.is_none();
+            assert_eq!(falling, t > 0.99, "{t}");
+            assert!(
+                now <= last && last - now <= 1,
+                "Swop from {swop}: {last} -> {now} at {t}"
+            );
+            last = now;
+            i += 1;
+        }
+        assert!(last < 10, "{last}");
+    }
+}
+
 // ---------- FX-109: what ends it at once ----------
 
 #[test]
