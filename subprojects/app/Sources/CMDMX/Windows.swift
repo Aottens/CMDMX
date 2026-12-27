@@ -769,6 +769,8 @@ struct Workspace {
     ]
     /// FX-36: its index (F5); the effect wheels are on while it shows.
     static let shapes = 4
+    /// FX-103: Groups + Palettes (F1).
+    static let palettes = 0
 }
 
 /// The fixed 2x2 grid of one workspace, separated by 1 px hairlines; with three windows the second takes the whole right

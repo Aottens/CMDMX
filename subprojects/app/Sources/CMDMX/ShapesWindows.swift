@@ -631,9 +631,43 @@ struct EffectWindow: View {
                 }
             }
             .frame(minHeight: 72, maxHeight: .infinity)
+            goesToRow
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
         .id(e.id)
+    }
+
+    /// FX-103: each button arms the Record that is there already (UI-18); the armed one cancels.
+    private var goesToRow: some View {
+        let off = programmer.effects.contains(where: \.recording) || engine.editing != nil
+        return HStack(spacing: 2) {
+            Text("Goes to").font(Typo.legend(Typo.body, .semibold)).foregroundStyle(t.fg2).padding(.trailing, 6)
+            ForEach(GoesTo.allCases, id: \.self) { one in
+                let lit = ui.recordArmed && ui.goesTo == one
+                Button { send(to: one) } label: { Text(one.rawValue).frame(maxWidth: .infinity) }
+                    .buttonStyle(ChipStyle(on: lit))
+                    .accessibilityLabel("Effect goes to \(one.rawValue)")
+                    .accessibilityAddTraits(lit ? .isSelected : [])
+            }
+            .disabled(off)
+            .opacity(off ? t.disabled : 1)
+        }
+        .frame(height: 26)
+        .help(engine.editingTip ?? "")
+    }
+
+    private func send(to one: GoesTo) {
+        if ui.recordArmed, ui.goesTo == one { ui.recordArmed = false; engine.endArmedMessage(); return }   // UI-50
+        ui.cancelModes(); engine.endArmedMessage()
+        ui.recordArmed = true
+        ui.goesTo = one
+        switch one {
+        case .playback: engine.say("Tap an empty fader")
+        case .cue: engine.say("Tap the fader of a cue list")
+        case .palette:
+            ui.show(workspace: Workspace.palettes)
+            engine.say("Tap an empty palette")
+        }
     }
 
     private func empty(_ tab: EffectTab, _ e: EffectEntry) -> Bool {
