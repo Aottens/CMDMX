@@ -28,7 +28,7 @@ them as cue lists, busking pages or (specced, phase 2) a timeline.
   phase 1 since 2026-12-11 (`specs/visualiser-brief.md`)
 - Phases 3–9, not yet placed: pixel mapper, key frame shapes, set list, sACN input
 - Phase 10: hardware — the open-hardware maker desk (IDEA-23) and the cross-platform UI for it (IDEA-30); runs as a parallel track beside phase 1 since 2026-10-25 (`subprojects/hardware/`)
-- Ideas not yet placed: `IDEAS.md`
+- Ideas not yet placed: `records/ideas/` and `IDEAS.md`
 
 ## Reference venue: the church
 The owner built and rigged the church; it is the playground where ideas are tested before they

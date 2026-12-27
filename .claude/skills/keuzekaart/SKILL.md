@@ -77,6 +77,7 @@ what changed, show CMDMXVIZ or the level over time. Use `--show-dir /tmp/…`, n
 on the real rig. Say what only his lamps or his desk can prove, and which checklist holds it.
 
 ## What waits for him (CHO-12)
-When he asks what is waiting: read *Owner to decide* in `STATE.md` as it is on `main`, take the three that hold up a
-release or a build most, look up in the spec and the code what each one means, and put them on a card as above. Take an
-answered one out of `STATE.md` in the next PR.
+When he asks what is waiting: run `scripts/records.py --ref origin/main`, take from *To decide* the three that hold up a
+release or a build most, look up in the spec and the code what each one means, and put them on a card as above. Write his
+answer in the file (`Answer: … (owner, <date>)`, `records/owner/`) in the next PR, so nobody asks him again; the PR that acts
+on it deletes the file (RCD-03).

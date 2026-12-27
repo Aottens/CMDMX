@@ -14,6 +14,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import records
+
 ROOT = Path(__file__).resolve().parent.parent
 REPO = "https://github.com/Aottens/CMDMX"
 REFRESH_SECONDS = 20
@@ -24,30 +26,22 @@ def run(*cmd):
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=True, timeout=60).stdout
 
 
-def on_main(path):
-    return run("git", "show", f"origin/main:{path}")
+def tasks_of(files):
+    """Every task, of the history and the files, as the page wants it."""
+    return [{"id": id, "task": t.text, "spec": t.spec, "size": t.size, "status": t.state, "detail": t.status,
+             "section": t.group} for id, t in records.tasks(files).items()]
 
 
-def parse_backlog(text):
-    """Every BACKLOG table row, with the heading it sits under."""
-    tasks, section = [], ""
-    for line in text.splitlines():
-        heading = re.match(r"#{2,3} (.+)", line)
-        if heading:
-            section = heading.group(1).split(" (")[0]
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if line.startswith("| ") and cells[0] not in ("Id", "---") and len(cells) >= 3:
-            tasks.append({
-                "id": cells[0], "task": cells[1], "spec": cells[2] if len(cells) >= 5 else "",
-                "size": cells[-2] if len(cells) >= 4 else "", "status": cells[-1].split(":")[0].split(" ")[0],
-                "detail": cells[-1], "section": section,
-            })
-    return tasks
+def state_of(files):
+    """The page's text parts; what the owner answered stands under what he has to decide."""
+    state = records.state_of(files)
+    answered = state.pop("Answered")
+    if answered:
+        state["Owner to decide"] = "\n".join(filter(None, [state["Owner to decide"], "", "Answered, not built yet:", answered]))
+    return state
 
 
-def parse_sections(text):
-    """The `## ` sections of STATE.md as {title: body}."""
-    return {m[0]: m[1].strip() for m in re.findall(r"^## ([^\n]+)\n(.*?)(?=^## |\Z)", text, re.M | re.S)}
+parse_sections = records.sections
 
 
 def checks(pr):
@@ -113,8 +107,8 @@ def refresh():
         next_part = {**snapshot, "sources": dict(snapshot["sources"])}
     update(next_part, "fetch", lambda: run("git", "fetch", "-q", "origin", "main") and None)
     update(next_part, "head", head)
-    update(next_part, "state", lambda: parse_sections(on_main("STATE.md")))
-    update(next_part, "tasks", lambda: parse_backlog(on_main("BACKLOG.md")))
+    update(next_part, "state", lambda: state_of(records.read("origin/main")))
+    update(next_part, "tasks", lambda: tasks_of(records.read("origin/main")))
     update(next_part, "prs", open_prs)
     update(next_part, "merged", merged_prs)
     update(next_part, "releases", releases)
@@ -209,10 +203,10 @@ a { color:inherit; } .empty { color:var(--dim); }
 <section><h2>Now</h2><div class="md" id="now"></div><h2 style="margin-top:14px">Next</h2><div class="md" id="next"></div></section>
 <section><h2>Open pull requests</h2><ul class="list" id="prs"></ul>
 <h2 style="margin-top:14px">Releases and this Mac</h2><ul class="list" id="releases"></ul></section>
-<section class="wide"><h2>Progress per backlog section</h2><div class="bars" id="bars"></div></section>
+<section class="wide"><h2>Progress per group</h2><div class="bars" id="bars"></div></section>
 <section class="wide"><h2>Tasks</h2><div class="tools"><input type="search" id="q" placeholder="Search id or text" aria-label="Search tasks">
 <span id="chips"></span><button class="chip" id="clear" hidden></button></div>
-<div class="tablewrap"><table><thead><tr><th>Id</th><th>Task</th><th>Size</th><th>Status</th><th>Section</th></tr></thead>
+<div class="tablewrap"><table><thead><tr><th>Id</th><th>Task</th><th>Size</th><th>Status</th><th>Group</th></tr></thead>
 <tbody id="rows"></tbody></table></div><div class="small" id="count"></div></section>
 <section><h2>Blocked</h2><div class="md" id="blocked"></div><h2 style="margin-top:14px">To decide</h2><div class="md" id="decide"></div></section>
 <section><h2>Recently merged</h2><ul class="list" id="merged"></ul><h2 style="margin-top:14px">Good to know</h2><div class="md" id="know"></div></section>

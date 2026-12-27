@@ -23,7 +23,7 @@ Usage:
       --check-runs: the GitHub check_runs list; only the latest run of each check counts (ARV-07).
       Decides from `git diff --numstat <base>...HEAD`; PR_TITLE and PR_BODY come from the environment.
       A finding outside the diff (line < 1, or a file the PR does not change) is not reviewed: red (ARV-19).
-      Findings whose file:line the PR's added BACKLOG.md/STATE.md lines lack make a green lane amber (ARV-18).
+      Findings whose file:line the PR's added records/ and STATE.md lines lack make a green lane amber (ARV-18).
       Prints the lane, then one "- reason" line per reason. Always exits 0; the workflow acts on the lane.
 """
 import argparse
@@ -40,6 +40,8 @@ PATHS = [
     ("scripts/test_risk_gate.py", "high"),
     ("scripts/", "medium"),
     ("DECISIONS.md", "medium"),
+    ("records/decisions/", "medium"),
+    ("records/", "low"),
     ("specs/", "medium"),  # high when a criterion changes: see changes_criteria
     ("subprojects/engine/cmdmx-core/", "high"),
     ("subprojects/engine/cmdmx-protocols/", "high"),
@@ -107,9 +109,10 @@ def outside_diff(finding, paths):
 
 
 def keep_review(paths, findings, pr_paths=None):
-    # ARV-04: only low files changed, and none is named by a finding (BACKLOG.md and STATE.md excepted)
+    # ARV-04: only low files changed, and none is named by a finding (STATE.md and the low records excepted, RCD-13)
     # ARV-19: and no earlier finding is outside the diff
-    named = {f.get("file") for f in findings if isinstance(f, dict)} - {"BACKLOG.md", "STATE.md"}
+    named = {f.get("file") for f in findings if isinstance(f, dict)}
+    named = {p for p in named if p != "STATE.md" and not (str(p).startswith("records/") and impact(p) == "low")}
     return (worst_impact(paths) == "low" and not named.intersection(paths)
             and not any(outside_diff(f, pr_paths) for f in findings))
 
@@ -174,7 +177,7 @@ def decide(rows, findings, review_round=1, failed_checks=(), title="", body="", 
         red.append(f"fix rounds used up: review round {review_round} still has findings")
     if re.search(r"sub-release|(?<![\w.])v?\d+\.\d+\.0(?![\w.])", title):
         red.append("names a sub-release")
-    # ARV-18: every finding must be recorded by file:line in the PR's added BACKLOG.md/STATE.md lines.
+    # ARV-18: every finding must be recorded by file:line in the PR's added records/ or STATE.md lines.
     where = [f"{x['file']}:{x['line']}" for x in findings or []]
     unrecorded = [f"not recorded: {w}" for w in where if not re.search(rf"(?<![\w./-]){re.escape(w)}(?!\d)", recorded)]
     if lane == "green" and unrecorded:
@@ -342,7 +345,7 @@ def main():
             args.failed_check.append(f"git diff {args.base}...HEAD")
         if args.check_runs:
             args.failed_check.extend(failed_checks(load_findings(args.check_runs)))
-        rec = subprocess.run(["git", "diff", f"{args.base}...HEAD", "--", "BACKLOG.md", "STATE.md"], cwd=root,
+        rec = subprocess.run(["git", "diff", f"{args.base}...HEAD", "--", "records", "STATE.md"], cwd=root,
                              capture_output=True, text=True)
         recorded = "" if rec.returncode else added_lines(rec.stdout)
         findings = load_findings(args.findings) if args.findings else None

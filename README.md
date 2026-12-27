@@ -18,9 +18,9 @@ palettes and cues once, then run them as a cue list, as busking pages on a MIDI 
 ## Status
 
 Phase 1, under active development. It ran a whole Sunday service on a real 56-fixture rig over USB, and
-killing the app mid-show dropped no DMX frame. Next: an effect drawing that moves
-and effects that can dip (FXL-04, DIP-01), a small fix (FIX-139), then more
-releases, each with a theme, before 1.0. More in [`STATE.md`](STATE.md) and [`BACKLOG.md`](BACKLOG.md).
+killing the app mid-show dropped no DMX frame. Next:
+[an effect drawing that moves and effects that can dip](records/groups/effect-window.md), then more
+releases, each with a theme, before 1.0. More in [`STATE.md`](STATE.md) and [`records/`](records).
 
 ## What works today
 
@@ -58,7 +58,7 @@ Tests: `cargo test` in `subprojects/engine`.
 ## Repository
 
 ```
-PROJECT.md ARCHITECTURE.md DECISIONS.md STATE.md BACKLOG.md IDEAS.md CLAUDE.md
+PROJECT.md ARCHITECTURE.md STATE.md CLAUDE.md records/ (tasks, ideas, decisions; before 2026-12-27: BACKLOG.md IDEAS.md DECISIONS.md)
 specs/              PRD, ADRs, module specs with numbered acceptance criteria, UX sketch
 subprojects/engine  Rust workspace: cmdmx-core, -protocols, -control, -daemon, -mcp (the assistant's server)
 subprojects/app     SwiftPM app and its cmdmx-media helper (Command Line Tools only, no Xcode.app)

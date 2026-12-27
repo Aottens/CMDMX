@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for the tracking tools (specs/modules/tracking.md). Run: scripts/test_tracking.py"""
+"""Tests for the tracking tools (specs/modules/tracking.md, records.md). Run: scripts/test_tracking.py"""
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -12,97 +13,442 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def load_dashboard():
-    spec = importlib.util.spec_from_file_location("dashboard", ROOT / "scripts/dashboard.py")
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / f"scripts/{name}.py")
     module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(ROOT / "scripts"))  # the scripts import records.py from their own folder
     spec.loader.exec_module(module)
     return module
 
 
-def check_with(state_edit, backlog_edit=lambda b: b, env=None, runs=None, prepare=None):
-    """Run check-tracking.py on a copy of the repo's tracking files with STATE.md edited and the run files of
-    `runs` ({path under tests/: text}) added; `prepare(folder)` may do more to the copy. Return its output."""
+def load_dashboard():
+    return load("dashboard")
+
+
+def copy_repo(tmp):
+    """A copy of the repo's tracking files and tools in tmp."""
+    (tmp / "scripts").mkdir()
+    for name in ("check-tracking.py", "risk-gate.py", "records.py"):
+        shutil.copy(ROOT / "scripts" / name, tmp / "scripts")
+    for name in ("BACKLOG.md", "DECISIONS.md", "IDEAS.md", "README.md", "STATE.md"):
+        shutil.copy(ROOT / name, tmp)
+    shutil.copytree(ROOT / "records", tmp / "records")
+    shutil.copytree(ROOT / "tests/hardware", tmp / "tests/hardware", ignore=shutil.ignore_patterns("runs"))
+    shutil.copytree(ROOT / "docs/research", tmp / "docs/research")
+
+
+def check_in(folder, env=None):
+    # GITHUB_EVENT_NAME: these tests run in CI too, where the copy is no pull request of its own (CHO-11).
+    env = {**os.environ, "PR_TITLE": "", "PR_BODY": "", "GITHUB_EVENT_NAME": "", **(env or {})}
+    done = subprocess.run([sys.executable, folder / "scripts/check-tracking.py"], capture_output=True, text=True, env=env)
+    return done.stdout + done.stderr
+
+
+def write(folder, files):
+    """Write {path: text, or None to delete, or a function of the old text} under folder."""
+    for name, text in files.items():
+        path = folder / name
+        if text is None:
+            path.unlink()
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text(path.read_text()) if callable(text) else text)
+
+
+def check_with(state_edit=lambda s: s, files=None, env=None, runs=None, prepare=None):
+    """Run check-tracking.py on a copy of the repo's tracking files with STATE.md edited, `files` written (see
+    write) and the run files of `runs` ({path under tests/: text}) added; `prepare(folder)` may do more to the
+    copy. Return its output."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        (tmp / "scripts").mkdir()
-        for name in ("check-tracking.py", "risk-gate.py"):
-            shutil.copy(ROOT / "scripts" / name, tmp / "scripts")
-        for name in ("BACKLOG.md", "IDEAS.md", "README.md"):
-            shutil.copy(ROOT / name, tmp)
-        shutil.copytree(ROOT / "tests/hardware", tmp / "tests/hardware", ignore=shutil.ignore_patterns("runs"))
-        shutil.copytree(ROOT / "docs/research", tmp / "docs/research")
-        (tmp / "BACKLOG.md").write_text(backlog_edit((ROOT / "BACKLOG.md").read_text()))
-        (tmp / "STATE.md").write_text(state_edit((ROOT / "STATE.md").read_text()))
-        for name, text in (runs or {}).items():
-            (tmp / "tests" / name).parent.mkdir(parents=True, exist_ok=True)
-            (tmp / "tests" / name).write_text(text)
+        copy_repo(tmp)
+        write(tmp, {"STATE.md": state_edit, **(files or {}), **{f"tests/{k}": v for k, v in (runs or {}).items()}})
         if prepare:
             prepare(tmp)
-        # GITHUB_EVENT_NAME: these tests run in CI too, where the copy is no pull request of its own (CHO-11).
-        env = {**os.environ, "PR_TITLE": "", "PR_BODY": "", "GITHUB_EVENT_NAME": "", **(env or {})}
-        done = subprocess.run(
-            [sys.executable, tmp / "scripts/check-tracking.py"], capture_output=True, text=True, env=env
-        )
-        return done.stdout
+        return check_in(tmp, env)
 
 
-def trk_01_repo_state_passes():
+def task(id, status="todo", size="S", group="fixes", spec="RCD-01", text="Do it, and it is done.", rest=""):
+    return f"# {id}\n\nStatus: {status}\nSize: {size}\nGroup: {group}\nSpec: {spec}\n\n{text}\n{rest}"
+
+
+def field(name, value):
+    """An edit for `write` that gives a record's field another value."""
+    return lambda s: re.sub(rf"^{name}: .*$", lambda _: f"{name}: {value}", s, count=1, flags=re.M)
+
+
+def open_tasks():
+    return sorted(p.stem for p in (ROOT / "records/tasks").glob("*.md") if "\nStatus: todo\n" in p.read_text())
+
+
+def rcd_09_repo_state_passes():
     assert "tracking ok" in check_with(lambda s: s)
 
 
-def trk_01_missing_section_fails():
+def rcd_09_missing_section_fails():
     assert "sections" in check_with(lambda s: s.replace("## Good to know", "## Notes"))
 
 
-def trk_01_too_many_lines_fail():
+def rcd_09_too_many_lines_fail():
     assert "lines" in check_with(lambda s: s + "- filler\n" * 80)
 
 
-def trk_01_long_line_fails():
+def rcd_09_long_line_fails():
     assert "characters" in check_with(lambda s: s + "x" * 121 + "\n")
 
 
-def trk_01_version_number_fails():
+def rcd_09_version_number_fails():
     assert "version" in check_with(lambda s: s + "- out as v9.9.9\n")
 
 
-def trk_02_done_task_fails():
-    assert "VS8-09" in check_with(lambda s: s + "- VS8-09 is done\n")
+def rcd_09_old_section_fails():
+    assert "sections" in check_with(lambda s: s + "\n## Owner to decide\n- x\n")
 
 
-def trk_02_done_task_in_path_fails():
-    assert "VS8-09" in check_with(lambda s: s + "- see `tests/manual/runs/2026-11-16-VS8-09.md`\n")
+def rcd_09_a_finished_task_may_stand_in_state():
+    out = check_with(lambda s: s.replace("## Next\n", "## Next\n- REC-10 is done\n").replace("## Now\n", "## Now\n- REC-10\n"))
+    assert "tracking ok" in out, out
 
 
-def trk_02_next_without_open_task_fails():
-    edit = lambda s: re.sub(r"## Next\n.*?(?=## Waiting)", "## Next\nNothing.\n\n", s, flags=re.S)
-    assert "## Next names no open" in check_with(edit)
+def next_of(text):
+    return lambda s: re.sub(r"## Next\n.*?(?=## Good)", f"## Next\n{text}\n\n", s, flags=re.S)
 
 
-def trk_03_gate3_missing_from_waiting_fails():
-    row = "| TST-98 | Run it | X | S | gate3: `tests/hardware/sleep.md` |\n"
-    assert "TST-98" in check_with(lambda s: s, lambda b: b + row)
+def readme_status(text):
+    return lambda s: re.sub(r"## Status\n.*?(?=^## )", f"## Status\n\n{text}\n\n", s, count=1, flags=re.S | re.M)
 
 
-def trk_03_blocked_missing_fails():
-    row = "| TST-99 | Waits | X | S | blocked: waits for someone |\n"
-    assert "TST-99 is blocked in BACKLOG but not under ## Blocked" in check_with(lambda s: s, lambda b: b + row)
+FINISHED = "done (2026-12-28, #1)"
 
 
-def trk_03_open_task_under_blocked_fails():
-    assert "REC-10" in check_with(lambda s: s.replace("## Blocked\n", "## Blocked\n- REC-10 waits\n"))
+def rcd_09_a_pr_that_finishes_a_task_leaves_something_next():
+    finish = {f"records/tasks/{open_tasks()[0]}.md": field("Status", FINISHED)}
+    for edit, said in (({"STATE.md": next_of("Nothing.")}, "STATE.md: ## Next names no open task"),
+                       ({"STATE.md": next_of("- REC-10")}, "STATE.md: ## Next names no open task"),  # REC-10 is done
+                       ({"README.md": readme_status("All done.")}, "README.md: ## Status links no group")):
+        for merged, event in ((False, ""), (True, "pull_request")):
+            env = {"GITHUB_EVENT_NAME": event}
+            out = check_with(prepare=as_branch({**finish, **edit}, merged), env=env)
+            assert said in out and "tracking ok" not in out, out
+            out = check_with(prepare=as_branch(edit, merged), env=env)  # finishes nothing: only a warning
+            assert said in out and "tracking ok" in out, out
 
 
-def trk_09_duplicate_id_fails():
-    row = "| REC-10 | Again | X | S | done |\n"
-    assert "REC-10 is used by 2 rows" in check_with(lambda s: s, lambda b: b + row)
+def rcd_09_readme_links_only_groups_with_open_tasks():
+    finish = {f"records/tasks/{open_tasks()[0]}.md": field("Status", FINISHED)}
+    group = {"records/groups/old.md": "# Old\n\nBuilds: none.\n", "records/tasks/TST-1.md": task("TST-1", FINISHED, group="old")}
+    out = check_with(prepare=as_branch({**finish, **group, "README.md": readme_status("Next: [old](records/groups/old.md).")}))
+    assert "README.md" in out and "old" in out and "tracking ok" not in out, out
+    out = check_with(prepare=as_branch({**finish, "README.md": readme_status("Next: [haze](records/groups/haze.md).")}))
+    assert "tracking ok" in out, out
 
 
-def trk_07_backlog_rows_carry_their_section():
-    tasks = load_dashboard().parse_backlog(
-        "## Phase\n### Batch\n| Id | Task | Spec | Size | Status |\n|---|---|---|---|---|\n"
-        "| A-1 | Do it | X-1 | S | done (2026-11-05, #1) |\n| A-2 | Run it | X-2 | M | gate3: `t.md` |\n")
-    assert [(t["id"], t["status"], t["section"]) for t in tasks] == [("A-1", "done", "Batch"), ("A-2", "gate3", "Batch")]
+def rcd_09_readme_status_names_no_task():
+    for id in ("REC-10", open_tasks()[0]):
+        out = check_with(files={"README.md": readme_status(f"Next: [haze](records/groups/haze.md), {id}.")})
+        assert "README.md: ## Status names" in out and id in out and "tracking ok" not in out, out
+
+
+def rcd_02_a_good_task_passes():
+    for status in ("todo", "doing", "done (2026-12-27, #645)", "done (2026-12-27, not a defect)"):
+        out = check_with(files={"records/tasks/TST-1.md": task("TST-1", status, rest="\n## Built\nIt.\n")})
+        assert "tracking ok" in out, out
+
+
+def rcd_02_a_broken_task_fails():
+    good = task("TST-1")
+    for bad, said in (
+        (good.replace("# TST-1", "# TST-2"), "heading"),
+        (good.replace("Status: todo", "Status: review"), "status"),
+        (good.replace("Status: todo\n", ""), "Status"),
+        (good.replace("Size: S", "Size: XXL"), "Size"),
+        (good.replace("Size: S\n", ""), "Size"),
+        (good.replace("Group: fixes", "Group: not-there"), "Group"),
+        (good.replace("Group: fixes\n", ""), "Group"),
+        (good.replace("Spec: RCD-01\n", ""), "Spec"),
+        (good.replace("Do it, and it is done.\n", ""), "sentence"),
+    ):
+        out = check_with(files={"records/tasks/TST-1.md": bad})
+        assert "records/tasks/TST-1.md" in out and said in out, f"{said}: {out}"
+
+
+def rcd_02_gate3_needs_an_existing_checklist():
+    for status in ("gate3", "gate3: `tests/hardware/not-there.md`"):
+        out = check_with(files={"records/tasks/TST-1.md": task("TST-1", status, rest="\n## Owner\nRun it.\n")})
+        assert "records/tasks/TST-1.md" in out and "checklist" in out, out
+
+
+def rcd_03_gate3_and_blocked_say_what_they_wait_for():
+    for status in ("gate3: `tests/hardware/sleep.md`", "blocked: a node with RDM"):
+        out = check_with(files={"records/tasks/TST-1.md": task("TST-1", status)})
+        assert "records/tasks/TST-1.md" in out and "## Owner" in out, out
+        out = check_with(files={"records/tasks/TST-1.md": task("TST-1", status, rest="\n## Owner\n" + "Line.\n" * 6)})
+        assert "at most 5 lines" in out, out
+        out = check_with(files={"records/tasks/TST-1.md": task("TST-1", status, rest="\n## Owner\nRun it.\n")})
+        assert "tracking ok" in out, out
+
+
+def rcd_03_owner_files_have_a_kind():
+    assert "tracking ok" in check_with(files={"records/owner/x.md": "# Choose\n\nKind: decide\n\nA or B?\n"})
+    answered = "# Choose\n\nKind: decide\nHolds up: 1.0\nAnswer: A (owner, 2026-12-28)\n\nA or B?\n"
+    assert "tracking ok" in check_with(files={"records/owner/x.md": answered})
+    assert "records/owner/x.md" in check_with(files={"records/owner/x.md": answered.replace(" (owner, 2026-12-28)", "")})
+    for bad in ("# Choose\n\nA or B?\n", "# Choose\n\nKind: later\n\nA or B?\n", "Kind: decide\n\nA or B?\n", "# Choose\n\nKind: decide\n"):
+        out = check_with(files={"records/owner/x.md": bad})
+        assert "records/owner/x.md" in out, f"{bad!r}: {out}"
+
+
+def rcd_05_a_good_idea_passes_and_a_broken_one_fails():
+    good = "# IDEA-900 — A thing\n\nStatus: triaged\nPhase: 2\nModule: UI\n\n**Owner's intent:** it.\n"
+    assert "tracking ok" in check_with(files={"records/ideas/IDEA-900.md": good})
+    for bad in (good.replace("IDEA-900", "IDEA-901"), good.replace("Status: triaged\n", ""), good.replace("Phase: 2\n", ""),
+                good.replace("Module: UI\n", "")):
+        out = check_with(files={"records/ideas/IDEA-900.md": bad})
+        assert "records/ideas/IDEA-900.md" in out, f"{bad!r}: {out}"
+
+
+def rcd_05_an_idea_does_not_say_that_a_task_is_open():
+    for said in ("FXL-04 todo", "FXL-01..05, FXL-04 doing", "FXL-04 gate3", "FXL-04 at gate 3", "FXL-04 is blocked",
+                 "FXL-01..04 todo", "FXL-01..03 done, FXL-04, 05 todo", "FXL-03 and FXL-04 todo"):
+        idea = f"# IDEA-900 — A thing\n\nStatus: specified; {said}\nPhase: 2\nModule: UI\n\nIt.\n"
+        out = check_with(files={"records/ideas/IDEA-900.md": idea})
+        assert "records/ideas/IDEA-900.md" in out and "FXL-04" in out, f"{said}: {out}"
+        out = check_with(files={"IDEAS.md": lambda s: s.replace("| triaged |", f"| {said} |", 1)})
+        assert "IDEAS.md" in out and "FXL-04" in out, f"{said}: {out}"
+
+
+def rcd_06_a_decision_needs_a_date_and_a_title():
+    good = "# A thing (owner)\n\n**Decision:** it.\n"
+    assert "tracking ok" in check_with(files={"records/decisions/2026-12-28-a-thing.md": good})
+    old = "2026-12-24 — The owner answers choices instead of approving specs (CHO-01..12, IDEA-96)"
+    assert "tracking ok" in check_with(files={"records/decisions/2026-12-28-a-thing.md": good + f"\nChanges: {old}\n"})
+    for name, text in (("a-thing.md", good), ("2026-12-28-a-thing.md", "**Decision:** it.\n"),
+                       ("2026-12-28-a-thing.md", good + "\nChanges: 2026-12-24 — No such thing\n")):
+        out = check_with(files={f"records/decisions/{name}": text})
+        assert f"records/decisions/{name}" in out, out
+
+
+def as_branch(files, merged=False):
+    """A `prepare` for check_with: origin/main holds the copy, the branch `files` on top; `merged` as in spec_change."""
+    def prepare(folder):
+        git_in(folder, "init", "-q", "-b", "main")
+        git_in(folder, "add", ".")
+        git_in(folder, "commit", "-qm", "base")
+        git_in(folder, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git_in(folder, "checkout", "-qb", "work")
+        write(folder, files)
+        git_in(folder, "add", "-A")
+        git_in(folder, "commit", "-qm", "work", "--allow-empty")
+        if merged:
+            git_in(folder, "checkout", "-q", "main")
+            git_in(folder, "merge", "-q", "--no-ff", "-m", "merge", "work")
+    return prepare
+
+
+def rcd_07_history_is_closed():
+    for merged, event in ((False, ""), (True, "pull_request")):
+        for name in ("BACKLOG.md", "DECISIONS.md"):
+            out = check_with(prepare=as_branch({name: lambda s: s + "\nOne more.\n"}, merged), env={"GITHUB_EVENT_NAME": event})
+            assert f"{name} is history" in out, out
+        out = check_with(prepare=as_branch({"records/tasks/TST-1.md": task("TST-1")}, merged), env={"GITHUB_EVENT_NAME": event})
+        assert "tracking ok" in out, out
+
+
+def rcd_07_the_pr_that_brings_records_in_may_close_the_history():
+    def prepare(folder):
+        shutil.move(folder / "records", folder / "later")
+        as_branch({})(folder)
+        shutil.move(folder / "later", folder / "records")
+        write(folder, {"BACKLOG.md": lambda s: s + "\nClosed.\n"})
+        git_in(folder, "add", "-A")
+        git_in(folder, "commit", "-qm", "records")
+    out = check_with(prepare=prepare)
+    assert "tracking ok" in out, out
+
+
+def rcd_07_an_open_task_or_a_new_idea_does_not_go_in_history():
+    out = check_with(files={"BACKLOG.md": lambda s: s + "| TST-1 | Do it | X | S | todo |\n"})
+    assert "BACKLOG.md" in out and "TST-1" in out, out
+    out = check_with(files={"IDEAS.md": lambda s: s.replace("| IDEA-100 |", "| IDEA-900 | A thing | new | 2 | UI |\n| IDEA-100 |")
+                            + "\n### IDEA-900 — A thing\nIt.\n"})
+    assert "IDEA-900" in out and "records/ideas/" in out, out
+
+
+def rcd_08_trk_09_an_id_is_used_once():
+    out = check_with(files={"records/tasks/REC-10.md": task("REC-10")})  # REC-10 is in the history
+    assert "REC-10 is used" in out, out
+    idea = "# IDEA-05 — Again\n\nStatus: new\nPhase: 2\nModule: UI\n\nIt.\n"
+    out = check_with(files={"records/ideas/IDEA-05.md": idea})
+    assert "IDEA-05 is used" in out, out
+
+
+def rcd_01_two_builds_merge_without_a_conflict():
+    first, second = open_tasks()[:2]
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        copy_repo(tmp)
+        as_branch({})(tmp)
+        for n, done in ((1, first), (2, second)):
+            git_in(tmp, "checkout", "-q", "-B", f"build-{n}", "origin/main")
+            write(tmp, {
+                f"records/tasks/{done}.md": lambda s: field("Status", f"done (2026-12-28, #{n})")(s) + "\n## Built\nIt.\n",
+                f"records/tasks/FIX-90{n}.md": task(f"FIX-90{n}"),
+                f"records/ideas/IDEA-90{n}.md": f"# IDEA-90{n} — A thing\n\nStatus: new\nPhase: 2\nModule: UI\n\nIt.\n",
+                f"records/decisions/2026-12-28-thing-{n}.md": f"# Thing {n}\n\n**Decision:** it.\n",
+                f"records/owner/thing-{n}.md": "# Choose\n\nKind: decide\n\nA or B?\n",
+            })
+            git_in(tmp, "add", "-A")
+            git_in(tmp, "commit", "-qm", f"build {n}")
+        git_in(tmp, "checkout", "-q", "main")
+        for n in (1, 2):
+            git_in(tmp, "merge", "-q", "--no-ff", "-m", f"merge {n}", f"build-{n}")  # raises on a conflict
+        git_in(tmp, "update-ref", "refs/remotes/origin/main", "HEAD")
+        out = check_in(tmp)
+        assert "tracking ok" in out, out
+
+
+def records(folder, *args):
+    done = subprocess.run([sys.executable, folder / "scripts/records.py", *args], capture_output=True, text=True, cwd=folder)
+    return done.stdout + done.stderr
+
+
+def rcd_10_the_overview_shows_what_is_open():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        copy_repo(tmp)
+        write(tmp, {
+            "STATE.md": lambda s: s.replace("## Next\n", "## Next\n- REC-10, then TST-1\n"),
+            "records/tasks/TST-1.md": task("TST-1", text="Make the thing."),
+            "records/tasks/TST-2.md": task("TST-2", "gate3: `tests/hardware/sleep.md`", rest="\n## Owner\nPull the plug.\n"),
+            "records/tasks/TST-3.md": task("TST-3", "blocked: a node", rest="\n## Owner\nBuy a node.\n"),
+            "records/tasks/TST-4.md": task("TST-4", "done (2026-12-28, #1)", text="Old news."),
+            "records/owner/x.md": "# Red or blue\n\nKind: decide\n\nWhich one?\n",
+            "records/owner/z.md": "# Loud or soft\n\nKind: decide\nAnswer: soft (owner, 2026-12-28)\n\nHow loud?\n",
+        })
+        out = records(tmp)
+        assert out.index("Loud or soft") > out.index("Answered") and "soft (owner" in out and "How loud?" not in out, out
+        assert "REC-10 (done), then TST-1\n" in out, out
+        for said in ("Make the thing.", "Pull the plug.", "Buy a node.", "Red or blue", "Which one?"):
+            assert said in out, f"{said}: {out}"
+        assert "Old news." not in out, out
+        assert len(out.splitlines()) < 260, len(out.splitlines())
+
+
+def rcd_10_finished_tasks_in_a_range_are_marked():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        copy_repo(tmp)
+        write(tmp, {"STATE.md": next_of("- TST-01..03, see `tests/manual/runs/2026-12-28-TST-02.md`"), "records/tasks/TST-01.md": task("TST-01"),
+                    "records/tasks/TST-02.md": task("TST-02", FINISHED), "records/tasks/TST-03.md": task("TST-03")})
+        assert "TST-01, TST-02 (done), TST-03, see `tests/manual/runs/2026-12-28-TST-02.md`" in records(tmp), records(tmp)[:300]
+
+
+def rcd_09_next_with_an_open_task_inside_a_range_passes():
+    # Not TST-01: that one is in the history.
+    tst = {f"records/tasks/TST-{n}.md": task(f"TST-{n}", s) for n, s in ((91, FINISHED), (92, "todo"))}
+    finish = {f"records/tasks/{open_tasks()[0]}.md": field("Status", FINISHED)}
+    out = check_with(prepare=as_branch({**finish, **tst, "STATE.md": next_of("- TST-91..92")}))
+    assert "tracking ok" in out and "names no open task" not in out, out
+
+
+def rcd_10_the_overview_of_a_commit():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        copy_repo(tmp)
+        as_branch({"records/tasks/TST-1.md": task("TST-1", text="Only on the branch.")})(tmp)
+        assert "Only on the branch." in records(tmp)
+        assert "Only on the branch." not in records(tmp, "--ref", "origin/main")
+
+
+def rcd_10_the_overview_names_the_branch_that_has_a_task():
+    first, second = open_tasks()[:2]
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        copy_repo(tmp)
+        as_branch({f"records/tasks/{first}.md": field("Status", "doing")})(tmp)
+        git_in(tmp, "update-ref", "refs/remotes/origin/claude/busy", "work")
+        git_in(tmp, "checkout", "-q", "main")
+        git_in(tmp, "branch", "-qD", "work")
+        lines = records(tmp, "--ref", "origin/main").splitlines()
+        line = lambda id: next(l for l in lines if re.match(rf"- {id}\b", l))
+        assert "claude/busy" in line(first) and "claude/busy" not in line(second), line(first)
+
+
+def rcd_10_show_finds_files_and_history():
+    assert "Reduce motion" in records(ROOT, "show", "FXL-04")
+    assert "done (2026-12-26, #644)" in records(ROOT, "show", "FXL-03")  # history
+    out = records(ROOT, "show", "IDEA-99")  # IDEAS.md, with how its tasks stand
+    assert "FXL-04" in out and "todo" in out and "Owner's" in out, out
+    assert "no record" in records(ROOT, "show", "NOPE-1")
+
+
+def rcd_10_decisions_are_listed_newest_first():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        copy_repo(tmp)
+        write(tmp, {"records/decisions/2099-01-01-zebra.md": "# A zebra on stage\n\n**Decision:** zebrastripes.\n"})
+        lines = records(tmp, "decisions").splitlines()
+        assert lines[0].startswith("2099-01-01") and "A zebra on stage" in lines[0], lines[0]
+        assert len(lines) > 200 and lines[1:] == sorted(lines[1:], key=lambda l: l[:10], reverse=True), len(lines)
+        assert records(tmp, "decisions", "zebrastripes", "ZEBRA").splitlines() == lines[:1]
+        assert "GPL-3.0" in records(tmp, "decisions", "licence", "NDI")
+        write(tmp, {"records/decisions/2099-01-02-horse.md": "# A horse after all\n\n**Decision:** no.\n\nChanges: 2099-01-01 — A zebra on stage\n"})
+        out = records(tmp, "decisions", "zebrastripes").splitlines()
+        assert len(out) == 2 and "A zebra on stage" in out[0] and "A horse after all" in out[1], out
+
+
+def rcd_10_new_gives_a_number_no_branch_uses():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        copy_repo(tmp)
+        as_branch({"records/tasks/FIX-950.md": task("FIX-950")})(tmp)
+        git_in(tmp, "checkout", "-q", "-b", "other", "origin/main")
+        assert records(tmp, "new", "FIX").strip() == "FIX-951"
+        git_in(tmp, "update-ref", "refs/remotes/origin/elsewhere", "work")
+        git_in(tmp, "branch", "-qD", "work")
+        assert records(tmp, "new", "FIX").strip() == "FIX-951"
+        assert records(tmp, "new", "ZZZ").strip() == "ZZZ-01"
+        assert records(tmp, "new", "RCB").strip() != "RCB-01"
+        write(tmp, {"records/tasks/FIX-960.md": task("FIX-960")})  # not committed yet
+        assert records(tmp, "new", "FIX").strip() == "FIX-961"
+
+
+def rcd_14_the_workflow_writes_one_issue_and_nothing_else():
+    text = (ROOT / ".github/workflows/overview.yml").read_text()
+    assert re.search(r"^permissions:\n  contents: read\n  issues: write\n(?! )", text, re.M), text
+    assert "branches: [main]" in text and "pull_request" not in text
+    # A closed one is found and opened again, not made twice.
+    assert "--state all" in text and "gh issue reopen" in text
+    assert "scripts/records.py" in text and "gh issue edit" in text and "gh issue create" in text and "--label overview" in text
+
+
+def rcd_11_the_dashboard_counts_files_and_history_together():
+    dashboard = load_dashboard()
+    tasks = dashboard.tasks_of({
+        "BACKLOG.md": "## Phase\n### Batch (IDEA-1)\n| Id | Task | Spec | Size | Status |\n|---|---|---|---|---|\n"
+                      "| A-1 | Do it | X-1 | S | done (2026-11-05, #1) |\n",
+        "records/groups/batch.md": "# Batch (IDEA-1)\n\nBuilds: A-2 alone.\n",
+        "records/tasks/A-2.md": task("A-2", "gate3: `t.md`", "M", "batch", "X-2", "Run it."),
+    })
+    assert [(t["id"], t["status"], t["size"], t["spec"], t["section"]) for t in tasks] == [
+        ("A-1", "done", "S", "X-1", "Batch"), ("A-2", "gate3", "M", "X-2", "Batch")], tasks
+
+
+def rcd_11_the_dashboard_shows_what_waits_for_the_owner():
+    state = load_dashboard().state_of({
+        "STATE.md": "# S\n## Now\n- a\n## Next\n1. b\n## Good to know\n- c\n", "BACKLOG.md": "",
+        "records/groups/fixes.md": "# Fixes\n",
+        "records/tasks/A-1.md": task("A-1", "gate3: `t.md`", rest="\n## Owner\nPull the plug.\n"),
+        "records/tasks/A-2.md": task("A-2", "blocked: a node", rest="\n## Owner\nBuy a node.\n"),
+        "records/owner/x.md": "# Red or blue\n\nKind: decide\n\nWhich one?\n",
+        "records/owner/y.md": "# Icons\n\nKind: do\n\nTick them.\n",
+    })
+    assert state["Now"] == "- a" and state["Next"] == "1. b" and state["Good to know"] == "- c", state
+    assert "A-1" in state["Waiting on the owner"] and "Pull the plug." in state["Waiting on the owner"], state
+    assert "Tick them." in state["Waiting on the owner"] and "A-2" not in state["Waiting on the owner"], state
+    assert "A-2" in state["Blocked"] and "Buy a node." in state["Blocked"], state
+    assert "Which one?" in state["Owner to decide"] and "Tick them." not in state["Owner to decide"], state
+    json.dumps(state)  # the page reads it as JSON
 
 
 def trk_07_state_splits_into_sections():
@@ -127,12 +473,19 @@ NO_CHOICES = "## Choices\nnone needed: nothing an operator notices\n\n"
 
 
 def a_todo_task():
-    return next(r[0] for r in re.findall(r"^\| ([A-Z][A-Z0-9]*-\d+) \|.*\| (todo)[^|]*\|$", (ROOT / "BACKLOG.md").read_text(), re.M))
+    return open_tasks()[0]
 
 
 def trk_10_todo_task_in_title_fails():
     task = a_todo_task()
     out = check_with(lambda s: s, env={"PR_TITLE": f"core: build it ({task})", "PR_BODY": "## Tracking"})
+    assert f"{task} is in the PR title" in out, out
+
+
+def trk_10_rcd_15_a_task_left_at_doing_in_the_title_fails():
+    task = a_todo_task()
+    out = check_with(files={f"records/tasks/{task}.md": field("Status", "doing")},
+                     env={"PR_TITLE": f"core: build it ({task})", "PR_BODY": "## Tracking"})
     assert f"{task} is in the PR title" in out, out
 
 
@@ -346,7 +699,7 @@ def trk_ui_70_app_cpu_daemon_sends_no_dmx():
 
 
 if __name__ == "__main__":
-    tests = [(n, f) for n, f in list(globals().items()) if n.startswith(("trk_", "rsc_", "ldr_", "cho_"))]
+    tests = [(n, f) for n, f in list(globals().items()) if n.startswith(("trk_", "rsc_", "ldr_", "cho_", "rcd_"))]
     failed = 0
     for name, test in tests:
         try:

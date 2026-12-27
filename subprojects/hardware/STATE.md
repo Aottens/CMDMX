@@ -1,8 +1,8 @@
 # hardware — State
 
-_Last updated: 2026-11-23 (the top plate is the 1.5 mm engraving plate, HWB-11)_
+## Built until 2026-12-27
+Closed: what a later build made is under `## Built` in its task (`records/tasks/`, RCD-04).
 
-## Current step
 `specs/modules/hardware.md` is approved (HW-01): a Tiger Touch II-size desk with one 15.6" touch
 screen, Linux reference compute (cross-platform UI is IDEA-30; development on the Mac), 10
 motorised playback faders with two keys, 10 plain preset faders with one key, four optical wheels,

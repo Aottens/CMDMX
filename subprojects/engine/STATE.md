@@ -1,8 +1,8 @@
 # engine — State
 
-_Last updated: 2026-12-26 (FXL-01, FIX-140, FIX-192; before it FIX-175, FIX-176, FIX-127, FIX-128, FIX-160, FIX-163, FIX-167, FIX-171)_
+## Built until 2026-12-27
+Closed: what a later build made is under `## Built` in its task (`records/tasks/`, RCD-04).
 
-## Current step
 FXL-01 (2026-12-26, FX-101, FX-104): each effect entry carries `round_s`, the seconds of one round as it runs now (beats, a followed BPM
 or Rate master; null while it stands still), and `effect.set round_s` sets the BPM that gives it, one undo step; it is refused while the
 effect follows a BPM master or its Rate master stands at 0. The Speed wheel then carries `follows` and rests (`Engine::followed_bpm`).

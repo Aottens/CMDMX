@@ -1,4 +1,6 @@
-# CMDMX — Ideas inbox
+# CMDMX — Ideas inbox (IDEA-01 to IDEA-100)
+
+Later ideas are files in `records/ideas/` (RCD-05). An idea below is still changed here.
 
 The owner drops ideas in chat, in any form. Claude records each one here, triages it and
 guards the scope. An idea is **not** a commitment and gets no acceptance criteria until its
@@ -9,18 +11,18 @@ phase is planned.
 2. **triaged** — Claude proposes a phase, the module spec it belongs to, what it touches now,
    and open questions. The owner confirms or moves the phase.
 3. **specced** — when its phase is planned: numbered criteria in `specs/modules/<module>.md`.
-4. **backlog** — a task row in `BACKLOG.md` pointing at those criteria. From here the normal
+4. **backlog** — a task in `records/tasks/` pointing at those criteria. From here the normal
    loop (spec → test → code → review) applies.
 5. **done** / **rejected** (with the reason, so it is not proposed again).
 
 The table below is the index: every `### IDEA-nn` section has a row, and the row's Status moves
-along in the same PR that moves the idea; a task status it names ("VS2-26 todo") must match
-BACKLOG (`scripts/check-tracking.py` checks all of this in CI).
+along in the same PR that moves the idea. It names an idea's tasks, never that one is open
+(RCD-05), so finishing a task does not touch this file (`scripts/check-tracking.py` checks this in CI).
 
 Scope rule: phase 1 is `specs/PRD.md`. A new idea lands in a later phase unless the owner
 explicitly pulls it in. If an idea forces a decision *earlier* (because something being
-specced now would otherwise have to be redone), Claude flags it and adds that decision to
-the backlog, not the whole idea.
+specced now would otherwise have to be redone), Claude flags it and records that decision,
+not the whole idea.
 
 ## Ideas
 
@@ -40,11 +42,11 @@ the backlog, not the whole idea.
 | IDEA-12 | Command history with the arrow keys | done (UX-02c, #33) | 1 | UI |
 | IDEA-13 | Easy editing of wheel and slot names, and attribute defaults | done (P1-14; VS2-24 #87, VS2-26 #91) | 1 | LIB, app |
 | IDEA-14 | Icon library for legends, plus a user folder with own drawings | done for phase 1 (library + picker, VS2-19/VS2-22); user folder triaged | 1 / 2 (user folder) | PAL, PBK, app |
-| IDEA-15 | More selection orders and patterns: random, 1 in 3, …, broadened (owner 2026-10-29) | specified 2026-10-29 (P2-02, approved as proposed; `programmer.md` PRG-71..84, IPC-48, UI-33/34, FX-45; SEL-01..07 todo) | 2 (next, owner 2026-10-29) | PRG, FX, PAL, PBK, IPC, UI |
+| IDEA-15 | More selection orders and patterns: random, 1 in 3, …, broadened (owner 2026-10-29) | specified 2026-10-29 (P2-02, approved as proposed; `programmer.md` PRG-71..84, IPC-48, UI-33/34, FX-45; SEL-01..07) | 2 (next, owner 2026-10-29) | PRG, FX, PAL, PBK, IPC, UI |
 | IDEA-16 | BPM masters follow Ableton (Link or MIDI clock), with subdivisions and multiples | triaged | 2 | CUE, CTL |
 | IDEA-17 | MCP server: build shows with an AI assistant | triaged; spec P2-12 (2026-12-09) | 2 | IPC |
-| IDEA-18 | FX/shape generator as the best on the market: intuitive, fast, professional results | specified 2026-10-29 (P2-01, `effects.md` FX-01..44, ADR-011; FXB-01..04 done, FXB-05..06 todo) | 2 (flagship), now (owner 2026-10-29) | `effects.md`, ENG, PRG, CUE, PAL, IPC, UI |
-| IDEA-19 | Rebrand to CMDMX by Colourmotion | specified 2026-10-27 (P1-21, `brand.md` BRD-01..25; VS8-01 gate3, VS8-02 done) | 1 (after VS6) | docs, app, README |
+| IDEA-18 | FX/shape generator as the best on the market: intuitive, fast, professional results | specified 2026-10-29 (P2-01, `effects.md` FX-01..44, ADR-011; FXB-01..06) | 2 (flagship), now (owner 2026-10-29) | `effects.md`, ENG, PRG, CUE, PAL, IPC, UI |
+| IDEA-19 | Rebrand to CMDMX by Colourmotion | specified 2026-10-27 (P1-21, `brand.md` BRD-01..25; VS8-01, VS8-02) | 1 (after VS6) | docs, app, README |
 | IDEA-20 | Website: the place to download CMDMX | specified 2026-10-27 (P1-21, `website.md` WEB-01..34; VS8-03 done) | 1 (owner 2026-10-27) | `website.md`, `release.md` |
 | IDEA-21 | Paid: 1 universe free (full feature set), more universes cost a little; licence GPL-3.0-or-later (2026-12-20), paid model open | triaged | 1 (decision now) / end of 1 (build) | new `licensing.md`, OUT |
 | IDEA-22 | Elgato Stream Deck natively: link playbacks to keys intuitively, keys show legend, colour and state | specified 2026-10-25 (P1-19, CTL-44..58; VS7-05, VS7-06, VS7-07 and VS7-09 done) | late 1 (after VS7-04; owner 2026-10-23) | CTL, app |
@@ -79,7 +81,7 @@ the backlog, not the whole idea.
 | IDEA-51 | Output curves per fixture and attribute | done (P1-45; XTR-01 #356, XTR-02 #356) | 1, later | PAT, ENG |
 | IDEA-52 | Flip a moving head to its other yoke position | done (P1-45; XTR-03 #357) | 1, later | LIB, PRG |
 | IDEA-53 | Lamp on/off and fixture macros through the control channel | done (P1-45; XTR-04 #358, XTR-05 #358) | 1, later | LIB, PRG, UI |
-| IDEA-54 | RDM patching: discover and address fixtures on an RDM-enabled Art-Net node | built (P1-45; XTR-06 #359); XTR-07 at gate 3 (`tests/hardware/rdm.md`) | 1, later | OUT, PAT |
+| IDEA-54 | RDM patching: discover and address fixtures on an RDM-enabled Art-Net node | built (P1-45; XTR-06 #359); XTR-07 (`tests/hardware/rdm.md`) | 1, later | OUT, PAT |
 | IDEA-55 | Group buy of the desk's top panel, selling the extra panels to other builders | parked (owner, 2026-11-09) | 10, after HWB-07 | HW |
 | IDEA-56 | A screen visit keeps each workspace window's view state (IDEA-38 run, 2026-11-11) | done (P1-44; SMV-02 #354) | 1 (owner 2026-12-01) | UI |
 | IDEA-57 | The harness reviews its own PRs on GitHub, fixes what is safe and merges by itself where a mistake is cheap | specced and approved 2026-11-13 (`autoreview.md`); review and gate built; green auto-merge waits for the owner's `AUTOMERGE` switch (ARB-03 done) | 1 (owner 2026-11-13: also for this project, now) | ARV, TRK |
@@ -117,15 +119,15 @@ the backlog, not the whole idea.
 | IDEA-89 | Send the open show from one CMDMX to another over the network (home Mac to church Mac), in place of copying the file by hand | triaged | proposed: the release after 0.13.0, on top of the link (LNK) | SHW, LNK, IPC |
 | IDEA-90 | Updates in the app: first a quiet notice when a newer release exists, later real auto-update (Sparkle) | triaged; phase 1 for the notice confirmed 2026-12-19 (owner); the Sparkle step waits for VS8-08 | 1 for the notice, after the Christmas build pause (owner 2026-12-19); Sparkle with the Apple Developer account | `release.md` (REL; Sparkle is *Out of scope* there), the app (`subprojects/app`), IDEA-20 |
 | IDEA-91 | Built-in generative colour fields for zones (cosine palettes, noise, plasma, aurora, mesh gradients, swirl, liquid), computed in CMDMX and coloured from palettes and LEE gels | captured | 2 late (proposed, with IDEA-66) | `zones.md` ZON-18, `media.md`, PAL, CMDMXVIZ |
-| IDEA-92 | An independent lighting designer tests every release candidate before its tag: a fresh agent with only a user's view (the manual, the app, CMDMXVIZ), a venue, a rig and a goal; where it gets stuck becomes a FIX row | built (LDB-01, LDB-02); spec `ld-review.md` LDR-01..21; LDB-03 todo | harness and tooling, used before each release from after Christmas 2026 (owner 2026-12-21); the Christmas build pause does not apply | `release.md` (REL-35), the skill `.claude/skills/ld/`, `check-tracking.py`, `tests/manual/runs/` |
+| IDEA-92 | An independent lighting designer tests every release candidate before its tag: a fresh agent with only a user's view (the manual, the app, CMDMXVIZ), a venue, a rig and a goal; where it gets stuck becomes a FIX row | built (LDB-01, LDB-02); spec `ld-review.md` LDR-01..21; LDB-03 | harness and tooling, used before each release from after Christmas 2026 (owner 2026-12-21); the Christmas build pause does not apply | `release.md` (REL-35), the skill `.claude/skills/ld/`, `check-tracking.py`, `tests/manual/runs/` |
 | IDEA-93 | Say why a lamp stays dark: when the programmer opens a dimmer and a master, blackout, parking or Blind keeps it closed, CMDMX says which one, without a right-click | captured | 1, after 1.0 (proposed) | UI-57 and IPC-60 (`why` already knows it), GRM, PAT-30, the programmer |
 | IDEA-94 | A hazer or smoke machine as a level of its own: 0 is always 0, a choice per machine whether blackout and the Grand Master reach it, perhaps one fader that holds all haze back | specced: `fixture-library.md` LIB-52..56, PAT-55, 56 (HAZ-01..03) | 1, after 0.14.0 | the profiles (LIB), PAT-54, ENG, GRM, PBK-17 (FIX-160) |
-| IDEA-95 | A control surface held on a page of its own: the screen shows page 1 while the controller plays page 4, so two rows of faders are at hand at once | specified and approved 2026-12-23 (P1-48, `control-surfaces.md` CTL-79..87, IPC-79, UI-112, 113); SPG-01..03 todo | 1, after 1.0 (owner 2026-12-23) | CTL, IPC, UI, AST |
-| IDEA-96 | The owner answers the few choices in a spec on a card on his phone instead of reading and approving the spec; a second Claude reads the text and he judges the result by what he sees | built (CHB-01); spec `choices.md` CHO-01..12; the trial CHB-02 done, CHB-03 todo | harness, now (owner, 2026-12-24) | CHO: the harness (`CLAUDE.md`), `check-tracking.py`; ARV-05 stays as it is |
+| IDEA-95 | A control surface held on a page of its own: the screen shows page 1 while the controller plays page 4, so two rows of faders are at hand at once | specified and approved 2026-12-23 (P1-48, `control-surfaces.md` CTL-79..87, IPC-79, UI-112, 113); SPG-01..03 | 1, after 1.0 (owner 2026-12-23) | CTL, IPC, UI, AST |
+| IDEA-96 | The owner answers the few choices in a spec on a card on his phone instead of reading and approving the spec; a second Claude reads the text and he judges the result by what he sees | built (CHB-01); spec `choices.md` CHO-01..12; the trial CHB-02, CHB-03 | harness, now (owner, 2026-12-24) | CHO: the harness (`CLAUDE.md`), `check-tracking.py`; ARV-05 stays as it is |
 | IDEA-97 | A release time on Flash: let the button go and the look fades out instead of dropping at once | triaged | 1, before 1.0 (owner 2026-12-24) | PBK, UI |
 | IDEA-98 | Playbacks on buttons, without a fader: a window of buttons for looks, shapes and zones, and a Record in the Composer and the Effect window that says where a look goes | triaged | 1, before 1.0 proposed; the owner confirms | PBK, UI, ZON |
-| IDEA-99 | An effects engine that explains itself: a moving drawing on top, three big controls, the rest behind tabs, and where it goes at the bottom | specified (P1-49, `effects.md` FX-95..104); FXL-01..03 done, FXL-04, 05 todo | 1, before 1.0 (owner 2026-12-26) | FX, UI |
-| IDEA-100 | Effects that dip: a dimmer effect on its own fader that takes light away from what other faders give, instead of adding to it | specified (P1-49, `effects.md` FX-105..112, SHW-54); DIP-01..03 todo | 1, before 1.0 (owner 2026-12-26) | FX, PBK, SHW |
+| IDEA-99 | An effects engine that explains itself: a moving drawing on top, three big controls, the rest behind tabs, and where it goes at the bottom | specified (P1-49, `effects.md` FX-95..104); FXL-01..05 | 1, before 1.0 (owner 2026-12-26) | FX, UI |
+| IDEA-100 | Effects that dip: a dimmer effect on its own fader that takes light away from what other faders give, instead of adding to it | specified (P1-49, `effects.md` FX-105..112, SHW-54); DIP-01..03 | 1, before 1.0 (owner 2026-12-26) | FX, PBK, SHW |
 
 ### IDEA-01 — More USB-DMX interfaces (2026-10-17)
 **Owner's intent:** the daemon now speaks only the ENTTEC Pro protocol; other interfaces must follow.
@@ -1336,7 +1338,7 @@ showing the playback's legend, its colour (halo) and its state (running cue, lev
 RP2350 (HW-11). The engine already has the data: legends, icons and halos per playback (PBK-37), and the Stream Deck
 feedback that sends legend, colour and state to a key (CTL-50) is the same kind. **Phase:** 10, with the desk
 (owner, 2026-12-11). **What it touches now:** `hardware.md` lists "scribble strips or displays per fader" under *Out of scope*; the
-playback strip PCB (HWB-02, todo) and the top plate layout (HWB-07) need the display's footprint and window, so the
+playback strip PCB (HWB-02) and the top plate layout (HWB-07) need the display's footprint and window, so the
 in-or-out decision comes before HWB-02 starts. **Open:** on the playback strips only, or the preset strips too; one
 display per fader or one wide display per strip; how text reaches the desk over USB-MIDI (HW-20: SysEx, as Mackie
 Control does for the X-Touch's scribble strips) and whether CMDMX then also drives an X-Touch's strips through the MCU

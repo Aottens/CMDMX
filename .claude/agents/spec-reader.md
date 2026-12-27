@@ -13,10 +13,10 @@ You get the criterion ids and the files. If the writer also sent a summary or a 
 1. The changed criteria, whole, and the rest of their module.
 2. Every criterion they name, and every one in other modules about the same thing: search `specs/modules/` on the words
    (playback, fade, release, blackout, group …), not only on ids.
-3. `CLAUDE.md`, *Show-proof rules* and *Architecture constraints*, and the entries of `DECISIONS.md` on this subject
-   (search it; it is long).
+3. `CLAUDE.md`, *Show-proof rules* and *Architecture constraints*, and the decisions on this subject
+   (`records/decisions/` and `DECISIONS.md`; search them, they are long).
 4. Where behaviour is meant to be as in Titan: the Titan manual (https://manual.avolites.com/docs/).
-5. The `Builds:` line in `BACKLOG.md`, when there is one, against *Builds: what goes together* in `CLAUDE.md`.
+5. The `Builds:` line in the group's file in `records/groups/`, when there is one, against *Builds: what goes together* in `CLAUDE.md`.
 
 ## Look for
 - **Contradiction:** another criterion says something else about the same situation. Quote both.
