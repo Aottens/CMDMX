@@ -385,7 +385,7 @@ final class PlanNode {
         CATransaction.commit()
     }
 
-    private static func cg(_ c: [Double]) -> CGColor {
+    static func cg(_ c: [Double]) -> CGColor {
         guard c.count == 3, let space = CGColorSpace(name: CGColorSpace.linearSRGB),
               let col = CGColor(colorSpace: space, components: [c[0], c[1], c[2], 1]) else { return CGColor(gray: 0, alpha: 1) }
         return col

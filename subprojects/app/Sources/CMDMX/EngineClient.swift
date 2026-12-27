@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Combine
+import QuartzCore
 
 /// Connection state to cmdmx-daemon.
 enum EngineConnection: Equatable {
@@ -1078,6 +1079,8 @@ final class LiveOutput: ObservableObject {
     /// Sets `output` and the cells of the entries that differ.
     func set(_ entries: [FixtureOutput], replacing: Bool = false) {
         var next = replacing ? [] : lit
+        // UI-70, UI-71: the cells' sinks set layers; one outer transaction makes that one commit per message.
+        CATransaction.begin(); CATransaction.setDisableActions(true)
         if replacing { output = [:]; for c in cells.values where c.value != nil { c.value = nil } }
         for e in entries {
             output[e.item] = e
@@ -1085,6 +1088,7 @@ final class LiveOutput: ObservableObject {
             let c = cell(e.item)
             if c.value != e { c.value = e }
         }
+        CATransaction.commit()
         if next != lit { lit = next }
     }
     /// IPC-59: rows come whole; the shape is published once, and only when a row's attributes or palettes changed.
@@ -3545,7 +3549,7 @@ final class EngineClient {
             if let fixtures = incoming.fixtures?.value { self.fixtures = fixtures }
         case "output":
             // IPC-58: changed entries only, merged; an entry is never removed by a delta.
-            for e in ((try? JSONDecoder().decode(OutputEntries.self, from: data))?.fixtures ?? []).compactMap(\.value) { live.set([e]) }
+            live.set(((try? JSONDecoder().decode(OutputEntries.self, from: data))?.fixtures ?? []).compactMap(\.value))
         case "output_grid":
             guard watching == .grid, let msg = try? JSONDecoder().decode(GridMessage.self, from: data) else { break }
             live.setGrid(msg.fixtures.compactMap(\.value).map { ($0.id, $0.values.compactMapValues(\.value)) })   // each changed row comes whole

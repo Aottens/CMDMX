@@ -1,17 +1,22 @@
+import AppKit
+import Combine
 import SwiftUI
 
-/// FX-97: the current entry drawn as large as its place allows, with a dot per member at its phase with
-/// the clock at 0 (FX-08). A still; positions and map points come from the engine.
+/// FX-97: the current entry drawn as large as its place allows, with a dot per member at its phase (FX-08).
+/// The Canvas draws the still background; `EffectDots` lays the dots over it and moves them (FX-98).
+/// Positions and map points come from the engine.
 struct EffectDrawing: View {
     @Environment(\.theme) private var t
     @Environment(EngineClient.self) private var engine
     @Environment(UIState.self) private var ui
+    @Environment(\.onShow) private var onShow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let entry: EffectEntry
     /// Map: the centre while it is dragged, so the echo cannot make it jump.
     @State private var drag: [Double]?
 
     /// More than 64 members show 64, evenly picked.
-    private static func some<T>(_ all: [T]) -> [T] {
+    fileprivate static func some<T>(_ all: [T]) -> [T] {
         all.count <= 64 ? all : (0..<64).map { all[$0 * all.count / 64] }
     }
 
@@ -39,11 +44,15 @@ struct EffectDrawing: View {
                     case .map: map(&ctx, size)
                     }
                 }
+                .overlay(EffectDots(entry: entry, live: engine.live, theme: t, onShow: onShow,
+                                    // The launch argument `-reduceMotion YES` is for scripts/app-cpu.sh --effect (FX-98).
+                                    reduceMotion: reduceMotion || UserDefaults.standard.bool(forKey: "reduceMotion"))
+                    .allowsHitTesting(false))
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { g in
                         guard entry.map != nil else { return }
-                        let sq = square(geo.size)
+                        let sq = Self.square(geo.size)
                         guard sq.width > 0 else { return }
                         let u = Double(min(1, max(0, (g.location.x - sq.minX) / sq.width)))
                         let v = Double(min(1, max(0, (sq.maxY - g.location.y) / sq.height)))
@@ -108,42 +117,17 @@ struct EffectDrawing: View {
         }
     }
 
-    // MARK: Dots
-
-    private func dot(_ ctx: inout GraphicsContext, _ c: CGPoint, _ dia: CGFloat) {
-        let d = Path(ellipseIn: CGRect(x: c.x - dia / 2, y: c.y - dia / 2, width: dia, height: dia))
-        ctx.fill(d, with: .color(t.fg))
-        ctx.stroke(d, with: .color(t.bg), lineWidth: 1)
-    }
-
-    /// One dot per member at `place(theta)`; FX-81: the size factor at its position scales it.
-    private func dots(_ ctx: inout GraphicsContext, _ place: (Double) -> CGPoint) {
-        let p = entry.params
-        let maxPos = entry.positions.max() ?? 0
-        for k in Self.some(entry.positions) {
-            let phase = p.phase / 360 - p.spread / 360 * k
-            let f = maxPos > 0 ? k / maxPos : 0
-            dot(&ctx, place(phase - phase.rounded(.down)), CGFloat(max(3, 9 * (1 + (p.sizeTo - 1) * f))))
-        }
-    }
-
     // MARK: Kinds
 
     private func path(_ ctx: inout GraphicsContext, _ size: CGSize) {
         let r = CGRect(origin: .zero, size: size).insetBy(dx: 10, dy: 10)
-        let scale = min(r.width, r.height) / 2
         ctx.stroke(ShapePicture.outline(entry.shape.name, in: r), with: .color(t.fg3), lineWidth: 1.5)
-        dots(&ctx) { theta in
-            let q = ShapePicture.path(entry.shape.name, theta)
-            return CGPoint(x: r.midX + q.x * scale, y: r.midY - q.y * scale)
-        }
     }
 
     private func wave(_ ctx: inout GraphicsContext, _ size: CGSize) {
         let r = CGRect(origin: .zero, size: size).insetBy(dx: 10, dy: 10)
         let (name, width) = (entry.shape.name, entry.params.width)
         ctx.stroke(ShapePicture.wavePath(name, in: r, width: width), with: .color(t.fg3), lineWidth: 1.5)
-        dots(&ctx) { CGPoint(x: r.minX + $0 * r.width, y: r.maxY - ShapePicture.wave(name, $0, width: width) * r.height) }
     }
 
     private func colour(_ ctx: inout GraphicsContext, _ size: CGSize) {
@@ -158,7 +142,6 @@ struct EffectDrawing: View {
             })
         }
         ctx.fill(Path(r), with: .linearGradient(gradient, startPoint: CGPoint(x: r.minX, y: 0), endPoint: CGPoint(x: r.maxX, y: 0)))
-        dots(&ctx) { CGPoint(x: r.minX + $0 * r.width, y: r.midY) }
     }
 
     /// FX-70: a block per step, as wide as its time share.
@@ -206,22 +189,23 @@ struct EffectDrawing: View {
             let on = i == picked
             ctx.stroke(Path(block.insetBy(dx: on ? 1 : 0.5, dy: on ? 1 : 0.5)), with: .color(on ? t.blue : t.line), lineWidth: on ? 2 : 1)
         }
-        let r = CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 6)
-        dots(&ctx) { CGPoint(x: r.minX + $0 * r.width, y: r.midY) }
     }
 
     /// FX-90: the unit square of a map; v runs front to back, so the front is at the bottom, as on the plan (PLN).
-    private func square(_ size: CGSize) -> CGRect {
+    fileprivate static func square(_ size: CGSize) -> CGRect {
         let side = max(0, min(size.width, size.height) - 12)
         return CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
     }
 
+    fileprivate static func point(_ u: Double, _ v: Double, in sq: CGRect) -> CGPoint {
+        CGPoint(x: sq.minX + CGFloat(u) * sq.width, y: sq.maxY - CGFloat(v) * sq.height)
+    }
+
     private func map(_ ctx: inout GraphicsContext, _ size: CGSize) {
         guard let m = entry.map else { return }
-        let sq = square(size)
-        func pt(_ u: Double, _ v: Double) -> CGPoint { CGPoint(x: sq.minX + CGFloat(u) * sq.width, y: sq.maxY - CGFloat(v) * sq.height) }
+        let sq = Self.square(size)
+        func pt(_ u: Double, _ v: Double) -> CGPoint { Self.point(u, v, in: sq) }
         ctx.stroke(Path(sq), with: .color(t.line2), lineWidth: 1)
-        for p in Self.some(m.points.compactMap { $0 }) where p.count == 2 { dot(&ctx, pt(p[0], p[1]), 9) }
         let centre = drag ?? m.centre
         if centre.count == 2 {
             let c = pt(centre[0], centre[1])
@@ -229,6 +213,212 @@ struct EffectDrawing: View {
             cross.move(to: CGPoint(x: c.x - 7, y: c.y)); cross.addLine(to: CGPoint(x: c.x + 7, y: c.y))
             cross.move(to: CGPoint(x: c.x, y: c.y - 7)); cross.addLine(to: CGPoint(x: c.x, y: c.y + 7))
             ctx.stroke(cross, with: .color(.red), lineWidth: 1.5)
+        }
+    }
+}
+
+/// FX-97, FX-98: the dots of the drawing, moved by Core Animation alone (UI-71): no timer, no SwiftUI update
+/// per frame. The container layer's local time is θ_total in rounds, so a speed change only retimes it.
+private struct EffectDots: NSViewRepresentable {
+    let entry: EffectEntry
+    let live: LiveOutput
+    let theme: Theme
+    let onShow: Bool
+    let reduceMotion: Bool
+
+    func makeNSView(context: Context) -> View { View() }
+    func updateNSView(_ v: View, context: Context) { v.input = self; v.refresh() }
+
+    /// Everything the dots and their animations are built from; the speed is not in it.
+    struct Key: Equatable {
+        var size: CGSize, shape: EffectShape, params: [Double], direction: String, positions: [Double]
+        var items: [Item], points: [[Double]], theme: [CGColor], scale: CGFloat
+        /// θ while still; nil while it moves.
+        var still: Double?
+    }
+
+    final class View: LiveLayerView<Void> {
+        var input: EffectDots?
+        private let box = CALayer()
+        private var dots: [CAShapeLayer] = []
+        private var key: Key?
+        /// θ while nothing moves; while it runs the box's local time is θ.
+        private var theta = 0.0
+        private var roundS: Double?
+        /// A map's live colours (PLN-22) and whom they are of.
+        private var lit: [(fill: [Double]?, rim: [Double])?] = []
+        private var litItems: [Item] = []
+        private var watched: [Item] = []
+        private var subs: [AnyCancellable] = []
+        private var occlusion: AnyCancellable?
+
+        override init(frame: NSRect) { super.init(frame: frame); layer?.addSublayer(box) }
+        required init?(coder: NSCoder) { nil }
+        override var isFlipped: Bool { true }   // as the Canvas
+        override func layout() { super.layout(); refresh() }
+        override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); refresh() }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            occlusion = window.map { w in
+                NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification, object: w)
+                    .sink { [weak self] _ in self?.refresh() }
+            }
+            key = nil   // a layer that left its window may have lost its animations
+            refresh()
+        }
+
+        private func clock() -> Double { roundS == nil ? theta : box.convertTime(CACurrentMediaTime(), from: nil) }
+
+        /// `round` nil stops the clock at θ; else θ runs on from where it is, one round in `round` seconds.
+        private func time(_ round: Double?) {
+            guard round != roundS, let parent = layer else { return }
+            let now = clock()
+            roundS = round
+            theta = now
+            box.speed = round.map { Float(1 / $0) } ?? 1
+            box.timeOffset = round == nil ? 0 : now
+            box.beginTime = round == nil ? 0 : parent.convertTime(CACurrentMediaTime(), from: nil)
+        }
+
+        func refresh() {
+            guard let input else { return }
+            let e = input.entry, p = e.params
+            let seen = input.onShow && window?.occlusionState.contains(.visible) == true
+            var items: [Item] = [], points: [[Double]] = [], positions: [Double] = []
+            if let map = e.map {
+                let pairs = EffectDrawing.some(zip(e.members, map.points).compactMap { item, point in
+                    point.flatMap { $0.count == 2 ? (item, $0) : nil }
+                })
+                items = pairs.map(\.0); points = pairs.map(\.1)
+            } else {
+                positions = EffectDrawing.some(e.positions)
+            }
+            plain {
+                watch(items, seen)
+                let round = e.roundS.flatMap { $0 > 0 ? $0 : nil }
+                let moving = round != nil && seen && !e.recording && !e.finished && !input.reduceMotion && e.map == nil && !bounds.isEmpty
+                time(moving ? round : nil)
+                if e.recording || input.reduceMotion { theta = 0 }   // they stand at their offsets
+                let new = Key(size: bounds.size, shape: e.shape,
+                              params: [p.phase, p.spread, p.width, p.sizeTo, p.speedTo, e.positions.max() ?? 0],
+                              direction: p.direction, positions: positions, items: items, points: points,
+                              theme: [NSColor(input.theme.fg).cgColor, NSColor(input.theme.bg).cgColor],
+                              scale: window?.backingScaleFactor ?? 2, still: moving ? nil : theta)
+                guard new != key else { return }
+                key = new
+                build(new)
+            }
+        }
+
+        private func build(_ k: Key) {
+            let count = k.shape.kind == .map ? k.points.count : k.positions.count
+            while dots.count > count { dots.removeLast().removeFromSuperlayer() }
+            while dots.count < count {
+                let d = CAShapeLayer(); d.lineWidth = 1
+                box.addSublayer(d); dots.append(d)
+            }
+            let maxPos = k.params[5]
+            let place = Self.place(k.shape, width: k.params[2], size: k.size)
+            for (i, d) in dots.enumerated() {
+                let f = k.shape.kind == .map || maxPos <= 0 ? 0 : k.positions[safe: i] ?? 0
+                let part = maxPos > 0 ? f / maxPos : 0
+                let dia = k.shape.kind == .map ? 9 : CGFloat(max(3, 9 * (1 + (k.params[3] - 1) * part)))
+                d.contentsScale = k.scale
+                d.path = CGPath(ellipseIn: CGRect(x: -dia / 2, y: -dia / 2, width: dia, height: dia), transform: nil)
+                d.removeAnimation(forKey: "move")
+                paint(i)
+                if k.shape.kind == .map {
+                    let u = k.points[safe: i] ?? [0, 0]
+                    d.position = EffectDrawing.point(u[0], u[1], in: EffectDrawing.square(k.size))
+                    continue
+                }
+                let off = Self.frac(k.params[0] / 360 - k.params[1] / 360 * f)
+                let rate = 1 + (k.params[4] - 1) * part   // FX-76
+                var t = theta * rate
+                if k.direction == "Backward" { t = -t }
+                if k.direction == "Bounce" { t = t - 2 * (t / 2).rounded(.down); if t > 1 { t = 2 - t } }
+                d.position = place(Self.frac(t + off))
+                if k.still == nil, rate > 0 { d.add(Self.animation(off: off, rate: rate, direction: k.direction, place), forKey: "move") }
+            }
+        }
+
+        private static func frac(_ x: Double) -> Double { x - x.rounded(.down) }
+
+        /// Where phase 0...1 stands in the background the Canvas draws.
+        private static func place(_ shape: EffectShape, width: Double, size: CGSize) -> (Double) -> CGPoint {
+            let all = CGRect(origin: .zero, size: size)
+            let r = all.insetBy(dx: 10, dy: 10)
+            switch shape.kind {
+            case .path:
+                let scale = min(r.width, r.height) / 2
+                return { let q = ShapePicture.path(shape.name, $0); return CGPoint(x: r.midX + q.x * scale, y: r.midY - q.y * scale) }
+            case .wave:
+                return { CGPoint(x: r.minX + $0 * r.width, y: r.maxY - ShapePicture.wave(shape.name, $0, width: width) * r.height) }
+            case .colour, .map:
+                return { CGPoint(x: r.minX + $0 * r.width, y: all.midY) }
+            case .steps:
+                return { CGPoint(x: 6 + $0 * (size.width - 12), y: all.midY) }
+            }
+        }
+
+        /// One round from phase `off`, from local time 0. Where the phase wraps, two keyframes share a time, so the
+        /// dot jumps and does not sweep back. Bounce plays it there and back (FX-08).
+        private static func animation(off: Double, rate: Double, direction: String, _ place: (Double) -> CGPoint) -> CAAnimation {
+            let back = direction == "Backward"
+            let wrap = back ? off : 1 - off, end = 1 - 1e-9
+            var times: [NSNumber] = [], values: [NSValue] = []
+            func add(_ s: Double, _ phase: Double) {
+                times.append(NSNumber(value: s)); values.append(NSValue(point: place(min(end, max(0, phase)))))
+            }
+            var wrapped = false
+            for n in 0...120 {
+                let s = Double(n) / 120
+                if !wrapped, s >= wrap {
+                    add(wrap, back ? 0 : end); add(wrap, back ? end : 0)
+                    wrapped = true
+                    if s == wrap { continue }
+                }
+                add(s, (back ? off - s : off + s) + (wrapped ? (back ? 1 : -1) : 0))
+            }
+            let a = CAKeyframeAnimation(keyPath: "position")
+            a.values = values; a.keyTimes = times
+            a.duration = 1 / rate
+            a.beginTime = 1e-9   // 0 would mean now
+            a.repeatCount = .infinity
+            a.autoreverses = direction == "Bounce"
+            a.isRemovedOnCompletion = false
+            return a
+        }
+
+        /// A map's dots follow their lamps' output, only while they can be seen (UI-81).
+        private func watch(_ items: [Item], _ seen: Bool) {
+            if items != litItems { litItems = items; lit = Array(repeating: nil, count: items.count) }
+            let want = seen ? items : []
+            guard want != watched, let live = input?.live else { return }
+            watched = want
+            subs = want.enumerated().map { i, item in
+                live.cell(item).subject.sink { [weak self] out in
+                    guard let self, self.lit.indices.contains(i) else { return }
+                    let level = out?.i ?? 0
+                    let new = (fill: PlanLook.fill(out?.rgb, i: level), rim: PlanLook.rim(out?.rgb, i: level))
+                    if let old = self.lit[i], old.fill == new.fill, old.rim == new.rim { return }
+                    self.lit[i] = new
+                    self.plain { self.paint(i) }
+                }
+            }
+        }
+
+        private func paint(_ i: Int) {
+            guard let t = input?.theme, dots.indices.contains(i) else { return }
+            let bg = NSColor(t.bg).cgColor
+            if input?.entry.map != nil {
+                let c = lit.indices.contains(i) ? lit[i] : nil
+                dots[i].fillColor = c?.fill.map(PlanNode.cg) ?? bg
+                dots[i].strokeColor = c.map { PlanNode.cg($0.rim) } ?? NSColor(t.fg).cgColor
+            } else {
+                dots[i].fillColor = NSColor(t.fg).cgColor
+                dots[i].strokeColor = bg
+            }
         }
     }
 }
