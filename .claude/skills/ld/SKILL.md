@@ -62,7 +62,7 @@ check that is free first, and grant it the same way if a scenario needs it.
 - `git archive <commit or tag> subprojects/website/manual/src | tar -x -C $R/manual --strip-components=4`.
 - The brief, and nothing else: `brief.md` beside this file, with `<<PERSONA>>` replaced by `persona.md`, the
   scenario placeholder by the scenario above its `---`, and `$R` by the run folder. Write it to `$R/brief.md` and check
-  it names no repo path: `grep -c "Projects\|BACKLOG\|spec\|STATE" $R/brief.md` is 0.
+  it names no repo path: `grep -c "Projects\|BACKLOG\|records/\|spec\|STATE" $R/brief.md` is 0.
 - The house rules forbid the `cmdmx` MCP tools: this session's `cmdmx` server talks to port 7319, the owner's engine,
   never to the run's. A run-only registration (`claude mcp add -s local cmdmx-ld -- $C/Contents/MacOS/cmdmx-mcp
   --ipc-port $P`) only loads in a session started after it, so the assistant is not yet among an LD subagent's means
@@ -82,7 +82,7 @@ check that is free first, and grant it the same way if a scenario needs it.
 - `tests/manual/runs/<date>-LD-<version>.md` with `## Build`, `## Scenarios`, `## What the LD tried`,
   `## Where it got stuck`, `## What it could not find`, `## Manual and app disagree`, `## Safety`, `## Open points`
   (`check-tracking.py` fails without one, LDR-18). Quote the LD's words; `- none` where it reported nothing.
-- Each finding: a `FIX-nn` row under *Fixes from reviews* in `BACKLOG.md` (next free number), written as an owner
+- Each finding: a task `records/tasks/FIX-nn.md` in the group `fixes` (`scripts/records.py new FIX`), written as an owner
   report — `LD run (<version>, <date>, scenario <name>): <what the LD hit, in its words>` — then, from your own reading
   of the app's code and the manual, `file:line`, the criterion it touches and a proposal, as FIX-141..143 do. A finding
   an open FIX row already holds extends that row. Each open point ends in `→ FIX-nn`.

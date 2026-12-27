@@ -49,10 +49,10 @@ stays readable afterwards (sources in IDEA-57).
   file is kept as the artifact `review-execution` for 7 days, so a review that stopped early can be read afterwards
   (amended 2026-11-15).
 - **ARV-04** A push that changes only `low` files keeps the earlier review: no new review runs, and the gate reads the
-  last `findings.json` of the PR. So rewriting `STATE.md` or adding backlog rows does not start another round. A push
-  that changes a file a finding of the last review names, other than `BACKLOG.md` and `STATE.md`, is reviewed again,
-  whatever its impact, so a fixed finding does not stay on the PR. A finding in those two files that the PR fixes is
-  recorded as a `FIX-nn` row that is already `done`, so recording never starts a round. A review with a finding outside
+  last `findings.json` of the PR. So rewriting `STATE.md` or adding a record does not start another round. A push
+  that changes a file a finding of the last review names, other than `STATE.md` and the `low` ones in `records/`, is reviewed again,
+  whatever its impact, so a fixed finding does not stay on the PR. A finding in those files that the PR fixes is
+  recorded as a `FIX-nn` task that is already `done`, so recording never starts a round. A review with a finding outside
   the diff (ARV-19) is never kept: the next push is reviewed again.
 
 ## The gate
@@ -64,9 +64,9 @@ stays readable afterwards (sources in IDEA-57).
     removes or changes a criterion line (a line that starts `- **XYZ-nn**`): gate 1 is the owner's.
   - `medium`: `subprojects/app/Sources/`, `subprojects/engine/cmdmx-control/`, `subprojects/engine/profiles/`,
     `subprojects/engine/cmdmx-mcp/` (the assistant's server only sends IPC commands),
-    `subprojects/visualiser/` (CMDMXVIZ only shows and never outputs DMX; its `Cargo.lock` stays `high`), `touchosc/`, the other files in `scripts/`, `DECISIONS.md`, a subproject's `INTERFACE.md`, and a file in `specs/`
+    `subprojects/visualiser/` (CMDMXVIZ only shows and never outputs DMX; its `Cargo.lock` stays `high`), `touchosc/`, the other files in `scripts/`, `DECISIONS.md`, `records/decisions/`, a subproject's `INTERFACE.md`, and a file in `specs/`
     whose criterion lines the PR leaves as they are (a status line, an owner decision).
-  - `low`: `README.md`, `STATE.md`, `BACKLOG.md`, `IDEAS.md`, a subproject's `STATE.md`, `subprojects/website/`,
+  - `low`: `README.md`, `STATE.md`, `BACKLOG.md`, `IDEAS.md`, the rest of `records/` (RCD-13), a subproject's `STATE.md`, `subprojects/website/`,
     `docs/`, `tests/` other than `tests/hardware/` (manual runs, fixtures, scenarios).
   Amended 2026-11-15: `DECISIONS.md`, `INTERFACE.md` and `specs/` were always `high`, and every build updates them, so
   no PR of this project could be green. Amended 2026-12-11 (approved by owner 2026-12-12): `subprojects/visualiser/` was not named, so it was
@@ -96,7 +96,7 @@ stays readable afterwards (sources in IDEA-57).
   Green passes; amber fails (a fix or a record is due); red passes, turns auto-merge off on the PR and labels it `risk: owner`,
   so the owner merges as today. It keeps one comment on the PR up to date with the table, the PR's cell, the lane and
   the reasons, and sets one label of `risk: green`, `risk: amber`, `risk: owner`.
-- **ARV-18** The gate names every finding of the last review whose `file:line` the PR's own changes to `BACKLOG.md`
+- **ARV-18** The gate names every finding of the last review whose `file:line` the PR's own changes to `records/`
   and `STATE.md` do not contain, as the reason `not recorded: <file:line>`. A green PR with such a finding is amber,
   so the harness records it (ARV-13) before it merges; on red the comment shows what is still to be recorded.
 - **ARV-19** A finding with no place in the PR's diff, a line below 1 or a file the PR does not change, is no defect
@@ -122,14 +122,14 @@ stays readable afterwards (sources in IDEA-57).
 - **ARV-13** Every finding of the PR's last review that the PR does not fix is recorded in that PR before it merges,
   whatever its lane, so nothing a review found is left only in a closed PR (ARV-04 keeps that push from starting a
   new round):
-  - a defect as a row under *Fixes from reviews* in `BACKLOG.md`: `FIX-nn`, the finding, its `file:line`, the
+  - a defect as a task `records/tasks/FIX-nn.md` in the group `fixes`: the finding, its `file:line`, the
     criterion it breaks, the PR, and `plausible` when that is its verdict;
-  - a finding whose fix needs a criterion changed (ARV-11) as an item under *Owner to decide* in `STATE.md`, with
+  - a finding whose fix needs a criterion changed (ARV-11) as a file in `records/owner/` with `Kind: decide`, with
     its `file:line` and the criterion;
   - a blocker too, marked `blocker`, so one the owner merges as it is stays known (ARV-12).
 
-  A row whose finding a later review of the same PR no longer reports is removed again in that PR.
-- **ARV-14** A fix block: the harness may build open `FIX-nn` rows without asking the owner, since they repair
+  A task whose finding a later review of the same PR no longer reports is removed again in that PR.
+- **ARV-14** A fix block: the harness may build open `FIX-nn` tasks without asking the owner, since they repair
   criteria that exist and need no spec. At most three rows per build, in its own session, branch and PR, through the
   same review and gate. It starts none while another fix block's PR is open. A `plausible` row is first checked
   against the code; one that is no defect is closed `done (<date>, not a defect)` without a change.

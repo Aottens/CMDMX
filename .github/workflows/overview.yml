@@ -1,0 +1,45 @@
+name: Overview
+
+# RCD-14: after every push to main, one issue with the label `overview` shows the records, so the owner can read on
+# his phone what waits for him. The workflow writes issues and nothing else.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: write
+
+# Two pushes must not both create the issue.
+concurrency:
+  group: overview
+
+jobs:
+  overview:
+    name: overview issue (RCD-14)
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # every branch, so the overview names the branch behind a task
+
+      - name: write the overview
+        run: |
+          { echo "_Made from \`records/\` at $GITHUB_SHA; change the files, not this issue._"; echo
+            python3 scripts/records.py; } > full.md
+          # GitHub takes 65536 characters; cut on characters, not bytes.
+          python3 -c 'print(open("full.md").read()[:65000])' > overview.md
+
+      - name: put it in the issue
+        run: |
+          gh label create overview --force --description "What waits and what is open, made from records/"
+          n=$(gh issue list --label overview --state all --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then
+            gh issue edit "$n" --body-file overview.md
+            # Closed by hand: open it again instead of making a second one.
+            if [ "$(gh issue view "$n" --json state --jq .state)" = CLOSED ]; then gh issue reopen "$n"; fi
+          else
+            gh issue create --title "Overview" --label overview --body-file overview.md
+          fi

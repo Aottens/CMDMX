@@ -1,16 +1,7 @@
 # app — State
 
-_Last updated: 2026-12-27 (FXL-04, FXL-05)_
-
-## Current step
-FXL-04 (2026-12-27, FX-97, FX-98): `EffectDots` (`EffectDrawing.swift`) lays the dots over the still Canvas as layers. The box
-layer's local time is θ in rounds, so a speed change only retimes the box and the dots' keyframes are built again only for another
-shape, size or spread. Nothing runs when hidden (`onShow`), covered (`occlusionState`), stopped, recording, finished or with Reduce
-motion (`-reduceMotion YES` for `app-cpu.sh --effect`). A pixel effect's dots follow their `OutputCell`s. An `output` delta now sets
-all its lamps in one `CATransaction` (`LiveOutput.set`), where each lamp used to commit alone.
-
-FXL-05 (2026-12-27, FX-103): *Goes to* arms Record (`UIState.goesTo`, which ends with `recordArmed`); *Palette* shows Groups + Palettes
-and comes back. Run of both: `tests/manual/runs/2026-12-27-FXL-04-05.md`.
+## Built until 2026-12-27
+Closed: what a later build made is under `## Built` in its task (`records/tasks/`, RCD-04).
 
 FXL-03 (2026-12-26, FX-95..97, FX-102): Shapes has three windows (`WindowGrid`: Looks, Fixtures, Effect on the right half); the
 Effects window is gone. `EffectWindow` holds the chips, the drawing, the `BigControl`s, *Follows* and the tabs (`EffectTab`); only the

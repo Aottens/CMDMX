@@ -71,9 +71,9 @@ that did not write it; and what was built is shown, not described.
   CI a comparison that cannot be made is an error, not a pass.
 
 ## What is already waiting
-- **CHO-12** The points under *Owner to decide* in `STATE.md` reach the owner as cards too, at most three questions at a
-  time, the ones that hold up a release or a build first, when he asks what waits for him. An answer takes the point out
-  of `STATE.md` in the next PR.
+- **CHO-12** The files in `records/owner/` with `Kind: decide` reach the owner as cards too, at most three questions at a
+  time, the ones that hold up a release or a build first, when he asks what waits for him. The answer goes in the file
+  in the next PR (RCD-03), and a file with an answer is not asked again.
 
 ## Not checked by CI
 CHO-01..09 and CHO-12 are rules for the session. The check sees that a line says *owner* with a date, not that he said
