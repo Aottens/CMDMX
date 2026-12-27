@@ -80,7 +80,8 @@ is live), the clock and **Leave Easy**. Below it the sections, with their tiles:
   (see [Effects that dip](effects.md#effects-that-dip)).
 - A **list** shows its legend, the current cue in large type and the next one below it, a large **Go** and a **Back**.
   When its fader is below full it says so in amber.
-- A **fader** or the **Grand Master** is a level bar to drag, with its max marked.
+- A **fader** or the **Grand Master** is a level bar to drag, with its max marked. **DIPS** in amber on a fader:
+  it takes light away from the other looks.
 - **Blackout** is amber while it is on.
 
 That is all they can do. The Mac keyboard does nothing; the menu bar drops down when the pointer goes to the top, but
