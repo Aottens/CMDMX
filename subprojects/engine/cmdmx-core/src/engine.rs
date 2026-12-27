@@ -12937,16 +12937,11 @@ impl Engine {
                         continue;
                     };
                     let level = from.level() * (1.0 - fall.progress(now));
-                    let factor = if limit.steady {
-                        limit.from
-                    } else {
-                        released_cell(&self.playbacks, &self.states, cell, (now, true))
-                            .map_or(1.0, |r| r.1)
-                    };
+                    let steady = limit.steady.then_some(limit.from);
                     lights.push((
                         (cell, Reverse(priority)),
                         (id, n),
-                        (level, factor),
+                        (level, steady),
                         limit.most,
                     ));
                 }
@@ -12954,23 +12949,31 @@ impl Engine {
         }
         lights.sort_unstable_by_key(|l| l.0);
         let mut above = None;
-        let (mut most, mut together) = (0.0_f32, 0.0_f32);
+        let (mut risen, mut most, mut together) = (1.0_f32, 0.0_f32, 0.0_f32);
         for same in lights.chunk_by(|a, b| a.0 == b.0) {
             let Some(&((cell, _), ..)) = same.first() else {
                 continue;
             };
             if above.replace(cell) != Some(cell) {
                 (most, together) = (0.0, 0.0);
+                // Once per cell, not per fall.
+                risen = released_cell(&self.playbacks, &self.states, cell, (now, true))
+                    .map_or(1.0, |r| r.1);
             }
             most = same.iter().fold(most, |m, l| m.max(l.3));
-            together = same
-                .iter()
-                .fold(together, |t, l| t.max((l.2 .0 * l.2 .1).min(most)));
-            for &(_, (id, n), (level, factor), _) in same {
+            for &(_, (id, n), (level, steady), _) in same {
+                let factor = steady.unwrap_or(risen);
+                let light = (level * factor).min(most);
+                together = together.max(light);
                 let fall = self.states.get_mut(&id).and_then(|s| s.falls.get_mut(n));
                 if let Some(limit) = fall.and_then(|f| f.cells.get_mut(&cell)) {
-                    limit.light = (level * factor).min(most);
+                    limit.light = light;
                     limit.from = limit.from.min(factor);
+                }
+            }
+            for &(_, (id, n), ..) in same {
+                let fall = self.states.get_mut(&id).and_then(|s| s.falls.get_mut(n));
+                if let Some(limit) = fall.and_then(|f| f.cells.get_mut(&cell)) {
                     limit.most = together;
                 }
             }
@@ -14983,12 +14986,12 @@ fn stacked(
     stack_up(effects, of, &bottom, at, &resolve).map_or(value, |v| v.level())
 }
 
-/// FX-108: for `limit_cells`: the cell and the priority of a fall of its master, which fall, its level and the factor of
-/// the cell now, and the most light it may give.
+/// FX-108: for `limit_cells`: the cell and the priority of a fall of its master, which fall, its level now with the
+/// factor of the cell where that stays, and the most light it may give.
 type CellLight = (
     (Item, Reverse<Priority>),
     (PlaybackId, usize),
-    (f32, f32),
+    (f32, Option<f32>),
     f32,
 );
 
