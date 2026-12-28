@@ -27,6 +27,8 @@ use std::sync::Arc;
 
 mod merge;
 mod mvr;
+mod new_dimmer;
+pub(crate) use new_dimmer::Lamp;
 mod timeline;
 mod timeline_run;
 mod zones;
@@ -1408,6 +1410,7 @@ impl Engine {
             let old_mode = self.fixtures.get(id).and_then(|f| resolve_mode(&old, f));
             self.refresh_held(*id, old_mode);
         }
+        self.keep_looks(&ids, &old); // PAT-54
         Ok(ids.len())
     }
 
@@ -14087,7 +14090,9 @@ impl Highlight {
         } else if l.is_colour() {
             Some(Value::Colour(TargetColour::WHITE))
         } else if l.emitter {
-            Some(Value::Level(0.0))
+            // PRG-39: where no colour is mixed the emitters are the white (LIB-08).
+            own.filter(|_| !mode.has_colour())
+                .or(Some(Value::Level(0.0)))
         } else {
             own
         }

@@ -98,7 +98,8 @@ model, and a show carries the profiles it uses.
   **A lamp with only emitters** (White, UV, Amber, … in the mode or its cells, and no colour mixing: American DJ UV COB Cannon,
   Varytec LED Bar 240/8 CW/WW) gets one too, when nothing in it dims once LIB-47..50 are done: no HTP attribute of group I but a haze level or its fan (LIB-52..54), and
   no channel with a dimmer's name that those criteria left alone (ADJ Fusion FX Bar 5's "Moon Flower Dimmer / Strobe": a Dimmer for
-  its white LEDs would hide from PAT-54 that the rest stays lit). In such a mode the emitters with the word
+  its white LEDs would hide from PAT-54 that the rest stays lit), and not with one or two of red, green and
+  blue (Chauvet COLORstrip Mini: "Blue", with red and green on a channel that also picks programs). In such a mode the emitters with the word
   *white* in their name have `default`, `locate` and `highlight` 1.0 and the others 0; without a white one, all have 1.0 (owner,
   2026-12-28). So the Dimmer alone, Locate and Highlight light the lamp white, with amber and UV off, as open white does for a lamp that
   mixes colour (LIB-03, PRG-38, PRG-39). This holds for QLC+ and GDTF files and wins over a 0 in the file; a value above 0 in the file stays. A typed channel list (LIB-11) follows the same rule. A profile already in a show changes only by
@@ -463,6 +464,10 @@ that also strobe, which are DIM-03's.
 75 fixtures (109 modes) have a split channel, 58 (70) a Dimmer that opens their only shutter, the iRock 5C one that runs down; 23 (29) lost
 the virtual dimmer for the real one. Fixtures with a mode blackout passes by: 151, from 268; most are strobes without an open position, lasers and
 fog machines, thirteen have a channel that could do it (FIX-127).
+
+**What FIX-234 and FIX-235 changed** (the same count, by FIX-234's wider PAT-54): COUNT234 have only emitters and got a virtual Dimmer, one fixture
+(MARQ, 2 modes) two HTP sides; every other mode is the same. Lasers and pattern LEDs beside such emitters (Stairville All FX Bar) are not
+the Dimmer's, as with any lamp that mixes colour.
 
 **What FIX-127 changed** (the same count, on top of DIM-03): 6 fixtures, 7 modes, all of which blackout passed by; every other mode is the same.
 145 fixtures (171 modes) are left. A name may now say which of the lamp's modes it belongs to ("5ch", "8/10ch", "5ch mode": no number, no

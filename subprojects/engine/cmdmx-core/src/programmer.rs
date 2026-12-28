@@ -15,9 +15,11 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::attribute::AttributeGroup;
 use crate::colour::ColourModel;
 use crate::effect::{positions, Entry, EntryId, Params, Shape};
+use crate::engine::Lamp;
 use crate::gel::GelRef;
 use crate::palette::PaletteId;
 use crate::patch::FixtureId;
+use crate::profile::DIMMER;
 use crate::value::{Stored, Value};
 use crate::{CoreError, Timestamp};
 
@@ -193,6 +195,44 @@ impl Align {
 }
 
 type Attrs<V> = BTreeMap<String, V>;
+
+/// PAT-54: what holds an emitter of the lamp (a value, an effect, a located value) gets its
+/// Dimmer at full and the emitters it did not hold at their old default.
+fn add_dimmer(
+    values: &mut BTreeMap<Item, Attrs<Stored>>,
+    located: &mut BTreeMap<Item, Attrs<Value>>,
+    effects: &[Entry],
+    lamp: &Lamp,
+) {
+    fn holds<V>(map: &BTreeMap<Item, Attrs<V>>, lamp: &Lamp) -> bool {
+        (map.iter()).any(|(i, a)| i.fixture == lamp.id() && a.keys().any(|n| lamp.has(n)))
+    }
+    let effect = effects.iter().any(|e| {
+        e.members.iter().any(|m| m.fixture == lamp.id()) && e.attributes.iter().any(|n| lamp.has(n))
+    });
+    let in_values = effect || holds(values, lamp);
+    if !in_values && !holds(located, lamp) {
+        return;
+    }
+    let item = Item::fixture(lamp.id());
+    let wanted = (lamp.emitters.iter())
+        .map(|(n, was, _)| (n.as_str(), *was))
+        .chain([(DIMMER, Value::Level(1.0))]);
+    for (name, value) in wanted {
+        let has = values.get(&item).is_some_and(|a| a.contains_key(name))
+            || located.get(&item).is_some_and(|a| a.contains_key(name));
+        if has {
+            continue;
+        }
+        if in_values {
+            let held = values.entry(item).or_default();
+            held.insert(name.to_string(), Stored::Value(value));
+        } else {
+            let held = located.entry(item).or_default();
+            held.insert(name.to_string(), value);
+        }
+    }
+}
 
 /// Remove one attribute of an item; an emptied map goes too.
 fn take<V>(map: &mut BTreeMap<Item, Attrs<V>>, item: Item, attribute: &str) {
@@ -621,7 +661,17 @@ fn whole(items: &[Item]) -> Vec<FixtureId> {
         .collect()
 }
 
+impl EditPart {
+    pub(crate) fn add_dimmer(&mut self, lamp: &Lamp) {
+        add_dimmer(&mut self.values, &mut self.located, &self.effects, lamp);
+    }
+}
+
 impl Programmer {
+    pub(crate) fn add_dimmer(&mut self, lamp: &Lamp) {
+        add_dimmer(&mut self.values, &mut self.located, &self.effects, lamp);
+    }
+
     pub(crate) fn edit_part(&self) -> EditPart {
         EditPart {
             selection: self.selection.clone(),

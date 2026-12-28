@@ -305,14 +305,17 @@ pub(super) fn mode_of_channels(name: &str, chans: &[Chan]) -> Result<Mode, Strin
         .zip(chans)
         .map(|(number, ch)| Item { number, ch })
         .collect();
-    Ok(assemble(
+    let mut mode = assemble(
         name,
         footprint,
         &items,
         &[],
         None,
         &mut ImportReport::default(),
-    ))
+    );
+    // LIB-08 holds for a typed channel list too.
+    dimmers::white_dimmer(&mut mode);
+    Ok(mode)
 }
 
 /// A channel for [`mode_of_channels`]: a QLC+ preset (or none) and group, and a 0.0..=1.0 default.

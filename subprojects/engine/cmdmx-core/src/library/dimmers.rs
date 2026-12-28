@@ -67,6 +67,48 @@ pub(super) fn settle(mode: &mut Mode, skip: &BTreeMap<u16, Vec<Slot>>, rep: &mut
         let outside = mixes(&mode.colour, &mode.attributes);
         mode.virtual_dimmer = !has(&mode.attributes) && (outside || lacks);
     }
+    white_dimmer(mode);
+}
+
+/// LIB-08: a lamp with only emitters that nothing dims gets a virtual Dimmer, and its white
+/// emitters (without one: all) are what the Dimmer, Locate and Highlight light.
+pub(super) fn white_dimmer(mode: &mut Mode) {
+    let atts = || (mode.attributes.iter()).chain(mode.cells.iter().flat_map(|c| &c.attributes));
+    // A channel with a dimmer's name; a curve or a mode of the dimmer is none.
+    let dims = |a: &AttributeDef| {
+        a.group == AttributeGroup::I
+            && !a.emitter
+            && (a.kind == AttributeKind::Htp
+                || Name::of(a, true).is_some_and(|n| n.dimmer)
+                    && !words(&a.name.to_lowercase())
+                        .any(|w| ["curve", "curves", "mode"].contains(&w)))
+    };
+    if mode.has_colour() || mode.virtual_dimmer || !atts().any(|a| a.emitter) || atts().any(dims) {
+        return;
+    }
+    // Blue without red and green: the rest of the colour sits on a channel no Dimmer scales.
+    let holds =
+        |c: &str| atts().any(|a| a.emitter && words(&a.name.to_lowercase()).any(|w| w == c));
+    let of_colour = ["red", "green", "blue"].iter().filter(|c| holds(c)).count();
+    if of_colour != 0 && of_colour != 3 {
+        return;
+    }
+    let white = |a: &AttributeDef| words(&a.name.to_lowercase()).any(|w| w == "white");
+    let any = atts().any(|a| a.emitter && white(a));
+    mode.virtual_dimmer = true;
+    let cells = mode.cells.iter_mut().flat_map(|c| &mut c.attributes);
+    for a in (mode.attributes.iter_mut())
+        .chain(cells)
+        .filter(|a| a.emitter)
+    {
+        let level = if !any || white(a) { 1.0 } else { 0.0 };
+        // A value above 0 of the file stays.
+        let or = |v: Option<f32>| v.filter(|v| *v > 0.0).or(Some(level));
+        if a.default <= 0.0 {
+            a.default = level;
+        }
+        (a.locate, a.highlight) = (or(a.locate), or(a.highlight));
+    }
 }
 
 /// LIB-48: the slots of a channel that dims but runs down and has nothing else but dark and open:

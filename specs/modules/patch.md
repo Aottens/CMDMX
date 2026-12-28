@@ -401,9 +401,12 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   - a palette gets the same for the lamp at each level that holds an emitter above 0: per fixture, or shared for its type (also for a
     global level). An emitter that is off in a cue (CUE-61) adds nothing.
 
-  The output is the same on the next tick, also for a look that is up, and DBO then darkens it. The notice says "Added Dimmer to
+  A shared level that another mode of the type with a dimmer of its own would read too is given per fixture instead.
+  The output is the same on the next tick for a look that is up with its fader and the masters at full, and DBO then darkens it. The notice says "Added Dimmer to
   3 cues and 1 palette". What differs after: on release the lamp goes out instead of holding its white, and a fade from dark starts
-  slower, as level and white rise together. Editing a profile (LIB-25) follows the same rule.
+  slower, as level and white rise together; a fader or master below full dims it; in a chase or a list without tracking it goes out in a cue
+  that does not hold it; white that a released look left on goes out; with two looks up that each hold one of the lamp's whites, the later one
+  sets the other to its old default. Editing a profile (LIB-25) follows the same rule.
   Tests `pat_54_…` (patch, open, a lamp with only emitters, a look with White before and after an update, mended by an update, an update a cue would refuse, that refusal (DIM-03), a lamp with a virtual dimmer is silent, ten
   fixtures give one message).
 
