@@ -821,3 +821,77 @@ fn pat_54_a_mode_2_fader_dims_a_cells_white_once() {
     e.tick(1.0);
     assert_eq!(bytes(&e, 2), [128, 0]);
 }
+
+/// Cue 1 warm, cue 2 cool: a timed release of cue 1 is the same after a redo as after the update.
+#[test]
+fn pat_54_undo_10_a_redo_releases_as_the_update_does() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let release = |redo: bool| {
+        let (mut e, id) = rig(&old(&new));
+        record(&mut e, id, &[("Warm White", 1.0)], false);
+        record(&mut e, id, &[("Cool White", 1.0)], true);
+        let (mut e, p) = loaded(e, |pb| pb.release_time = Some(2.0));
+        let mut h = History::default();
+        h.edit(&mut e, "Update profile Lamp", None, |e| {
+            e.update_profile("K", new.clone())
+        })
+        .unwrap();
+        e.tick(0.025);
+        if redo {
+            h.undo(&mut e).unwrap();
+            e.tick(0.05);
+            h.redo(&mut e).unwrap();
+        }
+        e.tick(0.075);
+        e.release_playback(p, 0.1).unwrap();
+        (1..25)
+            .map(|k| {
+                e.tick(0.1 + f64::from(k) * 0.1);
+                bytes(&e, 2)
+            })
+            .collect::<Vec<_>>()
+    };
+    let after = release(false);
+    assert!(
+        after.iter().all(|b| b[1] == 0),
+        "cool stays dark: {after:?}"
+    );
+    assert_eq!(release(true), after);
+}
+
+/// CUE-72: a raised cue of an unfolded list lets the lamp go after an undo as if never updated.
+#[test]
+fn pat_54_cue_72_undo_under_a_raised_cue() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let play = |undone: bool| {
+        let (mut e, id) = rig(&old(&new));
+        record(&mut e, id, &[("Warm White", 1.0)], false);
+        record(&mut e, id, &[("Cool White", 1.0)], true);
+        let mut show = e.to_show(meta());
+        let pb = &mut show.playbacks.playbacks[0];
+        pb.release_mask = Some(vec![AttributeGroup::I, AttributeGroup::C]);
+        let (p, number) = (pb.id, pb.cues[0].number);
+        let (mut e, _) = Engine::from_show(&show);
+        e.set_unfold(Some(p), 0.0).unwrap();
+        e.set_cue_fader(p, number, 1.0, 0.0).unwrap();
+        e.tick(0.0);
+        assert_eq!(bytes(&e, 2), [255, 0]);
+        if undone {
+            let mut h = History::default();
+            h.edit(&mut e, "Update profile Lamp", None, |e| {
+                e.update_profile("K", new.clone())
+            })
+            .unwrap();
+            e.tick(0.05);
+            h.undo(&mut e).unwrap();
+        }
+        e.tick(0.075);
+        assert_eq!(bytes(&e, 2), [255, 0]);
+        e.set_cue_fader(p, number, 0.0, 0.1).unwrap();
+        e.tick(0.1);
+        e.tick(9.0);
+        bytes(&e, 2)
+    };
+    assert_eq!(play(false), [0, 0], "never updated");
+    assert_eq!(play(true), [0, 0], "updated and undone");
+}

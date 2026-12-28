@@ -9,7 +9,7 @@ use crate::attribute::{AttributeGroup, AttributeKind};
 use crate::effect::{Entry, Stack};
 use crate::palette::{GlobalValue, Palette};
 use crate::patch::{Fixture, FixtureId};
-use crate::playback::{Origin, Playback, PlaybackState, Track};
+use crate::playback::{Cue, Origin, Playback, PlaybackState, Track};
 use crate::profile::{Mode, Profile, DIMMER};
 use crate::programmer::Item;
 use crate::value::{Stored, Value};
@@ -220,15 +220,19 @@ fn palette(p: &mut Palette, lamp: &Lamp, alone: bool) -> bool {
     changed
 }
 
-/// The emitters of the lamp that `new` holds in some cue and `old` in none.
+/// The emitters of the lamp that a cue holds in `new` and the same cue does not in `old`.
 fn gone_on(old: &Playback, new: &Playback, lamp: &Lamp) -> BTreeSet<String> {
     let item = Item::fixture(lamp.id());
-    let holds = |p: &Playback, n: &str| {
-        (p.cues.iter()).any(|c| c.values.get(&item).is_some_and(|a| a.contains_key(n)))
+    let holds = |c: &Cue, n: &str| c.values.get(&item).is_some_and(|a| a.contains_key(n));
+    let gone_on = |n: &str| {
+        (new.cues.iter()).any(|c| {
+            let before = old.cues.iter().find(|o| o.number == c.number);
+            holds(c, n) && before.is_some_and(|o| !holds(o, n))
+        })
     };
     (lamp.emitters.iter())
         .map(|(n, ..)| n)
-        .filter(|n| holds(new, n) && !holds(old, n))
+        .filter(|n| gone_on(n))
         .cloned()
         .collect()
 }
@@ -264,7 +268,12 @@ impl Engine {
                 continue;
             };
             for (id, state) in self.states.iter_mut().filter(|(_, s)| s.is_active()) {
-                if let (Some(o), Some(n)) = (self.playbacks.get(id), next.get(id)) {
+                // CUE-72: a raised cue is not in `next`; it goes with its list.
+                let id = match self.unfold {
+                    Some((list, _)) if hidden(*id) => list,
+                    _ => *id,
+                };
+                if let (Some(o), Some(n)) = (self.playbacks.get(&id), next.get(&id)) {
                     origins(state, &lamp, &gone_on(o, n, &lamp));
                 }
             }
