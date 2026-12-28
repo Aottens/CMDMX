@@ -137,6 +137,17 @@ fn over(under: &Parts, own: &Parts) -> Parts {
     (under.iter().zip(own)).map(|(u, o)| o.or(*u)).collect()
 }
 
+/// Where the old default goes in a cue that needs one ([`Look::missing`]).
+#[derive(Clone, Copy, PartialEq)]
+enum Put {
+    /// On the lamp where that alone does it, else on the cells that need it.
+    Either,
+    /// On the cells.
+    Cells,
+    /// On the lamp, and the cells that then differ get their own level.
+    Lamp,
+}
+
 /// The cues of a playback, for one emitter.
 struct Look<'a> {
     /// What each cue holds.
@@ -145,6 +156,9 @@ struct Look<'a> {
     states: &'a [Vec<usize>],
     /// Whether the new Dimmer is in that state: the look has light.
     lit: &'a [bool],
+    /// Per cue the cells this cue or one before it holds something for: the others show what the
+    /// lamp does.
+    awake: &'a [Vec<bool>],
     /// The parts that have the emitter.
     parts: Vec<usize>,
     was: Value,
@@ -168,10 +182,14 @@ impl Look<'_> {
         *of = before.to_vec();
     }
 
+    fn is_awake(&self, k: usize, part: usize) -> bool {
+        (self.awake.get(k)).and_then(|c| c.get(part)) == Some(&true)
+    }
+
     /// What to add, as (cue, part, value), so that every lit cue shows after the update what it
     /// did before: after the cues before it, when it is up during the update, and fired on its
-    /// own where it then showed the same. `for_lamp`: the old default goes on the lamp when that does it.
-    fn missing(&self, for_lamp: bool) -> Vec<(usize, usize, Value)> {
+    /// own where it then showed the same.
+    fn missing(&self, how: Put) -> Vec<(usize, usize, Value)> {
         let parts = self.held.first().map_or(0, Vec::len);
         let mut held = self.held.clone();
         let mut tracked = (Vec::new(), vec![None; parts]);
@@ -203,14 +221,23 @@ impl Look<'_> {
             let mut own = own.clone();
             if *lit {
                 let any = |own: &Parts| self.parts.iter().any(|p| differs(own, *p));
-                if for_lamp && any(&own) && before.first().is_some_and(Option::is_none) {
+                let asleep = |part: usize| part > 0 && !self.is_awake(k, part);
+                let for_lamp = (self.parts.iter())
+                    .find(|p| asleep(**p) && differs(&own, **p))
+                    .and_then(|p| want.get(*p).copied().flatten())
+                    .or_else(|| {
+                        let none = before.first().is_some_and(Option::is_none);
+                        (none && any(&own)).then_some(self.was)
+                    })
+                    .filter(|_| how != Put::Cells && own.first().is_some_and(Option::is_none));
+                if let Some(v) = for_lamp {
                     let mut trial = own.clone();
                     if let Some(slot) = trial.first_mut() {
-                        *slot = Some(self.was);
+                        *slot = Some(v);
                     }
-                    if !any(&trial) {
+                    if how == Put::Lamp || !any(&trial) {
                         own = trial;
-                        out.push((k, 0, self.was));
+                        out.push((k, 0, v));
                     }
                 }
                 for part in &self.parts {
@@ -237,18 +264,27 @@ fn cues(
     playback: &mut Playback,
     lamp: &Lamp,
     palettes: &BTreeMap<u32, Palette>,
+    blocked: &[(usize, Vec<Entry>)],
 ) -> (BTreeSet<usize>, Added) {
     let item = Item::fixture(lamp.id());
     let (mut changed, mut added) = (BTreeSet::new(), Added::new());
-    let touched: Vec<bool> = (playback.cues.iter())
-        .map(|cue| {
+    let runs = |effects: &[Entry]| {
+        effects.iter().any(|e| {
+            e.members.iter().any(|m| m.fixture == lamp.id())
+                && e.attributes.iter().any(|n| lamp.has(n))
+        })
+    };
+    // FX-27: an effect runs on through a Block cue, so that cue needs a Dimmer of its own.
+    let touched: Vec<bool> = (playback.cues.iter().enumerate())
+        .map(|(k, cue)| {
             let value = (cue.values.iter())
                 .any(|(i, a)| i.fixture == lamp.id() && a.keys().any(|n| lamp.has(n)));
-            value
-                || cue.effects.iter().any(|e| {
-                    e.members.iter().any(|m| m.fixture == lamp.id())
-                        && e.attributes.iter().any(|n| lamp.has(n))
-                })
+            let through = || {
+                blocked
+                    .iter()
+                    .any(|(at, effects)| *at == k && runs(effects))
+            };
+            value || runs(&cue.effects) || through()
         })
         .collect();
     if !touched.contains(&true) {
@@ -266,6 +302,15 @@ fn cues(
                 .zip(&lamp.mode.cells)
                 .map(|(c, _)| Item::cell(lamp.id(), c)),
         )
+        .collect();
+    let mut so_far = vec![false; items.len()];
+    let awake: Vec<Vec<bool>> = (playback.cues.iter())
+        .map(|cue| {
+            for (awake, i) in so_far.iter_mut().zip(&items) {
+                *awake |= cue.values.contains_key(i);
+            }
+            so_far.clone()
+        })
         .collect();
     let mut puts: Vec<(usize, Item, &String, Value)> = Vec::new();
     for (name, was, _) in &lamp.emitters {
@@ -287,19 +332,30 @@ fn cues(
                 .collect(),
             states: &states,
             lit: &lit,
+            awake: &awake,
             parts: (items.iter().enumerate())
                 .filter(|(_, i)| if i.cell.is_none() { own } else { on(i) })
                 .map(|(k, _)| k)
                 .collect(),
             was: *was,
         };
-        // Whichever adds the fewest values that are not just the old default.
-        let copies = |m: &[(usize, usize, Value)]| m.iter().filter(|(.., v)| v != was).count();
-        let mut missing = look.missing(true);
-        if copies(&missing) > 0 {
-            let per_cell = look.missing(false);
-            if copies(&per_cell) < copies(&missing) {
-                missing = per_cell;
+        // A cell that comes into play no longer follows an effect on its lamp (PRG-51), so first
+        // the way that brings in the fewest, then the one that adds the fewest other levels.
+        let cost = |m: &Vec<(usize, usize, Value)>| {
+            let wakes =
+                |(k, part, _): &&(usize, usize, Value)| *part > 0 && !look.is_awake(*k, *part);
+            (
+                m.iter().filter(wakes).count(),
+                m.iter().filter(|(.., v)| v != was).count(),
+            )
+        };
+        let mut missing = look.missing(Put::Either);
+        for how in [Put::Cells, Put::Lamp] {
+            if cost(&missing) > (0, 0) {
+                let other = look.missing(how);
+                if cost(&other) < cost(&missing) {
+                    missing = other;
+                }
             }
         }
         puts.extend(
@@ -480,12 +536,13 @@ impl Engine {
         let mut cue_count: BTreeSet<(u32, usize)> = BTreeSet::new();
         let mut palette_count: BTreeSet<u32> = BTreeSet::new();
         let alone = lamps.len() == ids.len();
-        let effects: Vec<_> = (self.playbacks.iter())
+        let effects: BTreeMap<u32, _> = (self.playbacks.iter())
             .map(|(id, p)| (*id, blocked(p)))
             .collect();
         for lamp in &lamps {
             for (&id, playback) in &mut self.playbacks {
-                let (changed, added) = cues(playback, lamp, &self.palettes);
+                let running = effects.get(&id).map_or(&[][..], Vec::as_slice);
+                let (changed, added) = cues(playback, lamp, &self.palettes, running);
                 if let Some(state) = self.states.get_mut(&id).filter(|s| s.is_active()) {
                     origins(state, lamp, &added);
                     // CUE-53: a running list puts its current state on stage at the next tick.

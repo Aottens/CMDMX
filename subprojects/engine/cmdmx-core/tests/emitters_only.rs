@@ -1184,3 +1184,186 @@ fn pat_54_every_cue_looks_the_same_after_the_update() {
         }
     }
 }
+
+/// As above with effects: random lists over two lamps, where a sine on the white or the UV of both
+/// starts in a cue, tracks on, runs through a Block cue (FX-27) or is replaced.
+#[test]
+fn pat_54_fx_27_every_cue_with_an_effect_looks_the_same_after_the_update() {
+    let new = lamp(
+        &[
+            ("White 1", "IntensityWhite"),
+            ("White 2", "IntensityWhite"),
+            UV,
+        ],
+        &[&[0], &[1]],
+    );
+    let mut e = Engine::new(Settings::default());
+    e.add_profile("K", old(&new)).unwrap();
+    let ids = e
+        .patch_add(&PatchAdd {
+            profile: "K".into(),
+            mode: Some("M".into()),
+            count: 2,
+            universe: 1,
+            address: Some(1),
+            number: Some(1),
+        })
+        .unwrap();
+    // Four cues, each with a sine of its own on the white and on the UV.
+    for k in 0..4 {
+        for &id in &ids {
+            e.select_fixture(id).unwrap();
+        }
+        for name in ["White", "UV"] {
+            e.effect_apply(&EffectApply::Shape {
+                shape: Shape::Wave(Wave::Sine),
+                attribute: Some(name.into()),
+            })
+            .unwrap();
+        }
+        e.record_playback(&PlaybackRecord {
+            add: (k > 0).then_some(AddCue::Append),
+            ..PlaybackRecord::at(1, 1)
+        })
+        .unwrap();
+        e.clear();
+        e.clear();
+    }
+    let mut show = e.to_show(meta());
+    let sines: Vec<Vec<_>> = (show.playbacks.playbacks[0].cues.iter())
+        .map(|c| c.effects.clone())
+        .collect();
+    assert!(sines
+        .iter()
+        .all(|s| s.len() == 2 && s[0].members.len() == 2));
+    let mut seed = 27_u32;
+    let mut next = |n: u32| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 16) % n
+    };
+    let mut through_block = 0;
+    for nr in 0..250 {
+        let pb = &mut show.playbacks.playbacks[0];
+        pb.list.tracking = next(4) > 0;
+        let (p, tracking) = (pb.id, pb.list.tracking);
+        for (cue, sines) in pb.cues.iter_mut().zip(&sines) {
+            cue.track = [
+                Track::Track,
+                Track::Track,
+                Track::Block,
+                Track::Block,
+                Track::CueOnly,
+                Track::Solo,
+            ][next(6) as usize];
+            cue.values.clear();
+            for &id in &ids {
+                for (item, name) in [
+                    (Item::fixture(id), "White"),
+                    (Item::cell(id, 1), "White"),
+                    (Item::fixture(id), "UV"),
+                ] {
+                    let level = [None, None, None, Some(0.0), Some(0.6)][next(5) as usize];
+                    if let Some(v) = level {
+                        (cue.values.entry(item).or_default())
+                            .insert(name.into(), Value::Level(v).into());
+                    }
+                }
+            }
+            cue.effects.clear();
+            for sine in sines {
+                if next(3) == 0 {
+                    let mut sine = sine.clone();
+                    sine.stack = [Stack::Replace, Stack::Add][next(2) as usize];
+                    sine.params.spread = 180.0;
+                    cue.effects.push(sine);
+                }
+            }
+        }
+        // Per lamp and cue: is there light after the update? A value or an effect of the lamp in
+        // the state of the cue, or an effect that runs on through a Block cue.
+        let mut lit = vec![vec![false; 4]; ids.len()];
+        for (lamp, &id) in ids.iter().enumerate() {
+            let (mut dimmer, mut running) = (false, [false; 2]);
+            for (k, cue) in pb.cues.iter().enumerate() {
+                let alone = !tracking || cue.track == Track::Solo;
+                let starts = ["White", "UV"].map(|n| {
+                    cue.effects
+                        .iter()
+                        .any(|e| e.attributes.iter().any(|a| a == n))
+                });
+                let mut runs = if alone { [false; 2] } else { running };
+                if cue.track == Track::Block {
+                    let held = cue.values.get(&Item::fixture(id));
+                    for (r, n) in runs.iter_mut().zip(["White", "UV"]) {
+                        *r &= !held.is_some_and(|a| a.contains_key(n));
+                    }
+                }
+                let through = cue.track == Track::Block && runs != [false; 2];
+                for (r, s) in runs.iter_mut().zip(starts) {
+                    *r |= s;
+                }
+                let own = starts != [false; 2] || cue.values.keys().any(|i| i.fixture == id);
+                let before = !alone && cue.track != Track::Block && dimmer;
+                lit[lamp][k] = own || before || through;
+                through_block += usize::from(through && !own);
+                if !matches!(cue.track, Track::CueOnly | Track::Solo) {
+                    (dimmer, running) = (lit[lamp][k], runs);
+                }
+            }
+        }
+        let text = format!(
+            "{:?}",
+            (pb.cues.iter())
+                .map(|c| {
+                    let sines: Vec<_> = (c.effects.iter())
+                        .map(|e| (&e.attributes, e.stack))
+                        .collect();
+                    (c.track, &c.values, sines)
+                })
+                .collect::<Vec<_>>()
+        );
+        // The frames of each cue: four moments in the wave.
+        let play = |at: Option<Option<usize>>| {
+            let (mut e, _) = Engine::from_show(&show);
+            if at == Some(None) {
+                e.update_profile("K", new.clone()).unwrap();
+            }
+            e.set_fader(p, 1.0, 0.0).unwrap();
+            e.tick(0.0);
+            (0..4)
+                .map(|k| {
+                    let t = k as f64;
+                    if k > 0 {
+                        go(&mut e, p, t);
+                    }
+                    e.tick(t + 0.3);
+                    if at == Some(Some(k)) {
+                        e.update_profile("K", new.clone()).unwrap();
+                    }
+                    [0.4, 0.55, 0.7, 0.85].map(|d| {
+                        e.tick(t + d);
+                        bytes(&e, 6)
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        let before = play(None);
+        for at in [None, Some(0), Some(1), Some(2), Some(3)] {
+            let after = play(Some(at));
+            for k in at.unwrap_or(0)..4 {
+                for (moment, (after, before)) in after[k].iter().zip(&before[k]).enumerate() {
+                    let want: Vec<u8> = (before.iter().enumerate())
+                        .map(|(i, b)| if lit[i / 3][k] { *b } else { 0 })
+                        .collect();
+                    assert_eq!(
+                        *after,
+                        want,
+                        "show {nr}, cue {}, moment {moment}, updated in {at:?}, tracking {tracking}: {text}",
+                        k + 1
+                    );
+                }
+            }
+        }
+    }
+    assert!(through_block > 10, "{through_block}");
+}
