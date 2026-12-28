@@ -14286,7 +14286,7 @@ struct MergeSources<'a> {
     /// the fixture: those that can propose, the latest LTP change first, then those with a
     /// release, in id order.
     only: Option<(&'a [Holder<'a>], &'a [Holder<'a>])>,
-    /// FX-108: leave the release falls out: a master's level without them.
+    /// FX-108: leave the release falls out, and what a timed Clear fades out: a master's level without them.
     no_falls: bool,
 }
 
@@ -15005,7 +15005,7 @@ type CellLight = (
 /// FX-108: a master Dimmer that falls, as [`Pass::hold`] finds it.
 struct Hold {
     master: f32,
-    /// The master without the falls; only what an HTP group master gives where the falls outrank it.
+    /// The master without the falls; where they outrank it, only what an HTP group master or a timed Clear gives.
     standing: f32,
     without_rank: Option<Priority>,
     /// What the running effects and the Scale masters make of the falls, and the most the masters let through.
@@ -15349,11 +15349,19 @@ impl Pass<'_> {
         };
         // GRM-06: the falls through the effects and the group masters, like what stands.
         let item = Item::fixture(fixture.id);
-        let v = stacked(self.effects, (fixture, mode, &l), item, top, self.now);
+        let through = |v| stacked(self.effects, (fixture, mode, &l), item, v, self.now);
+        // ENG-10: a value that a timed Clear fades out has no rank here: it counts by its level alone.
+        let clearing = (self.sources.programmer.clearing(item, DIMMER))
+            .filter(|_| out.rank.max(Some(rank)) <= Some(Priority::Programmer))
+            .map_or(0.0, |fade| {
+                let v = through(fade.at(Value::Level(0.0), self.now).level());
+                (self.masters.apply(fixture.id, Value::Level(v)).level()).min(master)
+            });
+        let v = through(top);
         let scale = if top > 0.0 { v / top } else { 0.0 };
         Some(Hold {
             master,
-            standing,
+            standing: standing.max(clearing),
             without_rank: out.rank,
             scale: scale * self.masters.scale(fixture.id),
             ceiling: self.masters.apply(fixture.id, Value::Level(1.0)).level(),
@@ -16597,7 +16605,7 @@ fn merge_attribute(
     if let Some(fade) = items
         .iter()
         .copied()
-        .filter(|_| matches!(parts, Parts::All | Parts::Clearing))
+        .filter(|_| matches!(parts, Parts::All | Parts::Clearing) && !src.no_falls)
         .find_map(|item| src.programmer.clearing(item, attr.name))
     {
         if !best

@@ -1829,6 +1829,62 @@ fn fx_108_an_htp_master_holds_a_cell_under_a_fall_of_higher_priority() {
     }
 }
 
+/// FIX-220 (review of #652): a value on the bar that a timed Clear fades out counts by its level, not by its rank: the
+/// limit of the cell neither goes nor comes at once, and the Clear leaves the light as it is without the hand.
+#[test]
+fn fx_108_eng_10_a_timed_clear_on_the_bar_does_not_switch_the_limit_of_its_cell() {
+    for (own, below) in [(0.0, None), (0.4, None), (0.0, Some(0.5))] {
+        let run = |hand: bool| {
+            let mut looks = vec![bar_look(1, Some(1.0), Some(own), 4.0)];
+            if let Some(level) = below {
+                let low = bar_look(2, Some(level), None, 4.0);
+                looks.push(with(low, json!({ "priority": "Low" })));
+            }
+            cell_light(json!(looks), 170, |e, i, t| match i {
+                0 => {
+                    up(e, 1, 1.0, t);
+                    if below.is_some() {
+                        up(e, 2, 1.0, t);
+                    }
+                    if hand {
+                        select(e, &[901]);
+                        e.set_programmer_level("Dimmer", 1.0).unwrap();
+                    }
+                }
+                1 => {
+                    if hand {
+                        e.clear_timed(1.0, None).unwrap();
+                    }
+                    e.release_playback(1, t).unwrap();
+                }
+                _ => (),
+            })
+        };
+        let (with_hand, without) = (run(true), run(false));
+        for (i, two) in with_hand.windows(2).enumerate().take(60).skip(1) {
+            let step = (two[1] - two[0]).abs();
+            assert!(step < 8.0, "{own} {below:?}, tick {i}: {two:?}");
+        }
+        for (i, (a, b)) in with_hand.iter().zip(&without).enumerate() {
+            // The Clear's own light: the bar at 1 - t, the cell on its way to full in 4 s.
+            let t = (i as f64 - 1.0).max(0.0) * TICK;
+            // A cell at 0 has no fall, so under a value that stays it is at full at once (FIX-223).
+            let own = if own == 0.0 { 1.0 } else { f64::from(own) };
+            let clear = 255.0 * (1.0 - t).max(0.0) * (own + (1.0 - own) * t / 4.0);
+            assert!(
+                *a < b.max(clear) + 2.5,
+                "{own} {below:?}, tick {i}: {a:.1}, {b:.1}, {clear:.1}"
+            );
+            // Once the Clear is over all is as without the hand, also when the fall ends and bares the look below.
+            let over = t > 1.0;
+            assert!(
+                !over || (a - b).abs() < 1.5,
+                "{own} {below:?}, tick {i}: {a:.1}, {b:.1}"
+            );
+        }
+    }
+}
+
 /// FIX-217 (review of #652): a release that got no fall, its level still at 0, does not take an older fall along when
 /// another playback goes in the same tick.
 #[test]
