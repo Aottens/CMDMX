@@ -1446,6 +1446,21 @@ pub(crate) struct Release {
     pub(crate) start: Option<Timestamp>,
     pub(crate) duration: f32,
     pub(crate) entries: BTreeMap<Item, BTreeMap<String, (Value, Value)>>,
+    /// FX-108: of a fall that holds a master Dimmer, the virtual cell Dimmers it may not light further.
+    pub(crate) cells: BTreeMap<Item, CellLimit>,
+}
+
+/// FX-108: what one fall of a master Dimmer may give one cell.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CellLimit {
+    /// The light it gives now.
+    pub(crate) light: f32,
+    /// The most light the falls may still give the cell, this one and those that go with it.
+    pub(crate) most: f32,
+    /// The cell's factor at the Release, or the lowest since: under a Limit master it may not rise.
+    pub(crate) from: f32,
+    /// A dip or an effect made that factor: it stays. Else the cell's released levels rise to full (PRG-47).
+    pub(crate) steady: bool,
 }
 
 impl Release {

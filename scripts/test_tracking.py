@@ -389,6 +389,7 @@ def rcd_10_decisions_are_listed_newest_first():
         write(tmp, {"records/decisions/2099-01-01-zebra.md": "# A zebra on stage\n\n**Decision:** zebrastripes.\n"})
         lines = records(tmp, "decisions").splitlines()
         assert lines[0].startswith("2099-01-01") and "A zebra on stage" in lines[0], lines[0]
+        lines = [line for line in lines if not line.startswith("  changed by ")]
         assert len(lines) > 200 and lines[1:] == sorted(lines[1:], key=lambda l: l[:10], reverse=True), len(lines)
         assert records(tmp, "decisions", "zebrastripes", "ZEBRA").splitlines() == lines[:1]
         assert "GPL-3.0" in records(tmp, "decisions", "licence", "NDI")

@@ -2,7 +2,6 @@
 //! can stand in the way: a look on the whole fixture or on its cells too, an effect on either, a dip, a chase or a
 //! relative one, of the look's own playback or of another, at each priority, with a look of a higher priority on top,
 //! for every way in which all of it is let go at once. The light of a cell is its master Dimmer times its own.
-//! Left out, open as FIX-220: an effect or a value on cells without a Dimmer channel of their own (`VIRTUAL`).
 
 #![allow(
     clippy::panic,
@@ -30,9 +29,6 @@ const LAMPS: [(&str, u16, bool); 5] = [
     ("903", 31, true),
     ("904", 41, true),
 ];
-
-/// The lamps whose cells have no Dimmer channel of their own.
-const VIRTUAL: [usize; 2] = [1, 3];
 
 /// What leaves lamp `n`, per cell: 0 to 1.
 fn light(e: &Engine, n: usize) -> [f64; 2] {
@@ -136,7 +132,7 @@ enum Way {
 }
 
 /// Lets everything go at `at` and says that no lamp gets lighter from there, nor jumps when it falls.
-fn let_go(e: &mut Engine, way: Way, at: f64, (falls, on_cells): (bool, bool), what: &str) {
+fn let_go(e: &mut Engine, way: Way, at: f64, falls: bool, what: &str) {
     let before: Vec<[f64; 2]> = (0..LAMPS.len()).map(|n| light(e, n)).collect();
     match way {
         Way::All => e.release_scope(ReleaseScope::All, at).unwrap(),
@@ -149,7 +145,7 @@ fn let_go(e: &mut Engine, way: Way, at: f64, (falls, on_cells): (bool, bool), wh
         e.tick(t);
         for (n, lamp) in LAMPS.iter().enumerate() {
             let now = light(e, n);
-            for c in (0..2).filter(|_| !(on_cells && VIRTUAL.contains(&n))) {
+            for c in 0..2 {
                 assert!(
                     now[c] <= last[n][c] + 0.009,
                     "{what}: lamp {} cell {} goes from {:.3} to {:.3} at {:.3} s",
@@ -263,13 +259,7 @@ fn walk(way: Way) {
                                 let falls = look > 0.0 && !(top && other == 0.0);
                                 let ran =
                                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                        let_go(
-                                            &mut e,
-                                            way,
-                                            start,
-                                            (falls, by_cell || on_cells),
-                                            &what,
-                                        );
+                                        let_go(&mut e, way, start, falls, &what);
                                     }));
                                 if let Err(why) = ran {
                                     failed.push(
@@ -379,11 +369,6 @@ fn fx_108_a_look_let_go_under_a_dip_that_stays_falls_from_its_dipped_level() {
                 e.tick(t);
                 let left = 1.0 - ((t - TICK) / 2.0).min(1.0);
                 for (n, lamp) in LAMPS.iter().enumerate() {
-                    // FIX-220: such a cell is back at full as soon as the dip on it is gone.
-                    let gone = i >= 40 && after != "stays";
-                    if gone && members != whole() && VIRTUAL.contains(&n) {
-                        continue;
-                    }
                     // A master and a cell Dimmer with their own channels both fall.
                     let left = if n == 4 { left * left } else { left };
                     for (c, was) in before[n].iter().enumerate() {
