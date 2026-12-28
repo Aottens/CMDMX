@@ -242,6 +242,54 @@ fn lib_47_one_numbered_dimmer_is_the_dimmer() {
 }
 
 #[test]
+fn lib_47_a_dimmer_per_side_is_a_numbered_dimmer() {
+    // MARQ Gesture Beam Wash 102, 7 channels.
+    let sides = || [i("A Master Dimmer", &[]), i("B Master Dimmer", &[])];
+    let f = file(&sides(), &[]);
+    let want = [("A Master Dimmer", Htp), ("B Master Dimmer", Htp)];
+    assert_eq!(levels(&mode(&f).attributes), want);
+    let (mut e, id) = rig(&f.profile);
+    for (name, _) in want {
+        e.set_programmer_value(id, name, Value::Level(1.0)).unwrap();
+    }
+    e.tick(0.0);
+    assert_eq!((out(&e, 1), out(&e, 2)), (255, 255));
+    e.set_dbo(true);
+    e.tick(0.025);
+    assert_eq!((out(&e, 1), out(&e, 2)), (0, 0));
+    // In 15 channels the virtual Dimmer dims the colours; the sides stay as they are.
+    let [a, b] = sides();
+    let f = file(&[a, b, R, G, B], &[]);
+    assert!(mode(&f).virtual_dimmer);
+    assert!(levels(&mode(&f).attributes).iter().all(|(_, k)| *k == Ltp));
+    // Showtec LED Pixel Track Pro: a run from A on.
+    let f = file(
+        &[
+            i("Dimmer - A", &[]),
+            i("Dimmer - B", &[]),
+            i("Dimmer - C", &[]),
+        ],
+        &[],
+    );
+    assert!(levels(&mode(&f).attributes).iter().all(|(_, k)| *k == Htp));
+}
+
+#[test]
+fn lib_47_letters_that_do_not_run_from_a_are_no_sides() {
+    for names in [
+        ["G Dim", "B Dim"], // Shehds Big Bee Eyes: green and blue
+        ["A Dimmer", "C Dimmer"],
+        ["A Master Dimmer", "B Moon Dimmer"],
+    ] {
+        let f = file(&names.map(|n| i(n, &[])), &[]);
+        assert!(
+            levels(&mode(&f).attributes).iter().all(|(_, k)| *k == Ltp),
+            "{names:?}"
+        );
+    }
+}
+
+#[test]
 fn lib_47_a_cells_dimmer_may_name_its_part() {
     // Event Lighting StrobeX, "10 Channel": a master and a dimmer per block.
     let f = file(
@@ -349,7 +397,7 @@ fn lib_47_a_name_fix_127_leaves_alone_is_no_dimmer() {
         i("Moon Flower Dimmer / Strobe", R4), // ADJ Fusion FX Bar 5
         i("Par Dimmer or No Function", PROGRAMS), // Chauvet FXpar 3
         i("Quad-LED Dimmer", PROGRAMS),       // Chauvet FXpar 9
-        i("A Master Dimmer", &[]),            // MARQ Gesture Beam Wash 102
+        i("A Master Dimmer", &[]),            // one side, without its B
         i("B Dim", &[]),                      // Shehds Big Bee Eyes: blue
         i("Dimmer (Lens 1)", &[]),            // ADJ Sweeper Beam
         // A curve, whatever mode it belongs to.
