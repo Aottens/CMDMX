@@ -76,7 +76,7 @@ struct PaletteWindow: View {
 
         PanelWindow(
             title: kind.title,
-            info: "mask \(kind.mask.joined()) · \(mine.count) \(mine.count == 1 ? "palette" : "palettes")",
+            info: "mask \(kind.mask.joined()) · \(counted(mine.count, "palette"))",
             accessory: { EmptyView() }
         ) {
             ScrollView {

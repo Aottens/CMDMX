@@ -67,7 +67,7 @@ struct EffectDrawing: View {
                         drag = nil
                         if entry.shape.kind == .steps { stepGesture(g, geo.size) }
                     })
-                .accessibilityLabel(entry.map != nil ? "Map canvas, drag to move the centre" : "Effect drawing, \(entry.members.count) fixtures")
+                .accessibilityLabel(entry.map != nil ? "Map canvas, drag to move the centre" : "Effect drawing, \(counted(entry.members.count, "fixture"))")
                 .accessibilityChildren {   // only a step effect has steps
                     ForEach(entry.steps.indices, id: \.self) { i in Button("Step \(i + 1)") { ui.selectedStep = i } }
                 }

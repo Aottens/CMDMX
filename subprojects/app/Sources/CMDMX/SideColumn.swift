@@ -1089,7 +1089,7 @@ private struct ArrangeSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("\(request.shape.capitalized) · \(request.ids.count) fixtures").font(.headline)
+            Text("\(request.shape.capitalized) · \(counted(request.ids.count, "fixture"))").font(.headline)
             ForEach(labels.indices, id: \.self) { i in
                 labelled(labels[i]) {
                     TextField("", text: Binding(get: { texts.indices.contains(i) ? texts[i] : "" }, set: { if texts.indices.contains(i) { texts[i] = $0 } }))

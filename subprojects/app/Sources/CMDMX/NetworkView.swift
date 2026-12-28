@@ -76,7 +76,7 @@ struct NetworkView: View {
 
     private func status(_ link: LinkState) -> String {
         guard link.on else { return "Off" }
-        return "On · \(link.clients.count) \(link.clients.count == 1 ? "Mac" : "Macs") connected"
+        return "On · \(counted(link.clients.count, "Mac")) connected"
     }
 
     private func turnOn() {

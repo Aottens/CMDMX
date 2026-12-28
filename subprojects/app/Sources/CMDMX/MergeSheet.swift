@@ -118,7 +118,7 @@ struct MergeSheet: View {
                     if !p.leftOutFixtures.isEmpty || p.leftOutValues > 0 {
                         Text("Left out: " + [
                             p.leftOutFixtures.isEmpty ? nil : "fixtures \(p.leftOutFixtures.map(String.init).joined(separator: ", ")) not in this show",
-                            p.leftOutValues > 0 ? "\(p.leftOutValues) values" : nil,
+                            p.leftOutValues > 0 ? counted(p.leftOutValues, "value") : nil,
                         ].compactMap { $0 }.joined(separator: "; ")).foregroundStyle(t.fg2)
                     }
                 }
