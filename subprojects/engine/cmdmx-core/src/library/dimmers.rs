@@ -81,6 +81,47 @@ fn runs_down(a: &AttributeDef, skip: &BTreeMap<u16, Vec<Slot>>) -> Option<DimRan
     (slots.iter().all(|s| part(slots, s) != Part::Other)).then_some(r)
 }
 
+/// LIB-47: the dimmers of a side: names equal but for one letter, the letters a, b, ... without a
+/// gap, two or more, and a dimmer's name without the letter. Their indices; they count as numbered.
+fn sides(atts: &[AttributeDef], cell: bool) -> Vec<usize> {
+    // Keyed by the name without the letter, and where the letter stood.
+    let mut found: BTreeMap<(String, usize), Vec<(String, usize)>> = BTreeMap::new();
+    for (k, a) in atts.iter().enumerate() {
+        let name = a.name.to_lowercase();
+        let all: Vec<&str> = words(&name).collect();
+        for (at, letter) in all.iter().enumerate() {
+            if letter.len() != 1 || !letter.starts_with(|c: char| c.is_ascii_lowercase()) {
+                continue;
+            }
+            let rest: Vec<&str> = (all.iter().enumerate())
+                .filter(|(i, _)| *i != at)
+                .map(|(_, w)| *w)
+                .collect();
+            let mut bare = a.clone();
+            bare.name = rest.join(" ");
+            let dimmer = Name::of(&bare, cell).is_some_and(|n| n.dimmer && n.ok_dimmer);
+            if dimmer && !fog(&a.slots) {
+                let key = (bare.name, at);
+                found.entry(key).or_default().push((letter.to_string(), k));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for mut side in found.into_values() {
+        side.sort();
+        let run = side
+            .iter()
+            .zip('a'..='z')
+            .all(|((l, _), c)| l.starts_with(c));
+        if side.len() > 1 && run {
+            out.extend(side.iter().map(|(_, k)| *k));
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
 fn scope(
     atts: &mut Vec<AttributeDef>,
     cell: bool,
@@ -105,12 +146,16 @@ fn scope(
         (a.kind == AttributeKind::Htp || only_dims(&a.slots)) && !skip.contains_key(&a.channel)
     };
     let exact = |a: &AttributeDef| a.group == AttributeGroup::I && !a.emitter && a.name == DIMMER;
+    let sides = sides(atts, cell);
     let numbered: Vec<usize> = (atts.iter().enumerate())
-        .filter(|(_, a)| named(a) == Some(true))
+        .filter(|(k, a)| sides.contains(k) || named(a) == Some(true))
         .map(|(k, _)| k)
         .collect();
     let pick = (atts.iter().position(exact))
-        .or_else(|| atts.iter().position(|a| named(a) == Some(false)))
+        .or_else(|| {
+            (atts.iter().enumerate())
+                .position(|(k, a)| !sides.contains(&k) && named(a) == Some(false))
+        })
         .or(match numbered.as_slice() {
             [k] => Some(*k),
             _ => None,
