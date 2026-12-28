@@ -801,3 +801,23 @@ fn pat_54_fx_27_an_effect_tracks_on_through_a_block_cue() {
         assert!(seen.len() > 3, "it moves: {seen:?}");
     }
 }
+
+#[test]
+fn pat_54_a_mode_2_fader_dims_a_cells_white_once() {
+    let bar = lamp(
+        &[("White 1", "IntensityWhite"), ("White 2", "IntensityWhite")],
+        &[&[0], &[1]],
+    );
+    let (mut e, id) = rig(&old(&bar));
+    e.set_item_value(Item::cell(id, 1), "White", Value::Level(1.0))
+        .unwrap();
+    e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    e.clear();
+    let (mut e, p) = loaded(e, |pb| pb.fader_mode = FaderMode::Mode2);
+    e.update_profile("K", bar).unwrap();
+    e.tick(0.025);
+    e.set_fader(p, 0.5, 0.05).unwrap();
+    e.tick(0.05);
+    e.tick(1.0);
+    assert_eq!(bytes(&e, 2), [128, 0]);
+}

@@ -155,7 +155,9 @@ fn origins(state: &mut PlaybackState, lamp: &Lamp, added: &BTreeSet<String>) {
         if item.fixture != lamp.id() {
             continue;
         }
-        for (name, was, now) in (lamp.emitters.iter()).filter(|e| !added.contains(&e.0)) {
+        // Added to the lamp itself; the origin of a cell still follows.
+        let own = *item == Item::fixture(lamp.id());
+        for (name, was, now) in (lamp.emitters.iter()).filter(|e| !(own && added.contains(&e.0))) {
             if let Some(o) = attributes.get_mut(name).filter(|o| o.value == *was) {
                 o.value = *now;
             }
