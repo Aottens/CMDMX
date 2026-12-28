@@ -9,7 +9,7 @@
 )]
 
 use cmdmx_core::attribute::AttributeGroup;
-use cmdmx_core::effect::{EffectApply, Shape, Wave};
+use cmdmx_core::effect::{EffectApply, Shape, Stack, Wave};
 use cmdmx_core::engine::{Engine, Settings};
 use cmdmx_core::library::channel_list::{build, ChannelList, ChannelType};
 use cmdmx_core::library::qlcplus::import;
@@ -894,4 +894,76 @@ fn pat_54_cue_72_undo_under_a_raised_cue() {
     };
     assert_eq!(play(false), [0, 0], "never updated");
     assert_eq!(play(true), [0, 0], "updated and undone");
+}
+
+/// FX-27: several lamps under one effect keep their spread through the Block cue, also when the
+/// show is saved and opened again.
+#[test]
+fn pat_54_fx_27_a_block_cue_keeps_the_spread_after_a_reopen() {
+    let new = lamp(&[WARM, COOL], &[]);
+    for stack in [Stack::Replace, Stack::Add] {
+        let mut e = Engine::new(Settings::default());
+        e.add_profile("K", old(&new)).unwrap();
+        let ids = e
+            .patch_add(&PatchAdd {
+                profile: "K".into(),
+                mode: Some("M".into()),
+                count: 4,
+                universe: 1,
+                address: Some(1),
+                number: Some(1),
+            })
+            .unwrap();
+        for &id in &ids {
+            e.select_fixture(id).unwrap();
+        }
+        e.effect_apply(&EffectApply::Shape {
+            shape: Shape::Wave(Wave::Sine),
+            attribute: Some("Cool White".into()),
+        })
+        .unwrap();
+        e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+        e.clear();
+        e.clear();
+        for &id in &ids {
+            e.set_programmer_value(id, "Warm White", Value::Level(0.5))
+                .unwrap();
+        }
+        e.record_playback(&PlaybackRecord {
+            add: Some(AddCue::Append),
+            ..PlaybackRecord::at(1, 1)
+        })
+        .unwrap();
+        let (mut before, p) = loaded(e, |pb| {
+            pb.cues[1].track = Track::Block;
+            assert_eq!(pb.cues[0].effects[0].members.len(), 4);
+            pb.cues[0].effects[0].params.spread = 360.0;
+            pb.cues[0].effects[0].stack = stack;
+        });
+        let show = before.to_show(meta());
+        let (mut live, _) = Engine::from_show(&show);
+        live.update_profile("K", new.clone()).unwrap();
+        assert_eq!(live.playback(p).unwrap().cues[1].effects.len(), 1);
+        let json = serde_json::to_string(&live.to_show(meta())).unwrap();
+        let (mut opened, _) = Engine::from_show(&serde_json::from_str(&json).unwrap());
+        for e in [&mut live, &mut opened] {
+            e.set_fader(p, 1.0, 0.0).unwrap();
+            e.tick(0.0);
+        }
+        for e in [&mut before, &mut live, &mut opened] {
+            go(e, p, 1.0);
+        }
+        let mut spread = false;
+        for k in 1..40 {
+            let t = 1.0 + f64::from(k) * 0.05;
+            for e in [&mut before, &mut live, &mut opened] {
+                e.tick(t);
+            }
+            let want = bytes(&before, 8);
+            assert_eq!(bytes(&live, 8), want, "{stack:?} at {t}");
+            assert_eq!(bytes(&opened, 8), want, "{stack:?} reopened, at {t}");
+            spread |= want[1] != want[3];
+        }
+        assert!(spread, "the lamps differ");
+    }
 }

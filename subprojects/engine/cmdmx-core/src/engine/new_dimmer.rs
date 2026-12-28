@@ -54,28 +54,41 @@ fn gained<'a>(fixture: &'a Fixture, old: &Mode, new: &'a Mode) -> Option<Lamp<'a
     })
 }
 
-/// FX-27: the values just added to the Block cue at `at` stop effects that tracked into it
-/// (`before`: its effects without them). The cue gets those as its own, so they run on. A
-/// `Replace` entry goes over whole, which keeps every member's place in the spread.
-fn keep_effects(playback: &mut Playback, at: usize, before: Vec<Entry>) {
-    let mut put = 0;
-    for mut entry in before {
-        let now = playback.effect_state(at);
-        let runs = |m: &Item| {
-            (now.iter()).any(|e| {
-                e.id == entry.id && e.attributes == entry.attributes && e.members.contains(m)
-            })
-        };
-        let still: Vec<Item> = entry.members.iter().filter(|m| runs(m)).copied().collect();
-        if still.len() == entry.members.len() {
-            continue;
-        }
-        if entry.stack != Stack::Replace {
-            entry.drop_members(|m| still.contains(m)); // or they would add twice
-        }
-        if let Some(cue) = playback.cues.get_mut(at) {
-            cue.effects.insert(put, entry); // below the cue's own, as it tracked in
-            put += 1;
+/// The effects running in each Block cue of a playback, by index (FX-27).
+fn blocked(playback: &Playback) -> Vec<(usize, Vec<Entry>)> {
+    (playback.cues.iter().enumerate())
+        .filter(|(_, c)| c.track == Track::Block)
+        .map(|(k, _)| (k, playback.effect_state(k)))
+        .filter(|(_, effects)| !effects.is_empty())
+        .collect()
+}
+
+/// FX-27: the values added to a Block cue stop effects that tracked into it (`before`:
+/// [`blocked`] without them). The cue gets those as its own, so they run on. After every lamp of
+/// the update: an entry then goes over whole, and its members alone give the spread, also when
+/// the show is opened again.
+/// ponytail: a member the cue itself stopped is not in it, so the others close up at a reopen.
+fn keep_effects(playback: &mut Playback, before: Vec<(usize, Vec<Entry>)>) {
+    for (at, effects) in before {
+        let mut put = 0;
+        for mut entry in effects {
+            let now = playback.effect_state(at);
+            let runs = |m: &Item| {
+                (now.iter()).any(|e| {
+                    e.id == entry.id && e.attributes == entry.attributes && e.members.contains(m)
+                })
+            };
+            let still: Vec<Item> = entry.members.iter().filter(|m| runs(m)).copied().collect();
+            if still.len() == entry.members.len() {
+                continue;
+            }
+            if entry.stack != Stack::Replace {
+                entry.drop_members(|m| still.contains(m)); // or they would add twice
+            }
+            if let Some(cue) = playback.cues.get_mut(at) {
+                cue.effects.insert(put, entry); // below the cue's own, as it tracked in
+                put += 1;
+            }
         }
     }
 }
@@ -94,12 +107,6 @@ fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<Stri
             .filter_map(|(_, c)| c.values.get(&item))
             .flat_map(|a| a.keys().filter(|n| lamp.has(n)).cloned())
             .collect();
-        let blocks = (playback.cues.get(k)).is_some_and(|c| c.track == Track::Block);
-        let effects = if blocks {
-            playback.effect_state(k)
-        } else {
-            Vec::new()
-        };
         let Some(cue) = playback.cues.get_mut(k) else {
             continue;
         };
@@ -140,9 +147,6 @@ fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<Stri
             } else {
                 stays.remove(&name);
             }
-        }
-        if changed.contains(&k) {
-            keep_effects(playback, k, effects);
         }
     }
     (changed, added)
@@ -295,6 +299,9 @@ impl Engine {
         let mut cue_count: BTreeSet<(u32, usize)> = BTreeSet::new();
         let mut palette_count: BTreeSet<u32> = BTreeSet::new();
         let alone = lamps.len() == ids.len();
+        let effects: Vec<_> = (self.playbacks.iter())
+            .map(|(id, p)| (*id, blocked(p)))
+            .collect();
         for lamp in &lamps {
             for (&id, playback) in &mut self.playbacks {
                 let (changed, added) = cues(playback, lamp);
@@ -320,6 +327,11 @@ impl Engine {
             }
             if let Some(editing) = &mut self.editing {
                 editing.set_aside.add_dimmer(lamp);
+            }
+        }
+        for (id, before) in effects {
+            if let Some(playback) = self.playbacks.get_mut(&id) {
+                keep_effects(playback, before);
             }
         }
         let many = |n: usize, what: &str| {
