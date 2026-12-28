@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 CONFIG="${1:-release}" VERSION="${2:-0.0.0}" BUILD="${3:-dev}"
 MCP_BIN=
 if [ "${UNIVERSAL:-}" != 1 ]; then
+  # Before local-sdk.sh: its SDKROOT is for Swift only.
   if [ "$CONFIG" = release ]; then
     (cd ../engine && cargo build --release -p cmdmx-mcp)
   else
@@ -16,6 +17,7 @@ if [ "${UNIVERSAL:-}" != 1 ]; then
   fi
   MCP_BIN="$(cd ../engine && cd "${CARGO_TARGET_DIR:-target}" && pwd)/$CONFIG/cmdmx-mcp"
 fi
+. scripts/local-sdk.sh
 if [ "${UNIVERSAL:-}" = 1 ]; then
   # One arch per build, then lipo: a two-arch `swift build` needs Xcode's xcbuild (not in the CLT).
   # Swift 6.4 shares one bin folder between arches (5.10 has one each), so copy each arch's binaries aside (REL-07).

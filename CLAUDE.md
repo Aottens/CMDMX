@@ -158,7 +158,8 @@ default to a later phase. If an idea forces a decision earlier, add only that de
 - Rust: stable, edition 2021. `cargo test`, `cargo clippy`, `cargo fmt --check` must pass.
 - Swift: the app builds with Xcode Command Line Tools only (`xcode-select --install`), via
   `swift build` in `subprojects/app`. Do not introduce an `.xcodeproj`. `scripts/bundle-app.sh`
-  wraps the binary into a `.app`.
+  builds it and wraps the binary into a `.app`. The Command Line Tools 27 need the macOS 26 SDK for it: the scripts
+  take it by themselves, before a bare `swift build` run `. scripts/local-sdk.sh` (FIX-228).
 - **No Swift unit tests for now.** Neither XCTest nor Swift Testing is available with the
   Command Line Tools alone (verified 2026-10-16 on the owner's Mac). The app is a thin client;
   all behaviour tests live in the Rust engine. `swift build` is the app's gate. If Swift tests

@@ -53,7 +53,7 @@ done
 
 if [[ $BUILD == 1 ]]; then
   (cd subprojects/engine && cargo build --release -p cmdmx-daemon --quiet)
-  (cd subprojects/app && swift build -c release --quiet)
+  (cd subprojects/app && . scripts/local-sdk.sh && swift build -c release --quiet)
 fi
 
 if lsof -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then

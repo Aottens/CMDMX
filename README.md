@@ -50,7 +50,7 @@ subprojects/engine/scripts/fetch-qlcplus.sh
 cd subprojects/engine && cargo run -p cmdmx-daemon
 
 # app, in a second terminal
-cd subprojects/app && swift build && scripts/bundle-app.sh && open .build/CMDMX.app
+cd subprojects/app && scripts/bundle-app.sh && open .build/CMDMX.app
 ```
 
 Tests: `cargo test` in `subprojects/engine`.
