@@ -95,6 +95,14 @@ model, and a show carries the profiles it uses.
   degree display on the wheels and position palettes; nothing depends on them yet.
 - **LIB-08** A mode that mixes colour but has no Dimmer gets `virtual_dimmer = true` (Showtec LED
   Par 56 "6 Channel"). A mode with both a master dimmer and colour channels does not.
+  **A lamp with only emitters** (White, UV, Amber, … in the mode or its cells, and no colour mixing: American DJ UV COB Cannon,
+  Varytec LED Bar 240/8 CW/WW) gets one too, when nothing in it dims once LIB-47..50 are done: no HTP attribute of group I, and
+  no channel with a dimmer's name that those criteria left alone (ADJ Fusion FX Bar 5's "Moon Flower Dimmer / Strobe": a Dimmer for
+  its white LEDs would hide from PAT-54 that the rest stays lit). In such a mode every emitter has `default`, `locate` and
+  `highlight` 1.0, so the Dimmer alone, Locate and Highlight light the lamp, as open white does for a lamp that mixes colour
+  (LIB-03, PRG-26, PRG-38). A typed channel list (LIB-11) follows the same rule. A profile already in a show changes only by
+  Update from library (PAT-42, PAT-54). Tests `lib_08_…` (one and two emitters, per cell, a strobe beside them, numbered dimmers beside
+  them, a part's dimmer, a channel list, output under the Grand Master, DBO and Locate, the whole set).
 - **LIB-09** Every mode of the file is imported with its QLC+ name and footprint. Scenario test:
   the QLC+ files for Shehds LED Beam+Wash 19x15W RGBW Zoom, Showtec LED Par 56 and Pro-Lights
   LumiPar 7QPro are checked into `tests/fixtures/qlcplus/` with their expected profiles; the
@@ -487,6 +495,9 @@ that scales the whole byte pushes the lamp through its strobe. How the consoles'
   (LIB-49), else the shutter of LIB-50. A cell's channels are read the same way, and there the part may be named
   ("Group A Value", FIX-110). Outside a cell a part's dimmer ("Background Dimmer"), a curve, a speed and fog do not count.
   The importers are QLC+'s and GDTF's. A channel list (LIB-11) is no import: an `Other` channel stays what the user asked for.
+  **A dimmer per side.** Two or more dimmers of a mode whose names differ only in one letter, and those letters run A, B, … without a
+  gap ("A Master Dimmer" and "B Master Dimmer", MARQ Gesture Beam Wash 102 in 7 channels), count as numbered dimmers (LIB-48): they keep
+  their names and become HTP, so masters, DBO and `@` reach each side. "G Dim" and "B Dim" (Shehds Big Bee Eyes) are colours: no A.
   Tests `lib_47_…` (each kind from a real file of the set, and what does not count).
 - **LIB-48** **A channel that only dims is the Dimmer.** When its ranges run from dark at 0 up to full at the top, or it
   has none, it becomes Dimmer (I, HTP) with its fine byte and slots. So masters, DBO, `@`, Locate, palettes and the

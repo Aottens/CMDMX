@@ -386,14 +386,17 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   first GDTF is new and whose last fixture clashes: the user profiles folder, the show and the show folder hold the
   same files and bytes as before).
 - **PAT-54** **A lamp blackout cannot darken says so** (FIX-112; approved by owner 2026-12-16 (#561)). Patching a fixture, opening a show and
-  Update profile give one message per profile and mode that has an attribute of group I, none of them HTP, and no virtual
+  Update profile give one message per profile and mode that has an attribute of group I or an emitter, none of them HTP, and no virtual
   dimmer: "SlimPAR 38, 7 channel (101–108): blackout and the masters do not darken it: its profile has no dimmer." When
   the library's copy would mend it: "… Update from library mends it." (PAT-42); when PAT-42 would refuse that copy, its reason comes
   instead: "… Update from library would mend it, but Master Dimmer is used by cue 1 of list 1." It is a notice: nothing is refused or
   changed. The library is read outside the tick, and the message waits for it.
   Update profile (PAT-42) is also refused when the new copy makes a Dimmer out of a channel (LIB-49, 50) whose old attribute
   stored content still holds, even under the same name: a cue that opened the lamp with its Shutter would leave it dark.
-  Tests `pat_54_…` (patch, open, mended by an update, an update a cue would refuse, that refusal (DIM-03), a lamp with a virtual dimmer is silent, ten
+  It is refused as well when the new copy gives a mode its virtual Dimmer (LIB-08) and stored content holds an emitter of that lamp:
+  "White is used by cue 1 of list 1". A cue that lit the lamp with its White alone would leave it dark. Until then the lamp
+  works as it did, blackout passes it by, and the message says why.
+  Tests `pat_54_…` (patch, open, a lamp with only emitters, an update that a cue with White refuses, mended by an update, an update a cue would refuse, that refusal (DIM-03), a lamp with a virtual dimmer is silent, ten
   fixtures give one message).
 
 ### Haze and the masters (IDEA-94)
