@@ -14722,7 +14722,7 @@ impl<'a> LetGo<'a> {
                 continue;
             }
             for (cell, c) in self.cells(item.fixture) {
-                if let Some(limit) = self.cell_limit(fixture, mode, c, from.level()) {
+                if let Some(limit) = self.cell_limit(fixture, mode, c, from.level(), None) {
                     cells.insert(cell, limit);
                 }
             }
@@ -14783,8 +14783,16 @@ impl<'a> LetGo<'a> {
     }
 
     /// FX-108: the limit of a cell under a master that falls from `level`, `None` when nothing but the
-    /// master goes there or something that stays speaks for it (see [`Release::cells`]).
-    fn cell_limit(&self, fixture: &Fixture, mode: &Mode, c: u16, level: f32) -> Option<CellLimit> {
+    /// master goes there or something that stays speaks for it (see [`Release::cells`]). `old`: the limit a running fall
+    /// has there, which starts anew from the light on stage, unless who stands there would not be seen.
+    fn cell_limit(
+        &self,
+        fixture: &Fixture,
+        mode: &Mode,
+        c: u16,
+        level: f32,
+        old: Option<CellLimit>,
+    ) -> Option<CellLimit> {
         if !mode.virtual_cell_dimmer(c) {
             return None;
         }
@@ -14799,7 +14807,13 @@ impl<'a> LetGo<'a> {
         };
         let merged = merge(Parts::All, &|_| false);
         let base = merged.map_or(l.default, |c| c.value);
-        let as_is = |u: UnderDips| u.value;
+        let on_cell = std::cell::Cell::new(None);
+        let as_is = |u: UnderDips| {
+            if old.is_some() {
+                on_cell.set((u.standing)());
+            }
+            u.value
+        };
         let v = with_effect(
             &self.effects,
             item,
@@ -14813,15 +14827,30 @@ impl<'a> LetGo<'a> {
             }),
         );
         let s = v.unwrap_or(base).level();
-        // Nothing made it anything but full: it stays there while the master falls.
-        if s >= 1.0 - 1e-5 && merged.is_none() && !self.goes_on(fixture, mode, &l, c) {
+        let mut from = s;
+        // A limit that starts anew stays at `from`: with the released levels rising it would leave the light on stage.
+        let mut anew = false;
+        if let Some(old) = old {
+            // Nothing stands: a dip or an effect that goes gives a held cell no light.
+            let Some((p, v)) = on_cell.get() else {
+                return Some(old);
+            };
+            let src = self.sources;
+            let released = released_cell(src.playbacks, src.states, item, (self.now, false));
+            match released.map(|r| r.0).cmp(&Some(p)) {
+                Ordering::Greater => return Some(old),
+                Ordering::Equal if old.light >= level * v => return Some(old),
+                _ => (from, anew) = (v, true),
+            }
+        } else if s >= 1.0 - 1e-5 && merged.is_none() && !self.goes_on(fixture, mode, &l, c) {
+            // Nothing made it anything but full: it stays there while the master falls.
             return None;
         }
         Some(CellLimit {
-            light: level * s,
-            most: level * s,
-            from: s,
-            steady: (s - base.level()).abs() > 1e-5,
+            light: level * from,
+            most: level * from,
+            from,
+            steady: anew || (s - base.level()).abs() > 1e-5,
         })
     }
 
@@ -14958,19 +14987,20 @@ impl<'a> LetGo<'a> {
             if item.cell.is_some() || !attributes.contains_key(DIMMER) || mode.cells.is_empty() {
                 continue;
             }
-            // A release that acts on a cell judges the running falls too; a limit there is stays as it is.
+            // A release that acts on a cell judges the running falls too, also a limit there is.
             let Some(level) = dimmer else {
                 continue;
             };
             for (cell, c) in self.cells(item.fixture) {
                 let acts = (mode.cell_attributes(c))
                     .find(|l| l.name == DIMMER)
-                    .filter(|_| mode.virtual_cell_dimmer(c) && !fall.cells.contains_key(&cell))
+                    .filter(|_| mode.virtual_cell_dimmer(c))
                     .is_some_and(|l| self.goes_on(fixture, mode, &l, c));
                 if !acts {
                     continue;
                 }
-                if let Some(limit) = self.cell_limit(fixture, mode, c, level) {
+                let old = fall.cells.get(&cell).copied();
+                if let Some(limit) = self.cell_limit(fixture, mode, c, level, old) {
                     cells.push((cell, limit));
                 }
             }

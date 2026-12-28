@@ -1925,6 +1925,53 @@ fn pbk_47_a_release_without_a_fall_keeps_the_older_one() {
     assert_eq!(run(&[2, 3]), alone);
 }
 
+/// FIX-224: a look that came up on a held cell and goes in its turn starts from the light on stage, also where its level
+/// or priority makes the cell darker than the limit it had; an effect that comes and goes gives the held cell no light.
+#[test]
+fn fx_108_a_second_look_on_a_held_cell_goes_from_its_light_on_stage() {
+    for own in [0.0, 0.2] {
+        for time in [0.0, 1.0, 4.0, 30.0] {
+            for (priority, level) in [("Normal", 0.8), ("High", 0.8), ("High", 0.1), ("Low", 0.8)] {
+                let second = with(
+                    bar_look(2, None, Some(level), time),
+                    json!({ "priority": priority }),
+                );
+                let looks = json!([bar_look(1, Some(1.0), Some(own), 8.0), second]);
+                let got = cell_light(looks, 340, |e, i, t| match i {
+                    0 => up(e, 1, 1.0, t),
+                    1 => e.release_playback(1, t).unwrap(),
+                    20 => up(e, 2, 1.0, t),
+                    60 => e.release_playback(2, t).unwrap(),
+                    _ => (),
+                });
+                let case = format!("{own} {time} {priority} {level}");
+                for (i, two) in got.windows(2).enumerate().skip(59) {
+                    assert!(two[1] < two[0] + 1.5, "{case}, tick {i}: rises {two:?}");
+                    assert!(two[1] > two[0] - 5.0, "{case}, tick {i}: drops {two:?}");
+                }
+                assert!(got[339] < 1.0, "{case}: {}", got[339]);
+            }
+        }
+    }
+    // Nothing but a dip comes and goes on it: the cell keeps its own limit.
+    let looks = json!([
+        bar_look(1, Some(1.0), Some(0.2), 8.0),
+        with(
+            pb(2, json!({}), json!([dip(&["901.1"], 0.5, 0.0)])),
+            json!({ "release_time": 1.0 })
+        ),
+    ]);
+    let got = cell_light(looks, 340, |e, i, t| match i {
+        0 => up(e, 1, 1.0, t),
+        1 => e.release_playback(1, t).unwrap(),
+        20 => up(e, 2, 1.0, t),
+        60 => e.release_playback(2, t).unwrap(),
+        _ => (),
+    });
+    let most = got.iter().skip(1).fold(0.0_f64, |m, l| m.max(*l));
+    assert!(most < 52.5, "{most}");
+}
+
 /// FIX-226: a playback fired since the last tick was not on stage, so its Mask Shapes does not count for a fall worked out
 /// before the next one, whatever the order of the commands and whether it goes again itself.
 #[test]
