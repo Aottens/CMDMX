@@ -3609,6 +3609,7 @@ impl Engine {
         let mut new = s.playbacks;
         self.states
             .retain(|id, _| new.contains_key(id) || hidden(*id));
+        self.restore_origins(&old_profiles, &old_fixtures, &new);
         for pb in new.values_mut() {
             let old = self.playbacks.get(&pb.id);
             match (&mut pb.master, old.and_then(|o| o.master.as_ref())) {

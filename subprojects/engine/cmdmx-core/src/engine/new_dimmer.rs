@@ -57,9 +57,16 @@ fn gained<'a>(fixture: &'a Fixture, old: &Mode, new: &'a Mode) -> Option<Lamp<'a
 fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<String>) {
     let item = Item::fixture(lamp.id());
     let (mut changed, mut added) = (BTreeSet::new(), BTreeSet::new());
-    // The emitters an earlier cue of the list holds: those track on.
-    let mut earlier: BTreeSet<String> = BTreeSet::new();
-    for (k, cue) in playback.cues.iter_mut().enumerate() {
+    for k in 0..playback.cues.len() {
+        // The emitters the cue takes over from cues before it (CUE-50, 51); those were done first.
+        let earlier: BTreeSet<String> = (playback.state_cues(k))
+            .filter(|(i, _)| *i < k)
+            .filter_map(|(_, c)| c.values.get(&item))
+            .flat_map(|a| a.keys().filter(|n| lamp.has(n)).cloned())
+            .collect();
+        let Some(cue) = playback.cues.get_mut(k) else {
+            continue;
+        };
         let value = (cue.values.iter())
             .any(|(i, a)| i.fixture == lamp.id() && a.keys().any(|n| lamp.has(n)));
         let effect = cue.effects.iter().any(|e| {
@@ -75,13 +82,16 @@ fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<Stri
             for (name, was, _) in &lamp.emitters {
                 if !earlier.contains(name) && !held.contains_key(name) {
                     held.insert(name.clone(), Stored::Value(*was));
+                    // CUE-61: never both on and off; on, it is as dark as off was.
+                    if let Some(off) = cue.dormant.get_mut(&item) {
+                        off.remove(name);
+                    }
                     added.insert(name.clone());
                     changed.insert(k);
                 }
             }
+            cue.dormant.retain(|_, a| !a.is_empty());
         }
-        let own = cue.values.get(&item).into_iter().flat_map(|a| a.keys());
-        earlier.extend(own.filter(|n| lamp.has(n)).cloned());
     }
     (changed, added)
 }
@@ -93,7 +103,7 @@ fn origins(state: &mut PlaybackState, lamp: &Lamp, added: &BTreeSet<String>) {
         if item.fixture != lamp.id() {
             continue;
         }
-        for (name, was, now) in &lamp.emitters {
+        for (name, was, now) in (lamp.emitters.iter()).filter(|e| !added.contains(&e.0)) {
             if let Some(o) = attributes.get_mut(name).filter(|o| o.value == *was) {
                 o.value = *now;
             }
@@ -156,7 +166,57 @@ fn palette(p: &mut Palette, lamp: &Lamp, alone: bool) -> bool {
     changed
 }
 
+/// The emitters of the lamp that `new` holds in some cue and `old` in none.
+fn gone_on(old: &Playback, new: &Playback, lamp: &Lamp) -> BTreeSet<String> {
+    let item = Item::fixture(lamp.id());
+    let holds = |p: &Playback, n: &str| {
+        (p.cues.iter()).any(|c| c.values.get(&item).is_some_and(|a| a.contains_key(n)))
+    };
+    (lamp.emitters.iter())
+        .map(|(n, ..)| n)
+        .filter(|n| holds(new, n) && !holds(old, n))
+        .cloned()
+        .collect()
+}
+
 impl Engine {
+    /// PAT-54, UNDO-10: undo or redo of such an update under a playback that is up: where it
+    /// releases to goes back, or forward again, with the profile. Before `playbacks` is replaced
+    /// by `next`; `old` and `was` are the profiles and fixtures from before the step.
+    pub(super) fn restore_origins(
+        &mut self,
+        old: &BTreeMap<String, Profile>,
+        was: &BTreeMap<FixtureId, Fixture>,
+        next: &BTreeMap<u32, Playback>,
+    ) {
+        for (id, fixture) in &self.fixtures {
+            let Some(before) = (was.get(id))
+                .filter(|o| (&o.profile, &o.mode) == (&fixture.profile, &fixture.mode))
+                .and_then(|o| resolve_mode(old, o))
+            else {
+                continue;
+            };
+            let Some(after) = resolve_mode(&self.profiles, fixture) else {
+                continue;
+            };
+            let forward = gained(fixture, before, after);
+            let Some(lamp) = forward.or_else(|| {
+                let mut lamp = gained(fixture, after, before)?;
+                for (_, was, now) in &mut lamp.emitters {
+                    std::mem::swap(was, now);
+                }
+                Some(lamp)
+            }) else {
+                continue;
+            };
+            for (id, state) in self.states.iter_mut().filter(|(_, s)| s.is_active()) {
+                if let (Some(o), Some(n)) = (self.playbacks.get(id), next.get(id)) {
+                    origins(state, &lamp, &gone_on(o, n, &lamp));
+                }
+            }
+        }
+    }
+
     /// PAT-54: after the profile copy changed (`old` is what it was), in the same edit.
     pub(super) fn keep_looks(&mut self, ids: &[FixtureId], old: &BTreeMap<String, Profile>) {
         let lamps: Vec<Lamp> = (ids.iter())

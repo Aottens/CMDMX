@@ -15,7 +15,9 @@ use cmdmx_core::library::channel_list::{build, ChannelList, ChannelType};
 use cmdmx_core::library::qlcplus::import;
 use cmdmx_core::palette::{Cell, GlobalValue, Record, Timing, Window};
 use cmdmx_core::patch::PatchAdd;
-use cmdmx_core::playback::{AddCue, CueChange, ListAction, Playback, PlaybackRecord};
+use cmdmx_core::playback::{
+    AddCue, CueChange, FaderMode, ListAction, Playback, PlaybackRecord, Track,
+};
 use cmdmx_core::profile::{Mode, Profile};
 use cmdmx_core::programmer::Item;
 use cmdmx_core::show::{Meta, ShowPalette};
@@ -570,4 +572,136 @@ fn pat_54_a_shared_palette_leaves_another_modes_dimmer_alone() {
     e.tick(0.0);
     assert_eq!(bytes(&e, 1), [255]);
     assert_eq!(bytes(&e, 12)[10..], [255, 0], "its own dimmer stays down");
+}
+
+/// Warm 100 % in cue 1 and 50 % in cue 2, whatever cue 2 takes over from cue 1.
+#[test]
+fn pat_54_a_cue_that_tracks_nothing_keeps_the_other_white_off() {
+    let new = lamp(&[WARM, COOL], &[]);
+    for (what, tracking, one, two) in [
+        ("tracking off", false, Track::Track, Track::Track),
+        ("Block", true, Track::Track, Track::Block),
+        ("Solo", true, Track::Track, Track::Solo),
+        ("after a Cue Only", true, Track::CueOnly, Track::Track),
+        ("tracked", true, Track::Track, Track::Track),
+    ] {
+        let (mut e, id) = rig(&old(&new));
+        record(&mut e, id, &[("Warm White", 1.0)], false);
+        record(&mut e, id, &[("Warm White", 0.5)], true);
+        let p = e.playbacks().next().unwrap().id;
+        // As a show with these options holds it.
+        let mut show = e.to_show(meta());
+        for pb in &mut show.playbacks.playbacks {
+            pb.list.tracking = tracking;
+            pb.cues[0].track = one;
+            pb.cues[1].track = two;
+        }
+        let (mut e, _) = Engine::from_show(&show);
+        e.set_fader(p, 1.0, 0.0).unwrap();
+        e.tick(0.0);
+        go(&mut e, p, 1.0);
+        assert_eq!(bytes(&e, 2), [128, 0], "{what}, before");
+        e.update_profile("K", new.clone()).unwrap();
+        e.tick(1.025);
+        assert_eq!(bytes(&e, 2), [128, 0], "{what}, after");
+    }
+}
+
+/// Undo and redo with the look up: the fader dims as the profile of that moment does.
+#[test]
+fn pat_54_undo_and_redo_under_a_look_that_is_up() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let build = |mode2: bool| {
+        let (mut e, id) = rig(&old(&new));
+        record(&mut e, id, &[("Warm White", 1.0)], false);
+        let p = e.playbacks().next().unwrap().id;
+        let mut show = e.to_show(meta());
+        if mode2 {
+            show.playbacks.playbacks[0].fader_mode = FaderMode::Mode2;
+        }
+        let (mut e, _) = Engine::from_show(&show);
+        e.set_fader(p, 1.0, 0.0).unwrap();
+        e.tick(0.0);
+        (e, p)
+    };
+    let sweep = |e: &mut Engine, p: u32| {
+        let mut out = Vec::new();
+        for (k, level) in [1.0, 0.5, 0.0].into_iter().enumerate() {
+            let t = 1.0 + k as f64;
+            e.set_fader(p, level, t).unwrap();
+            e.tick(t);
+            e.tick(t + 0.9);
+            out.push(bytes(e, 2));
+        }
+        out
+    };
+    for mode2 in [false, true] {
+        let (mut plain, p) = build(mode2);
+        let want = sweep(&mut plain, p);
+        let (mut updated, _) = build(mode2);
+        updated.update_profile("K", new.clone()).unwrap();
+        updated.tick(0.025);
+        let after = sweep(&mut updated, p);
+
+        let (mut e, _) = build(mode2);
+        let mut h = History::default();
+        h.edit(&mut e, "Update profile Lamp", None, |e| {
+            e.update_profile("K", new.clone())
+        })
+        .unwrap();
+        e.tick(0.025);
+        h.undo(&mut e).unwrap();
+        e.tick(0.05);
+        assert_eq!(bytes(&e, 2), [255, 0], "undone, mode2 {mode2}");
+        assert_eq!(sweep(&mut e, p), want, "undone, mode2 {mode2}");
+
+        let (mut e, _) = build(mode2);
+        let mut h = History::default();
+        h.edit(&mut e, "Update profile Lamp", None, |e| {
+            e.update_profile("K", new.clone())
+        })
+        .unwrap();
+        e.tick(0.025);
+        h.undo(&mut e).unwrap();
+        e.tick(0.05);
+        h.redo(&mut e).unwrap();
+        e.tick(0.075);
+        assert_eq!(sweep(&mut e, p), after, "redone, mode2 {mode2}");
+    }
+}
+
+#[test]
+fn pat_54_cue_61_an_emitter_that_is_off_is_not_on_as_well() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let (mut e, id) = rig(&old(&new));
+    record(
+        &mut e,
+        id,
+        &[("Warm White", 0.5), ("Cool White", 0.8)],
+        false,
+    );
+    let p = e.playbacks().next().unwrap().id;
+    let mut show = e.to_show(meta());
+    let item = Item::fixture(id);
+    let cue = &mut show.playbacks.playbacks[0].cues[0];
+    let off = cue
+        .values
+        .get_mut(&item)
+        .unwrap()
+        .remove("Cool White")
+        .unwrap();
+    cue.dormant
+        .entry(item)
+        .or_default()
+        .insert("Cool White".into(), off);
+    let (mut e, _) = Engine::from_show(&show);
+    e.set_fader(p, 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    assert_eq!(bytes(&e, 2), [128, 0]);
+    e.update_profile("K", new).unwrap();
+    e.tick(0.025);
+    assert_eq!(bytes(&e, 2), [128, 0]);
+    let cue = &e.playback(p).unwrap().cues[0];
+    assert!(cue.values[&item].contains_key("Cool White"));
+    assert!(cue.dormant.is_empty(), "never both on and off");
 }
