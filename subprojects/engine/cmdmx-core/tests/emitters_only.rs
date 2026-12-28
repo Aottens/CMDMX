@@ -705,3 +705,61 @@ fn pat_54_cue_61_an_emitter_that_is_off_is_not_on_as_well() {
     assert!(cue.values[&item].contains_key("Cool White"));
     assert!(cue.dormant.is_empty(), "never both on and off");
 }
+
+/// The old show, edited as a file, and its first playback up in cue 1.
+fn loaded(mut e: Engine, edit: impl FnOnce(&mut Playback)) -> (Engine, u32) {
+    let mut show = {
+        e.clear();
+        e.to_show(meta())
+    };
+    let pb = &mut show.playbacks.playbacks[0];
+    edit(pb);
+    let p = pb.id;
+    let (mut e, _) = Engine::from_show(&show);
+    e.set_fader(p, 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    (e, p)
+}
+
+/// Without tracking, cue 2 leaves the cool white where cue 1 put it: before the update, and with
+/// the update at rest in cue 1 or in cue 2, also where cue 1 put it at 0.
+#[test]
+fn pat_54_an_emitter_an_earlier_cue_held_stays_where_it_was() {
+    let new = lamp(&[WARM, COOL], &[]);
+    for (cool, dmx) in [(0.8, 204), (0.0, 0), (1.0, 255)] {
+        for in_cue_2 in [false, true] {
+            let (mut e, id) = rig(&old(&new));
+            record(
+                &mut e,
+                id,
+                &[("Warm White", 1.0), ("Cool White", cool)],
+                false,
+            );
+            record(&mut e, id, &[("Warm White", 0.5)], true);
+            let (mut e, p) = loaded(e, |pb| pb.list.tracking = false);
+            let mut h = History::default();
+            if in_cue_2 {
+                go(&mut e, p, 1.0);
+                assert_eq!(bytes(&e, 2), [128, dmx], "as it was");
+            }
+            h.edit(&mut e, "Update profile Lamp", None, |e| {
+                e.update_profile("K", new.clone())
+            })
+            .unwrap();
+            if !in_cue_2 {
+                go(&mut e, p, 1.0);
+            }
+            e.tick(1.025);
+            assert_eq!(bytes(&e, 2), [128, dmx], "{cool}, in cue 2: {in_cue_2}");
+            if cool == 1.0 {
+                continue; // At full it cannot be told from the new default on undo: FIX-242.
+            }
+            h.undo(&mut e).unwrap();
+            e.tick(1.05);
+            assert_eq!(bytes(&e, 2), [128, dmx], "undone");
+            h.redo(&mut e).unwrap();
+            e.tick(1.075);
+            assert_eq!(bytes(&e, 2), [128, dmx], "redone");
+        }
+    }
+}

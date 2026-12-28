@@ -57,6 +57,9 @@ fn gained<'a>(fixture: &'a Fixture, old: &Mode, new: &'a Mode) -> Option<Lamp<'a
 fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<String>) {
     let item = Item::fixture(lamp.id());
     let (mut changed, mut added) = (BTreeSet::new(), BTreeSet::new());
+    // What the cues so far held before the update: LTP, so it stays where nothing tracks too. At
+    // the old default it counts as not held: that value would follow the new default (LIB-25).
+    let mut stays: BTreeSet<String> = BTreeSet::new();
     for k in 0..playback.cues.len() {
         // The emitters the cue takes over from cues before it (CUE-50, 51); those were done first.
         let earlier: BTreeSet<String> = (playback.state_cues(k))
@@ -67,6 +70,12 @@ fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<Stri
         let Some(cue) = playback.cues.get_mut(k) else {
             continue;
         };
+        let mut own: Vec<(String, bool)> = Vec::new();
+        for (name, was, _) in &lamp.emitters {
+            if let Some(v) = cue.values.get(&item).and_then(|a| a.get(name)) {
+                own.push((name.clone(), *v != Stored::Value(*was)));
+            }
+        }
         let value = (cue.values.iter())
             .any(|(i, a)| i.fixture == lamp.id() && a.keys().any(|n| lamp.has(n)));
         let effect = cue.effects.iter().any(|e| {
@@ -80,7 +89,7 @@ fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<Stri
                 changed.insert(k);
             }
             for (name, was, _) in &lamp.emitters {
-                if !earlier.contains(name) && !held.contains_key(name) {
+                if !(earlier.contains(name) || stays.contains(name) || held.contains_key(name)) {
                     held.insert(name.clone(), Stored::Value(*was));
                     // CUE-61: never both on and off; on, it is as dark as off was.
                     if let Some(off) = cue.dormant.get_mut(&item) {
@@ -91,6 +100,13 @@ fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<Stri
                 }
             }
             cue.dormant.retain(|_, a| !a.is_empty());
+        }
+        for (name, on) in own {
+            if on {
+                stays.insert(name);
+            } else {
+                stays.remove(&name);
+            }
         }
     }
     (changed, added)
