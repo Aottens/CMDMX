@@ -540,7 +540,7 @@ private struct ProfileDocEditor: View {
                 Button("▲") { moveChannel(-1) }.buttonStyle(FlatButton()).disabled(selCh == nil)
                 Button("▼") { moveChannel(1) }.buttonStyle(FlatButton()).disabled(selCh == nil)
                 Spacer()
-                Text(verbatim: "\(m.footprint) channels").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
+                Text(verbatim: counted(m.footprint, "channel")).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
             }
             .padding(8)
         }
@@ -945,7 +945,7 @@ private struct ChannelListEditor: View {
                 Button("▲") { move(-1) }.buttonStyle(FlatButton()).disabled(selected == nil)
                 Button("▼") { move(1) }.buttonStyle(FlatButton()).disabled(selected == nil)
                 Spacer()
-                Text(verbatim: "\(channels.count) channels").font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
+                Text(verbatim: counted(channels.count, "channel")).font(Typo.mono(Typo.small)).foregroundStyle(t.fg2)
             }
             .padding(8)
         }

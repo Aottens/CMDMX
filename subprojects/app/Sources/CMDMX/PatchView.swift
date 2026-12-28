@@ -100,7 +100,7 @@ struct PatchView: View {
                 .frame(height: addHidden ? 0 : 220).clipped().disabled(addHidden).opacity(addHidden ? 0 : 1)
             HStack(spacing: 8) {
                 if tab == .rdm {
-                    PanelWindow(title: "RDM", info: engine.rdmDiscovering ? "Discovering…" : "\(engine.rdmDevices.count) devices", framed: true, accessory: {
+                    PanelWindow(title: "RDM", info: engine.rdmDiscovering ? "Discovering…" : counted(engine.rdmDevices.count, "device"), framed: true, accessory: {
                         tabPicker
                         if addHidden { Button("Show Add") { addHidden = false }.buttonStyle(FlatButton(compact: true)) }
                     }) {
@@ -108,7 +108,7 @@ struct PatchView: View {
                     }
                     rdmSide.frame(width: 320)
                 } else {
-                PanelWindow(title: "Patch", info: find.isEmpty ? "\(rows.count) fixtures" : "\(rows.count) of \(engine.fixtures.count)", framed: true, accessory: {
+                PanelWindow(title: "Patch", info: find.isEmpty ? counted(rows.count, "fixture") : "\(rows.count) of \(engine.fixtures.count)", framed: true, accessory: {
                     tabPicker
                     TextField("Find", text: $find).textFieldStyle(.plain).font(Typo.mono(Typo.small))
                         .frame(width: 110).focused($findFocused)
@@ -458,7 +458,7 @@ private struct AddPanel: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(picked.map { "\($0.manufacturer) \($0.model)" } ?? "Pick a model").lineLimit(1)
                         if let picked, let m = picked.modes.first(where: { $0.name == mode }) {
-                            Text(verbatim: "\(m.name) · \(m.channels) channels · \(picked.sourceLabel)")
+                            Text(verbatim: "\(m.name) · \(counted(m.channels, "channel")) · \(picked.sourceLabel)")
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }

@@ -435,7 +435,7 @@ struct FixturesWindow: View {
 
         PanelWindow(
             title: "Fixtures",
-            info: programmer.selection.isEmpty ? "\(sorted.count) fixtures"
+            info: programmer.selection.isEmpty ? counted(sorted.count, "fixture")
                 : onShown == programmer.selection.count ? "\(programmer.selection.count) selected · order shown"
                 : "\(programmer.selection.count) selected · \(onShown) on page \(shown + 1)",
             accessory: {
@@ -631,7 +631,7 @@ struct GroupsWindow: View {
 
         PanelWindow(
             title: "Groups",
-            info: "\(engine.groups.count) groups",
+            info: counted(engine.groups.count, "group"),
             accessory: { if let switcher { WindowSwitch(view: switcher) } }   // Record is a function button now (UI-16)
         ) {
             CellScroll {

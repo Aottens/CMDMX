@@ -115,3 +115,6 @@ private struct NumberEntry: ViewModifier {
 }
 
 extension View { func numberEntry() -> some View { modifier(NumberEntry()) } }
+
+/// FIX-233: "1 show", "0 shows", "3 shows".
+func counted(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }

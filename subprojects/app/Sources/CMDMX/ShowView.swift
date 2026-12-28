@@ -81,7 +81,7 @@ struct ShowView: View {
                 Spacer(minLength: 0)
             }
             .frame(width: 320)
-            PanelWindow(title: "Shows", info: "\(engine.shows.count) shows", framed: true, accessory: { EmptyView() }) {
+            PanelWindow(title: "Shows", info: counted(engine.shows.count, "show"), framed: true, accessory: { EmptyView() }) {
                 VStack(spacing: 0) {
                 if let mac1 = engine.mac1 {   // LNK-10
                     Text("Shows on \(mac1)").font(Typo.ui(11)).foregroundStyle(t.fg2)
