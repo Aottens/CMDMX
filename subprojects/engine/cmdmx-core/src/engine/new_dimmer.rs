@@ -9,7 +9,7 @@ use crate::attribute::{AttributeGroup, AttributeKind};
 use crate::effect::{Entry, Stack};
 use crate::palette::{GlobalValue, Palette};
 use crate::patch::{Fixture, FixtureId};
-use crate::playback::{Origin, Playback, PlaybackState, Track, Values};
+use crate::playback::{Origin, Playback, PlaybackState, Track};
 use crate::profile::{Mode, Profile, DIMMER};
 use crate::programmer::Item;
 use crate::value::{Stored, Value};
@@ -96,11 +96,140 @@ fn keep_effects(playback: &mut Playback, before: Vec<(usize, Vec<Entry>)>) {
     }
 }
 
-/// What a cue holds for an emitter of `part`, the lamp or a cell: a cell follows its lamp
-/// (PRG-51). With the item it is stored on.
-fn held_by(values: &Values, part: Item, name: &str) -> Option<(Item, Stored)> {
-    let on = |i: Item| Some((i, *values.get(&i)?.get(name)?));
-    on(part).or_else(|| on(Item::fixture(part.fixture)))
+/// One emitter in each part of a lamp: the lamp itself first, then its cells.
+type Parts = Vec<Option<Value>>;
+
+/// What a list shows for one emitter as it goes through its cues (CUE-13, PRG-51): a cell its own
+/// value, else the last the list held for the lamp, else what the cell kept, else the default.
+/// `None` is the new default: where a look shows that, it changed.
+#[derive(Clone)]
+struct Shown {
+    lamp: Option<Value>,
+    cells: Parts,
+    default: Option<Value>,
+}
+
+impl Shown {
+    fn new(parts: usize, default: Option<Value>) -> Self {
+        Shown {
+            lamp: None,
+            cells: vec![None; parts],
+            default,
+        }
+    }
+
+    /// On to a cue with this state.
+    fn step(&mut self, state: &Parts) -> Parts {
+        let mut own = state.iter().copied();
+        self.lamp = own.next().flatten().or(self.lamp);
+        let (lamp, default) = (self.lamp, self.default);
+        let mut out = vec![lamp.or(default)];
+        for (kept, own) in self.cells.iter_mut().skip(1).zip(own) {
+            *kept = own.or(lamp).or(*kept);
+            out.push(kept.or(default));
+        }
+        out
+    }
+}
+
+/// `own` where it holds something, else `under`.
+fn over(under: &Parts, own: &Parts) -> Parts {
+    (under.iter().zip(own)).map(|(u, o)| o.or(*u)).collect()
+}
+
+/// The cues of a playback, for one emitter.
+struct Look<'a> {
+    /// What each cue holds.
+    held: Vec<Parts>,
+    /// The cues that make up the state of each (CUE-50, 51).
+    states: &'a [Vec<usize>],
+    /// Whether the new Dimmer is in that state: the look has light.
+    lit: &'a [bool],
+    /// The parts that have the emitter.
+    parts: Vec<usize>,
+    was: Value,
+}
+
+impl Look<'_> {
+    /// Bring `so_far`, the state of the cues `of`, to what the cue at `k` takes over. A list that
+    /// tracks on only adds to it, so a long one is not walked again for every cue.
+    fn track(&self, held: &[Parts], k: usize, (of, so_far): &mut (Vec<usize>, Parts)) {
+        let cues = self.states.get(k).map_or(&[][..], Vec::as_slice);
+        let before = cues.strip_suffix(&[k]).unwrap_or(cues);
+        if !before.starts_with(of) {
+            of.clear();
+            so_far.fill(None);
+        }
+        for i in before.iter().skip(of.len()) {
+            if let Some(cue) = held.get(*i) {
+                *so_far = over(so_far, cue);
+            }
+        }
+        *of = before.to_vec();
+    }
+
+    /// What to add, as (cue, part, value), so that every lit cue shows after the update what it
+    /// did before: after the cues before it, when it is up during the update, and fired on its
+    /// own where it then showed the same. `for_lamp`: the old default goes on the lamp when that does it.
+    fn missing(&self, for_lamp: bool) -> Vec<(usize, usize, Value)> {
+        let parts = self.held.first().map_or(0, Vec::len);
+        let mut held = self.held.clone();
+        let mut tracked = (Vec::new(), vec![None; parts]);
+        let mut tracked_new = tracked.clone();
+        let mut old = Shown::new(parts, Some(self.was));
+        let mut new = Shown::new(parts, None);
+        let mut out = Vec::new();
+        for (k, lit) in self.lit.iter().enumerate() {
+            let Some(own) = self.held.get(k) else {
+                continue;
+            };
+            self.track(&self.held, k, &mut tracked);
+            self.track(&held, k, &mut tracked_new);
+            let before = over(&tracked.1, own);
+            let want = old.step(&before);
+            let alone = Shown::new(parts, Some(self.was)).step(&before);
+            // The cue is up during the update.
+            let mut up = old.clone();
+            up.default = None;
+            let differs = |own: &Parts, part: usize| {
+                let state = over(&tracked_new.1, own);
+                let shows = |from: &Shown| from.clone().step(&state).get(part).copied().flatten();
+                let want = want.get(part).copied().flatten();
+                shows(&new) != want
+                    || shows(&up) != want
+                    || alone.get(part).copied().flatten() == want
+                        && shows(&Shown::new(parts, None)) != want
+            };
+            let mut own = own.clone();
+            if *lit {
+                let any = |own: &Parts| self.parts.iter().any(|p| differs(own, *p));
+                if for_lamp && any(&own) && before.first().is_some_and(Option::is_none) {
+                    let mut trial = own.clone();
+                    if let Some(slot) = trial.first_mut() {
+                        *slot = Some(self.was);
+                    }
+                    if !any(&trial) {
+                        own = trial;
+                        out.push((k, 0, self.was));
+                    }
+                }
+                for part in &self.parts {
+                    let v = want.get(*part).copied().flatten();
+                    if let Some(v) = v.filter(|_| differs(&own, *part)) {
+                        if let Some(slot) = own.get_mut(*part) {
+                            *slot = Some(v);
+                            out.push((k, *part, v));
+                        }
+                    }
+                }
+            }
+            new.step(&over(&tracked_new.1, &own));
+            if let Some(slot) = held.get_mut(k) {
+                *slot = own;
+            }
+        }
+        out
+    }
 }
 
 /// The cues of one playback; returns those that got something (by index) and what was added.
@@ -111,88 +240,92 @@ fn cues(
 ) -> (BTreeSet<usize>, Added) {
     let item = Item::fixture(lamp.id());
     let (mut changed, mut added) = (BTreeSet::new(), Added::new());
-    // Each emitter with the parts of the lamp that have it: its cells, else the lamp.
-    let emitters: Vec<(&String, Value, Vec<Item>)> = (lamp.emitters.iter())
-        .map(|(name, was, _)| {
-            let own = lamp.mode.attributes.iter().any(|a| a.name == *name);
-            let cells = (1..).zip(&lamp.mode.cells).map(|(c, _)| c);
-            let mut parts: Vec<Item> = cells
-                .filter(|c| !own && lamp.mode.item_logical(Some(*c), name).is_some())
-                .map(|c| Item::cell(lamp.id(), c))
-                .collect();
-            if parts.is_empty() {
-                parts.push(item);
-            }
-            (name, *was, parts)
+    let touched: Vec<bool> = (playback.cues.iter())
+        .map(|cue| {
+            let value = (cue.values.iter())
+                .any(|(i, a)| i.fixture == lamp.id() && a.keys().any(|n| lamp.has(n)));
+            value
+                || cue.effects.iter().any(|e| {
+                    e.members.iter().any(|m| m.fixture == lamp.id())
+                        && e.attributes.iter().any(|n| lamp.has(n))
+                })
         })
         .collect();
-    // What the cues so far held before the update: LTP, so it stays where nothing tracks too. At
-    // the old default it counts as not held: that value would follow the new default (LIB-25).
-    let mut stays = Added::new();
-    for k in 0..playback.cues.len() {
-        // What the cue takes over from cues before it (CUE-50, 51); those were done first.
-        let mut covered = stays.clone();
-        for (_, c) in playback.state_cues(k).filter(|(i, _)| *i < k) {
-            for (name, _, parts) in &emitters {
-                let held = parts
-                    .iter()
-                    .filter(|p| held_by(&c.values, **p, name).is_some());
-                covered.extend(held.map(|p| (*p, (*name).clone())));
-            }
-        }
-        let Some(cue) = playback.cues.get_mut(k) else {
-            continue;
+    if !touched.contains(&true) {
+        return (changed, added);
+    }
+    let states: Vec<Vec<usize>> = (0..playback.cues.len())
+        .map(|k| playback.state_cues(k).map(|(i, _)| i).collect())
+        .collect();
+    let lit: Vec<bool> = (states.iter())
+        .map(|s| s.iter().any(|i| touched.get(*i) == Some(&true)))
+        .collect();
+    let items: Vec<Item> = std::iter::once(item)
+        .chain(
+            (1..)
+                .zip(&lamp.mode.cells)
+                .map(|(c, _)| Item::cell(lamp.id(), c)),
+        )
+        .collect();
+    let mut puts: Vec<(usize, Item, &String, Value)> = Vec::new();
+    for (name, was, _) in &lamp.emitters {
+        let on = |i: &Item| lamp.mode.item_logical(i.cell, name).is_some();
+        let own = lamp.mode.attributes.iter().any(|a| a.name == *name);
+        let look = Look {
+            held: (playback.cues.iter())
+                .map(|cue| {
+                    (items.iter())
+                        .map(|i| {
+                            // PAL-11: a reference is what its palette gives now.
+                            let v = *cue.values.get(i)?.get(name)?;
+                            on(i).then(|| {
+                                resolve_stored(palettes, *i, lamp.fixture, lamp.mode, name, v)
+                            })
+                        })
+                        .collect()
+                })
+                .collect(),
+            states: &states,
+            lit: &lit,
+            parts: (items.iter().enumerate())
+                .filter(|(_, i)| if i.cell.is_none() { own } else { on(i) })
+                .map(|(k, _)| k)
+                .collect(),
+            was: *was,
         };
-        for (name, was, parts) in &emitters {
-            for part in parts {
-                let Some((on, v)) = held_by(&cue.values, *part, name) else {
-                    continue;
-                };
-                // PAL-11: a reference is what its palette gives now.
-                let v = resolve_stored(palettes, on, lamp.fixture, lamp.mode, name, v);
-                let key = (*part, (*name).clone());
-                covered.insert(key.clone());
-                if v == *was {
-                    stays.remove(&key);
-                } else {
-                    stays.insert(key);
-                }
+        // Whichever adds the fewest values that are not just the old default.
+        let copies = |m: &[(usize, usize, Value)]| m.iter().filter(|(.., v)| v != was).count();
+        let mut missing = look.missing(true);
+        if copies(&missing) > 0 {
+            let per_cell = look.missing(false);
+            if copies(&per_cell) < copies(&missing) {
+                missing = per_cell;
             }
         }
-        let value = (cue.values.iter())
-            .any(|(i, a)| i.fixture == lamp.id() && a.keys().any(|n| lamp.has(n)));
-        let effect = cue.effects.iter().any(|e| {
-            e.members.iter().any(|m| m.fixture == lamp.id())
-                && e.attributes.iter().any(|n| lamp.has(n))
-        });
-        if !value && !effect {
-            continue;
-        }
-        let held = cue.values.entry(item).or_default();
-        if !held.contains_key(DIMMER) {
-            held.insert(DIMMER.to_string(), Stored::Value(Value::Level(1.0)));
+        puts.extend(
+            (missing.into_iter()).filter_map(|(k, part, v)| Some((k, *items.get(part)?, name, v))),
+        );
+    }
+    for (k, on, name, v) in puts {
+        if let Some(cue) = playback.cues.get_mut(k) {
+            (cue.values.entry(on).or_default()).insert(name.clone(), Stored::Value(v));
+            // CUE-61: never both on and off.
+            if let Some(off) = cue.dormant.get_mut(&on) {
+                off.remove(name);
+            }
+            cue.dormant.retain(|_, a| !a.is_empty());
+            added.insert((on, name.clone()));
             changed.insert(k);
         }
-        for (name, was, parts) in &emitters {
-            let mut missing: Vec<Item> = (parts.iter())
-                .filter(|p| !covered.contains(&(**p, (*name).clone())))
-                .copied()
-                .collect();
-            if missing.len() == parts.len() {
-                missing = vec![item]; // no cell has one of its own: once, for the lamp
-            }
-            for part in missing {
-                let held = cue.values.entry(part).or_default();
-                held.insert((*name).clone(), Stored::Value(*was));
-                // CUE-61: never both on and off; on, it is as dark as off was.
-                if let Some(off) = cue.dormant.get_mut(&part) {
-                    off.remove(*name);
-                }
-                added.insert((part, (*name).clone()));
+    }
+    for (k, cue) in playback.cues.iter_mut().enumerate() {
+        if touched.get(k) == Some(&true) {
+            let held = cue.values.entry(item).or_default();
+            if !held.contains_key(DIMMER) {
+                held.insert(DIMMER.to_string(), Stored::Value(Value::Level(1.0)));
                 changed.insert(k);
             }
         }
-        cue.dormant.retain(|_, a| !a.is_empty());
     }
     (changed, added)
 }

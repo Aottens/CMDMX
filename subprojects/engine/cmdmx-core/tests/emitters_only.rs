@@ -751,9 +751,6 @@ fn pat_54_an_emitter_an_earlier_cue_held_stays_where_it_was() {
             }
             e.tick(1.025);
             assert_eq!(bytes(&e, 2), [128, dmx], "{cool}, in cue 2: {in_cue_2}");
-            if cool == 1.0 {
-                continue; // At full it cannot be told from the new default on undo: FIX-242.
-            }
             h.undo(&mut e).unwrap();
             e.tick(1.05);
             assert_eq!(bytes(&e, 2), [128, dmx], "undone");
@@ -1071,5 +1068,119 @@ fn pat_54_fx_27_a_block_cue_keeps_the_spread_after_a_reopen() {
             spread |= want[1] != want[3];
         }
         assert!(spread, "the lamps differ");
+    }
+}
+
+/// PAT-54, against the engine itself: random lists on a lamp of two white cells and a UV. Every
+/// cue that lights the lamp looks as in the show that was never updated, whether the update came
+/// before the list or while any cue of it was up.
+#[test]
+fn pat_54_every_cue_looks_the_same_after_the_update() {
+    let new = lamp(
+        &[
+            ("White 1", "IntensityWhite"),
+            ("White 2", "IntensityWhite"),
+            UV,
+        ],
+        &[&[0], &[1]],
+    );
+    let (_, id) = rig(&old(&new));
+    let mut seed = 54_u32;
+    let mut next = |n: u32| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 16) % n
+    };
+    let mut template = {
+        let (mut e, id) = rig(&old(&new));
+        record(&mut e, id, &[("UV", 0.5)], false);
+        for _ in 0..3 {
+            record(&mut e, id, &[("UV", 0.5)], true);
+        }
+        e.to_show(meta())
+    };
+    for show in 0..400 {
+        let pb = &mut template.playbacks.playbacks[0];
+        pb.list.tracking = next(3) > 0;
+        let p = pb.id;
+        for cue in &mut pb.cues {
+            cue.track = [
+                Track::Track,
+                Track::Track,
+                Track::Block,
+                Track::CueOnly,
+                Track::Solo,
+            ][next(5) as usize];
+            cue.values.clear();
+            for (item, name) in [
+                (Item::fixture(id), "White"),
+                (Item::cell(id, 1), "White"),
+                (Item::cell(id, 2), "White"),
+                (Item::fixture(id), "UV"),
+            ] {
+                let level = [None, None, Some(0.0), Some(0.4), Some(0.8)][next(5) as usize];
+                if let Some(v) = level {
+                    (cue.values.entry(item).or_default())
+                        .insert(name.into(), Value::Level(v).into());
+                }
+            }
+        }
+        // Whether the Dimmer the update adds is in the state of the cue.
+        let lit: Vec<bool> = (0..pb.cues.len())
+            .map(|k| {
+                let own = |i: usize| !pb.cues[i].values.is_empty();
+                let alone =
+                    !pb.list.tracking || matches!(pb.cues[k].track, Track::Block | Track::Solo);
+                let first = (0..k).rev().find(|&i| pb.cues[i].track == Track::Block);
+                own(k)
+                    || !alone
+                        && (first.unwrap_or(0)..k).any(|i| {
+                            own(i) && !matches!(pb.cues[i].track, Track::CueOnly | Track::Solo)
+                        })
+            })
+            .collect();
+        let cues: Vec<_> = (pb.cues.iter())
+            .map(|c| (c.track, c.values.clone()))
+            .collect();
+        let tracking = pb.list.tracking;
+        // `at`: the cue that is up during the update; `None` before the list starts.
+        let play = |at: Option<Option<usize>>| {
+            let (mut e, _) = Engine::from_show(&template);
+            if at == Some(None) {
+                e.update_profile("K", new.clone()).unwrap();
+            }
+            e.set_fader(p, 1.0, 0.0).unwrap();
+            e.tick(0.0);
+            (0..4)
+                .map(|k| {
+                    let t = k as f64;
+                    if k > 0 {
+                        go(&mut e, p, t);
+                    }
+                    e.tick(t + 0.3);
+                    if at == Some(Some(k)) {
+                        e.update_profile("K", new.clone()).unwrap();
+                        e.tick(t + 0.4);
+                    }
+                    bytes(&e, 3)
+                })
+                .collect::<Vec<_>>()
+        };
+        let before = play(None);
+        for at in [None, Some(0), Some(1), Some(2), Some(3)] {
+            let after = play(Some(at));
+            for k in at.unwrap_or(0)..4 {
+                let want = if lit[k] {
+                    before[k].clone()
+                } else {
+                    vec![0; 3]
+                };
+                assert_eq!(
+                    after[k],
+                    want,
+                    "show {show}, cue {}, updated in {at:?}, tracking {tracking}: {cues:#?}",
+                    k + 1
+                );
+            }
+        }
     }
 }

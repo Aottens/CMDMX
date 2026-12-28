@@ -1495,13 +1495,25 @@ impl Engine {
         let Some(new) = resolve_mode(&self.profiles, fixture) else {
             return;
         };
+        let item = Item::fixture(id);
+        let proposed = |name: &str| {
+            (self.states.iter().filter(|(_, s)| s.is_active())).any(|(p, s)| {
+                (self.playbacks.get(p)).is_some_and(|p| match is_list(p) {
+                    true => s.run.attributes().any(|(i, n)| i == item && n == name),
+                    false => (p.values().and_then(|v| v.get(&item)))
+                        .is_some_and(|a| a.contains_key(name)),
+                })
+            })
+        };
         let next: BTreeMap<String, Value> = new
             .logical_attributes()
             .filter(|l| l.kind == AttributeKind::Ltp)
             .map(|l| {
                 let old_default = old.and_then(|m| m.logical(l.name)).map(|o| o.default);
                 let value = (held.get(l.name).copied())
-                    .filter(|v| l.default.same_kind(v) && Some(*v) != old_default)
+                    .filter(|v| {
+                        l.default.same_kind(v) && (Some(*v) != old_default || proposed(l.name))
+                    })
                     .unwrap_or(l.default);
                 (l.name.to_string(), value)
             })
