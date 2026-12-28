@@ -1459,7 +1459,8 @@ pub(crate) struct CellLimit {
     pub(crate) most: f32,
     /// The cell's factor at the Release, or the lowest since: under a Limit master it may not rise.
     pub(crate) from: f32,
-    /// A dip or an effect made that factor: it stays. Else the cell's released levels rise to full (PRG-47).
+    /// A dip or an effect made that factor, or the limit started anew over an older one (FIX-224): it stays. Else the
+    /// cell's released levels rise to full (PRG-47).
     pub(crate) steady: bool,
 }
 
