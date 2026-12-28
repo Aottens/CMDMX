@@ -105,7 +105,7 @@ struct DeckPanel: View {
 
     private func clearPage(_ page: Int, mapping: String) {
         let n = deckKeys(on: page)
-        guard confirm("Clear page \(page)? It holds \(n) keys.", ok: "Clear") else { return }
+        guard confirm("Clear page \(page)? It holds \(counted(n, "key")).", ok: "Clear") else { return }
         engine.controlDeckClear(mapping, page: page)
     }
 

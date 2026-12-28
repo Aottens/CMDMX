@@ -29,7 +29,7 @@ struct OutputView: View {
                     Text(verbatim: "Universe \(u): \(n) fixture\(n == 1 ? "" : "s"), no output").font(Typo.ui(11)).foregroundStyle(t.amber)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                PanelWindow(title: "Output", info: "\(rows.count) nodes", framed: true, accessory: { EmptyView() }) {
+                PanelWindow(title: "Output", info: counted(rows.count, "node"), framed: true, accessory: { EmptyView() }) {
                     // Each cell gets `engine` again: after a reconnect rebuilds the rows, macOS Table cells
                     // can lose the inherited environment object, and reading it then traps.
                     Table(rows) {

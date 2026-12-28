@@ -88,6 +88,12 @@ private struct MediaWindow: View {
             HStack(spacing: 0) {
                 Group { if asList { list } else { grid } }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay {   // FIX-232: say why the list is empty; clicks and drops pass through
+                        if visible.isEmpty {
+                            Text(engine.media.isEmpty ? "None in the library" : "No match").font(Typo.ui()).foregroundStyle(t.fg3)
+                                .allowsHitTesting(false)
+                        }
+                    }
                 VLine()
                 detail.frame(width: 300)
             }

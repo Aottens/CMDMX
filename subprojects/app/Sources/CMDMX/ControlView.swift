@@ -198,7 +198,7 @@ private struct OSCPanel: View {
 
     var body: some View {
         let osc = engine.control.osc
-        PanelWindow(title: "OSC", info: osc.errors == 0 ? "" : "\(osc.errors) errors", framed: true, accessory: { EmptyView() }) {
+        PanelWindow(title: "OSC", info: osc.errors == 0 ? "" : counted(Int(osc.errors), "error"), framed: true, accessory: { EmptyView() }) {
             VStack(alignment: .leading, spacing: 6) {
                 labelled("Enabled") {
                     Toggle("", isOn: Binding(get: { osc.enabled }, set: { engine.controlOsc(["enabled": $0]) }))
@@ -350,6 +350,7 @@ private struct BindingsPanel: View {
     private func header(_ info: ControlMappingInfo?) -> some View {
         HStack(spacing: 8) {
             Picker("", selection: $mappingName) {
+                if mappingName == nil { Text("–").tag(String?.none) }   // FIX-231: nil needs a tag
                 ForEach(engine.control.mappings, id: \.name) { Text($0.name + ($0.profile ? " (profile)" : "")).tag(String?.some($0.name)) }
             }.labelsHidden().frame(width: 200)
             if let info {

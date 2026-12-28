@@ -262,7 +262,7 @@ private struct CueListWindow: View {
         let titles = times ? ["Q", "Legend"] + Self.timeColumns.map(\.1) + [""] : Self.titles
         let widths = times ? Self.timeWidths : Self.widths
         PanelWindow(title: memory.map { "Cue · \($0.homeHandle)" } ?? list.map { "Cue list · \($0.shownLegend)" } ?? "Cue list",
-                    info: memory.map(\.shownLegend) ?? list.map { "\($0.homeHandle) · \($0.stored.cues.count) cues" } ?? "No cue list connected",
+                    info: memory.map(\.shownLegend) ?? list.map { "\($0.homeHandle) · \(counted($0.stored.cues.count, "cue"))" } ?? "No cue list connected",
                     accessory: {
                         if list != nil {
                             if (list?.live.cue?.midMoving ?? 0) > 0 {   // CUE-78
@@ -547,7 +547,7 @@ private struct CueViewWindow: View {
         let reply = engine.cueView.flatMap { $0.playback == ref.playback && $0.cue == ref.cue ? $0 : nil }
         let fixtures = Dictionary(engine.fixtures.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         PanelWindow(title: "Cue view · \(cueName(ref.cue, chase: list?.isChase == true))",
-                    info: "\(list?.homeHandle ?? "?") · \(reply.map { "\(Set($0.fixtures.map(\.fixture)).count) fixtures" } ?? "…")",
+                    info: "\(list?.homeHandle ?? "?") · \(reply.map { counted(Set($0.fixtures.map(\.fixture)).count, "fixture") } ?? "…")",
                     accessory: {
                         Button("Back to list") { ui.cueView = nil; ui.cueValue = nil; ui.cueRemoveConfirm = false }
                             .buttonStyle(FlatButton(compact: true))
@@ -653,7 +653,7 @@ private struct CueViewWindow: View {
         let name = e.look ?? e.shape.title
         let count = e.members.count
         return VStack(spacing: 0) {
-            Text("\(name) · \(e.attributes.joined(separator: ", ")) · \(count) \(count == 1 ? "fixture" : "fixtures")")
+            Text("\(name) · \(e.attributes.joined(separator: ", ")) · \(counted(count, "fixture"))")
                 .foregroundStyle(e.from == ref.cue ? t.fg : t.magenta)
                 .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 .font(Typo.mono(11))

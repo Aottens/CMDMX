@@ -20,7 +20,8 @@ The demo show (IPC-14) uses universe 1 channels 1–150.
 - [ ] The Add panel is a full-width strip above the patch table, the Selected panel at the right;
       it has one search field and the columns Manufacturer, Model and Mode
 - [ ] With an empty search the Manufacturer column lists every manufacturer with its number of
-      models, and "In this show" on top with the number of profiles patched in the demo
+      models, and "In this show" on top with the number of profiles patched in the demo;
+      Model says "Pick a manufacturer or search" (FIX-232)
 - [ ] Type `phantom`: the manufacturers narrow to those with a matching model, counts are the
       matches; Model lists every match prefixed with its manufacturer, each with its number of modes
 - [ ] Click Showtec: Model shows only Showtec's matches without the prefix; type `phantom 25`,

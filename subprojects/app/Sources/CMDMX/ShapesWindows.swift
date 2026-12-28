@@ -237,7 +237,7 @@ struct LooksWindow: View {
         let pool = mode == .palettes ? engine.palettes.filter { !$0.effects.isEmpty } : []
         PanelWindow(
             title: "Looks",
-            info: mode == .palettes ? "\(pool.count) palettes" : mode == .shapes ? "raw shapes" : "\(runnable.count) of \(catalogue.looks.count) fit",
+            info: mode == .palettes ? counted(pool.count, "palette") : mode == .shapes ? "raw shapes" : "\(runnable.count) of \(catalogue.looks.count) fit",
             accessory: {
                 HStack(spacing: 2) {
                     Button("Looks") { mode = .looks }.buttonStyle(ModeButton(on: mode == .looks))
@@ -543,7 +543,7 @@ struct EffectWindow: View {
         let recording = entry.flatMap { $0.recording ? $0.id : nil }
         PanelWindow(
             title: "Effect",
-            info: entry.map { "\($0.members.count) fixtures" } ?? "",
+            info: entry.map { counted($0.members.count, "fixture") } ?? "",
             accessory: { EmptyView() }
         ) {
             if programmer.effects.isEmpty {
