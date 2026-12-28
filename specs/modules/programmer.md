@@ -175,7 +175,7 @@ editing the line (Back, Exit) stays in the client.
   again overwrites them. Locate with no targets is refused; Locate counts as a programmer
   change for PRG-03.
 - **PRG-39** Highlight values. Per target: an intensity attribute its `highlight` value, else 1.0;
-  Colour open white; an extra emitter 0; any other attribute with a `highlight` value that
+  Colour open white; an extra emitter 0, but in a mode that mixes no colour its `highlight` value (LIB-08), else 0; any other attribute with a `highlight` value that
   value; every other attribute is left alone. Lowlight sets only the intensity attributes of the
   other selected fixtures. Highlight replaces the base value after the merge (ENG-14), so group
   masters, the Grand Master and DBO still act on it. It follows the targets as Fix ±1 steps.

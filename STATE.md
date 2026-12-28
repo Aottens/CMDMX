@@ -12,7 +12,7 @@ files in `records/`. `scripts/records.py` shows them together, `scripts/dashboar
 2. Before 1.0 (owner): FIX-139; then the LD run (REL-35), his word; a patch: REL-26.
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. Releases get themes (`DECISIONS.md`, 2026-12-26): effects first; proposed: playing live (SPG-01), timeline (TLB-03).
-5. Fixture extras wait on XTR-07's run; the lamps blackout passes by on two choices of the owner (LIB-08, LIB-47).
+5. Fixture extras wait on XTR-07's run.
 6. The service candidate carries CMDMXVIZ as a preview (60 fps measured with the Demo rig) and a second Mac (IDEA-77).
 
 ## Good to know

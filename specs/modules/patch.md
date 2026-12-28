@@ -386,14 +386,28 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   first GDTF is new and whose last fixture clashes: the user profiles folder, the show and the show folder hold the
   same files and bytes as before).
 - **PAT-54** **A lamp blackout cannot darken says so** (FIX-112; approved by owner 2026-12-16 (#561)). Patching a fixture, opening a show and
-  Update profile give one message per profile and mode that has an attribute of group I, none of them HTP, and no virtual
+  Update profile give one message per profile and mode that has an attribute of group I or an emitter, none of them HTP (a haze level or its fan does not count, LIB-52..54), and no virtual
   dimmer: "SlimPAR 38, 7 channel (101–108): blackout and the masters do not darken it: its profile has no dimmer." When
   the library's copy would mend it: "… Update from library mends it." (PAT-42); when PAT-42 would refuse that copy, its reason comes
   instead: "… Update from library would mend it, but Master Dimmer is used by cue 1 of list 1." It is a notice: nothing is refused or
   changed. The library is read outside the tick, and the message waits for it.
   Update profile (PAT-42) is also refused when the new copy makes a Dimmer out of a channel (LIB-49, 50) whose old attribute
   stored content still holds, even under the same name: a cue that opened the lamp with its Shutter would leave it dark.
-  Tests `pat_54_…` (patch, open, mended by an update, an update a cue would refuse, that refusal (DIM-03), a lamp with a virtual dimmer is silent, ten
+  **An update that gives a lamp with only emitters its virtual Dimmer keeps the looks** (LIB-08; owner, 2026-12-28). In the same undo step:
+  - a cue that holds a value or an effect on an emitter of the lamp, or of one of its cells, gets the lamp's Dimmer at 1.0, and so does the
+    programmer (with Locate's values) when it holds one;
+  - an emitter of the lamp that such a cue does not hold, and that no earlier cue of its list held, is added at the old default, so it does
+    not come up with the new one;
+  - a palette gets the same for the lamp at each level that holds an emitter above 0: per fixture, or shared for its type (also for a
+    global level). An emitter that is off in a cue (CUE-61) adds nothing.
+
+  A shared level that another mode of the type with a dimmer of its own would read too is given per fixture instead.
+  The output is the same on the next tick for a look that is up with its fader and the masters at full, and DBO then darkens it. The notice says "Added Dimmer to
+  3 cues and 1 palette". What differs after: on release the lamp goes out instead of holding its white, and a fade from dark starts
+  slower, as level and white rise together; a fader or master below full dims it; in a chase or a list without tracking it goes out in a cue
+  that does not hold it; white that a released look left on goes out; with two looks up that each hold one of the lamp's whites, the later one
+  sets the other to its old default. Editing a profile (LIB-25) follows the same rule.
+  Tests `pat_54_…` (patch, open, a lamp with only emitters, a look with White before and after an update, mended by an update, an update a cue would refuse, that refusal (DIM-03), a lamp with a virtual dimmer is silent, ten
   fixtures give one message).
 
 ### Haze and the masters (IDEA-94)

@@ -476,14 +476,15 @@ impl Mode {
         self.virtual_dimmer && self.attribute(DIMMER).is_none()
     }
 
-    /// PAT-54: has intensity, none of it HTP, and no virtual dimmer: blackout cannot darken it.
+    /// PAT-54: has intensity or emitters, none of them HTP, and no virtual dimmer: blackout
+    /// cannot darken it.
     pub fn undimmed(&self) -> bool {
-        let mut intensity = (self.attributes.iter())
+        let mut light = (self.attributes.iter())
             .chain(self.cells.iter().flat_map(|c| &c.attributes))
-            .filter(|a| a.group == AttributeGroup::I)
+            .filter(|a| a.group == AttributeGroup::I || a.emitter)
             .peekable();
-        intensity.peek().is_some()
-            && intensity.all(|a| a.kind != AttributeKind::Htp)
+        light.peek().is_some()
+            && light.all(|a| a.kind != AttributeKind::Htp)
             && !self.has_virtual_dimmer()
     }
 

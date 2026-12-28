@@ -1,7 +1,7 @@
 # Module spec: fixture-library (LIB)
 
 Owner: `cmdmx-core::library` (model, parsing, conversion; pure) and `cmdmx-daemon` (reading files,
-the bundled QLC+ library). Status: **LIB-01..16 approved by owner 2026-10-17 (P1-01); LIB-17 approved by owner 2026-10-17 (generic emitters); LIB-18 approved by owner 2026-10-17 (import conventions); LIB-14 detail and LIB-18 tolerance approved by owner 2026-10-17 (VS2-11); LIB-19..27 approved by owner 2026-10-23 (P1-14); LIB-28..35 approved by owner 2026-10-27 (P1-12); LIB-35 amendment approved by owner 2026-10-27 (VS2-43); LIB-36..39 approved by owner 2026-10-28 (P1-22, IDEA-32)**; LIB-47..51 approved by owner 2026-12-16 (#561). Decisions: ADR-006 (own
+the bundled QLC+ library). Status: **LIB-01..16 approved by owner 2026-10-17 (P1-01); LIB-17 approved by owner 2026-10-17 (generic emitters); LIB-18 approved by owner 2026-10-17 (import conventions); LIB-14 detail and LIB-18 tolerance approved by owner 2026-10-17 (VS2-11); LIB-19..27 approved by owner 2026-10-23 (P1-14); LIB-28..35 approved by owner 2026-10-27 (P1-12); LIB-35 amendment approved by owner 2026-10-27 (VS2-43); LIB-36..39 approved by owner 2026-10-28 (P1-22, IDEA-32)**; LIB-47..51 approved by owner 2026-12-16 (#561); LIB-08 and LIB-47 extended: choices by the owner 2026-12-28, text checked by the spec reader. Decisions: ADR-006 (own
 model, importers, QLC+ first), ADR-005 (target colour, direct emitters), ADR-010 (automatic
 emitter mixing). Reference: QLC+ fixture
 definition format (`.qxf`, `engine/src/qlcchannel.h` presets), Titan *Personality Builder*.
@@ -95,6 +95,16 @@ model, and a show carries the profiles it uses.
   degree display on the wheels and position palettes; nothing depends on them yet.
 - **LIB-08** A mode that mixes colour but has no Dimmer gets `virtual_dimmer = true` (Showtec LED
   Par 56 "6 Channel"). A mode with both a master dimmer and colour channels does not.
+  **A lamp with only emitters** (White, UV, Amber, … in the mode or its cells, and no colour mixing: American DJ UV COB Cannon,
+  Varytec LED Bar 240/8 CW/WW) gets one too, when nothing in it dims once LIB-47..50 are done: no HTP attribute of group I but a haze level or its fan (LIB-52..54), and
+  no channel with a dimmer's name that those criteria left alone (ADJ Fusion FX Bar 5's "Moon Flower Dimmer / Strobe": a Dimmer for
+  its white LEDs would hide from PAT-54 that the rest stays lit), and not with one or two of red, green and
+  blue (Chauvet COLORstrip Mini: "Blue", with red and green on a channel that also picks programs). In such a mode the emitters with the word
+  *white* in their name have `default`, `locate` and `highlight` 1.0 and the others 0; without a white one, all have 1.0 (owner,
+  2026-12-28). So the Dimmer alone, Locate and Highlight light the lamp white, with amber and UV off, as open white does for a lamp that
+  mixes colour (LIB-03, PRG-38, PRG-39). This holds for QLC+ and GDTF files and wins over a 0 in the file; a value above 0 in the file stays. A typed channel list (LIB-11) follows the same rule. A profile already in a show changes only by
+  Update from library (PAT-42, PAT-54), and one the user saved in the library before (LIB-12) stays as it was saved. Tests `lib_08_…` (one and two emitters, per cell, a strobe beside them, numbered dimmers beside
+  them, a part's dimmer, a channel list, output under the Grand Master, DBO and Locate, the whole set).
 - **LIB-09** Every mode of the file is imported with its QLC+ name and footprint. Scenario test:
   the QLC+ files for Shehds LED Beam+Wash 19x15W RGBW Zoom, Showtec LED Par 56 and Pro-Lights
   LumiPar 7QPro are checked into `tests/fixtures/qlcplus/` with their expected profiles; the
@@ -455,12 +465,17 @@ that also strobe, which are DIM-03's.
 the virtual dimmer for the real one. Fixtures with a mode blackout passes by: 151, from 268; most are strobes without an open position, lasers and
 fog machines, thirteen have a channel that could do it (FIX-127).
 
+**What FIX-234 and FIX-235 changed** (the same count, by FIX-234's wider PAT-54): 30 fixtures (38 modes) have only
+emitters and got a virtual Dimmer, one fixture
+(MARQ, 2 modes) two HTP sides; every other mode is the same. Lasers and pattern LEDs beside such emitters (Stairville All FX Bar) are not
+the Dimmer's, as with any lamp that mixes colour.
+
 **What FIX-127 changed** (the same count, on top of DIM-03): 6 fixtures, 7 modes, all of which blackout passed by; every other mode is the same.
 145 fixtures (171 modes) are left. A name may now say which of the lamp's modes it belongs to ("5ch", "8/10ch", "5ch mode": no number, no
 unknown word), and a shutter's may say *shaking*, *blackout* and *must be open*. A range "Blackout Open" is open and "Blackout 0-100%" dims.
 Seven of the thirteen stay as they were, and PAT-54 names them:
 - *A part's dimmer* (LIB-47): ADJ Fusion FX Bar 5 (the moon flower; its white LEDs and lasers go on), Chauvet FXpar 3 and FXpar 9 (the pars, not
-  the strobes; in the FXpar 9's 22 channels it would also drive out the virtual dimmer of the colours), MARQ Gesture Beam Wash 102 in 7 channels
+  the strobes; in the FXpar 9's 22 channels it would also drive out the virtual dimmer of the colours), MARQ Gesture Beam Wash 102 in 7 channels, until FIX-235
   (one for side A, one for side B; a letter cannot count as a number, as "B Dim" is the blue of the Shehds Big Bee Eyes).
 - *Two dimming ranges* (LIB-49): Futurelight DJ-Color200, a spot and a wash on one channel; a Dimmer on one could not reach the other.
 - *Lamp control:* Showtec Explorer 575. Split, its other half would be called Strobe and put the lamp out at 60–69, and lamp on would not leave
@@ -487,6 +502,10 @@ that scales the whole byte pushes the lamp through its strobe. How the consoles'
   (LIB-49), else the shutter of LIB-50. A cell's channels are read the same way, and there the part may be named
   ("Group A Value", FIX-110). Outside a cell a part's dimmer ("Background Dimmer"), a curve, a speed and fog do not count.
   The importers are QLC+'s and GDTF's. A channel list (LIB-11) is no import: an `Other` channel stays what the user asked for.
+  **A dimmer per side.** Two or more dimmers of a mode whose names differ only in one letter, and those letters run A, B, … without a
+  gap ("A Master Dimmer" and "B Master Dimmer", MARQ Gesture Beam Wash 102 in 7 channels), count as numbered dimmers (LIB-48): they keep
+  their names and become HTP, so masters, DBO and `@` reach each side. "G Dim" and "B Dim" (Shehds Big Bee Eyes) are colours: no A.
+  In a mode with a virtual Dimmer (the same lamp in 15 channels) the sides stay as they are, as LIB-48 says of numbered dimmers.
   Tests `lib_47_…` (each kind from a real file of the set, and what does not count).
 - **LIB-48** **A channel that only dims is the Dimmer.** When its ranges run from dark at 0 up to full at the top, or it
   has none, it becomes Dimmer (I, HTP) with its fine byte and slots. So masters, DBO, `@`, Locate, palettes and the

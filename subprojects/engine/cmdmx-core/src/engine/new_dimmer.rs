@@ -1,0 +1,216 @@
+//! PAT-54: an update that gives a lamp with only emitters its virtual Dimmer keeps the looks.
+//! What was stored said nothing about a Dimmer, so it would play dark; it gets the Dimmer at full,
+//! and the emitters it did not hold stay at the value they had then.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::{hidden, is_list, resolve_mode, Engine};
+use crate::attribute::{AttributeGroup, AttributeKind};
+use crate::palette::{GlobalValue, Palette};
+use crate::patch::{Fixture, FixtureId};
+use crate::playback::{Origin, Playback, PlaybackState};
+use crate::profile::{Mode, Profile, DIMMER};
+use crate::programmer::Item;
+use crate::value::{Stored, Value};
+
+/// A fixture that just got the virtual Dimmer.
+pub(crate) struct Lamp<'a> {
+    pub(crate) fixture: &'a Fixture,
+    mode: &'a Mode,
+    /// Name, old default and new default of each emitter.
+    pub(crate) emitters: Vec<(String, Value, Value)>,
+}
+
+impl Lamp<'_> {
+    pub(crate) fn id(&self) -> FixtureId {
+        self.fixture.id
+    }
+
+    pub(crate) fn has(&self, name: &str) -> bool {
+        self.emitters.iter().any(|(n, ..)| n == name)
+    }
+}
+
+/// The lamp of a fixture that went from nothing that dims to a virtual Dimmer, without colour.
+fn gained<'a>(fixture: &'a Fixture, old: &Mode, new: &'a Mode) -> Option<Lamp<'a>> {
+    let dimmed = (old.attributes.iter())
+        .chain(old.cells.iter().flat_map(|c| &c.attributes))
+        .any(|a| a.group == AttributeGroup::I && a.kind == AttributeKind::Htp);
+    if dimmed || old.has_virtual_dimmer() || !new.has_virtual_dimmer() || new.has_colour() {
+        return None;
+    }
+    let emitters: Vec<_> = (new.logical_attributes())
+        .filter(|l| l.emitter)
+        .map(|l| {
+            let was = old.logical(l.name).map_or(Value::Level(0.0), |o| o.default);
+            (l.name.to_string(), was, l.default)
+        })
+        .collect();
+    (!emitters.is_empty()).then_some(Lamp {
+        fixture,
+        mode: new,
+        emitters,
+    })
+}
+
+/// The cues of one playback; returns those that got something (by index) and what was added.
+fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<String>) {
+    let item = Item::fixture(lamp.id());
+    let (mut changed, mut added) = (BTreeSet::new(), BTreeSet::new());
+    // The emitters an earlier cue of the list holds: those track on.
+    let mut earlier: BTreeSet<String> = BTreeSet::new();
+    for (k, cue) in playback.cues.iter_mut().enumerate() {
+        let value = (cue.values.iter())
+            .any(|(i, a)| i.fixture == lamp.id() && a.keys().any(|n| lamp.has(n)));
+        let effect = cue.effects.iter().any(|e| {
+            e.members.iter().any(|m| m.fixture == lamp.id())
+                && e.attributes.iter().any(|n| lamp.has(n))
+        });
+        if value || effect {
+            let held = cue.values.entry(item).or_default();
+            if !held.contains_key(DIMMER) {
+                held.insert(DIMMER.to_string(), Stored::Value(Value::Level(1.0)));
+                changed.insert(k);
+            }
+            for (name, was, _) in &lamp.emitters {
+                if !earlier.contains(name) && !held.contains_key(name) {
+                    held.insert(name.clone(), Stored::Value(*was));
+                    added.insert(name.clone());
+                    changed.insert(k);
+                }
+            }
+        }
+        let own = cue.values.get(&item).into_iter().flat_map(|a| a.keys());
+        earlier.extend(own.filter(|n| lamp.has(n)).cloned());
+    }
+    (changed, added)
+}
+
+/// A playback that is up: where it releases to follows the new default, as `held` does (LIB-25);
+/// an emitter added here releases to the value it was added at.
+fn origins(state: &mut PlaybackState, lamp: &Lamp, added: &BTreeSet<String>) {
+    for (item, attributes) in &mut state.from {
+        if item.fixture != lamp.id() {
+            continue;
+        }
+        for (name, was, now) in &lamp.emitters {
+            if let Some(o) = attributes.get_mut(name).filter(|o| o.value == *was) {
+                o.value = *now;
+            }
+        }
+    }
+    for (name, was, _) in lamp.emitters.iter().filter(|e| added.contains(&e.0)) {
+        let origin = Origin {
+            value: *was,
+            lag: 0.0,
+        };
+        (state.from.entry(Item::fixture(lamp.id())).or_default())
+            .entry(name.clone())
+            .or_insert(origin);
+    }
+}
+
+/// A palette, at each level that holds an emitter of the lamp above 0; `true` when it got
+/// something. `alone`: every patched lamp of the type gained the Dimmer; else what is shared would
+/// put another mode's own dimmer at full, so the lamp gets it for itself.
+fn palette(p: &mut Palette, lamp: &Lamp, alone: bool) -> bool {
+    let (id, key) = (lamp.id(), &lamp.fixture.profile);
+    let lit = |a: &BTreeMap<String, Value>| a.iter().any(|(n, v)| lamp.has(n) && v.level() > 0.0);
+    let mut changed = false;
+    let global = p
+        .global
+        .iter()
+        .any(|(n, v)| matches!(v, GlobalValue::Value(v) if lamp.has(n) && v.level() > 0.0));
+    let of_type = p.shared.get(key).is_some_and(lit)
+        || (p.shared_cells.get(key)).is_some_and(|c| c.values().any(lit));
+    let typed = global || of_type;
+    if typed && alone {
+        let shared = p.shared.entry(key.clone()).or_default();
+        for (name, was, _) in &lamp.emitters {
+            if !p.global.contains_key(name) && !shared.contains_key(name) {
+                shared.insert(name.clone(), *was);
+                changed = true;
+            }
+        }
+        if !shared.contains_key(DIMMER) {
+            shared.insert(DIMMER.to_string(), Value::Level(1.0));
+            changed = true;
+        }
+    }
+    if typed && !alone || p.fixtures.iter().any(|(i, a)| i.fixture == id && lit(a)) {
+        let item = Item::fixture(id);
+        let missing: Vec<_> = (lamp.emitters.iter())
+            .filter(|(n, ..)| p.resolve(item, lamp.fixture, lamp.mode, n).is_none())
+            .map(|(n, was, _)| (n.clone(), *was))
+            .collect();
+        let own = p.fixtures.entry(item).or_default();
+        for (name, was) in missing {
+            own.insert(name, was);
+            changed = true;
+        }
+        if !own.contains_key(DIMMER) {
+            own.insert(DIMMER.to_string(), Value::Level(1.0));
+            changed = true;
+        }
+    }
+    changed
+}
+
+impl Engine {
+    /// PAT-54: after the profile copy changed (`old` is what it was), in the same edit.
+    pub(super) fn keep_looks(&mut self, ids: &[FixtureId], old: &BTreeMap<String, Profile>) {
+        let lamps: Vec<Lamp> = (ids.iter())
+            .filter_map(|id| {
+                let fixture = self.fixtures.get(id)?;
+                let new = resolve_mode(&self.profiles, fixture)?;
+                gained(fixture, resolve_mode(old, fixture)?, new)
+            })
+            .collect();
+        if lamps.is_empty() {
+            return;
+        }
+        let mut cue_count: BTreeSet<(u32, usize)> = BTreeSet::new();
+        let mut palette_count: BTreeSet<u32> = BTreeSet::new();
+        let alone = lamps.len() == ids.len();
+        for lamp in &lamps {
+            for (&id, playback) in &mut self.playbacks {
+                let (changed, added) = cues(playback, lamp);
+                if let Some(state) = self.states.get_mut(&id).filter(|s| s.is_active()) {
+                    origins(state, lamp, &added);
+                    // CUE-53: a running list puts its current state on stage at the next tick.
+                    if !changed.is_empty() && is_list(playback) {
+                        state.run.edited = true;
+                    }
+                }
+                if !hidden(id) {
+                    cue_count.extend(changed.into_iter().map(|k| (id, k)));
+                }
+            }
+            for (&id, p) in &mut self.palettes {
+                if palette(p, lamp, alone) {
+                    palette_count.insert(id);
+                }
+            }
+            self.programmer.add_dimmer(lamp);
+            if let Some(frozen) = &mut self.blind {
+                frozen.add_dimmer(lamp);
+            }
+            if let Some(editing) = &mut self.editing {
+                editing.set_aside.add_dimmer(lamp);
+            }
+        }
+        let many = |n: usize, what: &str| {
+            (n > 0).then(|| format!("{n} {what}{}", if n == 1 { "" } else { "s" }))
+        };
+        let got: Vec<String> = [
+            many(cue_count.len(), "cue"),
+            many(palette_count.len(), "palette"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if !got.is_empty() {
+            (self.notices).push(format!("Added Dimmer to {}", got.join(" and ")));
+        }
+    }
+}

@@ -67,6 +67,48 @@ pub(super) fn settle(mode: &mut Mode, skip: &BTreeMap<u16, Vec<Slot>>, rep: &mut
         let outside = mixes(&mode.colour, &mode.attributes);
         mode.virtual_dimmer = !has(&mode.attributes) && (outside || lacks);
     }
+    white_dimmer(mode);
+}
+
+/// LIB-08: a lamp with only emitters that nothing dims gets a virtual Dimmer, and its white
+/// emitters (without one: all) are what the Dimmer, Locate and Highlight light.
+pub(super) fn white_dimmer(mode: &mut Mode) {
+    let atts = || (mode.attributes.iter()).chain(mode.cells.iter().flat_map(|c| &c.attributes));
+    // A channel with a dimmer's name; a curve or a mode of the dimmer is none.
+    let dims = |a: &AttributeDef| {
+        a.group == AttributeGroup::I
+            && !a.emitter
+            && (a.kind == AttributeKind::Htp
+                || Name::of(a, true).is_some_and(|n| n.dimmer)
+                    && !words(&a.name.to_lowercase())
+                        .any(|w| ["curve", "curves", "mode"].contains(&w)))
+    };
+    if mode.has_colour() || mode.virtual_dimmer || !atts().any(|a| a.emitter) || atts().any(dims) {
+        return;
+    }
+    // Blue without red and green: the rest of the colour sits on a channel no Dimmer scales.
+    let holds =
+        |c: &str| atts().any(|a| a.emitter && words(&a.name.to_lowercase()).any(|w| w == c));
+    let of_colour = ["red", "green", "blue"].iter().filter(|c| holds(c)).count();
+    if of_colour != 0 && of_colour != 3 {
+        return;
+    }
+    let white = |a: &AttributeDef| words(&a.name.to_lowercase()).any(|w| w == "white");
+    let any = atts().any(|a| a.emitter && white(a));
+    mode.virtual_dimmer = true;
+    let cells = mode.cells.iter_mut().flat_map(|c| &mut c.attributes);
+    for a in (mode.attributes.iter_mut())
+        .chain(cells)
+        .filter(|a| a.emitter)
+    {
+        let level = if !any || white(a) { 1.0 } else { 0.0 };
+        // A value above 0 of the file stays.
+        let or = |v: Option<f32>| v.filter(|v| *v > 0.0).or(Some(level));
+        if a.default <= 0.0 {
+            a.default = level;
+        }
+        (a.locate, a.highlight) = (or(a.locate), or(a.highlight));
+    }
 }
 
 /// LIB-48: the slots of a channel that dims but runs down and has nothing else but dark and open:
@@ -79,6 +121,47 @@ fn runs_down(a: &AttributeDef, skip: &BTreeMap<u16, Vec<Slot>>) -> Option<DimRan
     };
     let r = dim_range(slots).filter(|r| r.from > r.to)?;
     (slots.iter().all(|s| part(slots, s) != Part::Other)).then_some(r)
+}
+
+/// LIB-47: the dimmers of a side: names equal but for one letter, the letters a, b, ... without a
+/// gap, two or more, and a dimmer's name without the letter. Their indices; they count as numbered.
+fn sides(atts: &[AttributeDef], cell: bool) -> Vec<usize> {
+    // Keyed by the name without the letter, and where the letter stood.
+    let mut found: BTreeMap<(String, usize), Vec<(String, usize)>> = BTreeMap::new();
+    for (k, a) in atts.iter().enumerate() {
+        let name = a.name.to_lowercase();
+        let all: Vec<&str> = words(&name).collect();
+        for (at, letter) in all.iter().enumerate() {
+            if letter.len() != 1 || !letter.starts_with(|c: char| c.is_ascii_lowercase()) {
+                continue;
+            }
+            let rest: Vec<&str> = (all.iter().enumerate())
+                .filter(|(i, _)| *i != at)
+                .map(|(_, w)| *w)
+                .collect();
+            let mut bare = a.clone();
+            bare.name = rest.join(" ");
+            let dimmer = Name::of(&bare, cell).is_some_and(|n| n.dimmer && n.ok_dimmer);
+            if dimmer && !fog(&a.slots) {
+                let key = (bare.name, at);
+                found.entry(key).or_default().push((letter.to_string(), k));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for mut side in found.into_values() {
+        side.sort();
+        let run = side
+            .iter()
+            .zip('a'..='z')
+            .all(|((l, _), c)| l.starts_with(c));
+        if side.len() > 1 && run {
+            out.extend(side.iter().map(|(_, k)| *k));
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 fn scope(
@@ -105,12 +188,16 @@ fn scope(
         (a.kind == AttributeKind::Htp || only_dims(&a.slots)) && !skip.contains_key(&a.channel)
     };
     let exact = |a: &AttributeDef| a.group == AttributeGroup::I && !a.emitter && a.name == DIMMER;
+    let sides = sides(atts, cell);
     let numbered: Vec<usize> = (atts.iter().enumerate())
-        .filter(|(_, a)| named(a) == Some(true))
+        .filter(|(k, a)| sides.contains(k) || named(a) == Some(true))
         .map(|(k, _)| k)
         .collect();
     let pick = (atts.iter().position(exact))
-        .or_else(|| atts.iter().position(|a| named(a) == Some(false)))
+        .or_else(|| {
+            (atts.iter().enumerate())
+                .position(|(k, a)| !sides.contains(&k) && named(a) == Some(false))
+        })
         .or(match numbered.as_slice() {
             [k] => Some(*k),
             _ => None,

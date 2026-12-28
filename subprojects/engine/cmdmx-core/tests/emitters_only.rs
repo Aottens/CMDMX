@@ -1,0 +1,573 @@
+//! A lamp with only white, UV or amber LEDs gets a Dimmer (FIX-234): `fixture-library.md` LIB-08,
+//! `patch.md` PAT-54, `programmer.md` PRG-39.
+
+#![allow(
+    clippy::panic,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::indexing_slicing
+)]
+
+use cmdmx_core::attribute::AttributeGroup;
+use cmdmx_core::effect::{EffectApply, Shape, Wave};
+use cmdmx_core::engine::{Engine, Settings};
+use cmdmx_core::library::channel_list::{build, ChannelList, ChannelType};
+use cmdmx_core::library::qlcplus::import;
+use cmdmx_core::palette::{Cell, GlobalValue, Record, Timing, Window};
+use cmdmx_core::patch::PatchAdd;
+use cmdmx_core::playback::{AddCue, CueChange, ListAction, Playback, PlaybackRecord};
+use cmdmx_core::profile::{Mode, Profile};
+use cmdmx_core::programmer::Item;
+use cmdmx_core::show::{Meta, ShowPalette};
+use cmdmx_core::undo::History;
+use cmdmx_core::value::Value;
+
+/// (name, preset or "" for a channel of group Intensity); `heads` hold 0-based channels.
+fn lamp(channels: &[(&str, &str)], heads: &[&[u16]]) -> Profile {
+    let defs: String = (channels.iter())
+        .map(|(n, p)| match *p {
+            "" => format!(r#"<Channel Name="{n}"><Group Byte="0">Intensity</Group></Channel>"#),
+            p => format!(r#"<Channel Name="{n}" Preset="{p}"/>"#),
+        })
+        .collect();
+    let used: String = (channels.iter().enumerate())
+        .map(|(i, (n, _))| format!(r#"<Channel Number="{i}">{n}</Channel>"#))
+        .collect();
+    let heads: String = (heads.iter())
+        .map(|h| {
+            let c: String = h
+                .iter()
+                .map(|n| format!("<Channel>{n}</Channel>"))
+                .collect();
+            format!("<Head>{c}</Head>")
+        })
+        .collect();
+    let xml = format!(
+        r#"<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+        <Manufacturer>T</Manufacturer><Model>Lamp</Model><Type>Other</Type>
+        {defs}<Mode Name="M">{used}{heads}</Mode></FixtureDefinition>"#
+    );
+    import(&xml, "test.qxf").unwrap().profile
+}
+
+const WARM: (&str, &str) = ("Warm White", "IntensityWhite");
+const COOL: (&str, &str) = ("Cool White", "IntensityWhite");
+const AMBER: (&str, &str) = ("Amber", "IntensityAmber");
+const UV: (&str, &str) = ("UV", "IntensityUV");
+
+fn mode(p: &Profile) -> &Mode {
+    &p.modes[0]
+}
+
+/// The profile as a show from before this change holds it: no virtual Dimmer, emitters at 0.
+fn old(p: &Profile) -> Profile {
+    let mut p = p.clone();
+    let m = &mut p.modes[0];
+    m.virtual_dimmer = false;
+    for a in (m.attributes.iter_mut()).chain(m.cells.iter_mut().flat_map(|c| &mut c.attributes)) {
+        (a.default, a.locate, a.highlight) = (0.0, None, None);
+    }
+    p
+}
+
+fn rig(p: &Profile) -> (Engine, u32) {
+    let mut e = Engine::new(Settings::default());
+    e.add_profile("K", p.clone()).unwrap();
+    let ids = e
+        .patch_add(&PatchAdd {
+            profile: "K".into(),
+            mode: Some("M".into()),
+            count: 1,
+            universe: 1,
+            address: Some(1),
+            number: Some(1),
+        })
+        .unwrap();
+    (e, ids[0])
+}
+
+fn bytes(e: &Engine, n: u16) -> Vec<u8> {
+    (1..=n)
+        .map(|c| e.frame(1).unwrap().channel(c).unwrap())
+        .collect()
+}
+
+fn stored(e: &Engine) -> Vec<Playback> {
+    e.playbacks().cloned().collect()
+}
+
+#[test]
+fn lib_08_a_lamp_with_only_emitters_has_a_virtual_dimmer() {
+    for (what, p) in [
+        ("UV", lamp(&[UV], &[])),
+        ("two whites", lamp(&[WARM, COOL], &[])),
+        (
+            "a strobe beside it",
+            lamp(&[UV, ("Strobing", "ShutterStrobeSlowFast")], &[]),
+        ),
+        (
+            "per cell",
+            lamp(
+                &[WARM, COOL, ("White 3", "IntensityWhite")],
+                &[&[0], &[1], &[2]],
+            ),
+        ),
+    ] {
+        assert!(mode(&p).has_virtual_dimmer(), "{what}");
+        assert!(!mode(&p).undimmed(), "{what}");
+    }
+}
+
+#[test]
+fn lib_08_a_lamp_that_dims_otherwise_or_in_part_gets_none() {
+    for (what, p) in [
+        ("a Dimmer", lamp(&[UV, ("Dimmer", "IntensityDimmer")], &[])),
+        (
+            "numbered dimmers",
+            lamp(&[UV, ("Dimmer 1", ""), ("Dimmer 2", "")], &[]),
+        ),
+        (
+            "Chauvet COLORstrip Mini: red and green sit on another channel",
+            lamp(&[("Strobe/Green", ""), ("Blue", "IntensityBlue")], &[]),
+        ),
+        (
+            "a part's dimmer",
+            lamp(&[UV, ("Moon Flower Dimmer", "")], &[]),
+        ),
+    ] {
+        assert!(!mode(&p).virtual_dimmer, "{what}");
+    }
+    let p = lamp(&[UV, ("Dimmer 1", ""), ("Dimmer 2", "")], &[]);
+    assert!(!mode(&p).undimmed(), "the numbered ones stay HTP");
+    let p = lamp(&[UV, ("Moon Flower Dimmer", "")], &[]);
+    assert!(mode(&p).undimmed(), "and PAT-54 still names the lamp");
+}
+
+#[test]
+fn lib_08_the_dimmer_alone_lights_the_white_and_blackout_darkens_it() {
+    let p = lamp(&[WARM, COOL, AMBER, UV], &[]);
+    let (mut e, id) = rig(&p);
+    e.tick(0.0);
+    assert_eq!(bytes(&e, 4), [0; 4], "dark as patched");
+    e.set_programmer_value(id, "Dimmer", Value::Level(1.0))
+        .unwrap();
+    e.tick(0.025);
+    assert_eq!(bytes(&e, 4), [255, 255, 0, 0]);
+    e.set_grand_master(0.5).unwrap();
+    e.tick(0.05);
+    assert_eq!(bytes(&e, 4), [128, 128, 0, 0]);
+    e.set_grand_master(0.0).unwrap();
+    e.tick(0.075);
+    assert_eq!(bytes(&e, 4), [0; 4]);
+    // Without a white one, every LED.
+    let (mut e, id) = rig(&lamp(&[AMBER, UV], &[]));
+    e.set_programmer_value(id, "Dimmer", Value::Level(1.0))
+        .unwrap();
+    e.tick(0.0);
+    assert_eq!(bytes(&e, 2), [255, 255]);
+}
+
+#[test]
+fn lib_08_prg_39_locate_and_highlight_light_the_white() {
+    let p = lamp(&[WARM, COOL, UV], &[]);
+    let (mut e, id) = rig(&p);
+    e.select_fixture(id).unwrap();
+    e.locate(&[AttributeGroup::I, AttributeGroup::C]).unwrap();
+    e.tick(0.0);
+    assert_eq!(bytes(&e, 3), [255, 255, 0]);
+    let (mut e, id) = rig(&p);
+    e.select_fixture(id).unwrap();
+    e.set_programmer_value(id, "Warm White", Value::Level(0.0))
+        .unwrap();
+    e.set_highlight(true).unwrap();
+    e.tick(0.0);
+    assert_eq!(bytes(&e, 3), [255, 255, 0]);
+}
+
+#[test]
+fn pat_54_a_lamp_with_only_emitters_is_named() {
+    let new = lamp(&[UV], &[]);
+    let (e, _) = rig(&old(&new));
+    assert_eq!(e.undimmed().len(), 1);
+    let text = e.undimmed_notice("K", "M", Some(&new)).unwrap();
+    assert!(text.ends_with("Update from library mends it."), "{text}");
+}
+
+/// Update while `set` is on stage from the programmer, then from a cue: the same light, and dark
+/// under the Grand Master at 0. Undo gives the show back.
+fn keeps(new: &Profile, set: &[(Option<u16>, &str, f32)], want: &[u8]) {
+    let n = u16::try_from(want.len()).unwrap();
+    for from_cue in [false, true] {
+        let (mut e, id) = rig(&old(new));
+        for &(cell, name, v) in set {
+            let item = cell.map_or(Item::fixture(id), |c| Item::cell(id, c));
+            e.set_item_value(item, name, Value::Level(v)).unwrap();
+        }
+        if from_cue {
+            e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+            e.clear();
+            e.clear();
+            let p = e.playbacks().next().unwrap().id;
+            e.set_fader(p, 1.0, 0.0).unwrap();
+        }
+        e.tick(0.0);
+        e.tick(1.0);
+        assert_eq!(bytes(&e, n), want, "before, from_cue {from_cue}");
+        let playbacks = stored(&e);
+        let mut h = History::default();
+        h.edit(&mut e, "Update profile Lamp", None, |e| {
+            e.update_profile("K", new.clone())
+        })
+        .unwrap();
+        e.tick(1.025);
+        assert_eq!(bytes(&e, n), want, "after, from_cue {from_cue}");
+        e.set_grand_master(0.0).unwrap();
+        e.tick(1.05);
+        assert_eq!(
+            bytes(&e, n),
+            vec![0; want.len()],
+            "blackout, from_cue {from_cue}"
+        );
+        if from_cue {
+            assert!(e
+                .drain_notices()
+                .iter()
+                .any(|n| n == "Added Dimmer to 1 cue"));
+            assert_ne!(stored(&e), playbacks);
+            h.undo(&mut e).unwrap();
+            assert_eq!(stored(&e), playbacks);
+        }
+    }
+}
+
+#[test]
+fn pat_54_an_update_keeps_a_look_with_white() {
+    keeps(&lamp(&[UV], &[]), &[(None, "UV", 0.6)], &[153]);
+    // The cool white the look never held stays off.
+    keeps(
+        &lamp(&[WARM, COOL], &[]),
+        &[(None, "Warm White", 1.0)],
+        &[255, 0],
+    );
+    let bar = lamp(
+        &[("White 1", "IntensityWhite"), ("White 2", "IntensityWhite")],
+        &[&[0], &[1]],
+    );
+    keeps(&bar, &[(Some(1), "White", 1.0)], &[255, 0]);
+}
+
+#[test]
+fn pat_54_an_update_keeps_a_palette_with_white() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let (mut e, id) = rig(&old(&new));
+    e.select_fixture(id).unwrap();
+    e.set_programmer_value(id, "Warm White", Value::Level(1.0))
+        .unwrap();
+    e.record_palette(&Record::at(Cell::new(Window::Colours, 1)))
+        .unwrap();
+    e.clear();
+    e.clear();
+    e.update_profile("K", new).unwrap();
+    e.select_fixture(id).unwrap();
+    e.apply_palette(1, Timing::default()).unwrap();
+    e.tick(0.0);
+    e.tick(1.0);
+    assert_eq!(bytes(&e, 2), [255, 0]);
+}
+
+#[test]
+fn pat_54_an_update_adds_no_dimmer_to_other_looks() {
+    let new = lamp(&[UV, ("Strobing", "ShutterStrobeSlowFast")], &[]);
+    let (mut e, id) = rig(&old(&new));
+    e.set_programmer_value(id, "Strobe", Value::Level(0.5))
+        .unwrap();
+    e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    let before = stored(&e);
+    e.update_profile("K", new).unwrap();
+    assert_eq!(stored(&e), before);
+}
+
+fn meta() -> Meta {
+    Meta {
+        name: "T".into(),
+        created: "2026-12-28T09:00:00Z".into(),
+        modified: "2026-12-28T09:00:00Z".into(),
+        app_version: "0.1.0".into(),
+    }
+}
+
+fn go(e: &mut Engine, id: u32, t: f64) {
+    e.cuelist(Some(id), ListAction::Go, t).unwrap();
+    e.tick(t);
+}
+
+fn record(e: &mut Engine, id: u32, set: &[(&str, f32)], add: bool) {
+    e.clear();
+    e.clear();
+    e.select_fixture(id).unwrap();
+    for &(n, v) in set {
+        e.set_programmer_value(id, n, Value::Level(v)).unwrap();
+    }
+    let add = add.then_some(AddCue::Append);
+    e.record_playback(&PlaybackRecord {
+        add,
+        ..PlaybackRecord::at(1, 1)
+    })
+    .unwrap();
+    e.clear();
+    e.clear();
+}
+
+/// A tracking list on a warm/cool lamp as an old show holds it: cue 1 warm, cue 2 nothing on the
+/// lamp (it holds the second lamp only), cue 3 cool.
+fn list(new: &Profile, fade: f32) -> (Engine, u32, u32) {
+    let (mut e, id) = rig(&old(new));
+    let other = e
+        .patch_add(&PatchAdd {
+            profile: "K".into(),
+            mode: Some("M".into()),
+            count: 1,
+            universe: 1,
+            address: Some(11),
+            number: Some(2),
+        })
+        .unwrap()[0];
+    record(&mut e, id, &[("Warm White", 1.0)], false);
+    record(&mut e, other, &[("Warm White", 0.5)], true);
+    record(&mut e, id, &[("Cool White", 0.8)], true);
+    let p = e.playbacks().next().unwrap().id;
+    if fade > 0.0 {
+        let cues: Vec<_> = e
+            .playback(p)
+            .unwrap()
+            .cues
+            .iter()
+            .map(|c| c.number)
+            .collect();
+        let change = CueChange {
+            fade_in: Some(fade),
+            ..CueChange::default()
+        };
+        e.change_cues(p, &cues, &change).unwrap();
+    }
+    e.set_fader(p, 1.0, 0.0).unwrap();
+    (e, id, p)
+}
+
+fn played(new: &Profile, update: bool) -> Vec<Vec<u8>> {
+    let (mut e, _, p) = list(new, 0.0);
+    if update {
+        e.update_profile("K", new.clone()).unwrap();
+    }
+    e.tick(0.0);
+    let mut out = vec![bytes(&e, 2)];
+    for t in [1.0, 2.0] {
+        go(&mut e, p, t);
+        out.push(bytes(&e, 2));
+    }
+    out
+}
+
+#[test]
+fn pat_54_a_tracking_list_plays_the_same_bytes() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let want = vec![vec![255, 0], vec![255, 0], vec![255, 204]];
+    assert_eq!(played(&new, false), want);
+    assert_eq!(played(&new, true), want);
+}
+
+#[test]
+fn pat_54_an_update_under_a_running_and_a_fading_cue() {
+    let new = lamp(&[WARM, COOL], &[]);
+    // At rest in cue 2, which holds nothing of the lamp.
+    let (mut e, _, p) = list(&new, 0.0);
+    e.tick(0.0);
+    go(&mut e, p, 1.0);
+    e.update_profile("K", new.clone()).unwrap();
+    e.tick(1.025);
+    assert_eq!(bytes(&e, 2), [255, 0]);
+    // Halfway the fade into cue 1, and on to the end of it.
+    let (mut e, _, _) = list(&new, 4.0);
+    e.tick(0.0);
+    e.tick(2.0);
+    let half = bytes(&e, 2);
+    assert_eq!(half, [128, 0]);
+    e.update_profile("K", new.clone()).unwrap();
+    e.tick(2.0);
+    assert_eq!(bytes(&e, 2), half);
+    e.tick(3.0);
+    assert_eq!(bytes(&e, 2), [191, 0]);
+    e.tick(5.0);
+    assert_eq!(bytes(&e, 2), [255, 0]);
+}
+
+#[test]
+fn pat_54_release_after_an_update_fades_the_dimmer_only() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let (mut e, _, p) = list(&new, 0.0);
+    e.tick(0.0);
+    e.update_profile("K", new).unwrap();
+    e.tick(0.025);
+    e.set_fader(p, 0.0, 0.025).unwrap();
+    e.tick(0.05);
+    e.tick(10.0);
+    assert_eq!(bytes(&e, 2), [0, 0]);
+}
+
+#[test]
+fn pat_54_an_effect_on_an_emitter_keeps_its_light() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let build = || {
+        let (mut e, id) = rig(&old(&new));
+        e.select_fixture(id).unwrap();
+        e.effect_apply(&EffectApply::Shape {
+            shape: Shape::Wave(Wave::Sine),
+            attribute: Some("Warm White".into()),
+        })
+        .unwrap();
+        e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+        e.clear();
+        e.clear();
+        let p = e.playbacks().next().unwrap();
+        assert!(p.cues[0].values.is_empty());
+        let p = p.id;
+        e.set_fader(p, 1.0, 0.0).unwrap();
+        e.tick(0.0);
+        e.tick(0.2);
+        e
+    };
+    let (mut e, mut before) = (build(), build());
+    e.update_profile("K", new.clone()).unwrap();
+    let mut lit = false;
+    for t in [0.225, 0.4, 0.7, 0.9] {
+        e.tick(t);
+        before.tick(t);
+        assert_eq!(bytes(&e, 2), bytes(&before, 2), "at {t}");
+        lit |= bytes(&e, 1) != [0];
+    }
+    assert!(lit);
+}
+
+#[test]
+fn pat_54_a_global_palette_and_a_reference_keep_the_white() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let (mut e, id) = rig(&old(&new));
+    e.select_fixture(id).unwrap();
+    e.set_programmer_value(id, "Warm White", Value::Level(0.25))
+        .unwrap();
+    e.record_palette(&Record::at(Cell::new(Window::Colours, 1)))
+        .unwrap();
+    e.clear();
+    e.clear();
+    // As a show with a global level holds it.
+    let mut show = e.to_show(meta());
+    for p in &mut show.palettes.palettes {
+        let ShowPalette::Palette(p) = p else {
+            continue;
+        };
+        p.shared.clear();
+        p.fixtures.clear();
+        let full = GlobalValue::Value(Value::Level(1.0));
+        p.global.insert("Warm White".into(), full);
+    }
+    let (mut e, _) = Engine::from_show(&show);
+    e.select_fixture(id).unwrap();
+    e.apply_palette(1, Timing::default()).unwrap();
+    e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+    e.tick(0.0);
+    assert_eq!(bytes(&e, 2), [255, 0]);
+    e.update_profile("K", new).unwrap();
+    assert!(e
+        .drain_notices()
+        .iter()
+        .any(|n| n == "Added Dimmer to 1 cue and 1 palette"));
+    e.tick(0.025);
+    assert_eq!(bytes(&e, 2), [255, 0], "the programmer's reference");
+    e.clear();
+    e.clear();
+    let p = e.playbacks().next().unwrap().id;
+    e.set_fader(p, 1.0, 0.025).unwrap();
+    e.tick(0.05);
+    assert_eq!(bytes(&e, 2), [255, 0], "the cue's reference");
+    e.set_fader(p, 0.0, 0.05).unwrap();
+    e.tick(0.075);
+    e.tick(10.0);
+    e.select_fixture(id).unwrap();
+    e.apply_palette(1, Timing::default()).unwrap();
+    e.tick(10.025);
+    assert_eq!(bytes(&e, 2), [255, 0], "the palette anew");
+}
+
+#[test]
+fn pat_54_an_update_in_blind_keeps_the_stage() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let (mut e, id) = rig(&old(&new));
+    e.select_fixture(id).unwrap();
+    e.set_programmer_value(id, "Warm White", Value::Level(1.0))
+        .unwrap();
+    e.tick(0.0);
+    e.enter_blind();
+    e.set_programmer_value(id, "Warm White", Value::Level(0.2))
+        .unwrap();
+    e.update_profile("K", new).unwrap();
+    e.tick(0.025);
+    assert_eq!(bytes(&e, 2), [255, 0]);
+    e.leave_blind(0.0, false).unwrap();
+    e.tick(0.05);
+    assert_eq!(bytes(&e, 2), [51, 0]);
+}
+
+#[test]
+fn lib_08_a_typed_channel_list_follows_the_same_rule() {
+    let p = build(&ChannelList {
+        manufacturer: "T".into(),
+        model: "Lamp".into(),
+        mode: "M".into(),
+        channels: vec![ChannelType::WarmWhite, ChannelType::UV],
+    })
+    .unwrap();
+    assert!(mode(&p).has_virtual_dimmer());
+    let levels: Vec<_> = (mode(&p).attributes.iter())
+        .map(|a| (a.default, a.locate, a.highlight))
+        .collect();
+    assert_eq!(
+        levels,
+        [(1.0, Some(1.0), Some(1.0)), (0.0, Some(0.0), Some(0.0))]
+    );
+}
+
+/// The type's other mode has a dimmer of its own: a shared palette must not bring it up.
+#[test]
+fn pat_54_a_shared_palette_leaves_another_modes_dimmer_alone() {
+    let mut new = lamp(&[WARM], &[]);
+    let mut other = lamp(&[WARM, ("Dimmer", "IntensityDimmer")], &[])
+        .modes
+        .remove(0);
+    other.name = "D".into();
+    new.modes.push(other);
+    let (mut e, id) = rig(&old(&new));
+    let second = e
+        .patch_add(&PatchAdd {
+            profile: "K".into(),
+            mode: Some("D".into()),
+            count: 1,
+            universe: 1,
+            address: Some(11),
+            number: Some(2),
+        })
+        .unwrap()[0];
+    for i in [id, second] {
+        e.select_fixture(i).unwrap();
+        e.set_programmer_value(i, "White", Value::Level(1.0))
+            .unwrap();
+    }
+    e.record_palette(&Record::at(Cell::new(Window::Colours, 1)))
+        .unwrap();
+    e.clear();
+    e.clear();
+    e.update_profile("K", new).unwrap();
+    e.apply_palette(1, Timing::default()).unwrap();
+    e.tick(0.0);
+    assert_eq!(bytes(&e, 1), [255]);
+    assert_eq!(bytes(&e, 12)[10..], [255, 0], "its own dimmer stays down");
+}
