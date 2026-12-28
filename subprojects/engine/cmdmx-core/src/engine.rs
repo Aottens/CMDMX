@@ -349,6 +349,8 @@ pub struct Engine {
     /// Current page of playbacks, 1..=PAGES (PBK-02). Live state, not in the show.
     page: u16,
     activation_seq: u64,
+    /// FX-108: `activation_seq` at the end of the last tick: a playback activated later was not on stage.
+    tick_seq: u64,
     /// CUE-76: the fixtures an intensity attribute lights in this tick's output, in id order.
     mid_lit: Vec<FixtureId>,
     /// PRG-72: seeds the next Shuffle. Live state: not saved, not undone.
@@ -1153,6 +1155,7 @@ impl Engine {
             swop_owner: None,
             page: 1,
             activation_seq: 0,
+            tick_seq: 0,
             mid_lit: Vec::new(),
             shuffle_seq: 1,
             frames: BTreeMap::new(),
@@ -4558,6 +4561,8 @@ impl Engine {
             return BTreeMap::new();
         }
         let mut gone = self.gone.take();
+        // FX-108: `None` during a tick, where no activation is ignored.
+        let on_stage = gone.is_some().then_some(self.tick_seq);
         // (playback, fall time, place of its fall, its own state and effects, kept aside)
         let mut back = Vec::new();
         for (&id, was) in gone.iter().flatten() {
@@ -4587,7 +4592,7 @@ impl Engine {
         self.run_clocks_to(&ids, now);
         let (falls, anew, lowered) = {
             let none = Programmer::default();
-            let cx = self.letting_go(&ids, &none, now);
+            let cx = self.letting_go(&ids, &none, on_stage, now);
             let falls: BTreeMap<PlaybackId, Release> = (going.iter())
                 .filter_map(|&(id, duration)| Some((id, cx.fall_of(id, duration?)?)))
                 .collect();
@@ -4625,6 +4630,7 @@ impl Engine {
         &'a self,
         going: &'a [PlaybackId],
         none: &'a Programmer,
+        on_stage: Option<u64>,
         now: Timestamp,
     ) -> LetGo<'a> {
         // Without effects, a Swop or a difference in priority, what a lamp without cells shows of a playback is
@@ -4659,6 +4665,7 @@ impl Engine {
                 swop_shapes: self.settings.swop_shapes,
                 size_factors: self.size_factors(),
                 only: Some(going),
+                on_stage,
             },
             cells: std::cell::OnceCell::new(),
             plain,
@@ -13227,6 +13234,7 @@ impl Engine {
         }
         self.drop_idle_sources();
         self.gone = Some(BTreeMap::new());
+        self.tick_seq = self.activation_seq;
     }
 
     /// CUE-75..77: after the merge, the active cue lists move their dark fixtures.
@@ -13385,6 +13393,7 @@ impl Engine {
             swop_shapes: self.settings.swop_shapes,
             size_factors: self.size_factors(),
             only: None,
+            on_stage: None,
         };
         let pass = Pass {
             sources: &sources,
@@ -14452,6 +14461,7 @@ macro_rules! merge_parts {
             swop_shapes: $self.settings.swop_shapes,
             size_factors: $self.size_factors(),
             only: None,
+            on_stage: None,
         };
     };
 }
@@ -15471,6 +15481,8 @@ struct EffectSources<'a> {
     /// FX-108: when set, the stack applies the layers of these playbacks only (never the programmer); which
     /// layer ends it is still judged over all of them.
     only: Option<&'a [PlaybackId]>,
+    /// FX-108: at a release between two ticks: a mask activated after this was not on stage yet.
+    on_stage: Option<u64>,
 }
 
 impl EffectSources<'_> {
@@ -15696,7 +15708,9 @@ fn stopped(
             && p.priority >= priority
             && (src.states.get(pid))
                 .and_then(|s| s.activated)
-                .is_some_and(|a| a > activated)
+                // ponytail: a masker released and fired again within the same tick was on stage
+                // but is not counted.
+                .is_some_and(|a| a > activated && src.on_stage.is_none_or(|last| a <= last))
             && src.holds(*pid, fixture)
     })
 }

@@ -1925,6 +1925,49 @@ fn pbk_47_a_release_without_a_fall_keeps_the_older_one() {
     assert_eq!(run(&[2, 3]), alone);
 }
 
+/// FIX-226: a playback fired since the last tick was not on stage, so its Mask Shapes does not count for a fall worked out
+/// before the next one, whatever the order of the commands and whether it goes again itself.
+#[test]
+fn fx_108_a_mask_fired_within_the_tick_does_not_count_for_a_fall() {
+    let slow = |id, lamp: &str, level: f32, effects| {
+        let look = pb(id, json!({ lamp: { "Dimmer": level } }), effects);
+        with(look, json!({ "release_time": 4.0 }))
+    };
+    let shape = json!([wave("Sine", &["201"], 1.0, 0.0, "Over")]);
+    // 1 is the shape at its bottom, 2 the mask, 3 another lamp; negative lets go.
+    for order in [
+        &[-1, 2][..],
+        &[-1, 2, -3],
+        &[2, -1],
+        &[-1, 2, -2],
+        &[-1, 2, -2, -3],
+    ] {
+        let mut e = rig(json!([
+            slow(1, "201", 1.0, shape.clone()),
+            slow(2, "201", 0.1, json!([])),
+            slow(3, "202", 1.0, json!([])),
+        ]));
+        edit(&mut e, 2, |p| p.mask_shapes = vec![AttributeGroup::I]);
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 3, 1.0, 0.0);
+        e.tick(0.0);
+        at(&e, P1, 0);
+        for &act in order {
+            let id = i32::unsigned_abs(act);
+            if act > 0 {
+                up(&mut e, id, 1.0, TICK);
+            } else {
+                e.release_playback(id, TICK).unwrap();
+            }
+        }
+        for i in 1..60 {
+            e.tick(f64::from(i) * TICK);
+            let light = dmx(&e, P1);
+            assert!(light <= 26, "{order:?}, tick {i}: {light}");
+        }
+    }
+}
+
 /// FIX-220: random looks, effects and dips on a bar and its cells, all let go by one command or one by one within a tick:
 /// no light gets lighter on the way out, whatever their priorities, times and group master.
 #[test]
