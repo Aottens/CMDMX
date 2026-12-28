@@ -1973,6 +1973,87 @@ fn fx_108_a_second_look_on_a_held_cell_goes_from_its_light_on_stage() {
     assert!(most < 52.5, "{most}");
 }
 
+/// FIX-224: beside a look that stays on the cell, and under a group master at 60 %, a look that goes leaves no hole.
+#[test]
+fn fx_108_a_second_look_goes_evenly_beside_a_third_and_under_a_master() {
+    for (master, third) in [(1.0, false), (0.6, false), (1.0, true), (0.6, true)] {
+        let mut looks = vec![
+            bar_look(1, Some(1.0), Some(0.0), 8.0),
+            bar_look(2, None, Some(0.8), 4.0),
+            json!({ "id": 7, "kind": "GroupMaster",
+                "master": { "group": 2, "mode": "Scale", "scale": 100, "enabled": true, "level": 0.0 } }),
+        ];
+        if third {
+            looks.push(bar_look(3, None, Some(0.0), 4.0));
+        }
+        let got = cell_light(json!(looks), 340, |e, i, t| match i {
+            0 => {
+                up(e, 1, 1.0, t);
+                up(e, 7, master, t);
+            }
+            1 => e.release_playback(1, t).unwrap(),
+            20 if third => up(e, 3, 1.0, t),
+            21 => up(e, 2, 1.0, t),
+            60 => e.release_playback(2, t).unwrap(),
+            _ => (),
+        });
+        assert!(got[59] > 90.0, "{master} {third}: {}", got[59]);
+        // Beside look 3 the cell goes to its 0 where the release of look 2 ends, as it did before cells were held.
+        let end = if third { 219 } else { 339 };
+        for (i, two) in got[..=end].windows(2).enumerate().skip(59) {
+            assert!(
+                two[1] < two[0] + 1.5,
+                "{master} {third}, tick {i}: rises {two:?}"
+            );
+            assert!(
+                two[1] > two[0] - 5.0,
+                "{master} {third}, tick {i}: drops {two:?}"
+            );
+        }
+    }
+}
+
+/// FIX-224: a look on the bar alone that goes while an older fall holds a cell of it takes over the light on stage: its own
+/// fall gives the cell no more.
+#[test]
+fn fx_108_a_second_look_on_the_bar_goes_from_the_light_of_its_held_cell() {
+    let priorities = ["Low", "Normal", "High"];
+    for own in [0.0, 0.2] {
+        for (first, second) in priorities.iter().flat_map(|a| priorities.map(|b| (*a, b))) {
+            for bar in [0.4, 1.0] {
+                let one = with(
+                    bar_look(1, Some(1.0), Some(own), 4.0),
+                    json!({ "priority": first }),
+                );
+                let two = with(
+                    bar_look(2, Some(bar), None, 8.0),
+                    json!({ "priority": second }),
+                );
+                let got = cell_light(json!([one, two]), 400, |e, i, t| match i {
+                    0 => up(e, 1, 1.0, t),
+                    1 => e.release_playback(1, t).unwrap(),
+                    20 => up(e, 2, 1.0, t),
+                    60 => e.release_playback(2, t).unwrap(),
+                    _ => (),
+                });
+                // The cell may still rise on stage up to the moment of the Release itself.
+                assert!(
+                    got[60] < got[59] + 3.0,
+                    "{own} {first} {second} {bar}: {:?}",
+                    &got[59..61]
+                );
+                for (i, l) in got.iter().enumerate().skip(61) {
+                    assert!(
+                        *l < got[60] + 1.5,
+                        "{own} {first} {second} {bar}, tick {i}: {:.0} to {l:.0}",
+                        got[60]
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// FIX-225: a timed Clear of the hand on a held cell fades to the light the falls still give it, without a jump at its
 /// end and without a climb.
 #[test]
