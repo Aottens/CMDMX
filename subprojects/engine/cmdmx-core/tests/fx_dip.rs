@@ -1829,6 +1829,46 @@ fn fx_108_an_htp_master_holds_a_cell_under_a_fall_of_higher_priority() {
     }
 }
 
+/// FIX-217 (review of #652): a release that got no fall, its level still at 0, does not take an older fall along when
+/// another playback goes in the same tick.
+#[test]
+fn pbk_47_a_release_without_a_fall_keeps_the_older_one() {
+    let run = |other: &[u32]| {
+        let mut one = with(look(0.8), json!({ "release_time": 2.0 }));
+        one["cues"][0]["times"] = json!({ "fade_in": 1.0 });
+        let two = with(
+            pb(2, json!({ "202": { "Dimmer": 0.8 } }), json!([])),
+            json!({ "release_time": 2.0 }),
+        );
+        let three = with(
+            pb(3, json!({ "202": { "Dimmer": 0.5 } }), json!([])),
+            json!({ "release_time": 2.0 }),
+        );
+        let mut e = rig(json!([one, two, three]));
+        for id in 1..=3 {
+            up(&mut e, id, 1.0, 0.0);
+        }
+        e.tick(0.0);
+        e.release_playback(1, TICK).unwrap();
+        up(&mut e, 1, 0.0, TICK);
+        up(&mut e, 1, 1.0, TICK);
+        e.release_playback(1, TICK).unwrap();
+        for id in other {
+            e.release_playback(*id, TICK).unwrap();
+        }
+        (1..90)
+            .map(|i| {
+                e.tick(f64::from(i) * TICK);
+                dmx(&e, P1)
+            })
+            .collect::<Vec<_>>()
+    };
+    let alone = run(&[]);
+    assert!(alone[1] > 190 && alone[88] == 0, "{alone:?}");
+    assert_eq!(run(&[2]), alone);
+    assert_eq!(run(&[2, 3]), alone);
+}
+
 /// FIX-220: random looks, effects and dips on a bar and its cells, all let go by one command or one by one within a tick:
 /// no light gets lighter on the way out, whatever their priorities, times and group master.
 #[test]

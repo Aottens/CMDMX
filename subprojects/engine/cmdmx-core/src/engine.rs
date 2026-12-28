@@ -524,6 +524,8 @@ struct WasOn {
     state: PlaybackState,
     fx: Option<CueFx>,
     duration: Option<f32>,
+    /// Its fall holds levels, so it is among those of the playback.
+    fell: bool,
 }
 
 /// FX-24: the index of the cue a playback runs now, if any.
@@ -4454,6 +4456,7 @@ impl Engine {
                     state: state.clone(),
                     fx: self.cue_fx.get(&id).cloned(),
                     duration: fall.as_ref().map(|f| f.duration),
+                    fell: fall.as_ref().is_some_and(|f| !f.entries.is_empty()),
                 };
                 gone.insert(id, was);
             }
@@ -4554,7 +4557,7 @@ impl Engine {
         if ids.is_empty() {
             return BTreeMap::new();
         }
-        let gone = self.gone.take();
+        let mut gone = self.gone.take();
         // (playback, fall time, place of its fall, its own state and effects, kept aside)
         let mut back = Vec::new();
         for (&id, was) in gone.iter().flatten() {
@@ -4566,10 +4569,10 @@ impl Engine {
             };
             let mut before = was.state.clone();
             before.falls = state.falls.clone();
-            // The fall it got then is the last that has not started; an empty one shows its dips and stays.
+            // The fall it got then, if any, is the last that has not started; an empty one shows its dips and stays.
             let got = |f: &Release| f.start.is_none() && !f.entries.is_empty();
             let at = before.falls.iter().rposition(got);
-            if let Some(at) = at.filter(|_| was.duration.is_some()) {
+            if let Some(at) = at.filter(|_| was.fell) {
                 before.falls.remove(at);
             }
             let at = at.unwrap_or(before.falls.len());
@@ -4601,7 +4604,11 @@ impl Engine {
                 continue;
             };
             own.falls = std::mem::take(&mut state.falls);
-            if let Some(fall) = fall.filter(|f| !f.entries.is_empty()) {
+            let fall = fall.filter(|f| !f.entries.is_empty());
+            if let Some(was) = gone.as_mut().and_then(|g| g.get_mut(&id)) {
+                was.fell = fall.is_some();
+            }
+            if let Some(fall) = fall {
                 own.falls.insert(at.min(own.falls.len()), fall);
             }
             *state = own;
