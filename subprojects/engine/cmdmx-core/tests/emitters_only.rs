@@ -763,3 +763,41 @@ fn pat_54_an_emitter_an_earlier_cue_held_stays_where_it_was() {
         }
     }
 }
+
+/// FX-27: a Block cue lets an effect of cue 1 run on; the update leaves it running, as it was.
+#[test]
+fn pat_54_fx_27_an_effect_tracks_on_through_a_block_cue() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let build = || {
+        let (mut e, id) = rig(&old(&new));
+        e.select_fixture(id).unwrap();
+        e.effect_apply(&EffectApply::Shape {
+            shape: Shape::Wave(Wave::Sine),
+            attribute: Some("Cool White".into()),
+        })
+        .unwrap();
+        e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+        record(&mut e, id, &[("Warm White", 0.5)], true);
+        loaded(e, |pb| pb.cues[1].track = Track::Block)
+    };
+    for in_cue_2 in [false, true] {
+        let ((mut e, p), (mut before, _)) = (build(), build());
+        if !in_cue_2 {
+            e.update_profile("K", new.clone()).unwrap();
+        }
+        go(&mut e, p, 1.0);
+        go(&mut before, p, 1.0);
+        if in_cue_2 {
+            e.update_profile("K", new.clone()).unwrap();
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for k in 1..40 {
+            let t = 1.0 + f64::from(k) * 0.05;
+            e.tick(t);
+            before.tick(t);
+            assert_eq!(bytes(&e, 2), bytes(&before, 2), "at {t}, {in_cue_2}");
+            seen.insert(bytes(&e, 2)[1]);
+        }
+        assert!(seen.len() > 3, "it moves: {seen:?}");
+    }
+}

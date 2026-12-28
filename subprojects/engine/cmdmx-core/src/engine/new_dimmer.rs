@@ -6,9 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{hidden, is_list, resolve_mode, Engine};
 use crate::attribute::{AttributeGroup, AttributeKind};
+use crate::effect::{Entry, Stack};
 use crate::palette::{GlobalValue, Palette};
 use crate::patch::{Fixture, FixtureId};
-use crate::playback::{Origin, Playback, PlaybackState};
+use crate::playback::{Origin, Playback, PlaybackState, Track};
 use crate::profile::{Mode, Profile, DIMMER};
 use crate::programmer::Item;
 use crate::value::{Stored, Value};
@@ -53,6 +54,32 @@ fn gained<'a>(fixture: &'a Fixture, old: &Mode, new: &'a Mode) -> Option<Lamp<'a
     })
 }
 
+/// FX-27: the values just added to the Block cue at `at` stop effects that tracked into it
+/// (`before`: its effects without them). The cue gets those as its own, so they run on. A
+/// `Replace` entry goes over whole, which keeps every member's place in the spread.
+fn keep_effects(playback: &mut Playback, at: usize, before: Vec<Entry>) {
+    let mut put = 0;
+    for mut entry in before {
+        let now = playback.effect_state(at);
+        let runs = |m: &Item| {
+            (now.iter()).any(|e| {
+                e.id == entry.id && e.attributes == entry.attributes && e.members.contains(m)
+            })
+        };
+        let still: Vec<Item> = entry.members.iter().filter(|m| runs(m)).copied().collect();
+        if still.len() == entry.members.len() {
+            continue;
+        }
+        if entry.stack != Stack::Replace {
+            entry.drop_members(|m| still.contains(m)); // or they would add twice
+        }
+        if let Some(cue) = playback.cues.get_mut(at) {
+            cue.effects.insert(put, entry); // below the cue's own, as it tracked in
+            put += 1;
+        }
+    }
+}
+
 /// The cues of one playback; returns those that got something (by index) and what was added.
 fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<String>) {
     let item = Item::fixture(lamp.id());
@@ -67,6 +94,12 @@ fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<Stri
             .filter_map(|(_, c)| c.values.get(&item))
             .flat_map(|a| a.keys().filter(|n| lamp.has(n)).cloned())
             .collect();
+        let blocks = (playback.cues.get(k)).is_some_and(|c| c.track == Track::Block);
+        let effects = if blocks {
+            playback.effect_state(k)
+        } else {
+            Vec::new()
+        };
         let Some(cue) = playback.cues.get_mut(k) else {
             continue;
         };
@@ -107,6 +140,9 @@ fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<Stri
             } else {
                 stays.remove(&name);
             }
+        }
+        if changed.contains(&k) {
+            keep_effects(playback, k, effects);
         }
     }
     (changed, added)
