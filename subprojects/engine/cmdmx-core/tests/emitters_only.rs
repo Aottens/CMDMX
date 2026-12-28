@@ -896,6 +896,60 @@ fn pat_54_cue_72_undo_under_a_raised_cue() {
     assert_eq!(play(true), [0, 0], "updated and undone");
 }
 
+/// Per cell: without tracking and in a Block cue, a cell keeps what an earlier cue gave it.
+#[test]
+fn pat_54_a_cell_an_earlier_cue_held_stays_where_it_was() {
+    let bar = lamp(
+        &[
+            ("White 1", "IntensityWhite"),
+            ("White 2", "IntensityWhite"),
+            ("White 3", "IntensityWhite"),
+        ],
+        &[&[0], &[1], &[2]],
+    );
+    let set = |e: &mut Engine, id: u32, cells: &[(u16, f32)], add: bool| {
+        for &(c, v) in cells {
+            e.set_item_value(Item::cell(id, c), "White", Value::Level(v))
+                .unwrap();
+        }
+        e.record_playback(&PlaybackRecord {
+            add: add.then_some(AddCue::Append),
+            ..PlaybackRecord::at(1, 1)
+        })
+        .unwrap();
+        e.clear();
+        e.clear();
+    };
+    for block in [false, true] {
+        for in_cue_2 in [false, true] {
+            let (mut e, id) = rig(&old(&bar));
+            set(&mut e, id, &[(1, 1.0), (2, 0.8)], false);
+            set(&mut e, id, &[(1, 0.5)], true);
+            let (mut e, p) = loaded(e, |pb| {
+                pb.list.tracking = block;
+                pb.cues[1].track = if block { Track::Block } else { Track::Track };
+            });
+            assert_eq!(bytes(&e, 3), [255, 204, 0]);
+            if in_cue_2 {
+                go(&mut e, p, 1.0);
+                assert_eq!(bytes(&e, 3), [128, 204, 0], "as it was, block {block}");
+            }
+            e.update_profile("K", bar.clone()).unwrap();
+            if !in_cue_2 {
+                e.tick(0.5);
+                assert_eq!(bytes(&e, 3), [255, 204, 0], "cue 1, block {block}");
+                go(&mut e, p, 1.0);
+            }
+            e.tick(1.025);
+            assert_eq!(
+                bytes(&e, 3),
+                [128, 204, 0],
+                "block {block}, in cue 2: {in_cue_2}"
+            );
+        }
+    }
+}
+
 /// FX-27: several lamps under one effect keep their spread through the Block cue, also when the
 /// show is saved and opened again.
 #[test]

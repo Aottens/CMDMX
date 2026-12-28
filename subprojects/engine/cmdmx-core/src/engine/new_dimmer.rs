@@ -9,10 +9,13 @@ use crate::attribute::{AttributeGroup, AttributeKind};
 use crate::effect::{Entry, Stack};
 use crate::palette::{GlobalValue, Palette};
 use crate::patch::{Fixture, FixtureId};
-use crate::playback::{Cue, Origin, Playback, PlaybackState, Track};
+use crate::playback::{Origin, Playback, PlaybackState, Track, Values};
 use crate::profile::{Mode, Profile, DIMMER};
 use crate::programmer::Item;
 use crate::value::{Stored, Value};
+
+/// Emitters by the lamp or cell they are on.
+type Added = BTreeSet<(Item, String)>;
 
 /// A fixture that just got the virtual Dimmer.
 pub(crate) struct Lamp<'a> {
@@ -93,27 +96,61 @@ fn keep_effects(playback: &mut Playback, before: Vec<(usize, Vec<Entry>)>) {
     }
 }
 
+/// What a cue holds for an emitter of `part`, the lamp or a cell: a cell follows its lamp
+/// (PRG-51). With the item it is stored on.
+fn held_by(values: &Values, part: Item, name: &str) -> Option<(Item, Stored)> {
+    let on = |i: Item| Some((i, *values.get(&i)?.get(name)?));
+    on(part).or_else(|| on(Item::fixture(part.fixture)))
+}
+
 /// The cues of one playback; returns those that got something (by index) and what was added.
-fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<String>) {
+fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, Added) {
     let item = Item::fixture(lamp.id());
-    let (mut changed, mut added) = (BTreeSet::new(), BTreeSet::new());
+    let (mut changed, mut added) = (BTreeSet::new(), Added::new());
+    // Each emitter with the parts of the lamp that have it: its cells, else the lamp.
+    let emitters: Vec<(&String, Value, Vec<Item>)> = (lamp.emitters.iter())
+        .map(|(name, was, _)| {
+            let own = lamp.mode.attributes.iter().any(|a| a.name == *name);
+            let cells = (1..).zip(&lamp.mode.cells).map(|(c, _)| c);
+            let mut parts: Vec<Item> = cells
+                .filter(|c| !own && lamp.mode.item_logical(Some(*c), name).is_some())
+                .map(|c| Item::cell(lamp.id(), c))
+                .collect();
+            if parts.is_empty() {
+                parts.push(item);
+            }
+            (name, *was, parts)
+        })
+        .collect();
     // What the cues so far held before the update: LTP, so it stays where nothing tracks too. At
     // the old default it counts as not held: that value would follow the new default (LIB-25).
-    let mut stays: BTreeSet<String> = BTreeSet::new();
+    let mut stays = Added::new();
     for k in 0..playback.cues.len() {
-        // The emitters the cue takes over from cues before it (CUE-50, 51); those were done first.
-        let earlier: BTreeSet<String> = (playback.state_cues(k))
-            .filter(|(i, _)| *i < k)
-            .filter_map(|(_, c)| c.values.get(&item))
-            .flat_map(|a| a.keys().filter(|n| lamp.has(n)).cloned())
-            .collect();
+        // What the cue takes over from cues before it (CUE-50, 51); those were done first.
+        let mut covered = stays.clone();
+        for (_, c) in playback.state_cues(k).filter(|(i, _)| *i < k) {
+            for (name, _, parts) in &emitters {
+                let held = parts
+                    .iter()
+                    .filter(|p| held_by(&c.values, **p, name).is_some());
+                covered.extend(held.map(|p| (*p, (*name).clone())));
+            }
+        }
         let Some(cue) = playback.cues.get_mut(k) else {
             continue;
         };
-        let mut own: Vec<(String, bool)> = Vec::new();
-        for (name, was, _) in &lamp.emitters {
-            if let Some(v) = cue.values.get(&item).and_then(|a| a.get(name)) {
-                own.push((name.clone(), *v != Stored::Value(*was)));
+        for (name, was, parts) in &emitters {
+            for part in parts {
+                let Some((_, v)) = held_by(&cue.values, *part, name) else {
+                    continue;
+                };
+                let key = (*part, (*name).clone());
+                covered.insert(key.clone());
+                if v == Stored::Value(*was) {
+                    stays.remove(&key);
+                } else {
+                    stays.insert(key);
+                }
             }
         }
         let value = (cue.values.iter())
@@ -122,57 +159,63 @@ fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, BTreeSet<Stri
             e.members.iter().any(|m| m.fixture == lamp.id())
                 && e.attributes.iter().any(|n| lamp.has(n))
         });
-        if value || effect {
-            let held = cue.values.entry(item).or_default();
-            if !held.contains_key(DIMMER) {
-                held.insert(DIMMER.to_string(), Stored::Value(Value::Level(1.0)));
+        if !value && !effect {
+            continue;
+        }
+        let held = cue.values.entry(item).or_default();
+        if !held.contains_key(DIMMER) {
+            held.insert(DIMMER.to_string(), Stored::Value(Value::Level(1.0)));
+            changed.insert(k);
+        }
+        for (name, was, parts) in &emitters {
+            let mut missing: Vec<Item> = (parts.iter())
+                .filter(|p| !covered.contains(&(**p, (*name).clone())))
+                .copied()
+                .collect();
+            if missing.len() == parts.len() {
+                missing = vec![item]; // no cell has one of its own: once, for the lamp
+            }
+            for part in missing {
+                let held = cue.values.entry(part).or_default();
+                held.insert((*name).clone(), Stored::Value(*was));
+                // CUE-61: never both on and off; on, it is as dark as off was.
+                if let Some(off) = cue.dormant.get_mut(&part) {
+                    off.remove(*name);
+                }
+                added.insert((part, (*name).clone()));
                 changed.insert(k);
             }
-            for (name, was, _) in &lamp.emitters {
-                if !(earlier.contains(name) || stays.contains(name) || held.contains_key(name)) {
-                    held.insert(name.clone(), Stored::Value(*was));
-                    // CUE-61: never both on and off; on, it is as dark as off was.
-                    if let Some(off) = cue.dormant.get_mut(&item) {
-                        off.remove(name);
-                    }
-                    added.insert(name.clone());
-                    changed.insert(k);
-                }
-            }
-            cue.dormant.retain(|_, a| !a.is_empty());
         }
-        for (name, on) in own {
-            if on {
-                stays.insert(name);
-            } else {
-                stays.remove(&name);
-            }
-        }
+        cue.dormant.retain(|_, a| !a.is_empty());
     }
     (changed, added)
 }
 
 /// A playback that is up: where it releases to follows the new default, as `held` does (LIB-25);
 /// an emitter added here releases to the value it was added at.
-fn origins(state: &mut PlaybackState, lamp: &Lamp, added: &BTreeSet<String>) {
+fn origins(state: &mut PlaybackState, lamp: &Lamp, added: &Added) {
     for (item, attributes) in &mut state.from {
         if item.fixture != lamp.id() {
             continue;
         }
-        // Added to the lamp itself; the origin of a cell still follows.
-        let own = *item == Item::fixture(lamp.id());
-        for (name, was, now) in (lamp.emitters.iter()).filter(|e| !(own && added.contains(&e.0))) {
+        for (name, was, now) in &lamp.emitters {
+            if added.contains(&(*item, name.clone())) {
+                continue;
+            }
             if let Some(o) = attributes.get_mut(name).filter(|o| o.value == *was) {
                 o.value = *now;
             }
         }
     }
-    for (name, was, _) in lamp.emitters.iter().filter(|e| added.contains(&e.0)) {
+    for (item, name) in added {
+        let Some((_, was, _)) = lamp.emitters.iter().find(|(n, ..)| n == name) else {
+            continue;
+        };
         let origin = Origin {
             value: *was,
             lag: 0.0,
         };
-        (state.from.entry(Item::fixture(lamp.id())).or_default())
+        (state.from.entry(*item).or_default())
             .entry(name.clone())
             .or_insert(origin);
     }
@@ -225,20 +268,19 @@ fn palette(p: &mut Palette, lamp: &Lamp, alone: bool) -> bool {
 }
 
 /// The emitters of the lamp that a cue holds in `new` and the same cue does not in `old`.
-fn gone_on(old: &Playback, new: &Playback, lamp: &Lamp) -> BTreeSet<String> {
-    let item = Item::fixture(lamp.id());
-    let holds = |c: &Cue, n: &str| c.values.get(&item).is_some_and(|a| a.contains_key(n));
-    let gone_on = |n: &str| {
-        (new.cues.iter()).any(|c| {
-            let before = old.cues.iter().find(|o| o.number == c.number);
-            holds(c, n) && before.is_some_and(|o| !holds(o, n))
-        })
-    };
-    (lamp.emitters.iter())
-        .map(|(n, ..)| n)
-        .filter(|n| gone_on(n))
-        .cloned()
-        .collect()
+fn gone_on(old: &Playback, new: &Playback, lamp: &Lamp) -> Added {
+    let mut out = Added::new();
+    for cue in &new.cues {
+        let Some(before) = old.cues.iter().find(|o| o.number == cue.number) else {
+            continue;
+        };
+        for (item, held) in cue.values.iter().filter(|(i, _)| i.fixture == lamp.id()) {
+            let had = |n: &String| before.values.get(item).is_some_and(|a| a.contains_key(n));
+            let names = held.keys().filter(|n| lamp.has(n) && !had(n));
+            out.extend(names.map(|n| (*item, n.clone())));
+        }
+    }
+    out
 }
 
 impl Engine {
@@ -316,6 +358,14 @@ impl Engine {
                     cue_count.extend(changed.into_iter().map(|k| (id, k)));
                 }
             }
+        }
+        for (id, before) in effects {
+            if let Some(playback) = self.playbacks.get_mut(&id) {
+                keep_effects(playback, before);
+            }
+        }
+        // After the cues, which read them.
+        for lamp in &lamps {
             for (&id, p) in &mut self.palettes {
                 if palette(p, lamp, alone) {
                     palette_count.insert(id);
@@ -327,11 +377,6 @@ impl Engine {
             }
             if let Some(editing) = &mut self.editing {
                 editing.set_aside.add_dimmer(lamp);
-            }
-        }
-        for (id, before) in effects {
-            if let Some(playback) = self.playbacks.get_mut(&id) {
-                keep_effects(playback, before);
             }
         }
         let many = |n: usize, what: &str| {
