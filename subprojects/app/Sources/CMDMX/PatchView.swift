@@ -439,7 +439,7 @@ private struct AddPanel: View {
                                 Text(String(r.modes.count)).font(Typo.mono(10)).foregroundStyle(.secondary)
                             }
                         }
-                        if modelRows.isEmpty { Text("No match").font(.caption).foregroundStyle(.secondary).padding(6) }
+                        if modelRows.isEmpty { Text(mfr == nil && query.allSatisfy(\.isWhitespace) ? "Pick a manufacturer or search" : "No match").font(.caption).foregroundStyle(.secondary).padding(6) }
                         if engine.libraryModelsTruncated && mfr != .show {
                             Text("truncated, refine the search").font(.caption).foregroundStyle(.secondary).padding(6)
                         }
