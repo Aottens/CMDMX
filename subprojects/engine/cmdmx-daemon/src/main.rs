@@ -183,10 +183,10 @@ fn main() {
         .media_helper
         .clone()
         .unwrap_or_else(|| {
-            std::env::current_exe()
-                .ok()
-                .and_then(|p| p.parent().map(|d| d.join("cmdmx-media")))
-                .unwrap_or_else(|| PathBuf::from("cmdmx-media"))
+            default_media_helper(
+                std::env::current_exe().ok().as_deref(),
+                Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../app")),
+            )
         })
         .to_string_lossy()
         .into_owned()];
@@ -3094,9 +3094,21 @@ usage: cmdmx-daemon [options]
   --qlcplus-dir <path>    QLC+ fixture files (default: bundled vendor/qlcplus/fixtures)
   --profiles-dir <path>   saved profiles (default ~/Library/Application Support/CMDMX/profiles)
   --show-dir <path>       shows folder (default ~/Documents/CMDMX/Shows)
-  --media-helper <path>   the video helper (default: cmdmx-media beside the daemon)
+  --media-helper <path>   the video helper (default: cmdmx-media beside the daemon, else the local app's)
   -h, --help              print this and exit
 ";
+
+/// ZON-13: `cmdmx-media` beside the daemon (the app bundle); a daemon built in a checkout (`app` exists)
+/// takes the local app's, also when that is built later.
+fn default_media_helper(daemon: Option<&Path>, app: &Path) -> PathBuf {
+    let beside = daemon.and_then(Path::parent).map(|d| d.join("cmdmx-media"));
+    match beside {
+        Some(b) if b.is_file() => b,
+        _ if app.is_dir() => app.join(".build/CMDMX.app/Contents/MacOS/cmdmx-media"),
+        Some(b) => b,
+        None => PathBuf::from("cmdmx-media"),
+    }
+}
 
 struct Cli {
     /// `--help`/`-h`: print USAGE and exit 0 (SHW-18).
@@ -3126,7 +3138,7 @@ struct Cli {
     media_dir: PathBuf,
     /// TML-19: where the waveforms are kept.
     cache_dir: PathBuf,
-    /// `--media-helper <path>` (ZON-13); none: `cmdmx-media` beside this executable.
+    /// `--media-helper <path>` (ZON-13); none: `default_media_helper`.
     media_helper: Option<PathBuf>,
     /// `--show-dir` / `--profiles-dir` were given: BRD-08 leaves those paths alone.
     show_dir_flag: bool,
@@ -3502,6 +3514,33 @@ mod tests {
         assert_eq!(cli.media_dir, PathBuf::from("/tmp/shows/Media"));
         assert_eq!(cli.media_helper, Some(PathBuf::from("/x/cmdmx-media")));
         assert!(parse_args(args("--media-helper")).is_err());
+    }
+
+    /// FIX-230: beside the daemon (the app bundle); a daemon built in a checkout takes the local app's.
+    #[test]
+    fn zon_13_the_media_helper_is_beside_the_daemon_or_in_the_local_app() {
+        let dir = std::env::temp_dir().join(format!("cmdmx-helper-{}", std::process::id()));
+        let (bundle, target, app) = (dir.join("bundle"), dir.join("target"), dir.join("app"));
+        for d in [&bundle, &target, &app] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(bundle.join("cmdmx-media"), "").unwrap();
+        let daemon = |d: &PathBuf| d.join("cmdmx-daemon");
+        let local = app.join(".build/CMDMX.app/Contents/MacOS/cmdmx-media");
+        // The bundle's own helper wins, a checkout on this Mac or not.
+        let beside = bundle.join("cmdmx-media");
+        assert_eq!(default_media_helper(Some(&daemon(&bundle)), &app), beside);
+        // `cargo run`: the local app's helper, also when the app is built after the daemon starts.
+        assert_eq!(default_media_helper(Some(&daemon(&target)), &app), local);
+        // No checkout (a broken bundle on another Mac): the warning names the place beside the daemon.
+        let gone = dir.join("no-checkout");
+        let missing = target.join("cmdmx-media");
+        assert_eq!(default_media_helper(Some(&daemon(&target)), &gone), missing);
+        assert_eq!(
+            default_media_helper(None, &gone),
+            PathBuf::from("cmdmx-media")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
