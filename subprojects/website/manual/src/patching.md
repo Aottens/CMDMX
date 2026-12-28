@@ -68,6 +68,10 @@ Two kinds of lamp share one DMX channel between two attributes, the **Dimmer** a
   Dimmer still goes up from dark to full.
 - **A lamp with only a shutter.** It cannot dim, so its Dimmer opens it: 0 is dark and anything above is open.
 
+- **A lamp with only white, UV or amber LEDs.** It has no dimmer channel, so CMDMX gives it a *virtual dimmer* that scales its LEDs. The Dimmer
+  alone, Locate and Highlight light its white LEDs, with amber and UV off until you turn them up. A lamp without white lights all its LEDs.
+- **A lamp with a dimmer per side** (*A Master Dimmer*, *B Master Dimmer*). Each side keeps its own dimmer, and the masters and blackout reach both.
+
 Some lamps have none: a strobe without an open position, a laser, a fog machine, a lamp whose dimmers each reach only a part of it. CMDMX says so once per type and mode when you patch such
 a lamp or open a show that has it:
 
@@ -79,6 +83,10 @@ An older show can hold a copy of a type from before CMDMX found its dimmer. Then
 select a fixture of that type and click [**Update from library**](#updating-a-type-from-the-library). When a cue, a palette or the programmer
 still uses the channel under its old name, or the strobe of a channel that gets a Dimmer, the update would be refused, and the message
 names where. Take the value out there, update, and record it again on the Dimmer.
+
+A lamp with only white, UV or amber LEDs needs none of that: the update puts its new Dimmer at full in every cue and palette that uses those LEDs,
+so your looks stay as they are, and CMDMX says how many it changed (*Added Dimmer to 3 cues and 1 palette*). From then on a fader or master below full
+dims the lamp, it goes out when its look is released, and a fade up from dark starts a little slower. Undo takes the update and the added Dimmers back.
 
 ## The profile editor
 
@@ -157,7 +165,7 @@ the title of the patch table brings it back, with what you had typed. Your Mac r
 ## The patch table
 
 The table lists every fixture, sorted by number: number, name, profile, mode, address as
-`universe.address` (for example `1.45`) and footprint. A mode that mixes colour without a dimmer
+`universe.address` (for example `1.45`) and footprint. A mode with colour, white or UV LEDs and no dimmer
 channel says *virtual dimmer*: CMDMX gives it a dimmer of its own.
 
 The **Find** field in the title of the table narrows it as you type, on number, name or profile (maker

@@ -465,7 +465,8 @@ that also strobe, which are DIM-03's.
 the virtual dimmer for the real one. Fixtures with a mode blackout passes by: 151, from 268; most are strobes without an open position, lasers and
 fog machines, thirteen have a channel that could do it (FIX-127).
 
-**What FIX-234 and FIX-235 changed** (the same count, by FIX-234's wider PAT-54): COUNT234 have only emitters and got a virtual Dimmer, one fixture
+**What FIX-234 and FIX-235 changed** (the same count, by FIX-234's wider PAT-54): 30 fixtures (38 modes) have only
+emitters and got a virtual Dimmer, one fixture
 (MARQ, 2 modes) two HTP sides; every other mode is the same. Lasers and pattern LEDs beside such emitters (Stairville All FX Bar) are not
 the Dimmer's, as with any lamp that mixes colour.
 
