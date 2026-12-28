@@ -26,6 +26,9 @@ jobs:
       - name: release tag check (REL-01)
         working-directory: .
         run: bash subprojects/app/scripts/test-release-tag.sh
+      - name: the SDK a local build takes (REL-03, FIX-228)
+        working-directory: .
+        run: bash subprojects/app/scripts/test-local-sdk.sh
       - name: no old product name in living files (BRD-01)
         working-directory: .
         run: scripts/check-brand.sh
@@ -104,6 +107,7 @@ jobs:
       - run: swift --version
       - run: swift build
       - run: scripts/bundle-app.sh debug
+      - run: test -x .build/CMDMX.app/Contents/MacOS/cmdmx-mcp   # AST-01 (FIX-229)
 
   website:
     name: website

@@ -2,10 +2,22 @@
 # Wrap the SwiftPM binary into a minimal .app bundle. No Xcode needed.
 # Usage: scripts/bundle-app.sh [debug|release] [version] [build]   (default: release 0.0.0 dev, REL-03)
 # UNIVERSAL=1 builds arm64 + x86_64 (make-dmg.sh sets it).
+# Else cmdmx-mcp is built and bundled too (AST-01); with UNIVERSAL=1 make-dmg.sh adds it.
 # VIZ=1 also builds cmdmx-viz and bundles it as Contents/Helpers/CMDMXVIZ.app (REL-32, make-dmg.sh sets it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${1:-release}" VERSION="${2:-0.0.0}" BUILD="${3:-dev}"
+MCP_BIN=
+if [ "${UNIVERSAL:-}" != 1 ]; then
+  # Before local-sdk.sh: its SDKROOT is for Swift only.
+  if [ "$CONFIG" = release ]; then
+    (cd ../engine && cargo build --release -p cmdmx-mcp)
+  else
+    (cd ../engine && cargo build -p cmdmx-mcp)
+  fi
+  MCP_BIN="$(cd ../engine && cd "${CARGO_TARGET_DIR:-target}" && pwd)/$CONFIG/cmdmx-mcp"
+fi
+. scripts/local-sdk.sh
 if [ "${UNIVERSAL:-}" = 1 ]; then
   # One arch per build, then lipo: a two-arch `swift build` needs Xcode's xcbuild (not in the CLT).
   # Swift 6.4 shares one bin folder between arches (5.10 has one each), so copy each arch's binaries aside (REL-07).
@@ -44,6 +56,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/CMDMX"
 cp "$MEDIA_BIN" "$APP/Contents/MacOS/cmdmx-media"
+[ -z "$MCP_BIN" ] || cp "$MCP_BIN" "$APP/Contents/MacOS/cmdmx-mcp"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -90,6 +103,7 @@ PLIST
 fi
 # Ad-hoc signature so Gatekeeper lets it run locally.
 codesign --force --sign - "$APP/Contents/MacOS/cmdmx-media" >/dev/null 2>&1 || true
+[ -z "$MCP_BIN" ] || { codesign --force --sign - "$APP/Contents/MacOS/cmdmx-mcp" >/dev/null 2>&1 || true; }
 # REL-33: the helper app before the outer app.
 [ -n "$VIZAPP" ] && { codesign --force --sign - "$VIZAPP" >/dev/null 2>&1 || true; }
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
