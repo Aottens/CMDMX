@@ -15410,14 +15410,18 @@ impl Pass<'_> {
 
     /// FX-108: a virtual cell Dimmer that a fall of its master limits, from its value as it is now: the light of
     /// the cell is the higher of what stands (the master without the falls, times that value) and what falls.
+    /// A value that a timed Clear fades out counts beside the limit (ENG-10).
     fn under_fall(&self, hold: &Hold, item: Item, under: &UnderDips) -> f32 {
         let limited = (self.master_falls(item.fixture)).any(|f| f.1.cells.contains_key(&item));
         if !limited || hold.master <= 0.0 {
             return under.value;
         }
         let src = self.sources;
-        let clearing = src.programmer.clearing(item, DIMMER).is_some();
         let on_cell = (under.standing)();
+        // ENG-10: the clearing value, by its level alone; not under a higher priority.
+        let clear = (src.programmer.clearing(item, DIMMER))
+            .filter(|_| on_cell.is_none_or(|c| c.0 <= Priority::Programmer))
+            .map(|fade| (fade.at(Value::Level(0.0), self.now).level()).min(under.value));
         let released =
             released_cell(src.playbacks, src.states, item, (self.now, false)).map(|r| r.0);
         let falling = (self.master_falls(item.fixture))
@@ -15429,11 +15433,11 @@ impl Pass<'_> {
                     ((light * hold.scale).min(hold.ceiling * factor)).min(hold.master * now)
                 };
                 let live = |v: f32| out(level * v, v);
-                let Some(limit) = fall.cells.get(&item).filter(|_| !clearing) else {
+                let Some(limit) = fall.cells.get(&item) else {
                     return live(under.value);
                 };
                 let held = out(limit.light, limit.from);
-                match on_cell {
+                let light = match on_cell {
                     None => held,
                     // ENG-01, 03: who stands on the cell against the level of the cell that falls.
                     Some((p, v)) => match released.cmp(&Some(p)) {
@@ -15441,7 +15445,8 @@ impl Pass<'_> {
                         Ordering::Equal => held.max(live(v)),
                         Ordering::Less => live(v),
                     },
-                }
+                };
+                clear.map_or(light, |c| light.max(live(c)))
             })
             .fold(0.0, f32::max);
         ((hold.standing * under.value).max(falling) / hold.master).clamp(0.0, 1.0)

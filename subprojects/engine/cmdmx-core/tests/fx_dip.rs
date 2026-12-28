@@ -22,6 +22,7 @@ use cmdmx_core::engine::{Engine, Modifier, Source};
 use cmdmx_core::playback::{
     ListAction, Playback, PlaybackRecord, ReleaseScope, ShapeBehaviour, ShapeSize,
 };
+use cmdmx_core::programmer::Item;
 use cmdmx_core::scenario::{build_engine, Scenario};
 use cmdmx_core::show::{Meta, Show, SCHEMA_VERSION};
 use common::{dmx, select};
@@ -1970,6 +1971,41 @@ fn fx_108_a_second_look_on_a_held_cell_goes_from_its_light_on_stage() {
     });
     let most = got.iter().skip(1).fold(0.0_f64, |m, l| m.max(*l));
     assert!(most < 52.5, "{most}");
+}
+
+/// FIX-225: a timed Clear of the hand on a held cell fades to the light the falls still give it, without a jump at its
+/// end and without a climb.
+#[test]
+fn eng_10_a_timed_clear_on_a_held_cell_ends_without_a_jump() {
+    for own in [0.0, 0.1, 0.2, 0.6] {
+        for below in [None, Some(0.2)] {
+            let mut looks = vec![bar_look(1, Some(1.0), Some(own), 8.0)];
+            looks.extend(below.map(|l| bar_look(2, None, Some(l), 8.0)));
+            let got = cell_light(json!(looks), 340, |e, i, t| match i {
+                0 => up(e, 1, 1.0, t),
+                1 => e.release_playback(1, t).unwrap(),
+                10 if below.is_some() => up(e, 2, 1.0, t),
+                20 => {
+                    e.select_item(Item::cell(901, 1)).unwrap();
+                    e.set_programmer_level("Dimmer", 0.3).unwrap();
+                }
+                40 => e.clear_timed(1.0, None).unwrap(),
+                _ => (),
+            });
+            // A cell that stood higher than the hand is back at the start of the Clear: the higher counts (ENG-10).
+            let start = if own > 0.3 { 40 } else { 39 };
+            for (i, two) in got.windows(2).enumerate().skip(start) {
+                assert!(
+                    two[1] < two[0] + 1.5,
+                    "{own} {below:?}, tick {i}: rises {two:?}"
+                );
+                assert!(
+                    two[1] > two[0] - 4.0,
+                    "{own} {below:?}, tick {i}: drops {two:?}"
+                );
+            }
+        }
+    }
 }
 
 /// FIX-226: a playback fired since the last tick was not on stage, so its Mask Shapes does not count for a fall worked out
