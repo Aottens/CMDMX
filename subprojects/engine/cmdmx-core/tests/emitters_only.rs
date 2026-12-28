@@ -950,6 +950,58 @@ fn pat_54_a_cell_an_earlier_cue_held_stays_where_it_was() {
     }
 }
 
+/// A white held at 0 through a palette, as it is and after the palette was edited to 0.
+#[test]
+fn pat_54_a_white_held_at_0_through_a_palette_stays_dark() {
+    let new = lamp(&[WARM, COOL], &[]);
+    for edited in [false, true] {
+        let (mut e, id) = rig(&old(&new));
+        let first = if edited { 0.8 } else { 0.0 };
+        e.select_fixture(id).unwrap();
+        for (name, v) in [("Warm White", 1.0), ("Cool White", first)] {
+            e.set_programmer_value(id, name, Value::Level(v)).unwrap();
+        }
+        e.record_palette(&Record::at(Cell::new(Window::Colours, 1)))
+            .unwrap();
+        let number = e.palettes().next().unwrap().number;
+        e.clear();
+        e.clear();
+        e.select_fixture(id).unwrap();
+        e.apply_palette(number, Timing::default()).unwrap();
+        e.record_playback(&PlaybackRecord::at(1, 1)).unwrap();
+        record(&mut e, id, &[("Warm White", 0.5)], true);
+        let mut show = e.to_show(meta());
+        show.playbacks.playbacks[0].list.tracking = false;
+        for p in &mut show.palettes.palettes {
+            let ShowPalette::Palette(p) = p else { continue };
+            for a in (p.fixtures.values_mut()).chain(p.shared.values_mut()) {
+                if let Some(v) = a.get_mut("Cool White") {
+                    *v = Value::Level(0.0);
+                }
+            }
+            for v in p.global.values_mut() {
+                if matches!(v, GlobalValue::Value(Value::Level(l)) if *l == first && *l < 1.0) {
+                    *v = GlobalValue::Value(Value::Level(0.0));
+                }
+            }
+        }
+        let p = show.playbacks.playbacks[0].id;
+        assert!(matches!(
+            show.playbacks.playbacks[0].cues[0].values[&Item::fixture(id)]["Cool White"],
+            cmdmx_core::value::Stored::Reference(_)
+        ));
+        let (mut e, _) = Engine::from_show(&show);
+        e.set_fader(p, 1.0, 0.0).unwrap();
+        e.tick(0.0);
+        assert_eq!(bytes(&e, 2), [255, 0], "edited {edited}");
+        go(&mut e, p, 1.0);
+        assert_eq!(bytes(&e, 2), [128, 0]);
+        e.update_profile("K", new.clone()).unwrap();
+        e.tick(1.025);
+        assert_eq!(bytes(&e, 2), [128, 0], "edited {edited}");
+    }
+}
+
 /// FX-27: several lamps under one effect keep their spread through the Block cue, also when the
 /// show is saved and opened again.
 #[test]

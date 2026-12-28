@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{hidden, is_list, resolve_mode, Engine};
+use super::{hidden, is_list, resolve_mode, resolve_stored, Engine};
 use crate::attribute::{AttributeGroup, AttributeKind};
 use crate::effect::{Entry, Stack};
 use crate::palette::{GlobalValue, Palette};
@@ -104,7 +104,11 @@ fn held_by(values: &Values, part: Item, name: &str) -> Option<(Item, Stored)> {
 }
 
 /// The cues of one playback; returns those that got something (by index) and what was added.
-fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, Added) {
+fn cues(
+    playback: &mut Playback,
+    lamp: &Lamp,
+    palettes: &BTreeMap<u32, Palette>,
+) -> (BTreeSet<usize>, Added) {
     let item = Item::fixture(lamp.id());
     let (mut changed, mut added) = (BTreeSet::new(), Added::new());
     // Each emitter with the parts of the lamp that have it: its cells, else the lamp.
@@ -141,12 +145,14 @@ fn cues(playback: &mut Playback, lamp: &Lamp) -> (BTreeSet<usize>, Added) {
         };
         for (name, was, parts) in &emitters {
             for part in parts {
-                let Some((_, v)) = held_by(&cue.values, *part, name) else {
+                let Some((on, v)) = held_by(&cue.values, *part, name) else {
                     continue;
                 };
+                // PAL-11: a reference is what its palette gives now.
+                let v = resolve_stored(palettes, on, lamp.fixture, lamp.mode, name, v);
                 let key = (*part, (*name).clone());
                 covered.insert(key.clone());
-                if v == Stored::Value(*was) {
+                if v == *was {
                     stays.remove(&key);
                 } else {
                     stays.insert(key);
@@ -346,7 +352,7 @@ impl Engine {
             .collect();
         for lamp in &lamps {
             for (&id, playback) in &mut self.playbacks {
-                let (changed, added) = cues(playback, lamp);
+                let (changed, added) = cues(playback, lamp, &self.palettes);
                 if let Some(state) = self.states.get_mut(&id).filter(|s| s.is_active()) {
                     origins(state, lamp, &added);
                     // CUE-53: a running list puts its current state on stage at the next tick.
