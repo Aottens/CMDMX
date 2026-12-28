@@ -350,6 +350,7 @@ private struct BindingsPanel: View {
     private func header(_ info: ControlMappingInfo?) -> some View {
         HStack(spacing: 8) {
             Picker("", selection: $mappingName) {
+                if mappingName == nil { Text("–").tag(String?.none) }   // FIX-231: nil needs a tag
                 ForEach(engine.control.mappings, id: \.name) { Text($0.name + ($0.profile ? " (profile)" : "")).tag(String?.some($0.name)) }
             }.labelsHidden().frame(width: 200)
             if let info {
