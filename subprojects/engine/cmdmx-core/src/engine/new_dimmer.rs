@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{hidden, is_list, resolve_mode, resolve_stored, Engine};
+use super::{hidden, is_list, resolve_mode, resolve_stored, taken, Engine};
 use crate::attribute::{AttributeGroup, AttributeKind};
 use crate::effect::{Entry, Stack};
 use crate::palette::{GlobalValue, Palette};
@@ -416,6 +416,29 @@ fn origins(state: &mut PlaybackState, lamp: &Lamp, added: &Added) {
     }
 }
 
+/// Where an emitter comes from, and how far it is, when the playback that shows it is still
+/// taking it (LIB-25) and no other holds it.
+fn on_its_way(
+    playbacks: &BTreeMap<u32, Playback>,
+    states: &BTreeMap<u32, PlaybackState>,
+    item: Item,
+    name: &str,
+    now: f64,
+) -> Option<(f32, Value)> {
+    let all = || {
+        states.iter().filter_map(|(id, state)| {
+            let p = playbacks.get(id)?;
+            let (k, order, from) = taken(p, state, item, name, AttributeGroup::C, now)?;
+            Some((p.priority, order, k, from))
+        })
+    };
+    if all().any(|(_, _, k, _)| k >= 1.0) {
+        return None;
+    }
+    let (_, _, k, from) = all().max_by_key(|(priority, order, ..)| (*priority, *order))?;
+    Some((k, from?))
+}
+
 /// A palette, at each level that holds an emitter of the lamp above 0; `true` when it got
 /// something. `alone`: every patched lamp of the type gained the Dimmer; else what is shared would
 /// put another mode's own dimmer at full, so the lamp gets it for itself.
@@ -488,6 +511,7 @@ impl Engine {
         was: &BTreeMap<FixtureId, Fixture>,
         next: &BTreeMap<u32, Playback>,
     ) {
+        let now = self.last_tick.unwrap_or(0.0);
         for (id, fixture) in &self.fixtures {
             let Some(before) = (was.get(id))
                 .filter(|o| (&o.profile, &o.mode) == (&fixture.profile, &fixture.mode))
@@ -499,6 +523,7 @@ impl Engine {
                 continue;
             };
             let forward = gained(fixture, before, after);
+            let undone = forward.is_none();
             let Some(lamp) = forward.or_else(|| {
                 let mut lamp = gained(fixture, after, before)?;
                 for (_, was, now) in &mut lamp.emitters {
@@ -508,6 +533,23 @@ impl Engine {
             }) else {
                 continue;
             };
+            if undone {
+                for (name, was, to) in &lamp.emitters {
+                    let shown = |item| on_its_way(&self.playbacks, &self.states, item, name, now);
+                    for (item, held) in (self.held.iter_mut()).filter(|(i, _)| i.fixture == *id) {
+                        // On the lamp itself a fade that has not begun is done (`refresh_held`).
+                        let from = shown(*item)
+                            .filter(|(k, v)| *v == *was && (*k > 0.0 || item.cell.is_some()));
+                        if let (Some((k, _)), Some(v)) = (from, held.get_mut(name)) {
+                            let step = (to.level() - was.level()) * (1.0 - k);
+                            *v = Value::Level((v.level() + step).clamp(0.0, 1.0));
+                        }
+                    }
+                    for state in self.states.values_mut() {
+                        state.run.rebase(*id, name, *was, *to);
+                    }
+                }
+            }
             for (id, state) in self.states.iter_mut().filter(|(_, s)| s.is_active()) {
                 // CUE-72: a raised cue is not in `next`; it goes with its list.
                 let id = match self.unfold {
@@ -536,6 +578,7 @@ impl Engine {
         let mut cue_count: BTreeSet<(u32, usize)> = BTreeSet::new();
         let mut palette_count: BTreeSet<u32> = BTreeSet::new();
         let alone = lamps.len() == ids.len();
+        let now = self.last_tick.unwrap_or(0.0);
         let effects: BTreeMap<u32, _> = (self.playbacks.iter())
             .map(|(id, p)| (*id, blocked(p)))
             .collect();
@@ -545,6 +588,19 @@ impl Engine {
                 let (changed, added) = cues(playback, lamp, &self.palettes, running);
                 if let Some(state) = self.states.get_mut(&id).filter(|s| s.is_active()) {
                     origins(state, lamp, &added);
+                    // What the look now holds is on stage before the next tick: an Undo in the same
+                    // tick must not take the new default for it.
+                    for (item, name) in &added {
+                        let look = taken(playback, state, *item, name, AttributeGroup::C, now)
+                            .filter(|(k, ..)| *k > 0.0 && !is_list(playback));
+                        let emitter = lamp.emitters.iter().find(|(n, ..)| n == name);
+                        let held = self.held.get_mut(item).and_then(|a| a.get_mut(name));
+                        if let (Some(_), Some((_, was, to)), Some(v)) = (look, emitter, held) {
+                            if *v == *to {
+                                *v = *was;
+                            }
+                        }
+                    }
                     // CUE-53: a running list puts its current state on stage at the next tick.
                     if !changed.is_empty() && is_list(playback) {
                         state.run.edited = true;

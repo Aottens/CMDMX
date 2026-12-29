@@ -1367,3 +1367,198 @@ fn pat_54_fx_27_every_cue_with_an_effect_looks_the_same_after_the_update() {
     }
     assert!(through_block > 10, "{through_block}");
 }
+
+/// LIB-25: a look under its trigger point and a cue in its delay hold nothing yet, and one in its
+/// fade holds a part: Undo of the update brings no white up, on a lamp or on a cell.
+#[test]
+fn pat_54_lib_25_undo_before_a_playback_has_taken_its_values() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Do {
+        Nothing,
+        /// Update before the start, Undo at the moment.
+        Undo,
+        /// Update and Undo at the moment.
+        Both,
+        Update,
+        /// Update before the start, Undo and Redo at the moment.
+        Redo,
+    }
+    type Edit = fn(&mut Playback);
+    let cases: [(&str, Edit, f32, f64); 11] = [
+        ("under the trigger point", |_| {}, 0.01, 0.1),
+        ("a look in its delay", |p| p.cues[0].delay = 4.0, 1.0, 1.0),
+        (
+            "a look at the start of its fade",
+            |p| p.cues[0].fade_in = 4.0,
+            1.0,
+            0.0,
+        ),
+        ("a look in its fade", |p| p.cues[0].fade_in = 4.0, 1.0, 1.0),
+        ("a look that is up", |_| {}, 1.0, 1.0),
+        (
+            "Mode 2, just open",
+            |p| p.fader_mode = FaderMode::Mode2,
+            0.01,
+            0.1,
+        ),
+        (
+            "Mode 2, half",
+            |p| p.fader_mode = FaderMode::Mode2,
+            0.5,
+            0.1,
+        ),
+        ("a cue in its delay", |p| p.cues[0].delay = 4.0, 1.0, 1.0),
+        (
+            "a cue at the start of its fade",
+            |p| p.cues[0].fade_in = 4.0,
+            1.0,
+            0.0,
+        ),
+        ("a cue in its fade", |p| p.cues[0].fade_in = 4.0, 1.0, 1.0),
+        ("a cue that is up", |_| {}, 1.0, 1.0),
+    ];
+    let two = lamp(&[WARM, COOL], &[]);
+    let cells = lamp(
+        &[("White 1", "IntensityWhite"), ("White 2", "IntensityWhite")],
+        &[&[0], &[1]],
+    );
+    let mut wrong = Vec::new();
+    for (name, edit, level, at) in cases {
+        for (new, cell) in [(&two, None), (&cells, Some(1))] {
+            let play = |what: Do| {
+                let (mut e, id) = rig(&old(new));
+                let attribute = ["Warm White", "White"][usize::from(cell.is_some())];
+                for (k, v) in [0.6, 0.2].into_iter().enumerate() {
+                    if k > 0 && !name.contains("cue") {
+                        continue;
+                    }
+                    let item = cell.map_or(Item::fixture(id), |c| Item::cell(id, c));
+                    e.select_fixture(id).unwrap();
+                    e.set_item_value(item, attribute, Value::Level(v)).unwrap();
+                    e.record_playback(&PlaybackRecord {
+                        add: (k > 0).then_some(AddCue::Append),
+                        ..PlaybackRecord::at(1, 1)
+                    })
+                    .unwrap();
+                    e.clear();
+                    e.clear();
+                }
+                let mut show = e.to_show(meta());
+                let p = show.playbacks.playbacks[0].id;
+                edit(&mut show.playbacks.playbacks[0]);
+                let (mut e, _) = Engine::from_show(&show);
+                let mut h = History::default();
+                let update = |e: &mut Engine, h: &mut History| {
+                    h.edit(e, "Update profile Lamp", None, |e| {
+                        e.update_profile("K", new.clone())
+                    })
+                    .unwrap();
+                };
+                e.tick(0.0);
+                if matches!(what, Do::Undo | Do::Redo) {
+                    update(&mut e, &mut h);
+                }
+                e.tick(0.5);
+                e.set_fader(p, level, 1.0).unwrap();
+                e.tick(1.0);
+                e.tick(1.0 + at);
+                if matches!(what, Do::Both | Do::Update) {
+                    update(&mut e, &mut h);
+                }
+                if matches!(what, Do::Undo | Do::Both | Do::Redo) {
+                    h.undo(&mut e).unwrap();
+                }
+                if what == Do::Redo {
+                    h.redo(&mut e).unwrap();
+                }
+                let mut out = Vec::new();
+                for t in [0.025, 0.5, 2.0, 3.5, 6.0] {
+                    e.tick(1.0 + at + t);
+                    out.push(bytes(&e, 2));
+                }
+                for (k, level) in [1.0, 0.0].into_iter().enumerate() {
+                    // With the update the Dimmer takes the light away at fader 0.
+                    if level == 0.0 && matches!(what, Do::Update | Do::Redo) {
+                        continue;
+                    }
+                    let t = 10.0 + 10.0 * k as f64;
+                    e.set_fader(p, level, t).unwrap();
+                    e.tick(t);
+                    e.tick(t + 9.0);
+                    out.push(bytes(&e, 2));
+                }
+                out
+            };
+            let want = play(Do::Nothing);
+            for what in [Do::Undo, Do::Both, Do::Update, Do::Redo] {
+                let got = play(what);
+                // With the Dimmer a fade in gets there by another curve: where it ends is the same.
+                let from = if matches!(what, Do::Undo | Do::Both) || name.contains("is up") {
+                    0
+                } else if level < 1.0 {
+                    5
+                } else {
+                    4
+                };
+                if got[from..] != want[from..got.len()] {
+                    wrong.push(format!(
+                        "{name}, cell {cell:?}, {what:?}:\n  want {want:?}\n  got  {got:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// LIB-25: a white that cue 1 put at full is the list's own while cue 2 waits to take it down.
+#[test]
+fn pat_54_lib_25_undo_in_a_delay_keeps_a_white_the_list_holds() {
+    let new = lamp(&[WARM, COOL], &[]);
+    let (mut e, id) = rig(&old(&new));
+    for (cool, add) in [(1.0, false), (0.2, true)] {
+        record(
+            &mut e,
+            id,
+            &[("Warm White", 0.6), ("Cool White", cool)],
+            add,
+        );
+    }
+    let (mut e, p) = loaded(e, |p| p.cues[1].delay = 4.0);
+    let mut h = History::default();
+    h.edit(&mut e, "Update profile Lamp", None, |e| {
+        e.update_profile("K", new.clone())
+    })
+    .unwrap();
+    e.tick(0.5);
+    go(&mut e, p, 1.0);
+    e.tick(2.0);
+    assert_eq!(bytes(&e, 2), [153, 255]);
+    h.undo(&mut e).unwrap();
+    e.tick(2.025);
+    assert_eq!(bytes(&e, 2), [153, 255], "undone in the delay");
+    e.tick(6.0);
+    assert_eq!(bytes(&e, 2), [153, 51], "the delay is over");
+}
+
+/// LIB-25: an edit of a default reaches the output under a look below its trigger point, and not
+/// under one that holds the attribute.
+#[test]
+fn lib_25_a_new_default_under_a_look_that_is_not_there_yet() {
+    let was = lamp(&[UV, ("Strobe", "StrobeModeShutter")], &[]);
+    let was = old(&was);
+    let name = was.modes[0].attributes[1].name.clone();
+    let mut now = was.clone();
+    now.modes[0].attributes[1].default = 0.5;
+    for (level, want) in [(0.01, 128), (1.0, 0)] {
+        let (mut e, id) = rig(&was);
+        record(&mut e, id, &[(name.as_str(), 0.0)], false);
+        let p = e.playbacks().next().unwrap().id;
+        e.set_fader(p, level, 0.0).unwrap();
+        e.tick(0.0);
+        e.tick(0.1);
+        e.update_profile("K", now.clone()).unwrap();
+        e.tick(0.2);
+        assert_eq!(bytes(&e, 2)[1], want, "fader at {level}");
+    }
+}
