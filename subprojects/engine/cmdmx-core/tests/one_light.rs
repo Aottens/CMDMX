@@ -15,7 +15,8 @@ mod common;
 
 use cmdmx_core::engine::{Engine, PlaybackSettingsChange, Source};
 use cmdmx_core::playback::{
-    ChaseOptions, Cue, CueNumber, FaderMode, Kind, ListAction, Playback, Priority, Track, Values,
+    ChaseOptions, Cue, CueNumber, FaderMode, Kind, Link, ListAction, Playback, Priority, Track,
+    Values,
 };
 use cmdmx_core::scenario::{build_engine, Scenario};
 use common::dmx;
@@ -917,6 +918,20 @@ fn eng_29_a_list_glides_in_and_go_halfway_goes_on_from_there() {
     r.is(1.975, 0.95);
     r.go(2.0, 2);
     r.is(2.0, 0.0);
+}
+
+#[test]
+fn eng_28_a_stored_zero_does_not_lengthen_its_cue() {
+    // With one priority the timing is what it was: Q1 brings in only a 0, so what follows it does not wait.
+    let mut r = Run(par(), 0);
+    let mut next = cue(2.0, at(0.6), 0.0);
+    next.link = Link::After { offset: 0.0 };
+    r.0.add_playback(Playback {
+        priority: Priority::Normal,
+        ..high(1, vec![cue(1.0, at(0.0), 4.0), next])
+    });
+    r.fader(1.0, 1, 1.0);
+    r.is(1.1, 0.6);
 }
 
 #[test]
