@@ -57,8 +57,9 @@ use crate::playback::{
     HandleButton, HandleButtons, KillPoint, Kind as PlaybackKind, Layout, Link, ListAction,
     ListFader, ListLive, LoopAction, Master, MasterKind, Origin, Origins, Paging, Playback,
     PlaybackChange, PlaybackId, PlaybackRecord, PlaybackState, Priority, Release, ShapeSize,
-    ShapeSizeSource, ShapeSpeed, ShapeSpeedSource, SizeMaster, SpeedSource, SwopShapes, Track,
-    Unfold, UnfoldSlot, UpdateMode, UpdateTarget, UpdateTargets, Values, GROUP_SCALES, PAGES,
+    ShapeSizeSource, ShapeSpeed, ShapeSpeedSource, SizeMaster, SpeedSource, StartCovers,
+    SwopShapes, Track, Unfold, UnfoldSlot, UpdateMode, UpdateTarget, UpdateTargets, Values,
+    GROUP_SCALES, PAGES,
 };
 use crate::profile::{
     ColourMixing, ColourSystem, LogicalAttribute, Macro, Mode, Profile, COLOUR, DIMMER,
@@ -544,6 +545,13 @@ fn cue_index(playback: &Playback, state: Option<&PlaybackState>) -> Option<usize
     }
 }
 
+/// What [`CueFx::start`] asks of the engine.
+type StartsWith<'a> = (
+    bool,
+    &'a dyn Fn(&effect::Entry) -> bool,
+    &'a dyn Fn(Item, &str) -> f32,
+);
+
 /// FX-24: the effects a playback's current cue runs. Live state, never saved.
 #[derive(Debug, Clone, Default)]
 struct CueFx {
@@ -601,6 +609,8 @@ struct Run {
     /// FX-26: the output fades in (weight 0 to 1) or, `leaving`, out over `(start, seconds)`.
     ramp: Option<(Timestamp, f32)>,
     leaving: bool,
+    /// ENG-29, *Changing over*: what was covered when it began to fade in, per member and attribute.
+    from_cover: StartCovers,
     /// FX-87: the map and colours of the cue before, fading to the entry's over `blend`'s time.
     map_blend: Option<MapBlend>,
 }
@@ -756,8 +766,8 @@ impl CueFx {
         palettes: &BTreeMap<PaletteId, Palette>,
         now: Timestamp,
         chase_fade: Option<f32>,
-        // FX-105: a list or chase, and `Entry::htp_only`.
-        (list, htp_only): (bool, &dyn Fn(&effect::Entry) -> bool),
+        // FX-105: a list or chase, and `Entry::htp_only`. ENG-29: what its priority covers.
+        (list, htp_only, covered): StartsWith,
     ) {
         let fresh = self.cue.is_none();
         // CUE-56: delay, fade in, delay out, fade out. CUE-81: a chase step takes its crossfade.
@@ -824,6 +834,7 @@ impl CueFx {
                     last: a.last,
                     ramp: a.ramp,
                     leaving: false,
+                    from_cover: a.from_cover.clone(),
                 });
                 a.entry.drop_members(|m| hold.contains(m));
             }
@@ -835,6 +846,17 @@ impl CueFx {
                         && f.entry.steps == rest.steps
                         && rest.members.iter().any(|m| f.entry.members.contains(m))
                 });
+                // ENG-29: it starts from what its priority, or the cue before, covers there.
+                let mut from_cover = StartCovers::new();
+                for (&m, name) in (rest.members.iter())
+                    .flat_map(|m| rest.attributes.iter().map(move |name| (m, name)))
+                {
+                    let own = shapes_cover(&before, palettes, (m, name), now).unwrap_or(0.0);
+                    let c = covered(m, name).max(own);
+                    if !dip && c > 0.0 {
+                        (from_cover.entry(m).or_default()).insert(name.clone(), c);
+                    }
+                }
                 // FX-107: a list's dip fades in on its first cue too, and waits out its delay.
                 let ramp = if dip && list {
                     fade > 0.0 || delay > 0.0
@@ -851,6 +873,7 @@ impl CueFx {
                     blend: None,
                     ramp: ramp.then_some((start, fade)),
                     leaving: false,
+                    from_cover,
                     map_blend: None,
                 });
             }
@@ -1034,6 +1057,10 @@ impl Light {
         self.slots.get(priority as usize).map_or(0.0, |s| s.0)
     }
 
+    fn cover(&self, priority: Priority) -> f32 {
+        self.slots.get(priority as usize).map_or(0.0, |s| s.1)
+    }
+
     fn covers(&self) -> [f32; 5] {
         self.slots.map(|s| s.1)
     }
@@ -1119,33 +1146,17 @@ fn shape_cover(
     {
         return 1.0;
     }
-    let start = of_item(&state.start_covers, item, attribute).unwrap_or(0.0);
     if !is_list(playback) {
-        return memory_cover(state, start);
+        let start = of_item(&state.start_covers, item, attribute);
+        return memory_cover(state, start.unwrap_or(0.0));
     }
     let own = [item, Item::fixture(item.fixture)];
     if let Some(cover) = (own.iter()).find_map(|&i| state.run.cover(i, attribute, now)) {
         return state.out_master() * cover;
     }
     // A shape the list stores no value for comes and goes with its own fade.
-    let (mut coming, mut leaving) = (None::<f32>, None::<f32>);
-    for (_, run, _) in runs_acting(l.fx, item, attribute) {
-        if role(src, run, true) == Role::Shape {
-            let side = if run.leaving {
-                &mut leaving
-            } else {
-                &mut coming
-            };
-            *side = Some(side.unwrap_or(0.0).max(run.weight(now)));
-        }
-    }
-    state.out_master()
-        * match (coming, leaving) {
-            (Some(_), Some(_)) => 1.0,
-            (Some(w), None) => start + (1.0 - start) * w,
-            (None, Some(w)) => w,
-            (None, None) => 0.0,
-        }
+    let own = shapes_cover(&l.fx.runs, src.palettes, (item, attribute), now);
+    state.out_master() * own.unwrap_or(0.0)
 }
 
 /// A candidate value for one attribute from one source, during a merge.
@@ -5733,6 +5744,7 @@ impl Engine {
             palettes: &self.palettes,
             held: &self.held,
             covers: &self.covers,
+            cue_fx: &self.cue_fx,
             seq: &mut self.activation_seq,
             tempos: &tempos,
             copy: true,
@@ -5778,6 +5790,7 @@ impl Engine {
             palettes: &self.palettes,
             held: &self.held,
             covers: &self.covers,
+            cue_fx: &self.cue_fx,
             seq: &mut self.activation_seq,
             tempos: &tempos,
             copy: false,
@@ -10834,7 +10847,10 @@ impl Engine {
             step * playback.chase.crossfade / 100.0
         });
         let htp_only = |e: &effect::Entry| self.htp_only(e);
-        let how: (bool, &dyn Fn(&effect::Entry) -> bool) = (is_list(playback), &htp_only);
+        let covered = |item: Item, name: &str| {
+            crate::playback::covered(&self.covers, playback.priority, item, name)
+        };
+        let how: StartsWith = (is_list(playback), &htp_only, &covered);
         current.start(incoming, cue, &self.palettes, now, chase_fade, how);
         current.activated = activated;
         current.started = self.activation_seq;
@@ -13203,6 +13219,10 @@ impl Engine {
         self.tick_effects(now);
         self.tick_cue_effects(now);
         self.refresh_maps();
+        // ENG-29: what fired or came in has read the last tick's covers; this tick writes its own.
+        for covers in self.covers.values_mut().flat_map(|a| a.values_mut()) {
+            *covers = [0.0; 5];
+        }
         // ZON-08: the zones' fixtures merge like any (with no zone acting on them), then ZON-02,
         // 07: the zones' members when the places moved, their clocks and composites.
         self.mid_lit.clear();
@@ -13211,10 +13231,6 @@ impl Engine {
         self.zone_values(now, &mut zone_vals);
         self.tick_zones(now, &zone_vals);
         self.zone_vals = zone_vals;
-        // ENG-29: what fired or came in has read the last tick's covers; this tick writes its own.
-        for covers in self.covers.values_mut().flat_map(|a| a.values_mut()) {
-            *covers = [0.0; 5];
-        }
         merge_parts!(self, stage, sources, masters, highlight, effects);
         let cells = self.cells_in_play(&highlight);
         let pass = Pass {
@@ -13442,6 +13458,7 @@ impl Engine {
             if playback.kind != PlaybackKind::Cues {
                 continue;
             }
+            let shapes = own_shapes(self.cue_fx.get(id), state.activated, &self.palettes, now);
             let mut cx = Ctx {
                 playback,
                 from: &mut state.from,
@@ -13451,6 +13468,7 @@ impl Engine {
                     palettes: &self.palettes,
                     held: &self.held,
                     covers: &self.covers,
+                    shapes: &shapes,
                 },
                 seq: &mut self.activation_seq,
                 now,
@@ -13854,6 +13872,7 @@ struct Update<'a> {
     palettes: &'a BTreeMap<PaletteId, Palette>,
     held: &'a BTreeMap<Item, BTreeMap<String, Value>>,
     covers: &'a Covers,
+    cue_fx: &'a BTreeMap<PlaybackId, CueFx>,
     seq: &'a mut u64,
     tempos: &'a BTreeMap<PlaybackId, f32>,
     /// PBK-17: this update is the tick's: a Mode 2 playback gets the copy of `held`.
@@ -13899,6 +13918,7 @@ fn update_state(
     }
     if is_list(playback) {
         // CUE-15, 31: the fader is the intensity master, at once; the cues do the fading.
+        let shapes = own_shapes(cx.cue_fx.get(&id), state.activated, cx.palettes, now);
         let mut lx = Ctx {
             playback,
             from: &mut state.from,
@@ -13908,6 +13928,7 @@ fn update_state(
                 palettes: cx.palettes,
                 held: cx.held,
                 covers: cx.covers,
+                shapes: &shapes,
             },
             seq: cx.seq,
             now,
@@ -15956,6 +15977,44 @@ enum Role {
     Dip,
 }
 
+/// ENG-29: how far the shapes among `runs` cover an attribute, before the fader of their playback; `None`: none is there.
+fn shapes_cover(
+    runs: &[Run],
+    palettes: &BTreeMap<PaletteId, Palette>,
+    (item, attribute): (Item, &str),
+    now: Timestamp,
+) -> Option<f32> {
+    let shape = |r: &&Run| {
+        r.index(item, attribute).is_some()
+            && pointed(palettes, &r.entry).mode == effect::Mode::Absolute
+            && !is_dip(palettes, &r.entry, r.htp_only)
+    };
+    let cover = |r: &Run| {
+        let w = r.weight(now);
+        if r.leaving {
+            return w;
+        }
+        let from = r.from_cover.get(&item).and_then(|a| a.get(attribute));
+        let from = from.copied().unwrap_or(0.0);
+        from + (1.0 - from) * w
+    };
+    runs.iter().filter(shape).map(cover).reduce(f32::max)
+}
+
+/// ENG-29: [`shapes_cover`] of a list's own effects, those of the cell or else of its fixture.
+fn own_shapes<'a>(
+    fx: Option<&'a CueFx>,
+    activated: Option<u64>,
+    palettes: &'a BTreeMap<PaletteId, Palette>,
+    now: Timestamp,
+) -> impl Fn(Item, &str) -> f32 + 'a {
+    let fx = fx.filter(|f| activated == Some(f.activated));
+    move |item, name| {
+        let of = |i| shapes_cover(&fx?.runs, palettes, (i, name), now);
+        (of(item).or_else(|| of(Item::fixture(item.fixture)))).unwrap_or(0.0)
+    }
+}
+
 fn role(src: &EffectSources, r: &Run, htp: bool) -> Role {
     if !htp || pointed(src.palettes, &r.entry).mode != effect::Mode::Absolute {
         Role::Layer
@@ -16568,7 +16627,9 @@ fn with_effect<'a>(
             light.join(&f.light);
         }
         // ENG-10: the higher of the clearing value and the dipped rest.
-        if out.is_none_or(|o| o.0 <= Priority::Programmer) {
+        // Not where VeryHigh covers it whole.
+        let hidden = |o: (Priority, Light)| o.1.cover(Priority::VeryHigh) >= 1.0;
+        if !out.is_some_and(hidden) {
             if let Some(clear) = others(Parts::Clearing) {
                 let v = clear.light.clearing;
                 under = v.max(under);

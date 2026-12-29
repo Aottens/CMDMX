@@ -15,8 +15,8 @@ use crate::engine::{resolve_mode, resolve_stored};
 use crate::palette::{Palette, PaletteId};
 use crate::patch::{Fixture, FixtureId};
 use crate::playback::{
-    fade_progress, of_item, stagger_ranks, Covers, Cue, CueNumber, Direction, Kind, Link,
-    ListAction, ListLive, LoopAction, Mid, MoveInDark, Origin, Origins, Playback,
+    fade_progress, stagger_ranks, Covers, Cue, CueNumber, Direction, Kind, Link, ListAction,
+    ListLive, LoopAction, Mid, MoveInDark, Origin, Origins, Playback,
 };
 use crate::profile::{Mode, Profile, DIMMER};
 use crate::programmer::Item;
@@ -133,6 +133,8 @@ pub(crate) struct Env<'a> {
     pub(crate) held: &'a BTreeMap<Item, BTreeMap<String, Value>>,
     /// ENG-29: the covers of the last tick.
     pub(crate) covers: &'a Covers,
+    /// ENG-29: how far the list's own shapes cover an attribute, before its fader.
+    pub(crate) shapes: &'a dyn Fn(Item, &str) -> f32,
 }
 
 impl<'a> Env<'a> {
@@ -141,11 +143,10 @@ impl<'a> Env<'a> {
         Some((fixture, resolve_mode(self.profiles, fixture)?))
     }
 
-    /// ENG-29: the widest cover `playback`'s priority had on the attribute.
+    /// ENG-29: the widest cover `playback`'s priority had on the attribute, or its own shapes there.
     fn covered(&self, playback: &Playback, item: Item, name: &str) -> f32 {
-        of_item(self.covers, item, name)
-            .and_then(|c| c.get(playback.priority as usize).copied())
-            .unwrap_or(0.0)
+        crate::playback::covered(self.covers, playback.priority, item, name)
+            .max((self.shapes)(item, name))
     }
 
     fn held(&self, item: Item, name: &str) -> Option<Value> {

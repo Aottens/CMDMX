@@ -1162,3 +1162,124 @@ fn eng_32_explain_names_the_highest_priority_with_a_cover() {
         why.others
     );
 }
+
+// ---- changing over: what was covered at that moment ---------------------------------------------
+
+/// Two pars and a bar of two cells, each cell with a Dimmer channel of its own; the playbacks as in a scenario file.
+fn rig(playbacks: &Json) -> Run {
+    let dimmer = |c: u8| json!({ "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": c } ] });
+    let profile = |mode: Json| json!({ "manufacturer": "T", "model": "T", "source": "channel-list", "modes": [ mode ] });
+    let scenario: Scenario = serde_json::from_value(json!({
+        "spec": "ENG-29",
+        "profiles": {
+            "par": profile(json!({ "name": "m", "footprint": 1, "cells": [],
+                "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 } ] })),
+            "bar": profile(json!({ "name": "m", "footprint": 2, "attributes": [],
+                "cells": [ dimmer(1), dimmer(2) ] })),
+        },
+        "patch": [
+            { "id": 201, "profile": "par", "universe": 1, "address": 1 },
+            { "id": 202, "profile": "par", "universe": 1, "address": 2 },
+            { "id": 301, "profile": "bar", "universe": 1, "address": 11 },
+        ],
+        "playbacks": playbacks,
+        "expect": [],
+    }))
+    .unwrap();
+    let mut e = build_engine(&scenario).unwrap();
+    e.set_fader(1, 1.0, 0.0).unwrap();
+    let mut r = Run(e, 0);
+    r.to(0.5);
+    r
+}
+
+#[test]
+fn eng_29_a_shape_in_a_later_cue_starts_from_what_is_covered_then() {
+    let full = json!({ "values": { "201": { "Dimmer": 1.0 } } });
+    let mut r = rig(&json!([
+        { "id": 1, "cues": [ full ] },
+        { "id": 2, "priority": "High", "cues": [ full ] },
+        { "id": 3, "priority": "High", "kind": "Cues", "cues": [
+            { "values": { "202": { "Dimmer": 1.0 } } },
+            { "values": {}, "effects": still("Over", 0.5), "fade_in": 4.0 } ] },
+    ]));
+    r.fader(1.0, 2, 1.0);
+    r.fader(1.5, 3, 1.0);
+    r.fader(2.0, 2, 0.0);
+    r.is(2.5, 1.0);
+    r.go(3.0, 3);
+    r.is(3.0, 1.0);
+    r.is(5.0, 0.75);
+    r.is(7.0, 0.5);
+}
+
+#[test]
+fn eng_29_a_list_at_half_fader_goes_from_a_shape_to_a_level_and_back_without_a_step() {
+    let shape = json!({ "values": {}, "effects": still("Over", 0.5), "fade_in": 4.0 });
+    let level = json!({ "values": { "201": { "Dimmer": 0.5 } }, "fade_in": 4.0 });
+    let mut triangle = still("Over", 0.5);
+    triangle[0]["shape"] = json!({ "Wave": "Triangle" });
+    let other = json!({ "values": {}, "effects": triangle, "fade_in": 4.0 });
+    for next in [&level, &other] {
+        let mut r = rig(&json!([
+            { "id": 1, "cues": [ { "values": { "201": { "Dimmer": 1.0 } } } ] },
+            { "id": 2, "priority": "High", "kind": "Cues", "cues": [ shape, next ] },
+        ]));
+        r.fader(1.0, 2, 0.5);
+        r.is(2.0, 0.75); // half of 50 %, and half of the look below
+        r.go(3.0, 2);
+        let mut last = 0.75;
+        while time(r.1) <= 9.0 {
+            let now = time(r.1);
+            r.to(now);
+            let got = light(&r);
+            assert!((got - last).abs() < 0.03, "t {now}: {last} to {got}");
+            assert!(got < 0.78, "t {now}: the look below shows, {got}");
+            last = got;
+        }
+    }
+}
+
+#[test]
+fn eng_29_a_cell_that_was_in_play_once_takes_its_fixtures_cover() {
+    let mut r = rig(&json!([
+        { "id": 1, "cues": [ { "values": { "301": { "Dimmer": 1.0 } } } ] },
+        { "id": 2, "priority": "High", "cues": [ { "values": { "301": { "Dimmer": 0.0 } } } ] },
+        { "id": 3, "priority": "High", "kind": "Cues", "cues": [
+            { "values": { "301.1": { "Dimmer": 0.0 } }, "fade_in": 4.0 },
+            { "values": { "301.1": { "Dimmer": 0.0 } } } ] },
+    ]));
+    r.at(1.0, |e| {
+        e.set_item_value(cmdmx_core::programmer::Item::cell(301, 1), "Dimmer", 0.5)
+            .unwrap();
+    });
+    r.at(1.5, Engine::clear);
+    r.fader(2.0, 2, 1.0);
+    r.to(2.5);
+    assert_eq!(dmx(&r.0, 11), 0);
+    r.fader(3.0, 3, 1.0);
+    r.fader(3.5, 2, 0.0);
+    for k in 0..200 {
+        r.to(3.5 + time(k));
+        assert_eq!(dmx(&r.0, 11), 0, "tick {k} after the first look went");
+    }
+    assert_eq!(dmx(&r.0, 12), 255);
+}
+
+#[test]
+fn eng_28_a_timed_clear_beside_a_dip_lies_under_a_half_open_very_high() {
+    let mut r = rig(&json!([
+        { "id": 1, "cues": [ { "values": {}, "effects": still("Multiply", 1.0) } ] },
+        { "id": 2, "priority": "VeryHigh", "cues": [ { "values": { "201": { "Dimmer": 0.0 } } } ] },
+    ]));
+    r.at(1.0, |e| {
+        e.set_programmer_value(201, "Dimmer", 1.0).unwrap();
+    });
+    r.fader(2.0, 2, 0.3);
+    r.is(2.5, 0.7);
+    r.at(3.0, |e| {
+        e.clear_timed(10.0, None).unwrap();
+    });
+    r.is(3.025, 0.7);
+    r.is(8.0, 0.35);
+}
