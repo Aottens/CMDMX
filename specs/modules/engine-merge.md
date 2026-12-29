@@ -70,6 +70,8 @@ ones already work so (PBK-15, 20, 21).
   - **A fall covers in the measure in which it still counts:** its cover × min(1, (1 − what it noted) ÷ (1 − the cover above it now)). So
     looks at full that are let go over a look at full never dip: High and Normal at full over a Low look at 50 %, both released over 2 s →
     100, 87.5, 75, 62.5, 50 % at each half second.
+  - A playback let go while its own Swop is held falls from what it shows on stage (FX-108); one that another's Swop silences falls as if no Swop
+    were held, its dips included. An intensity shape without a stored level (FX-63) falls from its level and cover as a stored level does.
   - A timed Clear lets the programmer go so (ENG-10): its priority is Programmer, its cover goes from 1 to 0 over t.
   - A look of lower priority that is fired meanwhile comes in as far as the fall above it has opened.
   - High and Normal look both at full, High released over 2 s → full throughout; both released → 75, 50, 25, 0 % at each half second.

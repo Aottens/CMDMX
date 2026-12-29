@@ -203,7 +203,7 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   deleted palette leaves its last parameters in the entry (as a value reference's fallback).
 
 ### Playback
-- **FX-24** *(a released dip fades out: FX-108)* A cue's entries start when the cue fires (FX-09) and stop with their source (kill,
+- **FX-24** *(a released dip fades out: FX-108; so does a released intensity shape: ENG-30)* A cue's entries start when the cue fires (FX-09) and stop with their source (kill,
   release, the next cue that does not track them). They act through ENG-15 at the playback's
   priority.
 - **FX-25** *(a dip takes the place of no level: FX-105)* The playback's *m* (PBK-15..17, CUE-31) scales an entry: an absolute effect on an
