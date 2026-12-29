@@ -27,7 +27,7 @@ multimeter and leads for the bench supply.
 - [ ] Count them: **29 male-male jumpers** (16 whole, 11 that lose one pin, 2 to cut in half). Those 11 must be 20 cm:
       from key 1 or the LED stick to its hole is 10 to 15 cm
 - [ ] Countersunk screws (flat on top, as the lever passes over them): **4 × M3 × 10** for the plate and
-      **4 × M3 × 5** for the faders. Not in the drawer: any hardware shop has them
+      **4 × M3 × 5** for the faders. The owner has them (2026-12-29)
 
 ### Ordered, on its way
 The owner ordered these at Otronic (otronic.nl, a Dutch shop) on 2026-12-29, €14.25 with shipping:
@@ -38,8 +38,8 @@ The owner ordered these at Otronic (otronic.nl, a Dutch shop) on 2026-12-29, €
 - [ ] **140 solid wires, 22 AWG**, cut to length, in a box: the 9 short bridges to the − rails
 - [ ] **Heat shrink**, 328 pieces, 1 to 14 mm
 
-Still to find: **25 cm red and 25 cm black for the 10 V**, soldered in the driver board (step 1). The wires in the box are
-too short for it. 24 AWG (0.2 mm²) or thicker, solid or flexible, so a piece of an old two-core cable will do.
+The owner has the **25 cm red and 25 cm black for the 10 V** (2026-12-29), soldered in the driver board (step 1): 24 AWG
+(0.2 mm²) or thicker, solid or flexible. The wires in the box are too short for it.
 
 Not needed to wire or test, only for a fair comparison of the switches: ten blank MX key caps. No Dutch shop with a
 small bag was found; [keycapsss.com](https://keycapsss.com/DSA-Blank-PBT-1U-Keycaps-for-MX-Switches/KC10097-WH)
