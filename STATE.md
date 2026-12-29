@@ -8,8 +8,9 @@ files in `records/`. `scripts/records.py` shows them together, `scripts/dashboar
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
-1. The effects release: its candidate had its LD run (REL-35); the owner says what is fixed before the tag (FIX-270).
-   Other fixes wait for one fix block per release (ARV-14). For the owner: Easy on his iPads (WRB-05).
+1. The effects release waits (owner) for one rule for priorities taking over and letting go (LGT-01..03, ENG-28..33);
+   then a new candidate with its LD run (REL-35). Other fixes: one fix block per release (ARV-14).
+   For the owner: Easy on his iPads (WRB-05).
 2. Before 1.0 (owner): FIX-139; then the LD run (REL-35), his word; a defect in use: a new version (REL-26).
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. Releases get themes (`DECISIONS.md`, 2026-12-26): effects, playing live (SPG-01), timeline (TLB-03).

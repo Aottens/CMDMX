@@ -29,17 +29,73 @@ Turn the set of active sources (programmer, playbacks, masters) into one DMX fra
 - **ENG-05** A `Htp` attribute scales with the playback fader level in fader mode 0 (level 0.5 on a cue with dimmer 100 % → 50 %), while `Ltp` attributes snap to the cue value once the fader passes the trigger point (default 2 %) and do not scale.
 - **ENG-06** Grand Master scales all `Htp` output after merge: GM 50 % with merged dimmer 80 % → 40 %.
 
+### One light per lamp: priorities taking over and letting go (FIX-270, 283..286)
+Status: choices by the owner 2026-12-29, text checked by the spec reader (its ten findings are worked in). The choices: a look of higher
+priority fades in from the light on stage, 0 % included; let go, the light glides to the look below; its fader glides between the two; a
+timed Clear lets the hand go in the same way.
+Research: `docs/research/priority-takeover.md`. Trial model: `tests/models/one_light.py`. These rules hold for `Htp` attributes; `Ltp`
+ones already work so (PBK-15, 20, 21).
+
+- **ENG-28** **One rule.** (Amends ENG-01, ENG-03.) Beside its level a source has a **cover** from 0 to 1: how far it lies over what is
+  below it in priority. From the lowest priority to the highest: *light* = the highest level of this priority + (1 − its widest cover) ×
+  the *light* below. Below the lowest there is 0. The light of the highest priority is the base value. With one priority in play every
+  frame is what it was (ENG-01), and under a source at cover 1 nothing of a lower priority shows (ENG-03).
+- **ENG-29** **The cover is what the level is scaled by**, so it needs no times of its own and a stored 0 % covers too.
+  - A memory: *m* (PBK-15..17), its fade-in and its fader together; in fader mode 1 it goes down with *m* over `fade_out`, in mode 2 it is
+    the fader. A Flash or Swop puts it at 1 (PBK-26, 27); a source a Swop silences has neither level nor cover.
+  - A cue list or chase: the fader (CUE-15, 31) × a cover per attribute that rises to 1 with the fade that brings the value in (CUE-13). A
+    next cue that gives the attribute another value takes the cover from where it is to 1 over its own fade, a cut at once; with the same
+    value the fade runs on (CUE-13). A cue or step without the attribute fades the level to 0 and the cover on to 1, as the list keeps the
+    lamp today: a par that is not in the step is dark. A stored 0 % that comes in counts for the cover only: the cue's overlap and its
+    duration stay what they are without it.
+  - An intensity shape: that of its playback, also when the playback stores no level (FIX-285); 1 where *Shape size* is `Fixed` (FX-46). In a
+    list that stores no level for it: the fader × the shape's own fade in and out (FX-25), so the look below returns as the shape goes.
+  - The programmer: 1, at once (ENG-04).
+  - High memory at 20 %, `fade_in` 4 s, over a Normal look at full → 60 % at 2 s, 20 % at 4 s, never lower on the way; its fader then
+    pulled to half → 60 %, to 0 → 100 %. High list, Q1 at 50 % over 10 s, after 1 s Go to Q2 at 0 % in 0 s → 0 at once.
+  - **Changing over:** a playback that fires starts its cover from the widest its priority has on that attribute at that moment, not from
+    0. So a lower look stays hidden while two looks of one priority relieve each other, as today: two High looks at 0 %, one released over
+    1 s and the other fired with `fade_in` 4 s, over a Normal look at full → dark throughout.
+- **ENG-30** **Letting go is the fader going down by itself.** (Amends PBK-47, PBK-25.) A fall takes the cover down with the level, in its own
+  time and at its own priority: a Release over the release time (0 is at once), a playback group as PBK-25. The level it starts from is that
+  of FX-108. Several let go at one moment each do so (PBK-52); a fader at 0 leaves nothing behind; under a Swop the fall runs on unseen.
+  - **Light that was let go does not come back:** at every letting go each falling level notes how far the higher priorities cover it at
+    that moment (what a Swop silences covers nothing), and from then on counts for no more than that. Normal look at full and High look at 0
+    %, released together → dark throughout.
+  - A timed Clear lets the programmer go so (ENG-10): its priority is Programmer, its cover goes from 1 to 0 over t.
+  - A look of lower priority that is fired meanwhile comes in as far as the fall above it has opened.
+  - High and Normal look both at full, High released over 2 s → full throughout; both released → 75, 50, 25, 0 % at each half second.
+    High released at 0 s and a Normal look at 50 % at 1 s, both over 2 s → 75 % at 1 s, 12.5 % at 2 s, 0 at 3 s.
+- **ENG-31** **No jump.** With no cut asked for (a time of 0, Flash, Swop, a chase step, the programmer), the base value never changes by more in
+  a tick than its running fades and faders together can move it. The core has a test that plays random shows with 2 to 5 sources
+  (memories, lists, chases, shapes, dips, the programmer; all priorities; fires, Go, releases, faders, Flash, Swop; 40 Hz) and checks: no step over 24
+  of 255 with fades of 1 s or longer; nothing gets lighter after the last Release; a source at cover 1 with nothing above it gives its
+  level; never above full; dark at the end; one priority alone gives the frames of the engine before ENG-28. It also runs with a fault
+  built in (the cover at 1 at once; a fall from the full level; light that comes back) and must fail then.
+- **ENG-32** **Around it.** (Amends FX-106, FX-109.) A dip acts on the *light* of the priorities it reaches and is let go as FX-108 says:
+  its *m* falls and the wave runs on. A cell with a channel of its own is an attribute like any. Explain (ENG-25) names the highest priority
+  with a cover as the source, the rest as others. **Not in this design:** the virtual cell Dimmer (PRG-47) and an attribute whose default is
+  not 0 keep today's rule, a cut at a change of priority (FIX-289).
+- **ENG-33** **The timeline.** A driven playback, and a preset track at the timeline's priority (TML-07), come in and let go by the same rules.
+  All of it follows from the source's own last event and, for *Changing over* and *does not come back*, from the covers at the moments of
+  the events, so a jump (TML-09) works it out from the driven tracks in the order of their events, for what TML-09 covers (memories and
+  tracking lists). Looks run by hand do not count in it (FIX-284).
+
 ### Release
 - **ENG-07** An `Htp` attribute that no active source proposes outputs 0 (programmer cleared, last playback killed): only `Ltp` attributes hold their last value. When a playback is killed, `Htp` attributes it owned fall to the next source's value or to 0; `Ltp` attributes it owned keep their last value unless the playback's release mask includes that attribute's group.
 - **ENG-08** With the release mask including Intensity (Titan strobe-cue pattern), killing the playback returns shutter/strobe to the previous owner's value or the locate value.
 - **ENG-09** Release fades over the playback's `release_time` when set, otherwise over the global release time.
 - **ENG-10** `Clear` with a time t > 0 empties the programmer and the located set at once
-  (`contents()` is empty) but fades their output: `Htp` values fade linearly from their value to
-  0 over t, so the output is the highest of the fading value and the playbacks (ENG-01); `Ltp`
+  (`contents()` is empty) but fades their output: an `Htp` value is let go as ENG-30 says, level and
+  cover from full to 0 over t, so the light glides from the hand to the look below, up or down, and
+  is there at t. Over a playback at 100 %, 0 % by hand cleared in 2 s → 0, 50, 100 % at 0, 1, 2 s;
+  over one at 50 %, 100 % by hand → 100, 75, 50 %. `Ltp`
   values follow `clear_ltp` (PRG-43): `Release` fades linearly from the current output to the
   playback value or the profile default over t, `Freeze` behaves as an untimed Clear. A touch
   on a fading attribute ends its fade and starts from the faded value (PRG-20). The fades are
   live state. Amended 2026-10-22 (VS2-05, approved by owner 2026-10-22): the settings are PRG-42.
+  Amended 2026-12-29 (choice by the owner): before, the highest of the fading value and the playbacks
+  counted, so a lamp held at 0 % jumped to its look. The faded value a touch starts from is the light.
 
 ### Effect layer (ADR-007; no effect sources exist in phase 1, tests land with the first effect task)
 - **ENG-14** Per fixture, attribute and tick the output is computed in this order: base value →
