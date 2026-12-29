@@ -165,7 +165,8 @@ struct DeckDev {
     /// 0..=100 (CTL-53).
     brightness: u8,
     pending: Vec<(DeckInput, Reading)>,
-    states: HashMap<DeckInput, BindingState>,
+    /// Per input and the page of its binding: a key is another button on another page (CTL-12).
+    states: HashMap<(DeckInput, u16), BindingState>,
     /// CTL-83: the deck page a held key was pressed on.
     down_on: HashMap<DeckInput, u16>,
     /// What the keys of the deck show, by printed key number (CTL-52).
@@ -560,14 +561,20 @@ struct Held {
     device: String,
     input: Input,
     grip: Grip,
-    /// CTL-16: a `toggle` button is not held by a finger, so a lost surface keeps it.
-    toggle: bool,
+    /// CTL-16: a `toggle` button is not held by a finger, so a lost surface keeps it. The value
+    /// is the deck page of its binding; 1 for anything that is no deck key.
+    toggle: Option<u16>,
     /// CTL-16: somebody who is no surface has it on too.
     other: bool,
 }
 
+/// CTL-12, 16: the page of a `toggle` binding, `None` for a momentary one.
+fn toggle_page(b: &Binding) -> Option<u16> {
+    (b.button_mode == ButtonMode::Toggle).then_some(b.deck_page)
+}
+
 impl Held {
-    fn by(&self, device: &str, input: &Input, toggle: bool) -> bool {
+    fn by(&self, device: &str, input: &Input, toggle: Option<u16>) -> bool {
         self.toggle == toggle && self.device == device && self.input == *input
     }
 }
@@ -666,7 +673,14 @@ impl Surface {
     }
 
     /// CTL-83: remembered once, as some controllers never send a release.
-    fn hold(&mut self, device: &str, input: &Input, grip: Grip, toggle: bool, engine: &Engine) {
+    fn hold(
+        &mut self,
+        device: &str,
+        input: &Input,
+        grip: Grip,
+        toggle: Option<u16>,
+        engine: &Engine,
+    ) {
         // CTL-16: the engine has it off, so whoever pressed it before does not hold it any more.
         if !grip.on(engine) && !self.pressed.iter().any(|p| p.same(grip)) {
             self.end(&[grip]);
@@ -690,13 +704,13 @@ impl Surface {
         });
     }
 
-    /// CTL-83: let go of all this input pressed, wherever it is by now. A deck key may toggle on one
-    /// page and be momentary on another: each lets go of its own (CTL-16).
+    /// CTL-83: let go of all this input pressed, wherever it is by now. A deck key may be
+    /// another button on each page: a toggle lets go only of its own (CTL-12, 16).
     fn let_go(
         &mut self,
         device: &str,
         input: &Input,
-        toggle: bool,
+        toggle: Option<u16>,
         engine: &Engine,
         at: f64,
     ) -> Vec<Command> {
@@ -732,7 +746,7 @@ impl Surface {
         let gone = std::mem::take(&mut self.gone);
         let (lost, kept): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.held)
             .into_iter()
-            .partition(|h| !h.toggle && gone.contains(&h.device));
+            .partition(|h| h.toggle.is_none() && gone.contains(&h.device));
         self.held = kept;
         let mut done: Vec<Grip> = Vec::new();
         for h in lost {
@@ -766,7 +780,7 @@ impl Tick<'_> {
         values: &[ActionValue],
         device: &str,
         input: &Input,
-        toggle: bool,
+        toggle: Option<u16>,
         surface: &mut Surface,
     ) -> Vec<Command> {
         let engine = self.engine;
@@ -787,7 +801,7 @@ impl Tick<'_> {
             {
                 // CTL-16: a surface that was lost already let go of this one.
                 // A toggle's off is a press of its own.
-                if !toggle && surface.dead.iter().any(mine) {
+                if toggle.is_none() && surface.dead.iter().any(mine) {
                     continue;
                 }
                 let mut cmds = surface.let_go(device, input, toggle, engine, self.now);
@@ -1545,7 +1559,7 @@ impl Control {
                     }
                     continue;
                 }
-                let toggle = b.button_mode == ButtonMode::Toggle;
+                let toggle = toggle_page(b);
                 let surface = &mut self.surface;
                 let cmds = tick.commands(action, &values, name, &b.input, toggle, surface);
                 if cmds.is_empty() {
@@ -2476,8 +2490,10 @@ impl Control {
                     && (mapping.and_then(|map| {
                         (map.bindings.iter()).find(|b| b.input == want && deck::on_page(b, page))
                     }))
-                    .zip(k.states.get(&input))
-                    .is_some_and(|(b, s)| s.lets_go(b, reading));
+                    .is_some_and(|b| {
+                        let state = k.states.get(&(input, b.deck_page));
+                        state.is_some_and(|s| s.lets_go(b, reading))
+                    });
                 if lets_go {
                     k.pending.push((input, reading));
                 }
@@ -2593,13 +2609,13 @@ impl Control {
                     Action::Gm => Some(engine.grand_master()),
                     _ => None,
                 };
-                let values = (k.states.entry(input).or_default()).apply(
+                let values = (k.states.entry((input, b.deck_page)).or_default()).apply(
                     b,
                     reading,
                     current,
                     Resolution::Normal,
                 );
-                let toggle = b.button_mode == ButtonMode::Toggle;
+                let toggle = toggle_page(b);
                 let surface = &mut self.surface;
                 let cmds = tick.commands(b.action, &values, name, &b.input, toggle, surface);
                 out.extend(cmds.into_iter().map(|c| (name.clone(), c)));

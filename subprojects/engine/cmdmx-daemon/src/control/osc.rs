@@ -9,14 +9,14 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use cmdmx_control::action::{Action, AttrGroup, Key, Target, ValueKind};
 use cmdmx_control::convert::{ActionValue, BindingState, Reading, Resolution};
 use cmdmx_control::feedback::Feedback;
-use cmdmx_control::mapping::{Binding, ButtonMode, Input};
+use cmdmx_control::mapping::{Binding, Input};
 use cmdmx_control::osc::{self, OscArg, OscMessage};
 use cmdmx_core::engine::Engine;
 use cmdmx_core::playback::CueNumber;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-use super::{cue_slot, resolve, state_of, Control, LastInput, Shown, Tick, LOG_EVERY};
+use super::{cue_slot, resolve, state_of, toggle_page, Control, LastInput, Shown, Tick, LOG_EVERY};
 use crate::ipc::{strip_name, Command};
 use crate::osc_io::OscIn;
 use crate::shows::valid_name;
@@ -449,7 +449,7 @@ impl Control {
                 false => &mut fresh,
             };
             let values = state.apply(b, item.reading, None, Resolution::Normal);
-            let toggle = b.button_mode == ButtonMode::Toggle;
+            let toggle = toggle_page(b);
             let surface = &mut self.surface;
             let cmds = tick.commands(b.action, &values, "OSC", &b.input, toggle, surface);
             if cmds.is_empty() {
