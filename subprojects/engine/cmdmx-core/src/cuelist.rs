@@ -15,8 +15,8 @@ use crate::engine::{resolve_mode, resolve_stored};
 use crate::palette::{Palette, PaletteId};
 use crate::patch::{Fixture, FixtureId};
 use crate::playback::{
-    fade_progress, stagger_ranks, Cue, CueNumber, Direction, Kind, Link, ListAction, ListLive,
-    LoopAction, Mid, MoveInDark, Origin, Origins, Playback,
+    fade_progress, of_item, stagger_ranks, Covers, Cue, CueNumber, Direction, Kind, Link,
+    ListAction, ListLive, LoopAction, Mid, MoveInDark, Origin, Origins, Playback,
 };
 use crate::profile::{Mode, Profile, DIMMER};
 use crate::programmer::Item;
@@ -46,6 +46,8 @@ struct ListFade {
     released: bool,
     /// LIB-25: the list put a value out before this fade, so `from` is its own.
     taken: bool,
+    /// ENG-29: the cover an `Htp` fade starts from; it goes to 1 with the value.
+    from_cover: f32,
 }
 
 impl ListFade {
@@ -55,6 +57,12 @@ impl ListFade {
             return 1.0;
         }
         fade_progress((clock - self.start) as f32, self.fade)
+    }
+
+    /// ENG-29: how far the list lies over what is below it in priority, before its fader.
+    fn cover(&self, clock: f64) -> f32 {
+        let k = fade_progress((clock - self.start) as f32, self.fade);
+        self.from_cover + (1.0 - self.from_cover) * k
     }
 
     fn value(&self, clock: f64, resolve: impl Fn(Stored) -> Value) -> Value {
@@ -123,12 +131,21 @@ pub(crate) struct Env<'a> {
     pub(crate) palettes: &'a BTreeMap<PaletteId, Palette>,
     /// The output of the LTP attributes (the previous tick's).
     pub(crate) held: &'a BTreeMap<Item, BTreeMap<String, Value>>,
+    /// ENG-29: the covers of the last tick.
+    pub(crate) covers: &'a Covers,
 }
 
 impl<'a> Env<'a> {
     fn lookup(&self, fixture: FixtureId) -> Option<(&'a Fixture, &'a Mode)> {
         let fixture = self.fixtures.get(&fixture)?;
         Some((fixture, resolve_mode(self.profiles, fixture)?))
+    }
+
+    /// ENG-29: the widest cover `playback`'s priority had on the attribute.
+    fn covered(&self, playback: &Playback, item: Item, name: &str) -> f32 {
+        of_item(self.covers, item, name)
+            .and_then(|c| c.get(playback.priority as usize).copied())
+            .unwrap_or(0.0)
     }
 
     fn held(&self, item: Item, name: &str) -> Option<Value> {
@@ -162,6 +179,9 @@ struct Plan<'a> {
     released: bool,
     /// Takes part in the overlap stagger and the duration (not an LTP value that is only held).
     spread: bool,
+    /// CUE-13, ENG-29: a stored 0 coming in only covers: it fades in the cue's time, but the cue's overlap and
+    /// duration are what they are without it.
+    unranked: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -299,6 +319,12 @@ impl ListRun {
         Some((fade.value(self.clock(now), resolve), fade.order))
     }
 
+    /// ENG-29: the cover of an attribute at `now`, before the fader.
+    pub(crate) fn cover(&self, item: Item, name: &str, now: Timestamp) -> Option<f32> {
+        let fade = self.fades.get(&item).and_then(|a| a.get(name))?;
+        Some(fade.cover(self.clock(now)))
+    }
+
     /// `fade_value`, but the value only when the fade's order is above `beat`.
     pub(crate) fn fade_value_over(
         &self,
@@ -397,6 +423,7 @@ impl ListRun {
                 && x.released == y.released
                 && (stand(x, clock) - stand(y, clock - period)).abs() < EPSILON
                 && near(x.from, y.from)
+                && (x.from_cover - y.from_cover).abs() < LEVEL_NEAR
                 && to(x.to, y.to)
         };
         let item = |(i, a): (&Item, &BTreeMap<String, ListFade>),
@@ -889,6 +916,8 @@ impl ListRun {
                     order: *cx.seq,
                     released: false,
                     taken: old.is_some_and(|o| o.taken(clock) > 0.0),
+                    from_cover: old
+                        .map_or_else(|| env.covered(cx.playback, *item, name), |o| o.cover(clock)),
                 };
                 self.fades
                     .entry(*item)
@@ -1086,18 +1115,9 @@ impl ListRun {
                     }
                     _ => Value::Level(0.0),
                 };
-                // The same value as it has or fades to: nothing changes (HTP not there: 0). A cell
-                // value coming in always changes something: the list holds it from now on.
-                // HTP not there is 0 only when the attribute's default is 0 (Opacity defaults to 1).
-                let same = match old {
-                    Some(o) => !o.released && o.to == stored,
-                    None => {
-                        item.cell.is_none()
-                            && !ltp
-                            && stored == zero
-                            && l.default == Value::Level(0.0)
-                    }
-                };
+                // The same value as it has or fades to: nothing changes. A value the list does not
+                // hold always changes something: the list holds it from now on (ENG-29: a 0 covers).
+                let same = old.is_some_and(|o| !o.released && o.to == stored);
                 let to = resolve(stored, name);
                 if same || !to.same_kind(&l.default) {
                     continue;
@@ -1119,6 +1139,11 @@ impl ListRun {
                     order,
                     released: false,
                     spread: true,
+                    unranked: old.is_none()
+                        && item.cell.is_none()
+                        && !ltp
+                        && stored == zero
+                        && l.default == Value::Level(0.0),
                 });
             }
         }
@@ -1171,6 +1196,7 @@ impl ListRun {
                         order: old.order,
                         released: true,
                         spread: true,
+                        unranked: false,
                     });
                     continue;
                 }
@@ -1190,6 +1216,7 @@ impl ListRun {
                         order: old.order,
                         released: false,
                         spread: false,
+                        unranked: false,
                     });
                 } else if old.to != zero {
                     let (delay, fade) = times(l.group, false);
@@ -1204,6 +1231,7 @@ impl ListRun {
                         order: old.order,
                         released: false,
                         spread: true,
+                        unranked: false,
                     });
                 }
             }
@@ -1212,7 +1240,7 @@ impl ListRun {
         // the cue's order (PRG-80).
         let rank_of = stagger_ranks(
             &cue.order,
-            (plans.iter().filter(|p| p.spread))
+            (plans.iter().filter(|p| p.spread && !p.unranked))
                 .filter_map(|p| Some((env.fixtures.get(&p.item.fixture)?.number, p.item))),
         );
         let stagger = if chase_fade.is_some() {
@@ -1223,12 +1251,13 @@ impl ListRun {
         let mut duration = 0.0_f32;
         for p in plans {
             let rank = rank_of.get(&p.item).copied().unwrap_or(0);
-            let lag = if p.spread {
+            let spread = p.spread && !p.unranked;
+            let lag = if spread {
                 rank as f32 * p.fade * stagger
             } else {
                 0.0
             };
-            if p.spread {
+            if spread {
                 duration = duration.max(p.delay + lag + p.fade);
             }
             if p.ltp {
@@ -1250,8 +1279,23 @@ impl ListRun {
                 order: p.order,
                 released: p.released,
                 taken: false,
+                from_cover: 0.0,
             };
             self.releasing |= p.released;
+            // ENG-29: what the list did not have starts from what its priority has there; a cell also
+            // from what its fixture has in the list.
+            let new_cover = || {
+                let of_fixture = p.item.cell.and_then(|_| {
+                    let fades = self.fades.get(&Item::fixture(p.item.fixture))?;
+                    Some(fades.get(p.name)?.cover(clock))
+                });
+                let before = env.covered(cx.playback, p.item, p.name);
+                of_fixture.map_or(before, |c| c.max(before))
+            };
+            let from_cover = (self.fades.get(&p.item))
+                .and_then(|a| a.get(p.name))
+                .map_or_else(new_cover, |old| old.cover(clock));
+            let fade = ListFade { from_cover, ..fade };
             let slot = self.fades.entry(p.item).or_default();
             match slot.get_mut(p.name) {
                 Some(old) => {

@@ -346,7 +346,8 @@ the strip says that it holds a dip. The fixture's info names the dip that takes 
 
 What it reaches:
 
-- looks of its own priority and lower. A look on a higher priority is not dipped;
+- looks of its own priority and lower. A look on a higher priority is not dipped, and hides the dip as far as it is
+  [open](concepts.md#priority);
 - not what you hold in the programmer: a lamp you take in hand goes to your value at once (a dip on *Very high*
   priority does reach it);
 - with several dips on one lamp the deepest counts, they do not add up.

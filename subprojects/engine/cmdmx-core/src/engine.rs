@@ -51,14 +51,14 @@ use crate::patch::{
     PlaceEdit,
 };
 use crate::playback::{
-    check_bpm, fade_progress, merge_order, stagger_ranks, AddCue, BlockTo, BpmFader, BpmMaster,
-    Button, ButtonKind, CellLimit, ChaseOptions, Cue, CueChange, CueEffect, CueNumber, CueValue,
-    CueView, Direction, FaderMode, GroupMaster, GroupMode, GroupTime, HandleButton, HandleButtons,
-    KillPoint, Kind as PlaybackKind, Layout, Link, ListAction, ListFader, ListLive, LoopAction,
-    Master, MasterKind, Origin, Origins, Paging, Playback, PlaybackChange, PlaybackId,
-    PlaybackRecord, PlaybackState, Priority, Release, ShapeSize, ShapeSizeSource, ShapeSpeed,
-    ShapeSpeedSource, SizeMaster, SpeedSource, SwopShapes, Track, Unfold, UnfoldSlot, UpdateMode,
-    UpdateTarget, UpdateTargets, Values, GROUP_SCALES, PAGES,
+    check_bpm, fade_progress, merge_order, of_item, stagger_ranks, AddCue, BlockTo, BpmFader,
+    BpmMaster, Button, ButtonKind, CellLimit, ChaseOptions, Covers, Cue, CueChange, CueEffect,
+    CueNumber, CueValue, CueView, Direction, FaderMode, GroupMaster, GroupMode, GroupTime,
+    HandleButton, HandleButtons, KillPoint, Kind as PlaybackKind, Layout, Link, ListAction,
+    ListFader, ListLive, LoopAction, Master, MasterKind, Origin, Origins, Paging, Playback,
+    PlaybackChange, PlaybackId, PlaybackRecord, PlaybackState, Priority, Release, ShapeSize,
+    ShapeSizeSource, ShapeSpeed, ShapeSpeedSource, SizeMaster, SpeedSource, SwopShapes, Track,
+    Unfold, UnfoldSlot, UpdateMode, UpdateTarget, UpdateTargets, Values, GROUP_SCALES, PAGES,
 };
 use crate::profile::{
     ColourMixing, ColourSystem, LogicalAttribute, Macro, Mode, Profile, COLOUR, DIMMER,
@@ -423,6 +423,8 @@ pub struct Engine {
     /// nothing proposes it, and where a wheel starts (LIB-03, PRG-20).
     /// PRG-51: a cell has its own entry only when the tick merges it on its own (a cell without
     /// an entry follows the fixture's held value).
+    /// ENG-29: the covers in the output of the last tick; live state.
+    covers: Covers,
     held: BTreeMap<Item, BTreeMap<String, Value>>,
     /// CUE-26: the list the Go block acts on. Live state, not in the show.
     connected: Option<PlaybackId>,
@@ -996,6 +998,156 @@ pub struct EditState {
 /// PAL-08: what applying a palette puts in the programmer: fixture, attribute, resolved value.
 type PalettePlan = Vec<(Item, String, Value)>;
 
+/// The priorities from the lowest up: the places in [`Light`].
+const PRIORITIES: [Priority; 5] = [
+    Priority::Low,
+    Priority::Normal,
+    Priority::High,
+    Priority::Programmer,
+    Priority::VeryHigh,
+];
+
+/// ENG-28: the light of one `Htp` attribute: per priority the highest level and the widest cover.
+#[derive(Clone, Copy, Default)]
+struct Light {
+    /// (level, cover) per [`Priority`].
+    slots: [(f32, f32); 5],
+    /// ENG-10: the value a timed Clear fades out; the higher of it and the light up to Programmer.
+    clearing: f32,
+}
+
+impl Light {
+    fn put(&mut self, priority: Priority, level: f32, cover: f32) {
+        if let Some(slot) = self.slots.get_mut(priority as usize) {
+            *slot = (slot.0.max(level), slot.1.max(cover));
+        }
+    }
+
+    fn join(&mut self, other: &Light) {
+        for (slot, o) in self.slots.iter_mut().zip(other.slots) {
+            *slot = (slot.0.max(o.0), slot.1.max(o.1));
+        }
+        self.clearing = self.clearing.max(other.clearing);
+    }
+
+    fn level(&self, priority: Priority) -> f32 {
+        self.slots.get(priority as usize).map_or(0.0, |s| s.0)
+    }
+
+    fn covers(&self) -> [f32; 5] {
+        self.slots.map(|s| s.1)
+    }
+
+    /// ENG-28: the one rule, from the lowest priority up.
+    fn fold(&self) -> f32 {
+        let mut light = 0.0;
+        for (priority, (level, cover)) in PRIORITIES.into_iter().zip(self.slots) {
+            light = (level + (1.0 - cover) * light).min(1.0);
+            if priority == Priority::Programmer {
+                light = light.max(self.clearing);
+            }
+        }
+        light
+    }
+
+    /// FX-106: each priority's level times the dips that reach it; returns the lowest factor that took light
+    /// that shows.
+    fn dip(
+        &mut self,
+        dip: impl Fn(Priority) -> Option<(PlaybackId, f32)>,
+    ) -> Option<(PlaybackId, f32)> {
+        let mut by: Option<(PlaybackId, f32)> = None;
+        let mut over = 0.0_f32;
+        for (priority, slot) in PRIORITIES.into_iter().zip(&mut self.slots).rev() {
+            if let Some(d) = dip(priority) {
+                let takes = d.1 < 1.0 && slot.0 > 0.0 && over < 1.0;
+                if takes && by.is_none_or(|b| d.1 < b.1) {
+                    by = Some(d);
+                }
+                slot.0 *= d.1;
+            }
+            over = 1.0 - (1.0 - over) * (1.0 - slot.1);
+        }
+        by
+    }
+}
+
+/// ENG-29: the widest covers of each priority of `covers` and `more`.
+fn widest(mut covers: [f32; 5], more: [f32; 5]) -> [f32; 5] {
+    for (c, m) in covers.iter_mut().zip(more) {
+        *c = c.max(m);
+    }
+    covers
+}
+
+/// ENG-29: keep an attribute's covers for the next tick; allocates only when the names are new.
+fn keep_covers(covers: &mut Covers, item: Item, name: &str, now: [f32; 5]) {
+    match covers.get_mut(&item).and_then(|a| a.get_mut(name)) {
+        Some(slot) => *slot = now,
+        None if now.iter().any(|c| *c > 0.0) => {
+            (covers.entry(item).or_default()).insert(name.to_string(), now);
+        }
+        None => {}
+    }
+}
+
+/// ENG-29: the cover of a memory: its fader, and its fade in from the cover it started on.
+fn memory_cover(state: &PlaybackState, start: f32) -> f32 {
+    let h = state.came_in;
+    let cover = if h > 0.0 {
+        (start + (1.0 - start) * h) * state.out_master() / h
+    } else {
+        start * state.out_level()
+    };
+    cover.clamp(0.0, 1.0)
+}
+
+/// ENG-29: the cover of playback `l`'s intensity shape on an attribute: that of the playback.
+fn shape_cover(
+    src: &EffectSources,
+    l: &PlaybackLayer,
+    (item, attribute): (Item, &str),
+    now: Timestamp,
+) -> f32 {
+    let (Some(playback), Some(state)) = (src.playbacks.get(&l.id), src.states.get(&l.id)) else {
+        return 1.0;
+    };
+    // FX-46: a shape that does not follow the master covers like its level: all of it. ponytail:
+    // a timeline drives at cover 1 until it follows ENG-33 (LGT-03).
+    if !matches!(playback.shape_size, ShapeSize::Fader | ShapeSize::HtpFader)
+        || state.over.is_some()
+    {
+        return 1.0;
+    }
+    let start = of_item(&state.start_covers, item, attribute).unwrap_or(0.0);
+    if !is_list(playback) {
+        return memory_cover(state, start);
+    }
+    let own = [item, Item::fixture(item.fixture)];
+    if let Some(cover) = (own.iter()).find_map(|&i| state.run.cover(i, attribute, now)) {
+        return state.out_master() * cover;
+    }
+    // A shape the list stores no value for comes and goes with its own fade.
+    let (mut coming, mut leaving) = (None::<f32>, None::<f32>);
+    for (_, run, _) in runs_acting(l.fx, item, attribute) {
+        if role(src, run, true) == Role::Shape {
+            let side = if run.leaving {
+                &mut leaving
+            } else {
+                &mut coming
+            };
+            *side = Some(side.unwrap_or(0.0).max(run.weight(now)));
+        }
+    }
+    state.out_master()
+        * match (coming, leaving) {
+            (Some(_), Some(_)) => 1.0,
+            (Some(w), None) => start + (1.0 - start) * w,
+            (None, Some(w)) => w,
+            (None, None) => 0.0,
+        }
+}
+
 /// A candidate value for one attribute from one source, during a merge.
 #[derive(Clone, Copy)]
 struct Candidate {
@@ -1003,6 +1155,8 @@ struct Candidate {
     activated: u64,
     value: Value,
     via: Via,
+    /// ENG-28: of an `Htp` merge's result, what `value` is folded from.
+    light: Light,
 }
 
 /// ENG-25: where a candidate came from. `Copy`, so the merge carries it at no cost.
@@ -1213,6 +1367,7 @@ impl Engine {
             active_group: AttributeGroup::I,
             colour_model: ColourModel::default(),
             held: BTreeMap::new(),
+            covers: Covers::new(),
             connected: None,
             highlight: false,
             blind: None,
@@ -5421,6 +5576,18 @@ impl Engine {
         self.activation_seq = self.activation_seq.saturating_add(1);
         state.activated = Some(self.activation_seq);
         state.release = None; // PBK-21: firing again stops the release
+
+        // ENG-29, *Changing over*: it starts from the widest its priority has now.
+        state.start_covers.clear();
+        if let Some(priority) = self.playbacks.get(&id).map(|p| p.priority as usize) {
+            for (item, attributes) in &self.covers {
+                for (name, covers) in attributes {
+                    if let Some(&c) = covers.get(priority).filter(|c| **c > 0.0) {
+                        (state.start_covers.entry(*item).or_default()).insert(name.clone(), c);
+                    }
+                }
+            }
+        }
         for other in others {
             self.release_now(other, falls.remove(&other), false, now);
         }
@@ -5536,6 +5703,8 @@ impl Engine {
             state.master = 0.0;
             state.fall = None;
             state.faded_in = false;
+            state.came_in = 0.0;
+            state.start_covers.clear();
             state.was_holding = false;
             state.from.clear();
             state.before = None;
@@ -5563,6 +5732,7 @@ impl Engine {
             profiles: &self.profiles,
             palettes: &self.palettes,
             held: &self.held,
+            covers: &self.covers,
             seq: &mut self.activation_seq,
             tempos: &tempos,
             copy: true,
@@ -5607,6 +5777,7 @@ impl Engine {
             profiles: &self.profiles,
             palettes: &self.palettes,
             held: &self.held,
+            covers: &self.covers,
             seq: &mut self.activation_seq,
             tempos: &tempos,
             copy: false,
@@ -13040,6 +13211,10 @@ impl Engine {
         self.zone_values(now, &mut zone_vals);
         self.tick_zones(now, &zone_vals);
         self.zone_vals = zone_vals;
+        // ENG-29: what fired or came in has read the last tick's covers; this tick writes its own.
+        for covers in self.covers.values_mut().flat_map(|a| a.values_mut()) {
+            *covers = [0.0; 5];
+        }
         merge_parts!(self, stage, sources, masters, highlight, effects);
         let cells = self.cells_in_play(&highlight);
         let pass = Pass {
@@ -13081,6 +13256,10 @@ impl Engine {
             let mut master = 0.0;
             for l in mode.logical_attributes() {
                 let out = pass.fixture_value(fixture, mode, &l, round, held, None);
+                if let Some(covers) = out.covers {
+                    let item = Item::fixture(*fixture_id);
+                    keep_covers(&mut self.covers, item, l.name, covers);
+                }
                 if l.name == DIMMER {
                     master = out.after_masters.unwrap_or(0.0);
                 }
@@ -13175,6 +13354,9 @@ impl Engine {
                     let virtual_dimmer = l.name == DIMMER && mode.virtual_cell_dimmer(c);
                     let out =
                         pass.cell_value(fixture, mode, &l, c, &self.held, hold.as_ref(), None);
+                    if let Some(covers) = out.covers {
+                        keep_covers(&mut self.covers, item, l.name, covers);
+                    }
                     if let Some(v) = out.held {
                         (self.held.entry(item).or_default()).insert(l.name.to_string(), v);
                     }
@@ -13268,6 +13450,7 @@ impl Engine {
                     profiles: &self.profiles,
                     palettes: &self.palettes,
                     held: &self.held,
+                    covers: &self.covers,
                 },
                 seq: &mut self.activation_seq,
                 now,
@@ -13670,6 +13853,7 @@ struct Update<'a> {
     profiles: &'a BTreeMap<String, Profile>,
     palettes: &'a BTreeMap<PaletteId, Palette>,
     held: &'a BTreeMap<Item, BTreeMap<String, Value>>,
+    covers: &'a Covers,
     seq: &'a mut u64,
     tempos: &'a BTreeMap<PlaybackId, f32>,
     /// PBK-17: this update is the tick's: a Mode 2 playback gets the copy of `held`.
@@ -13723,6 +13907,7 @@ fn update_state(
                 profiles: cx.profiles,
                 palettes: cx.palettes,
                 held: cx.held,
+                covers: cx.covers,
             },
             seq: cx.seq,
             now,
@@ -13761,11 +13946,12 @@ fn update_state(
     let holding = state.flash || state.swop || state.latched;
     state.faded_in |= holding;
     let fired_at = state.fired_at.unwrap_or(now);
-    let target = if mode2 || state.faded_in {
-        level
+    state.came_in = if mode2 || state.faded_in {
+        1.0
     } else {
-        level * fade_progress((now - fired_at) as f32 - times.delay, times.fade_in)
+        fade_progress((now - fired_at) as f32 - times.delay, times.fade_in)
     };
+    let target = level * state.came_in;
     // Mode 1: m falls no faster than full scale per fade-out, from its value in the tick
     // the fall began; rises follow the target at once, and so does a released Flash.
     // TML-09: under a timeline the fall that is not under way yet counts from the last move, so
@@ -14567,7 +14753,7 @@ impl<'a> LetGo<'a> {
         let v = with_effect(
             &self.effects,
             item,
-            (l.name, l.group, true),
+            (l.name, l.group, true, l.default != Value::Level(0.0)),
             (base, merged),
             1.0,
             self.now,
@@ -14922,7 +15108,7 @@ impl<'a> LetGo<'a> {
         let v = with_effect(
             &self.effects,
             item,
-            (l.name, l.group, true),
+            (l.name, l.group, true, true),
             (base, merged),
             1.0,
             self.now,
@@ -15193,6 +15379,8 @@ struct Dipped {
     by: Option<(PlaybackId, f32)>,
     /// FX-108: the priority of what gave the value under the stack; `None`: nobody proposes it.
     rank: Option<Priority>,
+    /// ENG-29: the covers of the shapes, per priority.
+    covers: [f32; 5],
 }
 
 /// What the tick takes from one attribute.
@@ -15206,9 +15394,35 @@ struct Out {
     dipped_lit: bool,
     /// FX-108: `Dipped::rank`.
     rank: Option<Priority>,
+    /// ENG-29: the covers to keep, of an attribute whose cover is not always 1.
+    covers: Option<[f32; 5]>,
 }
 
 impl Pass<'_> {
+    /// ENG-29: the widest cover per priority of one attribute, as if no Swop were held.
+    fn covers(
+        &self,
+        fixture: &Fixture,
+        mode: &Mode,
+        l: &LogicalAttribute,
+        cell: Option<u16>,
+        merged: Option<Candidate>,
+        shapes: [f32; 5],
+    ) -> [f32; 5] {
+        let seen = match self.sources.swop_owner {
+            None => merged,
+            Some(_) => {
+                let open = MergeSources {
+                    swop_owner: None,
+                    ..*self.sources
+                };
+                let at = (cell, &(|_| false) as &Excluded, Parts::All);
+                merge_attribute(&open, fixture, mode, l, self.now, at, None)
+            }
+        };
+        widest(seen.map_or([0.0; 5], |c| c.light.covers()), shapes)
+    }
+
     /// One logical attribute of a fixture: merge, Highlight, effect, masters, Grand Master. With a
     /// `trace` it also says how (ENG-25); the tick passes `None` and allocates nothing for it.
     fn fixture_value(
@@ -15241,7 +15455,7 @@ impl Pass<'_> {
             let v = with_effect(
                 self.effects,
                 item,
-                (l.name, l.group, htp),
+                (l.name, l.group, htp, l.default != Value::Level(0.0)),
                 (base, merged),
                 round,
                 self.now,
@@ -15270,13 +15484,14 @@ impl Pass<'_> {
         let winner = merged.map(|c| c.value);
         // ENG-07: an HTP attribute nobody proposes is 0; LTP holds its last value (LIB-03).
         let held_or_default = held.get(l.name).copied().unwrap_or(l.default);
-        let out = match (winner, l.kind) {
+        let mut out = match (winner, l.kind) {
             (Some(v), AttributeKind::Ltp) => Out {
                 value: lit.unwrap_or_else(|| fx(v)),
                 held: Some(v),
                 after_masters: None,
                 dipped_lit: false,
                 rank: None,
+                covers: None,
             },
             (winner, AttributeKind::Htp) => {
                 // ENG-07: nobody proposing is 0. GRM-06: the group masters, then the GM.
@@ -15291,6 +15506,7 @@ impl Pass<'_> {
                         .level()
                         > 0.0,
                     rank: dipped.get().rank,
+                    covers: None,
                 }
             }
             (None, AttributeKind::Ltp) => Out {
@@ -15299,8 +15515,12 @@ impl Pass<'_> {
                 after_masters: None,
                 dipped_lit: false,
                 rank: None,
+                covers: None,
             },
         };
+        if l.kind == AttributeKind::Htp && l.default == Value::Level(0.0) {
+            out.covers = Some(self.covers(fixture, mode, l, None, merged, dipped.get().covers));
+        }
         if let Some(t) = trace {
             t.winner = merged;
             t.unproposed = Some(match l.kind {
@@ -15358,7 +15578,12 @@ impl Pass<'_> {
             let v = with_effect(
                 self.effects,
                 item,
-                (l.name, l.group, htp),
+                (
+                    l.name,
+                    l.group,
+                    htp,
+                    virtual_dimmer || l.default != Value::Level(0.0),
+                ),
                 (base, merged),
                 1.0,
                 self.now,
@@ -15426,12 +15651,17 @@ impl Pass<'_> {
                 masters,
             );
         }
+        let covered =
+            l.kind == AttributeKind::Htp && !virtual_dimmer && l.default == Value::Level(0.0);
+        let covers =
+            covered.then(|| self.covers(fixture, mode, l, Some(c), merged, dipped.get().covers));
         Out {
             value,
             held,
             after_masters: None,
             dipped_lit: false,
             rank: None,
+            covers,
         }
     }
 
@@ -15596,6 +15826,7 @@ impl Pass<'_> {
 }
 
 /// What the effect layer reads while a tick merges (ENG-14, 15).
+#[derive(Clone, Copy)]
 struct EffectSources<'a> {
     programmer: &'a [effect::Entry],
     live: &'a BTreeMap<EntryId, EffectLive>,
@@ -16238,7 +16469,8 @@ type VirtualCell<'a> = Option<&'a dyn Fn(UnderDips) -> f32>;
 fn with_effect<'a>(
     src: &'a EffectSources<'a>,
     item: Item,
-    (attribute, group, htp): (&str, AttributeGroup, bool),
+    // `full` (ENG-28): the cover is 1 for whoever proposes (the default is not 0, the virtual cell Dimmer).
+    (attribute, group, htp, full): (&str, AttributeGroup, bool, bool),
     (base, merged): (Value, Option<Candidate>),
     round: f32,
     now: Timestamp,
@@ -16246,7 +16478,6 @@ fn with_effect<'a>(
     (also, virtual_cell, out_dip): (Option<Item>, VirtualCell, &std::cell::Cell<Dipped>),
     (rest, resolve): (Rest, Resolver),
 ) -> Option<Value> {
-    let layer_of = |id, fx| layer_of(src, id, fx, (item, group, htp), merged);
     let of = StackOf {
         item,
         attribute,
@@ -16256,28 +16487,54 @@ fn with_effect<'a>(
     };
     let bottom = stack_bottom(src, of);
     let raw = bottom.raw;
-    // FX-63: the shape of a playback (its priority and value); the intensity is the merge of the
-    // others' levels with the shapes, the higher priority, then the higher level winning.
+    // FX-63: the shape of a playback: its priority, level and cover, and whether a Swop holds it still (its
+    // cover counts all the same, ENG-29).
+    let open = EffectSources {
+        swop_owner: None,
+        ..*src
+    };
     let shape_of = |id: PlaybackId| {
-        let fx = src.cue_fx.get(&id)?;
-        let l = layer_of(id, fx).filter(|_| htp)?;
-        let at = (base, round, now, raw);
-        let v = playback_layer(src, &l, (item, attribute, htp), at, (true, base), resolve)?;
-        Some((l.priority, v))
+        let fx = open.cue_fx.get(&id)?;
+        let l = layer_of(&open, id, fx, (item, group, htp), merged).filter(|_| htp)?;
+        // It fades in from what its own priority has there.
+        let from = match merged {
+            _ if full => base,
+            merged => Value::Level(merged.map_or(0.0, |c| c.light.level(l.priority))),
+        };
+        let at = (from, round, now, raw);
+        let on = (item, attribute, htp);
+        let v = playback_layer(&open, &l, on, at, (true, from), resolve)?;
+        let cover = if full {
+            1.0
+        } else {
+            shape_cover(src, &l, (item, attribute), now)
+        };
+        let silent = src.swop_owner.is_some_and(|o| o != id);
+        Some((l.priority, v.level(), cover, silent))
     };
     // Only when a shape acts: the merge without the shape playbacks is a second merge.
-    let shaped = htp && src.cue_fx.keys().any(|id| shape_of(*id).is_some());
-    let others = |parts| rest(parts, &|id| shape_of(id).is_some()).map(|c| (c.priority, c.value));
-    // The levels of `parts`, with the shapes: the higher priority, then the higher level.
+    let (mut shaped, mut covers) = (false, [0.0; 5]);
+    if htp {
+        for (p, _, cover, silent) in src.cue_fx.keys().filter_map(|id| shape_of(*id)) {
+            let mut one = Light::default();
+            one.put(p, 0.0, cover);
+            covers = widest(covers, one.covers());
+            shaped |= !silent;
+        }
+    }
+    let others = |parts| rest(parts, &|id| shape_of(id).is_some_and(|s| !s.3));
+    // The levels of `parts` with the shapes, and the highest priority among them.
     let with_shapes = |parts| {
-        let mut out = others(parts);
+        let mut out = others(parts).map(|c| (c.priority, c.light));
         for id in src.cue_fx.keys() {
-            let Some((p, v)) = shape_of(*id) else {
+            let Some((p, level, cover, _)) =
+                shape_of(*id).filter(|s| !s.3 && (s.1 > 0.0 || s.2 > 0.0))
+            else {
                 continue;
             };
-            if out.is_none_or(|(hp, hv)| p > hp || (p == hp && v.level() >= hv.level())) {
-                out = Some((p, v));
-            }
+            let (top, light) = out.get_or_insert((p, Light::default()));
+            *top = (*top).max(p);
+            light.put(p, level, cover);
         }
         out
     };
@@ -16293,46 +16550,50 @@ fn with_effect<'a>(
     let mut intensity: Option<(Priority, Value)> = None;
     let mut dipped = false;
     let simple = virtual_cell.is_some();
+    let folded = |light: Option<(Priority, Light)>| light.map(|(p, l)| (p, Value::Level(l.fold())));
     if dipping && !simple {
         let level = with_shapes(Parts::Levels);
-        if let Some(by) = dip(level.map(|l| l.0)) {
-            let d = by.1;
-            // FX-110: named only when it took light away.
-            let mut by = (d < 1.0 && level.is_some_and(|l| l.1.level() > 0.0)).then_some(by);
-            // A release fall merges undipped (FX-108), the higher priority, then value.
-            let fall = others(Parts::Falls);
-            let mut out = level.map(|(p, v)| (p, v.scaled(d)));
-            if let Some(f) = fall {
-                if out.is_none_or(|o| f.0 > o.0 || (f.0 == o.0 && f.1.level() > o.1.level())) {
-                    out = Some(f);
-                }
-            }
-            let mut under = (level.iter().chain(&fall)).fold(0.0, |u, l| l.1.level().max(u));
-            // ENG-10: the higher of the clearing value and the dipped rest.
-            if out.is_none_or(|o| o.0 <= Priority::Programmer) {
-                if let Some((p, v)) = others(Parts::Clearing) {
-                    under = v.level().max(under);
-                    let c = dip(Some(Priority::Programmer));
-                    if v.level() > 0.0 {
-                        let deeper = |c: &(_, f32)| c.1 < by.map_or(1.0, |b| b.1);
-                        by = c.filter(deeper).or(by);
-                    }
-                    let v = v.scaled(c.map_or(1.0, |c| c.1));
-                    if out.is_none_or(|o| v.level() > o.1.level()) {
-                        out = Some((p, v));
-                    }
-                }
-            }
-            out_dip.set(Dipped {
-                level: under,
-                by,
-                rank: None,
-            });
-            (intensity, dipped) = (out, true);
+        let fall = others(Parts::Falls);
+        let mut under =
+            (level.map_or(0.0, |l| l.1.fold())).max(fall.map_or(0.0, |f| f.light.fold()));
+        // Each priority takes the dips that reach it. FX-110: `by` is named only when it took light away.
+        let mut out = level;
+        let mut by = out
+            .as_mut()
+            .and_then(|(_, light)| light.dip(|p| dip(Some(p))));
+        // A release fall merges undipped (FX-108).
+        if let Some(f) = fall {
+            let (top, light) = out.get_or_insert((f.priority, Light::default()));
+            *top = (*top).max(f.priority);
+            light.join(&f.light);
         }
+        // ENG-10: the higher of the clearing value and the dipped rest.
+        if out.is_none_or(|o| o.0 <= Priority::Programmer) {
+            if let Some(clear) = others(Parts::Clearing) {
+                let v = clear.light.clearing;
+                under = v.max(under);
+                let c = dip(Some(Priority::Programmer));
+                if v > 0.0 {
+                    let deeper = |c: &(_, f32)| c.1 < by.map_or(1.0, |b| b.1);
+                    by = c.filter(deeper).or(by);
+                }
+                let v = v * c.map_or(1.0, |c| c.1);
+                let (top, light) = out.get_or_insert((clear.priority, Light::default()));
+                if v > light.fold() {
+                    *top = (*top).max(clear.priority);
+                }
+                light.clearing = v;
+            }
+        }
+        out_dip.set(Dipped {
+            level: under,
+            by,
+            ..Dipped::default()
+        });
+        (intensity, dipped) = (folded(out), true);
     }
     if !dipped && shaped {
-        intensity = with_shapes(Parts::All);
+        intensity = folded(with_shapes(Parts::All));
     }
     // ponytail: a virtual cell Dimmer is dipped whole, falls and a timed Clear included.
     if dipping && simple {
@@ -16344,7 +16605,7 @@ fn with_effect<'a>(
             out_dip.set(Dipped {
                 level: 0.0,
                 by,
-                rank: None,
+                ..Dipped::default()
             });
             intensity = Some((from.unwrap_or(Priority::Normal), v.scaled(d)));
             dipped = true;
@@ -16356,7 +16617,7 @@ fn with_effect<'a>(
             value: cd,
             standing: &|| {
                 with_shapes(Parts::Levels)
-                    .map(|(p, v)| (p, v.level() * dip(Some(p)).map_or(1.0, |d| d.1)))
+                    .map(|(p, l)| (p, l.fold() * dip(Some(p)).map_or(1.0, |d| d.1)))
             },
         });
         if v != cd {
@@ -16370,6 +16631,7 @@ fn with_effect<'a>(
     }
     let mut found = out_dip.get();
     found.rank = intensity.map(|i| i.0).or(merged.map(|c| c.priority));
+    found.covers = covers;
     out_dip.set(found);
     let base = intensity.map_or(base, |(_, v)| v);
     match stack_up(src, of, &bottom, (base, round, now), resolve) {
@@ -16514,6 +16776,8 @@ fn merge_attribute(
     mut others: Option<&mut Vec<Candidate>>,
 ) -> Option<Candidate> {
     let mut best: Option<Candidate> = None;
+    // ENG-28: an `Htp` attribute is what this folds to; `best` then only says who to name.
+    let mut light = Light::default();
     let own_only = cell.is_some_and(|c| attr.name == DIMMER && mode.virtual_cell_dimmer(c));
     // The items that speak for this attribute in every source, the most specific first.
     let first = cell.map_or(Item::fixture(fixture.id), |c| Item::cell(fixture.id, c));
@@ -16537,6 +16801,8 @@ fn merge_attribute(
     };
 
     let levels = matches!(parts, Parts::All | Parts::Levels);
+    // ENG-28: here the cover is 1 for whoever proposes.
+    let full = own_only || attr.default != Value::Level(0.0);
     // ENG-03: the highest priority of a playback that stands here with an HTP level; a fall below it stays below.
     let track = attr.kind == AttributeKind::Htp
         && matches!(parts, Parts::All | Parts::Falls)
@@ -16594,14 +16860,28 @@ fn merge_attribute(
             continue;
         };
 
+        let mut cover = 0.0;
         let (value, order) = match attr.kind {
-            // PBK-15..17: HTP scales with the intensity master. A playback at 0 (in its delay)
+            // PBK-15..17: HTP scales with the intensity master. A playback with neither level nor cover
             // proposes nothing; a Swop silences every other playback (PBK-27).
             AttributeKind::Htp => {
-                if state.out_master() <= 0.0 || src.swop_owner.is_some_and(|owner| owner != id) {
+                let m = state.out_master();
+                // ENG-29. ponytail: a timeline drives at cover 1 until it follows ENG-33 (LGT-03).
+                cover = if full || state.over.is_some() {
+                    f32::from(u8::from(m > 0.0))
+                } else if is_list(playback) {
+                    m * (items.iter())
+                        .find_map(|&item| state.run.cover(item, attr.name, now))
+                        .unwrap_or(0.0)
+                } else {
+                    let start = of_item(&state.start_covers, first, attr.name);
+                    memory_cover(state, start.unwrap_or(0.0))
+                };
+                let silenced = src.swop_owner.is_some_and(|owner| owner != id);
+                if (m <= 0.0 && cover <= 0.0) || silenced {
                     continue;
                 }
-                (raw.scaled(state.out_master()), activated)
+                (raw.scaled(m), activated)
             }
             // CUE-15, 31: a list's LTP values are not scaled and not gated by the trigger level.
             AttributeKind::Ltp if is_list(playback) => (raw, list_order),
@@ -16635,7 +16915,7 @@ fn merge_attribute(
             }
         };
 
-        if track {
+        if track && state.out_master() > 0.0 {
             floor = floor.max(Some(playback.priority));
         }
         if !levels {
@@ -16650,7 +16930,11 @@ fn merge_attribute(
                 palette: palette.get(),
                 located: false,
             },
+            light: Light::default(),
         };
+        if attr.kind == AttributeKind::Htp {
+            light.put(candidate.priority, value.level(), cover);
+        }
         offer(&mut best, attr.kind, candidate, &mut others);
     }
 
@@ -16725,7 +17009,11 @@ fn merge_attribute(
                     playback: src.playbacks.get(id).map(|p| (*id, is_list(p))),
                     ..Via::default()
                 },
+                light: Light::default(),
             };
+            // A running fall covers all of what is below it, as it did before ENG-28 (LGT-02 changes that).
+            let cover = f32::from(u8::from(!fall.finished(now)));
+            light.put(candidate.priority, candidate.value.level(), cover);
             offer(&mut best, attr.kind, candidate, &mut others);
         }
     }
@@ -16740,48 +17028,50 @@ fn merge_attribute(
                 palette: palette.get().filter(|_| !located),
                 located,
             },
+            light: Light::default(),
         };
+        if attr.kind == AttributeKind::Htp {
+            light.put(Priority::Programmer, value.level(), 1.0);
+        }
         offer(&mut best, attr.kind, candidate, &mut others);
     }
 
     // ENG-10: a value a timed Clear removed fades out. HTP: from its value to 0, the highest of it
-    // and the other sources wins (ENG-01). LTP: from the output then to what the other sources
-    // give, else the default. A source of higher priority owns the attribute outright.
+    // and the light up to the Programmer's priority (ENG-01). LTP: from the output then to what the
+    // other sources give, else the default; a source of higher priority owns it outright.
     if let Some(fade) = items
         .iter()
         .copied()
         .filter(|_| matches!(parts, Parts::All | Parts::Clearing) && !src.no_falls)
         .find_map(|item| src.programmer.clearing(item, attr.name))
     {
-        if !best
-            .as_ref()
-            .is_some_and(|c| c.priority > Priority::Programmer)
-        {
-            best = Some(match (attr.kind, best) {
-                (AttributeKind::Htp, Some(c)) => {
-                    let value = fade.at(Value::Level(0.0), now);
-                    if value.level() > c.value.level() {
-                        Candidate { value, ..c }
-                    } else {
-                        c
-                    }
-                }
-                (AttributeKind::Ltp, Some(c)) => Candidate {
-                    value: fade.at(c.value, now),
-                    ..c
-                },
-                (kind, None) => Candidate {
-                    priority: Priority::Programmer,
-                    activated: src.programmer.activated(),
-                    via: Via::default(),
-                    value: match kind {
-                        // PRG-47: the virtual cell Dimmer lets go towards full, its unproposed level.
-                        AttributeKind::Htp if own_only => fade.at(attr.default, now),
-                        AttributeKind::Htp => fade.at(Value::Level(0.0), now),
-                        AttributeKind::Ltp => fade.at(attr.default, now),
-                    },
-                },
-            });
+        let alone = |value| Candidate {
+            priority: Priority::Programmer,
+            activated: src.programmer.activated(),
+            via: Via::default(),
+            value,
+            light: Light::default(),
+        };
+        match attr.kind {
+            AttributeKind::Htp => {
+                // PRG-47: the virtual cell Dimmer alone lets go towards full, its unproposed level.
+                let to = match best {
+                    None if own_only => attr.default,
+                    _ => Value::Level(0.0),
+                };
+                light.clearing = fade.at(to, now).level();
+                best.get_or_insert(alone(to));
+            }
+            AttributeKind::Ltp => {
+                best = match best {
+                    Some(c) if c.priority > Priority::Programmer => Some(c),
+                    Some(c) => Some(Candidate {
+                        value: fade.at(c.value, now),
+                        ..c
+                    }),
+                    None => Some(alone(fade.at(attr.default, now))),
+                };
+            }
         }
     }
 
@@ -16821,11 +17111,16 @@ fn merge_attribute(
                         playback: playback.map(|p| (id, is_list(p))),
                         ..Via::default()
                     },
+                    light: Light::default(),
                 },
             });
         }
     }
 
+    if let (AttributeKind::Htp, Some(best)) = (attr.kind, &mut best) {
+        best.value = Value::Level(light.fold());
+        best.light = light;
+    }
     best
 }
 

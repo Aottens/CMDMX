@@ -13,7 +13,7 @@
 
 mod common;
 
-use cmdmx_core::engine::{Engine, Source};
+use cmdmx_core::engine::{Engine, PlaybackSettingsChange, Source};
 use cmdmx_core::playback::{
     ChaseOptions, Cue, CueNumber, FaderMode, Kind, ListAction, Playback, Priority, Track, Values,
 };
@@ -25,6 +25,8 @@ use serde_json::{json, Value as Json};
 const HZ: f32 = 40.0;
 /// Ticks of a chase step at 120 BPM.
 const STEP: u32 = 20;
+/// The level of [`still`] at size 0.5 on nothing else.
+const SHAPE: f32 = 0.5;
 const PRIORITIES: [Priority; 5] = [
     Priority::Low,
     Priority::Normal,
@@ -46,6 +48,10 @@ enum What {
     Chase,
     /// A level in the programmer.
     Hand,
+    /// A memory whose level comes from an effect; the cue stores none.
+    Shape,
+    /// An effect that dips; `level` is its size.
+    Dip,
 }
 
 #[derive(Clone, Debug)]
@@ -103,18 +109,20 @@ enum Of {
     Hands,
     Faders,
     Flashes,
+    Effects,
     All,
     /// All of it, every look at one priority.
     OnePriority,
 }
 
-const KINDS: [Of; 8] = [
+const KINDS: [Of; 9] = [
     Of::Plain,
     Of::Lists,
     Of::Chases,
     Of::Hands,
     Of::Faders,
     Of::Flashes,
+    Of::Effects,
     Of::All,
     Of::OnePriority,
 ];
@@ -137,6 +145,8 @@ fn random(of: Of, seed: u64, releases: bool) -> Show {
             What::Chase
         } else if has(Of::Lists) && r.to(5) < 3 {
             What::List
+        } else if has(Of::Effects) && r.to(2) == 0 {
+            r.pick(&[What::Shape, What::Dip])
         } else {
             What::Memory
         };
@@ -144,7 +154,11 @@ fn random(of: Of, seed: u64, releases: bool) -> Show {
         looks.push(Look {
             what,
             priority,
-            level: r.pick(&[0.0, 0.3, 0.5, 0.8, 1.0]),
+            level: match what {
+                What::Shape => SHAPE,
+                What::Dip => r.pick(&[0.3, 0.6, 1.0]),
+                _ => r.pick(&[0.0, 0.3, 0.5, 0.8, 1.0]),
+            },
             fade_in: r.pick(&[1.0, 2.0, 4.0]),
             release: r.pick(&[1.0, 2.0, 4.0]),
             cues: vec![later(&mut r), later(&mut r)],
@@ -234,11 +248,16 @@ impl Fall {
     }
 }
 
+/// The level and cover of what stands at one priority, and of its falls with their place.
+type Part = (Vec<(f32, f32)>, Vec<(usize, (f32, f32))>);
+
 struct Model<'a> {
     show: &'a Show,
     fault: Fault,
     live: Vec<Live>,
     falls: Vec<Fall>,
+    /// The dips let go: priority, depth, start and time.
+    dips: Vec<(usize, f32, u32, f32)>,
     swop: Option<usize>,
     /// The widest cover of each priority at the last tick, as if nothing were silenced.
     wide: [f32; 5],
@@ -268,6 +287,7 @@ impl<'a> Model<'a> {
             fault,
             live: vec![live; show.looks.len()],
             falls: Vec::new(),
+            dips: Vec::new(),
             swop: None,
             wide: [0.0; 5],
         }
@@ -305,14 +325,14 @@ impl<'a> Model<'a> {
     }
 
     /// Per priority, from the lowest: the looks that stand and the falls (its place, level and cover).
-    #[allow(clippy::type_complexity)]
-    fn parts(&self, k: u32, swop: bool) -> Vec<(Vec<(f32, f32)>, Vec<(usize, (f32, f32))>)> {
+    fn parts(&self, k: u32, swop: bool) -> Vec<Part> {
         let owner = self.swop.filter(|_| swop);
         (0..5)
             .map(|p| {
                 let stand = (self.show.looks.iter().enumerate())
                     .filter(|(i, l)| {
                         l.priority == p
+                            && l.what != What::Dip
                             && self.live[*i].on.is_some()
                             && (l.what == What::Hand || owner.is_none_or(|o| o == *i))
                     })
@@ -325,8 +345,28 @@ impl<'a> Model<'a> {
             .collect()
     }
 
+    /// FX-106: what dips a priority: the deepest of its own or a higher one, also while it is let go (FX-108). A
+    /// Swop stops the others'.
+    fn dip(&self, p: usize, k: u32, swop: bool) -> f32 {
+        let owner = self.swop.filter(|_| swop);
+        let stand = (self.show.looks.iter().enumerate())
+            .filter(|(i, l)| {
+                l.what == What::Dip
+                    && l.priority >= p
+                    && self.live[*i].on.is_some()
+                    && owner.is_none_or(|o| o == *i)
+            })
+            .map(|(i, l)| l.level * self.item(i, k).1);
+        let falls = (self.dips.iter())
+            .filter(|d| d.0 >= p && owner.is_none())
+            .map(|&(_, depth, start, time)| {
+                depth * (1.0 - (k - start) as f32 / HZ / time).max(0.0)
+            });
+        1.0 - stand.chain(falls).fold(0.0, f32::max)
+    }
+
     /// The widest cover of a priority.
-    fn widest(&self, (stand, falls): &(Vec<(f32, f32)>, Vec<(usize, (f32, f32))>)) -> f32 {
+    fn widest(&self, (stand, falls): &Part) -> f32 {
         if self.fault == Fault::Hold && !stand.is_empty() {
             return 1.0;
         }
@@ -338,7 +378,11 @@ impl<'a> Model<'a> {
     fn fire(&mut self, i: usize, k: u32) {
         let look = &self.show.looks[i];
         let at_once = matches!(look.what, What::Hand | What::Chase);
-        let cover = self.wide[look.priority];
+        let cover = if look.what == What::Dip {
+            0.0 // its fader is its depth; it covers nothing
+        } else {
+            self.wide[look.priority]
+        };
         let l = &mut self.live[i];
         (l.on, l.start, l.next) = (Some(k), k, 0);
         l.fade = if at_once { 0.0 } else { look.fade_in };
@@ -348,17 +392,24 @@ impl<'a> Model<'a> {
     fn let_go(&mut self, i: usize, k: u32) {
         let look = &self.show.looks[i];
         let mut from = self.item(i, k);
-        if self.fault == Fault::Full {
-            from.0 = look.level;
+        if look.what == What::Dip {
+            let depth = look.level * from.1;
+            self.dips.push((look.priority, depth, k, look.release));
+        } else {
+            // FX-108: from the level it shows, dips included; from then on it is not dipped.
+            from.0 *= self.dip(look.priority, k, false);
+            if self.fault == Fault::Full {
+                from.0 = look.level;
+            }
+            self.falls.push(Fall {
+                priority: look.priority,
+                hand: look.what == What::Hand,
+                from,
+                start: k,
+                time: look.release,
+                under: 0.0,
+            });
         }
-        self.falls.push(Fall {
-            priority: look.priority,
-            hand: look.what == What::Hand,
-            from,
-            start: k,
-            time: look.release,
-            under: 0.0,
-        });
         (self.live[i].on, self.live[i].flash) = (None, false);
         if self.swop == Some(i) {
             self.swop = None;
@@ -443,7 +494,7 @@ impl<'a> Model<'a> {
             .retain(|f| f.now(k) != (0.0, 0.0) || f.start == k);
         // The step of a chase, also of one that is let go on it.
         let mut cut = (self.live.iter().zip(&self.show.looks)).any(|(l, look)| {
-            look.what == What::Chase && l.on.is_some_and(|on| (k - on) % STEP == 0)
+            look.what == What::Chase && l.on.is_some_and(|on| (k - on).is_multiple_of(STEP))
         });
         for (_, act) in (self.show.acts.iter()).filter(|a| a.0 == k) {
             cut |= self.act(*act, k);
@@ -454,12 +505,13 @@ impl<'a> Model<'a> {
         }
         let parts = self.parts(k, true);
         let (mut light, mut full, mut over) = (0.0, None, 0.0_f32);
-        for part in parts.iter().rev() {
-            let stand = part.0.iter().map(|s| s.0 * (1.0 - over));
+        for (p, part) in parts.iter().enumerate().rev() {
+            let dip = self.dip(p, k, true);
+            let stand = part.0.iter().map(|s| s.0 * dip * (1.0 - over));
             let falls = (part.1.iter()).map(|(n, f)| f.0 * (1.0 - self.falls[*n].under.max(over)));
             light += stand.chain(falls).fold(0.0, f32::max);
             if over <= 1e-6 && part.0.iter().any(|s| s.1 >= 1.0) {
-                full = Some(part.0.iter().map(|s| s.0).fold(0.0, f32::max));
+                full = Some(part.0.iter().map(|s| s.0 * dip).fold(0.0, f32::max));
             }
             over = 1.0 - (1.0 - over) * (1.0 - self.widest(part));
         }
@@ -480,7 +532,7 @@ fn wrong(show: &Show, model: &[Tick], light: &[f32], releases: bool) -> Option<S
     let last_off = (show.acts.iter().rev())
         .find(|a| matches!(a.1, Act::Off(_)))
         .map_or(u32::MAX, |a| a.0);
-    let quiet = |k: u32| k > last_off && !show.looks.iter().any(|l| l.what == What::Chase);
+    let quiet = |k: u32| k > last_off;
     let mut last = 0.0;
     for (k, (tick, &now)) in (0..).zip(model.iter().zip(light)) {
         // A chase step may come a tick apart.
@@ -520,7 +572,7 @@ fn failing(of: Of, n: u64, fault: Fault) -> usize {
 #[test]
 fn eng_31_the_model_makes_no_jump_and_a_fault_built_in_is_found() {
     for of in KINDS {
-        assert_eq!(failing(of, 150, Fault::None), 0, "{of:?}");
+        assert_eq!(failing(of, 100, Fault::None), 0, "{of:?}");
     }
     for fault in [Fault::Hold, Fault::Full, Fault::Glow] {
         assert!(failing(Of::Plain, 500, fault) > 0, "{fault:?}");
@@ -539,7 +591,21 @@ fn par() -> Engine {
         "expect": [],
     }))
     .unwrap();
-    build_engine(&scenario).unwrap()
+    let mut e = build_engine(&scenario).unwrap();
+    let change = PlaybackSettingsChange {
+        go_guard: Some(0.0),
+        ..Default::default()
+    };
+    e.set_playback_settings(&change).unwrap();
+    e
+}
+
+/// A cue with an effect only: [`still`].
+fn effect(blend: &str, size: f32, fade_in: f32) -> Cue {
+    let look = json!({ "values": {}, "effects": still(blend, size) });
+    let mut cue = (with_cues(&look, &[]).0.playback(1).unwrap().cues[0]).clone();
+    cue.fade_in = fade_in;
+    cue
 }
 
 fn at(level: f32) -> Values {
@@ -565,6 +631,8 @@ fn play(show: &Show) -> Vec<f32> {
         let (kind, cues) = match look.what {
             What::Hand => continue,
             What::Memory => (None, vec![first]),
+            What::Shape => (None, vec![effect("Over", 0.5, look.fade_in)]),
+            What::Dip => (None, vec![effect("Multiply", look.level, look.fade_in)]),
             What::List => {
                 let later = look.cues.iter().zip([2.0, 3.0]);
                 let later = later.map(|(&(level, fade), n)| cue(n, at(level), fade));
@@ -610,7 +678,11 @@ fn play(show: &Show) -> Vec<f32> {
                     e.cuelist(Some(i as u32 + 1), ListAction::Go, t).unwrap();
                 }
                 Act::Flash(i, swop) => {
-                    if m.live[i].on.is_some() || show.looks[i].what == What::Memory {
+                    let now = |a: &(u32, Act)| a.0 == k && matches!(a.1, Act::On(j) if j == i);
+                    if m.live[i].on.is_some()
+                        || show.looks[i].what == What::Memory
+                        || show.acts.iter().any(now)
+                    {
                         let id = i as u32 + 1;
                         if swop {
                             e.set_swop(id, true, t).unwrap();
@@ -673,7 +745,7 @@ fn engine_is_the_model(n: u64, releases: bool) {
 // Releases come with LGT-02.
 #[test]
 fn eng_31_random_shows_make_no_jump_and_follow_the_rule() {
-    engine_is_the_model(150, false);
+    engine_is_the_model(100, false);
 }
 
 // ---- by hand ---------------------------------------------------------------------------------

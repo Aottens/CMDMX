@@ -1436,6 +1436,24 @@ pub(crate) struct Origin {
 /// item → attribute → origin.
 pub(crate) type Origins = BTreeMap<Item, BTreeMap<String, Origin>>;
 
+/// ENG-29: item → attribute → the widest cover of each [`Priority`] in the last tick, a Swop's silencing not counted.
+pub(crate) type Covers = BTreeMap<Item, BTreeMap<String, [f32; 5]>>;
+
+/// ENG-29, *Changing over*: item → attribute → the cover a playback that fired starts from.
+pub(crate) type StartCovers = BTreeMap<Item, BTreeMap<String, f32>>;
+
+/// The entry of an item's attribute; a cell without one of its own has its fixture's.
+pub(crate) fn of_item<V: Copy>(
+    map: &BTreeMap<Item, BTreeMap<String, V>>,
+    item: Item,
+    name: &str,
+) -> Option<V> {
+    let own = |i: Item| map.get(&i).and_then(|a| a.get(name));
+    own(item)
+        .or_else(|| own(Item::fixture(item.fixture)))
+        .copied()
+}
+
 /// PBK-20: the LTP attributes of a killed playback fading back, per fixture and attribute from
 /// the output at the kill to what is underneath (`to` is the playback's origin, used when no
 /// other source proposes the attribute). PBK-47 reuses it for an HTP fall: each entry is
@@ -1522,6 +1540,10 @@ pub struct PlaybackState {
     pub(crate) fall: Option<(Timestamp, f32)>,
     /// Flash/Swop/Latch ended the fade-in (PBK-26); reset by a kill.
     pub(crate) faded_in: bool,
+    /// ENG-29: how far a memory's fade in is (0..=1).
+    pub(crate) came_in: f32,
+    /// ENG-29: what the covers of its priority were when it fired.
+    pub(crate) start_covers: StartCovers,
     /// Flash/Swop/Latch was on at the last tick: its release ignores `fade_out` (PBK-26).
     pub(crate) was_holding: bool,
     pub(crate) from: Origins,

@@ -51,6 +51,16 @@ A playback has a priority: Low, Normal, High, Programmer or Very High. A source 
 attribute that a higher priority already holds. You set it in the playback's options. Normal is
 the default.
 
+For intensity, a look of higher priority lies over the look below **as far as it is open**:
+
+- **It comes up:** the light glides from what is on stage to the level of the upper look, over its fade-in time. A
+  level of 0 % does so too, so a High look can take lamps down. With a fade-in of 0 it cuts.
+- **You move its fader:** the light glides between the look below and the level of the upper look. Pulled down, its
+  fader brings back the look below, not darkness. For a dark stage, use the Grand Master or blackout.
+- **Flash and Swop** put it fully open at once.
+
+Two looks of the same priority do not cover each other: the highest level counts, as described under HTP.
+
 ## Palettes are references
 
 A **palette** is a saved colour, position or beam setting. When you record a cue or playback with
