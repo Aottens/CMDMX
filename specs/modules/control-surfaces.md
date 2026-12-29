@@ -120,6 +120,15 @@ Learn, stored as readable files and travel between Macs.
 - **CTL-16** A device that disappears goes `Missing` with one warning (`BCF2000 disconnected`);
   its bindings are kept. When it comes back it is attached again within 2 s with the same mapping,
   and its full feedback is sent (CTL-21).
+  Amended (FIX-236; choices by the owner 2026-12-28 and 2026-12-29, text checked by the spec reader): **what it held lets go.** When a MIDI device or a Stream Deck goes
+  `Missing`, every Flash, Swop and momentary DBO held by one of its inputs (CTL-83, CTL-05) is let go of in the same tick, once,
+  as its release would do, also while locked (IPC-53): after a held DBO the light comes back. The same happens when the device is disabled or gets another mapping while a button is held.
+  A device behind a MIDI interface never goes `Missing` (CTL-77): what it held lets go when it is seen to power on again.
+  A button in `toggle` mode (CTL-12) is not held: what it switched on stays on, and once the device is back its next press
+  switches it off. A Latch stays, and so does a Flash, Swop or DBO another surface or client holds, and a level a button set on `gm` or a fader
+  (CTL-07), as a fader's level does. A button still held when the device comes back does nothing until it is pressed
+  again. An OSC client never goes `Missing`, so nothing changes there. Tests `ctl_16_…` (a MIDI device and a deck, Flash,
+  Swop and DBO each; a toggled Flash and its next press; a Latch; a `gm` button; disabled; another mapping; a power-on behind an interface; locked; back again).
 
 ### Feedback out
 - **CTL-17** Every binding on a device with an output, and every OSC binding, has feedback on by

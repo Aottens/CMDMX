@@ -311,6 +311,19 @@ GDTF 1.2 specification (`github.com/mvrdevelopment/spec`, Annex A for attribute 
   channels on any other geometry (a master dimmer on the body) belong to the mode. Channels
   instanced through a geometry reference get its DMX offset (`Break` offset of the reference,
   `DMXBreak="Overwrite"`). LIB-07 holds unchanged: the fixture's Colour drives every cell.
+  Amended (FIX-259; the owner's choice, 2026-12-29): **parts with hue, or with only a dimmer.** Hue and saturation channels
+  count as colour channels here (Martin MAC 401 Dual). A geometry with a Dimmer and no colour is a *dimmer part*. A dimmer part
+  that holds every other part (in the geometry tree) is the master: its Dimmer belongs to the mode. The other dimmer parts are
+  cells when there are two or more of them, none of them holds or lies inside another part but the master, and the mode has
+  either no colour at all (Event Lighting StrobeX, with and without its master) or two or more colour cells. In every other
+  case the Dimmer belongs to the mode, as before: a head with its Dimmer on the beam and its colour on the body stays one lamp.
+  A part with neither colour nor a Dimmer (a strobe only) is no cell.
+  A profile already in a show changes only by Update from library (PAT-42), which offers the cells once the GDTF is
+  imported again (LIB-34). Until then the show's copy still matches its kept file (LIB-44, IPC-76) when it equals the import
+  with or without this amendment, so CMDMXVIZ keeps the lamp's body. Tests `lib_31_…` (two hue parts, four dimmer parts, the
+  same under a master, a master above colour cells, a dimmer on the beam of one colour head, one dimmer part beside colour
+  cells, strobe-only parts), `lib_44_…` (an older copy keeps its file) and `lib_45_…` (both lamps keep their cells through an
+  export and an import).
 - **LIB-32** Emitter colours (for IDEA-03). When a colour component or emitter's channel
   function links an `Emitter` of the physical description that has a CIE `Color`, the profile
   stores its chromaticity as `cie: [x, y]` on that component or emitter attribute. An emitter

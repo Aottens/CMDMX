@@ -2,3 +2,7 @@
 
 Defects and findings from reviews, runs and LD runs (ARV-13, LDR-16). The harness may build open ones without asking the
 owner, at most three a build, in a fix block (ARV-14).
+
+The owner's answers of 28 and 29 December (before 0.15.0, his word 2026-12-29). Builds: FIX-236 alone (it can end a light in a
+show, so it must be revertible alone); FIX-78 alone (M; engine, daemon and app); FIX-258 alone (only `cmdmx-mcp`); FIX-259 alone (M;
+the importer); FIX-260 + FIX-261 (both how CMDMXVIZ reads a lamp's wheels).
