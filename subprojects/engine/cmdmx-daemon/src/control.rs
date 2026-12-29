@@ -580,6 +580,8 @@ struct Surface {
     dead: Vec<(String, Input)>,
     /// CTL-16: released this `commands` call, so the engine does not show it yet.
     freed: Vec<Grip>,
+    /// CTL-16: pressed this `commands` call, so the engine does not show it yet either.
+    pressed: Vec<Grip>,
     /// Warnings for keys that need the app and found none.
     refusals: Vec<String>,
 }
@@ -659,6 +661,11 @@ impl Surface {
 
     /// CTL-83: remembered once, as some controllers never send a release.
     fn hold(&mut self, device: &str, input: &Input, grip: Grip, toggle: bool, engine: &Engine) {
+        // CTL-16: the engine has it off, so whoever pressed it before does not hold it any more.
+        if !grip.on(engine) && !self.pressed.iter().any(|p| p.same(grip)) {
+            self.end(&[grip]);
+        }
+        self.pressed.push(grip);
         let mine = |h: &Held| h.device == device && h.input == *input && h.grip.same(grip);
         if self.held.iter().any(mine) {
             return;
@@ -693,14 +700,13 @@ impl Surface {
             out.extend(h.grip.off(engine, at));
             false
         });
-        self.drop_toggles(&ended);
+        self.end(&ended);
         out
     }
 
-    /// CTL-16: a toggle whose function something else ended holds nothing any more.
-    fn drop_toggles(&mut self, ended: &[Grip]) {
-        self.held
-            .retain(|h| !(h.toggle && ended.iter().any(|g| g.same(h.grip))));
+    /// CTL-16: a function that went off is held by nobody, whoever pressed it.
+    fn end(&mut self, grips: &[Grip]) {
+        self.held.retain(|h| !grips.iter().any(|g| g.same(h.grip)));
     }
 
     /// CTL-16: let go of what the lost surfaces held, unless somebody else holds it too.
@@ -775,7 +781,7 @@ impl Tick<'_> {
                 let dbo = |c: &Command| matches!(c, Command::DboSet { .. });
                 if action == Action::Dbo && !cmds.iter().any(dbo) {
                     cmds.push(Command::DboSet { on: false });
-                    surface.drop_toggles(&[Grip::Dbo]);
+                    surface.end(&[Grip::Dbo]);
                 }
                 out.extend(cmds);
                 continue;
@@ -1450,6 +1456,7 @@ impl Control {
         self.follow_fpp(fpp);
         let width = mackie_width(&units);
         self.surface.freed.clear();
+        self.surface.pressed.clear();
         let mut out = Vec::new();
         let mut tick = Tick {
             engine,
@@ -1591,8 +1598,8 @@ impl Control {
                 _ => return true,
             };
             h.other = on;
-            // A toggle somebody switched off holds nothing any more.
-            on || !h.toggle
+            // Switched off: nobody holds it any more.
+            on
         });
     }
 
@@ -1968,15 +1975,15 @@ impl Control {
                 self.mappings
                     .remove(&name)
                     .ok_or(format!("unknown mapping '{name}'"))?;
+                self.lose_mapping(&name);
                 // Deleting a user copy of a profile brings the profile back (CTL-30).
                 if let Some(p) = shipped().into_iter().find(|m| m.name == name) {
                     self.profiles.insert(name.clone());
                     self.mappings.insert(name.clone(), p);
                 } else {
-                    for (device, d) in &mut self.devices {
+                    for d in self.devices.values_mut() {
                         if d.mapping.as_deref() == Some(&name) {
                             d.mapping = None;
-                            self.surface.lose(device, d.has_pending());
                         }
                     }
                 }
@@ -1998,10 +2005,20 @@ impl Control {
                 self.messages
                     .extend(warnings.into_iter().map(|w| format!("{}: {w}", m.name)));
                 let name = m.name.clone();
+                self.lose_mapping(&name);
                 self.mappings.insert(name.clone(), m);
                 self.save(&name)?;
                 self.refresh();
                 Ok(())
+            }
+        }
+    }
+
+    /// CTL-16: the devices on `mapping` get other bindings, so what they hold lets go.
+    fn lose_mapping(&mut self, mapping: &str) {
+        for (device, d) in &self.devices {
+            if d.mapping.as_deref() == Some(mapping) {
+                self.surface.lose(device, d.has_pending());
             }
         }
     }
@@ -2337,7 +2354,12 @@ impl Control {
                         }
                     }
                     // CTL-16: the thread lost it before the list says so.
-                    DeckState::Missing => self.surface.lose(&name, !k.pending.is_empty()),
+                    DeckState::Missing => {
+                        self.surface.lose(&name, !k.pending.is_empty());
+                        if let (Some(m), Some(old)) = (&k.model, k.reader.take()) {
+                            k.reader = Some(DeckReader::again(m, old));
+                        }
+                    }
                 }
                 self.dirty = true;
             }

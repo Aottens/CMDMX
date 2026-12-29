@@ -1270,3 +1270,19 @@ fn ctl_16_a_toggle_on_the_same_key_still_switches_off_after_a_loss() {
     down(&mut c, &mut e, &[1]);
     assert!(!flash(&e), "the next press switches it off");
 }
+
+#[test]
+fn ctl_16_the_first_press_counts_after_a_loss_only_the_thread_saw() {
+    let mut e = engine();
+    let mut c = deck_grip("gone-thread-press");
+    down(&mut c, &mut e, &[2]);
+    assert!(e.dbo());
+    state(&mut c, DeckState::Missing);
+    ran(&mut c, &mut e);
+    assert!(!e.dbo());
+    state(&mut c, DeckState::Ok);
+    down(&mut c, &mut e, &[2]);
+    assert!(e.dbo(), "the finger came up while it was closed");
+    down(&mut c, &mut e, &[]);
+    assert!(!e.dbo());
+}

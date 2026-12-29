@@ -3543,3 +3543,78 @@ fn ctl_16_a_toggle_ended_by_another_button_holds_nothing() {
     settle(&mut c, &mut e);
     assert!(!e.dbo(), "the light comes back");
 }
+
+#[test]
+fn ctl_16_a_hold_somebody_already_ended_holds_nothing() {
+    // `nano 2` presses DBO and its release never comes; then it is switched off, from the screen
+    // or by another button.
+    for screen in [true, false] {
+        let mut c = grip(&format!("gone-ended-{screen}"));
+        let mut e = engine();
+        act(&mut c, &mut e, "nano 2", &note(61, 127));
+        if screen {
+            e.set_dbo(false);
+            c.client_command(&Command::DboSet { on: false }, &e);
+        } else {
+            act(&mut c, &mut e, "nano", &note(61, 127));
+            act(&mut c, &mut e, "nano", &note(61, 0));
+        }
+        assert!(!e.dbo());
+        act(&mut c, &mut e, "nano", &note(61, 127));
+        assert!(e.dbo());
+        pull(&mut c);
+        settle(&mut c, &mut e);
+        assert!(!e.dbo(), "the light comes back (screen: {screen})");
+    }
+}
+
+#[test]
+fn ctl_16_a_function_the_engine_ended_itself_is_held_by_nobody() {
+    let mut c = grip("gone-engine-ended");
+    let mut e = engine();
+    act(&mut c, &mut e, "nano 2", &note(61, 127));
+    e.set_dbo(false); // a show that opens, say: no client command
+    act(&mut c, &mut e, "nano", &note(61, 127));
+    pull(&mut c);
+    settle(&mut c, &mut e);
+    assert!(!e.dbo());
+}
+
+#[test]
+fn ctl_16_other_bindings_under_the_same_mapping_name_let_go() {
+    let mut c = grip("gone-import");
+    let mut e = engine();
+    act(&mut c, &mut e, "nano", &note(61, 127));
+    let empty = json!({"name":"nano","device":"nano*","bindings":[]}).to_string();
+    c.request(ipc::ControlRequest::MappingImport {
+        json: empty,
+        replace: true,
+    })
+    .unwrap();
+    settle(&mut c, &mut e);
+    assert!(!e.dbo(), "a replacing import");
+
+    // A user copy of a shipped profile: deleting it brings the profile back.
+    let dir = tmp("gone-copy");
+    fs::write(
+        dir.join("control/Mackie Control.json"),
+        r#"{"name":"Mackie Control","device":"nano*","bindings":[
+          {"input":{"kind":"note","channel":1,"number":120},"action":"dbo"}]}"#,
+    )
+    .unwrap();
+    let (mut c, _) = Control::load(dir.join("control"), dir.join("state.json"));
+    ports(&mut c, &[port("nano", true)]);
+    let on = r#"{"v":1,"cmd":"control.enable","device":"nano","on":true}"#;
+    req(&mut c, on).unwrap();
+    let to = r#"{"v":1,"cmd":"control.assign","device":"nano","mapping":"Mackie Control"}"#;
+    req(&mut c, to).unwrap();
+    let mut e = engine();
+    act(&mut c, &mut e, "nano", &note(120, 127));
+    assert!(e.dbo());
+    c.request(ipc::ControlRequest::MappingDelete {
+        name: "Mackie Control".into(),
+    })
+    .unwrap();
+    settle(&mut c, &mut e);
+    assert!(!e.dbo(), "a deleted user copy");
+}
