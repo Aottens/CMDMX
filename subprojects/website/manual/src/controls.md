@@ -31,6 +31,12 @@ device name, so the next time it is plugged in it works straight away.
 When a device is unplugged it goes **Missing** with one warning, and keeps its mapping. Plug it in
 again and it is back within two seconds, with its motor faders and lights up to date.
 
+What you were holding on it lets go: a Flash, a Swop or DBO ends as if you took your finger off, so after a held DBO the
+light comes back. The same happens when you turn the device off or give it another mapping. A **Toggle** button and a
+Latch stay on; the toggle's next press switches it off. What someone also holds on the screen or on another device
+stays. A controller behind a MIDI interface is never seen to go. A Mackie Control surface there lets go when it powers on
+again; with any other controller, press and release the button again.
+
 The **Control** dot in the status bar shows the worst state of the enabled devices and OSC. It is
 amber when something is missing or busy; hover over it to see which. A click on it opens the Control screen.
 

@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use cmdmx_control::action::{Action, AttrGroup, Key, Target, ValueKind};
 use cmdmx_control::convert::{ActionValue, BindingState, Reading, Resolution};
 use cmdmx_control::feedback::Feedback;
-use cmdmx_control::mapping::{Binding, Input};
+use cmdmx_control::mapping::{Binding, ButtonMode, Input};
 use cmdmx_control::osc::{self, OscArg, OscMessage};
 use cmdmx_core::engine::Engine;
 use cmdmx_core::playback::CueNumber;
@@ -449,7 +449,9 @@ impl Control {
                 false => &mut fresh,
             };
             let values = state.apply(b, item.reading, None, Resolution::Normal);
-            let cmds = tick.commands(b.action, &values, "OSC", &b.input, &mut self.surface);
+            let toggle = b.button_mode == ButtonMode::Toggle;
+            let surface = &mut self.surface;
+            let cmds = tick.commands(b.action, &values, "OSC", &b.input, toggle, surface);
             if cmds.is_empty() {
                 continue;
             }

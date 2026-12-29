@@ -136,6 +136,9 @@ pub struct DeckReader {
     model: Model,
     keys: Vec<bool>,
     pushes: Vec<bool>,
+    /// CTL-16: the keys and dials that were down when the deck was lost, until the first report of each.
+    lost_keys: Option<Vec<bool>>,
+    lost_pushes: Option<Vec<bool>>,
 }
 
 impl DeckReader {
@@ -144,6 +147,28 @@ impl DeckReader {
             model: model.clone(),
             keys: vec![false; usize::from(model.keys() + model.touch_keys)],
             pushes: vec![false; usize::from(model.dials)],
+            lost_keys: None,
+            lost_pushes: None,
+        }
+    }
+
+    /// CTL-16: the reader of a deck that is back, after `old`.
+    pub fn again(model: &Model, old: DeckReader) -> DeckReader {
+        DeckReader {
+            lost_keys: Some(old.lost_keys.unwrap_or(old.keys)),
+            lost_pushes: Some(old.lost_pushes.unwrap_or(old.pushes)),
+            ..DeckReader::new(model)
+        }
+    }
+
+    /// CTL-16: a finger that stayed on since the loss is no press. A report comes only from a change, so
+    /// when it shows just what was down then, that is a new press.
+    fn still_down(state: &mut [bool], lost: Option<Vec<bool>>, now: &[bool]) {
+        let Some(lost) = lost.filter(|l| l != now) else {
+            return;
+        };
+        for ((was, l), n) in state.iter_mut().zip(lost).zip(now) {
+            *was |= l && *n;
         }
     }
 
@@ -182,6 +207,7 @@ impl DeckReader {
                 _ => return Err(bad("unknown report type")),
             },
         };
+        Self::still_down(&mut self.keys, self.lost_keys.take(), &now);
         let mut events = Vec::new();
         for (i, (was, is)) in self.keys.iter_mut().zip(now).enumerate() {
             if *was != is {
@@ -221,6 +247,8 @@ impl DeckReader {
         let body = report.get(5..5 + n).ok_or(bad("too short"))?;
         match report.get(4) {
             Some(0x00) => {
+                let now: Vec<bool> = body.iter().map(|b| *b != 0).collect();
+                Self::still_down(&mut self.pushes, self.lost_pushes.take(), &now);
                 let mut events = Vec::new();
                 for (i, (was, b)) in self.pushes.iter_mut().zip(body).enumerate() {
                     let is = *b != 0;

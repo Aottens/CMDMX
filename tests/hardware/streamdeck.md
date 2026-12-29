@@ -79,5 +79,11 @@ deck key.
 - [ ] The deck's Lock key locks the console at once and lights; its other keys then do nothing; the Mac's code unlocks and
       the key goes off
 
+## What it held lets go (CTL-16, FIX-236)
+- [ ] Hold a Flash key and pull the USB cable: the light falls back within a second. The same with a DBO key: the light
+      comes back.
+- [ ] A Flash key on **Toggle**, switched on, cable out: the light stays. Cable in again: the next press switches it off.
+- [ ] Keep a Flash key down while you pull the cable and plug it in again: nothing lights until you let go and press again.
+
 ## Open points
 - none
