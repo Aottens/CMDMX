@@ -56,7 +56,7 @@ not the whole idea.
 | IDEA-26 | User pages (as in Onyx): own pages with a free layout of windows and widgets (show clock, …) next to fixed default workspaces | triaged | 2 (owner 2026-10-25) | UI, SHW, IPC |
 | IDEA-27 | Fan in phase 1: spread a value over the selection order (moving heads above all) | specified 2026-10-25 (P1-20, PRG-56..62; VS2-35 done) | 1 | PRG, UI |
 | IDEA-28 | Local AI assistant: a small model on the Mac, a chat window in the app that builds palettes, groups and more on request | triaged | 2, with IDEA-17 (owner 2026-10-25) | IPC, UI, new `assistant.md` |
-| IDEA-29 | Serial fade steps: check the "fraction" more steps than Lightkey with an engine cue fade; cut frames to the highest patched channel only if they remain | new | 2 (proposed) | OUT |
+| IDEA-29 | Serial fade steps: check the "fraction" more steps than Lightkey with an engine cue fade; cut frames to the highest patched channel only if they remain | new | 2, right after 1.0 (owner 2026-12-29) | OUT |
 | IDEA-30 | Cross-platform UI, so the reference desk runs on Linux (HW-02) | triaged | 10, after the surface (owner 2026-10-25; phase renumbered 2026-11-01) | UI, IPC, daemon on Linux |
 | IDEA-31 | Stream Deck + and Neo extras (dials, touch strip, touch keys, info screen; was VS7-08), for a volunteer who owns one | triaged | later (owner 2026-10-27) | CTL, app |
 | IDEA-32 | Automatic mixing of extra emitters (White, Warm White, Amber, Lime, …) from the target colour, plus a colour-temperature view (Kelvin, CTO/CTB steps) | done (2026-10-28, VS2-44..46: #159, #160, #161) | 1 (owner 2026-10-28) | LIB, ENG, PRG, IPC, UI |
@@ -74,9 +74,9 @@ not the whole idea.
 | IDEA-44 | The live stripes on the fixture tiles step visibly during a fade or a fader move | done (IPC-58, IPC-59 at 25 a second; SEE-11 done) | 1 (owner 2026-11-07) | IPC, UI |
 | IDEA-45 | A tracked value's source names the cue running now, not the cue it came from (SEE-09 run, 2026-11-07) | done (P1-44; SMV-01 #353) | 1 (owner 2026-12-01) | IPC, ENG, UI |
 | IDEA-46 | Unfold a cue list or chase onto the faders: each cue on its own fader, edited there (Titan's Unfold) | done (P1-46; UNF-01 #363, UNF-02 #364) | 1, later, its own spec (picked 2026-12-03) | CUE, PBK, CTL, UI |
-| IDEA-47 | A linked playback copy: the same cues on another handle, with its own times and options (Titan's Link) | triaged; out of batch D (owner decision 4, P1-36) | later, phase to confirm | PBK, CUE, SHW |
+| IDEA-47 | A linked playback copy: the same cues on another handle, with its own times and options (Titan's Link) | triaged; out of batch D (owner decision 4, P1-36) | 2, right after 1.0 (owner 2026-12-29) | PBK, CUE, SHW |
 | IDEA-48 | A BCF2000 behind a MIDI interface: fresh feedback after a power-cycle, the profile found without a name match, a way to reach slots 9 and up | specified 2026-12-04 (P1-47: CTL-77, CTL-78; MCU-01), approved by the owner 2026-12-04 | 1 (owner 2026-12-04) | CTL |
-| IDEA-49 | Titan's Exchange Mapping screen: see and change how old attributes map to new ones on an exchange | triaged; out of batch E (owner decision 3, P1-39) | later, phase to confirm | PAT, UI |
+| IDEA-49 | Titan's Exchange Mapping screen: see and change how old attributes map to new ones on an exchange | triaged; out of batch E (owner decision 3, P1-39) | 2, right after 1.0 (owner 2026-12-29) | PAT, UI |
 | IDEA-50 | Freeze an attribute of a fixture at the output | done (P1-45; XTR-01 #356, XTR-02 #356) | 1, later | PAT, ENG |
 | IDEA-51 | Output curves per fixture and attribute | done (P1-45; XTR-01 #356, XTR-02 #356) | 1, later | PAT, ENG |
 | IDEA-52 | Flip a moving head to its other yoke position | done (P1-45; XTR-03 #357) | 1, later | LIB, PRG |
@@ -115,7 +115,7 @@ not the whole idea.
 | IDEA-85 | CMDMXVIZ's beams as convincing as Capture's: light in the haze, glowing lenses, colours that hold; research how the big tools do it, Bevy reconsidered | specced: `visualiser.md` VIS-80..85 (VIZ-12); research `specs/visualiser-beams.md`; V3j VIS-92..96 (VIZ-14), research `docs/research/beam-look.md`; V3k VIS-97..102, gobos, built (VIZ-15), research `docs/research/beam-gobos.md`; V3l VIS-103..108, beams cut by trusses, built (VIZ-16), research `docs/research/beam-trusses.md` | CMDMXVIZ track, now, before V3f's builds (owner 2026-12-14) | VIS-10, 11, 13, 53..56, 76..79 (`rig.rs`, `camera.rs`) |
 | IDEA-86 | Placing parts in CMDMXVIZ feels vague (a click adds at once): navigation tools first, then a place button and a ghost to place with | specced: `visualiser.md` VIS-86..91 (VIZ-13; approved 2026-12-14); research `docs/research/visualiser-tools.md` | CMDMXVIZ track, now (owner 2026-12-14) | VIS-12, 37, 38, 41, 63, 69 (`ui.rs`, `window.rs`) |
 | IDEA-87 | A presentation app of our own, as ProPresenter: songs, layouts, several screens, NDI, Blackmagic, corner pin and edge blend; runs fully without CMDMX, and together they form an ecosystem | triaged | a project of its own, [CMVERSE](https://github.com/Aottens/CMVERSE); builds after the first service (owner 2026-12-16) | its own repo; MED, CTL, TML, LNK and BRD as touch points |
-| IDEA-88 | One brand for the ecosystem: a logo family and house style for Colourmotion, CMDMX, CMDMXVIZ and CMVERSE, research-led and without AI slop, for a new website and promo material | triaged; the gel book chosen 2026-12-18, its card mark and cuts 2026-12-19; brand book draft 1; the design work, brief and research moved to `Aottens/colourmotion` 2026-12-19 | design track, now (owner 2026-12-18); the Christmas build pause does not apply | BRD, WEB; CMVERSE; the desk (HWB) |
+| IDEA-88 | One brand for the ecosystem: a logo family and house style for Colourmotion, CMDMX, CMDMXVIZ and CMVERSE, research-led and without AI slop, for a new website and promo material | triaged; the gel book chosen 2026-12-18, its card mark and cuts 2026-12-19; brand book draft 1; the design work, brief and research moved to `Aottens/colourmotion` 2026-12-19 | design track; phase 7 around 1.0 (owner 2026-12-29) | BRD, WEB; CMVERSE; the desk (HWB) |
 | IDEA-89 | Send the open show from one CMDMX to another over the network (home Mac to church Mac), in place of copying the file by hand | triaged | proposed: the release after 0.13.0, on top of the link (LNK) | SHW, LNK, IPC |
 | IDEA-90 | Updates in the app: first a quiet notice when a newer release exists, later real auto-update (Sparkle) | triaged; phase 1 for the notice confirmed 2026-12-19 (owner); the Sparkle step waits for VS8-08 | 1 for the notice, after the Christmas build pause (owner 2026-12-19); Sparkle with the Apple Developer account | `release.md` (REL; Sparkle is *Out of scope* there), the app (`subprojects/app`), IDEA-20 |
 | IDEA-91 | Built-in generative colour fields for zones (cosine palettes, noise, plasma, aurora, mesh gradients, swirl, liquid), computed in CMDMX and coloured from palettes and LEE gels | captured | 2 late (proposed, with IDEA-66) | `zones.md` ZON-18, `media.md`, PAL, CMDMXVIZ |
@@ -738,7 +738,7 @@ documented, as now.
 "comparable" with Lightkey, but the owner saw "a fraction" more steps in ColourmotionDMX.
 **Note:** that fade was Claude's IPC script (30 `programmer.set` per second, ~2 DMX per step), coarser than an
 engine cue fade, which the engine computes every tick.
-**Proposed:** phase 2 (owner to confirm). First look again with a cue fade on the Eurolite; only if steps remain,
+**Phase:** 2, right after 1.0 (owner 2026-12-29). First look again with a cue fade on the Eurolite; only if steps remain,
 a criterion in `output-protocols.md` for serial frames cut to the highest patched channel (shorter frames, a higher
 rate). Touches now: nothing.
 **Open questions:** does the Eurolite MK2 accept short label-6 frames; what rate does a 373-channel frame allow?
@@ -1048,7 +1048,7 @@ playback options; a change to a cue shows on both.
 **Triage:** later (owner decision 4, P1-36, 2026-11-07); the phase is to be confirmed. Cues shared between playbacks
 change the show file and every cue edit.
 **What it touches now:** nothing; `copy_playback` clones the cues.
-**Open question:** which phase.
+**Phase:** 2, right after 1.0 (owner 2026-12-29).
 
 ### IDEA-48 — A BCF2000 behind a MIDI interface (2026-11-08)
 **Found in:** the VS1-07 run, where the BCF2000 had to run over DIN MIDI because its USB output does not work on the
@@ -1068,7 +1068,7 @@ owner's M4 Mac.
 **Triage:** later, phase to confirm (owner decision 3, P1-39, 2026-11-08). The screen is as large as the exchange itself, and names
 are already normalised on import, so the automatic match of PAT-38 comes first.
 **What it touches now:** nothing; PAT-38 matches by name, kind and slot name and reports what drops.
-**Open question:** which phase.
+**Phase:** 2, right after 1.0 (owner 2026-12-29).
 
 ### IDEA-50 — Freeze an attribute of a fixture (2026-11-08)
 **Found in:** IDEA-35 batch E (E1), from Titan's *Fixture Personality Options*.
@@ -1615,7 +1615,8 @@ the cuts (two faders, the lens, now and next) and drew a one-card maker mark for
 **System (owner, 2026-12-19):** no designer's pass; the masters, their scripts and the brand book are in the public repo
 `Aottens/colourmotion` (brief section 13). Phase 7, the applications, is next, in that repo: its
 design work, brief and research moved there 2026-12-19 (owner); CMDMX keeps VS8-02 and BRD-20..25.
-**Open questions:** the site's hosting (the domain is colourmotion.nl); a licence for the marks.
+**Hosting (owner, 2026-12-29):** the owner's Hetzner server, around 1.0 (the domain is colourmotion.nl).
+**Open questions:** who hosts the mail; a licence for the marks.
 
 ### IDEA-89 — Send a show to another CMDMX over the network (2026-12-18)
 **Owner's intent:** "Kunnen we vanuit CMDMX de show pushen naar een andere CMDMX over het netwerk? Dat is een mooie
