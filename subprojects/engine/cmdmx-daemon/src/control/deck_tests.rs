@@ -1360,3 +1360,42 @@ fn ctl_12_two_toggles_on_one_key_keep_their_own_state_per_page() {
         replug(&mut c, &mut e);
     }
 }
+
+#[test]
+fn ctl_12_one_function_toggled_on_two_pages_flips_on_every_press() {
+    for action in ["dbo", "lower 1"] {
+        let (_, dir) = setup(&format!("same-toggle-{}", action.len()));
+        let map = json!({"name":"mine","device":"Stream Deck Original*","bindings":[
+            {"input":{"kind":"key","number":1},"action":action,"button_mode":"toggle"},
+            {"input":{"kind":"key","number":1},"action":action,"button_mode":"toggle","deck_page":2}
+        ]});
+        fs::write(dir.join("control/mine.json"), map.to_string()).unwrap();
+        let mut c = Control::load(dir.join("control"), dir.join("state.json")).0;
+        decks(&mut c, &[(DECK, ORIGINAL)]);
+        enable(&mut c, true);
+        let j = json!({"v":1,"cmd":"control.assign","device":DECK,"mapping":"mine"}).to_string();
+        req(&mut c, &j).unwrap();
+        state(&mut c, DeckState::Ok);
+        let mut e = engine();
+        let id = slot(&e, 1, 1);
+        for (page, want) in [
+            (1, true),
+            (2, false),
+            (1, true),
+            (1, false),
+            (2, true),
+            (1, false),
+        ] {
+            let j = json!({"v":1,"cmd":"control.deck","device":DECK,"page":page}).to_string();
+            req(&mut c, &j).unwrap();
+            down(&mut c, &mut e, &[1]);
+            down(&mut c, &mut e, &[]);
+            let on = match action {
+                "dbo" => e.dbo(),
+                _ => e.playback_state(id).is_some_and(|s| s.flash),
+            };
+            assert_eq!(on, want, "{action}, page {page}");
+            replug(&mut c, &mut e);
+        }
+    }
+}

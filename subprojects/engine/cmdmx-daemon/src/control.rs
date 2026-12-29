@@ -165,7 +165,7 @@ struct DeckDev {
     /// 0..=100 (CTL-53).
     brightness: u8,
     pending: Vec<(DeckInput, Reading)>,
-    /// Per input and the page of its binding: a key is another button on another page (CTL-12).
+    /// Per input and `home_page`: a key is another button on another page (CTL-12).
     states: HashMap<(DeckInput, u16), BindingState>,
     /// CTL-83: the deck page a held key was pressed on.
     down_on: HashMap<DeckInput, u16>,
@@ -562,7 +562,7 @@ struct Held {
     input: Input,
     grip: Grip,
     /// CTL-16: a `toggle` button is not held by a finger, so a lost surface keeps it. The value
-    /// is the deck page of its binding; 1 for anything that is no deck key.
+    /// is its `home_page` on a deck; 1 for anything that is no deck key.
     toggle: Option<u16>,
     /// CTL-16: somebody who is no surface has it on too.
     other: bool,
@@ -571,6 +571,16 @@ struct Held {
 /// CTL-12, 16: the page of a `toggle` binding, `None` for a momentary one.
 fn toggle_page(b: &Binding) -> Option<u16> {
     (b.button_mode == ButtonMode::Toggle).then_some(b.deck_page)
+}
+
+/// CTL-12: the first deck page where this key is the same button: a function it has on several pages is
+/// one toggle.
+fn home_page(mapping: &Mapping, b: &Binding) -> u16 {
+    (mapping.bindings.iter())
+        .filter(|o| o.input == b.input && o.action == b.action && o.button_mode == b.button_mode)
+        .map(|o| o.deck_page)
+        .min()
+        .unwrap_or(b.deck_page)
 }
 
 impl Held {
@@ -2487,12 +2497,13 @@ impl Control {
                 let mapping = dev.mapping.as_ref().and_then(|n| self.mappings.get(n));
                 let page = k.down_on.get(&input).copied().unwrap_or(k.page);
                 let lets_go = dev.enabled
-                    && (mapping.and_then(|map| {
-                        (map.bindings.iter()).find(|b| b.input == want && deck::on_page(b, page))
-                    }))
-                    .is_some_and(|b| {
-                        let state = k.states.get(&(input, b.deck_page));
-                        state.is_some_and(|s| s.lets_go(b, reading))
+                    && mapping.is_some_and(|map| {
+                        let mut on_key = map.bindings.iter();
+                        let b = on_key.find(|b| b.input == want && deck::on_page(b, page));
+                        b.is_some_and(|b| {
+                            let state = k.states.get(&(input, home_page(map, b)));
+                            state.is_some_and(|s| s.lets_go(b, reading))
+                        })
                     });
                 if lets_go {
                     k.pending.push((input, reading));
@@ -2609,13 +2620,14 @@ impl Control {
                     Action::Gm => Some(engine.grand_master()),
                     _ => None,
                 };
-                let values = (k.states.entry((input, b.deck_page)).or_default()).apply(
+                let home = home_page(mapping, b);
+                let values = (k.states.entry((input, home)).or_default()).apply(
                     b,
                     reading,
                     current,
                     Resolution::Normal,
                 );
-                let toggle = toggle_page(b);
+                let toggle = toggle_page(b).map(|_| home);
                 let surface = &mut self.surface;
                 let cmds = tick.commands(b.action, &values, name, &b.input, toggle, surface);
                 out.extend(cmds.into_iter().map(|c| (name.clone(), c)));
