@@ -117,7 +117,7 @@ def run(mode, n_runs, bug, count, prios=(0, 1, 2, 3, 4)):
             if not cut:
                 if d > worst: worst = d; ex = f'run {n} t {t:.3f} {last:.2f}>{v:.2f}'
                 steps += d > 24 / 255
-                lighter += t > off + T and v > last + 1e-6 and not any(l.flash for l in looks) and not looks[0].ch
+                lighter += t > off + T and v > last + 1e-6 and not any(l.flash for l in looks)
             wrong += v > 1 + 1e-6 or v < -1e-6
             for p, over, w, st, cl in lamp.parts(t):
                 if over > 1e-9: break

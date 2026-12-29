@@ -871,8 +871,8 @@ edited shape file subtracts.
   it, held values included (FX-91), and does not change; it works on top of the dips of the faders. Record leaves it in
   the programmer, so a recorded dip shows alone after a Clear, as any recorded effect does. Tests `fx_105_…`, scenario
   `FX-105-*.json`.
-- **FX-106** **What it reaches, and several at once.** A dip acts where the level that wins the merge has the dip's
-  priority or a lower one; a look of higher priority is not dipped (ENG-03). A value in the programmer or a located one
+- **FX-106** **What it reaches, and several at once.** A dip acts on the levels of its own priority and of lower ones;
+  a look of higher priority is not dipped (ENG-03) and hides the dipped light as far as it covers (ENG-28, ENG-32). A value in the programmer or a located one
   wins at Programmer priority, so it is not dipped by a playback below *VeryHigh*: what the operator holds by hand stays
   lit, and a lamp taken in hand during a dip goes to the level of the hand at once. A value that a timed Clear fades out
   (ENG-10) is not dipped either; it gives way to the dipped rest as ENG-30 says, so Clear makes no jump. Where
@@ -897,7 +897,8 @@ edited shape file subtracts.
   and half way up the wave, with 2 s for both, and with 5 s and 0 s; one cue that holds both; a dip fired again 0.4 s
   into a release of 4 s; a list from a dip to none.
 - **FX-109** **What ends it at once.** The fader to 0 (in fader mode 1 over its fade-out), Flash let go, Swop on another
-  playback, a programmer or located value on the lamps, or a look of higher priority. Group masters, the Grand Master
+  playback, a programmer or located value on the lamps, or a look of higher priority that covers at once; one that fades
+  in hides it as far as it covers, without a jump (ENG-32). Group masters, the Grand Master
   and DBO work after the dip (GRM-06, PBK-30): a *Limit* stays a limit, an *HTP* master lifts a dipped lamp to its
   level, and blackout is black. A lamp dipped to 0 does not count as dark for Move In Dark (CUE-76), so no mover travels
   in a dip's dark moment. Tests `fx_109_…`: each of these, GM 50 %, DBO, each group master mode.
