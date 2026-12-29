@@ -3077,9 +3077,13 @@ fn run_client(
         PlaybackFlash { .. } | PlaybackSwop { .. } | PlaybackButton { .. } | DboSet { .. }
     )
     .then(|| cmd.clone());
+    let dbo = engine.dbo();
     run(engine, history, cmd, now)?;
     if let Some(c) = heard {
         control.client_command(&c, engine);
+    } else if engine.dbo() != dbo {
+        // An Easy tile, say, that switches it.
+        control.client_command(&DboSet { on: !dbo }, engine);
     }
     Ok(())
 }
