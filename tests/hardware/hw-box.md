@@ -279,7 +279,8 @@ Claude raises it (20, 100, 300, 1000) and flashes again. A chip of revision A2 l
 ![Step 8](hw-box/step-8.svg)
 
 The driver board sits across the middle, its big `+` and `−` holes to the left: `Vcc` in `c27`, `PWMA` in `c35`, the
-motor pins in `g28`–`g33`.
+motor pins in `g28`–`g33`. The board only says `MOT.A` and `MOT.B`: the outermost pin of each pair is `AO1` and `BO1`, the
+one beside GND is `AO2` and `BO2`.
 
 <!-- wires 8 -->
 | Nr | What | From | To |
