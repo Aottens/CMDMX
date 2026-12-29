@@ -518,6 +518,7 @@ impl Engine {
     pub(super) fn timeline_release(&mut self, now: Timestamp) {
         if let Some(run) = self.timeline.take() {
             self.timeline_release_run(run, now, None);
+            self.judge_at(now); // ENG-30: a Release, not a jump
         }
     }
 
@@ -2086,6 +2087,7 @@ impl Engine {
                 palettes: &self.palettes,
                 swop_owner: self.swop_owner,
                 only: holding.map(|_| (on.as_slice(), going.as_slice())),
+                above: [0.0; 5],
                 no_falls: false,
             };
             for same in group.chunk_by(|a, b| a.0 == b.0) {

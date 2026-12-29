@@ -644,6 +644,8 @@ pub struct Programmer {
     /// Fades of values a timed Clear removed (ENG-10): live state; HTP `from` → 0, LTP `from`
     /// → what the other sources give. Never has a programmer value of its own.
     clearing: BTreeMap<Item, Attrs<Fade>>,
+    /// ENG-30: [`crate::playback::Release::under`] for the `clearing` values.
+    clearing_under: BTreeMap<Item, Attrs<f32>>,
     /// Engine activation counter at the last value change: orders the
     /// programmer against other sources in LTP ties (ENG-04).
     activated: u64,
@@ -854,7 +856,37 @@ impl Programmer {
         self.clearing.get(&item)?.get(attribute)
     }
 
+    /// The items and attributes a timed Clear fades out.
+    pub(crate) fn clearings(&self) -> impl Iterator<Item = (Item, &str)> {
+        (self.clearing.iter()).flat_map(|(i, a)| a.keys().map(move |n| (*i, n.as_str())))
+    }
+
+    /// ENG-30: how far the fade of `item`'s attribute was covered at most at a letting go.
+    pub(crate) fn clearing_under(&self, item: Item, attribute: &str) -> f32 {
+        let under = self.clearing_under.get(&item);
+        under.and_then(|a| a.get(attribute)).copied().unwrap_or(0.0)
+    }
+
+    pub(crate) fn cover_clearing(&mut self, item: Item, attribute: &str, over: f32) {
+        let under = (self.clearing_under.entry(item).or_default())
+            .entry(attribute.to_string())
+            .or_insert(0.0);
+        *under = under.max(over);
+    }
+
+    /// FX-108: what a fade of a level starts from is what is on stage, its dips included.
+    pub(crate) fn dip_clearing(&mut self, item: Item, attribute: &str, factor: f32) {
+        if let Some(f) = (self.clearing.get_mut(&item)).and_then(|a| a.get_mut(attribute)) {
+            f.from = f.from.scaled(factor);
+        }
+    }
+
     pub(crate) fn set_clearing(&mut self, item: Item, attribute: &str, fade: Fade) {
+        // What an earlier fade of this fixture noted is not about this one.
+        let fixture = Item::fixture(item.fixture)..=Item::cell(item.fixture, u16::MAX);
+        for (_, under) in self.clearing_under.range_mut(fixture) {
+            under.remove(attribute);
+        }
         self.clearing
             .entry(item)
             .or_default()

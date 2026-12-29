@@ -1456,14 +1456,17 @@ pub(crate) fn of_item<V: Copy>(
 
 /// PBK-20: the LTP attributes of a killed playback fading back, per fixture and attribute from
 /// the output at the kill to what is underneath (`to` is the playback's origin, used when no
-/// other source proposes the attribute). PBK-47 reuses it for an HTP fall: each entry is
-/// (level at the Release, 0). Live state, never saved.
+/// other source proposes the attribute). PBK-47 reuses it for an HTP fall (ENG-30): each entry is (level at the
+/// Release, cover at the Release), and both go to 0. Live state, never saved.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Release {
     /// Set by the first tick after the kill (PBK, Timing).
     pub(crate) start: Option<Timestamp>,
     pub(crate) duration: f32,
     pub(crate) entries: BTreeMap<Item, BTreeMap<String, (Value, Value)>>,
+    /// ENG-30: of an HTP fall, per item and attribute how far the higher priorities covered it at most at a
+    /// letting go since it started: it counts for no more than what that leaves.
+    pub(crate) under: BTreeMap<Item, BTreeMap<String, f32>>,
     /// FX-108: of a fall that holds a master Dimmer, the virtual cell Dimmers it may not light further.
     pub(crate) cells: BTreeMap<Item, CellLimit>,
 }
