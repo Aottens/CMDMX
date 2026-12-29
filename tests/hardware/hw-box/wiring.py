@@ -30,7 +30,7 @@ CHIP_HIGH = {42: "14", 43: "13", 44: "12", 45: "11", 46: "10", 47: "9", 48: "8"}
 
 RED, ORANGE, BLACK, PURPLE = "#d62828", "#f08c00", "#222222", "#8e24aa"
 BLUE, GREEN, YELLOW, TEAL, PINK, BROWN = "#1e6fd9", "#2b8a3e", "#c9a100", "#0c8599", "#d6336c", "#8a5a2b"
-MM, MF, HALF, STUB, SOLID = "male-male", "male-female", "soldered jumper", "solid 22 AWG", "solid 22 AWG, soldered"
+MM, MF, HALF, STUB, SOLID = "male-male", "male-female", "soldered jumper", "solid 22 AWG", "thick wire, soldered"
 
 # (step, kind, from, to, colour, role checked against main.rs or None)
 WIRES = [
