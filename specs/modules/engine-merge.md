@@ -53,15 +53,16 @@ ones already work so (PBK-15, 20, 21).
   - The programmer: 1, at once (ENG-04).
   - High memory at 20 %, `fade_in` 4 s, over a Normal look at full → 60 % at 2 s, 20 % at 4 s, never lower on the way; its fader then
     pulled to half → 60 %, to 0 → 100 %. High list, Q1 at 50 % over 10 s, after 1 s Go to Q2 at 0 % in 0 s → 0 at once.
-  - **Changing over:** a playback that fires starts its cover from the widest its priority has on that attribute at that moment, not from
-    0. So a lower look stays hidden while two looks of one priority relieve each other, as today: two High looks at 0 %, one released over
+  - **Changing over:** a playback that fires starts its cover from the widest its priority has on that attribute at that moment (what
+    a Swop silences counted as without it), not from 0. So a lower look stays hidden while two looks of one priority relieve each other, as today: two High looks at 0 %, one released over
     1 s and the other fired with `fade_in` 4 s, over a Normal look at full → dark throughout.
 - **ENG-30** **Letting go is the fader going down by itself.** (Amends PBK-47, PBK-25.) A fall takes the cover down with the level, in its own
   time and at its own priority: a Release over the release time (0 is at once), a playback group as PBK-25. The level it starts from is that
   of FX-108. Several let go at one moment each do so (PBK-52); a fader at 0 leaves nothing behind; under a Swop the fall runs on unseen.
   - **Light that was let go does not come back:** at every letting go each falling level notes how far the higher priorities cover it at
-    that moment (what a Swop silences covers nothing), and from then on counts for no more than that. Normal look at full and High look at 0
-    %, released together → dark throughout.
+    that moment, and from then on counts for no more than that. What a Swop silences then counts with the cover it has without the Swop,
+    so nothing comes back when the Swop ends; only for a fall of the programmer, which a Swop leaves lit, does it count for nothing.
+    Normal look at full and High look at 0 %, released together → dark throughout, also under a Swop that ends meanwhile.
   - A timed Clear lets the programmer go so (ENG-10): its priority is Programmer, its cover goes from 1 to 0 over t.
   - A look of lower priority that is fired meanwhile comes in as far as the fall above it has opened.
   - High and Normal look both at full, High released over 2 s → full throughout; both released → 75, 50, 25, 0 % at each half second.
