@@ -145,6 +145,11 @@ stays readable afterwards (sources in IDEA-57).
   recording (ARV-13), not by a fix round; so is a finding whose fix is only in `low` files that start no review, by a
   `FIX-nn` task that is `done` (ARV-06, amended 2026-12-27). A finding that ARV-06 does not clear and that no push gets
   reviewed again, one that is no defect for instance, gets a new review by closing and reopening the PR; it counts as a round.
+- **ARV-20** The same kind of defect twice goes to the source. When a review finds a defect of a kind that an earlier review
+  found in the same subject, in this PR or an earlier one, the session does not mend that case alone. It first writes a test that
+  finds the whole kind and shows that it fails on the finding, or, when no such test can be written or the mending
+  needs a rule for one case more, stops and puts the design to the owner. The PR description names which of the two it was.
+  This holds in every lane and counts inside the two fix rounds of ARV-11. The session judges it; no script checks it.
 - **ARV-12** Red: the session first records the findings the PR leaves (ARV-13), then says so in chat with the gate's
   reasons, and the owner reviews and merges as today. With a confirmed blocker the owner either has it fixed in the PR
   (review and gate run again) or merges it as it is, recorded.
