@@ -1,6 +1,6 @@
 # FIX-78
 
-Status: todo
+Status: doing
 Size: M
 Group: fixes
 Spec: UI-79, IPC-31, LNK-07
