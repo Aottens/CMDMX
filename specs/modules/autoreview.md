@@ -11,7 +11,7 @@ for the wrong reasons (owner: "ja, alle vier"), **approved by the owner 2026-11-
 added 2026-11-15 after #317, whose reviewers had not reported when the review returned (owner: "ja, bouwen"), **approved by the
 owner 2026-11-15**. ARV-04, ARV-06, ARV-11, ARV-13 and ARV-18 amended 2026-12-27 after #640 and #646, which stayed amber
 on a finding that was fixed (FIX-212): the rule that a fixed and recorded finding no longer weighs is the owner's choice of 2026-12-27, its limits
-are the session's, text checked by the spec reader.
+are the session's, text checked by the spec reader. ARV-14 amended 2026-12-29 (owner: "Goed idee", on new functions before small fixes).
 
 The owner reviews and merges every PR (gate 2) but cannot catch a defect by reading a diff (DECISIONS 2026-10-24).
 A reviewer on GitHub that did not write the code, and a fixed rule that decides from its findings and the paths,
@@ -163,6 +163,8 @@ stays readable afterwards (sources in IDEA-57).
   criteria that exist and need no spec. At most three rows per build, in its own session, branch and PR, through the
   same review and gate. It starts none while another fix block's PR is open. A `plausible` row is first checked
   against the code; one that is no defect is closed `done (<date>, not a defect)` without a change.
+  Amended (owner, 2026-12-29): at once only for a defect that sends wrong light in a show or that the owner is
+  troubled by; every other open row waits for the one fix block of a release.
 - **ARV-15** *(withdrawn 2026-11-14, owner: releases go by milestone, REL-26)* An auto-merge pushes no tag. A release,
   patch or sub-release, goes out only on the owner's word (REL-26). *(Was: Claude pushes the patch tag within the hour
   after an auto-merged PR that changes the app or the engine.)*

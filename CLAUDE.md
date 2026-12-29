@@ -118,7 +118,8 @@ What the session does with the risk gate's lane once its PR is open (`specs/modu
   A finding the PR fixes in `low` files only, without a new review, is a `FIX-nn` task that is `done`, set after the review and
   naming its `file:line`; in a `.md` file it then no longer weighs (ARV-06). Never write `done` for one that is not fixed.
 - **Fix block** (ARV-14): the harness may build open `FIX-nn` tasks without asking the owner, at most three per build,
-  in its own session, branch and PR, through the same review and gate; none while another fix block's PR is open. A
+  in its own session, branch and PR, through the same review and gate; none while another fix block's PR is open. At once
+  only what sends wrong light in a show or troubles the owner; the rest waits for the one fix block of a release. A
   `plausible` task is checked against the code first; one that is no defect closes `done (<date>, not a defect)`.
 
 ## Ideas intake
