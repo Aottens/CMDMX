@@ -484,24 +484,6 @@ fn cue_13_an_attribute_the_cue_does_not_hold_stays_open_to_a_lower_priority() {
     assert_eq!([dmx(&e, 21), dmx(&e, 22)], [0, 255]);
 }
 
-#[test]
-fn cue_13_a_stored_0_waits_out_no_delay_and_adds_no_time() {
-    let mut e = common::church();
-    e.add_playback(Playback::new(2, 1, 2, levels(&[(202, "Dimmer", 1.0)])));
-    e.set_fader(2, 1.0, 0.0).unwrap();
-    let mut q1 = cue(1.0, &[(202, "Dimmer", 0.0)]);
-    (q1.delay, q1.fade_in, q1.overlap) = (1.0, 5.0, 0.0);
-    e.add_playback(Playback {
-        priority: Priority::High,
-        cues: vec![q1, cue(2.0, &[(203, "Dimmer", 1.0)])],
-        ..Playback::new(1, 1, 1, Values::new())
-    });
-    e.set_fader(1, 1.0, 0.1).unwrap();
-    tick(&mut e, 0.1);
-    assert_eq!(dmx(&e, 22), 0, "from the start of the cue");
-    assert_eq!(live(&e).progress, 1.0, "nothing fades: complete at once");
-}
-
 // ---- CUE-15: the fader -----------------------------------------------------------------------
 
 #[test]

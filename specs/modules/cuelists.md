@@ -171,9 +171,11 @@ values.
     goes from 0 to 1 while the list's own level goes from 0 to the value. Over a source of lower priority the light so
     fades from what stands there to the value; at equal priority nothing changes (ENG-01). A stored 0 that comes in
     counts in the cue's duration and progress, but takes no place in the overlap (it starts right after the delay), so
-    the stagger of existing shows stays. A Go before the take-over is done goes on from the hold and level it has. An
+    the stagger of existing shows stays. A Go before the take-over is done goes on from the hold and level it has: the hold
+    to 1 in the time the level takes, also when that cue drops the attribute (the level then goes to 0, held). An
     attribute the list has not held since it fired and the state does not hold stays open to lower priorities; one it
-    has held stays at 0 as the third rule says. A cell keeps the rule above (VS2-40). Move In Dark counts a fixture
+    has held stays at 0 as the third rule says. A cell comes in from the level VS2-40 names, with
+    the hold its fixture has in the list. Move In Dark counts a fixture
     stored dark in the first cue as dark from there (CUE-76). High list, Q1 pars at 0 with `fade_in` 5 s, over a Normal
     look at full: Go at t = 0 → 128 at 2.5 s, 0 at 5 s.
 
