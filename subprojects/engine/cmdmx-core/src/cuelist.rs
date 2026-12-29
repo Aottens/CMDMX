@@ -1086,18 +1086,31 @@ impl ListRun {
                     }
                     _ => Value::Level(0.0),
                 };
-                // The same value as it has or fades to: nothing changes (HTP not there: 0). A cell
-                // value coming in always changes something: the list holds it from now on.
-                // HTP not there is 0 only when the attribute's default is 0 (Opacity defaults to 1).
-                let same = match old {
-                    Some(o) => !o.released && o.to == stored,
-                    None => {
-                        item.cell.is_none()
-                            && !ltp
-                            && stored == zero
-                            && l.default == Value::Level(0.0)
-                    }
-                };
+                // CUE-13 (FIX-270): an HTP 0 the list does not hold yet is held at once, so it
+                // keeps a lower priority out; nothing fades, so it takes no time and no rank.
+                if old.is_none()
+                    && item.cell.is_none()
+                    && !ltp
+                    && stored == zero
+                    && l.default == Value::Level(0.0)
+                {
+                    plans.push(Plan {
+                        item,
+                        name: l.name,
+                        ltp,
+                        from: Value::Level(0.0),
+                        to: stored,
+                        delay: 0.0,
+                        fade: 0.0,
+                        order,
+                        released: false,
+                        spread: false,
+                    });
+                    continue;
+                }
+                // The same value as it has or fades to: nothing changes. A value the list does not
+                // hold always changes something: the list holds it from now on.
+                let same = old.is_some_and(|o| !o.released && o.to == stored);
                 let to = resolve(stored, name);
                 if same || !to.same_kind(&l.default) {
                     continue;

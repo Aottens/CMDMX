@@ -62,7 +62,8 @@ use cmdmx_core::palette::RecordMode;
 use cmdmx_core::playback::{
     AddCue, Button, ButtonKind, Cue, CueChange, CueNumber, CueValue, FaderMode, GroupTime,
     HandleButton, HandleButtons, Kind, Link, ListAction, ListFader, ListLive, ListOptions,
-    LoopAction, MasterKind, Playback, PlaybackChange, PlaybackRecord, Track, UpdateMode, Values,
+    LoopAction, MasterKind, Playback, PlaybackChange, PlaybackRecord, Priority, Track, UpdateMode,
+    Values,
 };
 use cmdmx_core::programmer::Item;
 use cmdmx_core::show::{Meta, Show};
@@ -406,6 +407,99 @@ fn cue_13_a_cue_that_changes_nothing_is_complete_at_once() {
     act(&mut e, ListAction::Go, 0.0);
     act(&mut e, ListAction::Go, 1.0);
     assert_eq!(live(&e).progress, 1.0);
+}
+
+/// The amendment of FIX-270: a Normal look with pars 201 and 202 at full under playback 1 of `kind`, whose first
+/// cue holds 201 at full and 202 at 0, the second the other way round.
+fn over_a_look(kind: Kind, priority: Priority) -> Engine {
+    let mut e = common::church();
+    let look = levels(&[(201, "Dimmer", 1.0), (202, "Dimmer", 1.0)]);
+    e.add_playback(Playback::new(2, 1, 2, look));
+    e.set_fader(2, 1.0, 0.0).unwrap();
+    e.add_playback(Playback {
+        kind,
+        priority,
+        cues: vec![
+            cue(1.0, &[(201, "Dimmer", 1.0), (202, "Dimmer", 0.0)]),
+            cue(2.0, &[(201, "Dimmer", 0.0), (202, "Dimmer", 1.0)]),
+        ],
+        ..Playback::new(1, 1, 1, Values::new())
+    });
+    tick(&mut e, 0.0);
+    assert_eq!([dmx(&e, 21), dmx(&e, 22)], [255, 255], "the look");
+    e
+}
+
+#[test]
+fn cue_13_a_stored_0_keeps_a_lower_priority_out_from_the_first_cue() {
+    for kind in [Kind::Cues, Kind::Chase] {
+        let mut e = over_a_look(kind, Priority::High);
+        e.set_fader(1, 1.0, 0.1).unwrap();
+        tick(&mut e, 0.1);
+        assert_eq!([dmx(&e, 21), dmx(&e, 22)], [255, 0], "{kind:?}, first cue");
+        act(&mut e, ListAction::Go, 0.2);
+        assert_eq!([dmx(&e, 21), dmx(&e, 22)], [0, 255], "{kind:?}, second");
+        act(&mut e, ListAction::Release, 0.3);
+        run(&mut e, 0.3, 2.4); // over the release time of 2 s (PBK-47)
+        assert_eq!([dmx(&e, 21), dmx(&e, 22)], [255, 255], "{kind:?}, off");
+    }
+}
+
+#[test]
+fn cue_13_a_stored_0_at_equal_priority_changes_nothing() {
+    for kind in [Kind::Cues, Kind::Chase] {
+        let mut e = over_a_look(kind, Priority::Normal);
+        e.set_fader(1, 1.0, 0.1).unwrap();
+        tick(&mut e, 0.1);
+        assert_eq!([dmx(&e, 21), dmx(&e, 22)], [255, 255], "{kind:?}");
+    }
+}
+
+#[test]
+fn cue_13_a_stored_0_keeps_nothing_out_while_the_fader_is_at_0() {
+    let mut e = over_a_look(Kind::Cues, Priority::High);
+    act(&mut e, ListAction::Go, 0.1);
+    assert_eq!([dmx(&e, 21), dmx(&e, 22)], [255, 255], "Go at fader 0");
+    e.set_fader(1, 0.5, 0.2).unwrap();
+    tick(&mut e, 0.2);
+    assert_eq!([dmx(&e, 21), dmx(&e, 22)], [128, 0], "lifted");
+}
+
+#[test]
+fn cue_13_an_attribute_the_cue_does_not_hold_stays_open_to_a_lower_priority() {
+    let mut e = common::church();
+    let look = levels(&[(201, "Dimmer", 1.0), (202, "Dimmer", 1.0)]);
+    e.add_playback(Playback::new(2, 1, 2, look));
+    e.set_fader(2, 1.0, 0.0).unwrap();
+    e.add_playback(Playback {
+        priority: Priority::High,
+        cues: vec![
+            cue(1.0, &[(201, "Dimmer", 0.0)]),
+            cue(2.0, &[(203, "Dimmer", 1.0)]),
+        ],
+        ..Playback::new(1, 1, 1, Values::new())
+    });
+    e.set_fader(1, 1.0, 0.1).unwrap();
+    tick(&mut e, 0.1);
+    assert_eq!([dmx(&e, 21), dmx(&e, 22)], [0, 255]);
+}
+
+#[test]
+fn cue_13_a_stored_0_waits_out_no_delay_and_adds_no_time() {
+    let mut e = common::church();
+    e.add_playback(Playback::new(2, 1, 2, levels(&[(202, "Dimmer", 1.0)])));
+    e.set_fader(2, 1.0, 0.0).unwrap();
+    let mut q1 = cue(1.0, &[(202, "Dimmer", 0.0)]);
+    (q1.delay, q1.fade_in, q1.overlap) = (1.0, 5.0, 0.0);
+    e.add_playback(Playback {
+        priority: Priority::High,
+        cues: vec![q1, cue(2.0, &[(203, "Dimmer", 1.0)])],
+        ..Playback::new(1, 1, 1, Values::new())
+    });
+    e.set_fader(1, 1.0, 0.1).unwrap();
+    tick(&mut e, 0.1);
+    assert_eq!(dmx(&e, 22), 0, "from the start of the cue");
+    assert_eq!(live(&e).progress, 1.0, "nothing fades: complete at once");
 }
 
 // ---- CUE-15: the fader -----------------------------------------------------------------------

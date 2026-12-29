@@ -165,6 +165,18 @@ values.
     cell 2 falls from full to 30 % over 2 s, never dark first; Q2 `901.2` at 0 instead → cell 2
     fades to dark.
 
+  - Amendment (FIX-270, LD run 2026-12-29): an HTP attribute of a **whole fixture** that B's state holds at a plain
+    **0** and the list does not hold yet is held at 0 from the moment B starts, also with a delay (as a value above 0,
+    which waits there at 0). While the list's level is above 0, a stored 0 so keeps a source of lower priority out from
+    the first cue or step on (ENG-03); at level 0 the list proposes nothing, as always. At equal priority nothing changes
+    (ENG-01). Nothing fades, so it adds nothing to the cue's duration, progress or overlap. A cell keeps the rule above
+    (VS2-40), and a palette reference that gives 0 runs in the cue's times as any reference. An attribute the list has
+    not held since it fired and the state does not hold stays open to lower priorities; one it has held stays at 0 as
+    the third rule says. Move In Dark counts such a fixture as dark from its first cue (CUE-76). A show made before this
+    keeps its file, but a list of higher priority with a stored 0 in its first cues now darkens those lamps there.
+    High-priority chase, step 1 par 201 at full and 202 at 0, step 2 the other way round, over a Normal look with both at
+    full: 202 is dark in the first step already.
+
   Service list, Q1 pars 201–208 at 45 %, Q2 only spots 301–306 at 80 % with `fade_out` 2 s:
   with tracking, Go → the spots rise and the pars stay at 45 % (tracked from Q1); with tracking
   off, the pars fade to 0 in 2 s while the spots rise.

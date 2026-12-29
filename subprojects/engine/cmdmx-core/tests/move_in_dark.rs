@@ -393,6 +393,20 @@ fn cue_76_early_moves_after_the_cue_completes_plus_the_delay_over_the_fade() {
     assert_eq!(r.dmx(7.0, D2), 255);
 }
 
+/// CUE-13 (FIX-270): the list holds a 0 stored in its first cue, so the spots are dark from there.
+#[test]
+fn cue_76_a_spot_stored_dark_in_the_first_cue_moves_there() {
+    let cues = vec![
+        cue(1.0, &spots(0.0, Some(0.0))),
+        cue(2.0, &spots(1.0, Some(1.0))),
+    ];
+    let mut r = Run::new(cues, options(MoveInDark::Early));
+    r.fader(0.0, 1.0);
+    assert_eq!(r.dmx(1.0, P1), 0, "1 s delay");
+    assert_eq!(r.dmx(2.0, P1), 128, "half of the 2 s fade");
+    assert_eq!((r.dmx(3.0, P1), r.dmx(3.0, D1)), (255, 0));
+}
+
 #[test]
 fn cue_76_the_list_delay_and_fade_are_used() {
     let list = ListOptions {
