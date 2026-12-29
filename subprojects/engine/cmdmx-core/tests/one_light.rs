@@ -15,8 +15,8 @@ mod common;
 
 use cmdmx_core::engine::{Engine, PlaybackSettingsChange, Source};
 use cmdmx_core::playback::{
-    ChaseOptions, Cue, CueNumber, FaderMode, Kind, Link, ListAction, Playback, Priority, Track,
-    Values,
+    ChaseOptions, Cue, CueNumber, FaderMode, Kind, Link, ListAction, LoopAction, Playback,
+    Priority, Track, Values,
 };
 use cmdmx_core::scenario::{build_engine, Scenario};
 use common::dmx;
@@ -1465,7 +1465,8 @@ fn eng_29_random_looks_at_half_give_half_whatever_fades() {
             let how = [r.to(3), r.to(3), r.to(3)];
             let cues = 0..if list { 4 } else { 1 };
             let cues: Vec<Json> = cues.map(|_| look(&mut r, how)).collect();
-            let kind = if list { "Cues" } else { "Cue" };
+            // A chase, or a list that runs on by itself: their fades may never end.
+            let kind = r.pick(&["Cues", "Cues", "Chase"]);
             let mut p = json!({ "id": i + 2, "priority": priority, "cues": cues });
             if list {
                 p["kind"] = json!(kind);
@@ -1476,15 +1477,20 @@ fn eng_29_random_looks_at_half_give_half_whatever_fades() {
         let mut run = rig(&json!(playbacks));
         let mut fixed = Vec::new();
         for (i, list) in kinds.iter().enumerate() {
-            if r.to(3) == 0 {
-                let mut p = run.0.playback(i as u32 + 2).unwrap().clone();
+            let mut p = run.0.playback(i as u32 + 2).unwrap().clone();
+            // A shape that ignores the fader stays whole beside a level that does not.
+            if r.to(3) == 0 && *list {
                 p.shape_size = cmdmx_core::playback::ShapeSize::Fixed;
-                // A shape that ignores the fader stays whole beside a level that does not.
-                if *list {
-                    run.0.add_playback(p);
-                    fixed.push(i + 2);
-                }
+                fixed.push(i + 2);
             }
+            p.chase.bpm = r.pick(&[30.0, 60.0, 127.0]);
+            p.chase.crossfade = r.pick(&[0.0, 50.0, 100.0]);
+            if r.to(3) == 0 {
+                p.list.looping = LoopAction::Loop;
+                let offset = r.pick(&[0.3, 1.0]);
+                (p.cues.iter_mut()).for_each(|c| c.link = Link::With { offset });
+            }
+            run.0.add_playback(p);
         }
         let mut told = Vec::new();
         for k in 20..500 {

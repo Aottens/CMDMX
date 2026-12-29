@@ -614,9 +614,8 @@ struct Run {
     /// Which cue started it, and which one let it go.
     came_in: u32,
     left_in: u32,
-    /// Of a leaving intensity shape: its fade in, which runs on under what follows, and when that is all the way in.
+    /// Of a leaving intensity shape: its fade in, which runs on under what follows.
     came: Option<(Timestamp, f32)>,
-    until: Timestamp,
     /// ENG-29, *Changing over*: what was covered when it began to fade in, per member and attribute.
     from_cover: StartCovers,
     /// FX-87: the map and colours of the cue before, fading to the entry's over `blend`'s time.
@@ -669,7 +668,7 @@ impl Run {
     /// When a leaving run is gone.
     fn gone(&self) -> Option<Timestamp> {
         let (start, fade) = self.ramp.filter(|_| self.leaving)?;
-        Some((start + f64::from(fade)).max(self.until))
+        Some(start + f64::from(fade))
     }
 
     /// TML-34: its times move along with a jump that skips rounds.
@@ -682,7 +681,6 @@ impl Run {
         for r in [&mut self.ramp, &mut self.came].into_iter().flatten() {
             r.0 += by;
         }
-        self.until += by;
     }
 }
 
@@ -847,7 +845,6 @@ impl CueFx {
                     came_in: a.came_in,
                     left_in: 0,
                     came: None,
-                    until: now,
                     from_cover: a.from_cover.clone(),
                 });
                 a.entry.drop_members(|m| hold.contains(m));
@@ -890,7 +887,6 @@ impl CueFx {
                     came_in: self.count,
                     left_in: 0,
                     came: None,
-                    until: now,
                     from_cover,
                     map_blend: None,
                 });
@@ -900,19 +896,12 @@ impl CueFx {
             if a.entry.members.is_empty() {
                 continue;
             }
-            // An intensity shape stays under the one that follows it until that is all the way in.
-            if is_shape(palettes, &a) {
-                let ends = (runs.iter())
-                    .filter(|r| r.came_in == self.count && is_shape(palettes, r))
-                    .filter(|r| r.entry.members.iter().any(|m| a.entry.members.contains(m)))
-                    .filter_map(|r| r.ramp.map(|(start, fade)| start + f64::from(fade)));
-                a.until = ends.fold(a.until, f64::max);
-            }
             if !a.leaving {
                 let (_, _, delay, fade) = times(a.entry.group);
                 // FX-108: a dip with only a delay waits it out.
                 let waits = delay > 0.0 && is_dip(palettes, &a.entry, a.htp_only);
-                if fade <= 0.0 && !waits && a.until <= now {
+                // An intensity shape may have to stay under the one that follows it: `drop_relieved` tells.
+                if fade <= 0.0 && !waits && !is_shape(palettes, &a) {
                     continue;
                 }
                 (a.leaving, a.left_in, a.came) = (true, self.count, a.ramp);
@@ -920,6 +909,7 @@ impl CueFx {
             }
             runs.push(a);
         }
+        drop_relieved(&mut runs, palettes, now);
         self.runs = runs;
         self.cue = Some(cue.number);
     }
@@ -10916,9 +10906,10 @@ impl Engine {
                 let level = if again { level } else { fall.level };
                 self.advance_run(&mut fall.run, owner, level, now);
             }
-            let over =
-                |r: &Run| r.until <= now && r.ramp.is_some_and(|(s, f)| (now - s) as f32 >= f);
-            f.runs.retain(|r| !(r.leaving && over(r)));
+            let over = |r: &Run| r.ramp.is_some_and(|(s, f)| (now - s) as f32 >= f);
+            f.runs
+                .retain(|r| !(r.leaving && over(r) && !is_shape(&self.palettes, r)));
+            drop_relieved(&mut f.runs, &self.palettes, now);
         }
         self.cue_fx = fx;
     }
@@ -16010,41 +16001,128 @@ enum Role {
 }
 
 /// FX-26, FX-63, ENG-29: the intensity shapes of a list on one attribute, one over the other as its cues brought them:
-/// each fades in over what was there, and where a cue has none what stands there, or `left`, fades in over the one that
-/// goes. It starts from `under`. Level and cover both come from here, so the light never steps and a shape covers as far
-/// as it is in. `None` when there is none.
-fn shape_mix<'a, V: Copy, I: Iterator<Item = (&'a Run, usize)>>(
-    acting: impl Fn() -> I,
-    now: Timestamp,
-    (under, left): (V, V),
-    value: impl Fn(&'a Run, usize) -> V,
-    lerp: impl Fn(V, V, f32) -> V,
-) -> Option<V> {
-    let progress = |ramp: Option<(Timestamp, f32)>| {
-        ramp.map_or(1.0, |(start, fade)| {
-            fade_progress((now - start) as f32, fade)
-        })
-    };
-    let (mut out, mut cue) = (None, 0);
-    loop {
-        // The next cue that brought one or let one go.
-        let events = acting().flat_map(|(r, _)| [Some(r.came_in), r.leaving.then_some(r.left_in)]);
-        let Some(next) = events.flatten().filter(|n| *n > cue).min() else {
-            return out;
-        };
-        cue = next;
-        let was = out.unwrap_or(under);
-        let came = acting().filter(|(r, _)| r.came_in == cue).last();
-        out = Some(if let Some((r, i)) = came {
-            let ramp = if r.leaving { r.came } else { r.ramp };
-            lerp(was, value(r, i), progress(ramp))
-        } else {
-            let stands = acting().filter(|(r, _)| !r.leaving && r.came_in < cue);
-            let to = (stands.max_by_key(|(r, _)| r.came_in)).map_or(left, |(r, i)| value(r, i));
-            let gone = acting().find(|(r, _)| r.leaving && r.left_in == cue);
-            lerp(was, to, progress(gone.and_then(|(r, _)| r.ramp)))
-        });
+/// each fades in over what was there, and where a cue has none what stands there, or the stored level, fades in over the
+/// one that goes. Level and cover both come from here, so the light never steps and a shape covers as far as it is in.
+/// Gathered once per lamp, on the stack: a list whose fades overlap without end has many of them in every tick.
+struct Shapes<'a> {
+    on: [Option<(&'a Run, usize)>; Shapes::MOST],
+}
+
+impl<'a> Shapes<'a> {
+    /// With more fades than this over each other the oldest shows no more.
+    const MOST: usize = 64;
+
+    /// `None` when there is none.
+    fn of(acting: impl Iterator<Item = (&'a Run, usize)>) -> Option<Self> {
+        let mut acting = acting.peekable();
+        acting.peek()?;
+        let mut on = [None; Self::MOST];
+        // A free place comes first, then the oldest; what stands goes last.
+        let age = |x: &Option<(&Run, usize)>| x.map(|(r, _)| (!r.leaving, r.came_in));
+        for (n, new) in acting.enumerate() {
+            let place = if n < Self::MOST {
+                on.get_mut(n)
+            } else {
+                (on.iter_mut().min_by_key(|x| age(x))).filter(|x| age(x) < age(&Some(new)))
+            };
+            if let Some(place) = place {
+                *place = Some(new);
+            }
+        }
+        Some(Shapes { on })
     }
+
+    fn all(&self) -> impl Iterator<Item = (&'a Run, usize)> + '_ {
+        self.on.iter().map_while(|x| *x)
+    }
+
+    /// The cues that brought one or let one go.
+    fn cues(&self) -> impl Iterator<Item = u32> + '_ {
+        let of = |(r, _): (&Run, usize)| [Some(r.came_in), r.leaving.then_some(r.left_in)];
+        self.all().flat_map(of).flatten()
+    }
+
+    /// What the cue brought here, `None` for the stored level, and how far it is in.
+    fn event(&self, cue: u32, now: Timestamp) -> (Option<(&'a Run, usize)>, f32) {
+        if let Some((r, i)) = self.all().filter(|(r, _)| r.came_in == cue).last() {
+            let ramp = if r.leaving { r.came } else { r.ramp };
+            return (Some((r, i)), ramp_progress(ramp, now));
+        }
+        let stands = self.all().filter(|(r, _)| !r.leaving && r.came_in < cue);
+        let gone = self.all().find(|(r, _)| r.leaving && r.left_in == cue);
+        let k = ramp_progress(gone.and_then(|(r, _)| r.ramp), now);
+        (stands.max_by_key(|(r, _)| r.came_in), k)
+    }
+
+    /// The newest cue whose change is all the way in: what an earlier one brought and it took away no longer shows.
+    fn settled(&self, now: Timestamp) -> u32 {
+        self.cues().fold(0, |best, cue| {
+            let whole = |cue| match self.event(cue, now) {
+                (_, k) if k < 1.0 => false,
+                (Some((r, _)), _) if !r.leaving => ramp_progress(r.ramp, now) >= 1.0,
+                _ => true,
+            };
+            if cue > best && whole(cue) {
+                cue
+            } else {
+                best
+            }
+        })
+    }
+
+    /// From `under`, with `left` where nothing but the stored level is.
+    fn mix<V: Copy>(
+        &self,
+        now: Timestamp,
+        (under, left): (V, V),
+        value: impl Fn(&'a Run, usize) -> V,
+        lerp: impl Fn(V, V, f32) -> V,
+    ) -> V {
+        let (mut out, mut cue) = (under, 0);
+        while let Some(next) = self.cues().filter(|n| *n > cue).min() {
+            cue = next;
+            let (to, k) = self.event(cue, now);
+            out = lerp(out, to.map_or(left, |(r, i)| value(r, i)), k);
+        }
+        out
+    }
+}
+
+fn ramp_progress(ramp: Option<(Timestamp, f32)>, now: Timestamp) -> f32 {
+    ramp.map_or(1.0, |(start, fade)| {
+        fade_progress((now - start) as f32, fade)
+    })
+}
+
+/// Drops the leaving intensity shapes that [`Shapes::mix`] no longer shows: on each of their lamps something that came with
+/// or after their going is all the way in. So a chase or a looping list whose fades never end keeps a few, not one per step.
+fn drop_relieved(runs: &mut Vec<Run>, palettes: &BTreeMap<PaletteId, Palette>, now: Timestamp) {
+    let relieved = |a: &Run| {
+        let over = |item: &Item, name: &str| {
+            Shapes::of(shapes_on(runs, palettes, (*item, name)))
+                .is_none_or(|s| s.settled(now) >= a.left_in)
+        };
+        a.leaving
+            && is_shape(palettes, a)
+            && (a.entry.members.iter()).all(|m| a.entry.attributes.iter().all(|n| over(m, n)))
+    };
+    // All are judged before the first goes: what relieves one may go itself.
+    if runs.iter().any(&relieved) {
+        let gone: Vec<bool> = runs.iter().map(&relieved).collect();
+        let mut gone = gone.into_iter();
+        runs.retain(|_| !gone.next().unwrap_or(false));
+    }
+}
+
+fn shapes_on<'a>(
+    runs: &'a [Run],
+    palettes: &'a BTreeMap<PaletteId, Palette>,
+    (item, attribute): (Item, &'a str),
+) -> impl Iterator<Item = (&'a Run, usize)> {
+    let on = runs
+        .iter()
+        .filter_map(move |r| Some((r, r.index(item, attribute)?)));
+    on.filter(|(r, _)| is_shape(palettes, r))
 }
 
 /// FX-63: an absolute effect on intensity that is no dip.
@@ -16064,17 +16142,12 @@ fn shapes_cover(
     (fader, m): (f32, f32),
     now: Timestamp,
 ) -> Option<f32> {
-    let acting = || {
-        let on = runs
-            .iter()
-            .filter_map(|r| Some((r, r.index(item, attribute)?)));
-        on.filter(|(r, _)| is_shape(palettes, r))
-    };
-    let first = acting().min_by_key(|(r, _)| r.came_in)?.0;
+    let shapes = Shapes::of(shapes_on(runs, palettes, (item, attribute)))?;
+    let first = shapes.all().min_by_key(|(r, _)| r.came_in)?.0;
     let from = first.from_cover.get(&item).and_then(|a| a.get(attribute));
     let under = fader * stored.max(from.copied().unwrap_or(0.0));
     let lerp = |a: f32, b: f32, k: f32| a + (b - a) * k;
-    shape_mix(acting, now, (under, fader * stored), |_, _| m, lerp)
+    Some(shapes.mix(now, (under, fader * stored), |_, _| m, lerp))
 }
 
 /// ENG-29: [`shapes_cover`] of a list's own effects, those of the cell or else of its fixture.
@@ -16411,12 +16484,10 @@ fn playback_layer(
     };
     // A shape takes the place of the level whatever its stack.
     if shapes {
-        let acting = || {
-            let on = runs_acting(l.fx, item, attribute).map(|(_, r, i)| (r, i));
-            on.filter(|(r, _)| role(src, r, htp) == want)
-        };
+        let on = runs_acting(l.fx, item, attribute).map(|(_, r, i)| (r, i));
+        let shapes = Shapes::of(on.filter(|(r, _)| role(src, r, htp) == want))?;
         let value = |r: &Run, i: usize| run_value(r, i, x);
-        return shape_mix(acting, now, (x, x), value, Value::lerp);
+        return Some(shapes.mix(now, (x, x), value, Value::lerp));
     }
     let bottom_of =
         |leaving: bool| last_replace(acting(leaving).map(|(n, r, _)| (n, r.entry.stack)));
@@ -17398,6 +17469,54 @@ mod tests {
             AttributeKind::Htp,
             1,
         )])
+    }
+
+    /// FX-26, ENG-29: shapes that follow each other without end leave no pile of runs behind (review of #672).
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn fx_26_shapes_that_follow_each_other_without_end_stay_few() {
+        use crate::playback::{Link, LoopAction};
+        let shape = |wave: &str| {
+            serde_json::json!({ "shape": { "Wave": wave }, "attributes": ["Dimmer"], "members": ["201", "202"],
+                "blend": "Over", "params": { "size": 0.5, "bpm": 0.0, "mode": "Absolute" } })
+        };
+        let cue = |wave: &str| serde_json::json!({ "values": {}, "effects": [shape(wave)], "fade_in": 2.0 });
+        for kind in ["Chase", "Cues"] {
+            for (bpm, offset) in [(120.0, 1.0), (127.0, 0.3), (600.0, 0.1)] {
+                let scenario = serde_json::from_value(serde_json::json!({
+                    "spec": "FX-26",
+                    "profiles": { "par": { "manufacturer": "T", "model": "T", "source": "channel-list", "modes": [ {
+                        "name": "m", "footprint": 1, "cells": [],
+                        "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 } ] } ] } },
+                    "patch": [ { "id": 201, "profile": "par", "universe": 1, "address": 1 },
+                        { "id": 202, "profile": "par", "universe": 1, "address": 2 } ],
+                    "playbacks": [ { "id": 1, "kind": kind, "cues": [cue("Sine"), cue("Triangle")] } ],
+                    "expect": [],
+                }))
+                .unwrap();
+                let mut e = crate::scenario::build_engine(&scenario).unwrap();
+                let mut p = e.playback(1).unwrap().clone();
+                (p.chase.bpm, p.chase.crossfade) = (bpm, 100.0);
+                p.list.looping = LoopAction::Loop;
+                (p.cues.iter_mut()).for_each(|c| c.link = Link::With { offset });
+                e.add_playback(p);
+                e.set_fader(1, 1.0, 0.0).unwrap();
+                let (mut most, mut steps) = (0, 0);
+                for k in 0..1600 {
+                    e.tick(f64::from(k) * 0.025);
+                    let fx = e.cue_fx.get(&1).unwrap();
+                    (most, steps) = (most.max(fx.runs.len()), fx.count);
+                }
+                assert!(steps > 30, "{kind}, {bpm}: {steps} steps");
+                // One per step within a fade of 2 s, and the ones at its ends.
+                let fade = if kind == "Chase" {
+                    1
+                } else {
+                    (2.0 / offset) as usize + 1
+                };
+                assert!(most <= fade + 2, "{kind}, {bpm}, {offset}: {most} runs");
+            }
+        }
     }
 
     /// LIB-44: the show's own copy of a profile carries no kept GDTF file, however it arrives.
