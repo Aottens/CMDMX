@@ -1241,6 +1241,70 @@ fn eng_29_a_list_at_half_fader_goes_from_a_shape_to_a_level_and_back_without_a_s
 }
 
 #[test]
+fn eng_29_a_fixed_shape_in_a_list_comes_and_goes_with_its_cue() {
+    // *Shape size* `Fixed` leaves out the fader, not the fades of the cue.
+    let shape = json!({ "values": {}, "effects": still("Over", 0.5), "fade_in": 4.0 });
+    let other = |fade: f32| json!({ "values": { "202": { "Dimmer": 1.0 } }, "fade_in": fade });
+    let mut r = rig(&json!([
+        { "id": 1, "cues": [ { "values": { "201": { "Dimmer": 1.0 } } } ] },
+        { "id": 2, "priority": "High", "kind": "Cues",
+          "cues": [ other(0.0), shape, other(4.0) ] },
+    ]));
+    let mut list = r.0.playback(2).unwrap().clone();
+    list.shape_size = cmdmx_core::playback::ShapeSize::Fixed;
+    list.list.tracking = false;
+    r.0.add_playback(list);
+    r.fader(1.0, 2, 1.0);
+    r.is(1.5, 1.0);
+    r.go(2.0, 2);
+    r.is(2.0, 1.0);
+    r.is(4.0, 0.75);
+    r.is(6.0, 0.5);
+    r.go(7.0, 2);
+    r.is(9.0, 0.75);
+    r.is(11.0, 1.0);
+}
+
+#[test]
+fn eng_29_a_cell_that_waits_for_its_turn_starts_from_its_own_cover() {
+    // List 2 has the bar's fixture in, and its cell 2 still waits; what takes over glides that cell from the look below.
+    let bar = |cell: bool| match cell {
+        true => json!({ "301": { "Dimmer": 0.0 }, "301.2": { "Dimmer": 0.0 } }),
+        false => json!({ "301": { "Dimmer": 0.0 } }),
+    };
+    let next = |cell: bool| json!({ "values": bar(cell), "fade_in": 4.0 });
+    let list = |cell: bool| json!({ "id": 3, "priority": "High", "kind": "Cues", "cues": [ next(cell), { "values": {} } ] });
+    let memory = |cell: bool| json!({ "id": 3, "priority": "High", "cues": [ next(cell) ] });
+    for (what, third) in [
+        ("memory", memory(false)),
+        ("memory with the cell", memory(true)),
+        ("list", list(false)),
+        ("list with the cell", list(true)),
+    ] {
+        let mut r = rig(&json!([
+            { "id": 1, "cues": [ { "values": { "301": { "Dimmer": 0.7 } } } ] },
+            { "id": 2, "priority": "High", "kind": "Cues", "cues": [ {
+                "values": { "201": { "Dimmer": 1.0 }, "202": { "Dimmer": 1.0 },
+                    "301": { "Dimmer": 0.0 }, "301.2": { "Dimmer": 1.0 } },
+                "fade_in": 2.0, "overlap": 0.0 }, { "values": {} } ] },
+            third,
+        ]));
+        r.fader(1.0, 2, 1.0);
+        r.to(3.5);
+        assert_eq!((dmx(&r.0, 11), dmx(&r.0, 12)), (0, 179), "{what}");
+        r.fader(3.5, 3, 1.0);
+        let mut last = 179;
+        for k in 0..60 {
+            r.to(3.5 + time(k));
+            let now = dmx(&r.0, 12);
+            assert!(now.abs_diff(last) <= 6, "{what}, tick {k}: {last} to {now}");
+            assert_eq!(dmx(&r.0, 11), 0, "{what}, tick {k}: cell 1 stays covered");
+            last = now;
+        }
+    }
+}
+
+#[test]
 fn eng_29_a_cell_that_was_in_play_once_takes_its_fixtures_cover() {
     let mut r = rig(&json!([
         { "id": 1, "cues": [ { "values": { "301": { "Dimmer": 1.0 } } } ] },

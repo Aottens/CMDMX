@@ -48,6 +48,8 @@ struct ListFade {
     taken: bool,
     /// ENG-29: the cover an `Htp` fade starts from; it goes to 1 with the value.
     from_cover: f32,
+    /// The cells of a fixture's fade that start from another cover than it.
+    cells_from: Vec<(u16, f32)>,
 }
 
 impl ListFade {
@@ -59,10 +61,13 @@ impl ListFade {
         fade_progress((clock - self.start) as f32, self.fade)
     }
 
-    /// ENG-29: how far the list lies over what is below it in priority, before its fader.
-    fn cover(&self, clock: f64) -> f32 {
+    /// ENG-29: how far the list lies over what is below it in priority, before its fader; `cell`
+    /// when it is asked for a cell without a fade of its own.
+    fn cover(&self, clock: f64, cell: Option<u16>) -> f32 {
         let k = fade_progress((clock - self.start) as f32, self.fade);
-        self.from_cover + (1.0 - self.from_cover) * k
+        let own = (self.cells_from.iter()).find(|(c, _)| Some(*c) == cell);
+        let from = own.map_or(self.from_cover, |(_, from)| *from);
+        from + (1.0 - from) * k
     }
 
     fn value(&self, clock: f64, resolve: impl Fn(Stored) -> Value) -> Value {
@@ -320,10 +325,39 @@ impl ListRun {
         Some((fade.value(self.clock(now), resolve), fade.order))
     }
 
-    /// ENG-29: the cover of an attribute at `now`, before the fader.
+    /// ENG-29: the cover of an attribute at `now`, before the fader; a cell without a fade of its
+    /// own has its fixture's.
     pub(crate) fn cover(&self, item: Item, name: &str, now: Timestamp) -> Option<f32> {
-        let fade = self.fades.get(&item).and_then(|a| a.get(name))?;
-        Some(fade.cover(self.clock(now)))
+        self.cover_at(item, name, self.clock(now))
+    }
+
+    fn cover_at(&self, item: Item, name: &str, clock: f64) -> Option<f32> {
+        let fade = |i: Item| self.fades.get(&i).and_then(|a| a.get(name));
+        let own = fade(item).map(|f| f.cover(clock, None));
+        own.or_else(|| Some(fade(Item::fixture(item.fixture))?.cover(clock, item.cell)))
+    }
+
+    /// ENG-29, *Changing over*: the cover a new fade of `item` starts from, and the cells of a
+    /// fixture that start from another. What the list did not have starts from what its priority
+    /// has there. Asked before the transition writes any fade.
+    fn start_cover(&self, cx: &Ctx, item: Item, name: &str, clock: f64) -> (f32, Vec<(u16, f32)>) {
+        let from = |i: Item| {
+            let had = self.cover_at(i, name, clock);
+            match had {
+                Some(c) if self.fades.get(&i).is_some_and(|a| a.contains_key(name)) => c,
+                _ => (cx.env.covered(cx.playback, i, name)).max(had.unwrap_or(0.0)),
+            }
+        };
+        let own = from(item);
+        let cells = match cx.env.lookup(item.fixture) {
+            Some((_, mode)) if item.cell.is_none() => mode.cells.len() as u16,
+            _ => 0,
+        };
+        let cells = (1..=cells)
+            .map(|c| (c, from(Item::cell(item.fixture, c))))
+            .filter(|(_, c)| *c != own)
+            .collect();
+        (own, cells)
     }
 
     /// `fade_value`, but the value only when the fade's order is above `beat`.
@@ -425,6 +459,9 @@ impl ListRun {
                 && (stand(x, clock) - stand(y, clock - period)).abs() < EPSILON
                 && near(x.from, y.from)
                 && (x.from_cover - y.from_cover).abs() < LEVEL_NEAR
+                && x.cells_from.len() == y.cells_from.len()
+                && (x.cells_from.iter().zip(&y.cells_from))
+                    .all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < LEVEL_NEAR)
                 && to(x.to, y.to)
         };
         let item = |(i, a): (&Item, &BTreeMap<String, ListFade>),
@@ -909,6 +946,7 @@ impl ListRun {
                         });
                 }
                 self.latest = *cx.seq;
+                let (from_cover, cells_from) = self.start_cover(cx, *item, name, clock);
                 let fade = ListFade {
                     from,
                     to: *to,
@@ -917,8 +955,8 @@ impl ListRun {
                     order: *cx.seq,
                     released: false,
                     taken: old.is_some_and(|o| o.taken(clock) > 0.0),
-                    from_cover: old
-                        .map_or_else(|| env.covered(cx.playback, *item, name), |o| o.cover(clock)),
+                    from_cover,
+                    cells_from,
                 };
                 self.fades
                     .entry(*item)
@@ -1250,7 +1288,14 @@ impl ListRun {
             1.0 - cue.overlap / 100.0
         };
         let mut duration = 0.0_f32;
-        for p in plans {
+        // ENG-29: before the first fade is written, as a cell looks at its fixture's.
+        let starts: Vec<_> = (plans.iter())
+            .map(|p| match p.ltp {
+                true => (0.0, Vec::new()),
+                false => self.start_cover(cx, p.item, p.name, clock),
+            })
+            .collect();
+        for (p, (from_cover, cells_from)) in plans.into_iter().zip(starts) {
             let rank = rank_of.get(&p.item).copied().unwrap_or(0);
             let spread = p.spread && !p.unranked;
             let lag = if spread {
@@ -1280,23 +1325,10 @@ impl ListRun {
                 order: p.order,
                 released: p.released,
                 taken: false,
-                from_cover: 0.0,
+                from_cover,
+                cells_from,
             };
             self.releasing |= p.released;
-            // ENG-29: what the list did not have starts from what its priority has there; a cell also
-            // from what its fixture has in the list.
-            let new_cover = || {
-                let of_fixture = p.item.cell.and_then(|_| {
-                    let fades = self.fades.get(&Item::fixture(p.item.fixture))?;
-                    Some(fades.get(p.name)?.cover(clock))
-                });
-                let before = env.covered(cx.playback, p.item, p.name);
-                of_fixture.map_or(before, |c| c.max(before))
-            };
-            let from_cover = (self.fades.get(&p.item))
-                .and_then(|a| a.get(p.name))
-                .map_or_else(new_cover, |old| old.cover(clock));
-            let fade = ListFade { from_cover, ..fade };
             let slot = self.fades.entry(p.item).or_default();
             match slot.get_mut(p.name) {
                 Some(old) => {

@@ -1141,22 +1141,23 @@ fn shape_cover(
     };
     // FX-46: a shape that does not follow the master covers like its level: all of it. ponytail:
     // a timeline drives at cover 1 until it follows ENG-33 (LGT-03).
-    if !matches!(playback.shape_size, ShapeSize::Fader | ShapeSize::HtpFader)
-        || state.over.is_some()
-    {
-        return 1.0;
-    }
+    let loose = !matches!(playback.shape_size, ShapeSize::Fader | ShapeSize::HtpFader)
+        || state.over.is_some();
     if !is_list(playback) {
+        if loose {
+            return 1.0;
+        }
         let start = of_item(&state.start_covers, item, attribute);
         return memory_cover(state, start.unwrap_or(0.0));
     }
-    let own = [item, Item::fixture(item.fixture)];
-    if let Some(cover) = (own.iter()).find_map(|&i| state.run.cover(i, attribute, now)) {
-        return state.out_master() * cover;
+    // In a list only the fader is left out: the cue's own fades go on.
+    let master = if loose { 1.0 } else { state.out_master() };
+    if let Some(cover) = state.run.cover(item, attribute, now) {
+        return master * cover;
     }
     // A shape the list stores no value for comes and goes with its own fade.
     let own = shapes_cover(&l.fx.runs, src.palettes, (item, attribute), now);
-    state.out_master() * own.unwrap_or(0.0)
+    master * own.unwrap_or(0.0)
 }
 
 /// A candidate value for one attribute from one source, during a merge.
@@ -5593,7 +5594,9 @@ impl Engine {
         if let Some(priority) = self.playbacks.get(&id).map(|p| p.priority as usize) {
             for (item, attributes) in &self.covers {
                 for (name, covers) in attributes {
-                    if let Some(&c) = covers.get(priority).filter(|c| **c > 0.0) {
+                    // A cell in play that is not covered keeps its 0: its fixture's cover is not its own.
+                    let in_play = covers.iter().any(|c| *c > 0.0);
+                    if let Some(&c) = covers.get(priority).filter(|_| in_play) {
                         (state.start_covers.entry(*item).or_default()).insert(name.clone(), c);
                     }
                 }
