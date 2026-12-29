@@ -424,8 +424,9 @@ fn fx_106_a_timed_clear_fades_to_the_dipped_look_without_a_jump() {
         e.tick(0.025);
         at(&e, P1, first);
         only_down(&mut e, P1, 0.025, 1.0, priority);
-        // Half way: 115 of the hand's 230, above the dipped look; at a quarter the look is higher.
-        at(&e, P1, if priority == "Normal" { 118 } else { 102 });
+        // ENG-30: at k = 0.4875 the hand's level and cover are down to 1 - k, over the dipped look's 0.4:
+        // (1 - k) · first + k · 0.4; a VeryHigh dip scales the look, not the fall.
+        at(&e, P1, if priority == "Normal" { 167 } else { 109 });
         only_down(&mut e, P1, 1.0, 3.0, priority);
         at(&e, P1, 102);
     }
@@ -1876,10 +1877,12 @@ fn fx_108_eng_10_a_timed_clear_on_the_bar_does_not_switch_the_limit_of_its_cell(
                 *a < b.max(clear) + 2.5,
                 "{own} {below:?}, tick {i}: {a:.1}, {b:.1}, {clear:.1}"
             );
-            // Once the Clear is over all is as without the hand, also when the fall ends and bares the look below.
+            // ENG-30: the hand covered look 1 when it was let go, so it does not come back once the Clear is over;
+            // a look below shows as it would without the hand, also when the fall ends.
             let over = t > 1.0;
+            let want = if below.is_none() { 0.0 } else { *b };
             assert!(
-                !over || (a - b).abs() < 1.5,
+                !over || (a - want).abs() < 1.5,
                 "{own} {below:?}, tick {i}: {a:.1}, {b:.1}"
             );
         }
