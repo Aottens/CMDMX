@@ -6,3 +6,5 @@ owner, at most three a build, in a fix block (ARV-14).
 The owner's answers of 28 and 29 December (before 0.15.0, his word 2026-12-29). Builds: FIX-236 alone (it can end a light in a
 show, so it must be revertible alone); FIX-78 alone (M; engine, daemon and app); FIX-258 alone (only `cmdmx-mcp`); FIX-259 alone (M;
 the importer); FIX-260 + FIX-261 (both how CMDMXVIZ reads a lamp's wheels).
+After FIX-236's reviews: FIX-263 + FIX-264 (what a lost surface may switch off), before FIX-78; FIX-262 + FIX-265 + FIX-267 (editing a
+binding in use).

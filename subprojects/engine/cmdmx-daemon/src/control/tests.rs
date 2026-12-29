@@ -3618,3 +3618,23 @@ fn ctl_16_other_bindings_under_the_same_mapping_name_let_go() {
     settle(&mut c, &mut e);
     assert!(!e.dbo(), "a deleted user copy");
 }
+
+#[test]
+fn ctl_16_a_blackout_from_the_easy_page_is_held_by_a_client() {
+    let mut c = grip("gone-easy");
+    let (mut e, mut h) = (engine(), History::default());
+    let easy = json!([{"name":"Zaal","tiles":[{"kind":"blackout"}]}]);
+    e.set_easy(serde_json::from_value(easy).unwrap()).unwrap();
+    act(&mut c, &mut e, "nano", &note(61, 127));
+    assert!(e.dbo());
+    // Off and on again from the phone.
+    for on in [false, true] {
+        let tap = r#"{"v":1,"cmd":"easy.tap","section":0,"tile":0}"#;
+        let cmd = ipc::parse_command(tap).unwrap();
+        crate::run_client(&mut c, &mut e, &mut h, cmd, 0.0).unwrap();
+        assert_eq!(e.dbo(), on);
+    }
+    pull(&mut c);
+    settle(&mut c, &mut e);
+    assert!(e.dbo(), "the phone's blackout stays");
+}
