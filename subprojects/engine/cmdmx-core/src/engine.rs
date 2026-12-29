@@ -15299,8 +15299,14 @@ impl<'a> LetGo<'a> {
                     continue;
                 };
                 let of_cell = self.shown(id, (fixture, mode, &l), Some(c), level);
-                if of_cell != shown {
-                    put(cell, name, (of_cell, cover));
+                // ENG-29: a shape on the cell covers there as far as it is in.
+                let its = if l.default == Value::Level(0.0) {
+                    self.cover_of(id, cell, name)
+                } else {
+                    0.0
+                };
+                if of_cell != shown || its != cover {
+                    put(cell, name, (of_cell, its));
                 }
             }
         }

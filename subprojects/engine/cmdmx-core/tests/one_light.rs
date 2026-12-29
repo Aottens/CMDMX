@@ -251,6 +251,11 @@ impl Fall {
     }
 }
 
+/// How deep a dip that was let go still is.
+fn depth(&(_, depth, start, time): &(usize, f32, u32, f32), k: u32) -> f32 {
+    depth * (1.0 - (k - start) as f32 / HZ / time).max(0.0)
+}
+
 /// The level and cover of what stands at one priority, and of its falls with their place.
 type Part = (Vec<(f32, f32)>, Vec<(usize, (f32, f32))>);
 
@@ -267,7 +272,7 @@ struct Model<'a> {
     fault: Fault,
     live: Vec<Live>,
     falls: Vec<Fall>,
-    /// The dips let go: priority, depth, start and time.
+    /// The dips let go: the look, depth, start and time.
     dips: Vec<(usize, f32, u32, f32)>,
     swop: Option<usize>,
     /// The widest cover of each priority at the last tick, as if nothing were silenced.
@@ -369,10 +374,8 @@ impl<'a> Model<'a> {
             })
             .map(|(i, l)| l.level * self.item(i, k).1);
         let falls = (self.dips.iter())
-            .filter(|d| d.0 >= p && owner.is_none())
-            .map(|&(_, depth, start, time)| {
-                depth * (1.0 - (k - start) as f32 / HZ / time).max(0.0)
-            });
+            .filter(|d| self.show.looks[d.0].priority >= p && owner.is_none())
+            .map(|d| depth(d, k));
         1.0 - stand.chain(falls).fold(0.0, f32::max)
     }
 
@@ -421,11 +424,15 @@ impl<'a> Model<'a> {
         let look = &self.show.looks[i];
         let mut from = self.item(i, k);
         if look.what == What::Dip {
-            let depth = look.level * from.1;
-            self.dips.push((look.priority, depth, k, look.release));
+            // FX-108: let go again while it still falls, the greater of the two counts.
+            let was = self.dips.iter().filter(|d| d.0 == i).map(|d| depth(d, k));
+            let now = was.fold(look.level * from.1, f32::max);
+            self.dips.retain(|d| d.0 != i);
+            self.dips.push((i, now, k, look.release));
         } else {
-            // FX-108: from the level it shows, dips included; from then on it is not dipped.
-            from.0 *= self.dip(look.priority, k, false);
+            // FX-108: from the level it shows, dips included; from then on it is not dipped. What a Swop silences goes as
+            // without the Swop, its own playback as it is on stage.
+            from.0 *= self.dip(look.priority, k, self.swop == Some(i));
             if self.fault == Fault::Full {
                 from.0 = look.level;
             }
@@ -462,6 +469,9 @@ impl<'a> Model<'a> {
         match act {
             Act::On(i) => {
                 if self.live[i].on.is_none() {
+                    if looks[i].what == What::Hand {
+                        self.falls.retain(|f| !f.hand); // PRG-20: a touch ends the Clear
+                    }
                     self.fire(i, k);
                     cut = matches!(looks[i].what, What::Hand | What::Chase);
                 }
@@ -724,7 +734,13 @@ fn play(show: &Show) -> Vec<f32> {
     let mut out = Vec::new();
     for k in 0..=show.end {
         let t = time(k);
+        let mut on: Vec<bool> = m.live.iter().map(|l| l.on.is_some()).collect();
         for (_, act) in show.acts.iter().filter(|a| a.0 == k) {
+            match *act {
+                Act::On(i) => on[i] = true,
+                Act::Off(i) => on[i] = false,
+                _ => {}
+            }
             match *act {
                 Act::On(i) if show.looks[i].what == What::Hand => {
                     e.set_programmer_value(201, "Dimmer", show.looks[i].level)
@@ -750,11 +766,8 @@ fn play(show: &Show) -> Vec<f32> {
                     e.cuelist(Some(i as u32 + 1), ListAction::Go, t).unwrap();
                 }
                 Act::Flash(i, swop) => {
-                    let now = |a: &(u32, Act)| a.0 == k && matches!(a.1, Act::On(j) if j == i);
-                    if m.live[i].on.is_some()
-                        || show.looks[i].what == What::Memory
-                        || show.acts.iter().any(now)
-                    {
+                    // A list only when it is on, as the model.
+                    if on[i] || show.looks[i].what == What::Memory {
                         let id = i as u32 + 1;
                         if swop {
                             e.set_swop(id, true, t).unwrap();
@@ -786,37 +799,50 @@ fn play(show: &Show) -> Vec<f32> {
 /// Random shows of every kind: no jump, and the light of the model.
 fn engine_is_the_model(n: u64, releases: bool) {
     for of in KINDS {
-        let mut bad = Vec::new();
-        for seed in 0..n {
-            let show = random(of, seed, releases);
-            let model = Model::play(&show, Fault::None);
-            let light = play(&show);
-            let mut why = wrong(&show, &model, &light, releases);
-            for (k, (m, &got)) in model.iter().zip(&light).enumerate() {
-                let near = m.cut || (k > 0 && model[k - 1].cut);
-                if why.is_none() && !near && (m.light - got).abs() > 3.0 / 255.0 {
-                    why = Some(format!("tick {k}: {got}, the model has {}", m.light));
-                }
-            }
-            if let Some(why) = why {
-                bad.push(format!(
-                    "seed {seed}: {why}\n{:#?}\n{:?}",
-                    show.looks, show.acts
-                ));
+        engine_plays(of, 0..n, releases);
+    }
+}
+
+fn engine_plays(of: Of, seeds: std::ops::Range<u64>, releases: bool) {
+    let (n, mut bad) = (seeds.end - seeds.start, Vec::new());
+    for seed in seeds {
+        let show = random(of, seed, releases);
+        let model = Model::play(&show, Fault::None);
+        let light = play(&show);
+        let mut why = wrong(&show, &model, &light, releases);
+        for (k, (m, &got)) in model.iter().zip(&light).enumerate() {
+            let near = m.cut || (k > 0 && model[k - 1].cut);
+            if why.is_none() && !near && (m.light - got).abs() > 3.0 / 255.0 {
+                why = Some(format!("tick {k}: {got}, the model has {}", m.light));
             }
         }
-        assert!(
-            bad.is_empty(),
-            "{of:?}: {} of {n} shows, the first: {}",
-            bad.len(),
-            bad[0]
-        );
+        if let Some(why) = why {
+            bad.push(format!(
+                "seed {seed}: {why}\n{:#?}\n{:?}",
+                show.looks, show.acts
+            ));
+        }
     }
+    assert!(
+        bad.is_empty(),
+        "{of:?}: {} of {n} shows, the first: {}",
+        bad.len(),
+        bad[0]
+    );
 }
 
 #[test]
 fn eng_31_random_shows_make_no_jump_and_follow_the_rule() {
-    engine_is_the_model(100, true);
+    engine_is_the_model(engine_shows(), true);
+}
+
+/// ENG-30, FX-108: a playback let go while its own Swop, or that of another, is held.
+#[test]
+fn eng_30_a_letting_go_under_a_swop_falls_as_without_it() {
+    engine_plays(Of::All, 1777..1778, true);
+    for seed in [703, 766, 973, 982, 1370] {
+        engine_plays(Of::OnePriority, seed..seed + 1, true);
+    }
 }
 
 // ---- by hand ---------------------------------------------------------------------------------
@@ -1667,15 +1693,15 @@ fn eng_29_a_list_cue_with_a_level_and_a_shape_covers_as_far_as_the_shape_is_in()
     }
 }
 
-/// ENG-28, 29: every look holds every lamp at 50 %, by a level, a shape or both, over a Low look at 50 %. However far
-/// each lies over the ones below, the light is 50 %. One priority each: two looks of one priority cross as HTP does.
+/// ENG-28..30: every look holds every lamp at 50 %, by a level, a shape or both, over a Low look at 50 %. However far
+/// each lies over the ones below, also while it is let go, the light is 50 %. One priority each: two looks of one priority cross as HTP does.
 #[test]
 fn eng_29_random_looks_at_half_give_half_whatever_fades() {
     let lamps = [201_u32, 202];
     for seed in 0..flat_shows() {
         let mut r = Rng(seed.wrapping_mul(104_729).wrapping_add(11));
         // Where a list stores a level is the same in all its cues, and a lamp without one keeps its shape: a level that
-        // takes over from a shape rises from 0 beside it and so dips (FIX-290).
+        // takes over from a shape rises from 0 beside it and so dips (FIX-291).
         let look = |r: &mut Rng, how: [u64; 3]| {
             let mut values = serde_json::Map::new();
             let mut effects: Vec<Json> = Vec::new();
@@ -1710,7 +1736,7 @@ fn eng_29_random_looks_at_half_give_half_whatever_fades() {
         };
         let all = json!({ "values": { "201": { "Dimmer": 0.5 }, "202": { "Dimmer": 0.5 }, "301": { "Dimmer": 0.5 } } });
         let mut playbacks = vec![json!({ "id": 1, "priority": "Low", "cues": [ all ] })];
-        let mut kinds = Vec::new();
+        let (mut kinds, mut releases) = (Vec::new(), Vec::new());
         for (i, priority) in ["Normal", "High", "VeryHigh"].into_iter().enumerate() {
             let list = r.to(3) > 0;
             let how = [r.to(3), r.to(3), r.to(3)];
@@ -1718,6 +1744,9 @@ fn eng_29_random_looks_at_half_give_half_whatever_fades() {
             let cues: Vec<Json> = cues.map(|_| look(&mut r, how)).collect();
             let kind = if list { "Cues" } else { "Cue" };
             let mut p = json!({ "id": i + 2, "priority": priority, "cues": cues });
+            let release = r.pick(&[0.0, 1.0, 2.0, 4.0]);
+            p["release_time"] = json!(release);
+            releases.push(release);
             if list {
                 p["kind"] = json!(kind);
             }
@@ -1738,12 +1767,22 @@ fn eng_29_random_looks_at_half_give_half_whatever_fades() {
             }
         }
         let mut told = Vec::new();
+        // A look that comes back while it still falls crosses with itself as HTP does: not here.
+        let mut free = [0.0; 3];
         for k in 20..500 {
             let t = time(k);
             let i = r.to(3) as usize;
             let id = i as u32 + 2;
             let what = r.to(50);
+            let falls = t < free[i];
             run.at(t, |e| match what {
+                _ if falls => {}
+                5 => {
+                    told.push(format!("t {t}: release {id} in {}", releases[i]));
+                    free[i] = t + releases[i] + 0.05;
+                    e.release_playback(id, t).unwrap();
+                    e.set_fader(id, 0.0, t).unwrap();
+                }
                 0 | 1 => {
                     let to = r.pick(&[0.0, 0.3, 0.7, 1.0, 1.0]);
                     told.push(format!("t {t}: fader {id} to {to}"));
@@ -1769,6 +1808,14 @@ fn eng_29_random_looks_at_half_give_half_whatever_fades() {
                 );
             }
         }
+    }
+}
+
+fn engine_shows() -> u64 {
+    if std::env::var("ONE_LIGHT_SHOWS").is_ok() {
+        flat_shows()
+    } else {
+        100
     }
 }
 
