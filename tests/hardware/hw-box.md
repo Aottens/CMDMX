@@ -122,7 +122,8 @@ soft. Every wire goes through the nearest of the three notches to the breadboard
 - [ ] Per fader a male-female wire on `1 2 3 T` and on `B` and `A`, with a strip of tape at the loose end that says which
       (`F1 1`, `F2 B`). Tape the loose ends together per fader until their step
 - [ ] Meter on beep: no beep between neighbouring pins of the encoder, the LED pads and the driver board
-- [ ] Plate on the box, no wire pinched. Its screws wait until step 8
+- [ ] Plate on the box, no wire pinched, and it lies flat. On paper the motors' two metal tabs end only 0.2 mm above the
+      floor: if it rocks or stays up, tell Claude. Its screws wait until step 8
 
 ## Step 2/8: the Pico alone
 ![Step 2](hw-box/step-2.svg)
