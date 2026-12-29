@@ -115,13 +115,12 @@ Positions depend on how your fixtures hang, so aim them yourself, or tell it ste
 
 | | You can ask for | For example |
 | --- | --- | --- |
-| **Read** | Not yet: it cannot list the zones and media of the show. | |
+| **Read** | Every zone with its place, size, fixtures and layers, and what a layer lacks. Every media entry with its name, tags, length, where it is used, and whether its file is missing or its source is live. Not the picture or the sound itself. | "Which media does no zone use?" |
 | **Make** | A zone around the selected fixtures or with a size in metres, empty or from a template. Layers with a colour, a moving picture, a video or an NDI source. Import a picture or video that is on this Mac. | "Make a zone *Back wall* around the wash, with the colour wave template." |
 | **Change** | Place, size and depth of a zone, its fixtures, the order and settings of its layers. Name, tags and file of a media entry; remove what nothing uses. | "Leave fixture 204 out of the zone you just made." |
 | **Run** | The zone's Intensity and the opacity of its layers, set in the programmer and recorded in a cue as for a fixture. Tap the zone's name on the plan first: the assistant sees what you selected. | "Bring the zone I selected up to 70 % and record it in cue 4." |
 
-Since it cannot read zones back, ask only for changes to a zone it has just made, and check the result in the Composer
-yourself.
+It reads the settings of a zone, not what the zone looks like: check the result in the Composer yourself.
 
 ### Masters
 
@@ -136,7 +135,7 @@ yourself.
 
 | | You can ask for | For example |
 | --- | --- | --- |
-| **Read** | Not the Easy view you have now. | |
+| **Read** | The Easy view you have now: its sections and tiles, and whether there is a code. Never the code itself. | "Which looks are not in the Easy view yet?" |
 | **Make** | A whole [Easy view](easy.md): sections, tiles, names, Solo and the highest level of a fader. | "Make an Easy view with the six looks of page 1, one at a time, and a Grand Master up to 80 %." |
 | **Change** | Only by making the whole view again: the new one takes the place of the old one. The code stays, and Undo brings the old view back. | "Make the Easy view again, now with the cue list Evening as well." |
 | **Run** | A tile or a level bar. | "Press Go on the list tile." |

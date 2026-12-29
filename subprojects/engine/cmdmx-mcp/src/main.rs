@@ -323,17 +323,22 @@ fn show_state(link: &Link, args: &Value) -> (String, bool) {
             let profile = link.wait_for("patch.profile", Duration::from_secs(1));
             ok_text(json!({"fixture": f, "profile": profile}))
         }
-        "groups" | "palettes" | "playbacks" => {
+        "groups" | "palettes" | "playbacks" | "zones" | "media" => {
             let mut v = s(section);
-            if section == "playbacks" {
-                if let Some(a) = v.as_array_mut() {
-                    for o in a.iter_mut().filter_map(Value::as_object_mut) {
-                        o.remove("cues");
-                    }
+            let drop = match section {
+                "playbacks" => Some("cues"),
+                // AST-02: media is answered as data, never as a picture.
+                "media" => Some("thumbnail"),
+                _ => None,
+            };
+            if let (Some(key), Some(a)) = (drop, v.as_array_mut()) {
+                for o in a.iter_mut().filter_map(Value::as_object_mut) {
+                    o.remove(key);
                 }
             }
             ok_text(v)
         }
+        "easy" => ok_text(pick(snap.g("easy"), &["sections", "has_code"])),
         "cuelists" => ok_text(Value::Array(
             list(snap.g("playbacks")).iter().filter(|p| len(p.g("cues")) > 0).cloned().collect(),
         )),
@@ -353,7 +358,7 @@ fn show_state(link: &Link, args: &Value) -> (String, bool) {
                 list(snap.g("output")).iter().filter(|e| fixture_of(e).is_some_and(|i| (from..=to).contains(&i))).cloned().collect(),
             ))
         }
-        _ => err_text("unknown section: use overview, patch, fixture, groups, palettes, cuelists, playbacks, effects, programmer or output"),
+        _ => err_text("unknown section: use overview, patch, fixture, groups, palettes, cuelists, playbacks, effects, programmer, output, zones, media or easy"),
     }
 }
 
@@ -423,7 +428,7 @@ fn tools() -> Value {
     json!([
         {"name": "show_state",
          "description": "Read the show, one section at a time: overview, patch, fixture {number}, groups, palettes, \
-    cuelists, playbacks, effects, programmer, output {from, to} (fixture numbers).",
+    cuelists, playbacks, effects, programmer, output {from, to} (fixture numbers), zones, media, easy.",
          "inputSchema": {"type": "object", "required": ["section"], "properties": {
              "section": {"type": "string"}, "number": {"type": "integer"},
              "from": {"type": "integer"}, "to": {"type": "integer"}}}},
