@@ -8,8 +8,9 @@ files in `records/`. `scripts/records.py` shows them together, `scripts/dashboar
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
-1. The service candidate (REL-26), with Easy on a tablet in it (IDEA-06; the owner's iPads: WRB-05).
-2. Before 1.0 (owner): FIX-139; then the LD run (REL-35), his word; a patch: REL-26.
+1. The owner's answers of 28 and 29 December (`records/groups/fixes.md`, *Builds*), then the candidate of the effects
+   release with its LD run (REL-35). For the owner: Easy on his iPads (WRB-05).
+2. Before 1.0 (owner): FIX-139; then the LD run (REL-35), his word; a defect in use: a new version (REL-26).
 3. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
 4. Releases get themes (`DECISIONS.md`, 2026-12-26): effects first; proposed: playing live (SPG-01), timeline (TLB-03).
 5. Fixture extras wait on XTR-07's run.

@@ -166,7 +166,12 @@ file for the patch. Builds on `ipc.md` (IPC-37, 50, 59, and IPC-75 below), `plan
   is read back through its `range`: a byte in a dark range is 0, a byte in the dimming range its place from `from` to `to`,
   any other byte full with the shutter its range names. With `from` equal to `to` (LIB-50) every byte outside a dark range is full. Output behaviour (PAT-45: invert, offset, limits, curves)
   is in the DMX but not in IPC-58, so a fixture with behaviour may differ from IPC-58, and the decoder shows what the
-  lamp gets. Tests `vis_16_…`: for the Demo rig's fixtures without behaviour, virtual-dimmer pars included, at a set of
+  lamp gets. **Two colour wheels mix** (FIX-261; the owner's choice, 2026-12-29): the light goes through every colour wheel, so
+  its colour is the product, per linear component, of the slot colours of the wheels that stand in a slot with a colour. A
+  wheel in a slot without one (open, a rotation, a split colour) changes nothing, and with none in a colour the light is warm
+  white. Red and blue together are dark, as in the lamp. This holds where one wheel gave the colour before: colour
+  mixing still wins over wheels, and a cell with a wheel of its own uses only its own wheels. IPC-58 reads no wheel, so the Plan
+  and the tiles do not follow it, as before. Tests `vis_16_two_wheels_…`. Tests `vis_16_…`: for the Demo rig's fixtures without behaviour, virtual-dimmer pars included, at a set of
   values the decoded intensity × colour equals IPC-58's `i` × `rgb` for the same frame.
 - **VIS-17** **Pan and tilt.** Pan is (value − 0.5) × `pan_degrees`, tilt (value − 0.5) × `tilt_degrees` (LIB-16;
   540° and 270° when the mode has none). At 0° and 0° the head points along the rest aim. Pan turns the head about the
@@ -1134,7 +1139,8 @@ The criteria (VIS-86..91):
   pointer:
   - It stands on the surface under the pointer: the top of a deck, a box or stairs, else the room's floor, else the
     floor plane. Its anchor is the middle of its base, so it stands under the pointer and not beside it.
-  - A Truss or Pipe hangs at its VIS-41 height above that spot, with a thin line down to a mark on the surface.
+  - A Truss or Pipe hangs at its VIS-41 height above that spot, with a thin line down to a mark on the surface. The height is
+    measured from the surface under the pointer: on a deck, from the deck's top (the owner's choice, 2026-12-29).
   - The spot snaps as a move does (VIS-38: the `plan_grid`, or 0.1 m), and ⌘ places freely.
   - In an orthographic view the pointer gives the two axes of the view. The part lands on the first surface along
     the view's direction, else on the floor at the deck's middle.
@@ -1333,6 +1339,11 @@ It builds on VIS-16, 20, 46, 80, 83, 92 and 93. It needs one CMDMX change, LIB-4
   - *open*, *no gobo*, *no function*, the whole word *none* or *empty* (FIX-118), or a name without any of these words
     and no picture: no gobo;
   - any other slot with a picture: that gobo.
+
+  Amended (FIX-260; the owner's choice, 2026-12-29): **more names.** A group G channel with the word *pattern*, or named *Rot
+  Wheel*, is a gobo channel too, when at least one of its slots has a picture; without pictures (lasers, effect lamps) it stays
+  none. A slot with *cycle* in its name runs the wheel, as *scroll* does. Tests `vis_97_…` (each name with and without
+  pictures, "Cycle gobos", and the whole QLC+ set: no channel that was a gobo channel stops being one).
 
   A turner turns the gobo that is in: an index by 0 to 360° over the channel, a rotation by its slots' names as above
   (without slots, still at the middle and faster to either side); one with a number turns that wheel only. With *slow*

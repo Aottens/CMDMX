@@ -46,8 +46,9 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   owner's word, after the web remote's builds (`remote.md` RMT-17..33, WRB-01..05). It carries what 0.12.0 lacks: Easy
   mode (`easy.md`), Easy on a tablet and operating from a second Mac (`link.md`). 0.11.0 and 0.12.0 are not installed on
   the church Mac. Until then batches land on `main` without a tag. **1.0.0** follows when that service
-  has gone well, with the fixes of its gap review and P1-38 measured. A patch (`0.13.y`, then `1.0.y`) goes out only
-  for a defect that hits someone on an installed release; other fixes wait for the next release. *(Was: a sub-release per finished batch, a patch for everything
+  has gone well, with the fixes of its gap review and P1-38 measured. No release is kept up
+  beside the newest one: a defect that hits someone on an installed release is mended by a new version cut from `main`, and
+  they go to that one (the owner's choice, 2026-12-29); other fixes wait for the next release. *(Was: a sub-release per finished batch, a patch for everything
   else; then 1.0.0 as the release the service runs on; then 0.10.0, which was never installed and cannot open a
   schema 16 show; then 0.11.0; then 0.12.0, which has no Easy mode.)* After each milestone release comes a gap
   review from a new angle, with the app running as well as the code read; an angle that gives no daily
@@ -189,6 +190,10 @@ that Mac. Quitting the app frees the Eurolite for Lightkey (the fallback).
   the text of the macOS 15 Local Network prompt. The daemon is a child of the app, so macOS asks
   once, for the app; `check-dmg.sh` fails when the key is missing. An entitlement is added only when a gate-3 run shows a hardened-runtime denial,
   with that denial recorded in DECISIONS.
+  Amended (ZNB-06; the owner's choice, 2026-12-29): `cmdmx-media` alone is signed with
+  `com.apple.security.cs.disable-library-validation`, so it can load the user's NDI runtime (ZON-14), which another team
+  signed. The app, the daemon, `cmdmx-mcp` and CMDMXVIZ do not get it, and `check-dmg.sh` fails when one of them has it. The
+  denial that asks for it: `tests/manual/runs/2026-12-10-ZNB-05.md`, Open points.
 - **REL-19** With an identity and the notary variables `CMDMX_NOTARY_KEY` (path of the App Store
   Connect API key `.p8`), `CMDMX_NOTARY_KEY_ID` and `CMDMX_NOTARY_ISSUER` set, `make-dmg.sh`
   notarises twice, so both the DMG and the app carry a ticket and the first open works offline:

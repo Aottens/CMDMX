@@ -41,6 +41,10 @@ undo. It can only change the show while the operator allows it.
   assistant can check what it built). Reading is always allowed. Tests `ast_02_…`.
   Amended (P1-48, approved by owner 2026-12-23): `overview` also gives `surfaces`, each device and OSC client with its name, state
   and page (IPC-79), so the assistant can hold the right one with `control.page`. Test `ast_02_surfaces_…`.
+  Amended (FIX-258; the owner's choice, 2026-12-29): three more sections, so the assistant can read what it may already change:
+  `zones` (the snapshot's `zones`, IPC-72), `media` (its `media`, IPC-73: the list and each entry's data, never a picture or a
+  sound itself) and `easy` (its `easy`, IPC-77: the sections and tiles and whether there is a code, never the code). The tool's
+  description names them. Tests `ast_02_zones_…`, `ast_02_media_…`, `ast_02_easy_…`.
 - **AST-03** **Changing the show.** The tool `command {cmd, args}` sends one IPC command (IPC-04) and answers with
   what the daemon said: `ok`, or the `error` or `warning` text (IPC-06), and the sections the command changed. The
   tool `commands` lists every command an assistant may send, each with its arguments and one line on what it does,

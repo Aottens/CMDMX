@@ -682,6 +682,12 @@ F3 holds already (UI-42: an armed function on an effect palette tile is refused)
 - **UI-79** **An Undo from before this app** (L7; UNDO-13 and UNDO-15 stay). Until this app has sent an edit of its own, the Undo
   softkey reads "Undo (earlier) Edit cue", and a tap or ⌘Z asks for a second one: "Undo Edit cue, done before this app opened?
   Undo again to go ahead". After the first edit from this app, Undo is as now. Checked by hand.
+  Amended (FIX-78; the owner's choice, 2026-12-29): it still asks twice, but says what is true. This app keeps `last` (IPC-31) of
+  its first snapshot; when `run` changes while it is open, it keeps 0, as every step of the new run is made since. A step above
+  the kept number was made while this app was open. It reads "Undo Edit cue, done on the other Mac? Undo again to go ahead"
+  when `by` is `mac`, or `app` seen from the second Mac; "…, done outside this app?…" when it is `app` on the same Mac (CMDMXVIZ);
+  "…, done on a phone or tablet?…", "…, done by the assistant?…" and "…, done from a surface?…" for the others. The softkey then
+  reads "Undo Edit cue", without "(earlier)". Checked by hand, from two Macs' apps on one Mac.
 - **UI-80** **A notice goes** (L8; amends UI-50). A notice (IPC-49) goes on the next command, Clear included, and when the workspace
   or the screen changes. A warning or error goes on the next command, Clear included, as now. All stay in the Messages list (UI-39).
   Checked by hand.

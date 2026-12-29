@@ -126,7 +126,12 @@ left a running list on a cue number no cue had, and Go did nothing, without a me
   error (UNDO-06).
 - **IPC-31** The snapshot has `"undo": {"undo": <label|null>, "redo": <label|null>}` (the step
   the next Undo and Redo would act on); a `undo` delta with the same shape is sent when either
-  label changes. After an undo or redo the normal deltas of the changed state follow (programmer,
+  label changes. Amended (FIX-78; the owner's choice, 2026-12-29): both also carry `"step"` (the number of the step Undo would take
+  back, `null` when there is none), `"last"` (the highest number given so far, 0 before the first), `"run"` (a value that is new
+  at every start of the daemon) and `"by"`. Numbers only go up while the daemon runs, and an undone step keeps its own.
+  `by` is who made the step, for a merged step (UNDO-05) who added to it last: `"app"` (a client on this Mac), `"mac"` (a network
+  client, LNK-07), `"remote"` (the web remote, RMT-07), `"assistant"` (AST-04) or `"surface"`. The delta is also sent when
+  `step` or `by` changes. Tests `ipc_31_…`. After an undo or redo the normal deltas of the changed state follow (programmer,
   palettes, playbacks, fixtures …).
 
 ### App (amends `ui.md` UI-18, UI-20)
