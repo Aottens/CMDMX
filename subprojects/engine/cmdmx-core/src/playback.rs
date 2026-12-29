@@ -1442,6 +1442,17 @@ pub(crate) type Covers = BTreeMap<Item, BTreeMap<String, [f32; 5]>>;
 /// ENG-29, *Changing over*: item → attribute → the cover a playback that fired starts from.
 pub(crate) type StartCovers = BTreeMap<Item, BTreeMap<String, f32>>;
 
+/// ENG-29: the widest cover of `priority` in the last tick. A cell that is out of play keeps an entry of zeros: its fixture's
+/// counts then.
+pub(crate) fn covered(covers: &Covers, priority: Priority, item: Item, name: &str) -> f32 {
+    let own = |i: Item| covers.get(&i).and_then(|a| a.get(name));
+    own(item)
+        .filter(|c| c.iter().any(|c| *c > 0.0))
+        .or_else(|| own(Item::fixture(item.fixture)))
+        .and_then(|c| c.get(priority as usize).copied())
+        .unwrap_or(0.0)
+}
+
 /// The entry of an item's attribute; a cell without one of its own has its fixture's.
 pub(crate) fn of_item<V: Copy>(
     map: &BTreeMap<Item, BTreeMap<String, V>>,
