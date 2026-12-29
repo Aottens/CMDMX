@@ -50,7 +50,9 @@ ones already work so (PBK-15, 20, 21).
     duration stay what they are without it.
   - An intensity shape: that of its playback, also when the playback stores no level (FIX-285); where *Shape size* is `Fixed` (FX-46)
     without the fader: 1, in a list or chase only the fades of its cue. In a
-    list that stores no level for it: the fader × the shape's own fade in and out (FX-25), so the look below returns as the shape goes.
+    list that stores no level for it: the fader × the shape's own fade in and out (FX-25), so the look below returns as the shape goes. In
+    a list the cover is mixed as the level is: where a level and a shape meet, or two shapes, from the cover of the one to that of the other.
+    Every look at 50 % over a look at 50 % → 50 % throughout, whatever fades, faders and segments do.
   - The programmer: 1, at once (ENG-04).
   - High memory at 20 %, `fade_in` 4 s, over a Normal look at full → 60 % at 2 s, 20 % at 4 s, never lower on the way; its fader then
     pulled to half → 60 %, to 0 → 100 %. High list, Q1 at 50 % over 10 s, after 1 s Go to Q2 at 0 % in 0 s → 0 at once.
