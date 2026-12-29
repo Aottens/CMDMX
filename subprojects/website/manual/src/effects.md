@@ -316,7 +316,8 @@ no sensible sum, so they have no Blend row. On a playback, a dimmer effect takes
 [Effects that dip](#effects-that-dip)).
 
 Layers go into cues and palettes with their setting and their blend. On a Go, the effects of the old and new cue pair by shape (the
-first circle with the first circle), so a circle carries on and a layer that only one cue holds fades in or out. With
+first circle with the first circle), so a circle carries on and a layer that only one cue holds fades in or out. The
+first cue of a list fades its effects in too, in its fade-in time. With
 tracking, a later cue's adding effect runs on top of a tracked effect, and its replacing one hides it.
 
 Dimmer shapes of several playbacks each act on their own playback's level and mix as intensities do: a **Dimmer

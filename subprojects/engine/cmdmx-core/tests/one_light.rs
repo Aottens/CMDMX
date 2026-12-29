@@ -1226,10 +1226,10 @@ fn eng_29_a_list_at_half_fader_goes_from_a_shape_to_a_level_and_back_without_a_s
             { "id": 2, "priority": "High", "kind": "Cues", "cues": [ shape, next ] },
         ]));
         r.fader(1.0, 2, 0.5);
-        r.is(2.0, 0.75); // half of 50 %, and half of the look below
-        r.go(3.0, 2);
+        r.is(6.0, 0.75); // half of 50 %, and half of the look below
+        r.go(7.0, 2);
         let mut last = 0.75;
-        while time(r.1) <= 9.0 {
+        while time(r.1) <= 13.0 {
             let now = time(r.1);
             r.to(now);
             let got = light(&r);
@@ -1237,6 +1237,25 @@ fn eng_29_a_list_at_half_fader_goes_from_a_shape_to_a_level_and_back_without_a_s
             assert!(got < 0.78, "t {now}: the look below shows, {got}");
             last = got;
         }
+    }
+}
+
+#[test]
+fn fx_26_the_first_cue_of_a_list_fades_its_effect_in() {
+    let shape = json!({ "values": {}, "effects": still("Over", 0.5), "fade_in": 4.0 });
+    // On an empty stage from 0, over a look below from what it shows.
+    for (below, half) in [(0.0, 0.25), (1.0, 0.75)] {
+        let mut r = rig(&json!([
+            { "id": 1, "cues": [ { "values": { "201": { "Dimmer": below } } } ] },
+            { "id": 2, "priority": "High", "kind": "Cues", "cues": [ shape, shape ] },
+        ]));
+        r.fader(1.0, 2, 1.0);
+        r.is(1.0, below);
+        r.is(3.0, half);
+        r.is(5.0, 0.5);
+        // The next cue holds the same effect: nothing moves.
+        r.go(6.0, 2);
+        r.stays(9.0, 0.5, 0.5);
     }
 }
 

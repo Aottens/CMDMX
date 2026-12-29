@@ -758,7 +758,8 @@ impl CueFx {
     /// FX-26: the runs of `cue` (its state `incoming`) at `now`, from the runs of the cue before.
     /// Per member and attribute: an entry of the same shape continues the clock and fades size,
     /// top and BPM over the fade time; otherwise the outputs crossfade (an effect the cue lacks
-    /// fades out, one it starts fades in), and the first cue of a playback just starts.
+    /// fades out, one it starts fades in, also in the first cue of a list; a memory's comes in with
+    /// its master, a chase's first step just starts).
     fn start(
         &mut self,
         incoming: Vec<effect::Entry>,
@@ -857,12 +858,10 @@ impl CueFx {
                         (from_cover.entry(m).or_default()).insert(name.clone(), c);
                     }
                 }
-                // FX-107: a list's dip fades in on its first cue too, and waits out its delay.
-                let ramp = if dip && list {
-                    fade > 0.0 || delay > 0.0
-                } else {
-                    !fresh && fade > 0.0
-                };
+                // FX-26: a cue list's first cue fades its effects in too, a chase's first step does not. FX-107: a
+                // dip does in both, and waits out its delay.
+                let first = list && (dip || chase_fade.is_none());
+                let ramp = (first || !fresh) && fade > 0.0 || dip && list && delay > 0.0;
                 runs.push(Run {
                     htp_only: htp_only(&rest),
                     entry: rest,
