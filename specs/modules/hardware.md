@@ -64,8 +64,9 @@ Every proof of concept is tested on the owner's Mac with today's app.
 - **HW-07** Programmer panel: four smooth (non-detented) optical encoder wheels, each with a push
   key; a numeric keypad with the CTL-05 keypad tokens; the CTL-05 programmer keys; eight
   attribute-group keys (I P C G B E S FX); Go, Back, Stop, Release; Page ◀ and ▶; Fan. On the
-  screen flap, left of the screen, sit the ten macro keys and, beside the glass, nine workspace keys
-  (one per entry of the app's workspace rail) with one spare key under them. Keys for functions the
+  screen flap, left of the screen, sit the ten macro keys and, beside the glass, five keys for
+  the app's five workspaces, in the order of its rail, with five free keys under them that the
+  operator binds with Learn. Keys for functions the
   CTL-05 catalogue does not have yet (e.g. Record, a workspace) are laid out and
   send their wire-map message, but stay unbound until a CTL criterion adds the action.
 - **HW-08** All keys are MX-compatible RGB switches in hot-swap sockets with reverse-mount SK6812
@@ -142,7 +143,7 @@ Every proof of concept is tested on the owner's Mac with today's app.
   | Wheel push 1–4 | note 40–43 | same note: LED |
   | DBO, Go, Back, Stop, Release, Page ◀, Page ▶, Fan | note 44–51 | same note: LED |
   | Attribute groups I P C G B E S FX | note 52–59 | same note: LED |
-  | Workspace keys and the spare key | the ten notes after the programmer keys, in `wire-map.md` | same note: LED |
+  | Workspace keys 1–5 and free keys 1–5 | the ten notes after the programmer keys, in `wire-map.md` | same note: LED |
   | Keypad and programmer keys | note 60 upward, in the order of the table in `subprojects/hardware/firmware/wire-map.md` | same note: LED |
 
   Keys send note on (velocity 127) at press and note off at release. Feedback velocity selects a
@@ -255,8 +256,11 @@ Every proof of concept is tested on the owner's Mac with today's app.
   by screws or keys, and the joins are not visible from the front.
 - **HW-59** The desk can be serviced: every part that can wear or fail (screens, faders, keys,
   displays, boards, PSU, computer, cables, hinge, strut, latches, and the walnut frames round
-  them) comes out and goes back with a screwdriver and hex keys. Nothing is glued where that would
-  block it, and taking out one part breaks no other.
+  them) comes out and goes back with a screwdriver and hex keys. A strip
+  is swapped as a whole, two faders with their keys and displays: its screws and one plug (HW-12),
+  then the address switch (HW-13) set as on the old one; the build guide advises to carry a spare of
+  each strip. Repairing the strip itself may need a soldering iron. Nothing is glued where that would
+  block a swap, and taking out one part breaks no other.
 
 ### Licence
 - **HW-55** PCBs, enclosure and case CAD and the BOM are licensed **CERN-OHL-S v2**; the build
