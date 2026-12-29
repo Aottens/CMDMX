@@ -29,18 +29,17 @@ multimeter and leads for the bench supply.
 - [ ] Countersunk screws (flat on top, as the lever passes over them): **4 × M3 × 10** for the plate and
       **4 × M3 × 5** for the faders. Not in the drawer: any hardware shop has them
 
-### Still to buy
-One order at Kiwi Electronics (kiwi-electronics.com, a Dutch shop, so no import), seen on 2026-12-29, incl. VAT:
+### Ordered, on its way
+The owner ordered these at Otronic (otronic.nl, a Dutch shop) on 2026-12-29, €14.25 with shipping:
+- [ ] **40 jumpers male-female, 20 cm**, for the 12 fader wires: per fader `1 2 3 T` and the motor `A B`. The shop does
+      not say how thick they are, so count on thin ones (28 AWG): **keep the supply's limit at 1 A in step 8**, also
+      with both motors. One motor asks at most 0.8 A (datasheet), each through its own two wires
+- [ ] **40 jumpers male-male, 20 cm**, for the soldered jumpers and the wires on the breadboard
+- [ ] **140 solid wires, 22 AWG**, cut to length, in a box: the 9 short bridges to the − rails
+- [ ] **Heat shrink**, 328 pieces, 1 to 14 mm
 
-| What | For | Price | Stock |
-| --- | --- | --- | --- |
-| [Silicone jumpers male-female, 20 cm, 24 AWG, 40 pieces](https://www.kiwi-electronics.com/en/silicone-jumperwires-40-pack-m-f-20cm-10752) | 12 wires: per fader `1 2 3 T` and the motor `A B` | €4.22 | 40 |
-| [Solid wire 22 AWG, 10 m, red](https://www.kiwi-electronics.com/en/solid-core-wire-spool-10m-22awg-red-3991) | the 10 V plus (about 25 cm) | €2.77 | 129 |
-| [Solid wire 22 AWG, 10 m, black](https://www.kiwi-electronics.com/en/solid-core-wire-spool-10m-22awg-black-3993) | the 10 V minus, and 9 short bridges to the − rails | €2.77 | 118 |
-
-Together €9.76, and shipping from €4.22: about **€14**. The same at TinyTronics is about €7, but its jumpers do not
-say how thick they are, and these carry the motor. Bourns itself puts 26 AWG on this motor; 24 and 22 AWG are thicker,
-so they carry the 1 A (and the 2 A of step 8) with room to spare.
+Still to find: **25 cm red and 25 cm black for the 10 V**, soldered in the driver board (step 1). The wires in the box are
+too short for it. 24 AWG (0.2 mm²) or thicker, solid or flexible, so a piece of an old two-core cable will do.
 
 Not needed to wire or test, only for a fair comparison of the switches: ten blank MX key caps. No Dutch shop with a
 small bag was found; [keycapsss.com](https://keycapsss.com/DSA-Blank-PBT-1U-Keycaps-for-MX-Switches/KC10097-WH)
@@ -109,7 +108,7 @@ soft. Every wire goes through the nearest of the three notches to the breadboard
       empty: this type has no push switch. Then through the plate, nut on top
 - [ ] **Driver board**: snap **9** header pins off and solder them in the row `Vcc` … `PWMA`. **Leave the hole `VM`
       empty**, so that no 10 V reaches the breadboard. On the other side 6 pins: `MOT.B`, `GND`, `GND`, `MOT.A`
-- [ ] **Driver board, 10 V**: 25 cm red solid wire in the big hole `+` and black in the big hole `−`, beside `Vmotor`.
+- [ ] **Driver board, 10 V**: 25 cm red wire in the big hole `+` and black in the big hole `−`, beside `Vmotor`.
       Bare the far ends 1 cm and keep them apart
 - [ ] **Faders**: try a male-female wire on pin `1`. It should slide on and stay when you pull gently. The connector is
       2.5 mm, the jumpers 2.54 mm, and the datasheet does not give the pin's thickness, so this is the test.
@@ -314,8 +313,8 @@ one beside GND is `AO2` and `BO2`.
 | 54 | male-male | hole **a17**, Pico pin 17, GP13 | hole **a34**, driver `AIN2` |
 | 55 | male-male | hole **a19**, Pico pin 19, GP14 | hole **a31**, driver `BIN1` |
 | 56 | male-male | hole **a20**, Pico pin 20, GP15 | hole **a30**, driver `BIN2` |
-| 57 | solid 22 AWG, soldered | bench supply `-` | driver board, big hole `-` |
-| 58 | solid 22 AWG, soldered | bench supply `+` | driver board, big hole `+` |
+| 57 | thick wire, soldered | bench supply `-` | driver board, big hole `-` |
+| 58 | thick wire, soldered | bench supply `+` | driver board, big hole `+` |
 | 59 | male-female | fader 1 `B` | hole **i33**, driver `AO1` |
 | 60 | male-female | fader 1 `A` | hole **i32**, driver `AO2` |
 | 61 | male-female | fader 2 `B` | hole **i28**, driver `BO1` |
@@ -335,8 +334,7 @@ one beside GND is `AO2` and `BO2`.
 
 **C. Fader 2.** The same with `fader 2`.
 - [ ] Fader 2 drives up, stops and comes back
-- [ ] Both at once: one motor may ask 0.8 A when it starts, so set the limit to **2 A** for two (or leave it at 1 A and
-      accept that they start slower)
+- [ ] Both at once, with the limit still at **1 A** because of the thin fader wires: they may start slower than one alone
 - [ ] Everything off, then 4 × M3 × 10 in the plate
 
 *It does not work?* It drives the wrong way into the end: the box gives up after 1 s; output off, swap that fader's
@@ -368,7 +366,7 @@ an attribute on wheel 1, e.g. a dimmer). Output visible on Art-Net (Claude liste
       jumps to 0 % first (HW-18)
 
 ## Motors and touch (HW-16, 17, 18)
-Bench supply at 10 V, current limit 2 A (step 8). The calibration knobs are constants at the top of
+Bench supply at 10 V, current limit 1 A (step 8). The calibration knobs are constants at the top of
 `box/src/main.rs` (`MOTOR_*`, `TOUCH_THRESHOLD`).
 - [ ] Power-up: neither motor moves until the console sends a position (HW-18)
 - [ ] Move playback 1 on screen to 75 %: hardware fader 1 drives there and stops, without hunting
