@@ -13,7 +13,7 @@ without text, a softkey screen in the flap and everything screwed. HWB-12 (the f
 | `paneel-graveerplaat/` | The same panel as one 1.5 mm black/white engraving plate for Laserlokaal: red = cut, blue = area engraving; 20 M3 holes for heat-set inserts in a printed under-panel. `paneel_plaat.py` regenerates it. |
 | `acryl-proef/` | Two 120 x 200 mm test strips (3 mm black acrylic, 1.5 mm engraving plate) that chose the top skin, the engraving plate (DECISIONS 2026-11-23): legend sizes, line widths, fader slots, MX holes 13.8/13.9/14.0. `onderframe/` holds two printed backings for the 1.5 mm strip (HWB-11), to test whether a printed frame makes it stiff enough. |
 | `proefstrip-print/` | The printed test strip (two faders, four keys) with inlay legends. |
-| `box-toetshouder/` | The key holder of the USB-MIDI box (HWB-01), not part of the desk: ten MX switches in a 1.5 mm plate, printed plate down. `key_holder.py` writes the STL without a CAD program. |
+| `testbox/` | The housing of the USB-MIDI box (HWB-01), not part of the desk: a base with a tray for the breadboard and a top plate for two faders, four keys, the encoder and the LED stick. STEP (with and without the parts) and two STLs, exported from *CMDMX HWB-01 testbox* in the owner's Fusion hub; the owner printed it in November 2026. |
 | `proefkap/`, `proefkap-flatpack/` | Early sheet-metal test hood and its flat-pack plates (DXF, STEP, JLC order zip). |
 
 ## Running the Fusion scripts

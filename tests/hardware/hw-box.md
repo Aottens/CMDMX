@@ -24,7 +24,10 @@ On the desk since 2026-11-25 (DigiKey order of 2026-11-08; the switches from Ama
 In the drawer (owner, 2026-12-29): a breadboard with 830 holes, male-male jumpers, thin flexible wire, the resistors
 (2 × 1 MΩ, 2 × 10 kΩ, 2 × 20 kΩ, 1 × 330 Ω), a micro-USB **data** cable, soldering iron and solder, heat shrink, a
 multimeter and leads for the bench supply.
-- [ ] Count them: **24 male-male jumpers** (16 whole, 8 to cut in half)
+- [ ] Count them: **29 male-male jumpers** (16 whole, 11 that lose one pin, 2 to cut in half). Those 11 must be 20 cm:
+      from key 1 or the LED stick to its hole is 10 to 15 cm
+- [ ] Countersunk screws (flat on top, as the lever passes over them): **4 × M3 × 10** for the plate and
+      **4 × M3 × 5** for the faders. Not in the drawer: any hardware shop has them
 
 ### Still to buy
 One order at Kiwi Electronics (kiwi-electronics.com, a Dutch shop, so no import), seen on 2026-12-29, incl. VAT:
@@ -43,25 +46,28 @@ Not needed to wire or test, only for a fair comparison of the switches: ten blan
 small bag was found; [keycapsss.com](https://keycapsss.com/DSA-Blank-PBT-1U-Keycaps-for-MX-Switches/KC10097-WH)
 (Germany, no import) has them at €0.80 each, stock over 10, shipping not shown.
 
-## The keys: wires on the pins, switches in a printed holder
+## The box: already printed, with a place for everything
+![The box with its parts](../../subprojects/hardware/cad/testbox/testbox.png)
 
+The owner printed it in November and the switches fit (2026-11-14). Under the top plate: two faders, four keys, the
+encoder and the LED stick. In the open tray beside it: the breadboard, with the Pico's plug to the back. Files, only for
+a second one: `testbox-base.stl` and `testbox-panel.stl` in
+[`cad/testbox/`](../../subprojects/hardware/cad/testbox/), and the STEP.
+
+**In the box, the left of the breadboard pictures is the back**, and their top is the outer side, away from the faders.
+
+### The keys: wires on their pins
 | Way | Holds when pressed | Swap a switch | Soldering | Price |
 | --- | --- | --- | --- | --- |
-| **Wires on the switch's own pins, in the holder** | yes: the plate holds the switch, the wires carry nothing | clip out, move two wires; or press the one beside it | 2 joints per switch, easy | €0 |
+| **Wires on the switch's own pins, in the box's plate** | yes: the plate holds the switch, the wires carry nothing | lift it out of the plate, move two wires | 2 joints per switch, easy | €0 |
 | Kailh hot-swap socket with wires | only as well as the glue: a socket is made to be soldered to a board, and pushing a switch in pushes the socket off | 1 second | 2 small joints per socket | about €10, 10–12 days |
 | Board with a socket per key (Adafruit 4978) | yes, when the board is held up from below | 1 second | headers on every board | €22, 10–12 days |
 | Board per key (SparkFun BOB-13773) | yes | no: the switch is soldered in | switch and headers | €27, 5–7 days |
 
 Prices and times: Opencircuit, 2026-12-29.
 
-**Chosen: the first.** The box has to show which switch feels best, and feeling needs no wire. So the holder has room
-for **all ten switches side by side**, and only four get wires. That is quicker than swapping, costs nothing and has
-the fewest parts that can come loose. A switch that wins without wires gets two joints and takes a key's place.
-
-Holder: [`box-toetshouder.stl`](../../subprojects/hardware/cad/box-toetshouder/box-toetshouder.stl), 103 × 46 × 22 mm,
-from `key_holder.py` beside it. Print it as it lies, plate on the bed, no supports, PLA or PETG, 0.2 mm. The holes are
-14.1 mm for a 14.0 mm cut-out and the plate 1.5 mm (Cherry's MX datasheet). Not printed yet: too tight or too loose,
-change `HOLE`.
+**Chosen: the first.** It costs nothing and has the fewest parts that can come loose. Feeling a switch needs no wire, so
+the three candidates and a fourth go in with wires, and the others are felt one by one in the hole of key 4.
 
 ## Dangers
 - **10 V goes into the driver board's `+` hole and nowhere else.** On the Pico, a rail or a fader pin it destroys the
@@ -84,19 +90,23 @@ The pictures and the wire tables below come from one list in `hw-box/wiring.py`,
   the name and tell Claude.
 - A meter's points do not fit in the holes: put a loose jumper in the hole and measure on its other end.
 - The long rails: any hole of the right rail will do. Go by the coloured line, not by whether it lies inside or outside.
-- *Half jumper*: a male-male jumper cut through; the cut end is soldered to the part, the pin goes in the breadboard.
+- *Soldered jumper*: a male-male jumper with one pin cut off; that end is soldered to the part, the other pin goes in
+  the breadboard.
 - The colours are a help; another colour works as well.
 
-## Step 1/8: solder and print
-No power anywhere. Heat shrink over every joint that can touch another.
-- [ ] Print the holder. Click the ten switches in; note which is where. The four for the box go at the left, two by two:
-      key 1 and 2 behind, 3 and 4 in front (the slot for the wires is at the back)
-- [ ] **Keys**: a half jumper on each of the two metal pins of those four switches. No plus or minus
-- [ ] **LED stick**: a half jumper on `DIN`, `5VDC` and one `GND`, on the flat pads on the back, at the end that says
-      **DIN** (not DOUT). The stick has no holes
+## Step 1/8: solder, and fill the box
+No power anywhere. Heat shrink over every joint that can touch another. The top plate is off, upside down on something
+soft. Every wire goes through the nearest of the three notches to the breadboard's side.
+- [ ] The breadboard fits in the tray (165 × 55 mm) with column 1 at the back, and the Pico's USB plug comes out there
+- [ ] **Keys**: click MX2A Honey, MX Illuma Brown, MX2A Silent Red and one more in the plate. Seen from the front, key 1
+      and 2 are at the back, 3 and 4 before them; 1 and 3 belong to fader 1. Which is where: ______________________
+      Then a soldered jumper on each of the two metal pins. No plus or minus
+- [ ] **LED stick**: a soldered jumper on `DIN`, `5VDC` and one `GND`, on the flat pads on the back, at the end that says
+      **DIN** (not DOUT). There are no holes for wires. It hangs on the two printed pegs, LEDs in the slot and the
+      `DIN` end at the back, so that the first four LEDs sit beside the keys; a drop of glue on the pegs
 - [ ] **Encoder**: the pins are 1.27 mm apart and marked `- A 1 2 + B` on the back. Thin wire on `-`, `A`, `+` and
-      `B`, and a half jumper at its other end. At most 3 seconds and 370 °C per pin (datasheet). `1 2` stay empty:
-      this type has no push switch
+      `B`, 10 cm long, and half a jumper at its other end. At most 3 seconds and 370 °C per pin (datasheet). `1 2` stay
+      empty: this type has no push switch. Then through the plate, nut on top
 - [ ] **Driver board**: snap **9** header pins off and solder them in the row `Vcc` … `PWMA`. **Leave the hole `VM`
       empty**, so that no 10 V reaches the breadboard. On the other side 6 pins: `MOT.B`, `GND`, `GND`, `MOT.A`
 - [ ] **Driver board, 10 V**: 25 cm red solid wire in the big hole `+` and black in the big hole `−`, beside `Vmotor`.
@@ -104,7 +114,15 @@ No power anywhere. Heat shrink over every joint that can touch another.
 - [ ] **Faders**: try a male-female wire on pin `1`. It should slide on and stay when you pull gently. The connector is
       2.5 mm, the jumpers 2.54 mm, and the datasheet does not give the pin's thickness, so this is the test.
       Does not fit: stop, the counterpart is a `CH325` housing (Bourns' name for it)
+- [ ] **Faders, room for the plugs**: with the box in front of you, the connectors point to the left. Hold fader 1 in its place with a wire on: between
+      its connector and the box's left wall is 11 mm, and the plug with its bend must fit in that. Fader 2 has 20 mm.
+      Too tight: stop and tell Claude; a window in that wall solves it
+- [ ] **Faders in the plate**: motor to the front, 2 × M3 × 5 each. Slide the lever from end to end: it touches neither
+      the slot nor a screw, and nothing rubs inside
+- [ ] Per fader a male-female wire on `1 2 3 T` and on `B` and `A`, with a strip of tape at the loose end that says which
+      (`F1 1`, `F2 B`). Tape the loose ends together per fader until their step
 - [ ] Meter on beep: no beep between neighbouring pins of the encoder, the LED pads and the driver board
+- [ ] Plate on the box, no wire pinched. Its screws wait until step 8
 
 ## Step 2/8: the Pico alone
 ![Step 2](hw-box/step-2.svg)
@@ -155,9 +173,9 @@ The chip sits across the middle at columns 42–48 with its notch to the left. E
 | 14 | male-male | hole **i20**, Pico pin 21, GP16 | hole **b43**, chip pin 2 |
 | 15 | 330 Ω | hole **c44**, chip pin 3 | hole **c50**, LED data |
 | 16 | 470 µF, stripe to − | bottom **+** rail (5 V), near column 54 | bottom **−** rail (GND), near column 54 |
-| 17 | half jumper | LED stick `DIN` | hole **a50**, LED data |
-| 18 | half jumper | LED stick `5VDC` | bottom **+** rail (5 V), near column 52 |
-| 19 | half jumper | LED stick `GND` | bottom **−** rail (GND), near column 52 |
+| 17 | soldered jumper | LED stick `DIN` | hole **a50**, LED data |
+| 18 | soldered jumper | LED stick `5VDC` | bottom **+** rail (5 V), near column 52 |
+| 19 | soldered jumper | LED stick `GND` | bottom **−** rail (GND), near column 52 |
 <!-- end -->
 
 - [ ] **Measure first** (no USB): no lasting beep between the bottom + and − rail (a short beep while the capacitor
@@ -176,14 +194,14 @@ and the notch.
 <!-- wires 4 -->
 | Nr | What | From | To |
 | --- | --- | --- | --- |
-| 20 | half jumper | key 1 | hole **a4**, Pico pin 4, GP2 |
-| 21 | half jumper | key 1 | bottom **−** rail (GND), near column 6 |
-| 22 | half jumper | key 2 | hole **a5**, Pico pin 5, GP3 |
-| 23 | half jumper | key 2 | bottom **−** rail (GND), near column 9 |
-| 24 | half jumper | key 3 | hole **a6**, Pico pin 6, GP4 |
-| 25 | half jumper | key 3 | bottom **−** rail (GND), near column 13 |
-| 26 | half jumper | key 4 | hole **a7**, Pico pin 7, GP5 |
-| 27 | half jumper | key 4 | bottom **−** rail (GND), near column 17 |
+| 20 | soldered jumper | key 1 | hole **a4**, Pico pin 4, GP2 |
+| 21 | soldered jumper | key 1 | bottom **−** rail (GND), near column 6 |
+| 22 | soldered jumper | key 2 | hole **a5**, Pico pin 5, GP3 |
+| 23 | soldered jumper | key 2 | bottom **−** rail (GND), near column 9 |
+| 24 | soldered jumper | key 3 | hole **a6**, Pico pin 6, GP4 |
+| 25 | soldered jumper | key 3 | bottom **−** rail (GND), near column 13 |
+| 26 | soldered jumper | key 4 | hole **a7**, Pico pin 7, GP5 |
+| 27 | soldered jumper | key 4 | bottom **−** rail (GND), near column 17 |
 <!-- end -->
 
 - [ ] **Measure first** (no USB, beep), red on the hole of each key, black on −: silent, beeps while pressed
@@ -199,10 +217,10 @@ pins. Two keys swapped: swap their wires in row `a`.
 <!-- wires 5 -->
 | Nr | What | From | To |
 | --- | --- | --- | --- |
-| 28 | half jumper | encoder `-` | bottom **−** rail (GND), near column 56 |
-| 29 | half jumper | encoder `+` | bottom **+** rail (5 V), near column 58 |
-| 30 | half jumper | encoder `A` | hole **a53**, encoder `A` |
-| 31 | half jumper | encoder `B` | hole **a59**, encoder `B` |
+| 28 | soldered jumper | encoder `-` | bottom **−** rail (GND), near column 56 |
+| 29 | soldered jumper | encoder `+` | bottom **+** rail (5 V), near column 58 |
+| 30 | soldered jumper | encoder `A` | hole **a53**, encoder `A` |
+| 31 | soldered jumper | encoder `B` | hole **a59**, encoder `B` |
 | 32 | 10 kΩ | hole **c53**, encoder `A` | hole **c57**, divided A |
 | 33 | 10 kΩ | hole **c59**, encoder `B` | hole **c63**, divided B |
 | 34 | 20 kΩ | hole **a57**, divided A | bottom **−** rail (GND), near column 57 |
@@ -225,9 +243,10 @@ measure again. The datasheet does not say how strong it is, and Bourns asked for
 ## Step 6/8: the faders as plain pots
 ![Step 6](hw-box/step-6.svg)
 
-Lay each fader on its flat side and tape it down. No motor wires and no `T` yet.
-- [ ] Before the wires go on, ohms between fader pins `1` and `3`: 8–12 kΩ. Between `1` and `2`: at one end near 0 Ω.
-      **That end is the bottom**: mark it with tape. The datasheet does not say which end it is
+The loose ends of `1`, `2` and `3`. The motor wires and `T` stay taped up.
+- [ ] Before the wires go in, ohms between fader pins `1` and `3`: 8–12 kΩ. Between `1` and `2`: at one end near 0 Ω.
+      **That end is the bottom** and belongs at the front, near the motor. The datasheet does not say which end it is. At
+      the back: swap `1` and `3` here, swap `B` and `A` in step 8, and tell Claude
 
 <!-- wires 6 -->
 | Nr | What | From | To |
@@ -317,6 +336,7 @@ one beside GND is `AO2` and `BO2`.
 - [ ] Fader 2 drives up, stops and comes back
 - [ ] Both at once: one motor may ask 0.8 A when it starts, so set the limit to **2 A** for two (or leave it at 1 A and
       accept that they start slower)
+- [ ] Everything off, then 4 × M3 × 10 in the plate
 
 *It does not work?* It drives the wrong way into the end: the box gives up after 1 s; output off, swap that fader's
 `B` and `A`. Nothing moves and no current flows: wire 48 or 50, or the motor wires. The current stays at the limit:
@@ -369,7 +389,8 @@ Bench supply at 10 V, current limit 2 A (step 8). The calibration knobs are cons
 - [ ] A LED colour from the palette: set `on_value` of `upper 1` to 8 in the bindings table: its LED
       lights **red** when on; 80 gives **blue** (wire-map.md)
 - [ ] A fast tap gives exactly one press and one release (no double Flash)
-- [ ] Feel, side by side in the holder: MX2A Honey, MX Illuma Brown and MX2A Silent Red, then the rest of the box.
+- [ ] Feel, side by side in the box: MX2A Honey, MX Illuma Brown and MX2A Silent Red. Then lift key 4 out with two thin
+      screwdrivers, let it hang on its wires, and click the other six in its hole one by one.
       Switch chosen for the desk: ________
 
 ## Wheel 1 (HW-22)
