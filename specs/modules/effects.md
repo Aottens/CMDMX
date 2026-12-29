@@ -218,7 +218,8 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   tracks, CUE-50) an entry with the same shape, the clock continues and size, top and BPM fade
   from A's to B's values over the attribute's fade time (CUE-14), the rest changes at once; if
   not, the effect's output crossfades from A's effect to B's (or to the plain base) over that
-  fade time. A cue list never jumps an effect on a timed Go.
+  fade time. A cue list never jumps an effect on a timed Go. An intensity shape (FX-63) that another relieves stays under it until that one
+  is all the way in, also with a shorter fade out or a Go on the way (FIX-290).
 - **FX-27** Tracking (CUE-50) tracks entries per member and attribute as it tracks values; a
   blocking cue stops a tracked effect only where it holds a value or an entry of its own.
 
