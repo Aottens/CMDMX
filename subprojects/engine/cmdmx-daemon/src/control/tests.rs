@@ -3253,3 +3253,235 @@ fn ctl_83_a_press_the_app_took_swallows_no_later_release() {
     act(&mut c, &mut e, "BCF2000", &note(24, 0));
     assert!(!swop(&e, id) && !flash(&e, id));
 }
+
+// --- CTL-16 what a lost surface held lets go (FIX-236) --------------------------------------
+
+/// `nano` with a Swop (60), a DBO (61), a Flash (63) and a `gm` (64) on momentary buttons, and a toggled
+/// Swop on slot 2 (62) and a toggled DBO (65).
+fn grip(test: &str) -> Control {
+    let dir = tmp(test);
+    let map = r#"{"name":"nano","device":"nano*","bindings":[
+      {"input":{"kind":"note","channel":1,"number":60},"action":"upper 1"},
+      {"input":{"kind":"note","channel":1,"number":61},"action":"dbo"},
+      {"input":{"kind":"note","channel":1,"number":62},"action":"upper 2","button_mode":"toggle"},
+      {"input":{"kind":"note","channel":1,"number":63},"action":"lower 1"},
+      {"input":{"kind":"note","channel":1,"number":64},"action":"gm","pickup":false},
+      {"input":{"kind":"note","channel":1,"number":65},"action":"dbo","button_mode":"toggle"}
+    ]}"#;
+    fs::write(dir.join("control/nano.json"), map).unwrap();
+    fs::write(
+        dir.join("control/other.json"),
+        map.replace("\"name\":\"nano\"", "\"name\":\"other\""),
+    )
+    .unwrap();
+    let (mut c, warnings) = Control::load(dir.join("control"), dir.join("state.json"));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    ports(&mut c, &[port("nano", true), port("nano 2", true)]);
+    for d in ["nano", "nano 2"] {
+        let on = format!(r#"{{"v":1,"cmd":"control.enable","device":"{d}","on":true}}"#);
+        req(&mut c, &on).unwrap();
+        let map = format!(r#"{{"v":1,"cmd":"control.assign","device":"{d}","mapping":"nano"}}"#);
+        req(&mut c, &map).unwrap();
+    }
+    c
+}
+
+/// Run what the control layer asks for without an input; how many commands it was.
+fn settle(c: &mut Control, e: &mut Engine) -> usize {
+    let cmds = c.commands(e, 0.0);
+    let n = cmds.len();
+    let refused = run_all(e, &mut History::default(), cmds);
+    assert!(refused.is_empty(), "{refused:?}");
+    n
+}
+
+/// `nano` goes, `nano 2` stays.
+fn pull(c: &mut Control) {
+    ports(c, &[port("nano 2", true)]);
+}
+
+fn plug(c: &mut Control) {
+    ports(c, &[port("nano", true), port("nano 2", true)]);
+}
+
+#[test]
+fn ctl_16_a_lost_device_lets_go_of_flash_swop_and_dbo_once_also_under_the_lock() {
+    for locked in [false, true] {
+        let mut c = grip(&format!("gone-{locked}"));
+        let mut e = engine();
+        let id = slot(&e, 1, 1);
+        for n in [60, 61, 63] {
+            act(&mut c, &mut e, "nano", &note(n, 127));
+        }
+        assert!(swop(&e, id) && flash(&e, id) && e.dbo());
+        c.set_locked(locked);
+        pull(&mut c);
+        assert_eq!(settle(&mut c, &mut e), 3, "locked: {locked}");
+        assert!(!swop(&e, id) && !flash(&e, id));
+        assert!(!e.dbo(), "the light comes back");
+        assert_eq!(settle(&mut c, &mut e), 0, "once");
+    }
+}
+
+#[test]
+fn ctl_16_a_press_in_the_same_tick_as_the_loss_does_not_stay_on() {
+    let mut c = grip("gone-same-tick");
+    let mut e = engine();
+    packet(&mut c, "nano", &note(60, 127));
+    packet(&mut c, "nano", &note(61, 127));
+    pull(&mut c);
+    settle(&mut c, &mut e);
+    settle(&mut c, &mut e);
+    assert!(!swop(&e, slot(&e, 1, 1)) && !e.dbo());
+}
+
+#[test]
+fn ctl_16_a_toggled_button_stays_on_and_its_next_press_switches_it_off() {
+    let mut c = grip("gone-toggle");
+    let mut e = engine();
+    let two = slot(&e, 1, 2);
+    for n in [62, 65] {
+        act(&mut c, &mut e, "nano", &note(n, 127));
+        act(&mut c, &mut e, "nano", &note(n, 0));
+    }
+    assert!(swop(&e, two) && e.dbo());
+    pull(&mut c);
+    assert_eq!(settle(&mut c, &mut e), 0);
+    assert!(swop(&e, two) && e.dbo(), "nobody holds them: they stay");
+    plug(&mut c);
+    assert_eq!(settle(&mut c, &mut e), 0);
+    for n in [62, 65] {
+        act(&mut c, &mut e, "nano", &note(n, 127));
+        act(&mut c, &mut e, "nano", &note(n, 0));
+    }
+    assert!(!swop(&e, two) && !e.dbo(), "the next press is off");
+}
+
+#[test]
+fn ctl_16_a_latch_and_a_level_stay() {
+    let mut c = grip("gone-latch");
+    let mut e = engine();
+    let id = slot(&e, 1, 1);
+    e.latch_flash(id, 0.0).unwrap();
+    act(&mut c, &mut e, "nano", &note(63, 127));
+    act(&mut c, &mut e, "nano", &note(64, 64));
+    let gm = e.grand_master();
+    pull(&mut c);
+    settle(&mut c, &mut e);
+    assert!(e.playback_state(id).unwrap().latched);
+    assert_eq!(e.grand_master(), gm);
+}
+
+#[test]
+fn ctl_16_what_another_surface_or_client_holds_stays() {
+    use cmdmx_core::playback::HandleButton;
+    let id = |e: &Engine| slot(e, 1, 1);
+    // Another surface, whichever came first.
+    for (first, then) in [("nano", "nano 2"), ("nano 2", "nano")] {
+        let mut c = grip(&format!("gone-other-{}", first.len()));
+        let mut e = engine();
+        for d in [first, then] {
+            act(&mut c, &mut e, d, &note(60, 127));
+            act(&mut c, &mut e, d, &note(61, 127));
+        }
+        pull(&mut c);
+        settle(&mut c, &mut e);
+        assert!(swop(&e, id(&e)) && e.dbo(), "{first} first");
+        act(&mut c, &mut e, "nano 2", &note(60, 0));
+        act(&mut c, &mut e, "nano 2", &note(61, 0));
+        assert!(!swop(&e, id(&e)) && !e.dbo(), "{first} first");
+    }
+    // A client that had it before the surface did.
+    let mut c = grip("gone-client-before");
+    let mut e = engine();
+    let one = id(&e);
+    e.press_button(one, HandleButton::Upper, true, 0.0).unwrap();
+    e.set_dbo(true);
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    act(&mut c, &mut e, "nano", &note(61, 127));
+    pull(&mut c);
+    settle(&mut c, &mut e);
+    assert!(swop(&e, one) && e.dbo(), "client first");
+    // A client that pressed after it: the daemon tells the control layer (`client_command`).
+    let mut c = grip("gone-client-after");
+    let mut e = engine();
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    act(&mut c, &mut e, "nano", &note(61, 127));
+    act(&mut c, &mut e, "nano", &note(63, 127));
+    c.client_command(&Command::PlaybackSwop { id: one, on: true }, &e);
+    c.client_command(&Command::DboSet { on: true }, &e);
+    pull(&mut c);
+    settle(&mut c, &mut e);
+    assert!(swop(&e, one) && e.dbo(), "client after");
+    assert!(!flash(&e, one), "the client did not press the Flash");
+}
+
+#[test]
+fn ctl_16_disabling_or_another_mapping_lets_go() {
+    let steps = [
+        r#"{"v":1,"cmd":"control.enable","device":"nano","on":false}"#,
+        r#"{"v":1,"cmd":"control.assign","device":"nano","mapping":"other"}"#,
+    ];
+    for (i, step) in steps.iter().enumerate() {
+        let mut c = grip(&format!("gone-step-{i}"));
+        let mut e = engine();
+        for n in [60, 61, 62] {
+            act(&mut c, &mut e, "nano", &note(n, 127));
+        }
+        req(&mut c, step).unwrap();
+        settle(&mut c, &mut e);
+        assert!(!swop(&e, slot(&e, 1, 1)) && !e.dbo(), "{step}");
+        assert!(swop(&e, slot(&e, 1, 2)), "the toggle stays: {step}");
+    }
+}
+
+#[test]
+fn ctl_16_assigning_the_mapping_it_has_lets_go_of_nothing() {
+    let mut c = grip("gone-same-map");
+    let mut e = engine();
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    let same = r#"{"v":1,"cmd":"control.assign","device":"nano","mapping":"nano"}"#;
+    req(&mut c, same).unwrap();
+    assert_eq!(settle(&mut c, &mut e), 0);
+    assert!(swop(&e, slot(&e, 1, 1)));
+}
+
+#[test]
+fn ctl_16_a_button_still_held_when_the_device_is_back_waits_for_its_next_press() {
+    let mut c = grip("gone-back");
+    let mut e = engine();
+    let id = slot(&e, 1, 1);
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    act(&mut c, &mut e, "nano", &note(61, 127));
+    pull(&mut c);
+    settle(&mut c, &mut e);
+    plug(&mut c);
+    // Somebody puts DBO on from the screen; the finger that was still down comes up.
+    e.set_dbo(true);
+    act(&mut c, &mut e, "nano", &note(60, 0));
+    act(&mut c, &mut e, "nano", &note(61, 0));
+    assert!(e.dbo(), "that release was already done");
+    e.set_dbo(false);
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    act(&mut c, &mut e, "nano", &note(61, 127));
+    assert!(swop(&e, id) && e.dbo());
+    act(&mut c, &mut e, "nano", &note(60, 0));
+    act(&mut c, &mut e, "nano", &note(61, 0));
+    assert!(!swop(&e, id) && !e.dbo());
+}
+
+#[test]
+fn ctl_16_a_mackie_surface_behind_an_interface_lets_go_when_it_powers_on() {
+    for locked in [false, true] {
+        let (mut c, _) = surface(&format!("gone-mc-{locked}"), &["BCF2000"]);
+        let mut e = engine();
+        let id = slot(&e, 1, 1);
+        let on = |e: &Engine| swop(e, id) || flash(e, id);
+        act(&mut c, &mut e, "BCF2000", &note(24, 127));
+        assert!(on(&e));
+        c.set_locked(locked);
+        packet(&mut c, "BCF2000", &mackie_query());
+        settle(&mut c, &mut e);
+        assert!(!on(&e), "locked: {locked}");
+    }
+}

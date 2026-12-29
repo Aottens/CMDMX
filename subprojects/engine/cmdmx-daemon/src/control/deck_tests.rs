@@ -1077,3 +1077,68 @@ fn ctl_83_a_deck_key_held_over_its_own_deck_page_lets_go_also_under_the_lock() {
         c.set_locked(false);
     }
 }
+
+// --- CTL-16 what a lost deck held lets go (FIX-236) ------------------------------------------
+
+#[test]
+fn ctl_16_a_lost_deck_lets_go_of_what_its_keys_held() {
+    for locked in [false, true] {
+        let mut e = engine();
+        let (mut c, dir) = setup(&format!("gone-{locked}"));
+        fs::write(
+            dir.join("control/mine.json"),
+            r#"{"name":"mine","device":"Stream Deck Original*","bindings":[
+              {"input":{"kind":"key","number":1},"action":"upper 1"},
+              {"input":{"kind":"key","number":2},"action":"lower 1"},
+              {"input":{"kind":"key","number":3},"action":"dbo"},
+              {"input":{"kind":"key","number":4},"action":"upper 2","button_mode":"toggle"}
+            ]}"#,
+        )
+        .unwrap();
+        c = Control::load(dir.join("control"), dir.join("state.json")).0;
+        decks(&mut c, &[(DECK, ORIGINAL)]);
+        enable(&mut c, true);
+        let j = json!({"v":1,"cmd":"control.assign","device":DECK,"mapping":"mine"}).to_string();
+        req(&mut c, &j).unwrap();
+        state(&mut c, DeckState::Ok);
+        let (one, two) = (slot(&e, 1, 1), slot(&e, 1, 2));
+        let held = |e: &Engine, id| e.playback_state(id).map(|s| (s.swop, s.flash));
+        let run = |c: &mut Control, e: &mut Engine| {
+            let mut h = cmdmx_core::undo::History::default();
+            for (dev, cmd) in c.commands(e, 0.0) {
+                crate::run_control(e, &mut h, &dev, cmd, 0.0).unwrap();
+            }
+        };
+        // One report per key: each keeps the ones before it down.
+        for keys in [&[4u16][..], &[], &[1], &[1, 2], &[1, 2, 3]] {
+            let mut bytes = vec![0u8; 17];
+            bytes[0] = 0x01;
+            for n in keys {
+                let p = usize::from(n - 1);
+                bytes[1 + p - p % 5 + (4 - p % 5)] = 1;
+            }
+            c.deck_event(
+                DeckEvent::Report {
+                    name: DECK.into(),
+                    bytes,
+                },
+                0.0,
+            );
+            run(&mut c, &mut e);
+        }
+        assert_eq!(held(&e, one), Some((true, true)));
+        assert!(e.dbo() && e.playback_state(two).unwrap().swop);
+        c.set_locked(locked);
+        decks(&mut c, &[]);
+        run(&mut c, &mut e);
+        assert_eq!(held(&e, one), Some((false, false)), "locked: {locked}");
+        assert!(!e.dbo(), "the light comes back");
+        assert!(e.playback_state(two).unwrap().swop, "the toggle stays");
+        // Back: the next press of the toggle switches it off.
+        c.set_locked(false);
+        decks(&mut c, &[(DECK, ORIGINAL)]);
+        state(&mut c, DeckState::Ok);
+        act(&mut c, &mut e, 4, true);
+        assert!(!e.playback_state(two).unwrap().swop);
+    }
+}
