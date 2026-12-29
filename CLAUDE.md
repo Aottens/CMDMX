@@ -109,9 +109,11 @@ What the session does with the risk gate's lane once its PR is open (`specs/modu
   it broke, and push; review and gate run again. At most two fix rounds; a third review with findings is red. A fix
   that needs a criterion changed is not made: the PR goes red with that question for the owner. An amber whose only
   reasons are `not recorded` is cleared by recording, not by a fix.
-- **The same kind of defect twice: go to the source** (ARV-20). When a review finds a defect of a kind an earlier review found in the same
-  subject, also in another PR, do not mend that case alone. First write the test that finds the whole kind (random shows against a model, for
-  light), or stop and put the design to the owner; then mend what it finds, at the cause.
+- **The same kind of defect twice: go to the source** (ARV-20). Before you mend a finding, look whether an earlier review, also of another
+  PR, found the same criterion broken by another combination of cases. If so, do not mend that case alone: first write the test that finds
+  the whole kind (random shows against a model, for light) and mend at the cause what it finds. Can no such test be written, or
+  does the mending need a rule for one case more, then stop and put the design to the owner. The PR says which of the two it was. A
+  finding that may wait is still recorded, not mended.
 - **Red** (ARV-12): record the findings first, then tell the owner in chat with the gate's reasons; the owner merges.
 - **Not reviewed** because a finding lies outside the diff (ARV-19): re-run the review (`gh run rerun <id>`), never
   record it.
