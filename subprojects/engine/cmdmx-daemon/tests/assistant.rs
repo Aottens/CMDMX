@@ -397,6 +397,9 @@ fn ast_07_an_assistant_change_is_an_undo_step_and_logged_once() {
         let m = until(&mut app, "the group and its undo step", |m| {
             m["type"] == "groups" || m["type"] == "undo"
         });
+        if m["type"] == "undo" {
+            assert_eq!(m["by"], "assistant", "IPC-31: {m}");
+        }
         group |= m["type"] == "groups"
             && m["groups"]
                 .as_array()

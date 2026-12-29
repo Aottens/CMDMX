@@ -18,6 +18,8 @@
 //!   to redo") when empty.
 //! - `History::undo_label() / redo_label() -> Option<&str>` (IPC-31), `len()`, `redo_len()`,
 //!   `clear()` (UNDO-13, used by the daemon).
+//! - `History::set_author(Author)`: who makes the steps from here on (IPC-31). `step()`, `by()`: the
+//!   number and the author of the step Undo would take back; `last()`: the highest number given.
 
 #![allow(
     clippy::panic,
@@ -34,7 +36,7 @@ use cmdmx_core::patch::PatchAdd;
 use cmdmx_core::playback::{Master, Playback, PlaybackRecord, Values};
 use cmdmx_core::programmer::Item;
 use cmdmx_core::programmer::Resolution;
-use cmdmx_core::undo::{History, DEPTH};
+use cmdmx_core::undo::{Author, History, DEPTH};
 use cmdmx_core::value::{Stored, Value};
 use cmdmx_core::CoreError;
 use common::{church, dmx};
@@ -755,4 +757,69 @@ fn undo_21_a_copy_undone_while_it_is_live_changes_nothing_on_stage_until_go() {
     act(&mut e, ListAction::Go, 1.0);
     assert_eq!(on(&e), (Some(4.0), None), "Go goes on");
     assert_eq!((dmx(&e, 21), dmx(&e, 22)), (128, 255));
+}
+
+// ---- IPC-31 ----------------------------------------------------------------
+
+#[test]
+fn ipc_31_steps_are_numbered_and_keep_their_number_and_author() {
+    let mut e = church();
+    let mut h = History::default();
+    assert_eq!((h.step(), h.last(), h.by()), (None, 0, None));
+    cmd(&mut h, &mut e, "201 @ 50 Enter");
+    assert_eq!(
+        (h.step(), h.last(), h.by()),
+        (Some(1), 1, Some(Author::App))
+    );
+    h.set_author(Author::Mac);
+    cmd(&mut h, &mut e, "202 @ 50 Enter");
+    assert_eq!(
+        (h.step(), h.last(), h.by()),
+        (Some(2), 2, Some(Author::Mac))
+    );
+
+    // Undone and redone by somebody else: still the same step.
+    h.set_author(Author::Assistant);
+    h.undo(&mut e).unwrap();
+    assert_eq!(
+        (h.step(), h.last(), h.by()),
+        (Some(1), 2, Some(Author::App))
+    );
+    h.redo(&mut e).unwrap();
+    assert_eq!(
+        (h.step(), h.last(), h.by()),
+        (Some(2), 2, Some(Author::Mac))
+    );
+
+    // A number is never given twice, not after an undo and not after another show opens.
+    h.undo(&mut e).unwrap();
+    cmd(&mut h, &mut e, "203 @ 50 Enter");
+    assert_eq!((h.step(), h.last()), (Some(3), 3));
+    h.clear();
+    assert_eq!((h.step(), h.last(), h.by()), (None, 3, None));
+    cmd(&mut h, &mut e, "204 @ 50 Enter");
+    assert_eq!((h.step(), h.last()), (Some(4), 4));
+}
+
+#[test]
+fn ipc_31_a_merged_step_is_of_who_added_to_it_last() {
+    let mut e = church();
+    let mut h = History::default();
+    for (author, id) in [(Author::App, 201), (Author::Remote, 202)] {
+        h.set_author(author);
+        h.edit(&mut e, "Select", Some("select"), |e| e.select_fixture(id))
+            .unwrap();
+    }
+    assert_eq!(h.len(), 1);
+    assert_eq!((h.step(), h.by()), (Some(1), Some(Author::Remote)));
+    // What changes nothing, or is refused, is nobody's.
+    h.set_author(Author::Surface);
+    h.edit(&mut e, "Select", Some("select"), |_| Ok(()))
+        .unwrap();
+    h.edit(&mut e, "Select", Some("select"), |e| e.select_fixture(9999))
+        .unwrap_err();
+    assert_eq!(
+        (h.step(), h.last(), h.by()),
+        (Some(1), 1, Some(Author::Remote))
+    );
 }

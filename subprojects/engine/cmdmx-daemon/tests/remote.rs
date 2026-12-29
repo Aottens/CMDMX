@@ -641,9 +641,10 @@ fn rmt_07_only_the_allowed_commands_and_the_console_rules_for_them() {
         &mut ws,
         json!({"cmd": "patch.name", "id": id, "name": "Front L"}),
     );
-    until(&mut app, "the undo label", |m| {
+    let step = until(&mut app, "the undo label", |m| {
         m["type"] == "undo" && m["undo"].as_str().is_some()
     });
+    assert_eq!(step["by"], "remote", "IPC-31");
     until(&mut ws, "the name", |m| {
         m["type"] == "snapshot" && m["fixtures"][0]["name"] == "Front L"
     });

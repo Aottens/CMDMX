@@ -8,8 +8,28 @@ use crate::CoreError;
 /// UNDO-08: steps kept in each list.
 pub const DEPTH: usize = 100;
 
+/// IPC-31: who made a step.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Author {
+    /// A client on this Mac.
+    #[default]
+    App,
+    /// A network client (LNK-07).
+    Mac,
+    /// The web remote (RMT-07).
+    Remote,
+    /// AST-04.
+    Assistant,
+    /// A control surface.
+    Surface,
+}
+
 #[derive(Debug)]
 struct Step {
+    /// IPC-31: kept through undo and redo.
+    number: u64,
+    by: Author,
     label: String,
     state: EditState,
 }
@@ -20,6 +40,10 @@ pub struct History {
     redo: VecDeque<Step>,
     /// UNDO-05: the coalescing key of the last edit, `None` after anything else.
     last_key: Option<String>,
+    /// IPC-31: the highest number given, never given twice.
+    last: u64,
+    /// IPC-31: who makes the edits from here on.
+    author: Author,
 }
 
 fn push(list: &mut VecDeque<Step>, step: Step) {
@@ -50,14 +74,19 @@ impl History {
         engine.note_edit();
         let merge = key.is_some() && self.last_key.as_deref() == key && !self.undo.is_empty();
         if !merge {
+            self.last = self.last.saturating_add(1);
             push(
                 &mut self.undo,
                 Step {
+                    number: self.last,
+                    by: self.author,
                     label: label.to_string(),
                     state: before,
                 },
             );
             self.redo.clear();
+        } else if let Some(step) = self.undo.back_mut() {
+            step.by = self.author;
         }
         self.last_key = key.map(str::to_string);
         result
@@ -99,6 +128,8 @@ impl History {
         push(
             other,
             Step {
+                number: step.number,
+                by: step.by,
                 label: step.label,
                 state: current,
             },
@@ -113,6 +144,26 @@ impl History {
 
     pub fn redo_label(&self) -> Option<&str> {
         self.redo.back().map(|s| s.label.as_str())
+    }
+
+    /// IPC-31: who makes the edits from here on.
+    pub fn set_author(&mut self, author: Author) {
+        self.author = author;
+    }
+
+    /// IPC-31: the number of the step Undo would take back.
+    pub fn step(&self) -> Option<u64> {
+        self.undo.back().map(|s| s.number)
+    }
+
+    /// IPC-31: who made that step, or added to it last.
+    pub fn by(&self) -> Option<Author> {
+        self.undo.back().map(|s| s.by)
+    }
+
+    /// IPC-31: the highest number given so far.
+    pub fn last(&self) -> u64 {
+        self.last
     }
 
     pub fn len(&self) -> usize {

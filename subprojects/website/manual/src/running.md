@@ -248,6 +248,10 @@ there, perhaps by the last operator. Until you make an edit yourself, the softke
 with the step's name, and Undo or Command-Z asks first: "Undo Edit cue, done before this app opened? Undo
 again to go ahead". A second Undo does it. After your first edit, Undo works at once again.
 
+It asks the same way when somebody else made the step while your app was open, and then says who: "done on the
+other Mac", "done on a phone or tablet", "done by the assistant", "done from a surface", or "done outside this app"
+for CMDMXVIZ on the same Mac.
+
 ## Help
 
 The **Help** function key, *Help › CMDMX Manual* and ⌘? open this manual in your browser. It is the

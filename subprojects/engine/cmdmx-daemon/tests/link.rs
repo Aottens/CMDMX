@@ -732,3 +732,60 @@ fn lnk_12_what_names_a_file_on_mac_2_is_refused_from_the_network_only() {
     let v = library_answer(&mut app, &gdtf);
     assert!(!error_text(&v).starts_with("Do this on"), "{v}");
 }
+
+/// The `undo` delta after `cmd`, sent by `from` and seen by `app`.
+fn step_of(from: &mut Ws, app: &mut Ws, cmd: Value, by: &str) -> Value {
+    send(from, cmd);
+    until(app, by, |m| m["type"] == "undo" && m["by"] == by)
+}
+
+#[test]
+fn ipc_31_a_step_says_which_mac_made_it() {
+    let (dir, d, mut app, snap, port) = console("ipc31-mac");
+    assert_eq!(snap["undo"]["last"], 0);
+    let run = snap["undo"]["run"].clone();
+    assert!(run.as_str().is_some_and(|r| !r.is_empty()), "{run}");
+    let (mut mac2, _) = logged_in(port);
+    // `step_of` borrows both, so this Mac's own edits come from a second app client (CMDMXVIZ, say).
+    let mut viz = connect_ipc_of(&mut app);
+    recv(&mut viz);
+
+    let one = step_of(
+        &mut viz,
+        &mut app,
+        json!({"cmd": "group.delete", "group": 4}),
+        "app",
+    );
+    assert_eq!(
+        (&one["step"], &one["last"], &one["run"]),
+        (&json!(1), &json!(1), &run)
+    );
+    let two = step_of(
+        &mut mac2,
+        &mut app,
+        json!({"cmd": "group.delete", "group": 3}),
+        "mac",
+    );
+    assert_eq!(two["step"], 2);
+    // Undo by the other Mac: the step before it is this Mac's again.
+    let back = step_of(&mut mac2, &mut app, json!({"cmd": "undo"}), "app");
+    assert_eq!((&back["step"], &back["last"]), (&json!(1), &json!(2)));
+    let (_, seen) = logged_in(port);
+    assert_eq!(seen["undo"]["step"], 1, "a snapshot has it too");
+    assert_eq!(seen["undo"]["by"], "app");
+
+    // Another show: no step, and the numbers go on.
+    send(&mut viz, json!({"cmd": "show.new", "name": "Other"}));
+    let new = until(&mut app, "the new show", |m| m["type"] == "snapshot");
+    assert_eq!(
+        (&new["undo"]["step"], &new["undo"]["last"]),
+        (&Value::Null, &json!(2))
+    );
+    assert_eq!(new["undo"]["run"], run);
+
+    // Another start is another run.
+    drop(d);
+    let ipc = free_port();
+    let _d = daemon(&dir, ipc);
+    assert_ne!(snapshot(ipc)["undo"]["run"], run);
+}
