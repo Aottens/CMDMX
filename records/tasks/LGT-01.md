@@ -1,6 +1,6 @@
 # LGT-01
 
-Status: todo
+Status: doing
 Size: M
 Group: one-light
 Spec: ENG-28, ENG-29, ENG-31, ENG-32
