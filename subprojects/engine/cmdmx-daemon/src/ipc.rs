@@ -50,6 +50,7 @@ use cmdmx_core::programmer::{
     GroupId, GroupRecordMode, Item, ProgrammerSettingsChange, ProgrammerView, Resolution,
 };
 use cmdmx_core::timeline::{AtEnd, Grid, Marker, Put, Timeline, TimelineChange};
+use cmdmx_core::undo::Author;
 use cmdmx_core::value::{Stored, Value};
 use cmdmx_core::zone::{Content, LayerSet, Rect, ZoneId, ZoneSet};
 use cmdmx_core::CoreError;
@@ -979,11 +980,24 @@ pub enum Command {
     Redo,
 }
 
-/// IPC-31: the labels of the next undo and redo step, `None` when there is none.
+/// IPC-31: the next undo and redo step, `None` when there is none.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct UndoInfo {
     pub undo: Option<String>,
     pub redo: Option<String>,
+    /// The number of the step Undo would take back.
+    pub step: Option<u64>,
+    /// The highest number given so far.
+    pub last: u64,
+    /// New at every start of the daemon; shared, so the tick does not copy it.
+    #[serde(serialize_with = "serialize_str")]
+    pub run: Arc<str>,
+    /// Who made `step`.
+    pub by: Option<Author>,
+}
+
+fn serialize_str<S: serde::Serializer>(s: &Arc<str>, out: S) -> Result<S::Ok, S::Error> {
+    out.serialize_str(s)
 }
 
 /// IPC-27: the fields of `playback.options` `list`, each optional.
@@ -1285,6 +1299,8 @@ impl Drop for AssistantGone<'_> {
 }
 
 pub enum Event {
+    /// IPC-31: an event from a client that is not the app on this Mac, with who it is.
+    From(Author, Box<Event>),
     Connected(SyncSender<Vec<String>>),
     Command(Command),
     /// AST-04: an assistant client connected (`true`) or went.
@@ -5733,7 +5749,7 @@ impl Published {
         }
     }
 
-    /// IPC-31: a delta only when the labels differ from the last ones published.
+    /// IPC-31: a delta only when something differs from what was published last.
     pub fn undo_delta(&mut self, info: &UndoInfo) -> Option<String> {
         if self.undo == *info {
             return None;
@@ -5744,6 +5760,10 @@ impl Published {
             "type": "undo",
             "undo": info.undo,
             "redo": info.redo,
+            "step": info.step,
+            "last": info.last,
+            "run": &*info.run,
+            "by": info.by,
         })))
     }
 
@@ -6617,13 +6637,37 @@ pub fn attach_profile(lib: &RwLock<Option<Library>>, cmd: Command) -> Command {
     }
 }
 
+/// IPC-31: one client's way to the tick; every event it sends says who the client is.
+struct Tagged<'a> {
+    events: &'a Sender<Event>,
+    by: std::cell::Cell<Author>,
+}
+
+impl Tagged<'_> {
+    /// `Err` when the tick is gone.
+    fn send(&self, event: Event) -> Result<(), ()> {
+        let sent = self.events.send(match self.by.get() {
+            // The tick takes an untagged event for this Mac's app.
+            Author::App => event,
+            by => Event::From(by, Box::new(event)),
+        });
+        sent.map_err(drop)
+    }
+}
+
 /// IPC-59: a number per connection, for the view it watches.
 static CLIENTS: AtomicU64 = AtomicU64::new(1);
 
 impl Context {
     /// IPC-01..: the loop of one app client after its handshake.
     pub(crate) fn serve(&self, mut ws: tungstenite::WebSocket<TcpStream>, peer: &Peer) {
-        let events = &self.events;
+        let events = &Tagged {
+            events: &self.events,
+            by: std::cell::Cell::new(match peer {
+                Peer::Loopback => Author::App,
+                Peer::Network { .. } => Author::Mac,
+            }),
+        };
         let library = &*self.library;
         let shows = &*self.shows;
         let started = self.started;
@@ -6638,7 +6682,7 @@ impl Context {
         // here would stop `out` from reporting that the tick dropped this client (IPC-07).
         let (reply, replies) = sync_channel::<String>(QUEUE);
         let client = CLIENTS.fetch_add(1, Ordering::Relaxed);
-        let _stop = StopFollowing(events, client);
+        let _stop = StopFollowing(&self.events, client);
         // LNK-04: the tick learns of a network client here and, by the guard, when its thread ends.
         let _left = match peer {
             Peer::Network { name, address, .. } => {
@@ -6650,7 +6694,7 @@ impl Context {
                 if events.send(Event::LinkClient(joined)).is_err() {
                     return;
                 }
-                Some(LinkGone(events, client))
+                Some(LinkGone(&self.events, client))
             }
             Peer::Loopback => None,
         };
@@ -6695,10 +6739,11 @@ impl Context {
                     // AST-04
                     Ok(Command::Hello { client }) => {
                         if assistant.is_none() && client.as_deref() == Some("assistant") {
+                            events.by.set(Author::Assistant);
                             if events.send(Event::Assistant(true)).is_err() {
                                 return;
                             }
-                            assistant = Some(AssistantGone(events));
+                            assistant = Some(AssistantGone(&self.events));
                         }
                     }
                     // IPC-50: the requests that write a file are refused before they run.
@@ -13920,10 +13965,17 @@ mod tests {
             &serde_json::Value::Null,
             false,
         ));
-        assert_eq!(v["undo"], json!({"undo": null, "redo": null}));
+        assert_eq!(
+            v["undo"],
+            json!({"undo": null, "redo": null, "step": null, "last": 0, "run": "", "by": null})
+        );
         let some = UndoInfo {
             undo: Some("Clear".into()),
             redo: Some("Wheel Pan".into()),
+            step: Some(7),
+            last: 8,
+            run: "a".into(),
+            by: Some(cmdmx_core::undo::Author::Remote),
         };
         let v = parse(&snapshot(
             &engine(),
@@ -13936,24 +13988,43 @@ mod tests {
             &serde_json::Value::Null,
             false,
         ));
-        assert_eq!(v["undo"], json!({"undo": "Clear", "redo": "Wheel Pan"}));
+        assert_eq!(
+            v["undo"],
+            json!({"undo": "Clear", "redo": "Wheel Pan", "step": 7, "last": 8, "run": "a", "by": "remote"})
+        );
     }
 
     #[test]
-    fn ipc_31_undo_delta_only_when_a_label_changes() {
+    fn ipc_31_undo_delta_only_when_something_of_it_changes() {
         let e = engine();
         let mut published = Published::new(&e, &[], &show_state());
         assert_eq!(published.undo_delta(&UndoInfo::default()), None);
         let info = UndoInfo {
             undo: Some("Clear".into()),
             redo: None,
+            step: Some(1),
+            last: 1,
+            run: "a".into(),
+            by: Some(cmdmx_core::undo::Author::App),
         };
         let d = published.undo_delta(&info).unwrap();
         assert_eq!(
             parse(&d),
-            json!({"v":1,"type":"undo","undo":"Clear","redo":null})
+            json!({"v":1,"type":"undo","undo":"Clear","redo":null,"step":1,"last":1,"run":"a","by":"app"})
         );
         assert_eq!(published.undo_delta(&info), None, "no change, no delta");
+        // The same label twice: another step, and a step somebody else added to.
+        let next = UndoInfo {
+            step: Some(2),
+            last: 2,
+            ..info
+        };
+        assert_eq!(parse(&published.undo_delta(&next).unwrap())["step"], 2);
+        let theirs = UndoInfo {
+            by: Some(cmdmx_core::undo::Author::Mac),
+            ..next
+        };
+        assert_eq!(parse(&published.undo_delta(&theirs).unwrap())["by"], "mac");
     }
 
     // ---- VS2-05: IPC-33 ----------------------------------------------------------------

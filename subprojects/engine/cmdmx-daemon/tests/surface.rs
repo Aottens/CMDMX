@@ -185,3 +185,27 @@ fn ipc_64_only_the_following_client_gets_surface_keys_and_a_gone_app_refuses_the
         m["type"] == "warning" && m["message"] == "Record on OSC needs the CMDMX app"
     });
 }
+
+#[test]
+fn ipc_31_a_step_from_a_surface_says_so() {
+    let dir = folder("ipc31-surface");
+    let (port, osc_port) = (free_port(), free_port());
+    let _daemon = daemon(&dir, port);
+    let mut app = connect(port);
+    recv(&mut app);
+    send(
+        &mut app,
+        json!({"cmd": "control.osc", "enabled": true, "port": osc_port}),
+    );
+    std::thread::sleep(Duration::from_millis(500));
+    let surface = UdpSocket::bind("127.0.0.1:0").unwrap();
+    send(
+        &mut app,
+        json!({"cmd": "programmer.command", "tokens": ["1", "@", "50", "Enter"]}),
+    );
+    let step = until(&mut app, "the app's step", |m| m["type"] == "undo");
+    assert_eq!(step["by"], "app", "{step}");
+    tap(&surface, osc_port, "key/clear");
+    let step = until(&mut app, "the step", |m| m["type"] == "undo");
+    assert_eq!(step["by"], "surface", "{step}");
+}

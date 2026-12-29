@@ -40,7 +40,9 @@ Setup:
 - [ ] A fader on Mac 2 moves on Mac 1; a fader on Mac 1 moves on Mac 2.
 - [ ] A fixture selected on Mac 2 is selected on Mac 1 and the other way round (one selection).
 - [ ] A group recorded on Mac 2 shows in Mac 1's Groups window; Undo on Mac 1 removes it on both (one undo; while
-      Mac 1 has made no edit of its own, UI-79 asks for a second Undo, FIX-78).
+      Mac 1 has made no edit of its own, UI-79 asks for a second Undo).
+- [ ] That question on Mac 1 says "Undo Record group n, done on the other Mac? Undo again to go ahead" and the softkey has no
+      "(earlier)", also after a fader was moved on Mac 1; the same on Mac 2 for a step of Mac 1 (UI-79).
 - [ ] Mac 1's workspace and screen do not follow Mac 2's (each app keeps its own).
 - [ ] No `surface.follow` or `surface.armed` comes from Mac 2 (LNK-09).
 

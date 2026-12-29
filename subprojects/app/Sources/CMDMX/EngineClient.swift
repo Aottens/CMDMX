@@ -1311,6 +1311,12 @@ struct Tolerant<T: Decodable>: Decodable {
 private struct UndoLabels: Decodable {
     let undo: String?
     let redo: String?
+    /// The step Undo would take back, the highest number given, the daemon's run and who made the step;
+    /// all nil from an older engine.
+    let step: Int?
+    let last: Int?
+    let run: String?
+    let by: String?
 }
 
 private struct SnapshotUndo: Decodable { let undo: Tolerant<UndoLabels>? }
@@ -2070,10 +2076,18 @@ final class EngineClient {
     /// UI-79: this app has sent an edit of its own; until then the undo history may hold earlier work.
     private(set) var ownEdit = false
     private var editSent = false
-    /// UI-79: the label a first Undo asked to confirm.
+    /// UI-79: the step (its number, else its label) and author a first Undo asked to confirm.
     private var undoAsked: String?
-    /// UI-79: the Undo key reads "(earlier)" until this app has edited.
-    var undoEarlier: Bool { !ownEdit && undoLabel != nil }
+    /// IPC-31: `step`, `by` and `last` of the step Undo would take back; no view reads them.
+    @ObservationIgnored private var undoStep: Int?
+    @ObservationIgnored private var undoBy: String?
+    @ObservationIgnored private var undoLast: Int?
+    /// UI-79: the daemon's run, and `last` of the first snapshot; 0 once the run has changed.
+    @ObservationIgnored private var undoOpened: (run: String?, last: Int?)?
+    /// UI-79: the step Undo would take back was made while this app was open.
+    private var undoSinceOpen = false
+    /// UI-79: the Undo key reads "(earlier)" until this app has edited, unless the step is newer than this app.
+    var undoEarlier: Bool { !ownEdit && undoLabel != nil && !undoSinceOpen }
     /// UI-80: the text of the last engine notice, so a change of workspace or screen can end it.
     private var noticeText: String?
     private(set) var redoLabel: String?
@@ -3083,16 +3097,40 @@ final class EngineClient {
     }
 
     /// UNDO-19: confirm with the label the key showed; a refusal arrives as a warning and overwrites.
-    /// UI-79: while the history may hold work from before this app opened, the first Undo asks twice.
+    /// UI-79: until this app has edited, the step may be someone else's or older, so the first Undo asks twice.
     func undo() {
-        if undoEarlier, let label = undoLabel, undoAsked != label {
-            undoAsked = label
-            say("Undo \(label), done before this app opened? Undo again to go ahead")
-            return
+        if !ownEdit, let label = undoLabel {
+            let asked = "\(undoStep.map(String.init) ?? label)|\(undoBy ?? "")"
+            if undoAsked != asked {
+                undoAsked = asked
+                say("Undo \(label), \(undoSinceOpen ? undoWho : "done before this app opened")? Undo again to go ahead")
+                return
+            }
         }
         undoAsked = nil
         lastMessage = undoLabel.map { "Undone: \($0)" }; sendJSON("undo")
     }
+    /// UI-79: who made a step that is newer than this app.
+    private var undoWho: String {
+        switch undoBy {
+        case "mac": "done on the other Mac"
+        case "app" where linkConsole != nil: "done on the other Mac"
+        case "remote": "done on a phone or tablet"
+        case "assistant": "done by the assistant"
+        case "surface": "done from a surface"
+        default: "done outside this app"
+        }
+    }
+
+    /// IPC-31: snapshot and delta alike. Views are only told what changed (UI-70).
+    private func setUndo(_ labels: UndoLabels?) {
+        if undoLabel != labels?.undo { undoLabel = labels?.undo }
+        if redoLabel != labels?.redo { redoLabel = labels?.redo }
+        undoStep = labels?.step; undoBy = labels?.by; undoLast = labels?.last
+        let since = if let step = undoStep, let opened = undoOpened?.last { step > opened } else { false }
+        if undoSinceOpen != since { undoSinceOpen = since }
+    }
+
     /// UI-80: a notice goes when the workspace or the screen changes; a warning or error stays.
     func endNotice() { if lastMessage == noticeText { lastMessage = nil }; noticeText = nil }
     func redo() { lastMessage = redoLabel.map { "Redone: \($0)" }; sendJSON("redo") }
@@ -3513,7 +3551,13 @@ final class EngineClient {
             assistantAllowed = incoming.assistant?.value?.allowed ?? false
             assistantConnected = incoming.assistant?.value?.connected ?? 0
             let labels = (try? JSONDecoder().decode(SnapshotUndo.self, from: data))?.undo?.value
-            undoLabel = labels?.undo; redoLabel = labels?.redo
+            // UI-79: every step of another run (a restart, or another Mac's engine) is made since this app opened.
+            if let opened = undoOpened {
+                if opened.run != labels?.run { undoOpened = (labels?.run, 0); undoAsked = nil }
+            } else {
+                undoOpened = (labels?.run, labels?.last)
+            }
+            setUndo(labels)
             let entries = (try? JSONDecoder().decode(OutputEntries.self, from: data))?.output ?? []
             live.set(entries.compactMap(\.value), replacing: true)
             // UI-39: merge, the app keeps earlier lines across a daemon restart; known lines are skipped.
@@ -3544,10 +3588,15 @@ final class EngineClient {
                 rebuildSlots()
             }
         case "undo":
-            if let labels = try? JSONDecoder().decode(UndoLabels.self, from: data) { undoLabel = labels.undo; redoLabel = labels.redo }
-            // ponytail: the delta has no author, so a non-edit command from this app followed by another client's edit also
-            // counts; asking twice stays the safe side when an own edit leaves the label unchanged (no delta). Not reset on reconnect.
-            if editSent { ownEdit = true }
+            if let labels = try? JSONDecoder().decode(UndoLabels.self, from: data) {
+                // UI-79: a new step, or one somebody added to; an Undo or Redo gives another step and no new number.
+                let edit = labels.last == nil || labels.last != undoLast || labels.step == undoStep
+                // ponytail: `by` names a kind of client: an edit in CMDMXVIZ on this Mac after a fader move here still
+                // counts as this app's. Not reset on reconnect.
+                let mine = labels.by == nil || labels.by == (linkConsole == nil ? "app" : "mac")
+                if editSent, edit, mine, !ownEdit { ownEdit = true }
+                setUndo(labels)
+            }
         case "programmer":
             // IPC-12: the delta carries the IPC-11 fields at top level.
             if let state = try? JSONDecoder().decode(ProgrammerState.self, from: data) { programmer = state }

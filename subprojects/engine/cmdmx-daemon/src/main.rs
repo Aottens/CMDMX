@@ -73,7 +73,7 @@ use cmdmx_core::patch::Fixture;
 use cmdmx_core::playback::Playback;
 use cmdmx_core::profile::Profile;
 use cmdmx_core::programmer::Item;
-use cmdmx_core::undo::History;
+use cmdmx_core::undo::{Author, History};
 use cmdmx_core::CoreError;
 const TICK: Duration = Duration::from_millis(25);
 /// The Art-Net UDP port; real nodes answer RDM here.
@@ -290,7 +290,11 @@ fn main() {
     pending.extend(link_warnings);
     let (library_tx, library_warnings) = std::sync::mpsc::channel::<String>();
     let mut history = History::default();
+    // IPC-31: tells one start of the daemon from another.
+    let run_id: Arc<str> = uuid_v4().into();
     let mut published = ipc::Published::new(&engine, outputs.statuses(), &autosave.state());
+    // IPC-31: the snapshot carries the run; no `undo` delta until something is done.
+    let _ = published.undo_delta(&undo_info(&history, &run_id));
     let mut feed = live::Feed::new(&engine);
     let mut timeline_feed = live::PositionFeed::new(&engine);
     let mut timecode_feed = live::TimecodeFeed::new(sound.info());
@@ -316,6 +320,12 @@ fn main() {
         // IPC-07: commands and new clients are drained here, never waited for.
         while let Ok(event) = events.try_recv() {
             undimmed_check = true;
+            // IPC-31: whose steps these are; an untagged event is this Mac's app.
+            let (author, event) = match event {
+                ipc::Event::From(author, event) => (author, *event),
+                event => (Author::App, event),
+            };
+            history.set_author(author);
             // AST-05, AST-07: an assistant's command is the app's from here on, once it is allowed;
             // its log line is printed below once the engine ran it without a refusal.
             let mut assistant_line = None;
@@ -367,7 +377,7 @@ fn main() {
                             &engine,
                             outputs.statuses(),
                             &autosave.state(),
-                            &undo_info(&history),
+                            &undo_info(&history, &run_id),
                             &control.snapshot(),
                             clients.messages(),
                             lock.is_on(),
@@ -457,10 +467,10 @@ fn main() {
                     std::thread::spawn(move || {
                         let (added, warnings) = media::import_many(&paths, &dir, &helper);
                         for w in warnings {
-                            drop(tx.send(Worked::Command(Err(w))));
+                            drop(tx.send(Worked::Command(author, Err(w))));
                         }
                         if !added.is_empty() {
-                            drop(tx.send(Worked::Imported(show, added, timeline)));
+                            drop(tx.send(Worked::Imported(author, show, added, timeline)));
                         }
                     });
                     continue;
@@ -478,11 +488,11 @@ fn main() {
                     std::thread::spawn(move || {
                         let (mut added, warnings) = media::import_many(&[path], &dir, &helper);
                         for w in warnings {
-                            drop(tx.send(Worked::Command(Err(w))));
+                            drop(tx.send(Worked::Command(author, Err(w))));
                         }
                         if let Some(new) = added.pop() {
                             let cmd = ipc::Command::MediaReplaced { media, new };
-                            drop(tx.send(Worked::Command(Ok(cmd))));
+                            drop(tx.send(Worked::Command(author, Ok(cmd))));
                         }
                     });
                     continue;
@@ -494,7 +504,7 @@ fn main() {
                             std::thread::spawn(move || {
                                 let r = media::relink(&m, Path::new(&path), &dir)
                                     .map(|file| ipc::Command::MediaRelinked { media, file });
-                                drop(tx.send(Worked::Command(r)));
+                                drop(tx.send(Worked::Command(author, r)));
                             });
                         }
                         None => warn(&mut clients, &format!("media {media} (not in the show)")),
@@ -951,12 +961,12 @@ fn main() {
                         timeline_feed = live::PositionFeed::new(&engine);
                         timecode_feed = live::TimecodeFeed::new(sound.info());
                         // The snapshot below carries the labels; no `undo` delta for them.
-                        let _ = published.undo_delta(&undo_info(&history));
+                        let _ = published.undo_delta(&undo_info(&history, &run_id));
                         clients.broadcast(&ipc::snapshot_with_assistant(
                             &engine,
                             outputs.statuses(),
                             &state,
-                            &undo_info(&history),
+                            &undo_info(&history, &run_id),
                             &control.snapshot(),
                             clients.messages(),
                             lock.is_on(),
@@ -984,8 +994,8 @@ fn main() {
                     }
                     Ok(())
                 }
-                // Turned into `Command` above.
-                ipc::Event::AssistantCommand { .. } => Ok(()),
+                // Turned into `Command` above, and unwrapped.
+                ipc::Event::AssistantCommand { .. } | ipc::Event::From(..) => Ok(()),
                 ipc::Event::Command(cmd) => {
                     let updated = match &cmd {
                         ipc::Command::PatchUpdateProfile { profile, .. } => Some(profile.clone()),
@@ -1039,6 +1049,7 @@ fn main() {
                         drop(reply.try_send(ipc::warning("The view changed, tap again", &wall)));
                         continue;
                     } else {
+                        history.set_author(Author::Remote);
                         run_client(&mut control, &mut engine, &mut history, cmd, now)
                             .map_err(|e| e.to_string())
                     };
@@ -1066,6 +1077,7 @@ fn main() {
         while let Ok(event) = osc_in.try_recv() {
             control.osc_event(event, now);
         }
+        history.set_author(Author::Surface);
         for (device, cmd) in control.commands(&engine, now) {
             // CTL-73: `key lock` locks like the app's command (IPC-65).
             if let ipc::Command::LockSet { on, code } = &cmd {
@@ -1106,7 +1118,8 @@ fn main() {
         // ZON-12: what the media workers finished, as an undo step like the image commands.
         while let Ok(done) = media_done.try_recv() {
             match done {
-                Worked::Imported(show, added, timeline) => {
+                Worked::Imported(author, show, added, timeline) => {
+                    history.set_author(author);
                     undimmed_check = true;
                     // TML-15: the timeline the files were dropped on is gone, or another show is open
                     // (the same id is another timeline there): import them anyway.
@@ -1125,13 +1138,14 @@ fn main() {
                         warn(&mut clients, &e.to_string());
                     }
                 }
-                Worked::Command(Ok(cmd)) => {
+                Worked::Command(author, Ok(cmd)) => {
+                    history.set_author(author);
                     undimmed_check = true;
                     if let Err(e) = run(&mut engine, &mut history, cmd, now) {
                         warn(&mut clients, &e.to_string());
                     }
                 }
-                Worked::Command(Err(e)) | Worked::Collect(Err(e)) => warn(&mut clients, &e),
+                Worked::Command(_, Err(e)) | Worked::Collect(Err(e)) => warn(&mut clients, &e),
                 // MED-02, 06: live state, not an undo step; a result of an earlier show is dropped.
                 Worked::Still {
                     show,
@@ -1296,7 +1310,7 @@ fn main() {
             clients.broadcast(&ipc::editing_delta(&last_editing));
         }
         // IPC-31: the undo delta goes before the others.
-        if let Some(msg) = published.undo_delta(&undo_info(&history)) {
+        if let Some(msg) = published.undo_delta(&undo_info(&history, &run_id)) {
             clients.broadcast(&msg);
         }
         clients.broadcast_all(published.diff(&engine, outputs.statuses(), &autosave.state()));
@@ -1724,11 +1738,12 @@ fn rdm_targets(
 
 /// What a worker thread of the media library hands back to the loop (MLB-01).
 enum Worked {
-    /// An import or relink: a command to run (one undo step), or a warning.
-    Command(Result<ipc::Command, String>),
+    /// An import or relink: who asked (IPC-31), and a command to run (one undo step) or a warning.
+    Command(Author, Result<ipc::Command, String>),
     /// MED-01, TML-15: the files that came in, for the show with this number and the timeline they
     /// were dropped on.
     Imported(
+        Author,
         u64,
         Vec<cmdmx_core::zone::Media>,
         Option<cmdmx_core::playback::PlaybackId>,
@@ -3100,10 +3115,14 @@ fn run_control(
 }
 
 /// IPC-31
-fn undo_info(history: &History) -> ipc::UndoInfo {
+fn undo_info(history: &History, run: &Arc<str>) -> ipc::UndoInfo {
     ipc::UndoInfo {
         undo: history.undo_label().map(str::to_string),
         redo: history.redo_label().map(str::to_string),
+        step: history.step(),
+        last: history.last(),
+        run: Arc::clone(run),
+        by: history.by(),
     }
 }
 
