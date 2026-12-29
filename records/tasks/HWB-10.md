@@ -1,6 +1,6 @@
 # HWB-10
 
-Status: done (2026-12-29, #0)
+Status: done (2026-12-29, #661)
 Size: M
 Group: hardware
 Spec: HW-53, 54, 56, 57, 58

@@ -1,6 +1,6 @@
 # HWB-11
 
-Status: done (2026-12-29, #0)
+Status: done (2026-12-29, #661)
 Size: S
 Group: hardware
 Spec: HW-50, 53
