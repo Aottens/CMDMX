@@ -16,7 +16,9 @@ use cmdmx_core::engine::Engine;
 use cmdmx_core::playback::{
     Cue, CueNumber, FaderMode, Kind, ListAction, ListOptions, Playback, Priority, Track, Values,
 };
+use cmdmx_core::scenario::{build_engine, Scenario};
 use common::dmx;
+use serde_json::{json, Value};
 
 const TICK: f64 = 0.025;
 /// Par 201 of the church rig.
@@ -294,6 +296,23 @@ fn eng_28_a_release_while_another_high_look_comes_in_does_not_show_the_one_below
     r.stays(8.0, 0.0, 0.0);
 }
 
+#[test]
+fn eng_28_a_lamp_in_hand_is_no_change_over() {
+    // The par is held by hand while a High look comes in under it; let go halfway it shows the mix.
+    let mut r = Run::over(1.0);
+    common::select(&mut r.0, &[201]);
+    r.0.set_programmer_value(201, "Dimmer", 1.0).unwrap();
+    r.high(2, vec![cue(1.0, at(0.0), 4.0)]);
+    r.fader(1.0, 2, 1.0);
+    r.is(2.0, 1.0);
+    r.at(3.0, |e| {
+        e.clear_selection();
+        e.clear();
+    });
+    r.is(3.0, 0.5);
+    r.is(5.0, 0.0);
+}
+
 // ---- letting go ------------------------------------------------------------------------------
 
 #[test]
@@ -387,4 +406,150 @@ fn eng_28_a_swop_below_silences_the_hold_above() {
     r.fader(1.0, 2, 1.0);
     r.at(2.0, |e| e.set_swop(3, true, 2.0).unwrap());
     r.is(2.0, 1.0);
+}
+
+// ---- effects ---------------------------------------------------------------------------------
+
+/// Par 201 at DMX 1: a Normal look at full, and a High playback that comes in over 4 s.
+fn with_effects(below: Value, above: Value) -> Engine {
+    let scenario: Scenario = serde_json::from_value(json!({
+        "spec": "ENG-28",
+        "profiles": { "par": { "manufacturer": "T", "model": "T", "source": "channel-list", "modes": [ {
+            "name": "m", "footprint": 1, "cells": [],
+            "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 } ] } ] } },
+        "patch": [ { "id": 201, "profile": "par", "universe": 1, "address": 1 } ],
+        "playbacks": [
+            { "id": 1, "cues": [ below ] },
+            { "id": 2, "priority": "High", "cues": [ above ] },
+        ],
+        "expect": [],
+    }))
+    .unwrap();
+    let mut e = build_engine(&scenario).unwrap();
+    e.set_fader(1, 1.0, 0.0).unwrap();
+    e
+}
+
+/// A standing (0 BPM) sine on the Dimmer of par 201.
+fn still(blend: &str, size: f32) -> Value {
+    json!([ { "shape": { "Wave": "Sine" }, "attributes": ["Dimmer"], "members": ["201"], "blend": blend,
+        "params": { "size": size, "bpm": 0.0, "mode": "Absolute" } } ])
+}
+
+/// Par 201 before, at, halfway and after the fade in of playback 2, fired at t = 1.
+fn taking_over(e: &mut Engine) -> [u8; 4] {
+    let mut t = 0.0;
+    let mut to = |e: &mut Engine, end: f64| {
+        while t <= end + 1e-9 {
+            e.tick(t);
+            t += TICK;
+        }
+        dmx(e, 1)
+    };
+    let before = to(e, 0.975);
+    e.set_fader(2, 1.0, 1.0).unwrap();
+    [before, to(e, 1.0), to(e, 3.0), to(e, 6.0)]
+}
+
+#[test]
+fn eng_28_a_dip_below_fades_out_with_its_look() {
+    let dipped =
+        json!({ "values": { "201": { "Dimmer": 1.0 } }, "effects": still("Multiply", 0.5) });
+    let above = json!({ "values": { "201": { "Dimmer": 0.0 } }, "fade_in": 4.0 });
+    let [before, start, half, end] = taking_over(&mut with_effects(dipped, above));
+    assert!(before.abs_diff(128) <= 2, "{before}");
+    assert!(start.abs_diff(before) <= 1, "no jump: {before} to {start}");
+    assert!(half.abs_diff(before / 2) <= 2, "{half}");
+    assert_eq!(end, 0);
+}
+
+#[test]
+fn eng_28_an_intensity_shape_takes_over_in_the_fade_in() {
+    let look = json!({ "values": { "201": { "Dimmer": 1.0 } } });
+    let above = json!({ "values": {}, "effects": still("Over", 0.5), "fade_in": 4.0 });
+    let [before, start, half, end] = taking_over(&mut with_effects(look, above));
+    assert_eq!(before, 255);
+    assert!(start >= 253, "no cut to the shape: {start}");
+    assert!(end < 200, "the shape is below the look: {end}");
+    let between = (u16::from(before) + u16::from(end)) / 2;
+    assert!(u16::from(half).abs_diff(between) <= 2, "{half} of {end}");
+}
+
+#[test]
+fn eng_28_a_shape_only_look_and_a_high_look_change_over_without_showing_the_one_below() {
+    // A High shape without a stored intensity and a High look at 0, one taking over from the other.
+    let shape = json!({ "values": {}, "effects": still("Over", 0.5), "fade_in": 4.0 });
+    let dark = json!({ "values": { "201": { "Dimmer": 0.0 } }, "fade_in": 4.0 });
+    for (first, second) in [(&shape, &dark), (&dark, &shape)] {
+        let look = json!({ "values": { "201": { "Dimmer": 1.0 } } });
+        let scenario: Scenario = serde_json::from_value(json!({
+            "spec": "ENG-28",
+            "profiles": { "par": { "manufacturer": "T", "model": "T", "source": "channel-list",
+                "modes": [ { "name": "m", "footprint": 1, "cells": [], "attributes": [
+                    { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 } ] } ] } },
+            "patch": [ { "id": 201, "profile": "par", "universe": 1, "address": 1 } ],
+            "playbacks": [
+                { "id": 1, "cues": [ look ] },
+                { "id": 2, "priority": "High", "cues": [ first ] },
+                { "id": 3, "priority": "High", "cues": [ second ] },
+            ],
+            "expect": [],
+        }))
+        .unwrap();
+        let mut e = build_engine(&scenario).unwrap();
+        e.set_fader(1, 1.0, 0.0).unwrap();
+        let [before, _, _, end] = taking_over(&mut e);
+        assert_eq!(before, 255);
+        assert!(end < 200, "{end}");
+        e.set_fader(3, 1.0, 6.025).unwrap();
+        e.release_playback(2, 6.025).unwrap();
+        // The shape gives the same level throughout; nothing may rise above it.
+        let top = end.max(128) + 2;
+        let mut t = 6.025;
+        while t <= 12.0 {
+            e.tick(t);
+            let got = dmx(&e, 1);
+            assert!(got <= top, "t {t}: {got}, at most {top}");
+            t += TICK;
+        }
+    }
+}
+
+#[test]
+fn eng_28_a_clip_a_timeline_drives_comes_in_at_hold_1() {
+    // High at 40 % with a delay of 1 s and a fade in of 4 s, in a clip from 1 s on.
+    let scenario: Scenario = serde_json::from_value(json!({
+        "spec": "ENG-28",
+        "profiles": { "par": { "manufacturer": "T", "model": "T", "source": "channel-list",
+            "modes": [ { "name": "m", "footprint": 1, "cells": [], "attributes": [
+                { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 } ] } ] } },
+        "patch": [ { "id": 201, "profile": "par", "universe": 1, "address": 1 } ],
+        "playbacks": [
+            { "id": 1, "cues": [ { "values": { "201": { "Dimmer": 1.0 } } } ] },
+            { "id": 2, "priority": "High",
+              "cues": [ { "values": { "201": { "Dimmer": 0.4 } }, "delay": 1.0, "fade_in": 4.0 } ] },
+            { "id": 9, "kind": "Timeline", "cues": [], "page": 20, "slot": 1, "timeline": {
+                "length": 20000, "at_end": "Hold", "next_id": 2, "tracks": [ { "playback": 2,
+                    "clips": [ { "id": 1, "start": 1000, "points": [[0, 1.0], [15000, 1.0]] } ],
+                    "cues": [] } ] } },
+        ],
+        "expect": [],
+    }))
+    .unwrap();
+    let mut e = build_engine(&scenario).unwrap();
+    e.set_fader(1, 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    e.timeline_play(9, 0.0).unwrap();
+    let mut t = 0.0;
+    let mut at = |e: &mut Engine, end: f64| {
+        while t <= end + 1e-9 {
+            e.tick(t);
+            t += TICK;
+        }
+        dmx(e, 1)
+    };
+    assert_eq!(at(&mut e, 1.9), 255, "in its delay it is not there");
+    let half = at(&mut e, 4.0); // half of the fade: 20 %, and nothing of the look below
+    assert!(half.abs_diff(51) <= 3, "{half}");
+    assert!(at(&mut e, 7.0).abs_diff(102) <= 2);
 }

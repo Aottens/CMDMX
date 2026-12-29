@@ -1436,6 +1436,18 @@ pub(crate) struct Origin {
 /// item → attribute → origin.
 pub(crate) type Origins = BTreeMap<Item, BTreeMap<String, Origin>>;
 
+/// ENG-28: item → attribute → the hold of the playbacks of each [`Priority`] in the last tick.
+pub(crate) type Holds = BTreeMap<Item, BTreeMap<String, [f32; 5]>>;
+
+/// ENG-28: the highest hold that playbacks of `priority` or higher had; a cell without its own has
+/// its fixture's.
+pub(crate) fn prior_hold(holds: &Holds, item: Item, name: &str, priority: Priority) -> f32 {
+    let of = |i: Item| holds.get(&i).and_then(|a| a.get(name));
+    (of(item).or_else(|| of(Item::fixture(item.fixture)))).map_or(0.0, |h| {
+        (h.iter().skip(priority as usize)).fold(0.0, |m, &x| x.max(m))
+    })
+}
+
 /// PBK-20: the LTP attributes of a killed playback fading back, per fixture and attribute from
 /// the output at the kill to what is underneath (`to` is the playback's origin, used when no
 /// other source proposes the attribute). PBK-47 reuses it for an HTP fall: each entry is
@@ -1446,6 +1458,8 @@ pub(crate) struct Release {
     pub(crate) start: Option<Timestamp>,
     pub(crate) duration: f32,
     pub(crate) entries: BTreeMap<Item, BTreeMap<String, (Value, Value)>>,
+    /// ENG-28: of an HTP fall, the hold each entry starts from; 1 without one.
+    pub(crate) holds: BTreeMap<Item, BTreeMap<String, f32>>,
     /// FX-108: of a fall that holds a master Dimmer, the virtual cell Dimmers it may not light further.
     pub(crate) cells: BTreeMap<Item, CellLimit>,
 }
@@ -1522,6 +1536,11 @@ pub struct PlaybackState {
     pub(crate) fall: Option<(Timestamp, f32)>,
     /// Flash/Swop/Latch ended the fade-in (PBK-26); reset by a kill.
     pub(crate) faded_in: bool,
+    /// ENG-28: how far a memory's fade in is (0..=1), and the holds it came in on.
+    pub(crate) hold_in: f32,
+    /// ENG-28: a timeline drove it when it fired, so it came in at hold 1.
+    pub(crate) timed: bool,
+    pub(crate) from_hold: BTreeMap<Item, BTreeMap<String, f32>>,
     /// Flash/Swop/Latch was on at the last tick: its release ignores `fade_out` (PBK-26).
     pub(crate) was_holding: bool,
     pub(crate) from: Origins,

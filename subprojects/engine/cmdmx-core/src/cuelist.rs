@@ -15,8 +15,8 @@ use crate::engine::{resolve_mode, resolve_stored};
 use crate::palette::{Palette, PaletteId};
 use crate::patch::{Fixture, FixtureId};
 use crate::playback::{
-    fade_progress, stagger_ranks, Cue, CueNumber, Direction, Kind, Link, ListAction, ListLive,
-    LoopAction, Mid, MoveInDark, Origin, Origins, Playback,
+    fade_progress, prior_hold, stagger_ranks, Cue, CueNumber, Direction, Holds, Kind, Link,
+    ListAction, ListLive, LoopAction, Mid, MoveInDark, Origin, Origins, Playback,
 };
 use crate::profile::{Mode, Profile, DIMMER};
 use crate::programmer::Item;
@@ -46,6 +46,8 @@ struct ListFade {
     released: bool,
     /// LIB-25: the list put a value out before this fade, so `from` is its own.
     taken: bool,
+    /// ENG-28: the hold this fade starts from; it goes to 1 with the level.
+    from_hold: f32,
 }
 
 impl ListFade {
@@ -55,6 +57,12 @@ impl ListFade {
             return 1.0;
         }
         fade_progress((clock - self.start) as f32, self.fade)
+    }
+
+    /// ENG-28: how far the list has taken the attribute over from lower priorities.
+    fn hold(&self, clock: f64) -> f32 {
+        let k = fade_progress((clock - self.start) as f32, self.fade);
+        self.from_hold + (1.0 - self.from_hold) * k
     }
 
     fn value(&self, clock: f64, resolve: impl Fn(Stored) -> Value) -> Value {
@@ -123,6 +131,10 @@ pub(crate) struct Env<'a> {
     pub(crate) palettes: &'a BTreeMap<PaletteId, Palette>,
     /// The output of the LTP attributes (the previous tick's).
     pub(crate) held: &'a BTreeMap<Item, BTreeMap<String, Value>>,
+    /// ENG-28: the holds of the last tick.
+    pub(crate) holds: &'a Holds,
+    /// ENG-28: a timeline drives the list, so what a cue brings in holds at 1.
+    pub(crate) timed: bool,
 }
 
 impl<'a> Env<'a> {
@@ -162,6 +174,8 @@ struct Plan<'a> {
     released: bool,
     /// Takes part in the overlap stagger and the duration (not an LTP value that is only held).
     spread: bool,
+    /// CUE-13 (FIX-270): a stored 0 coming in: it has its time but no place in the overlap.
+    unranked: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -316,6 +330,12 @@ impl ListRun {
         ))
     }
 
+    /// ENG-28: the hold of an attribute at `now`.
+    pub(crate) fn hold(&self, item: Item, name: &str, now: Timestamp) -> Option<f32> {
+        let fade = self.fades.get(&item).and_then(|a| a.get(name))?;
+        Some(fade.hold(self.clock(now)))
+    }
+
     /// ZON-09: where an attribute's fade comes from and goes to, and how far it is (0..=1).
     pub(crate) fn fade_parts(
         &self,
@@ -397,6 +417,7 @@ impl ListRun {
                 && x.released == y.released
                 && (stand(x, clock) - stand(y, clock - period)).abs() < EPSILON
                 && near(x.from, y.from)
+                && (x.from_hold - y.from_hold).abs() < LEVEL_NEAR
                 && to(x.to, y.to)
         };
         let item = |(i, a): (&Item, &BTreeMap<String, ListFade>),
@@ -889,6 +910,7 @@ impl ListRun {
                     order: *cx.seq,
                     released: false,
                     taken: old.is_some_and(|o| o.taken(clock) > 0.0),
+                    from_hold: old.map_or(1.0, |o| o.hold(clock)),
                 };
                 self.fades
                     .entry(*item)
@@ -1086,28 +1108,6 @@ impl ListRun {
                     }
                     _ => Value::Level(0.0),
                 };
-                // CUE-13 (FIX-270): an HTP 0 the list does not hold yet is held at once, so it
-                // keeps a lower priority out; nothing fades, so it takes no time and no rank.
-                if old.is_none()
-                    && item.cell.is_none()
-                    && !ltp
-                    && stored == zero
-                    && l.default == Value::Level(0.0)
-                {
-                    plans.push(Plan {
-                        item,
-                        name: l.name,
-                        ltp,
-                        from: Value::Level(0.0),
-                        to: stored,
-                        delay: 0.0,
-                        fade: 0.0,
-                        order,
-                        released: false,
-                        spread: false,
-                    });
-                    continue;
-                }
                 // The same value as it has or fades to: nothing changes. A value the list does not
                 // hold always changes something: the list holds it from now on.
                 let same = old.is_some_and(|o| !o.released && o.to == stored);
@@ -1132,6 +1132,11 @@ impl ListRun {
                     order,
                     released: false,
                     spread: true,
+                    unranked: old.is_none()
+                        && item.cell.is_none()
+                        && !ltp
+                        && stored == zero
+                        && l.default == Value::Level(0.0),
                 });
             }
         }
@@ -1184,6 +1189,7 @@ impl ListRun {
                         order: old.order,
                         released: true,
                         spread: true,
+                        unranked: false,
                     });
                     continue;
                 }
@@ -1203,6 +1209,7 @@ impl ListRun {
                         order: old.order,
                         released: false,
                         spread: false,
+                        unranked: false,
                     });
                 } else if old.to != zero {
                     let (delay, fade) = times(l.group, false);
@@ -1217,6 +1224,7 @@ impl ListRun {
                         order: old.order,
                         released: false,
                         spread: true,
+                        unranked: false,
                     });
                 }
             }
@@ -1225,7 +1233,7 @@ impl ListRun {
         // the cue's order (PRG-80).
         let rank_of = stagger_ranks(
             &cue.order,
-            (plans.iter().filter(|p| p.spread))
+            (plans.iter().filter(|p| p.spread && !p.unranked))
                 .filter_map(|p| Some((env.fixtures.get(&p.item.fixture)?.number, p.item))),
         );
         let stagger = if chase_fade.is_some() {
@@ -1236,7 +1244,7 @@ impl ListRun {
         let mut duration = 0.0_f32;
         for p in plans {
             let rank = rank_of.get(&p.item).copied().unwrap_or(0);
-            let lag = if p.spread {
+            let lag = if p.spread && !p.unranked {
                 rank as f32 * p.fade * stagger
             } else {
                 0.0
@@ -1263,16 +1271,30 @@ impl ListRun {
                 order: p.order,
                 released: p.released,
                 taken: false,
+                from_hold: 0.0,
             };
             self.releasing |= p.released;
+            // ENG-28: a cell comes in on the hold its fixture has in the list.
+            let fixture = p.item.cell.and_then(|_| {
+                let fades = self.fades.get(&Item::fixture(p.item.fixture))?;
+                Some(fades.get(p.name)?.hold(clock))
+            });
             let slot = self.fades.entry(p.item).or_default();
             match slot.get_mut(p.name) {
                 Some(old) => {
                     let taken = old.taken(clock) > 0.0;
-                    *old = ListFade { taken, ..fade };
+                    let from_hold = old.hold(clock);
+                    *old = ListFade {
+                        taken,
+                        from_hold,
+                        ..fade
+                    };
                 }
                 None => {
-                    slot.insert(p.name.to_string(), fade);
+                    let before = prior_hold(env.holds, p.item, p.name, cx.playback.priority);
+                    let from_hold = fixture.map_or(before, |h| h.max(before));
+                    let from_hold = if env.timed { 1.0 } else { from_hold };
+                    slot.insert(p.name.to_string(), ListFade { from_hold, ..fade });
                 }
             }
         }
