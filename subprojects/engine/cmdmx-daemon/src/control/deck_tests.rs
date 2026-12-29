@@ -1286,3 +1286,43 @@ fn ctl_16_the_first_press_counts_after_a_loss_only_the_thread_saw() {
     down(&mut c, &mut e, &[]);
     assert!(!e.dbo());
 }
+
+// --- FIX-263 one deck key, two pages ---------------------------------------------------------
+
+#[test]
+fn ctl_16_a_toggle_stays_when_the_same_key_is_released_on_another_page() {
+    // What the key toggles on page 1, what it holds on page 2.
+    for (toggled, held) in [("dbo", "upper 1"), ("lower 1", "dbo"), ("dbo", "dbo")] {
+        let (_, dir) = setup(&format!("two-pages-{}-{}", toggled.len(), held.len()));
+        let map = json!({"name":"mine","device":"Stream Deck Original*","bindings":[
+            {"input":{"kind":"key","number":1},"action":toggled,"button_mode":"toggle"},
+            {"input":{"kind":"key","number":1},"action":held,"deck_page":2}
+        ]});
+        fs::write(dir.join("control/mine.json"), map.to_string()).unwrap();
+        let mut c = Control::load(dir.join("control"), dir.join("state.json")).0;
+        decks(&mut c, &[(DECK, ORIGINAL)]);
+        enable(&mut c, true);
+        let j = json!({"v":1,"cmd":"control.assign","device":DECK,"mapping":"mine"}).to_string();
+        req(&mut c, &j).unwrap();
+        state(&mut c, DeckState::Ok);
+        let mut e = engine();
+        let id = slot(&e, 1, 1);
+        let on = |e: &Engine| match toggled {
+            "dbo" => e.dbo(),
+            _ => e.playback_state(id).is_some_and(|s| s.flash),
+        };
+        down(&mut c, &mut e, &[1]);
+        down(&mut c, &mut e, &[]);
+        assert!(on(&e));
+        let j = json!({"v":1,"cmd":"control.deck","device":DECK,"page":2}).to_string();
+        req(&mut c, &j).unwrap();
+        down(&mut c, &mut e, &[1]);
+        if toggled == held {
+            // The same function: the toggle keeps it when the deck goes under the finger.
+            replug(&mut c, &mut e);
+        } else {
+            down(&mut c, &mut e, &[]);
+        }
+        assert!(on(&e), "{toggled} toggled, {held} held");
+    }
+}

@@ -566,6 +566,12 @@ struct Held {
     other: bool,
 }
 
+impl Held {
+    fn by(&self, device: &str, input: &Input, toggle: bool) -> bool {
+        self.toggle == toggle && self.device == device && self.input == *input
+    }
+}
+
 /// What the surfaces share: the keypad line, and the apps that follow them (IPC-64, CTL-72).
 #[derive(Default)]
 struct Surface {
@@ -666,7 +672,7 @@ impl Surface {
             self.end(&[grip]);
         }
         self.pressed.push(grip);
-        let mine = |h: &Held| h.device == device && h.input == *input && h.grip.same(grip);
+        let mine = |h: &Held| h.by(device, input, toggle) && h.grip.same(grip);
         if self.held.iter().any(mine) {
             return;
         }
@@ -684,13 +690,21 @@ impl Surface {
         });
     }
 
-    /// CTL-83: let go of all this input pressed, wherever it is by now.
-    fn let_go(&mut self, device: &str, input: &Input, engine: &Engine, at: f64) -> Vec<Command> {
+    /// CTL-83: let go of all this input pressed, wherever it is by now. A deck key may toggle on one
+    /// page and be momentary on another: each lets go of its own (CTL-16).
+    fn let_go(
+        &mut self,
+        device: &str,
+        input: &Input,
+        toggle: bool,
+        engine: &Engine,
+        at: f64,
+    ) -> Vec<Command> {
         let mut out = Vec::new();
         let mut ended = Vec::new();
         let freed = &mut self.freed;
         self.held.retain(|h| {
-            if h.device != device || h.input != *input {
+            if !h.by(device, input, toggle) {
                 return true;
             }
             if !h.other {
@@ -776,7 +790,7 @@ impl Tick<'_> {
                 if !toggle && surface.dead.iter().any(mine) {
                     continue;
                 }
-                let mut cmds = surface.let_go(device, input, engine, self.now);
+                let mut cmds = surface.let_go(device, input, toggle, engine, self.now);
                 // An OSC DBO release needs no press.
                 let dbo = |c: &Command| matches!(c, Command::DboSet { .. });
                 if action == Action::Dbo && !cmds.iter().any(dbo) {
