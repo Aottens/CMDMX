@@ -1,9 +1,10 @@
 """Trial model of ENG-28..33 (specs/modules/engine-merge.md): the light of one lamp under looks of several priorities.
   python3 tests/models/one_light.py                       the cases by hand
   python3 tests/models/one_light.py all 2000 - 4          random shows: plain|chase|list|fader|flash|all, how many, fault, looks
+  python3 tests/models/one_light.py full 500 [fault]      looks at full over a look at full that stays
   python3 tests/models/one_light.py same 1500             one priority against the merge before ENG-28
 Built-in faults, to see that the checks catch them: hold (no fade of the cover), full (letting go from the full level), glow (light let go
-comes back), bare (a look that fires does not take the cover of its priority over)."""
+comes back), bare (a look that fires does not take the cover of its priority over), dip (a look let go under another covers for more than it counts)."""
 import random, sys
 T = .025  # a tick
 
@@ -23,28 +24,31 @@ class Look:
         return lv * f * (1. if s.ch is None or int(t / s.ch) % 2 == 0 else 0.), k * f
 
 class Closing:
-    """A look let go: its fader goes down by itself. `under`: how far it was covered when something was last let go."""
+    """A look let go: its fader goes down by itself. `under`: how far what was let go with it, or while it fell, covered it."""
     def __init__(s, l, t): s.p = l.p; s.a, s.k = l.item(t); s.t, s.d = t, l.rel; s.under = 0.
     def item(s, t): q = max(0, 1 - (t - s.t) / s.d) if s.d > 0 else 0.; return s.a * q, s.k * q
 
 class Lamp:
     def __init__(s, looks, bug=None): s.l = looks; s.c = []; s.bug = bug; s.swop = None; s.P = sorted({l.p for l in looks}, reverse=True)
     def parts(s, t, swop=True):
-        """Per priority from the highest: (priority, cover of all above it, its widest cover, standing, closing)."""
-        over, out = 0., []
+        """Per priority from the highest: (priority, cover of all above it, its widest cover, standing, closing, cover of the
+        closing ones above it)."""
+        over, fell, out = 0., 0., []
         for p in s.P:
             st = [l.item(t) for l in s.l if l.p == p and (l.on is not None or l.flash) and (s.swop is None or not swop or l is s.swop)]
             cl = [(c, c.item(t)) for c in s.c if c.p == p and (s.swop is None or not swop)]
-            w = max([x[1] for x in st] + [x[1] for _, x in cl], default=0.)
+            # a look let go covers in the same measure as it still counts: what it lost to what went with it, that one gives
+            part = lambda c: 1. if s.bug == 'dip' or over > 1 - 1e-9 else min(1., (1 - c.under) / (1 - over))
+            k = max([x[1] * part(c) for c, x in cl], default=0.); w = max([x[1] for x in st] + [k], default=0.)
             if s.bug == 'hold' and st: w = 1.
-            out.append((p, over, w, st, cl)); over = 1 - (1 - over) * (1 - w)
+            out.append((p, over, w, st, cl, fell)); over = 1 - (1 - over) * (1 - w); fell = 1 - (1 - fell) * (1 - k)
         return out
     def value(s, t):
         """Each priority gives its highest level, for as far as nothing above covers it."""
         return sum(max([a * (1 - over) for a, _ in st] + [a * (1 - max(over, c.under)) for c, (a, _) in cl], default=0.)
-                   for p, over, w, st, cl in s.parts(t))
+                   for p, over, w, st, cl, _ in s.parts(t))
     def fire(s, l, t):
-        k0 = 0. if s.bug == 'bare' else next(w for p, _, w, _, _ in s.parts(t, False) if p == l.p)
+        k0 = 0. if s.bug == 'bare' else next(x[2] for x in s.parts(t, False) if x[0] == l.p)
         l.start(t, l.full, l.fin, 0., k0)
     def go(s, l, t, level, fade): a, k = l.path(t); l.start(t, level, fade, a, k)
     def release(s, ls, t):
@@ -54,8 +58,8 @@ class Lamp:
             if s.bug == 'full': c.a = l.lv
             s.c.append(c)
         s.c = [c for c in s.c if t < c.t + c.d]
-        for p, over, _, _, cl in s.parts(t, False):
-            for c, _ in cl: c.under = 0. if s.bug == 'glow' else max(c.under, over)
+        for p, _, _, _, cl, fell in s.parts(t, False):
+            for c, _ in cl: c.under = 0. if s.bug == 'glow' else max(c.under, fell)
 
 def play(looks, ev, at, bug=None):
     lamp = Lamp(looks, bug); ev = sorted(ev, key=lambda e: e[0]); i = k = 0; out = []
@@ -119,7 +123,7 @@ def run(mode, n_runs, bug, count, prios=(0, 1, 2, 3, 4)):
                 steps += d > 24 / 255
                 lighter += t > off + T and v > last + 1e-6 and not any(l.flash for l in looks)
             wrong += v > 1 + 1e-6 or v < -1e-6
-            for p, over, w, st, cl in lamp.parts(t):
+            for p, over, w, st, cl, _ in lamp.parts(t):
                 if over > 1e-9: break
                 if any(x[1] >= 1 for x in st):  # fully in, nothing over it: its level shows, and only this priority does
                     a = max(x[0] for x in st); b = max([a] + [x[0] for _, x in cl]); late += v < a - 1e-6 or v > b + 1e-6
@@ -146,9 +150,21 @@ def same(n_runs):
             worst = max(worst, abs(now - lamp.value(t)))
     print(f'{n_runs} shows of 4 looks of one priority against the merge before ENG-28: largest difference {worst}')
 
+def full(n_runs, bug=None):
+    """Every look at full, each of a priority of its own, over a Low look at full that stays: the light stays full."""
+    low = 1.
+    for n in range(n_runs):
+        r = random.Random(n); q = lambda a, b: round(r.uniform(a, b) / T) * T; ls = [Look(-1, 1., 0, 1)]; ev = [(0., 'on', 0)]
+        for i, p in enumerate(r.sample(range(5), 4), 1):
+            ls.append(Look(p, 1., r.choice([1, 2, 4]), r.choice([1, 2, 4]))); t = q(.1, 4)
+            ev += [(t, 'on', i), (t + q(.05, 6), 'off', i), (q(0, 9), 'f', i, r.random())]
+        low = min([low] + [x / 100 for x in play(ls, ev, [k * T for k in range(600)], bug)])
+    print(f"{'ok  ' if low > .99 else 'FAIL'} full fault {bug}: {n_runs} shows, lowest light {low}")
+
 if __name__ == '__main__':
     a = sys.argv; L = Look
     if len(a) > 2 and a[1] == 'same': same(int(a[2]))
+    elif len(a) > 2 and a[1] == 'full': full(int(a[2]), a[3] if len(a) > 3 else None)
     elif len(a) > 1: run(a[1], int(a[2]), None if a[3] == '-' else a[3], int(a[4]))
     else:
         for title, looks, ev, at in [
@@ -156,6 +172,7 @@ if __name__ == '__main__':
             ('High 20 % in over 4 s, above 100 %', [L(1, 1, 0, 2), L(2, .2, 4, 2)], [(0, 'on', 0), (0, 'on', 1)], [0, 1, 2, 3, 4]),
             ('High 100 % let go over 2 s, above 100 %', [L(1, 1, 0, 2), L(2, 1, 0, 2)], [(0, 'on', 0), (0, 'on', 1), (1, 'off', 1)], [1, 1.5, 2, 3]),
             ('both let go at once', [L(1, 1, 0, 2), L(2, 1, 0, 2)], [(0, 'on', 0), (0, 'on', 1), (1, 'off', 0, 1)], [1, 1.5, 2, 2.5, 3]),
+            ('High and Normal 100 % let go at once, above a Low 50 %', [L(0, .5, 0, 2), L(1, 1, 0, 2), L(2, 1, 0, 2)], [(0, 'on', 0), (0, 'on', 1), (0, 'on', 2), (1, 'off', 1, 2)], [1, 1.5, 2, 2.5, 3]),
             ('High 0 % and Low 100 % let go at once', [L(1, 1, 0, 2), L(2, 0, 0, 2)], [(0, 'on', 0), (0, 'on', 1), (1, 'off', 0, 1)], [1, 1.5, 2, 2.5, 3]),
             ('High 100 % let go, Normal 50 % 1 s later', [L(1, .5, 0, 2), L(2, 1, 0, 2)], [(0, 'on', 0), (0, 'on', 1), (1, 'off', 1), (2, 'off', 0)], [1, 2, 3, 4]),
             ('fader of High 100 % above 100 %', [L(1, 1, 0, 2), L(2, 1, 0, 2)], [(0, 'on', 0), (0, 'on', 1), (1, 'f', 1, .5), (2, 'f', 1, 0)], [.5, 1, 2]),

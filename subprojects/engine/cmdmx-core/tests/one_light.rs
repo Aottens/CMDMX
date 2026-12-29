@@ -215,6 +215,8 @@ enum Fault {
     Full,
     /// Light that was let go comes back.
     Glow,
+    /// A fall under another covers for more than it counts.
+    Dip,
 }
 
 #[derive(Clone, Default)]
@@ -238,7 +240,7 @@ struct Fall {
     from: (f32, f32),
     start: u32,
     time: f32,
-    /// How far it was covered when something was last let go.
+    /// How far what was let go with it, or while it fell, covered it at most.
     under: f32,
 }
 
@@ -251,6 +253,14 @@ impl Fall {
 
 /// The level and cover of what stands at one priority, and of its falls with their place.
 type Part = (Vec<(f32, f32)>, Vec<(usize, (f32, f32))>);
+
+/// ENG-28, 30: how far a priority is covered from above, by all and by the falls only, and its own widest cover.
+#[derive(Clone, Copy, Default)]
+struct Cover {
+    over: f32,
+    fell: f32,
+    widest: f32,
+}
 
 struct Model<'a> {
     show: &'a Show,
@@ -366,14 +376,31 @@ impl<'a> Model<'a> {
         1.0 - stand.chain(falls).fold(0.0, f32::max)
     }
 
-    /// The widest cover of a priority.
-    fn widest(&self, (stand, falls): &Part) -> f32 {
-        if self.fault == Fault::Hold && !stand.is_empty() {
-            return 1.0;
+    /// The covers of each priority of `parts`.
+    fn covers(&self, parts: &[Part]) -> [Cover; 5] {
+        let mut out = [Cover::default(); 5];
+        let (mut over, mut fell) = (0.0_f32, 0.0_f32);
+        for (p, (stand, falls)) in parts.iter().enumerate().rev() {
+            // A fall covers in the measure in which it still counts.
+            let counts = |n: usize| {
+                if self.fault == Fault::Dip || over > 1.0 - 1e-6 {
+                    return 1.0;
+                }
+                ((1.0 - self.falls[n].under) / (1.0 - over)).min(1.0)
+            };
+            let falls = (falls.iter())
+                .map(|(n, f)| f.1 * counts(*n))
+                .fold(0.0, f32::max);
+            let widest = if self.fault == Fault::Hold && !stand.is_empty() {
+                1.0
+            } else {
+                stand.iter().map(|s| s.1).fold(falls, f32::max)
+            };
+            out[p] = Cover { over, fell, widest };
+            over = 1.0 - (1.0 - over) * (1.0 - widest);
+            fell = 1.0 - (1.0 - fell) * (1.0 - falls);
         }
-        (stand.iter().map(|s| s.1))
-            .chain(falls.iter().map(|f| f.1 .1))
-            .fold(0.0, f32::max)
+        out
     }
 
     fn fire(&mut self, i: usize, k: u32) {
@@ -417,15 +444,14 @@ impl<'a> Model<'a> {
         }
         // The hand is seen under a Swop, so what that silences does not cover it; a playback is not.
         for hand in [true, false] {
-            let mut over = 0.0_f32;
-            for part in self.parts(k, hand).iter().rev() {
+            let parts = self.parts(k, hand);
+            for (part, cover) in parts.iter().zip(self.covers(&parts)) {
                 for (n, _) in &part.1 {
                     let fall = &mut self.falls[*n];
                     if self.fault != Fault::Glow && fall.hand == hand {
-                        fall.under = fall.under.max(over);
+                        fall.under = fall.under.max(cover.fell);
                     }
                 }
-                over = 1.0 - (1.0 - over) * (1.0 - self.widest(part));
             }
         }
     }
@@ -505,8 +531,8 @@ impl<'a> Model<'a> {
             l.fader += (l.goal - l.fader).clamp(-1.0 / HZ, 1.0 / HZ);
         }
         let parts = self.parts(k, true);
-        let (mut light, mut full, mut over) = (0.0, None, 0.0_f32);
-        for (p, part) in parts.iter().enumerate().rev() {
+        let (mut light, mut full) = (0.0, None);
+        for (p, (part, Cover { over, .. })) in parts.iter().zip(self.covers(&parts)).enumerate() {
             let dip = self.dip(p, k, true);
             let stand = part.0.iter().map(|s| s.0 * dip * (1.0 - over));
             let falls = (part.1.iter()).map(|(n, f)| f.0 * (1.0 - self.falls[*n].under.max(over)));
@@ -514,11 +540,8 @@ impl<'a> Model<'a> {
             if over <= 1e-6 && part.0.iter().any(|s| s.1 >= 1.0) {
                 full = Some(part.0.iter().map(|s| s.0 * dip).fold(0.0, f32::max));
             }
-            over = 1.0 - (1.0 - over) * (1.0 - self.widest(part));
         }
-        for (p, part) in self.parts(k, false).iter().enumerate() {
-            self.wide[p] = self.widest(part);
-        }
+        self.wide = self.covers(&self.parts(k, false)).map(|c| c.widest);
         Tick {
             light,
             cut,
@@ -577,6 +600,48 @@ fn eng_31_the_model_makes_no_jump_and_a_fault_built_in_is_found() {
     }
     for fault in [Fault::Hold, Fault::Full, Fault::Glow] {
         assert!(failing(Of::Plain, 500, fault) > 0, "{fault:?}");
+    }
+}
+
+/// ENG-30: looks at full, each of a priority of its own, over a Low look at full that stays.
+fn all_full(seed: u64) -> Show {
+    let mut show = random(Of::Faders, seed, true);
+    show.looks.truncate(4);
+    for (i, look) in show.looks.iter_mut().enumerate() {
+        (look.what, look.priority, look.level) = (What::Memory, 1 + (i + seed as usize) % 4, 1.0);
+    }
+    let low = show.looks.len();
+    show.looks.push(Look {
+        what: What::Memory,
+        priority: 0,
+        level: 1.0,
+        fade_in: 0.0,
+        release: 1.0,
+        cues: Vec::new(),
+    });
+    show.acts.retain(|(_, a)| match a {
+        Act::On(i) | Act::Off(i) | Act::Fader(i, _) => *i < low,
+        _ => false,
+    });
+    show.acts.insert(0, (0, Act::On(low)));
+    show
+}
+
+#[test]
+fn eng_30_looks_at_full_over_a_look_at_full_never_dip() {
+    let lowest = |seed, fault| {
+        let light = Model::play(&all_full(seed), fault);
+        (light.iter().skip(1)).fold(1.0, |low, t| t.light.min(low))
+    };
+    assert!((0..200).any(|seed| lowest(seed, Fault::Dip) < 0.9));
+    for seed in 0..200 {
+        let low = lowest(seed, Fault::None);
+        assert!(low > 0.999, "seed {seed}: the model dips to {low}");
+    }
+    for seed in 0..60 {
+        let light = play(&all_full(seed));
+        let low = light.iter().skip(1).copied().fold(1.0, f32::min);
+        assert!(low > 0.98, "seed {seed}: the engine dips to {low}");
     }
 }
 
@@ -674,6 +739,8 @@ fn play(show: &Show) -> Vec<f32> {
                     e.release_playback(id, t).unwrap();
                     e.set_flash(id, false, t).unwrap();
                     e.set_swop(id, false, t).unwrap();
+                    // PBK-22: a fader that stays up is blocked, and a Flash would leave it on.
+                    e.set_fader(id, 0.0, t).unwrap();
                 }
                 Act::Go(i) if m.live[i].on.is_some() && m.live[i].next < 2 => {
                     e.cuelist(Some(i as u32 + 1), ListAction::Go, t).unwrap();
