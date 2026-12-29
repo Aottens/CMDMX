@@ -83,6 +83,7 @@ deck key.
 - [ ] Hold a Flash key and pull the USB cable: the light falls back within a second. The same with a DBO key: the light
       comes back.
 - [ ] A Flash key on **Toggle**, switched on, cable out: the light stays. Cable in again: the next press switches it off.
+- [ ] Keep a Flash key down while you pull the cable and plug it in again: nothing lights until you let go and press again.
 
 ## Open points
 - none

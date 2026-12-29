@@ -3527,3 +3527,19 @@ fn ctl_16_a_cue_button_held_in_unfold_lets_go() {
     settle(&mut c, &mut e);
     assert!(!on(&e));
 }
+
+#[test]
+fn ctl_16_a_toggle_ended_by_another_button_holds_nothing() {
+    let mut c = grip("gone-toggle-ended");
+    let mut e = engine();
+    act(&mut c, &mut e, "nano", &note(65, 127));
+    act(&mut c, &mut e, "nano", &note(65, 0));
+    act(&mut c, &mut e, "nano", &note(61, 127));
+    act(&mut c, &mut e, "nano", &note(61, 0));
+    assert!(!e.dbo(), "the momentary button's release ended it");
+    act(&mut c, &mut e, "nano", &note(61, 127));
+    assert!(e.dbo());
+    pull(&mut c);
+    settle(&mut c, &mut e);
+    assert!(!e.dbo(), "the light comes back");
+}

@@ -680,6 +680,7 @@ impl Surface {
     /// CTL-83: let go of all this input pressed, wherever it is by now.
     fn let_go(&mut self, device: &str, input: &Input, engine: &Engine, at: f64) -> Vec<Command> {
         let mut out = Vec::new();
+        let mut ended = Vec::new();
         let freed = &mut self.freed;
         self.held.retain(|h| {
             if h.device != device || h.input != *input {
@@ -688,10 +689,18 @@ impl Surface {
             if !h.other {
                 freed.push(h.grip);
             }
+            ended.push(h.grip);
             out.extend(h.grip.off(engine, at));
             false
         });
+        self.drop_toggles(&ended);
         out
+    }
+
+    /// CTL-16: a toggle whose function something else ended holds nothing any more.
+    fn drop_toggles(&mut self, ended: &[Grip]) {
+        self.held
+            .retain(|h| !(h.toggle && ended.iter().any(|g| g.same(h.grip))));
     }
 
     /// CTL-16: let go of what the lost surfaces held, unless somebody else holds it too.
@@ -757,7 +766,8 @@ impl Tick<'_> {
                 (action, v)
             {
                 // CTL-16: a surface that was lost already let go of this one.
-                if surface.dead.iter().any(mine) {
+                // A toggle's off is a press of its own.
+                if !toggle && surface.dead.iter().any(mine) {
                     continue;
                 }
                 let mut cmds = surface.let_go(device, input, engine, self.now);
@@ -765,6 +775,7 @@ impl Tick<'_> {
                 let dbo = |c: &Command| matches!(c, Command::DboSet { .. });
                 if action == Action::Dbo && !cmds.iter().any(dbo) {
                     cmds.push(Command::DboSet { on: false });
+                    surface.drop_toggles(&[Grip::Dbo]);
                 }
                 out.extend(cmds);
                 continue;
@@ -2355,7 +2366,10 @@ impl Control {
                 continue;
             }
             (dev.connected, dev.input, dev.output) = (true, true, true);
-            k.reader = model.as_ref().map(DeckReader::new);
+            k.reader = model.as_ref().map(|m| match k.reader.take() {
+                Some(old) => DeckReader::again(m, old),
+                None => DeckReader::new(m),
+            });
             k.model = model;
             (k.thread, k.busy_warned) = (None, false);
             k.pending.clear();

@@ -1158,3 +1158,115 @@ fn ctl_16_a_deck_its_thread_calls_missing_lets_go_too() {
     }
     assert!(!on(&e));
 }
+
+/// One key report: exactly `keys` are down; what it asks for runs.
+fn down(c: &mut Control, e: &mut Engine, keys: &[u16]) {
+    let mut bytes = vec![0u8; 17];
+    bytes[0] = 0x01;
+    for n in keys {
+        let p = usize::from(n - 1);
+        bytes[1 + p - p % 5 + (4 - p % 5)] = 1;
+    }
+    c.deck_event(
+        DeckEvent::Report {
+            name: DECK.into(),
+            bytes,
+        },
+        0.0,
+    );
+    ran(c, e);
+}
+
+fn ran(c: &mut Control, e: &mut Engine) {
+    let mut h = cmdmx_core::undo::History::default();
+    for (dev, cmd) in c.commands(e, 0.0) {
+        crate::run_control(e, &mut h, &dev, cmd, 0.0).unwrap();
+    }
+}
+
+/// The deck goes and comes back.
+fn replug(c: &mut Control, e: &mut Engine) {
+    decks(c, &[]);
+    ran(c, e);
+    decks(c, &[(DECK, ORIGINAL)]);
+    state(c, DeckState::Ok);
+    ran(c, e);
+}
+
+/// Key 1 `upper 1`, key 2 `dbo`; on deck page 2 key 1 is a toggled `lower 1`.
+fn deck_grip(test: &str) -> Control {
+    let (_, dir) = setup(test);
+    fs::write(
+        dir.join("control/mine.json"),
+        r#"{"name":"mine","device":"Stream Deck Original*","bindings":[
+          {"input":{"kind":"key","number":1},"action":"upper 1"},
+          {"input":{"kind":"key","number":2},"action":"dbo"},
+          {"input":{"kind":"key","number":1},"action":"lower 1","button_mode":"toggle","deck_page":2}
+        ]}"#,
+    )
+    .unwrap();
+    let mut c = Control::load(dir.join("control"), dir.join("state.json")).0;
+    decks(&mut c, &[(DECK, ORIGINAL)]);
+    enable(&mut c, true);
+    let j = json!({"v":1,"cmd":"control.assign","device":DECK,"mapping":"mine"}).to_string();
+    req(&mut c, &j).unwrap();
+    state(&mut c, DeckState::Ok);
+    c
+}
+
+#[test]
+fn ctl_16_deck_keys_still_down_after_a_reconnect_wait_for_their_next_press() {
+    let mut e = engine();
+    let mut c = deck_grip("gone-still-down");
+    let id = slot(&e, 1, 1);
+    let swop = |e: &Engine| e.playback_state(id).is_some_and(|s| s.swop);
+    down(&mut c, &mut e, &[1]);
+    down(&mut c, &mut e, &[1, 2]);
+    assert!(swop(&e) && e.dbo());
+    // Twice, without a report between.
+    replug(&mut c, &mut e);
+    replug(&mut c, &mut e);
+    down(&mut c, &mut e, &[1, 2, 9]);
+    assert!(!swop(&e) && !e.dbo(), "another key is no press of these");
+    down(&mut c, &mut e, &[]);
+    down(&mut c, &mut e, &[2]);
+    assert!(e.dbo());
+    down(&mut c, &mut e, &[]);
+    assert!(!e.dbo());
+}
+
+#[test]
+fn ctl_16_the_first_press_after_a_reconnect_counts() {
+    let mut e = engine();
+    let mut c = deck_grip("gone-first-press");
+    down(&mut c, &mut e, &[2]);
+    replug(&mut c, &mut e);
+    assert!(!e.dbo());
+    // Let go while it was unplugged: a report comes only from a change, so this is a press.
+    down(&mut c, &mut e, &[2]);
+    assert!(e.dbo());
+    down(&mut c, &mut e, &[]);
+    assert!(!e.dbo());
+}
+
+#[test]
+fn ctl_16_a_toggle_on_the_same_key_still_switches_off_after_a_loss() {
+    let mut e = engine();
+    let mut c = deck_grip("gone-same-key");
+    let id = slot(&e, 1, 1);
+    let flash = |e: &Engine| e.playback_state(id).is_some_and(|s| s.flash);
+    let turn = |c: &mut Control, page: u16| {
+        let j = json!({"v":1,"cmd":"control.deck","device":DECK,"page":page}).to_string();
+        req(c, &j).unwrap();
+    };
+    turn(&mut c, 2);
+    down(&mut c, &mut e, &[1]);
+    down(&mut c, &mut e, &[]);
+    assert!(flash(&e));
+    turn(&mut c, 1);
+    down(&mut c, &mut e, &[1]);
+    replug(&mut c, &mut e);
+    turn(&mut c, 2);
+    down(&mut c, &mut e, &[1]);
+    assert!(!flash(&e), "the next press switches it off");
+}
