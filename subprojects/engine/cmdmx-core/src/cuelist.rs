@@ -44,9 +44,19 @@ struct ListFade {
     order: u64,
     /// CUE-13: a cell value the cue does not hold, fading to its fixture; gone once it is there.
     released: bool,
+    /// LIB-25: the list put a value out before this fade, so `from` is its own.
+    taken: bool,
 }
 
 impl ListFade {
+    /// LIB-25: how far the list has taken the attribute: 0 in its delay, 1 when it is all its own.
+    fn taken(&self, clock: f64) -> f32 {
+        if self.taken {
+            return 1.0;
+        }
+        fade_progress((clock - self.start) as f32, self.fade)
+    }
+
     fn value(&self, clock: f64, resolve: impl Fn(Stored) -> Value) -> Value {
         let k = fade_progress((clock - self.start) as f32, self.fade);
         self.from.lerp(resolve(self.to), k)
@@ -317,6 +327,28 @@ impl ListRun {
         let fade = self.fades.get(&item).and_then(|a| a.get(name))?;
         let k = fade_progress((self.clock(now) - fade.start) as f32, fade.fade);
         Some((fade.from, resolve(fade.to), k))
+    }
+
+    /// LIB-25: how far the list has taken an attribute from what was there (0..=1), its LTP order
+    /// and where its fade comes from.
+    pub(crate) fn taken(
+        &self,
+        item: Item,
+        name: &str,
+        now: Timestamp,
+    ) -> Option<(f32, u64, Value)> {
+        let fade = self.fades.get(&item).and_then(|a| a.get(name))?;
+        Some((fade.taken(self.clock(now)), fade.order, fade.from))
+    }
+
+    /// LIB-25: a default went from `was` to `to`: a fade that comes from it, and not from a value of
+    /// the list, comes from the new one.
+    pub(crate) fn rebase(&mut self, fixture: FixtureId, name: &str, was: Value, to: Value) {
+        for (_, attributes) in self.fades.iter_mut().filter(|(i, _)| i.fixture == fixture) {
+            if let Some(f) = (attributes.get_mut(name)).filter(|f| !f.taken && f.from == was) {
+                f.from = to;
+            }
+        }
     }
 
     /// FX-48: does the list have a fade for any item of `fixture`?
@@ -856,6 +888,7 @@ impl ListRun {
                     fade: mv.fade,
                     order: *cx.seq,
                     released: false,
+                    taken: old.is_some_and(|o| o.taken(clock) > 0.0),
                 };
                 self.fades
                     .entry(*item)
@@ -1216,11 +1249,15 @@ impl ListRun {
                 fade: p.fade,
                 order: p.order,
                 released: p.released,
+                taken: false,
             };
             self.releasing |= p.released;
             let slot = self.fades.entry(p.item).or_default();
             match slot.get_mut(p.name) {
-                Some(old) => *old = fade,
+                Some(old) => {
+                    let taken = old.taken(clock) > 0.0;
+                    *old = ListFade { taken, ..fade };
+                }
                 None => {
                     slot.insert(p.name.to_string(), fade);
                 }

@@ -1495,13 +1495,23 @@ impl Engine {
         let Some(new) = resolve_mode(&self.profiles, fixture) else {
             return;
         };
+        let item = Item::fixture(id);
+        let now = self.last_tick.unwrap_or(0.0);
+        // A look under its trigger point and a cue in its delay have proposed nothing yet.
+        let proposed = |l: &LogicalAttribute| {
+            (self.states.iter()).any(|(p, s)| {
+                (self.playbacks.get(p))
+                    .and_then(|p| taken(p, s, item, l.name, l.group, now))
+                    .is_some_and(|(k, ..)| k > 0.0)
+            })
+        };
         let next: BTreeMap<String, Value> = new
             .logical_attributes()
             .filter(|l| l.kind == AttributeKind::Ltp)
             .map(|l| {
                 let old_default = old.and_then(|m| m.logical(l.name)).map(|o| o.default);
                 let value = (held.get(l.name).copied())
-                    .filter(|v| l.default.same_kind(v) && Some(*v) != old_default)
+                    .filter(|v| l.default.same_kind(v) && (Some(*v) != old_default || proposed(&l)))
                     .unwrap_or(l.default);
                 (l.name.to_string(), value)
             })
@@ -3609,6 +3619,7 @@ impl Engine {
         let mut new = s.playbacks;
         self.states
             .retain(|id, _| new.contains_key(id) || hidden(*id));
+        self.restore_origins(&old_profiles, &old_fixtures, &new);
         for pb in new.values_mut() {
             let old = self.playbacks.get(&pb.id);
             match (&mut pb.master, old.and_then(|o| o.master.as_ref())) {
@@ -14285,6 +14296,37 @@ fn ltp_latest(playback: &Playback, state: &PlaybackState) -> Option<u64> {
         (_, FaderMode::Mode2) => state.activated,
         _ => state.triggered,
     }
+}
+
+/// LIB-25: how far a playback has taken an LTP attribute from what was there (0 under the trigger
+/// point and in a delay, 1 when the value is all its own), its LTP order and where it comes from.
+fn taken(
+    playback: &Playback,
+    state: &PlaybackState,
+    item: Item,
+    name: &str,
+    group: AttributeGroup,
+    now: Timestamp,
+) -> Option<(f32, u64, Option<Value>)> {
+    let activated = state.activated?;
+    if is_list(playback) {
+        let (k, order, from) = state.run.taken(item, name, now)?;
+        return Some((k, order, Some(from)));
+    }
+    playback.values()?.get(&item)?.get(name)?;
+    let from = state.from.get(&item).and_then(|a| a.get(name));
+    let value = from.map(|o| o.value);
+    if playback.fader_mode == FaderMode::Mode2 {
+        return Some((state.out_level(), activated, value));
+    }
+    let k = state.trigger_at.map_or(0.0, |at| {
+        let (delay, fade) = playback.ltp_times(group);
+        fade_progress(
+            (now - at) as f32 - delay - from.map_or(0.0, |o| o.lag),
+            fade,
+        )
+    });
+    Some((k, state.triggered.unwrap_or(activated), value))
 }
 
 /// What a merge reads: every source of attribute values.

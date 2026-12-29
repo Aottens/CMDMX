@@ -398,6 +398,8 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
     programmer (with Locate's values) when it holds one;
   - an emitter of the lamp that such a cue does not hold, and that no earlier cue of its list held, is added at the old default, so it does
     not come up with the new one;
+  - every cue with light then looks as it did when the list is run in order, and when it is up during the update: where the old default alone cannot
+    do that (a cell that kept another level than its lamp), the cue gets the level the cell showed;
   - a palette gets the same for the lamp at each level that holds an emitter above 0: per fixture, or shared for its type (also for a
     global level). An emitter that is off in a cue (CUE-61) adds nothing.
 

@@ -1076,7 +1076,7 @@ impl Playback {
     }
 
     /// The cues (with their index) whose values make up the state of the cue at `at`.
-    fn state_cues(&self, at: usize) -> impl Iterator<Item = (usize, &Cue)> {
+    pub(crate) fn state_cues(&self, at: usize) -> impl Iterator<Item = (usize, &Cue)> {
         let cue = self.cues.get(at);
         // A chase never tracks: a step is its own values (CUE-29).
         let tracks = self.list.tracking && self.kind != Kind::Chase;
