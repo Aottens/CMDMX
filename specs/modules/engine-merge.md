@@ -30,8 +30,9 @@ Turn the set of active sources (programmer, playbacks, masters) into one DMX fra
 - **ENG-06** Grand Master scales all `Htp` output after merge: GM 50 % with merged dimmer 80 % → 40 %.
 
 ### One light per lamp: priorities taking over and letting go (FIX-270, 283..286)
-Status: draft, 2026-12-29, read by the spec reader (its ten findings are worked in). The owner's choices of that day: a look of higher
-priority fades in from the light on stage, 0 % included; let go, the light glides to the look below; its fader glides between the two.
+Status: choices by the owner 2026-12-29, text checked by the spec reader (its ten findings are worked in). The choices: a look of higher
+priority fades in from the light on stage, 0 % included; let go, the light glides to the look below; its fader glides between the two; a
+timed Clear lets the hand go in the same way.
 Research: `docs/research/priority-takeover.md`. Trial model: `tests/models/one_light.py`. These rules hold for `Htp` attributes; `Ltp`
 ones already work so (PBK-15, 20, 21).
 
@@ -57,6 +58,7 @@ ones already work so (PBK-15, 20, 21).
   of FX-108. Several let go at one moment each do so (PBK-52); a fader at 0 leaves nothing behind; under a Swop the fall runs on unseen.
   - **Light that was let go does not come back:** at every letting go each falling level notes how far the higher priorities cover it at that
     moment, and from then on counts for no more than that. Normal look at full and High look at 0 %, released together → dark throughout.
+  - A timed Clear lets the programmer go so (ENG-10): its priority is Programmer, its cover goes from 1 to 0 over t.
   - A look of lower priority that is fired meanwhile comes in as far as the fall above it has opened.
   - High and Normal look both at full, High released over 2 s → full throughout; both released → 75, 50, 25, 0 % at each half second.
     High released at 0 s and a Normal look at 50 % at 1 s, both over 2 s → 75 % at 1 s, 12.5 % at 2 s, 0 at 3 s.
@@ -80,12 +82,16 @@ ones already work so (PBK-15, 20, 21).
 - **ENG-08** With the release mask including Intensity (Titan strobe-cue pattern), killing the playback returns shutter/strobe to the previous owner's value or the locate value.
 - **ENG-09** Release fades over the playback's `release_time` when set, otherwise over the global release time.
 - **ENG-10** `Clear` with a time t > 0 empties the programmer and the located set at once
-  (`contents()` is empty) but fades their output: `Htp` values fade linearly from their value to
-  0 over t, so the output is the highest of the fading value and the playbacks (ENG-01); `Ltp`
+  (`contents()` is empty) but fades their output: an `Htp` value is let go as ENG-30 says, level and
+  cover from full to 0 over t, so the light glides from the hand to the look below, up or down, and
+  is there at t. Over a playback at 100 %, 0 % by hand cleared in 2 s → 0, 50, 100 % at 0, 1, 2 s;
+  over one at 50 %, 100 % by hand → 100, 75, 50 %. `Ltp`
   values follow `clear_ltp` (PRG-43): `Release` fades linearly from the current output to the
   playback value or the profile default over t, `Freeze` behaves as an untimed Clear. A touch
   on a fading attribute ends its fade and starts from the faded value (PRG-20). The fades are
   live state. Amended 2026-10-22 (VS2-05, approved by owner 2026-10-22): the settings are PRG-42.
+  Amended 2026-12-29 (choice by the owner): before, the highest of the fading value and the playbacks
+  counted, so a lamp held at 0 % jumped to its look. The faded value a touch starts from is the light.
 
 ### Effect layer (ADR-007; no effect sources exist in phase 1, tests land with the first effect task)
 - **ENG-14** Per fixture, attribute and tick the output is computed in this order: base value →

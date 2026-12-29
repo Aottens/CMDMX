@@ -875,7 +875,7 @@ edited shape file subtracts.
   priority or a lower one; a look of higher priority is not dipped (ENG-03). A value in the programmer or a located one
   wins at Programmer priority, so it is not dipped by a playback below *VeryHigh*: what the operator holds by hand stays
   lit, and a lamp taken in hand during a dip goes to the level of the hand at once. A value that a timed Clear fades out
-  (ENG-10) is not dipped either; the output is the higher of it and the dipped rest, so Clear makes no jump. Where
+  (ENG-10) is not dipped either; it gives way to the dipped rest as ENG-30 says, so Clear makes no jump. Where
   several dips act on one lamp the lowest factor counts, not their product: two of 50 % give 50 %. Highlight is not
   dipped (PRG-26). Mask Shapes and Swop stop a dip as any shape (FX-47, 48); Shape behaviour does not concern it
   (FX-66). Tests `fx_106_…`: each priority, a programmer value, a timed Clear, two dips, a mask.
