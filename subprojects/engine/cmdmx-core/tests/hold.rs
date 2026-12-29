@@ -605,3 +605,150 @@ fn eng_28_a_release_with_the_fader_at_0_moves_nothing() {
     r.release(4.0, 2);
     r.stays(7.0, 1.0, 1.0);
 }
+
+#[test]
+fn eng_28_two_looks_let_go_together_fall_in_one_line() {
+    // Release all: a Normal and a High look, both at full, over 2 s.
+    let mut r = Run::over(1.0);
+    r.high(2, vec![cue(1.0, at(1.0), 0.0)]);
+    r.fader(1.0, 2, 1.0);
+    r.at(2.0, |e| {
+        e.release_playback(LOOK, 2.0).unwrap();
+        e.release_playback(2, 2.0).unwrap();
+    });
+    for (t, level) in [(2.5, 0.75), (3.0, 0.5), (3.5, 0.25), (4.0, 0.0)] {
+        r.is(t, level);
+    }
+}
+
+#[test]
+fn eng_28_two_looks_let_go_together_fall_in_one_line_to_the_look_below() {
+    // Release all over a Low look at half: High and Normal at full go in one line to it.
+    let mut r = Run::over(1.0);
+    r.add(Playback {
+        priority: Priority::Low,
+        cues: vec![cue(1.0, at(0.5), 0.0)],
+        ..Playback::new(3, 1, 3, Values::new())
+    });
+    r.high(2, vec![cue(1.0, at(1.0), 0.0)]);
+    r.fader(1.0, 3, 1.0);
+    r.fader(1.0, 2, 1.0);
+    r.at(2.0, |e| {
+        e.release_playback(LOOK, 2.0).unwrap();
+        e.release_playback(2, 2.0).unwrap();
+    });
+    for (t, level) in [(2.5, 0.875), (3.0, 0.75), (3.5, 0.625), (4.0, 0.5)] {
+        r.is(t, level);
+    }
+    r.stays(5.0, 0.5, 0.5);
+}
+
+#[test]
+fn eng_28_a_fall_that_starts_over_another_fall_never_lifts_the_light() {
+    // The High look is let go 1 s after the Normal one, over nothing.
+    let mut r = Run::over(1.0);
+    r.high(2, vec![cue(1.0, at(1.0), 0.0)]);
+    r.fader(1.0, 2, 1.0);
+    r.release(2.0, LOOK);
+    r.release(3.0, 2);
+    let mut last = f32::from(dmx(&r.0, PAR)) / 255.0;
+    for k in 121..=220 {
+        r.to(f64::from(k) * TICK);
+        let got = f32::from(dmx(&r.0, PAR)) / 255.0;
+        assert!(
+            got <= last && last - got <= 0.03,
+            "tick {k}: {last} to {got}"
+        );
+        last = got;
+    }
+    assert_eq!(last, 0.0);
+}
+
+/// A Normal look at 80 %, a second one at 40 % that lets go over `below` seconds and a High look
+/// at `level`, both released at t = 2.
+fn two_released_over_a_standing_one(level: f32, below: f32) -> Run {
+    let mut r = Run::over(0.8);
+    r.add(Playback {
+        release_time: Some(below),
+        cues: vec![cue(1.0, at(0.4), 0.0)],
+        ..Playback::new(3, 1, 3, Values::new())
+    });
+    r.high(2, vec![cue(1.0, at(level), 0.0)]);
+    r.fader(1.0, 3, 1.0);
+    r.fader(1.0, 2, 1.0);
+    r.is(1.975, level);
+    r.at(2.0, |e| {
+        e.release_playback(3, 2.0).unwrap();
+        e.release_playback(2, 2.0).unwrap();
+    });
+    r
+}
+
+#[test]
+fn eng_28_a_fall_under_a_standing_look_does_not_weaken_a_higher_fall() {
+    // The High look goes over 2 s from `level` to the standing 80 %: its own level and hold fall
+    // evenly, and the 40 % falling below never shows. One straight line, q of the way at t.
+    for (level, below) in [(0.8, 2.0), (0.0, 2.0), (0.3, 8.0)] {
+        let mut r = two_released_over_a_standing_one(level, below);
+        for k in 80..=200 {
+            let t = f64::from(k) * TICK;
+            let q = (((t - 2.0) / 2.0) as f32).min(1.0);
+            r.is(t, level + q * (0.8 - level));
+        }
+    }
+}
+
+/// A Normal and a VeryHigh look at full, and a High memory or cue list at full with a 4 s fade in.
+fn three(list: bool, very_high_fade: f32) -> Run {
+    let mut r = Run::over(1.0);
+    r.add(Playback {
+        priority: Priority::VeryHigh,
+        cues: vec![cue(1.0, at(1.0), very_high_fade)],
+        ..Playback::new(3, 1, 3, Values::new())
+    });
+    let mut cues = vec![cue(1.0, at(1.0), 4.0)];
+    if list {
+        cues.push(cue(2.0, at(1.0), 4.0));
+    }
+    r.high(2, cues);
+    r
+}
+
+#[test]
+fn eng_28_a_look_under_a_half_faded_higher_priority_makes_no_step() {
+    for list in [false, true] {
+        // The higher one is halfway in.
+        let mut r = three(list, 4.0);
+        r.fader(1.0, 3, 1.0);
+        r.fader(3.0, 2, 1.0);
+        r.stays(8.0, 1.0, 1.0);
+        // The higher one is halfway out (2 s).
+        let mut r = three(list, 0.0);
+        r.fader(1.0, 3, 1.0);
+        r.release(2.0, 3);
+        r.fader(3.0, 2, 1.0);
+        r.stays(8.0, 1.0, 1.0);
+    }
+}
+
+#[test]
+fn eng_28_a_look_that_comes_in_hidden_keeps_the_one_below_hidden() {
+    // VeryHigh at 0 % is fully in; High at 0 % comes in under it, and VeryHigh is let go meanwhile.
+    for list in [false, true] {
+        let mut r = Run::over(1.0);
+        r.add(Playback {
+            priority: Priority::VeryHigh,
+            cues: vec![cue(1.0, at(0.0), 0.0)],
+            ..Playback::new(3, 1, 3, Values::new())
+        });
+        let mut cues = vec![cue(1.0, at(0.0), 4.0)];
+        if list {
+            cues.push(cue(2.0, at(0.0), 4.0));
+        }
+        r.high(2, cues);
+        r.fader(1.0, 3, 1.0);
+        r.fader(2.0, 2, 1.0);
+        r.release(3.0, 3);
+        r.stays(8.0, 0.0, 0.0);
+    }
+}

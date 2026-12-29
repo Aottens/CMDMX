@@ -1037,19 +1037,35 @@ impl Layers {
         }
     }
 
-    /// From the lowest priority up: *V* + (1 − *H*) · *U*. The hold of a fall holds back what
-    /// stands below, not the falls below (`fallen`).
+    /// From the lowest priority up: *V* + (1 − *H*) · *U*. Falls merge by level, and the hold of a
+    /// fall holds back what stands below it, not other falls. So each fall keeps its own track:
+    /// its level, what stands under it as the falls hold it, and the same without their holds.
+    /// The light is the highest track.
     fn output(&self) -> f32 {
-        let (mut under, mut fallen) = (0.0_f32, 0.0_f32);
+        // What stands alone, a fall of each priority, a timed Clear.
+        let mut tracks = [(0.0_f32, 0.0_f32, 0.0_f32); 7];
         for (p, (&(v, h), &(fv, fh))) in self.stand.iter().zip(&self.fall).enumerate() {
-            let out = (v.max(fv) + (1.0 - h.max(fh)) * under).max(v + (1.0 - h) * fallen);
-            fallen = fv.max((1.0 - h) * fallen);
-            under = out;
+            let [(_, held, stood), ..] = tracks;
+            let (open, left) = (1.0 - h, 1.0 - fh);
+            for (level, held, stood) in &mut tracks {
+                *level *= open;
+                *held = v + (open * *held).min(left * *stood);
+                *stood = v + open * *stood;
+            }
+            // A track not yet started never beats the first, so an empty fall may start one.
+            if let Some(track) = tracks.get_mut(p + 1) {
+                *track = (fv, (open * held).min(left * stood), open * stood);
+            }
+            // ENG-10: the higher of the clearing value and the light.
             if p == Priority::Programmer as usize {
-                under = under.max(self.clear);
+                if let Some(track) = tracks.last_mut() {
+                    *track = (self.clear, 0.0, 0.0);
+                }
             }
         }
-        under.min(1.0)
+        (tracks.iter())
+            .fold(0.0_f32, |top, &(level, held, _)| top.max(level + held))
+            .min(1.0)
     }
 }
 

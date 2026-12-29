@@ -1439,12 +1439,18 @@ pub(crate) type Origins = BTreeMap<Item, BTreeMap<String, Origin>>;
 /// ENG-28: item → attribute → the hold of the playbacks of each [`Priority`] in the last tick.
 pub(crate) type Holds = BTreeMap<Item, BTreeMap<String, [f32; 5]>>;
 
-/// ENG-28: the highest hold that playbacks of `priority` or higher had; a cell without its own has
-/// its fixture's.
+/// ENG-28: the hold that playbacks of `priority` had, or 1 where a higher one held it at 1; a
+/// higher one only partly in or out does not count. A cell without its own has its fixture's.
 pub(crate) fn prior_hold(holds: &Holds, item: Item, name: &str, priority: Priority) -> f32 {
     let of = |i: Item| holds.get(&i).and_then(|a| a.get(name));
     (of(item).or_else(|| of(Item::fixture(item.fixture)))).map_or(0.0, |h| {
-        (h.iter().skip(priority as usize)).fold(0.0, |m, &x| x.max(m))
+        let mut from = h.iter().skip(priority as usize);
+        let same = from.next().copied().unwrap_or(0.0);
+        if from.any(|&higher| higher >= 1.0) {
+            1.0
+        } else {
+            same
+        }
     })
 }
 
