@@ -743,10 +743,9 @@ fn engine_is_the_model(n: u64, releases: bool) {
     }
 }
 
-// Releases come with LGT-02.
 #[test]
 fn eng_31_random_shows_make_no_jump_and_follow_the_rule() {
-    engine_is_the_model(100, false);
+    engine_is_the_model(100, true);
 }
 
 // ---- by hand ---------------------------------------------------------------------------------
@@ -1161,4 +1160,185 @@ fn eng_32_explain_names_the_highest_priority_with_a_cover() {
         "{:?}",
         why.others
     );
+}
+
+// ---- letting go ------------------------------------------------------------------------------
+
+impl Run {
+    fn release(&mut self, t: f64, ids: &[u32]) {
+        self.at(t, |e| {
+            for &id in ids {
+                e.release_playback(id, t).unwrap();
+            }
+        });
+    }
+}
+
+/// A Normal look at `below` and a High one at `level` of `kind`, both all the way in at t = 1.
+fn both_in(below: f32, level: f32, kind: Option<Kind>) -> Run {
+    let mut r = Run::over(below);
+    let mut cues = vec![cue(1.0, at(level), 0.0)];
+    if kind.is_some() {
+        cues.push(cue(2.0, at(level), 0.0));
+    }
+    let new = high(2, cues);
+    r.0.add_playback(Playback {
+        kind: kind.unwrap_or(new.kind),
+        ..new
+    });
+    r.fader(1.0, 2, 1.0);
+    r.is(1.0, level);
+    r
+}
+
+#[test]
+fn eng_30_a_release_glides_to_the_look_below() {
+    for kind in [None, Some(Kind::Cues), Some(Kind::Chase)] {
+        for level in [0.0, 0.2, 1.0] {
+            let mut r = both_in(1.0, level, kind);
+            r.release(2.0, &[2]); // 2 s, the default
+            r.is(2.5, level + (1.0 - level) * 0.25);
+            r.is(3.0, (level + 1.0) / 2.0);
+            r.is(4.0, 1.0);
+            r.stays(5.0, 1.0, 1.0);
+        }
+    }
+}
+
+#[test]
+fn eng_30_a_release_halfway_the_fade_in_or_the_fader_goes_back_from_there() {
+    let mut r = Run::over(1.0);
+    r.high(2, vec![cue(1.0, at(0.0), 4.0)]);
+    r.fader(1.0, 2, 1.0);
+    r.release(3.0, &[2]);
+    r.is(3.0, 0.5);
+    r.is(4.0, 0.75);
+    r.is(5.0, 1.0);
+    let mut r = both_in(1.0, 0.0, None);
+    r.fader(1.5, 2, 0.5);
+    r.release(2.0, &[2]);
+    r.is(2.0, 0.5);
+    r.is(3.0, 0.75);
+    // A list with its fader at 0 is still on; it leaves nothing behind.
+    let mut r = both_in(1.0, 0.0, Some(Kind::Cues));
+    r.fader(1.5, 2, 0.0);
+    r.release(2.0, &[2]);
+    r.stays(5.0, 1.0, 1.0);
+}
+
+#[test]
+fn eng_30_light_that_was_let_go_does_not_come_back() {
+    // Together: dark throughout, and from full in one line.
+    let mut r = both_in(1.0, 0.0, None);
+    r.release(2.0, &[1, 2]);
+    r.stays(6.0, 0.0, 0.0);
+    let mut r = both_in(1.0, 1.0, None);
+    r.release(2.0, &[1, 2]);
+    r.is(2.5, 0.75);
+    r.is(3.0, 0.5);
+    r.is(3.5, 0.25);
+    r.is(4.0, 0.0);
+    // The High one 1 s before a Normal look at 50 %.
+    let mut r = both_in(0.5, 1.0, None);
+    r.release(2.0, &[2]);
+    r.release(3.0, &[1]);
+    r.is(3.0, 0.75);
+    r.is(4.0, 0.125);
+    r.is(5.0, 0.0);
+}
+
+#[test]
+fn eng_30_let_go_under_a_swop_nothing_comes_back_when_it_ends() {
+    // The review of #671: a third look at 0 % silences both when they are let go.
+    let mut r = both_in(1.0, 0.0, None);
+    r.0.add_playback(Playback::new(3, 1, 3, at(0.0)));
+    r.at(2.0, |e| e.set_swop(3, true, 2.0).unwrap());
+    r.release(2.25, &[1, 2]);
+    r.at(2.5, |e| e.set_swop(3, false, 2.5).unwrap());
+    r.stays(6.0, 0.0, 0.0);
+}
+
+#[test]
+fn eng_30_a_playback_group_lets_go_the_same_way() {
+    // Another High look of the group, on another fixture's behalf: it holds nothing on the par.
+    let mut r = Run::over(1.0);
+    for (id, values) in [(2, at(0.0)), (3, Values::new())] {
+        r.0.add_playback(Playback {
+            group: Some(1),
+            fader_mode: FaderMode::Mode1,
+            cues: vec![Cue {
+                fade_out: Some(2.0),
+                ..cue(1.0, values, 0.0)
+            }],
+            ..high(id, Vec::new())
+        });
+    }
+    r.fader(1.0, 2, 1.0);
+    r.is(1.0, 0.0);
+    r.fader(2.0, 3, 1.0);
+    r.is(3.0, 0.5);
+    r.is(4.0, 1.0);
+}
+
+#[test]
+fn eng_30_a_low_look_fired_meanwhile_comes_in_as_the_high_one_leaves() {
+    let mut r = Run::over(0.0);
+    r.high(2, vec![cue(1.0, at(0.0), 0.0)]);
+    r.0.add_playback(Playback::new(3, 1, 3, at(1.0)));
+    r.fader(1.0, 2, 1.0);
+    r.release(2.0, &[2]);
+    r.fader(2.5, 3, 1.0);
+    r.is(2.5, 0.25);
+    r.is(3.0, 0.5);
+    r.is(4.0, 1.0);
+}
+
+#[test]
+fn eng_30_a_shape_without_a_level_glides_back_too() {
+    let look = json!({ "values": { "201": { "Dimmer": 1.0 } } });
+    let shape = json!({ "values": {}, "effects": still("Over", 0.5) });
+    let mut r = with_cues(&look, &[&shape]);
+    r.fader(1.0, 2, 1.0);
+    r.to(1.5);
+    let level = light(&r);
+    assert!(level < 0.8, "the shape is below the look: {level}");
+    r.release(2.0, &[2]);
+    r.is(3.0, (1.0 + level) / 2.0);
+    r.is(4.0, 1.0);
+}
+
+#[test]
+fn eng_10_a_timed_clear_glides_from_the_hand_to_the_look_below() {
+    for (below, hand) in [(1.0, 0.0), (0.5, 1.0), (0.5, 0.0), (0.0, 1.0)] {
+        let mut r = Run::over(below);
+        r.at(1.0, |e| {
+            e.set_programmer_value(201, "Dimmer", hand).unwrap();
+        });
+        r.is(1.5, hand);
+        r.at(2.0, |e| {
+            e.clear_timed(2.0, None).unwrap();
+        });
+        r.is(2.0, hand);
+        r.is(3.0, (hand + below) / 2.0);
+        r.is(4.0, below);
+        r.stays(5.0, below, below);
+    }
+}
+
+#[test]
+fn eng_32_a_dip_above_is_let_go_evenly_and_a_released_level_is_not_dipped() {
+    let look = json!({ "values": { "201": { "Dimmer": 1.0 } } });
+    let dip = json!({ "values": {}, "effects": still("Multiply", 1.0) });
+    let mut r = with_cues(&look, &[&dip]);
+    r.fader(1.0, 2, 1.0);
+    r.to(1.5);
+    let dipped = light(&r);
+    r.release(2.0, &[2]);
+    r.is(3.0, (1.0 + dipped) / 2.0);
+    r.is(4.0, 1.0);
+    let mut r = with_cues(&look, &[&dip]);
+    r.fader(1.0, 2, 1.0);
+    r.release(2.0, &[1, 2]);
+    r.is(3.0, dipped / 2.0);
+    r.stays(5.0, 0.0, dipped / 2.0);
 }
