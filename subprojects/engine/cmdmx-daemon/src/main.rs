@@ -991,7 +991,7 @@ fn main() {
                         ipc::Command::PatchUpdateProfile { profile, .. } => Some(profile.clone()),
                         _ => None,
                     };
-                    let result = run(&mut engine, &mut history, cmd, now);
+                    let result = run_client(&mut control, &mut engine, &mut history, cmd, now);
                     // PAT-54: a lamp the update did not mend is named again.
                     if let (Some(key), Ok(())) = (updated, &result) {
                         undimmed_reported.retain(|(k, _), _| *k != key);
@@ -1039,7 +1039,8 @@ fn main() {
                         drop(reply.try_send(ipc::warning("The view changed, tap again", &wall)));
                         continue;
                     } else {
-                        run(&mut engine, &mut history, cmd, now).map_err(|e| e.to_string())
+                        run_client(&mut control, &mut engine, &mut history, cmd, now)
+                            .map_err(|e| e.to_string())
                     };
                     if let Err(e) = result {
                         warn(&mut clients, &e);
@@ -3058,6 +3059,27 @@ fn set_lock(
     if lock.set(on, code)? {
         control.set_locked(on);
         clients.broadcast(&ipc::locked_delta(on));
+    }
+    Ok(())
+}
+
+/// CTL-16: a client's command; the surfaces hear of a press or release that ran.
+fn run_client(
+    control: &mut control::Control,
+    engine: &mut Engine,
+    history: &mut History,
+    cmd: ipc::Command,
+    now: f64,
+) -> Result<(), CoreError> {
+    use ipc::Command::*;
+    let heard = matches!(
+        cmd,
+        PlaybackFlash { .. } | PlaybackSwop { .. } | PlaybackButton { .. } | DboSet { .. }
+    )
+    .then(|| cmd.clone());
+    run(engine, history, cmd, now)?;
+    if let Some(c) = heard {
+        control.client_command(&c, engine);
     }
     Ok(())
 }

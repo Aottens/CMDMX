@@ -3485,3 +3485,45 @@ fn ctl_16_a_mackie_surface_behind_an_interface_lets_go_when_it_powers_on() {
         assert!(!on(&e), "locked: {locked}");
     }
 }
+
+#[test]
+fn ctl_16_a_toggle_switched_off_on_the_screen_holds_nothing() {
+    let mut c = grip("gone-stale-toggle");
+    let mut e = engine();
+    let off = Command::DboSet { on: false };
+    act(&mut c, &mut e, "nano 2", &note(65, 127));
+    act(&mut c, &mut e, "nano 2", &note(65, 0));
+    e.set_dbo(false);
+    c.client_command(&off, &e);
+    act(&mut c, &mut e, "nano", &note(61, 127));
+    assert!(e.dbo());
+    pull(&mut c);
+    settle(&mut c, &mut e);
+    assert!(!e.dbo(), "the toggle was off");
+}
+
+#[test]
+fn ctl_16_a_deleted_mapping_lets_go() {
+    let mut c = grip("gone-deleted");
+    let mut e = engine();
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    act(&mut c, &mut e, "nano", &note(61, 127));
+    let delete = r#"{"v":1,"cmd":"control.mapping_delete","name":"nano"}"#;
+    req(&mut c, delete).unwrap();
+    settle(&mut c, &mut e);
+    assert!(!swop(&e, slot(&e, 1, 1)) && !e.dbo());
+}
+
+#[test]
+fn ctl_16_a_cue_button_held_in_unfold_lets_go() {
+    let mut c = grip("gone-cue");
+    let mut e = with_list(3);
+    e.set_unfold(Some(50), 0.0).unwrap();
+    let cue = e.playback(50).unwrap().cues[0].number;
+    let on = |e: &Engine| e.cue_state(50, cue).is_some_and(|s| s.flash);
+    act(&mut c, &mut e, "nano", &note(60, 127));
+    assert!(on(&e));
+    pull(&mut c);
+    settle(&mut c, &mut e);
+    assert!(!on(&e));
+}

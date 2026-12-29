@@ -96,6 +96,14 @@ impl BindingState {
         self.down && b.action.holds() && release
     }
 
+    /// CTL-16: a surface that is back starts clean, but what it toggled stays toggled.
+    pub fn keep_toggle(&mut self) {
+        *self = Self {
+            toggle: self.toggle,
+            ..Self::default()
+        };
+    }
+
     /// IPC-50: forget what the input did while it was dropped; `toggle` and `above` stay.
     pub fn rearm(&mut self) {
         self.pickup.rearm();

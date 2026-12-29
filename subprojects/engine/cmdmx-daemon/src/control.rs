@@ -21,7 +21,7 @@ use cmdmx_control::deck::{self, DeckInput, DeckKind, DeckReader, Model};
 use cmdmx_control::deck_image::{key_look, KeyLook, KeyState, PlaybackView, Subject};
 use cmdmx_control::feedback::Feedback;
 use cmdmx_control::learn;
-use cmdmx_control::mapping::{device_matches, Binding, Input, Mapping};
+use cmdmx_control::mapping::{device_matches, Binding, ButtonMode, Input, Mapping};
 use cmdmx_control::mcu::{self, Window};
 use cmdmx_control::midi::{self, Decoder, Kind, MidiInput, MidiMessage};
 use cmdmx_core::attribute::AttributeGroup;
@@ -144,6 +144,13 @@ struct Dev {
     touched: Vec<MidiInput>,
     /// Set for a Stream Deck (CTL-44).
     deck: Option<DeckDev>,
+}
+
+impl Dev {
+    /// Inputs that `commands` has yet to run.
+    fn has_pending(&self) -> bool {
+        !self.pending.is_empty() || self.deck.as_ref().is_some_and(|k| !k.pending.is_empty())
+    }
 }
 
 /// What the tick knows of a Stream Deck (CTL-44..57).
@@ -486,14 +493,77 @@ struct Follower {
     armed: Option<String>,
 }
 
-/// CTL-83: a handle or cue button held by one input of one device.
-#[derive(PartialEq)]
+/// CTL-83, CTL-16: what a held button holds.
+#[derive(Clone, Copy)]
+enum Grip {
+    Dbo,
+    Handle {
+        id: PlaybackId,
+        button: HandleButton,
+        cue: Option<CueNumber>,
+    },
+}
+
+impl Grip {
+    /// Both buttons of a cue strip flash the one cue (CUE-72).
+    fn same(self, o: Grip) -> bool {
+        match (self, o) {
+            (Grip::Dbo, Grip::Dbo) => true,
+            (
+                Grip::Handle { id, button, cue },
+                Grip::Handle {
+                    id: i,
+                    button: b,
+                    cue: c,
+                },
+            ) => id == i && cue == c && (cue.is_some() || button == b),
+            _ => false,
+        }
+    }
+
+    fn on(self, engine: &Engine) -> bool {
+        match self {
+            Grip::Dbo => engine.dbo(),
+            Grip::Handle {
+                id, cue: Some(cue), ..
+            } => engine.cue_state(id, cue).is_some_and(|s| s.flash),
+            Grip::Handle { id, button, .. } => engine.button_held(id, button),
+        }
+    }
+
+    /// The command its release emits; `None` when there is nothing left to let go of.
+    fn off(self, engine: &Engine, at: f64) -> Option<Command> {
+        match self {
+            Grip::Dbo => Some(Command::DboSet { on: false }),
+            Grip::Handle { id, button, cue } => {
+                // A deleted playback, and a cue that leaving Unfold already let go of: nothing to do.
+                let there = engine.playback(id).is_some_and(|p| {
+                    cue.is_none_or(|cue| {
+                        engine.unfold().is_some_and(|u| u.playback == id)
+                            && p.cues.iter().any(|c| c.number == cue)
+                    })
+                });
+                there.then_some(Command::PlaybackButton {
+                    id,
+                    button,
+                    on: false,
+                    at,
+                    cue,
+                })
+            }
+        }
+    }
+}
+
+/// CTL-83: a button held by one input of one device.
 struct Held {
     device: String,
     input: Input,
-    id: PlaybackId,
-    button: HandleButton,
-    cue: Option<CueNumber>,
+    grip: Grip,
+    /// CTL-16: a `toggle` button is not held by a finger, so a lost surface keeps it.
+    toggle: bool,
+    /// CTL-16: somebody who is no surface has it on too.
+    other: bool,
 }
 
 /// What the surfaces share: the keypad line, and the apps that follow them (IPC-64, CTL-72).
@@ -504,6 +574,12 @@ struct Surface {
     followers: BTreeMap<u64, Follower>,
     /// CTL-83: what each held button pressed, so its release lets go of that.
     held: Vec<Held>,
+    /// CTL-16: surfaces lost since the last `commands`.
+    gone: Vec<String>,
+    /// CTL-16: inputs already let go of; their release does nothing until the next press.
+    dead: Vec<(String, Input)>,
+    /// CTL-16: released this `commands` call, so the engine does not show it yet.
+    freed: Vec<Grip>,
     /// Warnings for keys that need the app and found none.
     refusals: Vec<String>,
 }
@@ -573,38 +649,73 @@ impl Surface {
         true
     }
 
-    /// CTL-83: remembered once, as some controllers never send a release.
-    fn hold(&mut self, held: Held) {
-        if !self.held.contains(&held) {
-            self.held.push(held);
+    /// CTL-16: a surface went; `pending` is a press of it that `commands` has yet to run. With
+    /// neither that nor anything held there is nothing to let go of.
+    fn lose(&mut self, device: &str, pending: bool) {
+        if pending || self.held.iter().any(|h| h.device == device) {
+            self.gone.push(device.to_string());
         }
+    }
+
+    /// CTL-83: remembered once, as some controllers never send a release.
+    fn hold(&mut self, device: &str, input: &Input, grip: Grip, toggle: bool, engine: &Engine) {
+        let mine = |h: &Held| h.device == device && h.input == *input && h.grip.same(grip);
+        if self.held.iter().any(mine) {
+            return;
+        }
+        // CTL-16: a second surface inherits what the first one found.
+        let other = match self.held.iter().find(|h| h.grip.same(grip)) {
+            Some(h) => h.other,
+            None => !self.freed.iter().any(|f| f.same(grip)) && grip.on(engine),
+        };
+        self.held.push(Held {
+            device: device.to_string(),
+            input: input.clone(),
+            grip,
+            toggle,
+            other,
+        });
     }
 
     /// CTL-83: let go of all this input pressed, wherever it is by now.
     fn let_go(&mut self, device: &str, input: &Input, engine: &Engine, at: f64) -> Vec<Command> {
         let mut out = Vec::new();
+        let freed = &mut self.freed;
         self.held.retain(|h| {
             if h.device != device || h.input != *input {
                 return true;
             }
-            // A deleted playback, and a cue that leaving Unfold already let go of: nothing to do.
-            let there = engine.playback(h.id).is_some_and(|p| {
-                h.cue.is_none_or(|cue| {
-                    engine.unfold().is_some_and(|u| u.playback == h.id)
-                        && p.cues.iter().any(|c| c.number == cue)
-                })
-            });
-            if there {
-                out.push(Command::PlaybackButton {
-                    id: h.id,
-                    button: h.button,
-                    on: false,
-                    at,
-                    cue: h.cue,
-                });
+            if !h.other {
+                freed.push(h.grip);
             }
+            out.extend(h.grip.off(engine, at));
             false
         });
+        out
+    }
+
+    /// CTL-16: let go of what the lost surfaces held, unless somebody else holds it too.
+    fn let_gone(&mut self, engine: &Engine, at: f64) -> Vec<(String, Command)> {
+        let mut out = Vec::new();
+        if self.gone.is_empty() {
+            return out;
+        }
+        let gone = std::mem::take(&mut self.gone);
+        let (lost, kept): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.held)
+            .into_iter()
+            .partition(|h| !h.toggle && gone.contains(&h.device));
+        self.held = kept;
+        let mut done: Vec<Grip> = Vec::new();
+        for h in lost {
+            let elsewhere = self.held.iter().any(|k| k.grip.same(h.grip));
+            if !h.other && !elsewhere && !done.iter().any(|d| d.same(h.grip)) {
+                done.push(h.grip);
+                if let Some(cmd) = h.grip.off(engine, at) {
+                    out.push((h.device.clone(), cmd));
+                }
+            }
+            self.dead.push((h.device, h.input));
+        }
         out
     }
 }
@@ -626,6 +737,7 @@ impl Tick<'_> {
         values: &[ActionValue],
         device: &str,
         input: &Input,
+        toggle: bool,
         surface: &mut Surface,
     ) -> Vec<Command> {
         let engine = self.engine;
@@ -636,9 +748,25 @@ impl Tick<'_> {
                 continue;
             }
             let pressed = matches!(v, ActionValue::Press);
+            let mine = |(d, i): &(String, Input)| d == device && i == input;
+            if pressed && !surface.dead.is_empty() {
+                surface.dead.retain(|x| !mine(x));
+            }
             // CTL-83: a release does not look at the slot again.
-            if let (Action::Upper(_) | Action::Lower(_), ActionValue::Release) = (action, v) {
-                out.extend(surface.let_go(device, input, engine, self.now));
+            if let (Action::Upper(_) | Action::Lower(_) | Action::Dbo, ActionValue::Release) =
+                (action, v)
+            {
+                // CTL-16: a surface that was lost already let go of this one.
+                if surface.dead.iter().any(mine) {
+                    continue;
+                }
+                let mut cmds = surface.let_go(device, input, engine, self.now);
+                // An OSC DBO release needs no press.
+                let dbo = |c: &Command| matches!(c, Command::DboSet { .. });
+                if action == Action::Dbo && !cmds.iter().any(dbo) {
+                    cmds.push(Command::DboSet { on: false });
+                }
+                out.extend(cmds);
                 continue;
             }
             let cmd = match (action, v) {
@@ -668,13 +796,8 @@ impl Tick<'_> {
                         None => resolve(engine, t).map(|id| (id, None)),
                     };
                     target.map(|(id, cue)| {
-                        surface.hold(Held {
-                            device: device.to_string(),
-                            input: input.clone(),
-                            id,
-                            button,
-                            cue,
-                        });
+                        let grip = Grip::Handle { id, button, cue };
+                        surface.hold(device, input, grip, toggle, engine);
                         Command::PlaybackButton {
                             id,
                             button,
@@ -684,8 +807,9 @@ impl Tick<'_> {
                         }
                     })
                 }
-                (Action::Dbo, ActionValue::Press | ActionValue::Release) => {
-                    Some(Command::DboSet { on: pressed })
+                (Action::Dbo, ActionValue::Press) => {
+                    surface.hold(device, input, Grip::Dbo, toggle, engine);
+                    Some(Command::DboSet { on: true })
                 }
                 (Action::Wheel(n), ActionValue::Steps(steps)) => {
                     let layout = self.layout.get_or_insert_with(|| engine.wheel_layout());
@@ -1145,7 +1269,8 @@ impl Control {
             if !dev.connected {
                 // Back (or new): the decoder starts clean and the whole state goes out (CTL-16).
                 dev.decoder = Decoder::new(dev.cc14.clone());
-                dev.states.clear();
+                // CTL-16: a toggle keeps its state.
+                dev.states.values_mut().for_each(BindingState::keep_toggle);
                 dev.feedback.clear();
                 dev.touched.clear();
             }
@@ -1155,6 +1280,7 @@ impl Control {
         for (name, dev) in self.devices.iter_mut().filter(|(_, d)| d.deck.is_none()) {
             if dev.connected && !list.iter().any(|p| &p.name == name) {
                 (dev.connected, dev.input, dev.output) = (false, false, false);
+                self.surface.lose(name, !dev.pending.is_empty());
                 if dev.enabled {
                     self.messages.push(format!("{name} disconnected"));
                 }
@@ -1185,6 +1311,8 @@ impl Control {
         // CTL-77: a Mackie unit asks for its state, as after a power-on behind a MIDI interface.
         let query = dev.decoder.take_host_query();
         if query && mackie {
+            // CTL-16: it powered on again, so nothing on it is held.
+            self.surface.lose(device, !dev.pending.is_empty());
             dev.feedback.clear();
             self.dirty = true;
         }
@@ -1310,6 +1438,7 @@ impl Control {
         let fpp = engine.settings().faders_per_page;
         self.follow_fpp(fpp);
         let width = mackie_width(&units);
+        self.surface.freed.clear();
         let mut out = Vec::new();
         let mut tick = Tick {
             engine,
@@ -1384,7 +1513,9 @@ impl Control {
                     }
                     continue;
                 }
-                let cmds = tick.commands(action, &values, name, &b.input, &mut self.surface);
+                let toggle = b.button_mode == ButtonMode::Toggle;
+                let surface = &mut self.surface;
+                let cmds = tick.commands(action, &values, name, &b.input, toggle, surface);
                 if cmds.is_empty() {
                     continue;
                 }
@@ -1402,8 +1533,56 @@ impl Control {
         }
         self.deck_commands(&mut tick, &mut out);
         out.extend(self.osc_commands(&mut tick));
+        // CTL-16: after the pending inputs, so a press of this tick is let go of too.
+        out.extend(self.surface.let_gone(engine, now));
         self.messages.append(&mut self.surface.refusals);
         out
+    }
+
+    /// CTL-16: a client that presses what a surface holds keeps it; its release ends that.
+    pub fn client_command(&mut self, cmd: &Command, engine: &Engine) {
+        if self.surface.held.is_empty() {
+            return;
+        }
+        self.surface.held.retain_mut(|h| {
+            // The function of the held handle button, to match `playback.flash` and `.swop`.
+            let function = |of: PlaybackId| match h.grip {
+                Grip::Handle {
+                    id,
+                    button,
+                    cue: None,
+                } if id == of => engine
+                    .handle_buttons(id)
+                    .map(|[upper, lower]| match button {
+                        HandleButton::Upper => upper,
+                        HandleButton::Lower => lower,
+                    }),
+                _ => None,
+            };
+            let on = match cmd {
+                Command::PlaybackFlash { id, on } if function(*id) == Some(Button::Flash) => *on,
+                Command::PlaybackSwop { id, on } if function(*id) == Some(Button::Swop) => *on,
+                Command::PlaybackButton {
+                    id,
+                    button,
+                    on,
+                    cue,
+                    ..
+                } if h.grip.same(Grip::Handle {
+                    id: *id,
+                    button: *button,
+                    cue: *cue,
+                }) =>
+                {
+                    *on
+                }
+                Command::DboSet { on } if matches!(h.grip, Grip::Dbo) => *on,
+                _ => return true,
+            };
+            h.other = on;
+            // A toggle somebody switched off holds nothing any more.
+            on || !h.toggle
+        });
     }
 
     /// IPC-64: `Some` makes the client follow the surface, `None` stops it (also on disconnect).
@@ -1558,6 +1737,9 @@ impl Control {
                     }
                 }
                 if let Some(d) = self.devices.get_mut(&device) {
+                    if !on {
+                        self.surface.lose(&device, d.has_pending());
+                    }
                     d.enabled = on;
                     let connected = d.connected;
                     if let Some(k) = &mut d.deck {
@@ -1626,6 +1808,9 @@ impl Control {
                 }
                 let d =
                     (self.devices.get_mut(&device)).ok_or(format!("unknown device '{device}'"))?;
+                if d.mapping.as_ref() != Some(&mapping) {
+                    self.surface.lose(&device, d.has_pending());
+                }
                 d.mapping = Some(mapping);
                 d.auto = false;
                 self.refresh();
@@ -1777,9 +1962,10 @@ impl Control {
                     self.profiles.insert(name.clone());
                     self.mappings.insert(name.clone(), p);
                 } else {
-                    for d in self.devices.values_mut() {
+                    for (device, d) in &mut self.devices {
                         if d.mapping.as_deref() == Some(&name) {
                             d.mapping = None;
+                            self.surface.lose(device, d.has_pending());
                         }
                     }
                 }
@@ -2139,7 +2325,8 @@ impl Control {
                             ));
                         }
                     }
-                    DeckState::Missing => {}
+                    // CTL-16: the thread lost it before the list says so.
+                    DeckState::Missing => self.surface.lose(&name, !k.pending.is_empty()),
                 }
                 self.dirty = true;
             }
@@ -2172,7 +2359,7 @@ impl Control {
             k.model = model;
             (k.thread, k.busy_warned) = (None, false);
             k.pending.clear();
-            k.states.clear();
+            k.states.values_mut().for_each(BindingState::keep_toggle);
             k.down_on.clear();
             k.feedback.clear();
             k.outbox.clear();
@@ -2195,6 +2382,7 @@ impl Control {
             if let (true, Some(k)) = (gone, dev.deck.as_mut()) {
                 (dev.connected, dev.input, dev.output) = (false, false, false);
                 (k.thread, k.pending, k.outbox) = (None, Vec::new(), Vec::new());
+                self.surface.lose(name, false);
                 if dev.enabled {
                     self.messages.push(format!("{name} disconnected"));
                 }
@@ -2361,7 +2549,9 @@ impl Control {
                     current,
                     Resolution::Normal,
                 );
-                let cmds = tick.commands(b.action, &values, name, &b.input, &mut self.surface);
+                let toggle = b.button_mode == ButtonMode::Toggle;
+                let surface = &mut self.surface;
+                let cmds = tick.commands(b.action, &values, name, &b.input, toggle, surface);
                 out.extend(cmds.into_iter().map(|c| (name.clone(), c)));
             }
         }

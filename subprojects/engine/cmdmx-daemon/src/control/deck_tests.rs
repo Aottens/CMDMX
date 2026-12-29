@@ -1084,7 +1084,7 @@ fn ctl_83_a_deck_key_held_over_its_own_deck_page_lets_go_also_under_the_lock() {
 fn ctl_16_a_lost_deck_lets_go_of_what_its_keys_held() {
     for locked in [false, true] {
         let mut e = engine();
-        let (mut c, dir) = setup(&format!("gone-{locked}"));
+        let (_, dir) = setup(&format!("gone-{locked}"));
         fs::write(
             dir.join("control/mine.json"),
             r#"{"name":"mine","device":"Stream Deck Original*","bindings":[
@@ -1095,7 +1095,7 @@ fn ctl_16_a_lost_deck_lets_go_of_what_its_keys_held() {
             ]}"#,
         )
         .unwrap();
-        c = Control::load(dir.join("control"), dir.join("state.json")).0;
+        let mut c = Control::load(dir.join("control"), dir.join("state.json")).0;
         decks(&mut c, &[(DECK, ORIGINAL)]);
         enable(&mut c, true);
         let j = json!({"v":1,"cmd":"control.assign","device":DECK,"mapping":"mine"}).to_string();
@@ -1141,4 +1141,20 @@ fn ctl_16_a_lost_deck_lets_go_of_what_its_keys_held() {
         act(&mut c, &mut e, 4, true);
         assert!(!e.playback_state(two).unwrap().swop);
     }
+}
+
+#[test]
+fn ctl_16_a_deck_its_thread_calls_missing_lets_go_too() {
+    let mut e = engine();
+    let (mut c, _) = ready("gone-thread", &e);
+    let id = slot(&e, 1, 1);
+    let on = |e: &Engine| e.playback_state(id).is_some_and(|s| s.swop || s.flash);
+    act(&mut c, &mut e, 1, true);
+    assert!(on(&e));
+    state(&mut c, DeckState::Missing);
+    let mut h = cmdmx_core::undo::History::default();
+    for (dev, cmd) in c.commands(&e, 0.0) {
+        crate::run_control(&mut e, &mut h, &dev, cmd, 0.0).unwrap();
+    }
+    assert!(!on(&e));
 }
