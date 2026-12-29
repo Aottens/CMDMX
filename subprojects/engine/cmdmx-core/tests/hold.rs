@@ -553,3 +553,55 @@ fn eng_28_a_clip_a_timeline_drives_comes_in_at_hold_1() {
     assert!(half.abs_diff(51) <= 3, "{half}");
     assert!(at(&mut e, 7.0).abs_diff(102) <= 2);
 }
+
+// ---- cells, and nothing on stage -------------------------------------------------------------
+
+#[test]
+fn eng_28_cells_with_a_channel_of_their_own_are_taken_over_and_let_go() {
+    let dimmer = |c: u8| json!({ "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": c } ] });
+    let scenario: Scenario = serde_json::from_value(json!({
+        "spec": "ENG-28",
+        "profiles": { "bar": { "manufacturer": "T", "model": "T", "source": "channel-list", "modes": [ {
+            "name": "m", "footprint": 2, "attributes": [], "cells": [ dimmer(1), dimmer(2) ] } ] } },
+        "patch": [ { "id": 201, "profile": "bar", "universe": 1, "address": 1 } ],
+        "playbacks": [
+            { "id": 1, "cues": [ { "values": { "201.1": { "Dimmer": 1.0 }, "201.2": { "Dimmer": 1.0 } } } ] },
+            { "id": 2, "priority": "High", "release_time": 4.0,
+              "cues": [ { "values": { "201.1": { "Dimmer": 0.0 } }, "fade_in": 4.0 } ] },
+        ],
+        "expect": [],
+    }))
+    .unwrap();
+    let mut e = build_engine(&scenario).unwrap();
+    e.set_fader(1, 1.0, 0.0).unwrap();
+    let mut n = 0_u32;
+    let mut to = |e: &mut Engine, end: f64| {
+        while f64::from(n) * TICK <= end + 1e-9 {
+            e.tick(f64::from(n) * TICK);
+            n += 1;
+        }
+        (dmx(e, 1), dmx(e, 2))
+    };
+    assert_eq!(to(&mut e, 0.975), (255, 255));
+    e.set_fader(2, 1.0, 1.0).unwrap();
+    let (half, other) = to(&mut e, 3.0);
+    assert!(half.abs_diff(128) <= 2 && other == 255, "{half}, {other}");
+    assert_eq!(to(&mut e, 5.975), (0, 255));
+    e.release_playback(2, 6.0).unwrap();
+    let (half, other) = to(&mut e, 8.0);
+    assert!(half.abs_diff(128) <= 2 && other == 255, "{half}, {other}");
+    assert_eq!(to(&mut e, 11.0), (255, 255));
+}
+
+#[test]
+fn eng_28_a_release_with_the_fader_at_0_moves_nothing() {
+    // The fader is down already: the look below is back, and the Release must not dip it.
+    let mut r = Run::over(1.0);
+    r.high(2, vec![cue(1.0, at(0.0), 1.0), cue(2.0, at(0.0), 1.0)]);
+    r.fader(1.0, 2, 1.0);
+    r.is(3.0, 0.0);
+    r.fader(3.5, 2, 0.0);
+    r.is(3.6, 1.0);
+    r.release(4.0, 2);
+    r.stays(7.0, 1.0, 1.0);
+}

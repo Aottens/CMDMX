@@ -51,6 +51,11 @@ A playback has a priority: Low, Normal, High, Programmer or Very High. A source 
 attribute that a higher priority already holds. You set it in the playback's options. Normal is
 the default.
 
+Intensity goes from one priority to the other without a jump. A playback of higher priority fades from the light that
+stands on stage to its own level, over its fade in, and a stored 0 % counts: the lamp goes dark. With a fade in
+of 0 it is a cut. **Release** it and the light glides back to the look below over the release time; when both give the same level
+nothing moves. Under a timeline a playback of higher priority still takes its lamps over at once, at the start of its fade in.
+
 ## Palettes are references
 
 A **palette** is a saved colour, position or beam setting. When you record a cue or playback with
