@@ -1,7 +1,8 @@
 # Desk CAD (phase 10, HWB-07 groundwork)
 
-Design-phase CAD for the open-hardware desk. Nothing here is final engineering yet: the form is chosen
-(`DECISIONS.md`, 2026-11-15), the screen flap is engineered in `klep/`, and the inner frame and fasteners come next.
+Design-phase CAD for the open-hardware desk, and nothing here is what the desk will be built from: since the decision of
+2026-12-29 (`records/decisions/`) it is modelled anew in the owner's 3D Builds artifact *CMDMX desk*, with a printed deck
+without text, a softkey screen in the flap and everything screwed. HWB-12 (the flap) and HWB-07 (the rest) export it here.
 
 | Folder | What it is |
 |---|---|

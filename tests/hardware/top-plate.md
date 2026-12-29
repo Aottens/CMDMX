@@ -1,5 +1,7 @@
 # Top plate checklist: the 1.5 mm test strip on its printed backing (HWB-11, HW-50)
 
+**Closed: the desk has no engraving plate any more (decision 2026-12-29), so nothing here waits for the owner.**
+
 Gate 3: only the owner ticks these. Copy to `tests/hardware/runs/<date>-HWB-11.md` for a run.
 CAD, parts, print settings and the numbers behind the limits:
 [`subprojects/hardware/cad/acryl-proef/onderframe/README.md`](../../subprojects/hardware/cad/acryl-proef/onderframe/README.md).

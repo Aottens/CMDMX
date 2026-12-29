@@ -5,5 +5,5 @@ and PRs, no changes under `subprojects/engine` or `subprojects/app`, never ahead
 Its contract with the software is the general control layer (CTL). Build tasks are `HWB-nn` (criteria
 are `HW-nn`), in the prototype order of HW-60; each ships a checklist in `tests/hardware/` (gate 3).
 
-Builds: HWB-10 alone (it needs the screen, not the PCBs, so it goes ahead of HWB-02..06; HW-60). HWB-11 alone (a test
-print that settles the top plate for HWB-07 while the strips are on their way).
+Builds: HWB-12 alone (it needs the screens, not the PCBs, so it goes ahead of HWB-02..06; HW-60). HWB-10 (the first
+flap) and HWB-11 (the engraving plate's test print) are closed: decision 2026-12-29.
