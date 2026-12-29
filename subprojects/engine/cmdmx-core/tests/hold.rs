@@ -752,3 +752,70 @@ fn eng_28_a_look_that_comes_in_hidden_keeps_the_one_below_hidden() {
         r.stays(8.0, 0.0, 0.0);
     }
 }
+
+// ---- one release after the other ---------------------------------------------------------------
+
+/// Every tick from now to `t` par 201 moves at most `step` (0..=1) from the tick before.
+fn no_step(r: &mut Run, t: f64, step: f32, what: &str) {
+    let mut last = f32::from(dmx(&r.0, PAR));
+    while r.1 as f64 * TICK <= t + 1e-9 {
+        let now = r.1 as f64 * TICK;
+        r.to(now);
+        let got = f32::from(dmx(&r.0, PAR));
+        assert!(
+            (got - last).abs() <= step * 255.0 + 1.0,
+            "{what}, t {now}: {last} to {got}"
+        );
+        last = got;
+    }
+}
+
+#[test]
+fn eng_28_a_look_let_go_under_a_falling_one_goes_on_from_the_stage() {
+    // The higher look is falling (2 s) when the lower one is let go too: no drop at that moment.
+    for (low, high) in [(0.5, 1.0), (0.6, 0.8), (0.3, 0.5), (1.0, 0.0), (0.5, 0.0)] {
+        for list in [false, true] {
+            let mut r = Run::over(low);
+            let mut cues = vec![cue(1.0, at(high), 0.0)];
+            if list {
+                cues.push(cue(2.0, at(high), 0.0));
+            }
+            r.high(2, cues);
+            r.fader(1.0, 2, 1.0);
+            r.release(2.0, 2);
+            r.to(2.975);
+            r.at(3.0, |e| e.release_playback(LOOK, 3.0).unwrap());
+            let mut again = Run::over(low);
+            again.high(2, vec![cue(1.0, at(high), 0.0)]);
+            again.fader(1.0, 2, 1.0);
+            again.release(2.0, 2);
+            again.to(3.0);
+            let (got, want) = (dmx(&r.0, PAR), dmx(&again.0, PAR));
+            assert!(got.abs_diff(want) <= 2, "{low}/{high}: {got}, was {want}");
+            no_step(&mut r, 6.0, 0.03, &format!("{low}/{high}, list {list}"));
+            r.is(6.0, 0.0);
+        }
+    }
+}
+
+#[test]
+fn eng_28_a_look_let_go_between_a_fall_and_a_fade_in_makes_no_step() {
+    // High at 0 % falls, VeryHigh at 0 % comes in over it, and the Normal look is let go meanwhile.
+    let mut r = Run::over(1.0);
+    r.high(2, vec![cue(1.0, at(0.0), 0.0)]);
+    r.add(Playback {
+        priority: Priority::VeryHigh,
+        cues: vec![cue(1.0, at(0.0), 4.0)],
+        ..Playback::new(3, 1, 3, Values::new())
+    });
+    r.fader(1.0, 2, 1.0);
+    r.release(2.0, 2);
+    r.fader(2.25, 3, 1.0);
+    r.to(2.475);
+    let before = dmx(&r.0, PAR);
+    r.release(2.5, LOOK);
+    let after = dmx(&r.0, PAR);
+    assert!(after.abs_diff(before) <= 8, "{before} to {after}");
+    no_step(&mut r, 7.0, 0.03, "after the release");
+    r.is(7.0, 0.0);
+}
