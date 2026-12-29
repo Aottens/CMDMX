@@ -185,6 +185,18 @@ fn snapshot() -> Value {
         "output": [{"id": 201, "i": 0.5, "rgb": [1.0, 0.5, 0.0]}, {"id": 301, "i": 0.0, "rgb": null}],
         "outputs": [], "show": {"name": "Kerk", "schema": 26},
         "undo": {"undo": null, "redo": null}, "messages": [],
+        "zones": [{"id": 2, "name": "Back wall", "handle": {"page": 1, "slot": 1}, "order": 0,
+                   "members": [[201, null, 0.75, 0.5]], "exclude": [], "bpm": 30.0, "fixture": 9001,
+                   "layers": [{"contents": [{"kind": "Video", "media": 5}], "blend": "Over"}],
+                   "status": []}],
+        "media": [{"id": 5, "kind": "Video", "name": "Waves", "tags": ["blue"], "file": "waves.mp4",
+                   "duration": 12.5, "thumbnail": "iVBORw0KGgo=",
+                   "users": [{"kind": "Layer", "zone": 2}], "missing": true, "live": false},
+                  {"id": 6, "kind": "Source", "name": "Beamer", "ndi_name": "PC (Beamer)",
+                   "users": [], "missing": false, "live": true}],
+        "easy": {"sections": [{"name": "Looks", "solo": true,
+                               "tiles": [{"kind": "look", "playback": 1, "legend": "Welcome"}]}],
+                 "has_code": true, "code": "4711"},
         "locked": false, "assistant": {"allowed": true, "connected": 1}
     })
 }
@@ -458,6 +470,53 @@ fn ast_02_the_patch_section_gives_each_fixture_id() {
         .collect();
     assert!(ids.contains(&(json!("Par L"), json!(201))), "{patch}");
     assert!(ids.contains(&(json!("Front spot"), json!(301))), "{patch}");
+}
+
+#[test]
+fn ast_02_zones_answers_the_zones_with_their_members_and_layers() {
+    let (mut mcp, _seen) = connected();
+    let zones = state(&mut mcp, json!({"section": "zones"}));
+    assert_eq!(zones, snapshot()["zones"]);
+}
+
+#[test]
+fn ast_02_media_answers_every_entry_without_its_picture() {
+    let (mut mcp, _seen) = connected();
+    let media = state(&mut mcp, json!({"section": "media"}));
+    let mut want = snapshot()["media"].clone();
+    want[0].as_object_mut().unwrap().remove("thumbnail");
+    assert_eq!(media, want);
+}
+
+#[test]
+fn ast_02_easy_answers_the_view_and_whether_there_is_a_code_never_the_code() {
+    let (mut mcp, _seen) = connected();
+    let easy = state(&mut mcp, json!({"section": "easy"}));
+    // The daemon never sends the code (EZY-02); were it to, the server would not pass it on.
+    assert_eq!(
+        easy,
+        json!({"sections": snapshot()["easy"]["sections"], "has_code": true})
+    );
+}
+
+#[test]
+fn ast_02_the_tool_and_the_unknown_section_answer_name_zones_media_and_easy() {
+    let (mut mcp, _seen) = connected();
+    let tools = mcp.request("tools/list", json!({}));
+    let tool = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "show_state")
+        .unwrap()
+        .clone();
+    let description = tool["description"].as_str().unwrap().to_string();
+    let (unknown, is_error) = mcp.call("show_state", json!({"section": "no such"}));
+    assert!(is_error, "{unknown}");
+    for section in ["zones", "media", "easy"] {
+        assert!(description.contains(section), "{section}: {description}");
+        assert!(unknown.contains(section), "{section}: {unknown}");
+    }
 }
 
 #[test]
