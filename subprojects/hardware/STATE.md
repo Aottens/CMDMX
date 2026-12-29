@@ -21,20 +21,13 @@ encoder GP6/7, SK6812 GP16, TB6612 GP9–15, touch GP20/21, watchdog 500 ms fed 
 `cargo test`, `cargo box`, `cargo flash` (picotool); CI job `firmware`. Wire map and palette:
 `firmware/wire-map.md`. Next after the run passes: HWB-02, the playback strip.
 
-The desk's form is chosen (DECISIONS 2026-11-15, HW-50 amended): a flat anthracite body with a 12 mm walnut
-frame, a screen flap on a strut and sawtooth rack, a laser-cut top plate on a printed under-panel; preset faders
-60 mm (HW-05 amended). `cad/` holds the design record (`cad/console/ontwerp/ontwerpblad.html`), the printed and
-the engraving-plate panel, the test strips and the Fusion scripts that rebuild them (`cad/README.md`). The top
-plate is the 1.5 mm black/white engraving plate (owner, DECISIONS 2026-11-23, HW-50): on the test strips its legends
-read crisp white where the 3 mm acrylic engraved grey. HWB-11 adds two printed backings for the
-1.5 mm strip in `cad/acryl-proef/onderframe/` (an open rib lattice and a closed skin, ribs every 16.5 mm so the plate
-gives at most 0.10 mm under 20 N by `build/calc.py`); the owner's run (`tests/hardware/top-plate.md`) says which one,
-if either, makes the thin plate a top. The screen flap (HWB-10, HW-54, 56..58) is
-engineered in `cad/klep/` around the Waveshare 15.6" HDMI LCD (H): a walnut frame all round, printed side blocks
-with a 0.38 mm lip, glass clamped from behind, a 95 mm strut on grooves sunk in the deck, cables twisting along the
-hinge axis, and a printed test base. It waits for the owner's run (`tests/hardware/flap.md`); an acrylic stand-in for the glass lets the owner build it
-and test the stand before the screen is bought.
-HWB-07 engineers the rest of the form.
+The desk's form is chosen (decisions 2026-11-15 and 2026-12-29, HW-50): a flat anthracite body with a 12 mm walnut
+frame on an aluminium inner frame, a deck of printed panels without text and with a display per fader, and a screen
+flap on a strut and sawtooth rack with the softkey screen at its right and the workspace and macro keys at its left;
+everything screwed (HW-59). It is modelled from zero in the owner's 3D Builds artifact *CMDMX desk*; HWB-12 and HWB-07
+bring it into `cad/`. What stands in `cad/` today is the road there: the design record
+(`cad/console/ontwerp/ontwerpblad.html`), the engraving-plate panel with its test strips and backings (HWB-11, dropped)
+and the first flap (HWB-10, `cad/klep/`, replaced by HWB-12): do not print those for the desk.
 
 ## Build order (HW-60)
 HWB-01 box → HWB-02 playback strip → HWB-03 main controller → HWB-04 preset strip → HWB-05 DMX

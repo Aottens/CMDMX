@@ -1,5 +1,7 @@
 # Screen flap checklist — printed flap with the real screen on the test base (HWB-10, HW-53, 54, 56, 57, 58)
 
+**Replaced: this checks the first flap (HWB-10), which the desk no longer uses. HWB-12 rewrites it for the new one.**
+
 Gate 3: only the owner ticks these. Copy to `tests/hardware/runs/<date>-HWB-10.md` for a run.
 CAD, parts and print settings: [`subprojects/hardware/cad/klep/README.md`](../../subprojects/hardware/cad/klep/README.md).
 Needs the Waveshare 15.6" HDMI LCD (H) (STATE.md, *Owner to decide*). Before it is bought, *Build* and *Stand* can run
