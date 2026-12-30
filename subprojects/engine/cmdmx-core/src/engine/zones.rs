@@ -1458,6 +1458,9 @@ impl Engine {
                     continue;
                 }
                 let o = pass.fixture_value(fixture, mode, &l, 1.0, held, None);
+                if let Some(covers) = o.covers {
+                    keep_covers(&mut self.covers, item, l.name, covers); // ENG-29
+                }
                 if let Some(v) = o.held {
                     match held.get_mut(l.name) {
                         Some(slot) => *slot = v,

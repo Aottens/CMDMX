@@ -15,8 +15,8 @@ use crate::engine::{resolve_mode, resolve_stored};
 use crate::palette::{Palette, PaletteId};
 use crate::patch::{Fixture, FixtureId};
 use crate::playback::{
-    fade_progress, stagger_ranks, Cue, CueNumber, Direction, Kind, Link, ListAction, ListLive,
-    LoopAction, Mid, MoveInDark, Origin, Origins, Playback,
+    fade_progress, stagger_ranks, Covers, Cue, CueNumber, Direction, Kind, Link, ListAction,
+    ListLive, LoopAction, Mid, MoveInDark, Origin, Origins, Playback,
 };
 use crate::profile::{Mode, Profile, DIMMER};
 use crate::programmer::Item;
@@ -46,6 +46,10 @@ struct ListFade {
     released: bool,
     /// LIB-25: the list put a value out before this fade, so `from` is its own.
     taken: bool,
+    /// ENG-29: the cover an `Htp` fade starts from; it goes to 1 with the value.
+    from_cover: f32,
+    /// The cells of a fixture's fade that start from another cover than it.
+    cells_from: Vec<(u16, f32)>,
 }
 
 impl ListFade {
@@ -55,6 +59,15 @@ impl ListFade {
             return 1.0;
         }
         fade_progress((clock - self.start) as f32, self.fade)
+    }
+
+    /// ENG-29: how far the list lies over what is below it in priority, before its fader; `cell`
+    /// when it is asked for a cell without a fade of its own.
+    fn cover(&self, clock: f64, cell: Option<u16>) -> f32 {
+        let k = fade_progress((clock - self.start) as f32, self.fade);
+        let own = (self.cells_from.iter()).find(|(c, _)| Some(*c) == cell);
+        let from = own.map_or(self.from_cover, |(_, from)| *from);
+        from + (1.0 - from) * k
     }
 
     fn value(&self, clock: f64, resolve: impl Fn(Stored) -> Value) -> Value {
@@ -123,12 +136,22 @@ pub(crate) struct Env<'a> {
     pub(crate) palettes: &'a BTreeMap<PaletteId, Palette>,
     /// The output of the LTP attributes (the previous tick's).
     pub(crate) held: &'a BTreeMap<Item, BTreeMap<String, Value>>,
+    /// ENG-29: the covers of the last tick.
+    pub(crate) covers: &'a Covers,
+    /// ENG-29: how far the list's own shapes cover an attribute, before its fader.
+    pub(crate) shapes: &'a dyn Fn(Item, &str) -> f32,
 }
 
 impl<'a> Env<'a> {
     fn lookup(&self, fixture: FixtureId) -> Option<(&'a Fixture, &'a Mode)> {
         let fixture = self.fixtures.get(&fixture)?;
         Some((fixture, resolve_mode(self.profiles, fixture)?))
+    }
+
+    /// ENG-29: the widest cover `playback`'s priority had on the attribute, or its own shapes there.
+    fn covered(&self, playback: &Playback, item: Item, name: &str) -> f32 {
+        crate::playback::covered(self.covers, playback.priority, item, name)
+            .max((self.shapes)(item, name))
     }
 
     fn held(&self, item: Item, name: &str) -> Option<Value> {
@@ -162,6 +185,9 @@ struct Plan<'a> {
     released: bool,
     /// Takes part in the overlap stagger and the duration (not an LTP value that is only held).
     spread: bool,
+    /// CUE-13, ENG-29: a stored 0 coming in only covers: it fades in the cue's time, but the cue's overlap and
+    /// duration are what they are without it.
+    unranked: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -299,6 +325,41 @@ impl ListRun {
         Some((fade.value(self.clock(now), resolve), fade.order))
     }
 
+    /// ENG-29: the cover of an attribute at `now`, before the fader; a cell without a fade of its
+    /// own has its fixture's.
+    pub(crate) fn cover(&self, item: Item, name: &str, now: Timestamp) -> Option<f32> {
+        self.cover_at(item, name, self.clock(now))
+    }
+
+    fn cover_at(&self, item: Item, name: &str, clock: f64) -> Option<f32> {
+        let fade = |i: Item| self.fades.get(&i).and_then(|a| a.get(name));
+        let own = fade(item).map(|f| f.cover(clock, None));
+        own.or_else(|| Some(fade(Item::fixture(item.fixture))?.cover(clock, item.cell)))
+    }
+
+    /// ENG-29, *Changing over*: the cover a new fade of `item` starts from, and the cells of a
+    /// fixture that start from another. What the list did not have starts from what its priority
+    /// has there. Asked before the transition writes any fade.
+    fn start_cover(&self, cx: &Ctx, item: Item, name: &str, clock: f64) -> (f32, Vec<(u16, f32)>) {
+        let from = |i: Item| {
+            let had = self.cover_at(i, name, clock);
+            match had {
+                Some(c) if self.fades.get(&i).is_some_and(|a| a.contains_key(name)) => c,
+                _ => (cx.env.covered(cx.playback, i, name)).max(had.unwrap_or(0.0)),
+            }
+        };
+        let own = from(item);
+        let cells = match cx.env.lookup(item.fixture) {
+            Some((_, mode)) if item.cell.is_none() => mode.cells.len() as u16,
+            _ => 0,
+        };
+        let cells = (1..=cells)
+            .map(|c| (c, from(Item::cell(item.fixture, c))))
+            .filter(|(_, c)| *c != own)
+            .collect();
+        (own, cells)
+    }
+
     /// `fade_value`, but the value only when the fade's order is above `beat`.
     pub(crate) fn fade_value_over(
         &self,
@@ -397,6 +458,10 @@ impl ListRun {
                 && x.released == y.released
                 && (stand(x, clock) - stand(y, clock - period)).abs() < EPSILON
                 && near(x.from, y.from)
+                && (x.from_cover - y.from_cover).abs() < LEVEL_NEAR
+                && x.cells_from.len() == y.cells_from.len()
+                && (x.cells_from.iter().zip(&y.cells_from))
+                    .all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < LEVEL_NEAR)
                 && to(x.to, y.to)
         };
         let item = |(i, a): (&Item, &BTreeMap<String, ListFade>),
@@ -881,6 +946,7 @@ impl ListRun {
                         });
                 }
                 self.latest = *cx.seq;
+                let (from_cover, cells_from) = self.start_cover(cx, *item, name, clock);
                 let fade = ListFade {
                     from,
                     to: *to,
@@ -889,6 +955,8 @@ impl ListRun {
                     order: *cx.seq,
                     released: false,
                     taken: old.is_some_and(|o| o.taken(clock) > 0.0),
+                    from_cover,
+                    cells_from,
                 };
                 self.fades
                     .entry(*item)
@@ -1086,18 +1154,9 @@ impl ListRun {
                     }
                     _ => Value::Level(0.0),
                 };
-                // The same value as it has or fades to: nothing changes (HTP not there: 0). A cell
-                // value coming in always changes something: the list holds it from now on.
-                // HTP not there is 0 only when the attribute's default is 0 (Opacity defaults to 1).
-                let same = match old {
-                    Some(o) => !o.released && o.to == stored,
-                    None => {
-                        item.cell.is_none()
-                            && !ltp
-                            && stored == zero
-                            && l.default == Value::Level(0.0)
-                    }
-                };
+                // The same value as it has or fades to: nothing changes. A value the list does not
+                // hold always changes something: the list holds it from now on (ENG-29: a 0 covers).
+                let same = old.is_some_and(|o| !o.released && o.to == stored);
                 let to = resolve(stored, name);
                 if same || !to.same_kind(&l.default) {
                     continue;
@@ -1119,6 +1178,11 @@ impl ListRun {
                     order,
                     released: false,
                     spread: true,
+                    unranked: old.is_none()
+                        && item.cell.is_none()
+                        && !ltp
+                        && stored == zero
+                        && l.default == Value::Level(0.0),
                 });
             }
         }
@@ -1171,6 +1235,7 @@ impl ListRun {
                         order: old.order,
                         released: true,
                         spread: true,
+                        unranked: false,
                     });
                     continue;
                 }
@@ -1190,6 +1255,7 @@ impl ListRun {
                         order: old.order,
                         released: false,
                         spread: false,
+                        unranked: false,
                     });
                 } else if old.to != zero {
                     let (delay, fade) = times(l.group, false);
@@ -1204,6 +1270,7 @@ impl ListRun {
                         order: old.order,
                         released: false,
                         spread: true,
+                        unranked: false,
                     });
                 }
             }
@@ -1212,7 +1279,7 @@ impl ListRun {
         // the cue's order (PRG-80).
         let rank_of = stagger_ranks(
             &cue.order,
-            (plans.iter().filter(|p| p.spread))
+            (plans.iter().filter(|p| p.spread && !p.unranked))
                 .filter_map(|p| Some((env.fixtures.get(&p.item.fixture)?.number, p.item))),
         );
         let stagger = if chase_fade.is_some() {
@@ -1221,14 +1288,22 @@ impl ListRun {
             1.0 - cue.overlap / 100.0
         };
         let mut duration = 0.0_f32;
-        for p in plans {
+        // ENG-29: before the first fade is written, as a cell looks at its fixture's.
+        let starts: Vec<_> = (plans.iter())
+            .map(|p| match p.ltp {
+                true => (0.0, Vec::new()),
+                false => self.start_cover(cx, p.item, p.name, clock),
+            })
+            .collect();
+        for (p, (from_cover, cells_from)) in plans.into_iter().zip(starts) {
             let rank = rank_of.get(&p.item).copied().unwrap_or(0);
-            let lag = if p.spread {
+            let spread = p.spread && !p.unranked;
+            let lag = if spread {
                 rank as f32 * p.fade * stagger
             } else {
                 0.0
             };
-            if p.spread {
+            if spread {
                 duration = duration.max(p.delay + lag + p.fade);
             }
             if p.ltp {
@@ -1250,6 +1325,8 @@ impl ListRun {
                 order: p.order,
                 released: p.released,
                 taken: false,
+                from_cover,
+                cells_from,
             };
             self.releasing |= p.released;
             let slot = self.fades.entry(p.item).or_default();

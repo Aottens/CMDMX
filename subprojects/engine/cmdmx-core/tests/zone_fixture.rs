@@ -760,3 +760,53 @@ fn zon_08_a_layer_a_cue_records_at_opacity_0_does_not_draw() {
     run(&mut e, 0.0, 0.1);
     assert_eq!(rgb(&e), (255, 255, 255), "default 100 %");
 }
+
+// ---- ENG-29 looks of one priority changing over ---------------------------------------------------
+
+#[test]
+fn eng_29_two_high_looks_that_hide_a_zone_change_over_without_showing_it() {
+    let (mut e, _, f) = stage();
+    let at = |level: f32| {
+        let mut v = Values::new();
+        (v.entry(f.into()).or_default()).insert("Intensity".to_string(), level.into());
+        v
+    };
+    let high = |id: u32, fade_in: f32| Playback {
+        priority: cmdmx_core::playback::Priority::High,
+        cues: vec![Cue {
+            fade_in,
+            ..Cue::new(at(0.0))
+        }],
+        ..Playback::new(id, 1, id as u16, Values::new())
+    };
+    e.add_playback(Playback::new(11, 1, 11, at(1.0)));
+    e.add_playback(high(12, 0.0));
+    e.add_playback(high(13, 4.0));
+    let mut tick = {
+        let mut k = 0_u32;
+        move |e: &mut Engine, n: u32| {
+            for _ in 0..n {
+                e.tick(f64::from(k) * TICK);
+                k += 1;
+            }
+            f64::from(k) * TICK
+        }
+    };
+    let without = {
+        tick(&mut e, 2);
+        rgb(&e)
+    };
+    e.set_fader(11, 1.0, 0.05).unwrap();
+    let t = tick(&mut e, 4);
+    assert_ne!(rgb(&e), without, "the zone shows");
+    e.set_fader(12, 1.0, t).unwrap();
+    let t = tick(&mut e, 4);
+    assert_eq!(rgb(&e), without, "hidden by the first High look");
+    e.set_fader(13, 1.0, t).unwrap();
+    let t = tick(&mut e, 8);
+    e.set_fader(12, 0.0, t).unwrap();
+    for k in 0..200 {
+        tick(&mut e, 1);
+        assert_eq!(rgb(&e), without, "tick {k} after the first one went");
+    }
+}
