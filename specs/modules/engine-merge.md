@@ -61,22 +61,24 @@ ones already work so (PBK-15, 20, 21).
     1 s and the other fired with `fade_in` 4 s, over a Normal look at full → dark throughout.
 - **ENG-30** **Letting go is the fader going down by itself.** (Amends PBK-47, PBK-25.) A fall takes the cover down with the level, in its own
   time and at its own priority: a Release over the release time (0 is at once), a playback group as PBK-25. The level it starts from is that
-  of FX-108. Several let go at one moment each do so (PBK-52); a fader at 0 leaves nothing behind; under a Swop the fall runs on unseen.
+  of FX-108. Several let go at one moment each do so (PBK-52); what gives no light at that moment (a level with its fader at 0) leaves nothing behind; under a Swop the fall runs on unseen.
   - **Light that was let go does not come back:** at every letting go each falling level notes how far the *falls* of higher priorities, that
     one included, cover it at that moment, and from then on counts for no more than that leaves. A look that stays hides a fall for as long as
     it lies over it (PBK-47, FX-108). What a Swop silences counts here with the cover it has without the Swop, so nothing comes back when
     the Swop ends; only for a fall of the programmer, which a Swop leaves lit, does it count for nothing.
     Normal look at full and High look at 0 %, released together → dark throughout, also under a Swop that ends meanwhile.
+    A release time of 0 changes nothing in this: High look at 30 % with 0 s over a Normal look at full with 5 s, released together → dark at once.
   - **A fall covers in the measure in which it still counts:** its cover × min(1, (1 − what it noted) ÷ (1 − the cover above it now)). So
     looks at full that are let go over a look at full never dip: High and Normal at full over a Low look at 50 %, both released over 2 s →
     100, 87.5, 75, 62.5, 50 % at each half second.
   - A playback let go while its own Swop is held falls from what it shows on stage (FX-108); one that another's Swop silences falls as if no Swop
-    were held, its dips included. An intensity shape without a stored level (FX-63) falls from its level and cover as a stored level does.
+    were held, its dips included. An intensity shape without a stored level (FX-63) falls from its level and cover as a stored level does: the wave
+    stands still while it goes out (a dip's runs on, FX-108).
   - A timed Clear lets the programmer go so (ENG-10): its priority is Programmer, its cover goes from 1 to 0 over t.
   - A look of lower priority that is fired meanwhile comes in as far as the fall above it has opened.
   - High and Normal look both at full, High released over 2 s → full throughout; both released → 75, 50, 25, 0 % at each half second.
     High released at 0 s and a Normal look at 50 % at 1 s, both over 2 s → 75 % at 1 s, 12.5 % at 2 s, 0 at 3 s.
-- **ENG-31** **No jump.** With no cut asked for (a time of 0, Flash, Swop, a chase step, the programmer), the base value never changes by more in
+- **ENG-31** **No jump.** With no cut asked for (a time of 0, Flash, Swop, a chase step, the programmer; or the one of ENG-32), the base value never changes by more in
   a tick than its running fades and faders together can move it. The core has a test that plays random shows with 2 to 5 sources
   (memories, lists, chases, shapes, dips, the programmer; all priorities; fires, Go, releases, faders, Flash, Swop; 40 Hz) and checks: no step over 24
   of 255 with fades of 1 s or longer; nothing gets lighter after the last Release; a source at cover 1 with nothing above it gives its
@@ -86,9 +88,11 @@ ones already work so (PBK-15, 20, 21).
   its *m* falls and the wave runs on. A cell with a channel of its own is an attribute like any. Explain (ENG-25) names the highest priority
   with a cover as the source, the rest as others. **The one exception, the virtual cell Dimmer** (PRG-47), which only scales what the
   master gives: a look that is let go keeps for its light the level that cell had on stage at that moment, so the cell goes to 0 evenly with
-  the master (a bar at full with a cell at 20 %, released over 2 s → the cell at 10 % after 1 s); what stays on the bar takes the level the
-  cell has now. Who comes up on the cell meanwhile counts against it by priority and level (ENG-01, 03). A look of higher priority that
-  comes in on such a cell still cuts, as does an attribute whose default is not 0 (FIX-289).
+  the master (a bar at full with a cell at 20 %, released over 2 s → the cell at 10 % after 1 s, where it stayed at 20 % for most of the time
+  before). Who stands on the cell, already or later, counts against it by the priority and level that what goes had on the cell itself
+  (ENG-01, 03); where that had none, as a look on the bar alone, the cell is live: a chase of another playback on it runs on. What stays on
+  the bar takes the level the cell has now, and there the level that was let go rises evenly to full, its rest, over the release time
+  (PBK-47). A look of higher priority that comes in on such a cell still cuts, as does an attribute whose default is not 0 (FIX-289).
 - **ENG-33** **The timeline.** A driven playback, and a preset track at the timeline's priority (TML-07), come in and let go by the same rules.
   All of it follows from the source's own last event and, for *Changing over* and *does not come back*, from the covers at the moments of
   the events, so a jump (TML-09) works it out from the driven tracks in the order of their events, for what TML-09 covers (memories and
