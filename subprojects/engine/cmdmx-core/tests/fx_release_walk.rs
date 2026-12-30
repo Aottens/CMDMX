@@ -256,7 +256,10 @@ fn walk(way: Way) {
                                 }
                                 runs += 1;
                                 // A look that falls starts where it stands. Under one that is on top, that one.
-                                let falls = look > 0.0 && !(top && other == 0.0);
+                                // ENG-30: with something that has a release time of 0 in it, light may drop in
+                                // the tick it is let go (what it hid does not come back).
+                                let cut = look == 0.0 || (other == 0.0 && (owner != "own" || top));
+                                let falls = !cut;
                                 let ran =
                                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                                         let_go(&mut e, way, start, falls, &what);

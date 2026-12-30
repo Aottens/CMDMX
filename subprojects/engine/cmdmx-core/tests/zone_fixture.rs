@@ -810,3 +810,45 @@ fn eng_29_two_high_looks_that_hide_a_zone_change_over_without_showing_it() {
         assert_eq!(rgb(&e), without, "tick {k} after the first one went");
     }
 }
+
+#[test]
+fn eng_30_a_look_that_hides_a_zone_lets_go_without_a_step() {
+    let (mut e, _, f) = stage();
+    let at = |level: f32| {
+        let mut v = Values::new();
+        (v.entry(f.into()).or_default()).insert("Intensity".to_string(), level.into());
+        v
+    };
+    e.add_playback(Playback::new(11, 1, 11, at(1.0)));
+    e.add_playback(Playback {
+        priority: cmdmx_core::playback::Priority::High,
+        release_time: Some(4.0),
+        ..Playback::new(12, 1, 12, at(0.0))
+    });
+    let mut light = Vec::new();
+    for k in 0..200_u32 {
+        let t = f64::from(k) * TICK;
+        match k {
+            0 => e.set_fader(11, 1.0, t).unwrap(),
+            10 => e.set_fader(12, 1.0, t).unwrap(),
+            20 => e.release_playback(12, t).unwrap(),
+            _ => {}
+        }
+        e.tick(t);
+        let (r, g, b) = rgb(&e);
+        light.push(i32::from(r) + i32::from(g) + i32::from(b));
+    }
+    let (open, hidden) = (light[8], light[18]);
+    // Without the zone the lamp is white, so the look going lets the light sum fall.
+    assert!(open < hidden, "the zone shows, then not: {open}, {hidden}");
+    for k in 20..199 {
+        let step = light[k] - light[k + 1];
+        assert!(
+            (0..=24).contains(&step),
+            "tick {k}: {} to {}",
+            light[k],
+            light[k + 1]
+        );
+    }
+    assert_eq!(light[199], open);
+}

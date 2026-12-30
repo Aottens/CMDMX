@@ -544,15 +544,21 @@ fn fx_24_the_cue_delay_holds_the_start() {
 
 #[test]
 fn fx_24_a_released_playback_stops_its_effect() {
-    let mut e = rig();
-    let pb = ramp_cue(&mut e);
-    e.set_fader(pb, 1.0, 0.0).unwrap();
-    e.tick(0.0);
-    tick_to(&mut e, 0.0, 0.5);
-    assert_dmx(&e, 21, 128);
-    e.release_playback(pb, 0.5).unwrap();
-    tick_to(&mut e, 0.5, 0.6);
-    assert_dmx(&e, 21, 0);
+    // FIX-285: the shape goes with a fall over the release time (2 s), from the level it had; 0 is at once.
+    for (release_time, on_the_way) in [(None, 123), (Some(0.0), 0)] {
+        let mut e = rig();
+        let pb = ramp_cue(&mut e);
+        edit_playback(&mut e, pb, |p| p.release_time = release_time);
+        e.set_fader(pb, 1.0, 0.0).unwrap();
+        e.tick(0.0);
+        tick_to(&mut e, 0.0, 0.5);
+        assert_dmx(&e, 21, 128);
+        e.release_playback(pb, 0.5).unwrap();
+        tick_to(&mut e, 0.5, 0.6);
+        assert_dmx(&e, 21, on_the_way);
+        tick_to(&mut e, 0.6, 2.6);
+        assert_dmx(&e, 21, 0);
+    }
 }
 
 #[test]

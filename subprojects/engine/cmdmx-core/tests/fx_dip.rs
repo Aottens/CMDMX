@@ -424,8 +424,9 @@ fn fx_106_a_timed_clear_fades_to_the_dipped_look_without_a_jump() {
         e.tick(0.025);
         at(&e, P1, first);
         only_down(&mut e, P1, 0.025, 1.0, priority);
-        // Half way: 115 of the hand's 230, above the dipped look; at a quarter the look is higher.
-        at(&e, P1, if priority == "Normal" { 118 } else { 102 });
+        // ENG-30: at k = 0.4875 the hand's level and cover are down to 1 - k, over the dipped look's 0.4:
+        // (1 - k) · first + k · 0.4; a VeryHigh dip scales the look, not the fall.
+        at(&e, P1, if priority == "Normal" { 167 } else { 109 });
         only_down(&mut e, P1, 1.0, 3.0, priority);
         at(&e, P1, 102);
     }
@@ -1366,10 +1367,10 @@ fn fx_108_a_falling_master_leaves_the_cells_to_who_holds_them() {
     }
 }
 
-/// Third review of #650 (FIX-218): a cell without a Dimmer channel of its own rises to full while its master falls, as
-/// each playback that goes lets its own level on it go, and what stays on it is merged live, by priority and level.
+/// FX-108, ENG-32: a cell without a Dimmer channel of its own goes evenly from its light on stage to 0 with its master,
+/// also beside something that stays on it; an effect that stays on it runs on.
 #[test]
-fn prg_47_a_cell_rises_to_full_as_its_master_falls_beside_what_stays_on_it() {
+fn fx_108_a_cell_goes_evenly_with_its_master_beside_what_stays_on_it() {
     let look = |cell: Option<f32>| {
         let mut values = json!({ "901": { "Dimmer": 1.0 } });
         if let Some(cell) = cell {
@@ -1385,8 +1386,8 @@ fn prg_47_a_cell_rises_to_full_as_its_master_falls_beside_what_stays_on_it() {
     };
     let light = |e: &Engine| f64::from(dmx(e, BAR)) * f64::from(dmx(e, BAR + 1)) / 255.0;
     // The light of cell 1 with the look released, `also` with it and the rest standing; `on_cell` is what the cell
-    // gives at `k` of the way.
-    let falls = |all: Json, also: &[u32], what: &str, on_cell: &dyn Fn(f64) -> f64| {
+    // gives at the moment of the Release.
+    let falls = |all: Json, also: &[u32], what: &str, on_cell: f64| {
         let ids: Vec<u32> = (all.as_array().unwrap().iter())
             .map(|p| p["id"].as_u64().unwrap() as u32)
             .collect();
@@ -1401,7 +1402,7 @@ fn prg_47_a_cell_rises_to_full_as_its_master_falls_beside_what_stays_on_it() {
         for i in 0..80 {
             e.tick(f64::from(i + 1) * TICK);
             let k = f64::from(i) * TICK / 2.0;
-            let expected = 255.0 * (1.0 - k) * on_cell(k);
+            let expected = 255.0 * (1.0 - k) * on_cell;
             let got = light(&e);
             assert!(
                 (got - expected).abs() < 2.5,
@@ -1410,24 +1411,23 @@ fn prg_47_a_cell_rises_to_full_as_its_master_falls_beside_what_stays_on_it() {
             );
         }
     };
-    let rise = |from: f64| move |k: f64| from + (1.0 - from) * k;
     falls(
         json!([look(Some(0.2)), cell(2, 1.0, "Low")]),
         &[],
         "a look of lower priority stays",
-        &rise(0.2),
+        0.2,
     );
     falls(
         json!([look(Some(0.2)), cell(2, 0.6, "Normal")]),
         &[],
         "a look of the same priority stays",
-        &|k| rise(0.2)(k).max(0.6),
+        0.6,
     );
     falls(
         json!([look(Some(0.2)), cell(2, 0.8, "Normal")]),
         &[2],
         "another one goes too",
-        &rise(0.8),
+        0.8,
     );
     // A chase that stays runs on, whether the look that goes held the cells or not.
     let mut e = rig(json!([look(Some(0.2)), cell_chase(2)]));
@@ -1472,10 +1472,9 @@ fn cell_light(playbacks: Json, ticks: u32, mut act: impl FnMut(&mut Engine, u32,
     out
 }
 
-/// FIX-220: a cell that rises to full as its master falls (PRG-47) goes as before wherever that only goes down, and
-/// stays level where it would get lighter.
+/// FX-108: a cell with a level of its own goes evenly from there to 0 with its master.
 #[test]
-fn fx_108_a_cell_with_a_low_level_of_its_own_does_not_get_lighter() {
+fn fx_108_a_cell_with_a_low_level_of_its_own_goes_evenly() {
     for level in [0.0, 0.2, 0.4, 0.6, 1.0] {
         let look = bar_look(1, Some(1.0), Some(level), 2.0);
         let got = cell_light(json!([look]), 100, |e, i, t| match i {
@@ -1486,7 +1485,7 @@ fn fx_108_a_cell_with_a_low_level_of_its_own_does_not_get_lighter() {
         for (i, light) in got.iter().enumerate().skip(1) {
             let k = ((i - 1) as f64 * TICK / 2.0).min(1.0);
             let own = f64::from(level);
-            let expected = 255.0 * ((1.0 - k) * (own + (1.0 - own) * k)).min(own);
+            let expected = 255.0 * (1.0 - k) * own;
             assert!(
                 (light - expected).abs() < 2.5,
                 "{level}, tick {i}: {light:.1}, expected {expected:.1}"
@@ -1774,10 +1773,10 @@ fn fx_108_a_cell_with_a_released_effect_falls_from_its_level_on_stage() {
     }
 }
 
-/// FIX-220: what may not rise is the light of the cell, not the share of one fall in it: a look that lets the cell go at
-/// once leaves the fall of the other as it always was, where that is no lighter.
+/// FX-108, ENG-32: each look that goes keeps the level the cell had at that moment: beside one that goes at once, the other
+/// goes on with the cell at 40 %.
 #[test]
-fn fx_108_a_fall_that_takes_over_without_getting_lighter_is_not_held() {
+fn fx_108_a_look_that_goes_slower_keeps_the_level_of_the_cell() {
     let got = cell_light(
         json!([
             bar_look(1, Some(1.0), Some(0.4), 0.0),
@@ -1797,7 +1796,7 @@ fn fx_108_a_fall_that_takes_over_without_getting_lighter_is_not_held() {
         },
     );
     for (i, l) in got.iter().enumerate().skip(1) {
-        let want = 102.0 * (1.0 - (i as f64 - 1.0) * 0.025 / 2.0).max(0.0);
+        let want = 40.8 * (1.0 - (i as f64 - 1.0) * 0.025 / 2.0).max(0.0);
         assert!((l - want).abs() < 2.0, "tick {i}: {l}, not {want}");
     }
 }
@@ -1876,10 +1875,12 @@ fn fx_108_eng_10_a_timed_clear_on_the_bar_does_not_switch_the_limit_of_its_cell(
                 *a < b.max(clear) + 2.5,
                 "{own} {below:?}, tick {i}: {a:.1}, {b:.1}, {clear:.1}"
             );
-            // Once the Clear is over all is as without the hand, also when the fall ends and bares the look below.
+            // ENG-30: the hand covered look 1 when it was let go, so it does not come back once the Clear is over;
+            // a look below shows as it would without the hand, also when the fall ends.
             let over = t > 1.0;
+            let want = if below.is_none() { 0.0 } else { *b };
             assert!(
-                !over || (a - b).abs() < 1.5,
+                !over || (a - want).abs() < 1.5,
                 "{own} {below:?}, tick {i}: {a:.1}, {b:.1}"
             );
         }
