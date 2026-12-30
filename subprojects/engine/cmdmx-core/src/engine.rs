@@ -798,6 +798,13 @@ impl CueFx {
         }
     }
 
+    /// FX-26: what has faded out goes, but for what `keep` names.
+    fn drop_gone(&mut self, now: Timestamp, keep: impl Fn(&Run) -> bool) {
+        let over = |r: &Run| r.ramp.is_some_and(|(s, f)| (now - s) as f32 >= f);
+        (self.runs).retain(|r| !(r.leaving && over(r) && !r.level) || keep(r));
+        self.prune(now);
+    }
+
     /// FX-26: forget what a later change, all the way in, has taken the place of, then the leaving shapes that show
     /// on no lamp any more. So a chase whose fades never end keeps a few, not one per step. Allocation-free.
     fn prune(&mut self, now: Timestamp) {
@@ -11052,7 +11059,6 @@ impl Engine {
                 let level = if again { level } else { fall.level };
                 self.advance_run(&mut fall.run, owner, level, now);
             }
-            let over = |r: &Run| r.ramp.is_some_and(|(s, f)| (now - s) as f32 >= f);
             // A live palette edit made a shape of an effect, or an effect of a shape: at once.
             let mut turned = false;
             for r in &mut f.runs {
@@ -11062,8 +11068,7 @@ impl Engine {
             if turned {
                 f.show_tops(&|i, n| self.htp(i, n), &|_, _| 0.0, |_, _| None);
             }
-            f.runs.retain(|r| !(r.leaving && over(r) && !r.level));
-            f.prune(now);
+            f.drop_gone(now, |_| false);
         }
         self.cue_fx = fx;
     }

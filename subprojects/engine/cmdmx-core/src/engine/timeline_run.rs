@@ -121,8 +121,8 @@ pub(super) struct TimelineRun {
     other_cells: std::sync::OnceLock<BTreeSet<Item>>,
     /// Whether any fixture has cells, as of this tick: without, nothing is done for them.
     cells: bool,
-    /// The tracks' playbacks whose events start their effects at their own moment, as of this tick: cue lists with
-    /// effects, which fade in and out with their cues (FX-26), and, with cells, all with a pixel-map effect in a cue.
+    /// The tracks' playbacks with an effect in a cue, as of this tick: an event of theirs starts the effects at its
+    /// own moment, for they fade in and out with their cues (FX-26).
     effects: BTreeSet<PlaybackId>,
 }
 
@@ -623,11 +623,9 @@ impl Engine {
             .values()
             .any(|f| resolve_mode(&self.profiles, f).is_some_and(|m| !m.cells.is_empty()));
         let starts = |id: &PlaybackId| {
-            self.playbacks.get(id).is_some_and(|p| {
-                let mut effects = p.cues.iter().flat_map(|c| &c.effects);
-                let list = is_list(p) && p.kind != PlaybackKind::Chase;
-                effects.any(|e| list || run.cells && e.map.is_some())
-            })
+            self.playbacks
+                .get(id)
+                .is_some_and(|p| p.cues.iter().any(|c| !c.effects.is_empty()))
         };
         run.effects = (tl.tracks.iter().map(|t| t.playback))
             .filter(starts)
@@ -913,6 +911,8 @@ impl Engine {
             .cloned()
             .unwrap_or_default();
         let level = self.states.get(&run.id).map_or(1.0, |s| s.level);
+        // What the jump plays again; the effects of the others on stage go on as they are (TML-10).
+        let mut replayed = BTreeSet::new();
         for ti in 0..run.tracks.len() {
             let pb = match run.tracks.get(ti) {
                 Some(t) if !muted.contains(&t.playback) && run.skip.get(ti) != Some(&true) => {
@@ -925,6 +925,7 @@ impl Engine {
                 *t = fresh;
             }
             self.timeline_reset(&run.base, pb, Some(level));
+            replayed.insert(pb);
         }
         let span = Span {
             from: 0.0,
@@ -944,13 +945,11 @@ impl Engine {
         self.timeline_between(run, t, now);
         // TML-09: effects start at their beginning, not as if they had run since their event, nor where a release on
         // the way asked for them (`run_clocks_to`).
-        for t in run.tracks.iter().filter(|t| t.driven) {
-            if let Some(fx) = self.cue_fx.get_mut(&t.playback) {
-                for r in fx.all_mut() {
-                    r.clock.restart();
-                    r.members.clear();
-                    r.last = r.last.max(now);
-                }
+        for (_, fx) in self.cue_fx.iter_mut().filter(|f| replayed.contains(f.0)) {
+            for r in fx.all_mut() {
+                r.clock.restart();
+                r.members.clear();
+                r.last = r.last.max(now);
             }
         }
     }
@@ -1561,6 +1560,11 @@ impl Engine {
         }
         if run.effects.contains(&pb) && run.tracks.get(ti).is_some_and(|t| t.driven) {
             let mut fx = std::mem::take(&mut self.cue_fx);
+            // What has faded out goes here as it does in a tick, or a jump over many cues carries all of it along.
+            // The cells of a pixel map are let go first (`timeline_let_go`).
+            if let Some(f) = fx.get_mut(&pb) {
+                f.drop_gone(s, |r| run.cells && r.entry.map.is_some());
+            }
             if let Some(playback) = self.playbacks.get(&pb) {
                 self.start_cue_runs(&mut fx, pb, playback, s);
             }
