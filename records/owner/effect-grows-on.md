@@ -1,6 +1,7 @@
 # Does an effect that a Go takes away on its way in stop growing?
 
 Kind: decide
+Answer: A, every effect goes out from the size it has at the Go (owner, 2026-12-30)
 
 A cue list fades an effect in over 4 s, and after 1 s comes a Go to a cue without it. The old fade in runs on under the new fade out, so the
 effect first gets bigger and only then goes. Measured from its size at the Go: a movement or a relative dimmer effect 8 → 12 steps of DMX
