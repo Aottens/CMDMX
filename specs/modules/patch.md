@@ -154,7 +154,7 @@ is PAT-32 (P1-35).
   frames as that show saved and reopened, which today it does not: the load drops these members
   (`from_show`) and `patch_remove` leaves them, also as the first member the FX-42 checks read. The load
   drops them from palette effects too (SHW-07), which it does not yet. No warning: removal is silent
-  today, and what a delete should say is batch H5. Undo brings the members back, also in a running cue.
+  today, and what a delete should say is batch H5. Undo brings the members back, also in a running cue and in the fade that runs there.
   Tests `pat_26_…` (frames equal to a reopen, palette effects, a gone first member and FX-42, undo while running).
 - **PAT-27** A mode change reaches the effects as it reaches the values. A fixture whose new mode has none of the
   attributes an entry drives leaves that entry, in cue effects, the programmer's effects and the

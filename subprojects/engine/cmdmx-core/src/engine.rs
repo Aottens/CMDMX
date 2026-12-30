@@ -802,10 +802,13 @@ impl CueFx {
 
     /// FX-26: push a change wherever what a lamp has to show (of the runs that are not leaving: its top intensity
     /// shape, and its layers) is no longer what it shows. `ramp` gets whether these are layers, the runs to show
-    /// and the topmost shown before. `covered`: what a lamp that gets its first shape starts from (ENG-29).
+    /// and the topmost shown before. `covered`: what a lamp that gets its first shape starts from (ENG-29). `away`:
+    /// the lamp is not in the patch, or not with this attribute: it shows nothing, so what it showed stays as it is
+    /// for an undo to find (PAT-26, 27).
     fn show_tops(
         &mut self,
         htp: &dyn Fn(Item, &str) -> bool,
+        away: &dyn Fn(Item, &str) -> bool,
         covered: &dyn Fn(Item, &str) -> f32,
         ramp: impl Fn(bool, &[&Run], Option<&Run>) -> Option<(Timestamp, f32)>,
     ) {
@@ -862,6 +865,9 @@ impl CueFx {
                         to.extend(layer().filter(acts).map(|(_, r)| r));
                     } else {
                         to.extend(here().rfind(|r| r.level && htp));
+                    }
+                    if to.is_empty() && away(item, name) {
+                        continue;
                     }
                     let was = s.changes.last().map_or(&[][..], |c| c.to.as_slice());
                     if !to.iter().map(|r| r.key).eq(was.iter().copied()) {
@@ -1150,7 +1156,7 @@ impl CueFx {
         }
         self.runs = runs;
         // FX-26: what this cue starts comes over its own fade in, else what was shown goes over its fade out.
-        self.show_tops(htp, covered, |stacked, to, was| {
+        self.show_tops(htp, &|_, _| false, covered, |stacked, to, was| {
             match to.iter().rev().find(|r| r.key >= first_new) {
                 Some(r) => r.ramp,
                 None => was.or(to.last().copied()).map(|r| {
@@ -11079,10 +11085,16 @@ impl Engine {
                 for r in &mut f.runs {
                     r.htp_only = self.htp_only(&r.entry);
                 }
-                f.show_tops(&|i, n| self.htp(i, n), &|_, _| 0.0, |_, _, _| None);
+                self.show_now(f);
             }
         }
         self.cue_fx = fx;
+    }
+
+    /// FX-26: what the runs of `f` show now, at once: the patch, the cue or a palette was edited.
+    fn show_now(&self, f: &mut CueFx) {
+        let away = |i: Item, n: &str| self.logical(i, n).is_none();
+        f.show_tops(&|i, n| self.htp(i, n), &away, &|_, _| 0.0, |_, _, _| None);
     }
 
     /// FX-24, 26: the runs of the current cue of one playback, when the cue changed, at `now`.
@@ -11173,7 +11185,7 @@ impl Engine {
                 turned |= r.refresh(&self.palettes);
             }
             if turned {
-                f.show_tops(&|i, n| self.htp(i, n), &|_, _| 0.0, |_, _, _| None);
+                self.show_now(f);
             }
             f.drop_gone(now, |_| false);
         }
@@ -11224,10 +11236,14 @@ impl Engine {
 
     /// FX-63: the attribute of this item is `Htp` in this patch.
     fn htp(&self, item: Item, name: &str) -> bool {
-        let fixture = self.fixtures.get(&item.fixture);
-        let mode = fixture.and_then(|f| resolve_mode(&self.profiles, f));
-        mode.and_then(|m| m.item_logical(item.cell, name))
+        self.logical(item, name)
             .is_some_and(|a| a.kind == AttributeKind::Htp)
+    }
+
+    /// The attribute of this item in this patch.
+    fn logical(&self, item: Item, name: &str) -> Option<LogicalAttribute> {
+        let mode = resolve_mode(&self.profiles, self.fixtures.get(&item.fixture)?)?;
+        mode.item_logical(item.cell, name)
     }
 
     /// FX-107: the current cue of a playback holds or tracks a dip, and no intensity or other

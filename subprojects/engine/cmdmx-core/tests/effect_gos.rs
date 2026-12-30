@@ -11,6 +11,7 @@
 use cmdmx_core::engine::{Engine, PlaybackSettingsChange};
 use cmdmx_core::playback::{CueNumber, ListAction};
 use cmdmx_core::scenario::{build_engine, Scenario};
+use cmdmx_core::undo::History;
 use serde_json::{json, Value as Json};
 
 struct Rng(u64);
@@ -41,7 +42,9 @@ fn engine(base: f32, playbacks: Vec<Json>) -> Engine {
             "name": "m", "footprint": WIDE, "cells": [],
             "colour": {"system": "RGB", "components": [{"channel": 3}, {"channel": 4}, {"channel": 5}]},
             "attributes": [{"name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1},
-                {"name": "Pan", "group": "P", "kind": "Ltp", "channel": 2}]}]}},
+                {"name": "Pan", "group": "P", "kind": "Ltp", "channel": 2}]},
+            {"name": "bare", "footprint": WIDE, "cells": [],
+                "attributes": [{"name": "Zoom", "group": "B", "kind": "Ltp", "channel": 5}]}]}},
         "patch": [{"id": 1, "profile": "spot", "universe": 1, "address": 1},
             {"id": 2, "profile": "spot", "universe": 1, "address": 1 + WIDE}],
         "playbacks": all,
@@ -228,6 +231,83 @@ fn fx_26_a_dip_taken_away_on_its_way_in_gets_no_deeper() {
             before > 5 && after <= before + 1,
             "{times:?}: {before} away at the Go, {after} after it"
         );
+    }
+}
+
+/// PAT-26, PAT-27: a lamp that leaves the patch, or the mode with the attribute, while the effects crossfade and comes
+/// back by an undo goes on in that fade, as if nothing had happened.
+#[test]
+fn pat_26_an_undo_finds_the_fade_that_was_running() {
+    let over = ("Over", "Replace", "Relative");
+    let level = ("Over", "Replace", "Absolute");
+    let dip = ("Multiply", "Replace", "Absolute");
+    let pair = |attribute, how| {
+        [
+            still(wave("Triangle"), attribute, how),
+            still(wave("RampDown"), attribute, how),
+        ]
+    };
+    let colour = ["Rainbow", "ColourMix"].map(|c| {
+        let mut e = still(json!({"Colour": c}), "Colour", level);
+        e["colours"] = json!([{"r": 1.0, "g": 0.0, "b": 0.2}, {"r": 0.0, "g": 1.0, "b": 0.5}]);
+        e
+    });
+    let kinds = [
+        ("movement", pair("Pan", over)),
+        ("dimmer", pair("Dimmer", over)),
+        ("shape", pair("Dimmer", level)),
+        ("dip", pair("Dimmer", dip)),
+        ("colour", colour),
+    ];
+    let takes: [(&str, fn(&mut Engine)); 2] = [
+        ("remove", |e| drop(e.patch_remove(&[1]).unwrap())),
+        ("mode", |e| drop(e.patch_change_mode(1, "bare").unwrap())),
+    ];
+    for (name, [one, two]) in &kinds {
+        for (what, take) in &takes {
+            for away in [0_u32, 1, 20] {
+                let run = |touch: bool| {
+                    let cue = |n: u32, e: &Json| json!({"number": n, "values": {}, "effects": [e], "fade_in": 4.0});
+                    let mut l = list(2, "Normal", vec![cue(1, one), cue(2, two)]);
+                    l["list"]["tracking"] = json!(false);
+                    let mut e = engine(0.5, vec![l]);
+                    let mut h = History::default();
+                    e.tick(0.0);
+                    e.set_fader(2, 1.0, 0.5).unwrap();
+                    let mut seen = Vec::new();
+                    for k in 20..400_u32 {
+                        let t = f64::from(k) * 0.025;
+                        if k == 140 {
+                            e.cuelist(Some(2), ListAction::Go, t).unwrap();
+                        }
+                        if touch && k == 180 {
+                            h.edit(&mut e, "Away", None, |e| {
+                                take(e);
+                                Ok(())
+                            })
+                            .unwrap();
+                        }
+                        if touch && k == 180 + away {
+                            h.undo(&mut e).unwrap();
+                        }
+                        e.tick(t);
+                        if k >= 180 + away {
+                            seen.push(frame(&e));
+                        }
+                    }
+                    seen
+                };
+                let (want, got) = (run(false), run(true));
+                assert!(want[0] != want[want.len() - 1], "{name}: it fades");
+                for (k, (a, b)) in want.iter().zip(&got).enumerate() {
+                    let off = a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max();
+                    assert!(
+                        off <= Some(1),
+                        "{name}, {what}, back after {away} ticks, {k} later: {a:?}, {b:?}"
+                    );
+                }
+            }
+        }
     }
 }
 
