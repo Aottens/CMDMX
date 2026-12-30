@@ -1958,4 +1958,6 @@ fn eng_29_a_shape_that_also_drives_pan_covers_the_same() {
     fx_26_a_crossfade_of_two_shapes_makes_no_step();
     eng_29_a_list_cue_with_a_level_and_a_shape_covers_as_far_as_the_shape_is_in();
     eng_29_random_looks_at_half_give_half_whatever_fades();
+    eng_30_a_shape_without_a_level_glides_back_too();
+    eng_32_a_dip_above_is_let_go_evenly_and_a_released_level_is_not_dipped();
 }
