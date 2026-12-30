@@ -42,7 +42,7 @@ use cmdmx_core::palette::{
     AutoIcon, Cell, GlobalValue, Palette, Record, RecordMode, Timing, Window,
 };
 use cmdmx_core::patch::{Fixture, FixtureId};
-use cmdmx_core::playback::{CueNumber, ListAction, PlaybackRecord, Priority, Track};
+use cmdmx_core::playback::{CueNumber, GroupTime, ListAction, PlaybackRecord, Priority, Track};
 use cmdmx_core::profile::Profile;
 use cmdmx_core::programmer::Item;
 use cmdmx_core::show::{Meta, Show, ShowPalette, SCHEMA_VERSION};
@@ -761,6 +761,45 @@ fn fx_26_the_same_shape_keeps_its_clock_and_fades_its_size() {
     tick_to(&mut e, 2.75, 3.5);
     // 1 − 0.5 · 0.5.
     assert_dmx(&e, 21, 191);
+}
+
+/// The cue a list starts in, here by Go to cue, grows its movement (tracked from Q1) from the plain position, after the
+/// delay and over the fade of the attribute.
+#[test]
+fn fx_26_the_cue_a_list_starts_in_grows_its_movement() {
+    for by_group in [false, true] {
+        let mut e = rig();
+        select(&mut e, &[311]);
+        e.set_programmer_value(311, "Pan", 0.5).unwrap();
+        let place = record(&mut e, 1, 2);
+        clear(&mut e);
+        let start = |e: &mut Engine| {
+            line_pan(e, &[311]);
+        };
+        let pb = list(&mut e, start, |_| {});
+        edit_playback(&mut e, pb, |p| {
+            let cue = &mut p.cues[1];
+            cue.effects.clear();
+            if by_group {
+                let (delay, fade) = (1.0, 4.0);
+                (cue.group_times).insert(AttributeGroup::P, GroupTime { delay, fade });
+            } else {
+                (cue.delay, cue.fade_in) = (1.0, 4.0);
+            }
+        });
+        e.set_fader(place, 1.0, 0.0).unwrap();
+        e.tick(0.0);
+        e.set_fader(pb, 1.0, 1.0).unwrap();
+        e.cuelist(Some(pb), ListAction::Goto(q(2.0)), 1.0).unwrap();
+        e.tick(1.0);
+        tick_to(&mut e, 1.0, 1.5);
+        assert_dmx(&e, 49, 128);
+        // The clock started at 2.0: at 4.25 the sine is at its top, the fade at 2.25 of 4 s.
+        tick_to(&mut e, 1.5, 4.25);
+        assert_dmx(&e, 49, 142);
+        tick_to(&mut e, 4.25, 6.25);
+        assert_dmx(&e, 49, 153);
+    }
 }
 
 #[test]

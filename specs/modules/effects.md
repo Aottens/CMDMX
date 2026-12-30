@@ -218,12 +218,14 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   tracks, CUE-50) an entry with the same shape, the clock continues and size, top and BPM fade
   from A's to B's values over the attribute's fade time (CUE-14), the rest changes at once; if
   not, the effect's output crossfades from A's effect to B's (or to the plain base) over that
-  fade time. A cue list never jumps an effect on a timed Go. **Intensity shapes** (FX-63): of the shapes a
+  fade time. A cue list never jumps an effect on a timed Go. The cue a list starts in, its first or the one of a Go to cue (CUE-18),
+  fades in its effects, tracked ones too, in the same way from the plain base, in that cue's times (owner, 2026-12-29), and as far as the cue
+  itself is in after a jump on a timeline (TML-09). A memory's effects come in with its master (*Shape size* `Fixed`: at once, FX-46), and those
+  of a chase's first step start at once. **Intensity shapes** (FX-63): of the shapes a
   cue runs on a lamp the last entry shows, own entries above tracked ones, whatever their stack (FX-62) and however the cue was reached. A
   list remembers per lamp and attribute what each Go made it show: that shape, or no shape, which is the stored level. Is it the same as before
   the Go (paired as FX-65 says), then there is no crossfade and its parameters fade as above; else the light fades from what is there to it, a shape this cue starts over the fade in, a shape that was
-  under it or the level over the fade out of what goes. So [X, Y] → [Y] and [Y] → [X, Y] with Y on top keep showing Y. The first cue starts them at once
-  (until FIX-285). A stored level that takes over keeps its own fade (CUE-13), so it may dip on the way (FIX-291). What an earlier Go
+  under it or the level over the fade out of what goes. So [X, Y] → [Y] and [Y] → [X, Y] with Y on top keep showing Y. A stored level that takes over keeps its own fade (CUE-13), so it may dip on the way (FIX-291). What an earlier Go
   made it show stays under the fade until that is all the way in, also with a Go on the way (FIX-290), and no longer: a chase or a looping
   list whose fades overlap without end keeps no more shapes than fades that still run, and a lamp counts the newest 64 of them.
 - **FX-27** Tracking (CUE-50) tracks entries per member and attribute as it tracks values; a

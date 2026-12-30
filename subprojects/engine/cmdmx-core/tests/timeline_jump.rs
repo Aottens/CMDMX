@@ -36,6 +36,8 @@ const MAPS: u64 = 2 << 32;
 const GROUPS: u64 = 3 << 32;
 /// From this one on some looks have become lists since: clips on linked cues (FIX-133).
 const CLIP_LISTS: u64 = 4 << 32;
+/// From this one on cues also have effects that stand still: levels, dips and movement (FIX-285).
+const EFFECTS: u64 = 5 << 32;
 
 fn engine_of(fixtures: u32, playbacks: Vec<Json>) -> Engine {
     let patch: Vec<Json> = (1..=fixtures)
@@ -89,12 +91,14 @@ enum Kind {
     Fixtures,
     Groups,
     ClipLists,
+    Effects,
     Cells,
     Maps,
 }
 
 fn kind(seed: u64) -> Kind {
     match seed {
+        EFFECTS.. => Kind::Effects,
         CLIP_LISTS.. => Kind::ClipLists,
         GROUPS.. => Kind::Groups,
         MAPS.. => Kind::Maps,
@@ -179,6 +183,9 @@ fn cue(d: &mut Dice, n: u32) -> Json {
     if d.one(2) {
         cue["fade_out"] = json!(d.pick(&TIMES));
     }
+    if d.1 == Kind::Effects && !d.one(3) {
+        cue["effects"] = (0..=d.below(2)).map(|_| still_effect(d)).collect();
+    }
     if d.1 == Kind::Maps && !d.one(3) {
         let members: Vec<String> = (0..=d.below(3))
             .map(|_| format!("{}.{}", 1 + d.below(FIXTURES), 1 + d.below(2)))
@@ -186,6 +193,28 @@ fn cue(d: &mut Dice, n: u32) -> Json {
         cue["effects"] = json!([map(d.pick(&["Colour", "Dimmer"]), &members)]);
     }
     cue
+}
+
+/// An effect that stands still, for a jump starts it at its beginning (TML-09).
+fn still_effect(d: &mut Dice) -> Json {
+    let members: Vec<String> = (0..=d.below(3))
+        .map(|k| (1 + (k + d.below(2) * 3) % FIXTURES).to_string())
+        .collect();
+    let members: Vec<&String> = members
+        .iter()
+        .enumerate()
+        .filter(|(i, m)| !members[..*i].contains(m))
+        .map(|m| m.1)
+        .collect();
+    let (attribute, blend, mode) = d.pick(&[
+        ("Dimmer", "Over", "Absolute"),
+        ("Dimmer", "Multiply", "Absolute"),
+        ("Dimmer", "Over", "Relative"),
+        ("Pan", "Over", "Relative"),
+        ("Tilt", "Over", "Absolute"),
+    ]);
+    json!({"shape": {"Wave": d.pick(&["Square", "RampDown"])}, "attributes": [attribute], "members": members,
+        "blend": blend, "params": {"size": d.pick(&[0.2, 0.5]), "bpm": 0.0, "mode": mode}})
 }
 
 /// A pixel-map effect over `members`. All its colours are the same, so it looks the same wherever
@@ -204,6 +233,9 @@ fn playback(d: &mut Dice, id: u32) -> Json {
         "id": id, "release_time": d.pick(&TIMES),
         "priority": d.pick(&["Normal", "Normal", "Normal", "High"])
     });
+    if d.1 == Kind::Effects {
+        pb["priority"] = json!("Normal"); // over a look of lower priority a jump is LGT-03's (ENG-33)
+    }
     if d.1 == Kind::Groups && !d.one(4) {
         pb["group"] = json!(1 + d.below(2));
     }
@@ -452,6 +484,14 @@ fn tml_09_also_with_clips_on_lists() {
     }
 }
 
+/// FX-26, FIX-285: the same with effects in the cues.
+#[test]
+fn tml_09_also_with_effects_in_the_cues() {
+    for seed in EFFECTS + 1..=EFFECTS + 30 {
+        same_after_jump(seed, 1 + (seed % 6) as u32, 20_000, 12);
+    }
+}
+
 /// The same over many more shows, a minute or two on all cores: by hand, with
 /// `--release -- --ignored`. `FROM` and `TO` choose other seeds.
 #[test]
@@ -506,6 +546,13 @@ fn tml_09_over_many_shows_with_groups() {
 #[ignore]
 fn tml_09_over_many_shows_with_clips_on_lists() {
     over_many(CLIP_LISTS);
+}
+
+/// The same with effects, counted from `EFFECTS`.
+#[test]
+#[ignore]
+fn tml_09_over_many_shows_with_effects() {
+    over_many(EFFECTS);
 }
 
 fn over_many(first: u64) {
@@ -1018,6 +1065,17 @@ fn tml_34_a_tick_costs_at_most_2_ms_more_and_a_jump_at_most_10_ms() {
     of("a song", 20, 500, 300_000, 0, false);
     of("a song, all in Mode 1", 20, 500, 300_000, 1, false);
     of("a song on cells", 20, 500, 300_000, 0, true);
+    let mut song = big(20, 500, 300_000, 0, false);
+    for id in 1..=20 {
+        let d = &mut Dice(u64::from(id), Kind::Effects);
+        let mut p = song.playback(id).unwrap().clone();
+        for c in &mut p.cues {
+            c.effects = serde_json::from_value(json!([still_effect(d), still_effect(d)])).unwrap();
+        }
+        song.add_playback(p);
+    }
+    song.timeline_play(TL, 0.0).unwrap();
+    jump_costs("a song with effects in every cue", song, 0.0, 300_000);
     of("the limits on cells", 64, 5_000, 600_000, 0, true);
     let costs = [
         jump_costs("the limits", e, now, 600_000),
@@ -1432,6 +1490,210 @@ fn tml_09_the_cells_of_a_map_effect_that_fades_out_are_in_play_until_it_is_gone(
             close(&expected, &got, &format!("from {from} to {t}"));
         }
     }
+}
+
+/// FX-26: the effects of a list fade in and out with their cues, the first cue's too; a jump past a fade finds it done,
+/// one into it goes on from where it would be. The effects stand still, for they start at their beginning after a jump.
+#[test]
+fn tml_09_the_effects_of_a_list_are_as_far_in_as_their_cues() {
+    let still = |wave: &str, top: f32| {
+        json!([{"shape": {"Wave": wave}, "attributes": ["Dimmer"], "members": ["1"], "blend": "Over",
+            "params": {"size": 0.0, "top": top, "bpm": 0.0, "mode": "Absolute"}}])
+    };
+    let full = json!({"1": {"Dimmer": 1.0}});
+    for (stored, delay, next) in [
+        (json!({}), 0.0, json!([])), // Q2 tracks the effect of Q1
+        (full, 0.0, json!([])),
+        (json!({}), 1.5, still("Triangle", 0.3)), // Q2 has another one
+    ] {
+        let all = vec![
+            json!({"id": 1, "release_time": 0.0, "list": {"fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal", "tracking": true},
+                "cues": [
+                    {"number": 1, "values": stored, "effects": still("Sine", 0.8), "fade_in": 4.0, "delay": delay},
+                    {"number": 2, "values": {"2": {"Dimmer": 1.0}}, "effects": next, "fade_in": 4.0}]}),
+            json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9, "tracks": [
+                {"playback": 1, "cues": [{"id": 1, "time": 1_000, "cue": 1}, {"id": 2, "time": 9_000, "cue": 2}]}]}}),
+        ];
+        for t in [1.5, 3.0, 8.0, 10.0, 15.0] {
+            let expected = played(&mut bars(all.clone()), t, 3.0);
+            for from in [0.0, 5.0, 18.0] {
+                let got = jumped(&mut bars(all.clone()), from, t, 3.0);
+                close(
+                    &expected,
+                    &got,
+                    &format!("delay {delay}, from {from} to {t}"),
+                );
+            }
+        }
+    }
+}
+
+/// TML-09: effects start at their beginning after a jump, whatever the jump played on the way there. An *off*, of another
+/// playback or of its own before it is fired again, moves no wave: the light is that of the show without that *off*.
+#[test]
+fn tml_09_an_off_on_the_way_moves_no_wave() {
+    let wave = |attribute: &str, blend: &str, mode: &str, speed_to: f32| {
+        json!([{"shape": {"Wave": "Sine"}, "attributes": [attribute], "members": ["1", "2", "3"], "blend": blend,
+            "params": {"size": 1.0, "bpm": 20.0, "mode": mode, "spread": 90.0, "speed_to": speed_to}}])
+    };
+    let list = json!({"fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal", "tracking": true});
+    let full = json!({"1": {"Dimmer": 1.0}, "2": {"Dimmer": 1.0}, "3": {"Dimmer": 1.0}});
+    for (what, stored, effects) in [
+        ("shape", json!({}), wave("Dimmer", "Over", "Absolute", 1.0)),
+        (
+            "shape, faster to the last",
+            json!({}),
+            wave("Dimmer", "Over", "Absolute", 3.0),
+        ),
+        (
+            "relative",
+            full.clone(),
+            wave("Dimmer", "Over", "Relative", 1.0),
+        ),
+        ("dip", full, wave("Dimmer", "Multiply", "Absolute", 1.0)),
+        ("movement", json!({}), wave("Pan", "Over", "Relative", 1.0)),
+    ] {
+        // `own`: the *off* is of the list itself, which is fired again after it.
+        let jump = |off: Option<u32>, own: bool, release: f32| {
+            let cue = |id: u32, time: u32, cue: Json| json!({"id": id, "time": time, "cue": cue});
+            let mut first = vec![cue(1, 1_000, json!(1))];
+            let mut other = vec![cue(2, 1_000, json!(1))];
+            if let Some(at) = off {
+                (if own { &mut first } else { &mut other }).push(cue(3, at, json!(null)));
+            }
+            first.push(cue(4, 7_000, json!(1)));
+            let all = vec![
+                json!({"id": 1, "release_time": release, "list": list, "cues": [
+                    {"number": 1, "values": stored, "effects": effects}, {"number": 2, "values": {}}]}),
+                json!({"id": 2, "release_time": release, "list": list, "cues": [
+                    {"number": 1, "values": {"6": {"Dimmer": 1.0}}}, {"number": 2, "values": {}}]}),
+                json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9, "tracks": [
+                    {"playback": 1, "cues": first}, {"playback": 2, "cues": other}]}}),
+            ];
+            let mut frames = jumped(&mut bars(all), 0.0, 10.0, 3.0);
+            // The three lamps of the effect: the lamp of list 2 goes out.
+            frames
+                .iter_mut()
+                .for_each(|f| f.truncate(3 * WIDE as usize));
+            frames
+        };
+        let want = jump(None, false, 0.0);
+        assert!(want.iter().any(|f| f != &want[0]), "{what}: it moves");
+        for off in [1_500, 2_750, 4_010, 5_500, 6_900] {
+            for (own, release) in [(false, 0.0), (false, 2.0), (true, 0.0), (true, 2.0)] {
+                let got = jump(Some(off), own, release);
+                close(
+                    &want,
+                    &got,
+                    &format!("{what}, off at {off}, own {own}, release {release}"),
+                );
+            }
+        }
+    }
+}
+
+/// TML-10: a muted track keeps what is on stage, its effects too: a jump and an edit or unmute of another track, which
+/// jump as well, leave its wave where it is.
+#[test]
+fn tml_10_a_jump_leaves_the_effects_of_a_muted_track_alone() {
+    let wave = |attribute: &str, blend: &str| {
+        json!([{"shape": {"Wave": "Sine"}, "attributes": [attribute], "members": ["1", "2"], "blend": blend,
+            "params": {"size": 1.0, "bpm": 20.0, "mode": "Absolute", "spread": 90.0, "speed_to": 2.0}}])
+    };
+    let list = json!({"fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal", "tracking": true});
+    let full = json!({"1": {"Dimmer": 1.0}, "2": {"Dimmer": 1.0}});
+    for (attribute, blend) in [("Dimmer", "Over"), ("Dimmer", "Multiply"), ("Pan", "Over")] {
+        let cues = json!([{"number": 1, "values": full, "effects": wave(attribute, blend)}, {"number": 2, "values": {}}]);
+        let clip = |id: u32| json!([{"id": id, "start": 0, "points": [[0, 1.0], [15_000, 1.0]]}]);
+        let all = vec![
+            json!({"id": 1, "list": list, "cues": cues}),
+            json!({"id": 2, "values": {"6": {"Dimmer": 1.0}}}),
+            json!({"id": 3, "values": {"5": {"Dimmer": 1.0}}}),
+            json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9, "tracks": [
+                {"playback": 1, "cues": [{"id": 1, "time": 0, "cue": 1}]},
+                {"playback": 2, "clips": clip(2)}, {"playback": 3, "clips": clip(3)}]}}),
+        ];
+        let after = |act: &dyn Fn(&mut Engine, f64)| {
+            let mut e = bars(all.clone());
+            e.tick(0.0);
+            e.timeline_play(TL, 0.0).unwrap();
+            e.timeline_mute(TL, 1, true).unwrap();
+            e.timeline_mute(TL, 1, false).unwrap();
+            frames(&mut e, TICK, 0.2);
+            e.timeline_mute(TL, 1, true).unwrap();
+            e.timeline_mute(TL, 3, true).unwrap();
+            frames(&mut e, 0.25, 0.75);
+            act(&mut e, 1.025);
+            let mut seen = frames(&mut e, 1.025, 2.0);
+            seen.iter_mut().for_each(|f| f.truncate(2 * WIDE as usize));
+            seen
+        };
+        let want = after(&|_, _| ());
+        assert!(
+            want.iter().any(|f| f != &want[0]),
+            "{attribute} {blend}: it moves"
+        );
+        let edit = Put {
+            playback: 2,
+            id: Some(2),
+            start: 0.5,
+            points: Some(vec![(0.0, 1.0), (15.0, 1.0)]),
+            cue: None,
+        };
+        let seek = after(&|e, now| e.timeline_seek(TL, 6.0, now).unwrap());
+        let unmute = after(&|e, _| e.timeline_mute(TL, 3, false).unwrap());
+        let edited = after(&|e, _| {
+            e.timeline_put(TL, std::slice::from_ref(&edit)).unwrap();
+        });
+        for (what, got) in [("seek", seek), ("unmute", unmute), ("edit", edited)] {
+            close(&want, &got, &format!("{attribute} {blend}, {what}"));
+        }
+    }
+}
+
+/// TML-34: a jump over many cues whose effects take turns costs a little per cue: what has faded out is not carried along.
+#[test]
+fn tml_34_a_jump_over_many_cues_with_effects_costs_no_more_per_cue() {
+    let mut jump = [500_u32, 2_000].map(|events| {
+        let effect = |attribute: &str| {
+            json!([{"shape": {"Wave": "Sine"}, "attributes": [attribute], "members": ["1", "2", "3", "4", "5", "6"],
+                "blend": "Over", "params": {"size": 0.5, "bpm": 20.0, "mode": "Relative"}}])
+        };
+        let cues: Vec<Json> = (0..events).map(|i| json!({"id": i + 1, "time": i * 500, "cue": 1 + i % 2})).collect();
+        let e = bars(vec![
+            json!({"id": 1, "list": {"fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal", "tracking": false}, "cues": [
+                {"number": 1, "values": {}, "effects": effect("Pan"), "fade_in": 1.0},
+                {"number": 2, "values": {}, "effects": effect("Dimmer"), "fade_in": 1.0}]}),
+            json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": events * 500, "next_id": events + 2,
+                "tracks": [{"playback": 1, "cues": cues}]}}),
+        ]);
+        (e, 0.0, f64::from(events) / 2.0 - 0.1, f64::INFINITY)
+    });
+    for (e, now, ..) in &mut jump {
+        e.tick(*now);
+        e.timeline_play(TL, *now).unwrap();
+    }
+    // The quickest of eight, by turns: a busy machine weighs on both.
+    for _ in 0..8 {
+        for (e, now, end, best) in &mut jump {
+            *now += TICK;
+            e.timeline_seek(TL, *end, *now).unwrap();
+            let t = std::time::Instant::now();
+            e.tick(*now);
+            *best = best.min(t.elapsed().as_secs_f64());
+        }
+    }
+    let (few, many) = (jump[0].3, jump[1].3);
+    println!(
+        "500 cues {:.2} ms, 2000 cues {:.2} ms",
+        few * 1e3,
+        many * 1e3
+    );
+    assert!(
+        many < 9.0 * few,
+        "4 times the cues cost {:.1} times as much",
+        many / few
+    );
 }
 
 /// FIX-131: a cell item without any attribute puts its cell in play too.

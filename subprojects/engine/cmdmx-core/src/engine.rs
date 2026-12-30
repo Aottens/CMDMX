@@ -798,6 +798,13 @@ impl CueFx {
         }
     }
 
+    /// FX-26: what has faded out goes, but for what `keep` names.
+    fn drop_gone(&mut self, now: Timestamp, keep: impl Fn(&Run) -> bool) {
+        let over = |r: &Run| r.ramp.is_some_and(|(s, f)| (now - s) as f32 >= f);
+        (self.runs).retain(|r| !(r.leaving && over(r) && !r.level) || keep(r));
+        self.prune(now);
+    }
+
     /// FX-26: forget what a later change, all the way in, has taken the place of, then the leaving shapes that show
     /// on no lamp any more. So a chase whose fades never end keeps a few, not one per step. Allocation-free.
     fn prune(&mut self, now: Timestamp) {
@@ -908,7 +915,8 @@ impl CueFx {
     /// FX-26: the runs of `cue` (its state `incoming`) at `now`, from the runs of the cue before.
     /// Per member and attribute: an entry of the same shape continues the clock and fades size,
     /// top and BPM over the fade time; otherwise the outputs crossfade (an effect the cue lacks
-    /// fades out, one it starts fades in), and the first cue of a playback just starts.
+    /// fades out, one it starts fades in, also in the first cue of a list; a memory's comes in with
+    /// its master, a chase's first step just starts).
     fn start(
         &mut self,
         incoming: Vec<effect::Entry>,
@@ -998,12 +1006,10 @@ impl CueFx {
                         && f.entry.steps == rest.steps
                         && rest.members.iter().any(|m| f.entry.members.contains(m))
                 });
-                // FX-107: a list's dip fades in on its first cue too, and waits out its delay.
-                let ramp = if dip && list {
-                    fade > 0.0 || delay > 0.0
-                } else {
-                    !fresh && fade > 0.0
-                };
+                // FX-26: a list's first cue fades its effects in too, a chase's first step does not. FX-107: a dip
+                // does in both, and waits out its delay.
+                let first = list && (dip || chase_fade.is_none());
+                let ramp = (first || !fresh) && fade > 0.0 || dip && list && delay > 0.0;
                 let key = self.next_key;
                 self.next_key += 1;
                 runs.push(Run {
@@ -11053,7 +11059,6 @@ impl Engine {
                 let level = if again { level } else { fall.level };
                 self.advance_run(&mut fall.run, owner, level, now);
             }
-            let over = |r: &Run| r.ramp.is_some_and(|(s, f)| (now - s) as f32 >= f);
             // A live palette edit made a shape of an effect, or an effect of a shape: at once.
             let mut turned = false;
             for r in &mut f.runs {
@@ -11063,8 +11068,7 @@ impl Engine {
             if turned {
                 f.show_tops(&|i, n| self.htp(i, n), &|_, _| 0.0, |_, _| None);
             }
-            f.runs.retain(|r| !(r.leaving && over(r) && !r.level));
-            f.prune(now);
+            f.drop_gone(now, |_| false);
         }
         self.cue_fx = fx;
     }

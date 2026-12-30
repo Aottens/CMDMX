@@ -1238,10 +1238,10 @@ fn eng_29_a_list_at_half_fader_goes_from_a_shape_to_a_level_and_back_without_a_s
             { "id": 2, "priority": "High", "kind": "Cues", "cues": [ shape, next ] },
         ]));
         r.fader(1.0, 2, 0.5);
-        r.is(2.0, 0.75); // half of 50 %, and half of the look below
-        r.go(3.0, 2);
+        r.is(6.0, 0.75); // half of 50 %, and half of the look below
+        r.go(7.0, 2);
         let mut last = 0.75;
-        while time(r.1) <= 9.0 {
+        while time(r.1) <= 13.0 {
             let now = time(r.1);
             r.to(now);
             let got = light(&r);
@@ -1249,6 +1249,25 @@ fn eng_29_a_list_at_half_fader_goes_from_a_shape_to_a_level_and_back_without_a_s
             assert!(got < 0.78, "t {now}: the look below shows, {got}");
             last = got;
         }
+    }
+}
+
+#[test]
+fn fx_26_the_first_cue_of_a_list_fades_its_effect_in() {
+    let shape = json!({ "values": {}, "effects": still("Over", 0.5), "fade_in": 4.0 });
+    // On an empty stage from 0, over a look below from what it shows.
+    for (below, half) in [(0.0, 0.25), (1.0, 0.75)] {
+        let mut r = rig(&json!([
+            { "id": 1, "cues": [ { "values": { "201": { "Dimmer": below } } } ] },
+            { "id": 2, "priority": "High", "kind": "Cues", "cues": [ shape, shape ] },
+        ]));
+        r.fader(1.0, 2, 1.0);
+        r.is(1.0, below);
+        r.is(3.0, half);
+        r.is(5.0, 0.5);
+        // The next cue holds the same effect: nothing moves.
+        r.go(6.0, 2);
+        r.stays(9.0, 0.5, 0.5);
     }
 }
 
@@ -1395,7 +1414,7 @@ fn eng_29_a_list_cue_with_a_level_and_a_shape_covers_as_far_as_the_shape_is_in()
         };
         // In the first cue, in a later one, in a later one while the lamp waits for its turn, and stopped halfway.
         for (case, overlap) in [(0, 100.0), (1, 100.0), (1, 0.0), (2, 100.0)] {
-            if stored == 1.0 && overlap > 0.0 && case > 0 {
+            if stored == 1.0 && overlap > 0.0 {
                 continue; // on its way the light passes the stored level
             }
             let empty = json!({ "values": {} });
@@ -1598,19 +1617,24 @@ fn fx_26_stacked_shapes_show_the_top_one_however_the_cue_was_reached() {
             }
             cues.push(
                 json!({ "values": { "201": { "Dimmer": stored } }, "effects": effects,
-                "fade_in": if cues.is_empty() { 0.0 } else { r.pick(&[0.0, 1.0, 4.0]) }, "fade_out": r.pick(&[0.0, 1.0, 4.0]) }),
+                "fade_in": r.pick(&[0.0, 1.0, 4.0]), "fade_out": r.pick(&[0.0, 1.0, 4.0]) }),
             );
             shapes.push(runs);
         }
         shapes.remove(0);
         let tops: Vec<Option<usize>> = shapes.iter().map(|s| s.last().copied()).collect();
         let mut run = rig(&json!([ { "id": 1, "kind": "Cues", "cues": cues } ]));
-        run.fader(0.5, 1, 1.0);
-        let level = |top: Option<usize>| top.map_or(stored, |n| LEVELS[n]);
-        // The changes a lamp saw: to what, from when, how long.
-        let mut changes = vec![(level(tops[0]), 0.0, 0.0)];
+        // Playback 1 is up from 0. The stored level and the shapes of the first cue come in together; every cue stores the same level, so its fade
+        // runs on under a Go (CUE-13).
+        let first = cues[0]["fade_in"].as_f64().unwrap();
+        let done = |t: f64, start: f64, fade: f64| match fade > 0.0 {
+            true => ((t - start) / fade).clamp(0.0, 1.0) as f32,
+            false => 1.0,
+        };
+        // The changes a lamp saw: to which shape (`None`: the stored level), from when, how long.
+        let mut changes = vec![(tops[0], 0.0, first)];
         let (mut at, mut told) = (0, Vec::new());
-        for k in 60..1000 {
+        for k in 21..1000 {
             let t = time(k);
             // Past the loop back to the first cue nothing is asked.
             let go = at + 1 < cues.len() && r.to(80) == 0;
@@ -1622,17 +1646,14 @@ fn fx_26_stacked_shapes_show_the_top_one_however_the_cue_was_reached() {
                         // What the cue brings comes in with its fade in; what was under it shows as that goes.
                         let new = tops[at].is_some_and(|n| !shapes[at - 1].contains(&n));
                         let fade = cues[at][if new { "fade_in" } else { "fade_out" }].as_f64();
-                        changes.push((level(tops[at]), t, fade.unwrap()));
+                        changes.push((tops[at], t, fade.unwrap()));
                     }
                 }
             });
-            let want = changes.iter().fold(0.0, |light, (to, start, fade)| {
-                let k = if *fade > 0.0 {
-                    ((t - start) / fade).clamp(0.0, 1.0)
-                } else {
-                    1.0
-                };
-                light + (to - light) * k as f32
+            let level = stored * done(t, 0.0, first);
+            let want = changes.iter().fold(level, |light, &(to, start, fade)| {
+                let to = to.map_or(level, |n| LEVELS[n]);
+                light + (to - light) * done(t, start, fade)
             });
             let got = light(&run);
             assert!(
@@ -1655,6 +1676,7 @@ fn eng_29_a_shape_that_also_drives_pan_covers_the_same() {
     eng_32_a_dip_acts_on_the_light_it_reaches();
     eng_29_a_shape_in_a_later_cue_starts_from_what_is_covered_then();
     eng_29_a_list_at_half_fader_goes_from_a_shape_to_a_level_and_back_without_a_step();
+    fx_26_the_first_cue_of_a_list_fades_its_effect_in();
     eng_29_a_fixed_shape_in_a_list_comes_and_goes_with_its_cue();
     eng_28_a_timed_clear_beside_a_dip_lies_under_a_half_open_very_high();
     fx_26_a_crossfade_of_two_shapes_makes_no_step();
