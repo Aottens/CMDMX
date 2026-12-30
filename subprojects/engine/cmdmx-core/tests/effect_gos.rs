@@ -100,6 +100,7 @@ fn at_the_go(
     e.tick(0.0);
     e.set_fader(2, 1.0, 1.0).unwrap();
     if later {
+        e.tick(1.0);
         e.cuelist(Some(2), ListAction::Go, 1.0).unwrap();
     }
     let go = 1.0 + after;
@@ -246,8 +247,8 @@ fn random(seed: u64, two: bool) -> Show {
                 let mut e = pool[e].clone();
                 // Two lists with `Add` entries that leave the range of the channel are clamped once (FX-62).
                 e["params"]["size"] = json!(if two { r.pick(&[0.1, 0.2]) } else { r.pick(&[0.2, 0.5, 1.0]) });
-                e["members"] = r.pick(&[["1", "2"], ["2", "1"]]).into();
-                if r.to(4) == 0 {
+                // Which place a lamp has in a spread is no fade either: only without one the lamps differ per cue.
+                if e["params"]["spread"] == 0.0 && r.to(3) == 0 {
                     e["members"] = json!([r.pick(&["1", "2"])]);
                 }
                 effects.push(e);
