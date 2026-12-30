@@ -67,6 +67,12 @@ impl Engine {
             self.timers_to(&going, now, &seen);
             self.run_clocks_to(now);
         }
+        // So are the falls that ran already, as they were before a release since the last tick acted on them.
+        for fall in self.states.values_mut().flat_map(|s| &mut s.falls) {
+            if let Some((entries, cells)) = fall.before.take() {
+                (fall.entries, fall.cells) = (entries, cells);
+            }
+        }
         // What is captured: what goes and was on stage, and what went before since the last tick.
         let mut falling = Vec::new();
         let mut back = Vec::new();
@@ -107,6 +113,9 @@ impl Engine {
         for (id, n, item, name, level) in lowered {
             let fall = (self.states.get_mut(&id)).and_then(|s| s.falls.get_mut(n));
             let Some(fall) = fall else { continue };
+            if on_stage.is_some() && fall.before.is_none() {
+                fall.before = Some((fall.entries.clone(), fall.cells.clone()));
+            }
             match name {
                 Some(name) => {
                     let held = fall.entries.get_mut(&item).and_then(|a| a.get_mut(&name));
@@ -389,6 +398,7 @@ impl Engine {
             duration,
             entries: BTreeMap::new(),
             cells: BTreeMap::new(),
+            before: None,
         };
         let (Some(p), Some(state)) = (self.playbacks.get(&id), self.states.get(&id)) else {
             return fall;
@@ -428,15 +438,8 @@ impl Engine {
                 .covers
                 .get(at)
                 .map_or(0.0, |&c| c.max(d.light.cover(p.priority)));
-            // Another's effect on nothing of its own is not what it shows.
-            let drives = |i: Item| {
-                (self.cue_fx.get(&id))
-                    .is_some_and(|fx| fx.runs.iter().any(|r| r.index(i, l.name).is_some()))
-            };
-            let own = merged.is_some()
-                || cover > 0.0
-                || drives(item)
-                || drives(Item::fixture(item.fixture));
+            // FX-24: a relative effect alone gives no light, it moves that of another.
+            let own = merged.is_some() || cover > 0.0;
             Held {
                 level: if own { level } else { 0.0 },
                 cover,
@@ -581,14 +584,12 @@ impl Engine {
                 }
             }
         }
-        let mut clears = Vec::new();
+        // What the hand lets go: each value of a timed Clear, and the cells in play that show their fixture's.
+        let mut held = Vec::new();
         for (&item, attributes) in stage.clearings() {
-            for (name, fade) in attributes {
-                for cell in real(item, name) {
-                    if stage.clearing(cell, name).is_none() {
-                        clears.push((cell, name.clone(), *fade));
-                    }
-                }
+            for name in attributes.keys() {
+                let shown = std::iter::once(item).chain(real(item, name));
+                held.extend(shown.map(|i| (i, name.clone())));
             }
         }
         for (id, n, cell, name, held) in falls {
@@ -596,10 +597,6 @@ impl Engine {
             if let Some(fall) = fall {
                 fall.entries.entry(cell).or_default().insert(name, held);
             }
-        }
-        let programmer = self.blind.as_mut().unwrap_or(&mut self.programmer);
-        for (cell, name, fade) in clears {
-            programmer.clearing_mut(cell).insert(name, fade);
         }
         // How far the falls of higher priorities cover each attribute that has a falling level.
         let stage = self.stage();
@@ -629,15 +626,13 @@ impl Engine {
             }
         }
         let mut hand = Vec::new();
-        for (&item, attributes) in stage.clearings() {
-            for name in attributes.keys() {
-                let at = fell(item, name, self.swop_owner);
-                if let Some(&c) = at
-                    .as_ref()
-                    .and_then(|f| f.get(Priority::Programmer as usize))
-                {
-                    hand.push((item, name.clone(), c));
-                }
+        for (item, name) in held {
+            let at = fell(item, &name, self.swop_owner);
+            if let Some(&c) = at
+                .as_ref()
+                .and_then(|f| f.get(Priority::Programmer as usize))
+            {
+                hand.push((item, name, c));
             }
         }
         for (id, n, item, name, under) in notes {
@@ -649,9 +644,7 @@ impl Engine {
         }
         let programmer = self.blind.as_mut().unwrap_or(&mut self.programmer);
         for (item, name, under) in hand {
-            if let Some(fade) = programmer.clearing_mut(item).get_mut(&name) {
-                fade.under = fade.under.max(under);
-            }
+            programmer.note(item, name, under);
         }
     }
 
@@ -739,6 +732,7 @@ impl Engine {
                 duration: longest.max(0.0),
                 entries: BTreeMap::new(),
                 cells: BTreeMap::new(),
+                before: None,
             });
         }
     }

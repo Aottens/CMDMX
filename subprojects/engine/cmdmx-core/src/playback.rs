@@ -1498,6 +1498,9 @@ pub(crate) struct Fall {
     pub(crate) entries: BTreeMap<Item, BTreeMap<String, Held>>,
     /// FX-108: the factor each virtual cell Dimmer under a master Dimmer of it had then.
     pub(crate) cells: BTreeMap<Item, f32>,
+    /// PBK-52: `entries` and `cells` before a release since the last tick acted on them.
+    #[allow(clippy::type_complexity)]
+    pub(crate) before: Option<(BTreeMap<Item, BTreeMap<String, Held>>, BTreeMap<Item, f32>)>,
 }
 
 /// ENG-30: one attribute of a [`Fall`].

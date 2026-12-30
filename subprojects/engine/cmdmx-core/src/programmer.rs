@@ -583,8 +583,6 @@ pub(crate) struct Fade {
     pub(crate) duration: f32,
     /// Set by the first tick after the apply.
     pub(crate) start: Option<Timestamp>,
-    /// ENG-30: of a value a timed Clear lets go, how far the falls above it covered it at most.
-    pub(crate) under: f32,
 }
 
 impl Fade {
@@ -646,6 +644,9 @@ pub struct Programmer {
     /// Fades of values a timed Clear removed (ENG-10): live state; HTP `from` → 0, LTP `from`
     /// → what the other sources give. Never has a programmer value of its own.
     clearing: BTreeMap<Item, Attrs<Fade>>,
+    /// ENG-30: how far the falls above a value of `clearing` covered it at most; a cell in play has its own note
+    /// under its fixture's fade.
+    noted: BTreeMap<Item, Attrs<f32>>,
     /// Engine activation counter at the last value change: orders the
     /// programmer against other sources in LTP ties (ENG-04).
     activated: u64,
@@ -849,6 +850,9 @@ impl Programmer {
             }
             fades.retain(|_, a| !a.is_empty());
         }
+        if self.clearing.is_empty() {
+            self.noted.clear();
+        }
     }
 
     /// ENG-10: the fade of a value a timed Clear removed.
@@ -861,11 +865,28 @@ impl Programmer {
         &self.clearing
     }
 
-    pub(crate) fn clearing_mut(&mut self, item: Item) -> &mut Attrs<Fade> {
-        self.clearing.entry(item).or_default()
+    /// ENG-30: the note on the clearing value that `item` shows.
+    pub(crate) fn noted(&self, item: Item, attribute: &str) -> Option<f32> {
+        self.noted.get(&item)?.get(attribute).copied()
+    }
+
+    pub(crate) fn note(&mut self, item: Item, attribute: String, under: f32) {
+        let noted = (self.noted.entry(item).or_default())
+            .entry(attribute)
+            .or_default();
+        *noted = noted.max(under);
     }
 
     pub(crate) fn set_clearing(&mut self, item: Item, attribute: &str, fade: Fade) {
+        // What was noted on an older fade says nothing about this one.
+        let clearing = &self.clearing;
+        for (&i, notes) in &mut self.noted {
+            let of_it = i == item || (item.cell.is_none() && i.fixture == item.fixture);
+            if of_it && (i == item || !clearing.get(&i).is_some_and(|a| a.contains_key(attribute)))
+            {
+                notes.remove(attribute);
+            }
+        }
         self.clearing
             .entry(item)
             .or_default()

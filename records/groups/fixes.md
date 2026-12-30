@@ -9,3 +9,4 @@ the importer); FIX-260 + FIX-261 (both how CMDMXVIZ reads a lamp's wheels).
 Moved (owner, 2026-12-29): of these only FIX-258 comes before 0.15.0; FIX-259 and FIX-260 + FIX-261 wait for a fix block after it.
 After FIX-236's reviews: FIX-263 + FIX-264 (what a lost surface may switch off), before FIX-78; FIX-262 + FIX-265 + FIX-267 (editing a
 binding in use).
+FIX-302 alone, before 0.15.0 (owner, 2026-12-30): first a design that he sees.

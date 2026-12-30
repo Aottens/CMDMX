@@ -8376,7 +8376,6 @@ impl Engine {
                     delay: 0.0,
                     duration: time,
                     start: None,
-                    under: 0.0,
                 };
                 self.effect_live.entry(e.id).or_default().fade = Some(fade);
             }
@@ -8439,7 +8438,6 @@ impl Engine {
                 delay: 0.0,
                 duration: time,
                 start: None,
-                under: 0.0,
             };
             match g.kind {
                 AttributeKind::Htp if time > 0.0 => {
@@ -8581,7 +8579,6 @@ impl Engine {
                     delay: 0.0,
                     duration: fade,
                     start: None,
-                    under: 0.0,
                 };
                 self.programmer.set_fade(item, &name, fade);
             }
@@ -12478,7 +12475,6 @@ impl Engine {
                         delay: k * step,
                         duration: time,
                         start: None,
-                        under: 0.0,
                     },
                 ));
             }
@@ -13191,6 +13187,9 @@ impl Engine {
     /// slot survives (ENG-12).
     pub fn tick(&mut self, now: Timestamp) {
         self.gone = None; // FX-108: until the end of this tick
+        for fall in self.states.values_mut().flat_map(|s| &mut s.falls) {
+            fall.before = None;
+        }
         self.last_tick = Some(now);
         // PAT-50: a macro ends on the tick its hold runs out, or with its fixture.
         let fixtures = &self.fixtures;
@@ -16434,7 +16433,9 @@ fn put_falls(
             let held = Held {
                 level: fade.from.level(),
                 cover: 1.0,
-                under: fade.under,
+                under: (items.iter())
+                    .find_map(|&item| src.programmer.noted(item, attr.name))
+                    .unwrap_or(0.0),
             };
             (None, held, 1.0 - fade.progress(now))
         });

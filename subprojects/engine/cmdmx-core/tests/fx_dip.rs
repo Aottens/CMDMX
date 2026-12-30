@@ -3052,3 +3052,209 @@ fn prg_47_a_cell_kept_at_0_rises_over_the_release_time() {
         }
     }
 }
+
+/// A relative sine on the Dimmer of `member`.
+fn relative(member: &str, size: f64, bpm: f64) -> Json {
+    json!([{ "shape": { "Wave": "Sine" }, "attributes": ["Dimmer"], "members": [member],
+        "params": { "size": size, "bpm": bpm, "mode": "Relative" } }])
+}
+
+/// FX-108 (review of #679): a relative effect gives no light of its own, so let go with the look it moves it does not count
+/// again at its own priority.
+#[test]
+fn fx_108_a_relative_effect_of_higher_priority_goes_with_its_look() {
+    let run = |priority: &str| {
+        let effect = pb(2, json!({}), relative("201", 0.6, 30.0));
+        let mut e = rig(json!([
+            with(look(0.5), json!({ "release_time": 2.0 })),
+            with(effect, json!({ "release_time": 2.0, "priority": priority })),
+        ]));
+        up(&mut e, 1, 1.0, 0.0);
+        up(&mut e, 2, 1.0, 0.0);
+        (0..150)
+            .map(|i| {
+                let t = f64::from(i) * TICK;
+                if i == 54 {
+                    e.release_playback(1, t).unwrap();
+                    e.release_playback(2, t).unwrap();
+                }
+                e.tick(t);
+                dmx(&e, P1)
+            })
+            .collect::<Vec<_>>()
+    };
+    let same = run("Normal");
+    assert!(same[53] > 150, "above its centre: {}", same[53]);
+    assert!(same.windows(2).skip(54).all(|w| w[1] <= w[0]));
+    assert_eq!(run("High"), same);
+    assert_eq!(run("Low"), same);
+}
+
+/// ENG-10, PRG-20 (review of #679): a touch on the whole fixture ends its timed Clear, also on its cells with a Dimmer of
+/// their own that a look let go meanwhile had.
+#[test]
+fn eng_10_a_touch_on_the_fixture_ends_the_clear_on_its_cells() {
+    let both = json!({ "902": { "Dimmer": 1.0 }, "902.1": { "Dimmer": 1.0 } });
+    let mut e = rig(json!([with(
+        pb(1, both, json!([])),
+        json!({ "release_time": 2.0 })
+    )]));
+    up(&mut e, 1, 1.0, 0.0);
+    select(&mut e, &[902]);
+    e.set_programmer_level("Dimmer", 1.0).unwrap();
+    e.tick(0.0);
+    e.release_playback(1, TICK).unwrap();
+    e.clear_timed(8.0, None).unwrap();
+    for i in 1..200 {
+        let t = f64::from(i) * TICK;
+        if i == 41 {
+            select(&mut e, &[902]);
+            e.set_programmer_level("Dimmer", 0.0).unwrap();
+        }
+        e.tick(t);
+        let cells = (dmx(&e, STRIP), dmx(&e, STRIP + 1));
+        assert_eq!(cells.0, cells.1, "tick {i}");
+        assert!(i < 41 || cells == (0, 0), "tick {i}: {cells:?}");
+    }
+}
+
+/// A small random generator (xorshift).
+struct Rng(u64);
+
+impl Rng {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n as u64) as usize
+    }
+
+    fn of<X: Copy>(&mut self, all: &[X]) -> X {
+        all[self.below(all.len())]
+    }
+}
+
+/// PBK-52, FX-108 (review of #679): random looks and relative effects of all priorities on a par, a cell of a bar and cells
+/// with a Dimmer of their own, let go within one tick while another may be on its way out already: the order makes no
+/// difference and nothing gets lighter. `RELATIVE_SHOWS` sets how many.
+#[test]
+fn pbk_52_random_looks_and_effects_let_go_in_any_order() {
+    let shows = std::env::var("RELATIVE_SHOWS").map_or(150, |n| n.parse().unwrap());
+    for seed in 1..=shows {
+        let mut r = Rng(seed * 7919 + 13);
+        let count = 2 + r.below(3) as u32;
+        let levels = [0.2, 0.4, 0.5, 0.7, 1.0];
+        let mut looks = Vec::new();
+        for id in 1..=count {
+            let playback = if r.below(5) < 2 {
+                let member = r.of(&["201", "901.1", "902.1", "902", "901"]);
+                pb(
+                    id,
+                    json!({}),
+                    relative(member, r.of(&[0.3, 0.6]), r.of(&[20.0, 30.0])),
+                )
+            } else {
+                let mut values = json!({});
+                for item in ["201", "901", "901.1", "902", "902.1"] {
+                    if !item.contains('.') || r.below(2) == 0 {
+                        values[item] = json!({ "Dimmer": (r.of(&levels)) });
+                    }
+                }
+                pb(id, values, json!([]))
+            };
+            let priority = r.of(&["Low", "Normal", "High", "VeryHigh"]);
+            let time = r.of(&[1.0, 2.0, 4.0]);
+            looks.push(with(
+                playback,
+                json!({ "priority": priority, "release_time": time }),
+            ));
+        }
+        let (early, at) = (r.below(2) == 0, 20 + r.below(60));
+        let run = |ids: &[u32]| {
+            let mut e = rig(json!(looks));
+            for id in 1..=count {
+                up(&mut e, id, 1.0, 0.0);
+            }
+            let light = |e: &Engine, a: u16| f64::from(dmx(e, a));
+            (0..at + 170)
+                .map(|i| {
+                    let t = i as f64 * TICK;
+                    if early && i == at - 12 {
+                        e.release_playback(1, t).unwrap();
+                    }
+                    for id in ids.iter().filter(|_| i == at) {
+                        e.release_playback(*id, t).unwrap();
+                    }
+                    e.tick(t);
+                    let cell = light(&e, BAR) * light(&e, BAR + 1) / 255.0;
+                    [light(&e, P1), cell, light(&e, STRIP), light(&e, STRIP + 1)]
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut ids: Vec<u32> = (1 + u32::from(early)..=count).collect();
+        let (one, kept) = (run(&ids), run(&[]));
+        ids.reverse();
+        let other = run(&ids);
+        for (i, (a, b)) in one.iter().zip(&other).enumerate() {
+            for l in 0..4 {
+                assert!(
+                    (a[l] - b[l]).abs() < 2.0,
+                    "seed {seed}, light {l}, tick {i}: {} or {}",
+                    a[l],
+                    b[l]
+                );
+                // In the tick of the Release it may still go up as far as it would have without: by its wave, and
+                // by what a look on its way out opens.
+                let before = one[i.max(1) - 1][l];
+                let most = if i == at {
+                    before.max(kept[i][l])
+                } else {
+                    before
+                };
+                assert!(
+                    i < at || a[l] <= most + 2.0,
+                    "seed {seed}, light {l}, tick {i}: {before} to {}, {} without",
+                    a[l],
+                    kept[i][l]
+                );
+            }
+        }
+    }
+}
+
+/// PBK-52 (review of #679): a second Release within one tick does not take a relative effect off a running fall again.
+#[test]
+fn pbk_52_a_second_release_in_one_tick_counts_an_effect_once() {
+    let run = |at: i32, order: &[u32]| {
+        let other = pb(3, json!({ "202": { "Dimmer": 0.5 } }), json!([]));
+        let mut e = rig(json!([
+            bar_look(1, Some(1.0), Some(0.6), 4.0),
+            with(
+                pb(2, json!({}), relative("901.1", 0.6, 30.0)),
+                json!({ "release_time": 2.0 })
+            ),
+            with(other, json!({ "release_time": 2.0 })),
+        ]));
+        for id in 1..=3 {
+            up(&mut e, id, 1.0, 0.0);
+        }
+        (0..80)
+            .map(|i| {
+                let t = f64::from(i) * TICK;
+                if i == 4 {
+                    e.release_playback(1, t).unwrap();
+                }
+                for id in order.iter().filter(|_| i == at) {
+                    e.release_playback(*id, t).unwrap();
+                }
+                e.tick(t);
+                (dmx(&e, BAR), dmx(&e, BAR + 1))
+            })
+            .collect::<Vec<_>>()
+    };
+    for at in [12, 40] {
+        let alone = run(at, &[2]);
+        assert_eq!(run(at, &[2, 3]), alone, "{at}");
+        assert_eq!(run(at, &[3, 2]), alone, "{at}");
+    }
+}
