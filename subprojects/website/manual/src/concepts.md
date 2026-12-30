@@ -48,8 +48,8 @@ When several sources want to set the same value, CMDMX has to pick one.
 ## Priority
 
 A playback has a priority: Low, Normal, High, Programmer or Very High. A source never changes an
-attribute that a higher priority already holds. You set it in the playback's options. Normal is
-the default.
+attribute that a higher priority already holds, except intensity (see below). You set it in the playback's options.
+Normal is the default.
 
 For intensity, a look of higher priority lies over the look below **as far as it is open**:
 
@@ -57,7 +57,7 @@ For intensity, a look of higher priority lies over the look below **as far as it
   level of 0 % does so too, so a High look can take lamps down. With a fade-in of 0 it cuts.
 - **You move its fader:** the light glides between the look below and the level of the upper look. Pulled down, its
   fader brings back the look below, not darkness. For a dark stage, use the Grand Master or blackout.
-- **Flash and Swop** put it fully open at once.
+- **Flash and Swop** put a single look fully open at once. A cue list or chase still comes in over its cue's fade.
 
 Two looks of the same priority do not cover each other: the highest level counts, as described under HTP.
 

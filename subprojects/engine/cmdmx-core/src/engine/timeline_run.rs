@@ -121,9 +121,9 @@ pub(super) struct TimelineRun {
     other_cells: std::sync::OnceLock<BTreeSet<Item>>,
     /// Whether any fixture has cells, as of this tick: without, nothing is done for them.
     cells: bool,
-    /// The tracks' playbacks with a pixel-map effect in a cue, as of this tick: an event of
-    /// theirs starts the effects at its own moment (none without cells).
-    maps: BTreeSet<PlaybackId>,
+    /// The tracks' playbacks whose events start their effects at their own moment, as of this tick: cue lists with
+    /// effects, which fade in and out with their cues (FX-26), and, with cells, all with a pixel-map effect in a cue.
+    effects: BTreeSet<PlaybackId>,
 }
 
 impl TimelineRun {
@@ -387,7 +387,7 @@ impl Engine {
             until: 0.0,
             other_cells: Default::default(),
             cells: false,
-            maps: BTreeSet::new(),
+            effects: BTreeSet::new(),
         });
         self.timeline_up(id);
         Ok(())
@@ -622,12 +622,15 @@ impl Engine {
             .fixtures
             .values()
             .any(|f| resolve_mode(&self.profiles, f).is_some_and(|m| !m.cells.is_empty()));
-        let mapped = |id: &PlaybackId| {
-            let cues = self.playbacks.get(id).into_iter().flat_map(|p| &p.cues);
-            cues.flat_map(|c| &c.effects).any(|e| e.map.is_some())
+        let starts = |id: &PlaybackId| {
+            self.playbacks.get(id).is_some_and(|p| {
+                let mut effects = p.cues.iter().flat_map(|c| &c.effects);
+                let list = is_list(p) && p.kind != PlaybackKind::Chase;
+                effects.any(|e| list || run.cells && e.map.is_some())
+            })
         };
-        run.maps = (tl.tracks.iter().map(|t| t.playback))
-            .filter(|id| run.cells && mapped(id))
+        run.effects = (tl.tracks.iter().map(|t| t.playback))
+            .filter(starts)
             .collect();
         if run.seen != tl.tracks || !run.touch.is_empty() {
             self.timeline_edited(&mut run, now);
@@ -1553,7 +1556,7 @@ impl Engine {
         if clip && run.tracks.get(ti).is_some_and(|t| t.driven) {
             self.take_link(run, ti, key.pos, s);
         }
-        if run.maps.contains(&pb) && run.tracks.get(ti).is_some_and(|t| t.driven) {
+        if run.effects.contains(&pb) && run.tracks.get(ti).is_some_and(|t| t.driven) {
             let mut fx = std::mem::take(&mut self.cue_fx);
             if let Some(playback) = self.playbacks.get(&pb) {
                 self.start_cue_runs(&mut fx, pb, playback, s);
@@ -1912,8 +1915,11 @@ impl Engine {
             let maps = || {
                 driven()
                     .filter_map(|t| self.cue_fx.get(&t.playback))
-                    .flat_map(|f| &f.runs)
-                    .filter(|r| r.entry.map.is_some())
+                    .flat_map(|f| f.runs.iter().map(move |r| (f, r)))
+                    .filter(|(_, r)| r.entry.map.is_some())
+                    // FX-26: a shape that still shows stays; the tick drops it.
+                    .filter(|(f, r)| !shows(&f.shown, r, s))
+                    .map(|(_, r)| r)
                     .filter_map(|r| Some((r, r.gone().filter(|end| *end <= s)?)))
             };
             let ends = arrived().map(|a| a.2).chain(maps().map(|m| m.1));
@@ -1941,7 +1947,9 @@ impl Engine {
                 }
                 if let Some(fx) = self.cue_fx.get_mut(&t.playback) {
                     let gone = |r: &Run| r.entry.map.is_some() && r.gone() <= Some(at + SLACK);
-                    fx.runs.retain(|r| !(r.leaving && gone(r)));
+                    let shown = &fx.shown;
+                    fx.runs
+                        .retain(|r| !(r.leaving && gone(r) && !shows(shown, r, s)));
                 }
             }
             self.timeline_write_held(&all, at, run);

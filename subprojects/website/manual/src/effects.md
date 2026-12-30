@@ -252,7 +252,7 @@ own playback's intensity only: it mixes with the other playbacks as any intensit
 priority or the programmer first), so a list at fader 0 with a chase in it leaves the other playbacks' lights alone.
 An effect with a number of cycles
 counts from the moment its cue fires, so a *Lightning* with 1 cycle in a cue flashes once each time you Go to that
-cue; a later cue that carries the same effect on goes on counting and does not run it a second time.
+cue. In a cue list, give such a cue no fade-in: the count runs during the fade, so the flash would be over before it is in. A later cue that carries the same effect on goes on counting and does not run it a second time.
 
 The playback option *Shape size* (Playback Options, Handle tab) changes this. *Fader* is the
 default. *Fixed* keeps every shape at the size it was recorded with, whatever the fader does.
@@ -317,7 +317,7 @@ no sensible sum, so they have no Blend row. On a playback, a dimmer effect takes
 
 Layers go into cues and palettes with their setting and their blend. On a Go, the effects of the old and new cue pair by shape (the
 first circle with the first circle), so a circle carries on and a layer that only one cue holds fades in or out. The
-first cue of a list fades its effects in too, in its fade-in time. With
+cue a list starts in fades its effects in too, in that cue's times. With
 tracking, a later cue's adding effect runs on top of a tracked effect, and its replacing one hides it.
 
 Dimmer shapes of several playbacks each act on their own playback's level and mix as intensities do: a **Dimmer

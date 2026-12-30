@@ -15,8 +15,8 @@ mod common;
 
 use cmdmx_core::engine::{Engine, PlaybackSettingsChange, Source};
 use cmdmx_core::playback::{
-    ChaseOptions, Cue, CueNumber, FaderMode, Kind, Link, ListAction, Playback, Priority, Track,
-    Values,
+    ChaseOptions, Cue, CueNumber, FaderMode, Kind, Link, ListAction, LoopAction, Playback,
+    Priority, Track, Values,
 };
 use cmdmx_core::scenario::{build_engine, Scenario};
 use common::dmx;
@@ -1054,9 +1054,21 @@ fn with_cues(below: &Json, above: &[&Json]) -> Run {
     r
 }
 
+thread_local! {
+    /// The shapes of [`still`] drive more than intensity.
+    static WIDER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// A sine on the Dimmer of the par that stands still (0 BPM).
 fn still(blend: &str, size: f32) -> Json {
-    json!([ { "shape": { "Wave": "Sine" }, "attributes": ["Dimmer"], "members": ["201"], "blend": blend,
+    // A dip drives nothing but intensity (FX-105).
+    let wider = WIDER.get() && blend != "Multiply";
+    let drives = if wider {
+        json!(["Dimmer", "Pan"])
+    } else {
+        json!(["Dimmer"])
+    };
+    json!([ { "shape": { "Wave": "Sine" }, "attributes": drives, "members": ["201"], "blend": blend,
         "params": { "size": size, "bpm": 0.0, "mode": "Absolute" } } ])
 }
 
@@ -1260,6 +1272,70 @@ fn fx_26_the_first_cue_of_a_list_fades_its_effect_in() {
 }
 
 #[test]
+fn eng_29_a_fixed_shape_in_a_list_comes_and_goes_with_its_cue() {
+    // *Shape size* `Fixed` leaves out the fader, not the fades of the cue.
+    let shape = json!({ "values": {}, "effects": still("Over", 0.5), "fade_in": 4.0 });
+    let other = |fade: f32| json!({ "values": { "202": { "Dimmer": 1.0 } }, "fade_in": fade });
+    let mut r = rig(&json!([
+        { "id": 1, "cues": [ { "values": { "201": { "Dimmer": 1.0 } } } ] },
+        { "id": 2, "priority": "High", "kind": "Cues",
+          "cues": [ other(0.0), shape, other(4.0) ] },
+    ]));
+    let mut list = r.0.playback(2).unwrap().clone();
+    list.shape_size = cmdmx_core::playback::ShapeSize::Fixed;
+    list.list.tracking = false;
+    r.0.add_playback(list);
+    r.fader(1.0, 2, 1.0);
+    r.is(1.5, 1.0);
+    r.go(2.0, 2);
+    r.is(2.0, 1.0);
+    r.is(4.0, 0.75);
+    r.is(6.0, 0.5);
+    r.go(7.0, 2);
+    r.is(9.0, 0.75);
+    r.is(11.0, 1.0);
+}
+
+#[test]
+fn eng_29_a_cell_that_waits_for_its_turn_starts_from_its_own_cover() {
+    // List 2 has the bar's fixture in, and its cell 2 still waits; what takes over glides that cell from the look below.
+    let bar = |cell: bool| match cell {
+        true => json!({ "301": { "Dimmer": 0.0 }, "301.2": { "Dimmer": 0.0 } }),
+        false => json!({ "301": { "Dimmer": 0.0 } }),
+    };
+    let next = |cell: bool| json!({ "values": bar(cell), "fade_in": 4.0 });
+    let list = |cell: bool| json!({ "id": 3, "priority": "High", "kind": "Cues", "cues": [ next(cell), { "values": {} } ] });
+    let memory = |cell: bool| json!({ "id": 3, "priority": "High", "cues": [ next(cell) ] });
+    for (what, third) in [
+        ("memory", memory(false)),
+        ("memory with the cell", memory(true)),
+        ("list", list(false)),
+        ("list with the cell", list(true)),
+    ] {
+        let mut r = rig(&json!([
+            { "id": 1, "cues": [ { "values": { "301": { "Dimmer": 0.7 } } } ] },
+            { "id": 2, "priority": "High", "kind": "Cues", "cues": [ {
+                "values": { "201": { "Dimmer": 1.0 }, "202": { "Dimmer": 1.0 },
+                    "301": { "Dimmer": 0.0 }, "301.2": { "Dimmer": 1.0 } },
+                "fade_in": 2.0, "overlap": 0.0 }, { "values": {} } ] },
+            third,
+        ]));
+        r.fader(1.0, 2, 1.0);
+        r.to(3.5);
+        assert_eq!((dmx(&r.0, 11), dmx(&r.0, 12)), (0, 179), "{what}");
+        r.fader(3.5, 3, 1.0);
+        let mut last = 179;
+        for k in 0..60 {
+            r.to(3.5 + time(k));
+            let now = dmx(&r.0, 12);
+            assert!(now.abs_diff(last) <= 6, "{what}, tick {k}: {last} to {now}");
+            assert_eq!(dmx(&r.0, 11), 0, "{what}, tick {k}: cell 1 stays covered");
+            last = now;
+        }
+    }
+}
+
+#[test]
 fn eng_29_a_cell_that_was_in_play_once_takes_its_fixtures_cover() {
     let mut r = rig(&json!([
         { "id": 1, "cues": [ { "values": { "301": { "Dimmer": 1.0 } } } ] },
@@ -1301,4 +1377,309 @@ fn eng_28_a_timed_clear_beside_a_dip_lies_under_a_half_open_very_high() {
     });
     r.is(3.025, 0.7);
     r.is(8.0, 0.35);
+}
+
+/// FIX-290: from one shape to another at the same level, whatever the two times are and also on the way.
+#[test]
+fn fx_26_a_crossfade_of_two_shapes_makes_no_step() {
+    let mut triangle = still("Over", 0.5);
+    triangle[0]["shape"] = json!({ "Wave": "Triangle" });
+    for (fade_in, fade_out) in [(4.0, 1.0), (1.0, 4.0), (4.0, 0.0), (4.0, 4.0)] {
+        let look = |effects: &Json| json!({ "values": {}, "effects": effects, "fade_in": fade_in, "fade_out": fade_out });
+        let (a, b) = (look(&still("Over", 0.5)), look(&triangle));
+        let empty = json!({ "values": { "202": { "Dimmer": 1.0 } } });
+        let mut r = rig(&json!([
+            { "id": 1, "cues": [ { "values": { "202": { "Dimmer": 1.0 } } } ] },
+            { "id": 2, "kind": "Cues", "cues": [ empty, a, b, a ] },
+        ]));
+        r.fader(0.6, 2, 1.0);
+        r.go(1.0, 2);
+        r.to(6.0);
+        r.go(6.0, 2);
+        r.stays(7.5, 0.5, 0.5);
+        r.go(7.5, 2); // on the way
+        r.stays(16.0, 0.5, 0.5);
+    }
+}
+
+#[test]
+fn eng_29_a_list_cue_with_a_level_and_a_shape_covers_as_far_as_the_shape_is_in() {
+    let below = json!({ "values": { "201": { "Dimmer": 0.5 }, "202": { "Dimmer": 0.5 } } });
+    for stored in [1.0, 0.5] {
+        let mut shape = still("Over", 0.5);
+        shape[0]["members"] = json!(["202"]);
+        let both = |overlap: f32| {
+            json!({ "values": { "201": { "Dimmer": 0.5 }, "202": { "Dimmer": stored } },
+            "effects": shape, "fade_in": 4.0, "overlap": overlap })
+        };
+        // In the first cue, in a later one, in a later one while the lamp waits for its turn, and stopped halfway.
+        for (case, overlap) in [(0, 100.0), (1, 100.0), (1, 0.0), (2, 100.0)] {
+            if stored == 1.0 && overlap > 0.0 {
+                continue; // on its way the light passes the stored level
+            }
+            let empty = json!({ "values": {} });
+            let cues = match case {
+                0 => json!([both(overlap), empty]),
+                _ => json!([empty, both(overlap)]),
+            };
+            let mut r = rig(&json!([
+                { "id": 1, "cues": [ below ] },
+                { "id": 2, "priority": "High", "kind": "Cues", "cues": cues },
+            ]));
+            r.fader(1.0, 2, 1.0);
+            if case > 0 {
+                r.go(2.0, 2);
+            }
+            for k in 0..440 {
+                if case == 2 && k == 80 {
+                    r.at(3.0, |e| {
+                        e.cuelist(Some(2), ListAction::Stop, 3.0).unwrap();
+                    });
+                }
+                r.to(1.0 + time(k));
+                let got = dmx(&r.0, 2);
+                assert!(
+                    got.abs_diff(128) <= 1,
+                    "stored {stored}, case {case}, overlap {overlap}, tick {k}: {got}"
+                );
+            }
+        }
+    }
+}
+
+/// ENG-28, 29: every look holds every lamp at 50 %, by a level, a shape or both, over a Low look at 50 %. However far
+/// each lies over the ones below, the light is 50 %. One priority each: two looks of one priority cross as HTP does.
+#[test]
+fn eng_29_random_looks_at_half_give_half_whatever_fades() {
+    let lamps = [201_u32, 202];
+    for seed in 0..flat_shows() {
+        let mut r = Rng(seed.wrapping_mul(104_729).wrapping_add(11));
+        // Where a list stores a level is the same in all its cues, and a lamp without one keeps its shape: a level that
+        // takes over from a shape rises from 0 beside it and so dips (FIX-290).
+        let look = |r: &mut Rng, how: [u64; 3]| {
+            let mut values = serde_json::Map::new();
+            let mut effects: Vec<Json> = Vec::new();
+            let half = json!({ "Dimmer": 0.5 });
+            let shape = |member: String| {
+                let mut e = still("Over", 0.5)[0].clone();
+                e["members"] = json!([member]);
+                e
+            };
+            for (lamp, how) in lamps.into_iter().zip(how) {
+                if how > 0 {
+                    values.insert(lamp.to_string(), half.clone());
+                }
+                if how == 0 || r.to(2) == 0 {
+                    effects.push(shape(lamp.to_string()));
+                }
+            }
+            // The bar by its fixture, its cells, or both; with or without a shape on a cell.
+            if how[2] != 1 {
+                values.insert("301".into(), half.clone());
+            }
+            if how[2] != 0 {
+                values.insert("301.1".into(), half.clone());
+                values.insert("301.2".into(), half);
+            }
+            if r.to(2) == 0 {
+                effects.push(shape(format!("301.{}", 1 + r.to(2))));
+            }
+            json!({ "values": values, "effects": effects,
+                "fade_in": r.pick(&[0.0, 1.0, 2.0, 4.0]), "overlap": r.pick(&[0.0, 50.0, 100.0]),
+                "fade_out": r.pick(&[0.0, 1.0, 4.0]) })
+        };
+        let all = json!({ "values": { "201": { "Dimmer": 0.5 }, "202": { "Dimmer": 0.5 }, "301": { "Dimmer": 0.5 } } });
+        let mut playbacks = vec![json!({ "id": 1, "priority": "Low", "cues": [ all ] })];
+        let mut kinds = Vec::new();
+        for (i, priority) in ["Normal", "High", "VeryHigh"].into_iter().enumerate() {
+            let list = r.to(3) > 0;
+            let how = [r.to(3), r.to(3), r.to(3)];
+            let cues = 0..if list { 4 } else { 1 };
+            let cues: Vec<Json> = cues.map(|_| look(&mut r, how)).collect();
+            // A chase, or a list that runs on by itself: their fades may never end.
+            let kind = r.pick(&["Cues", "Cues", "Chase"]);
+            let mut p = json!({ "id": i + 2, "priority": priority, "cues": cues });
+            if list {
+                p["kind"] = json!(kind);
+            }
+            playbacks.push(p);
+            kinds.push(list);
+        }
+        let mut run = rig(&json!(playbacks));
+        let mut fixed = Vec::new();
+        for (i, list) in kinds.iter().enumerate() {
+            let mut p = run.0.playback(i as u32 + 2).unwrap().clone();
+            // A shape that ignores the fader stays whole beside a level that does not.
+            if r.to(3) == 0 && *list {
+                p.shape_size = cmdmx_core::playback::ShapeSize::Fixed;
+                fixed.push(i + 2);
+            }
+            p.chase.bpm = r.pick(&[30.0, 60.0, 127.0]);
+            p.chase.crossfade = r.pick(&[0.0, 50.0, 100.0]);
+            if r.to(3) == 0 {
+                p.list.looping = LoopAction::Loop;
+                let offset = r.pick(&[0.3, 1.0]);
+                (p.cues.iter_mut()).for_each(|c| c.link = Link::With { offset });
+            }
+            run.0.add_playback(p);
+        }
+        let mut told = Vec::new();
+        for k in 20..500 {
+            let t = time(k);
+            let i = r.to(3) as usize;
+            let id = i as u32 + 2;
+            let what = r.to(50);
+            run.at(t, |e| match what {
+                0 | 1 => {
+                    let to = r.pick(&[0.0, 0.3, 0.7, 1.0, 1.0]);
+                    told.push(format!("t {t}: fader {id} to {to}"));
+                    e.set_fader(id, to, t).unwrap();
+                }
+                2 | 3 if kinds[i] => {
+                    told.push(format!("t {t}: Go {id}"));
+                    let _ = e.cuelist(Some(id), ListAction::Go, t); // the guard (CUE-68)
+                }
+                4 if kinds[i] => {
+                    told.push(format!("t {t}: Stop {id}"));
+                    let _ = e.cuelist(Some(id), ListAction::Stop, t);
+                }
+                _ => {}
+            });
+            for address in [1, 2, 11, 12] {
+                let got = dmx(&run.0, address);
+                assert!(
+                    got.abs_diff(128) <= 1,
+                    "seed {seed}, t {t}, address {address}: {got}\n{}\n{}",
+                    told.join("\n"),
+                    show(&playbacks, &fixed)
+                );
+            }
+        }
+    }
+}
+
+fn flat_shows() -> u64 {
+    std::env::var("ONE_LIGHT_SHOWS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(60)
+}
+
+/// The random looks in short: per cue its fade in, overlap, levels and shapes.
+fn show(playbacks: &[Json], fixed: &[usize]) -> String {
+    let mut out = format!("Fixed: {fixed:?}");
+    for p in playbacks {
+        out += &format!("\nplayback {} {}:", p["id"], p["priority"]);
+        for c in p["cues"].as_array().unwrap() {
+            let levels: Vec<&String> = c["values"].as_object().unwrap().keys().collect();
+            let shapes = c["effects"].as_array().into_iter().flatten();
+            let shapes: Vec<String> = shapes.map(|e| e["members"][0].to_string()).collect();
+            out += &format!(
+                "\n  in {}, overlap {}, levels {levels:?}, shapes {shapes:?}",
+                c["fade_in"], c["overlap"]
+            );
+        }
+    }
+    out
+}
+
+/// FX-26, FX-62: of the shapes a cue lays over each other on a lamp the last entry shows, however the cue was reached,
+/// and a Go fades from what was there to it. Random cues of stacked shapes on one lamp, Go on the way.
+#[test]
+fn fx_26_stacked_shapes_show_the_top_one_however_the_cue_was_reached() {
+    const LEVELS: [f32; 4] = [0.8, 0.2, 0.55, 0.35];
+    const WAVES: [&str; 4] = ["Sine", "Triangle", "Square", "RampUp"];
+    for seed in 0..flat_shows() {
+        let mut r = Rng(seed.wrapping_mul(15_485_863).wrapping_add(5));
+        // What the list stores for the lamp; its shapes take the place of it.
+        let stored = r.pick(&[0.0, 1.0]);
+        // The shapes that run in each cue, the top one last: an `Add` lies over the tracked ones, a `Replace` hides them.
+        let mut shapes: Vec<Vec<usize>> = vec![Vec::new()];
+        let mut cues = Vec::new();
+        for _ in 0..5 {
+            let mut runs = shapes.last().unwrap().clone();
+            let mut effects = Vec::new();
+            let replace = r.to(3) > 0;
+            for i in 0..r.to(4) {
+                let n = r.to(LEVELS.len() as u64) as usize;
+                let stack = if i == 0 && replace { "Replace" } else { "Add" };
+                if stack == "Replace" {
+                    runs.clear();
+                } else if runs.contains(&n) {
+                    continue;
+                }
+                runs.push(n);
+                effects.push(json!({ "shape": { "Wave": (WAVES[n]) },
+                    // One drives more than intensity.
+                    "attributes": if n == 2 { json!(["Dimmer", "Pan"]) } else { json!(["Dimmer"]) }, "members": ["201"],
+                    "blend": "Over", "stack": stack,
+                    "params": { "size": 0.0, "top": (LEVELS[n]), "bpm": 0.0, "mode": "Absolute" } }));
+            }
+            cues.push(
+                json!({ "values": { "201": { "Dimmer": stored } }, "effects": effects,
+                "fade_in": r.pick(&[0.0, 1.0, 4.0]), "fade_out": r.pick(&[0.0, 1.0, 4.0]) }),
+            );
+            shapes.push(runs);
+        }
+        shapes.remove(0);
+        let tops: Vec<Option<usize>> = shapes.iter().map(|s| s.last().copied()).collect();
+        let mut run = rig(&json!([ { "id": 1, "kind": "Cues", "cues": cues } ]));
+        // Playback 1 is up from 0. The stored level and the shapes of the first cue come in together; every cue stores the same level, so its fade
+        // runs on under a Go (CUE-13).
+        let first = cues[0]["fade_in"].as_f64().unwrap();
+        let done = |t: f64, start: f64, fade: f64| match fade > 0.0 {
+            true => ((t - start) / fade).clamp(0.0, 1.0) as f32,
+            false => 1.0,
+        };
+        // The changes a lamp saw: to which shape (`None`: the stored level), from when, how long.
+        let mut changes = vec![(tops[0], 0.0, first)];
+        let (mut at, mut told) = (0, Vec::new());
+        for k in 21..1000 {
+            let t = time(k);
+            // Past the loop back to the first cue nothing is asked.
+            let go = at + 1 < cues.len() && r.to(80) == 0;
+            run.at(t, |e| {
+                if go && e.cuelist(Some(1), ListAction::Go, t).is_ok() {
+                    told.push(format!("t {t}: Go"));
+                    at += 1;
+                    if tops[at] != tops[at - 1] {
+                        // What the cue brings comes in with its fade in; what was under it shows as that goes.
+                        let new = tops[at].is_some_and(|n| !shapes[at - 1].contains(&n));
+                        let fade = cues[at][if new { "fade_in" } else { "fade_out" }].as_f64();
+                        changes.push((tops[at], t, fade.unwrap()));
+                    }
+                }
+            });
+            let level = stored * done(t, 0.0, first);
+            let want = changes.iter().fold(level, |light, &(to, start, fade)| {
+                let to = to.map_or(level, |n| LEVELS[n]);
+                light + (to - light) * done(t, start, fade)
+            });
+            let got = light(&run);
+            assert!(
+                (got - want).abs() <= 2.0 / 255.0,
+                "seed {seed}, t {t}: {got} for {want}\n{}\nshapes {shapes:?}\n{}",
+                told.join("\n"),
+                cues.iter().map(|c| format!("{c}\n")).collect::<String>()
+            );
+        }
+    }
+}
+
+/// ENG-29: an absolute effect that drives more than intensity gives light and covers as one on intensity alone does: every
+/// test with a shape once more with such shapes.
+#[test]
+fn eng_29_a_shape_that_also_drives_pan_covers_the_same() {
+    WIDER.set(true);
+    eng_29_a_shape_without_a_level_glides_in_with_its_playback();
+    eng_29_a_shape_and_a_dark_look_changing_over_keep_the_look_below_hidden();
+    eng_32_a_dip_acts_on_the_light_it_reaches();
+    eng_29_a_shape_in_a_later_cue_starts_from_what_is_covered_then();
+    eng_29_a_list_at_half_fader_goes_from_a_shape_to_a_level_and_back_without_a_step();
+    fx_26_the_first_cue_of_a_list_fades_its_effect_in();
+    eng_29_a_fixed_shape_in_a_list_comes_and_goes_with_its_cue();
+    eng_28_a_timed_clear_beside_a_dip_lies_under_a_half_open_very_high();
+    fx_26_a_crossfade_of_two_shapes_makes_no_step();
+    eng_29_a_list_cue_with_a_level_and_a_shape_covers_as_far_as_the_shape_is_in();
+    eng_29_random_looks_at_half_give_half_whatever_fades();
 }

@@ -1434,6 +1434,42 @@ fn tml_09_the_cells_of_a_map_effect_that_fades_out_are_in_play_until_it_is_gone(
     }
 }
 
+/// FX-26: the effects of a list fade in and out with their cues, the first cue's too; a jump past a fade finds it done,
+/// one into it goes on from where it would be. The effects stand still, for they start at their beginning after a jump.
+#[test]
+fn tml_09_the_effects_of_a_list_are_as_far_in_as_their_cues() {
+    let still = |wave: &str, top: f32| {
+        json!([{"shape": {"Wave": wave}, "attributes": ["Dimmer"], "members": ["1"], "blend": "Over",
+            "params": {"size": 0.0, "top": top, "bpm": 0.0, "mode": "Absolute"}}])
+    };
+    let full = json!({"1": {"Dimmer": 1.0}});
+    for (stored, delay, next) in [
+        (json!({}), 0.0, json!([])), // Q2 tracks the effect of Q1
+        (full, 0.0, json!([])),
+        (json!({}), 1.5, still("Triangle", 0.3)), // Q2 has another one
+    ] {
+        let all = vec![
+            json!({"id": 1, "release_time": 0.0, "list": {"fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal", "tracking": true},
+                "cues": [
+                    {"number": 1, "values": stored, "effects": still("Sine", 0.8), "fade_in": 4.0, "delay": delay},
+                    {"number": 2, "values": {"2": {"Dimmer": 1.0}}, "effects": next, "fade_in": 4.0}]}),
+            json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9, "tracks": [
+                {"playback": 1, "cues": [{"id": 1, "time": 1_000, "cue": 1}, {"id": 2, "time": 9_000, "cue": 2}]}]}}),
+        ];
+        for t in [1.5, 3.0, 8.0, 10.0, 15.0] {
+            let expected = played(&mut bars(all.clone()), t, 3.0);
+            for from in [0.0, 5.0, 18.0] {
+                let got = jumped(&mut bars(all.clone()), from, t, 3.0);
+                close(
+                    &expected,
+                    &got,
+                    &format!("delay {delay}, from {from} to {t}"),
+                );
+            }
+        }
+    }
+}
+
 /// FIX-131: a cell item without any attribute puts its cell in play too.
 #[test]
 fn tml_09_a_cell_item_without_attributes_is_in_play_too() {
