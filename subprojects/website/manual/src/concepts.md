@@ -48,8 +48,8 @@ When several sources want to set the same value, CMDMX has to pick one.
 ## Priority
 
 A playback has a priority: Low, Normal, High, Programmer or Very High. A source never changes an
-attribute that a higher priority already holds. You set it in the playback's options. Normal is
-the default.
+attribute that a higher priority already holds, except intensity (see below). You set it in the playback's options.
+Normal is the default.
 
 For intensity, a look of higher priority lies over the look below **as far as it is open**:
 
