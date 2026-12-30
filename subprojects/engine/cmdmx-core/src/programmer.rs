@@ -573,6 +573,13 @@ pub fn fan_factors(curve: FanCurve, n: usize) -> Vec<f32> {
         .collect()
 }
 
+/// ENG-30: what a letting go notes on a clearing value, for the item that shows it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Noted {
+    pub(crate) under: f32,
+    pub(crate) level: Option<f32>,
+}
+
 /// PAL-13/14: a palette fade of one attribute. Live state, never saved.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Fade {
@@ -646,7 +653,7 @@ pub struct Programmer {
     clearing: BTreeMap<Item, Attrs<Fade>>,
     /// ENG-30: how far the falls above a value of `clearing` covered it at most; a cell in play has its own note
     /// under its fixture's fade.
-    noted: BTreeMap<Item, Attrs<f32>>,
+    noted: BTreeMap<Item, Attrs<Noted>>,
     /// Engine activation counter at the last value change: orders the
     /// programmer against other sources in LTP ties (ENG-04).
     activated: u64,
@@ -866,7 +873,7 @@ impl Programmer {
     }
 
     /// ENG-30: the note on the clearing value that `item` shows.
-    pub(crate) fn noted(&self, item: Item, attribute: &str) -> Option<f32> {
+    pub(crate) fn noted(&self, item: Item, attribute: &str) -> Option<Noted> {
         self.noted.get(&item)?.get(attribute).copied()
     }
 
@@ -874,7 +881,15 @@ impl Programmer {
         let noted = (self.noted.entry(item).or_default())
             .entry(attribute)
             .or_default();
-        *noted = noted.max(under);
+        noted.under = noted.under.max(under);
+    }
+
+    /// FX-106: the level `item` shows of its fixture's clearing value, where a dip on it alone lowers that.
+    pub(crate) fn note_level(&mut self, item: Item, attribute: &str, level: f32) {
+        let noted = (self.noted.entry(item).or_default())
+            .entry(attribute.to_string())
+            .or_default();
+        noted.level = Some(level);
     }
 
     pub(crate) fn set_clearing(&mut self, item: Item, attribute: &str, fade: Fade) {

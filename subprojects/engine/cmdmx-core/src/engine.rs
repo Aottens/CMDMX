@@ -8441,8 +8441,12 @@ impl Engine {
             };
             match g.kind {
                 AttributeKind::Htp if time > 0.0 => {
-                    let fade = fade(self.as_dipped(&g, now));
-                    self.programmer.set_clearing(g.item, &g.name, fade);
+                    let whole = self.as_dipped(&g, g.item, now);
+                    let cells = self.cells_dipped(&g, whole, now);
+                    self.programmer.set_clearing(g.item, &g.name, fade(whole));
+                    for (cell, level) in cells {
+                        self.programmer.note_level(cell, &g.name, level);
+                    }
                 }
                 AttributeKind::Htp => {}
                 AttributeKind::Ltp if self.settings.clear_ltp == ClearLtp::Freeze => {}
@@ -15121,6 +15125,7 @@ impl Pass<'_> {
             .max();
         on.clearing = (self.sources.programmer.clearing(item, DIMMER))
             .filter(|_| on.standing.is_none_or(|s| s.0 <= Priority::Programmer))
+            .filter(|_| on.released.is_none_or(|p| p <= Priority::Programmer))
             .map_or(0.0, |f| f.at(Value::Level(0.0), self.now).level());
         let sources = MergeSources {
             cell: Some(on),
@@ -16428,14 +16433,17 @@ fn put_falls(
             .filter_map(|(id, f)| Some((Some((id, f)), find(f)?, f.left(now))))
     };
     let clear = (items.iter())
-        .find_map(|&item| src.programmer.clearing(item, attr.name))
-        .map(|fade| {
+        .find_map(|&item| Some((item, src.programmer.clearing(item, attr.name)?)))
+        .map(|(of, fade)| {
+            // Its own note, else that of the item whose value it shows.
+            let shown = items.first().copied().unwrap_or(of);
+            let noted = (src.programmer.noted(shown, attr.name))
+                .or_else(|| src.programmer.noted(of, attr.name))
+                .unwrap_or_default();
             let held = Held {
-                level: fade.from.level(),
+                level: noted.level.unwrap_or(fade.from.level()),
                 cover: 1.0,
-                under: (items.iter())
-                    .find_map(|&item| src.programmer.noted(item, attr.name))
-                    .unwrap_or(0.0),
+                under: noted.under,
             };
             (None, held, 1.0 - fade.progress(now))
         });

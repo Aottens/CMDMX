@@ -118,9 +118,12 @@ impl Engine {
             }
             match name {
                 Some(name) => {
-                    let held = fall.entries.get_mut(&item).and_then(|a| a.get_mut(&name));
-                    if let Some(held) = held {
-                        held.level = level;
+                    let whole = (fall.entries.get(&Item::fixture(item.fixture)))
+                        .and_then(|a| a.get(&name))
+                        .copied();
+                    let of = fall.entries.entry(item).or_default();
+                    if let Some(held) = of.get(&name).copied().or(whole) {
+                        of.insert(name, Held { level, ..held });
                     }
                 }
                 None => {
@@ -139,7 +142,9 @@ impl Engine {
             };
         }
         for (id, fall) in falls {
-            if let Some(state) = self.states.get_mut(&id) {
+            // One that gave no light leaves nothing behind; `keep_dips` has a fall of its own.
+            let gives = !fall.entries.is_empty() || !fall.cells.is_empty();
+            if let Some(state) = self.states.get_mut(&id).filter(|_| gives) {
                 state.falls.push(fall);
             }
         }
@@ -308,7 +313,7 @@ impl Engine {
         all.only = Some((&holders, &[]));
         effects.only = Some(&going);
         effects.on_stage = on_stage;
-        let mut lowered = self.lowered(&effects, now);
+        let mut lowered = self.lowered(&effects, &cells, now);
         // FX-108: the virtual cell Dimmers. Where what goes had a level or an effect on the cell, a new fall keeps
         // what that gives it, and one that runs already takes over the light on stage.
         let (stage, _) = self.sources(self.stage(), self.swop_owner);
@@ -503,6 +508,7 @@ impl Engine {
     fn lowered(
         &self,
         effects: &EffectSources,
+        cells: &BTreeSet<Item>,
         now: Timestamp,
     ) -> Vec<(PlaybackId, usize, Item, Option<String>, f32)> {
         let mut out = Vec::new();
@@ -528,6 +534,18 @@ impl Engine {
                         let new = through(item, name, held.level * k);
                         if let Some(new) = new.filter(|_| !virtual_dimmer) {
                             out.push((id, n, item, Some(name.clone()), new / k));
+                        }
+                        // A cell in play that shows its fixture's level gets one of its own where it stands lower.
+                        for (cell, c) in
+                            cells_of(cells, item.fixture).filter(|_| item.cell.is_none())
+                        {
+                            let real = (self.lamp(item.fixture))
+                                .and_then(|l| l.1.cell(c)?.attribute(name))
+                                .is_some();
+                            let own =
+                                (fall.entries.get(&cell)).is_some_and(|a| a.contains_key(name));
+                            let new = through(cell, name, held.level * k).filter(|_| real && !own);
+                            out.extend(new.map(|v| (id, n, cell, Some(name.clone()), v / k)));
                         }
                     }
                 }
@@ -648,21 +666,38 @@ impl Engine {
         }
     }
 
+    /// FX-106: the cells that show a whole fixture's value and are dipped otherwise than `whole`.
+    pub(super) fn cells_dipped(&self, g: &Gone, whole: Value, now: Timestamp) -> Vec<(Item, f32)> {
+        let Some((_, mode)) = self.lamp(g.item.fixture).filter(|_| g.item.cell.is_none()) else {
+            return Vec::new();
+        };
+        let cells = (1..=mode.cells.len()).filter_map(|c| u16::try_from(c).ok());
+        cells
+            .filter(|&c| mode.cell(c).is_some_and(|x| x.attribute(&g.name).is_some()))
+            .map(|c| Item {
+                cell: Some(c),
+                ..g.item
+            })
+            .map(|item| (item, self.as_dipped(g, item, now).level()))
+            .filter(|(_, level)| *level != whole.level())
+            .collect()
+    }
+
     /// ENG-10, FX-106: the value of a timed Clear as the dips that reach the programmer leave it; from then on it
     /// is not dipped.
-    pub(super) fn as_dipped(&self, g: &Gone, now: Timestamp) -> Value {
-        let Some((fixture, mode)) = self.lamp(g.item.fixture) else {
+    pub(super) fn as_dipped(&self, g: &Gone, item: Item, now: Timestamp) -> Value {
+        let Some((fixture, mode)) = self.lamp(item.fixture) else {
             return g.value;
         };
         let virtual_dimmer =
-            g.name == DIMMER && g.item.cell.is_some_and(|c| mode.virtual_cell_dimmer(c));
-        let l = mode.item_logical(g.item.cell, &g.name);
+            g.name == DIMMER && item.cell.is_some_and(|c| mode.virtual_cell_dimmer(c));
+        let l = mode.item_logical(item.cell, &g.name);
         let Some(l) = l.filter(|_| !virtual_dimmer) else {
             return g.value;
         };
         let (_, effects) = self.sources(self.stage(), self.swop_owner);
-        let resolve = |s| resolve_stored(effects.palettes, g.item, fixture, mode, l.name, s);
-        let items = (g.item, also_dipped(mode, g.item, l.name));
+        let resolve = |s| resolve_stored(effects.palettes, item, fixture, mode, l.name, s);
+        let items = (item, also_dipped(mode, item, l.name));
         let at = (1.0, now, Some(Priority::Programmer));
         let dip = dip_factor(&effects, items, (l.name, l.group), at, &resolve);
         dip.map_or(g.value, |(_, d)| g.value.scaled(d))

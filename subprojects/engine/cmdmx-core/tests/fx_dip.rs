@@ -30,7 +30,8 @@ use serde_json::{json, Value as Json};
 
 const TICK: f64 = 0.025;
 /// Pars 201 and 202, spot 301 (Dimmer, Pan), RGB par 251 (Dimmer, R, G, B), bar 901 (a master Dimmer
-/// and two RGB cells), strip 902 (two cells with a Dimmer channel each, no master).
+/// and two RGB cells), strip 902 (two cells with a Dimmer channel each, no master), duo 903 (a master Dimmer and two
+/// cells with a Dimmer channel each).
 const P1: u16 = 1;
 const P2: u16 = 2;
 const SPOT: u16 = 11;
@@ -38,6 +39,7 @@ const PAN: u16 = 12;
 const RGB: u16 = 21;
 const BAR: u16 = 31;
 const STRIP: u16 = 41;
+const DUO: u16 = 51;
 
 fn rig(playbacks: Json) -> Engine {
     let rgb = |a: u16| {
@@ -64,6 +66,8 @@ fn rig(playbacks: Json) -> Engine {
                 { "colour": rgb(2), "attributes": [] }, { "colour": rgb(5), "attributes": [] }])),
             "strip": mode(2, json!([]), None, json!([
                 { "attributes": [dimmer(1)] }, { "attributes": [dimmer(2)] }])),
+            "duo": mode(3, json!([dimmer(1)]), None, json!([
+                { "attributes": [dimmer(2)] }, { "attributes": [dimmer(3)] }])),
         },
         "patch": [
             { "id": 201, "profile": "par", "universe": 1, "address": P1, "place": place(0.0) },
@@ -72,6 +76,7 @@ fn rig(playbacks: Json) -> Engine {
             { "id": 251, "profile": "rgb", "universe": 1, "address": RGB },
             { "id": 901, "profile": "bar", "universe": 1, "address": BAR },
             { "id": 902, "profile": "strip", "universe": 1, "address": STRIP },
+            { "id": 903, "profile": "duo", "universe": 1, "address": DUO },
         ],
         "groups": [ { "id": 1, "fixtures": [201] }, { "id": 2, "fixtures": [901] } ],
         "playbacks": playbacks,
@@ -3257,4 +3262,321 @@ fn pbk_52_a_second_release_in_one_tick_counts_an_effect_once() {
         assert_eq!(run(at, &[2, 3]), alone, "{at}");
         assert_eq!(run(at, &[3, 2]), alone, "{at}");
     }
+}
+
+fn cell(fixture: u32, cell: u16) -> Item {
+    Item {
+        fixture,
+        cell: Some(cell),
+    }
+}
+
+/// Ticks `from..to` with `act` before each; what `light` reads after each.
+fn run(
+    e: &mut Engine,
+    ticks: i32,
+    light: impl Fn(&Engine) -> f64,
+    mut act: impl FnMut(&mut Engine, i32, f64),
+) -> Vec<f64> {
+    (0..ticks)
+        .map(|i| {
+            let t = f64::from(i) * TICK;
+            act(e, i, t);
+            e.tick(t);
+            light(e)
+        })
+        .collect()
+}
+
+/// FX-106, ENG-10 (second review of #679): a timed Clear of a whole fixture leaves a cell that a dip lowers where it is.
+#[test]
+fn fx_106_a_timed_clear_of_a_whole_fixture_keeps_the_dip_of_one_cell() {
+    let deep = pb(1, json!({}), json!([dip(&["902.1"], 0.8, 0.0)]));
+    let mut e = rig(json!([with(deep, json!({ "priority": "VeryHigh" }))]));
+    let light = |e: &Engine| f64::from(dmx(e, STRIP));
+    let out = run(&mut e, 101, light, |e, i, t| match i {
+        0 => {
+            up(e, 1, 1.0, t);
+            e.set_programmer_value(902, "Dimmer", 1.0).unwrap();
+        }
+        20 => e.clear_timed(2.0, None).map(|_| ()).unwrap(),
+        _ => {}
+    });
+    assert!((out[19] - 51.0).abs() <= 1.0, "dipped: {}", out[19]);
+    assert!(out[20..].windows(2).all(|w| w[1] <= w[0]), "{out:?}");
+    assert!(
+        out[20] <= out[19] && out[60] > 15.0 && out[100] == 0.0,
+        "{out:?}"
+    );
+}
+
+/// ENG-32, ENG-30 (second review of #679): what the hand had on a virtual cell under a higher look does not come up when all is
+/// let go, whether the Clear comes with it or later.
+#[test]
+fn eng_32_a_hidden_hand_value_on_a_cell_does_not_come_up() {
+    for clear in [20, 40, 60] {
+        let mut e = rig(json!([
+            with(
+                pb(1, json!({ "901": { "Dimmer": 1.0 } }), json!([])),
+                json!({ "release_time": 4.0 })
+            ),
+            with(
+                pb(2, json!({ "901.1": { "Dimmer": 0.2 } }), json!([])),
+                json!({ "release_time": 4.0, "priority": "VeryHigh" })
+            ),
+        ]));
+        let light = |e: &Engine| f64::from(dmx(e, BAR)) * f64::from(dmx(e, BAR + 1)) / 255.0;
+        let out = run(&mut e, 200, light, |e, i, t| {
+            if i == 0 {
+                up(e, 1, 1.0, t);
+                up(e, 2, 1.0, t);
+                e.set_item_value(cell(901, 1), "Dimmer", 1.0).unwrap();
+            }
+            if i == 20 {
+                e.release_playback(1, t).unwrap();
+                e.release_playback(2, t).unwrap();
+            }
+            if i == clear {
+                e.clear_timed(4.0, None).unwrap();
+            }
+        });
+        assert!((out[19] - 51.0).abs() <= 1.0, "{}", out[19]);
+        // Until a later Clear the bar's own level still rises in the cell, evenly; the drop at that Clear is FIX-303.
+        let up = out[20..]
+            .windows(2)
+            .map(|w| w[1] - w[0])
+            .fold(0.0, f64::max);
+        assert!(up <= 4.0, "Clear at {clear}: up {up} in one tick");
+        let after = out[clear as usize..].windows(2).all(|w| w[1] <= w[0]);
+        assert!(after, "Clear at {clear}: lighter after it");
+    }
+}
+
+/// ENG-10, ENG-30 (second review of #679): a cell the hand takes and lets go again while its fixture's Clear still runs goes by its
+/// own Clear; what was noted on that of the fixture says nothing about it.
+#[test]
+fn eng_10_a_second_clear_on_a_cell_goes_by_its_own_note() {
+    let dark = json!({ "903": { "Dimmer": 0.0 }, "903.1": { "Dimmer": 0.0 } });
+    let mut e = rig(json!([with(
+        pb(1, dark, json!([])),
+        json!({ "release_time": 2.0, "priority": "VeryHigh" })
+    )]));
+    let light = |e: &Engine| f64::from(dmx(e, DUO + 1));
+    let out = run(&mut e, 240, light, |e, i, t| match i {
+        0 => {
+            up(e, 1, 1.0, t);
+            e.set_programmer_value(903, "Dimmer", 1.0).unwrap();
+        }
+        20 => {
+            e.release_playback(1, t).unwrap();
+            e.clear_timed(6.0, None).unwrap();
+        }
+        110 => {
+            e.set_item_value(cell(903, 1), "Dimmer", 1.0).unwrap();
+        }
+        120 => e.clear_timed(3.0, None).map(|_| ()).unwrap(),
+        _ => {}
+    });
+    assert_eq!(out[119], 255.0, "the hand has it");
+    let steps = out[119..].windows(2).map(|w| w[0] - w[1]);
+    assert!(
+        steps.fold(0.0, f64::max) <= 4.0,
+        "evenly: {:?}",
+        &out[118..130]
+    );
+}
+
+/// FX-108 (second review of #679): a look on a whole strip runs out; a relative effect on one of its cells that comes and goes
+/// meanwhile makes that cell no lighter when it goes.
+#[test]
+fn fx_108_a_relative_effect_on_a_cell_goes_from_a_running_fall_of_the_whole() {
+    for off in (64..140).step_by(4) {
+        let own = pb(
+            2,
+            json!({ "902.1": { "Dimmer": 0.1 } }),
+            relative("902.1", 0.6, 15.0),
+        );
+        let whole = pb(1, json!({ "902": { "Dimmer": 1.0 } }), json!([]));
+        let mut e = rig(json!([
+            with(whole, json!({ "release_time": 4.0 })),
+            with(own, json!({ "release_time": 2.0 })),
+        ]));
+        let light = |e: &Engine| f64::from(dmx(e, STRIP));
+        let out = run(&mut e, 220, light, |e, i, t| {
+            match i {
+                0 => up(e, 1, 1.0, t),
+                20 => e.release_playback(1, t).unwrap(),
+                60 => up(e, 2, 1.0, t),
+                _ => {}
+            }
+            if i == off {
+                e.release_playback(2, t).unwrap();
+            }
+        });
+        // In the tick of the Release the wave may still go up, by 6 at most.
+        let o = off as usize;
+        assert!(
+            out[o] <= out[o - 1] + 6.0,
+            "off at {off}: {} to {}",
+            out[o - 1],
+            out[o]
+        );
+        assert!(out[o..].windows(2).all(|w| w[1] <= w[0]), "off at {off}");
+    }
+}
+
+/// ENG-30, *leaves nothing behind* (second review of #679): a look without an intensity that its playback group takes out does not
+/// show as releasing.
+#[test]
+fn eng_30_a_look_without_intensity_does_not_show_as_releasing() {
+    let look = |id: u32, values: Json| json!({ "id": id, "group": 1, "fader_mode": 1, "cues": [ { "values": values, "fade_out": 3.0 } ] });
+    let mut e = rig(json!([
+        look(1, json!({ "301": { "Pan": 0.7 } })),
+        look(2, json!({ "201": { "Dimmer": 1.0 } })),
+    ]));
+    up(&mut e, 1, 1.0, 0.0);
+    e.tick(0.0);
+    up(&mut e, 2, 1.0, TICK);
+    e.tick(TICK);
+    let state = e.playback_state(1).unwrap();
+    assert!(!state.is_active(), "the group took it out");
+    assert!(!state.is_releasing());
+}
+
+/// The most the light of a par, two bar cells, two strip cells and two duo cells goes down and up in one tick of a random show of
+/// looks and dips, at any tick on which nothing comes on. With `hand` the programmer takes and clears items too.
+fn jumps(seed: u64, dips: bool, hand: bool) -> [(f64, f64); 7] {
+    const ALL: [(u32, u16); 10] = [
+        (201, 0),
+        (901, 0),
+        (901, 1),
+        (901, 2),
+        (902, 0),
+        (902, 1),
+        (902, 2),
+        (903, 0),
+        (903, 1),
+        (903, 2),
+    ];
+    let name = |(f, c): (u32, u16)| {
+        if c == 0 {
+            f.to_string()
+        } else {
+            format!("{f}.{c}")
+        }
+    };
+    let mut r = Rng(seed * 7919 + 13);
+    let count = 2 + r.below(3) as u32;
+    let mut looks = Vec::new();
+    for id in 1..=count {
+        let mut values = json!({});
+        for item in ALL {
+            if r.below(if item.1 == 0 { 2 } else { 4 }) == 0 {
+                values[name(item)] = json!({ "Dimmer": (r.of(&[0.0, 0.2, 0.5, 0.8, 1.0])) });
+            }
+        }
+        let mut effects = json!([]);
+        if dips && r.below(2) == 0 {
+            effects = json!([dip(&[&name(r.of(&ALL))], r.of(&[0.4, 0.8]), 0.0)]);
+            if r.below(2) == 0 {
+                values = json!({});
+            }
+        }
+        let priority = r.of(&["Low", "Normal", "High", "VeryHigh"]);
+        let time = r.of(&[1.5, 3.0, 5.0]);
+        let keys = json!({ "priority": priority, "release_time": time });
+        looks.push(with(pb(id, values, effects), keys));
+    }
+    let mut on = Vec::new();
+    for _ in 0..count {
+        let start = r.below(60) as i32;
+        on.push((start, start + 10 + r.below(60) as i32));
+    }
+    let mut held = Vec::new();
+    for _ in 0..if hand { 1 + r.below(2) } else { 0 } {
+        let start = r.below(80) as i32;
+        let value = (start, r.of(&ALL), r.of(&[0.0, 0.5, 1.0]));
+        held.push((value, start + 5 + r.below(50) as i32, r.of(&[1.5, 3.0])));
+    }
+    let mut e = rig(json!(looks));
+    let mut worst = [(0.0_f64, 0.0_f64); 7];
+    let mut was = [0.0; 7];
+    for i in 0..340 {
+        let t = f64::from(i) * TICK;
+        let mut comes = false;
+        for (id, (start, end)) in (1..).zip(&on) {
+            if *start == i {
+                up(&mut e, id, 1.0, t);
+                comes = true;
+            }
+            if *end == i {
+                e.release_playback(id, t).unwrap();
+            }
+        }
+        for ((start, (fixture, c), level), end, time) in &held {
+            if *start == i {
+                let item = if *c == 0 {
+                    Item::from(*fixture)
+                } else {
+                    cell(*fixture, *c)
+                };
+                e.set_item_value(item, "Dimmer", *level).unwrap();
+                comes = true;
+            }
+            if *end == i {
+                e.clear_timed(*time, None).unwrap();
+            }
+        }
+        e.tick(t);
+        let light = |a: u16| f64::from(dmx(&e, a));
+        let of = |master: u16, a: u16| light(master) * light(a) / 255.0;
+        let now = [
+            light(P1),
+            of(BAR, BAR + 1),
+            of(BAR, BAR + 4),
+            light(STRIP),
+            light(STRIP + 1),
+            of(DUO, DUO + 1),
+            of(DUO, DUO + 2),
+        ];
+        for ((worst, now), was) in worst.iter_mut().zip(now).zip(was).filter(|_| !comes) {
+            *worst = (worst.0.max(was - now), worst.1.max(now - was));
+        }
+        was = now;
+    }
+    worst
+}
+
+fn shows(name: &str, most: u64) -> u64 {
+    std::env::var(name).map_or(most, |n| n.parse().unwrap())
+}
+
+/// ENG-30, FX-106 (second review of #679): random looks and dips on whole fixtures and on their cells, let go at any moment: no light
+/// jumps. A virtual cell of a bar does not flash up; that it can drop is FIX-303. `CELL_SHOWS` sets how many.
+#[test]
+fn eng_30_random_looks_on_fixtures_and_cells_go_without_a_jump() {
+    for seed in 1..=shows("CELL_SHOWS", 200) {
+        for dips in [false, true] {
+            for (l, (down, up)) in jumps(seed, dips, false).into_iter().enumerate() {
+                assert!(up <= 20.0, "seed {seed}, dips {dips}, light {l}: up {up}");
+                let bar = l == 1 || l == 2;
+                assert!(
+                    bar || down <= 20.0,
+                    "seed {seed}, dips {dips}, light {l}: down {down}"
+                );
+            }
+        }
+    }
+}
+
+/// The same with the hand and timed Clears in it. What is left is FIX-303, which brings this to 0; until then no more than now.
+#[test]
+fn eng_10_random_clears_on_fixtures_and_cells_seldom_jump() {
+    let count = |dips: bool| {
+        let jumps = |seed: &u64| jumps(*seed, dips, true);
+        let seen = (1..=300).filter(|s| jumps(s).iter().any(|j| j.0.max(j.1) > 20.0));
+        seen.count()
+    };
+    let (looks, dips) = (count(false), count(true));
+    assert!(looks <= 16 && dips <= 9, "{looks} and {dips} of 300 shows");
 }
