@@ -216,18 +216,21 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   active playback at fader 0 with a dimmer chase no longer holds the other playbacks' fixtures at 0.
 - **FX-26** On a cue list going from cue A to cue B, per member and attribute: if B holds (or
   tracks, CUE-50) an entry with the same shape, the clock continues and size, top and BPM fade
-  from A's to B's values over the attribute's fade time (CUE-14), the rest changes at once; if
-  not, the effect's output crossfades from A's effect to B's (or to the plain base) over that
-  fade time. A cue list never jumps an effect on a timed Go. The cue a list starts in, its first or the one of a Go to cue (CUE-18),
-  fades in its effects, tracked ones too, in the same way from the plain base, in that cue's times (owner, 2026-12-29), and as far as the cue
+  from what they have reached to B's values over the attribute's fade time (CUE-14), the rest changes at once; if
+  not, the effect's output crossfades from A's effect to B's (or to what is under it) over that
+  fade time. But for that rest a cue list never jumps an effect on a timed Go, also not when the Go comes while an earlier fade or delay still runs (FIX-295): with effects that stand still the light moves no faster than its fades. (A delay without a fade: FIX-293.)
+  The cue a list starts in, its first or the one of a Go to cue (CUE-18),
+  fades in its effects, tracked ones too, in the same way from what is under it, in that cue's times (owner, 2026-12-29), and as far as the cue
   itself is in after a jump on a timeline (TML-09). A memory's effects come in with its master (*Shape size* `Fixed`: at once, FX-46), and those
-  of a chase's first step start at once. **Intensity shapes** (FX-63): of the shapes a
-  cue runs on a lamp the last entry shows, own entries above tracked ones, whatever their stack (FX-62) and however the cue was reached. A
-  list remembers per lamp and attribute what each Go made it show: that shape, or no shape, which is the stored level. Is it the same as before
-  the Go (paired as FX-65 says), then there is no crossfade and its parameters fade as above; else the light fades from what is there to it, a shape this cue starts over the fade in, a shape that was
-  under it or the level over the fade out of what goes. So [X, Y] → [Y] and [Y] → [X, Y] with Y on top keep showing Y. A stored level that takes over keeps its own fade (CUE-13), so it may dip on the way (FIX-291). What an earlier Go
+  of a chase's first step start at once. **One way of fading.** A
+  list remembers per lamp and attribute what each Go made it show: of the **intensity shapes** (FX-63) a cue runs there the last entry, own
+  entries above tracked ones, whatever their stack (FX-62) and however the cue was reached, or none, which is the stored level; of the **other
+  effects** the ones that act (FX-62: the top `Replace` entry and the `Add` entries above it), or none, which is what is under them, also the
+  effects of a lower source. Are they the same entries as before
+  the Go (paired as FX-65 says), then there is no crossfade and their parameters fade as above; else the light fades from what is there to them, after the delay and over the fade in when this cue starts one of them, else in the delay out and fade out of what goes or was under it: one time for the lamp and attribute, also with several entries. So [X, Y] → [Y] and [Y] → [X, Y] with Y on top keep showing Y. A stored level that takes over keeps its own fade (CUE-13), so it may dip on the way (FIX-291). What an earlier Go
   made it show stays under the fade until that is all the way in, also with a Go on the way (FIX-290), and no longer: a chase or a looping
-  list whose fades overlap without end keeps no more shapes than fades that still run, and a lamp counts the newest 64 of them.
+  list whose fades overlap without end keeps no more effects than fades that still run, and a lamp counts the newest 64 of them. A **dip**
+  (FX-105) works on the merged level, so it has a depth of its own instead: gone on the way in, it goes out from the depth it had reached at the Go, and holds that through a delay out.
 - **FX-27** Tracking (CUE-50) tracks entries per member and attribute as it tracks values; a
   blocking cue stops a tracked effect only where it holds a value or an entry of its own.
 
@@ -509,11 +512,12 @@ whether it **replaces** what is below it (the default, as now) or **adds** on to
   equal priority the latest activated, the programmer at its priority (ENG-04), equal keys by playback id; within one
   owner a later entry in its list is higher, and a cue's tracked entries (FX-27) sit below its own. Going down from the
   top, every `Add` entry is taken until the first `Replace` entry, which is taken too and ends the stack; with no
-  `Replace` entry the stack ends at the base. The value is then built from the bottom up: the `Replace` entry acts on
+  `Replace` entry the stack ends at the base. A list whose `Replace` entry is still fading in or out (FX-26) does not
+  end it yet: until then what is below shows through, as far as the fade leaves it. (A playback that comes in or goes by its master does end it: FIX-296.) The value is then built from the bottom up: the `Replace` entry acts on
   the base value (ENG-14) as FX-05 says, and each `Add` entry above acts on the value below it in the same way: a
   relative one adds its offset (a `HueShift` turns the hue of the colour below), an absolute one gives its own value.
   The result is clamped once (ENG-16). Masked (FX-48) and swopped (FX-47) sources take no part, as now. A path counts
-  on Pan and Tilt alike. With every entry on `Replace` only the top entry acts, which is ENG-15. Example: a cue list
+  on Pan and Tilt alike. With every entry on `Replace` and no fade of a list only the top entry acts, which is ENG-15. Example: a cue list
   runs a `Circle` of size 0.2 on spots 301–306 and the programmer adds a `Tilt wave` (`LineTilt`, size 0.1, `Add`):
   Tilt = base + the circle's *y* + the wave's *y*, Pan follows the circle only. A `HueShift` added on a `Rainbow` turns
   the rainbow's hue. Tests `fx_62_…`.

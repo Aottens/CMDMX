@@ -1924,10 +1924,9 @@ impl Engine {
                     .filter_map(|t| self.cue_fx.get(&t.playback))
                     .flat_map(|f| f.runs.iter().map(move |r| (f, r)))
                     .filter(|(_, r)| r.entry.map.is_some())
-                    // FX-26: a shape that still shows stays; the tick drops it.
-                    .filter(|(f, r)| !shows(&f.shown, r, s))
-                    .map(|(_, r)| r)
-                    .filter_map(|r| Some((r, r.gone().filter(|end| *end <= s)?)))
+                    // FX-26: what still shows stays; the tick drops it.
+                    .filter(|(f, r)| !shows(&f.shown, r, s) && !shows(&f.layers, r, s))
+                    .filter_map(|(f, r)| Some((r, r.gone(f, s).filter(|end| *end <= s)?)))
             };
             let ends = arrived().map(|a| a.2).chain(maps().map(|m| m.1));
             let Some(at) = ends.min_by(f64::total_cmp) else {
@@ -1953,10 +1952,15 @@ impl Engine {
                     state.run.let_go(at + SLACK);
                 }
                 if let Some(fx) = self.cue_fx.get_mut(&t.playback) {
-                    let gone = |r: &Run| r.entry.map.is_some() && r.gone() <= Some(at + SLACK);
-                    let shown = &fx.shown;
-                    fx.runs
-                        .retain(|r| !(r.leaving && gone(r) && !shows(shown, r, s)));
+                    let gone = |r: &Run| {
+                        r.entry.map.is_some()
+                            && r.gone(fx, s).is_some_and(|end| end <= at + SLACK)
+                            && !shows(&fx.shown, r, s)
+                            && !shows(&fx.layers, r, s)
+                    };
+                    let stays: Vec<bool> = fx.runs.iter().map(|r| !gone(r)).collect();
+                    let mut stays = stays.into_iter();
+                    fx.runs.retain(|_| stays.next().unwrap_or(true));
                 }
             }
             self.timeline_write_held(&all, at, run);

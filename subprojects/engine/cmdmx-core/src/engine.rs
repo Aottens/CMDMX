@@ -566,6 +566,8 @@ struct CueFx {
     runs: Vec<Run>,
     /// FX-26, ENG-29: per lamp and attribute, what each Go made its intensity shapes show.
     shown: ShownOn,
+    /// FX-26, 62: the same of its layers of the stack: the top `Replace` run and the `Add` runs above it.
+    layers: ShownOn,
     /// FX-108: released dips on their way out; they outlive the activation.
     falling: Vec<DipFall>,
 }
@@ -597,11 +599,12 @@ impl DipFall {
 
 type ShownOn = BTreeMap<Item, BTreeMap<String, Shown>>;
 
-/// FX-26, ENG-29: the intensity shapes of a list on one attribute of a lamp, as its Gos brought them: each change
-/// fades in over what was there. Level and cover both come from here, so the light never steps.
+/// FX-26, ENG-29: the runs of a list that show on one attribute of a lamp, as its Gos brought them: each change
+/// fades in over what was there, so the light never steps. For its intensity shapes level and cover both come from
+/// here.
 #[derive(Debug, Clone)]
 struct Shown {
-    /// ENG-29, *Changing over*: what was covered when the first shape came.
+    /// ENG-29, *Changing over*: what was covered when the first shape came; 0 for a layer.
     from_cover: f32,
     /// Oldest first.
     changes: Vec<Change>,
@@ -610,21 +613,36 @@ struct Shown {
 impl Shown {
     /// With more fades than this over each other the oldest shows no more.
     const MOST: usize = 64;
+
+    /// Forget what a later change, all the way in, has taken the place of; `false` when nothing is left.
+    /// Allocation-free.
+    fn prune(&mut self, now: Timestamp) -> bool {
+        let whole = |c: &Change| ramp_progress(c.ramp, now) >= 1.0;
+        let settled = self.changes.iter().rposition(whole).unwrap_or(0);
+        let over = self.changes.len().saturating_sub(Self::MOST);
+        self.changes.drain(..settled.max(over));
+        match self.changes.as_slice() {
+            [] => false,
+            [only] => !only.to.is_empty() || !whole(only),
+            _ => true,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
 struct Change {
-    /// The [`Run::key`] of the shape to show; `None`: no shape, the stored level.
-    to: Option<u32>,
-    /// The fade to it, `(start, seconds)`; `None`: at once.
+    /// The [`Run::key`]s to show, in run order: the top intensity shape, or the layers. Empty: none, so the stored
+    /// level of a shape, what is under a layer.
+    to: Vec<u32>,
+    /// The fade to them, `(start, seconds)`; `None`: at once.
     ramp: Option<(Timestamp, f32)>,
 }
 
-/// Does `r` still show on one of its lamps at `now`: no change after the one to it is all the way in.
+/// Does `r` still show on one of its lamps at `now`: no change after one with it is all the way in.
 fn shows(shown: &ShownOn, r: &Run, now: Timestamp) -> bool {
     let on = |s: &Shown| {
         for c in s.changes.iter().rev() {
-            if c.to == Some(r.key) {
+            if c.to.contains(&r.key) {
                 return true;
             }
             if ramp_progress(c.ramp, now) >= 1.0 {
@@ -647,6 +665,8 @@ struct Run {
     key: u32,
     /// [`is_level`] when the tops were last worked out: a live palette edit may change it.
     level: bool,
+    /// [`is_dip`], kept with `level`.
+    dip: bool,
     /// FX-105: [`effect::Entry::htp_only`], worked out when the run is built.
     htp_only: bool,
     /// The entry as the cue state gives it, members cut to those this run drives.
@@ -659,9 +679,12 @@ struct Run {
     last: Timestamp,
     /// FX-26: the parameters of the cue before, fading to the entry's from `(start, seconds)`.
     blend: Option<(effect::Params, Timestamp, f32)>,
-    /// FX-26: the output fades in (weight 0 to 1) or, `leaving`, out over `(start, seconds)`.
+    /// FX-26: the run comes in over `(start, seconds)`; for a dip the weight of its depth.
     ramp: Option<(Timestamp, f32)>,
+    /// The cue no longer has it: it stays while it shows somewhere, a dip while its depth goes out.
     leaving: bool,
+    /// FX-26: a dip going out over `(start, seconds)`, from the weight it had reached at the Go.
+    out: Option<(Timestamp, f32, f32)>,
     /// FX-87: the map and colours of the cue before, fading to the entry's over `blend`'s time.
     map_blend: Option<MapBlend>,
 }
@@ -709,10 +732,30 @@ impl MapBlend {
 }
 
 impl Run {
-    /// When a leaving run is gone.
-    fn gone(&self) -> Option<Timestamp> {
-        let (start, fade) = self.ramp.filter(|_| self.leaving)?;
-        Some(start + f64::from(fade))
+    /// The moment a leaving run shows nowhere any more, `now` when it is in no change at all; `None` while the cue
+    /// has it, or one of its lamps shows it for good.
+    fn gone(&self, fx: &CueFx, now: Timestamp) -> Option<Timestamp> {
+        if !self.leaving {
+            return None;
+        }
+        let ends = |(start, fade): (Timestamp, f32)| start + f64::from(fade);
+        if self.dip {
+            return Some(self.out.map_or(now, |(start, fade, _)| ends((start, fade))));
+        }
+        let mut last: Option<Timestamp> = None;
+        for map in [&fx.shown, &fx.layers] {
+            for of in self.entry.members.iter().filter_map(|m| map.get(m)) {
+                for s in self.entry.attributes.iter().filter_map(|a| of.get(a)) {
+                    let Some(at) = s.changes.iter().rposition(|c| c.to.contains(&self.key)) else {
+                        continue;
+                    };
+                    let later = s.changes.iter().skip(at + 1);
+                    let out = later.map(|c| c.ramp.map_or(now, ends)).reduce(f64::min)?;
+                    last = Some(last.map_or(out, |l| l.max(out)));
+                }
+            }
+        }
+        Some(last.unwrap_or(now))
     }
 
     /// TML-34: its times move along with a jump that skips rounds.
@@ -724,6 +767,9 @@ impl Run {
         }
         if let Some(r) = &mut self.ramp {
             r.0 += by;
+        }
+        if let Some(o) = &mut self.out {
+            o.0 += by;
         }
     }
 }
@@ -738,10 +784,11 @@ impl CueFx {
         (self.runs.iter_mut()).chain(self.falling.iter_mut().map(|f| &mut f.run))
     }
 
-    /// TML-34: falling dips and the fades of the shapes move along with a jump.
+    /// TML-34: falling dips and the fades of what shows move along with a jump.
     fn skip_time(&mut self, by: f64) {
         self.runs.iter_mut().for_each(|r| r.skip_time(by));
         let changes = (self.shown.values_mut())
+            .chain(self.layers.values_mut())
             .flat_map(BTreeMap::values_mut)
             .flat_map(|s| &mut s.changes);
         for ramp in changes.filter_map(|c| c.ramp.as_mut()) {
@@ -753,22 +800,40 @@ impl CueFx {
         }
     }
 
-    /// FX-26: push a change wherever the top shape of a lamp (the last one in the cue's order that is not
-    /// leaving) is no longer the one shown. `ramp` gets the new top and the run shown before. `covered`: what a lamp
-    /// that gets its first shape starts from (ENG-29).
+    /// FX-26: push a change wherever what a lamp has to show (of the runs that are not leaving: its top intensity
+    /// shape, and its layers) is no longer what it shows. `ramp` gets whether these are layers, the runs to show
+    /// and the topmost shown before. `covered`: what a lamp that gets its first shape starts from (ENG-29). `away`:
+    /// the lamp is not in the patch, or not with this attribute: it shows nothing, so what it showed stays as it is
+    /// for an undo to find (PAT-26, 27).
     fn show_tops(
         &mut self,
         htp: &dyn Fn(Item, &str) -> bool,
+        away: &dyn Fn(Item, &str) -> bool,
         covered: &dyn Fn(Item, &str) -> f32,
-        ramp: impl Fn(Option<&Run>, Option<&Run>) -> Option<(Timestamp, f32)>,
+        ramp: impl Fn(bool, &[&Run], Option<&Run>) -> Option<(Timestamp, f32)>,
     ) {
-        let Self { runs, shown, .. } = self;
-        for r in runs.iter().filter(|r| r.level && !r.leaving) {
+        let Self {
+            runs,
+            shown,
+            layers,
+            ..
+        } = self;
+        // FX-63, 105: what `r` is on an `Htp` attribute or another one.
+        let is_layer = |r: &Run, htp: bool| !(htp && (r.level || r.dip));
+        for r in runs.iter().filter(|r| !r.leaving) {
             for name in &r.entry.attributes {
-                for &m in r.entry.members.iter().filter(|m| htp(**m, name)) {
-                    let of = shown.entry(m).or_default();
+                for &m in &r.entry.members {
+                    let htp = htp(m, name);
+                    let (map, shape) = if htp && r.level {
+                        (&mut *shown, true)
+                    } else if is_layer(r, htp) {
+                        (&mut *layers, false)
+                    } else {
+                        continue;
+                    };
+                    let of = map.entry(m).or_default();
                     if !of.contains_key(name) {
-                        let from_cover = covered(m, name);
+                        let from_cover = if shape { covered(m, name) } else { 0.0 };
                         let changes = Vec::new();
                         of.insert(
                             name.clone(),
@@ -781,76 +846,113 @@ impl CueFx {
                 }
             }
         }
-        for (&item, of) in shown.iter_mut() {
-            for (name, s) in of.iter_mut() {
-                let holds = |r: &&Run| r.index(item, name).is_some();
-                let top = (runs.iter().rev())
-                    .filter(holds)
-                    .find(|r| r.level && !r.leaving);
-                let to = top.map(|r| r.key);
-                let was = s.changes.last().and_then(|c| c.to);
-                if to != was {
-                    let was = runs.iter().filter(holds).find(|r| Some(r.key) == was);
-                    let ramp = ramp(top, was);
-                    s.changes.push(Change { to, ramp });
+        let mut to: Vec<&Run> = Vec::new();
+        for (map, stacked) in [(shown, false), (layers, true)] {
+            for (&item, of) in map.iter_mut() {
+                for (name, s) in of.iter_mut() {
+                    let holds = |r: &&Run| r.index(item, name).is_some();
+                    let htp = htp(item, name);
+                    let here = || (runs.iter().filter(holds)).filter(|r| !r.leaving);
+                    to.clear();
+                    if stacked {
+                        let layer = || here().filter(|r| is_layer(r, htp)).enumerate();
+                        let from = last_replace(layer().map(|(n, r)| (n, r.entry.stack)));
+                        let acts = |(n, r): &(usize, &Run)| {
+                            from.is_none_or(|f| {
+                                *n == f || *n > f && r.entry.stack == effect::Stack::Add
+                            })
+                        };
+                        to.extend(layer().filter(acts).map(|(_, r)| r));
+                    } else {
+                        to.extend(here().rfind(|r| r.level && htp));
+                    }
+                    if to.is_empty() && away(item, name) {
+                        continue;
+                    }
+                    let was = s.changes.last().map_or(&[][..], |c| c.to.as_slice());
+                    if !to.iter().map(|r| r.key).eq(was.iter().copied()) {
+                        let was = (was.iter().rev())
+                            .find_map(|k| runs.iter().filter(holds).find(|r| r.key == *k));
+                        let ramp = ramp(stacked, &to, was);
+                        let to = to.iter().map(|r| r.key).collect();
+                        s.changes.push(Change { to, ramp });
+                    }
                 }
             }
         }
     }
 
-    /// FX-26: what has faded out goes, but for what `keep` names.
+    /// FX-26: forget what a later change, all the way in, has taken the place of, then the leaving runs that show
+    /// on no lamp any more and the dips that are out, but for what `keep` names. So a chase whose fades never end
+    /// keeps a few, not one per step. Allocation-free.
     fn drop_gone(&mut self, now: Timestamp, keep: impl Fn(&Run) -> bool) {
-        let over = |r: &Run| r.ramp.is_some_and(|(s, f)| (now - s) as f32 >= f);
-        (self.runs).retain(|r| !(r.leaving && over(r) && !r.level) || keep(r));
-        self.prune(now);
-    }
-
-    /// FX-26: forget what a later change, all the way in, has taken the place of, then the leaving shapes that show
-    /// on no lamp any more. So a chase whose fades never end keeps a few, not one per step. Allocation-free.
-    fn prune(&mut self, now: Timestamp) {
-        let Self { runs, shown, .. } = self;
-        shown.retain(|_, of| {
-            of.retain(|_, s| {
-                let whole = |c: &Change| ramp_progress(c.ramp, now) >= 1.0;
-                let settled = s.changes.iter().rposition(whole).unwrap_or(0);
-                let over = s.changes.len().saturating_sub(Shown::MOST);
-                s.changes.drain(..settled.max(over));
-                match s.changes.as_slice() {
-                    [] => false,
-                    [only] => only.to.is_some() || !whole(only),
-                    _ => true,
-                }
+        let Self {
+            runs,
+            shown,
+            layers,
+            ..
+        } = self;
+        for map in [&mut *shown, &mut *layers] {
+            map.retain(|_, of| {
+                of.retain(|_, s| s.prune(now));
+                !of.is_empty()
             });
-            !of.is_empty()
-        });
-        // One that also drives other attributes runs its own fade out there first.
-        let over = |r: &Run| r.htp_only || r.weight(now) <= 0.0;
-        runs.retain(|r| !(r.leaving && r.level && over(r) && !shows(shown, r, now)));
+        }
+        let gone = |r: &Run| {
+            if r.dip {
+                r.weight(now) <= 0.0
+            } else {
+                !shows(shown, r, now) && !shows(layers, r, now)
+            }
+        };
+        runs.retain(|r| !(r.leaving && gone(r)) || keep(r));
     }
 
-    /// FX-26, ENG-29: from `under` (given the cover the first shape came on) through the changes of a lamp's
-    /// attribute, with `left` where no shape is; `None` when there is none at all.
-    fn shown_mix<'a, V: Copy>(
-        &'a self,
+    /// FX-26, ENG-29: from `under` (given the cover the first shape came on) through the changes `map` has of a
+    /// lamp's attribute, each to what `stack` makes of its runs, with `left` where it makes nothing; `None` when it
+    /// never makes anything.
+    fn mix<V: Copy>(
+        &self,
+        map: &ShownOn,
         (item, attribute): (Item, &str),
         now: Timestamp,
         (under, left): (impl FnOnce(f32) -> V, V),
-        value: impl Fn(&'a Run, usize) -> V,
+        stack: impl Fn(&[u32]) -> Option<V>,
         lerp: impl Fn(V, V, f32) -> V,
     ) -> Option<V> {
-        let shown = self.shown.get(&item)?.get(attribute)?;
+        let shown = map.get(&item)?.get(attribute)?;
         let (mut out, mut any) = (under(shown.from_cover), false);
         for c in &shown.changes {
-            let shape = |key| {
-                let run = |r: &&Run| r.key == key && r.level;
-                let on = |r| Some(value(r, r.index(item, attribute)?));
-                self.runs.iter().filter(run).find_map(on)
-            };
-            let to = c.to.and_then(shape);
+            let to = stack(&c.to);
             any |= to.is_some();
             out = lerp(out, to.unwrap_or(left), ramp_progress(c.ramp, now));
         }
         any.then_some(out)
+    }
+
+    /// The run `key` that drives the attribute of the item (a run split at a Go shares its key), with the member's
+    /// index.
+    fn run(&self, key: u32, item: Item, attribute: &str) -> Option<(&Run, usize)> {
+        let runs = self.runs.iter().filter(|r| r.key == key);
+        let mut on = runs.filter_map(|r| Some((r, r.index(item, attribute)?)));
+        on.next()
+    }
+
+    /// FX-26: [`CueFx::mix`] of the intensity shapes, `value` of the one a change shows.
+    fn shown_mix<'a, V: Copy>(
+        &'a self,
+        (item, attribute): (Item, &str),
+        now: Timestamp,
+        ends: (impl FnOnce(f32) -> V, V),
+        value: impl Fn(&'a Run, usize) -> V,
+        lerp: impl Fn(V, V, f32) -> V,
+    ) -> Option<V> {
+        let shape = |to: &[u32]| {
+            let (r, i) = self.run(*to.first()?, item, attribute)?;
+            r.level.then(|| value(r, i))
+        };
+        let of = (item, attribute);
+        self.mix(&self.shown, of, now, ends, shape, lerp)
     }
 
     /// PAT-26: the runs that are not leaving take members, positions and count from the cue state
@@ -984,6 +1086,7 @@ impl CueFx {
                 runs.push(Run {
                     key: a.key,
                     level: false,
+                    dip: false,
                     htp_only: htp_only(&taken),
                     blend: ((differs || map_blend.is_some()) && fade > 0.0)
                         .then_some((was, start, fade)),
@@ -995,6 +1098,7 @@ impl CueFx {
                     last: a.last,
                     ramp: a.ramp,
                     leaving: false,
+                    out: None,
                 });
                 a.entry.drop_members(|m| hold.contains(m));
             }
@@ -1015,6 +1119,7 @@ impl CueFx {
                 runs.push(Run {
                     key,
                     level: false,
+                    dip: false,
                     htp_only: htp_only(&rest),
                     entry: rest,
                     clock: fall.map_or_else(Clock::new, |f| f.clock),
@@ -1024,6 +1129,7 @@ impl CueFx {
                     blend: None,
                     ramp: ramp.then_some((start, fade)),
                     leaving: false,
+                    out: None,
                     map_blend: None,
                 });
             }
@@ -1034,33 +1140,35 @@ impl CueFx {
             }
             if !a.leaving {
                 let (_, _, delay, fade) = times(a.entry.group);
-                // FX-108: a dip with only a delay waits it out.
-                let waits = delay > 0.0 && is_dip(palettes, &a.entry, a.htp_only);
-                // An intensity shape may have to stay under the one that follows it: `prune` tells.
-                let cut = fade <= 0.0 && !waits;
-                if cut && !is_level(palettes, &a) {
+                let dip = is_dip(palettes, &a.entry, a.htp_only);
+                // FX-108: a dip with only a delay waits it out; else a cut drops it. What else leaves may still
+                // show: `drop_gone` tells.
+                if dip && fade <= 0.0 && delay <= 0.0 {
                     continue;
                 }
+                a.out = dip.then(|| (now + f64::from(delay), fade, a.weight(now)));
                 a.leaving = true;
-                // A cut is no fade that waits, on what is no intensity shape.
-                let delay = if cut && !a.htp_only { 0.0 } else { delay };
-                a.ramp = Some((now + f64::from(delay), fade));
             }
             runs.push(a);
         }
         for r in &mut runs {
-            r.level = is_level(palettes, r);
+            r.refresh(palettes);
         }
         self.runs = runs;
-        // FX-26: a shape this cue starts comes over its own fade in, else what was shown goes over its fade out.
-        self.show_tops(htp, covered, |top, was| match top {
-            Some(r) if r.key >= first_new => r.ramp,
-            _ => was.or(top).map(|r| {
-                let (_, _, delay, fade) = times(r.entry.group);
-                (now + f64::from(delay), fade)
-            }),
+        // FX-26: what this cue starts comes over its own fade in, else what was shown goes over its fade out.
+        self.show_tops(htp, &|_, _| false, covered, |stacked, to, was| {
+            match to.iter().rev().find(|r| r.key >= first_new) {
+                Some(r) => r.ramp,
+                None => was.or(to.last().copied()).map(|r| {
+                    let (_, _, delay, fade) = times(r.entry.group);
+                    // A cut is no fade that waits, on what is no intensity.
+                    let cut = stacked && fade <= 0.0 && !r.htp_only;
+                    (now + f64::from(if cut { 0.0 } else { delay }), fade)
+                }),
+            }
         });
-        self.prune(now);
+        // The cells of a pixel map are let go first (`timeline_let_go`).
+        self.drop_gone(now, |r| r.entry.map.is_some() && !r.level);
         self.cue = Some(cue.number);
     }
 }
@@ -1080,17 +1188,22 @@ impl Run {
         p
     }
 
-    /// Weight of the run's output: 0 to 1 coming in, 1 to 0 leaving.
+    /// FX-105, 107: the weight of a dip's depth: how far it has come in; leaving, what is left of what it had reached.
     fn weight(&self, now: Timestamp) -> f32 {
-        let Some((start, fade)) = self.ramp else {
-            return 1.0;
-        };
-        let k = fade_progress((now - start) as f32, fade);
-        if self.leaving {
-            1.0 - k
-        } else {
-            k
+        match self.out {
+            Some((start, fade, from)) => from * (1.0 - ramp_progress(Some((start, fade)), now)),
+            None if self.leaving => 0.0,
+            None => ramp_progress(self.ramp, now),
         }
+    }
+
+    /// `level` and `dip` as the parameters are now.
+    fn refresh(&mut self, palettes: &BTreeMap<PaletteId, Palette>) -> bool {
+        let level = is_level(palettes, self);
+        let dip = is_dip(palettes, &self.entry, self.htp_only);
+        let turned = (level, dip) != (self.level, self.dip);
+        (self.level, self.dip) = (level, dip);
+        turned
     }
 
     fn index(&self, item: Item, attribute: &str) -> Option<usize> {
@@ -5069,7 +5182,7 @@ impl Engine {
                 }
                 !same
             });
-            (run.ramp, run.leaving) = (None, false);
+            (run.ramp, run.out, run.leaving) = (None, None, false);
             if m > 0.0 {
                 falling.push(DipFall {
                     run,
@@ -10972,10 +11085,16 @@ impl Engine {
                 for r in &mut f.runs {
                     r.htp_only = self.htp_only(&r.entry);
                 }
-                f.show_tops(&|i, n| self.htp(i, n), &|_, _| 0.0, |_, _| None);
+                self.show_now(f);
             }
         }
         self.cue_fx = fx;
+    }
+
+    /// FX-26: what the runs of `f` show now, at once: the patch, the cue or a palette was edited.
+    fn show_now(&self, f: &mut CueFx) {
+        let away = |i: Item, n: &str| self.logical(i, n).is_none();
+        f.show_tops(&|i, n| self.htp(i, n), &away, &|_, _| 0.0, |_, _, _| None);
     }
 
     /// FX-24, 26: the runs of the current cue of one playback, when the cue changed, at `now`.
@@ -11040,6 +11159,7 @@ impl Engine {
             if !active {
                 f.runs.clear();
                 f.shown.clear();
+                f.layers.clear();
             }
             active || !f.falling.is_empty()
         });
@@ -11059,14 +11179,13 @@ impl Engine {
                 let level = if again { level } else { fall.level };
                 self.advance_run(&mut fall.run, owner, level, now);
             }
-            // A live palette edit made a shape of an effect, or an effect of a shape: at once.
+            // A live palette edit made a shape or a dip of an effect, or an effect of one: at once.
             let mut turned = false;
             for r in &mut f.runs {
-                let level = is_level(&self.palettes, r);
-                turned |= level != std::mem::replace(&mut r.level, level);
+                turned |= r.refresh(&self.palettes);
             }
             if turned {
-                f.show_tops(&|i, n| self.htp(i, n), &|_, _| 0.0, |_, _| None);
+                self.show_now(f);
             }
             f.drop_gone(now, |_| false);
         }
@@ -11117,10 +11236,14 @@ impl Engine {
 
     /// FX-63: the attribute of this item is `Htp` in this patch.
     fn htp(&self, item: Item, name: &str) -> bool {
-        let fixture = self.fixtures.get(&item.fixture);
-        let mode = fixture.and_then(|f| resolve_mode(&self.profiles, f));
-        mode.and_then(|m| m.item_logical(item.cell, name))
+        self.logical(item, name)
             .is_some_and(|a| a.kind == AttributeKind::Htp)
+    }
+
+    /// The attribute of this item in this patch.
+    fn logical(&self, item: Item, name: &str) -> Option<LogicalAttribute<'_>> {
+        let mode = resolve_mode(&self.profiles, self.fixtures.get(&item.fixture)?)?;
+        mode.item_logical(item.cell, name)
     }
 
     /// FX-107: the current cue of a playback holds or tracks a dip, and no intensity or other
@@ -15011,7 +15134,7 @@ impl<'a> LetGo<'a> {
                 &layer,
                 (item, l.name, true),
                 at,
-                (true, value),
+                (true, value, false),
                 &resolve,
             )
         });
@@ -15060,7 +15183,8 @@ impl<'a> LetGo<'a> {
             let base = Value::Level(0.0);
             let at = (base, 1.0, self.now, false);
             let on = (item, l.name, true);
-            let Some(v) = playback_layer(effects, &layer, on, at, (true, base), &resolve) else {
+            let Some(v) = playback_layer(effects, &layer, on, at, (true, base, false), &resolve)
+            else {
                 continue;
             };
             let also = also_dipped(mode, item, l.name);
@@ -15405,7 +15529,7 @@ impl<'a> LetGo<'a> {
             };
             let at = (base, 1.0, self.now, false);
             let on = (item, l.name, true);
-            playback_layer(effects, &layer, on, at, (true, base), &resolve).is_some()
+            playback_layer(effects, &layer, on, at, (true, base, false), &resolve).is_some()
         })
     }
 
@@ -15520,7 +15644,7 @@ fn stacked(
         htp: true,
         merged: None,
     };
-    let bottom = stack_bottom(effects, of);
+    let bottom = stack_bottom(effects, of, now);
     let at = (Value::Level(value), 1.0, now);
     let resolve = |s| resolve_stored(effects.palettes, item, fixture, mode, l.name, s);
     stack_up(effects, of, &bottom, at, &resolve).map_or(value, |v| v.level())
@@ -16125,15 +16249,6 @@ fn programmer_acting<'a>(
     })
 }
 
-/// FX-62: the runs of a cue acting on (item, attribute), with the member's index.
-fn runs_acting<'a>(
-    fx: &'a CueFx,
-    item: Item,
-    attribute: &'a str,
-) -> impl Iterator<Item = (usize, &'a Run, usize)> {
-    (fx.runs.iter().enumerate()).filter_map(move |(n, r)| Some((n, r, r.index(item, attribute)?)))
-}
-
 /// The position of the last `Replace` among `acting` (position, stack).
 fn last_replace(acting: impl Iterator<Item = (usize, effect::Stack)>) -> Option<usize> {
     acting.fold(None, |last, (n, s)| {
@@ -16382,9 +16497,16 @@ impl Layer<'_> {
         }
     }
 
-    /// Does a `Replace` entry end the stack here (a leaving one does not: it fades out over the
-    /// layers below), and how many `Add` entries act above it.
-    fn shape(&self, src: &EffectSources, (item, attribute, htp): Acting) -> (bool, usize) {
+    /// Does a `Replace` entry end the stack here: does what is under it no longer matter, and how many `Add`
+    /// entries act above it. A playback's ends it when from its last change that is all the way in on, every change
+    /// starts with a `Replace` run (else one still fades in or out over the layers below).
+    fn shape(
+        &self,
+        src: &EffectSources,
+        item: Item,
+        attribute: &str,
+        now: Timestamp,
+    ) -> (bool, usize) {
         match self {
             Layer::Programmer => {
                 let acting =
@@ -16393,21 +16515,21 @@ impl Layer<'_> {
                 (from.is_some(), adds_above(acting(), from))
             }
             Layer::Playback(l) => {
-                let (mut ends, mut adds) = (false, 0);
-                for leaving in [true, false] {
-                    let acting = || {
-                        runs_acting(l.fx, item, attribute)
-                            .filter(move |(_, r, _)| {
-                                r.leaving == leaving && role(src, r, htp) == Role::Layer
-                            })
-                            .map(|(n, r, _)| (n, r.entry.stack))
-                    };
-                    let from = last_replace(acting());
-                    // A leaving `Replace` fades out over the layers below: it ends nothing.
-                    ends |= !leaving && from.is_some();
-                    adds += adds_above(acting(), from);
-                }
-                (ends, adds)
+                let Some(s) = l.fx.layers.get(&item).and_then(|of| of.get(attribute)) else {
+                    return (false, 0);
+                };
+                let whole = (s.changes.iter()).rposition(|c| ramp_progress(c.ramp, now) >= 1.0);
+                let from = || s.changes.iter().skip(whole.unwrap_or(0));
+                let stack = |key: &u32| {
+                    let run = l.fx.run(*key, item, attribute);
+                    run.map(|(r, _)| r.entry.stack)
+                };
+                let replaces =
+                    |c: &Change| c.to.first().and_then(stack) == Some(effect::Stack::Replace);
+                let adds = (from().flat_map(|c| &c.to))
+                    .filter(|k| stack(k) == Some(effect::Stack::Add))
+                    .count();
+                (whole.is_some() && from().all(replaces), adds)
             }
         }
     }
@@ -16476,22 +16598,20 @@ fn programmer_layer(
     acted.then_some(y)
 }
 
-/// FX-25, 26, 62: a playback's effects on one attribute on `x`: its topmost `Replace` run (of the
-/// cue before and of this one: the first fades out as the second fades in), then the `Add` runs
-/// above it, all multiplied by *m*. On an `Htp` attribute an absolute run is a shape of
-/// intensity (FX-63, see [`is_shape`]): the walk ignores it, and with `shapes` only those runs
-/// count (the topmost, whatever its stack), scaled by *m* like an intensity, without the `Add`
-/// runs; `None` when there is none. `base` is the stack's base: a leaving run alone fades out
-/// from `x` to its value on `base`, so the layers below do not make it jump.
+/// FX-25, 26, 62: a playback's effects on one attribute on `x`: through what its Gos brought ([`CueFx::layers`]),
+/// each change to its topmost `Replace` run, on the stack's `base`, and the `Add` runs above it, all multiplied by
+/// *m*. On an `Htp` attribute an absolute run is a shape of intensity (FX-63): the layers leave it out, and with
+/// `shapes` only those runs count (the topmost, whatever its stack), scaled by *m* like an intensity, without the
+/// `Add` runs; `None` when there is none. `adds_elsewhere`: another layer of the stack has `Add` entries.
 fn playback_layer(
     src: &EffectSources,
     l: &PlaybackLayer,
     (item, attribute, htp): Acting,
     (x, round, now, raw): (Value, f32, Timestamp, bool),
-    (shapes, base): (bool, Value),
+    (shapes, base, adds_elsewhere): (bool, Value, bool),
     resolve: &dyn Fn(Stored) -> Value,
 ) -> Option<Value> {
-    let run_value = |r: &Run, i: usize, x: Value| {
+    let run_value = |r: &Run, i: usize, x: Value, raw: bool| {
         let mut p = r.params(src.palettes, now);
         // FX-55, 56: the playback's size source takes the place of the entry's; before FX-25's m.
         p.size *= src.size_factor(match l.size {
@@ -16523,38 +16643,27 @@ fn playback_layer(
     };
     // A shape takes the place of the level whatever its stack.
     if shapes {
-        let value = |r, i| run_value(r, i, x);
+        let value = |r, i| run_value(r, i, x, raw);
         let of = (item, attribute);
         return (l.fx).shown_mix(of, now, (|_| x, x), value, Value::lerp);
     }
-    let acting = |leaving: bool| {
-        runs_acting(l.fx, item, attribute)
-            .filter(move |(_, r, _)| r.leaving == leaving && role(src, r, htp) == Role::Layer)
-            // One that is out here may still show as a shape on another attribute.
-            .filter(move |(_, r, _)| !leaving || r.weight(now) > 0.0)
+    let stack = |to: &[u32]| {
+        let runs = || {
+            (to.iter().filter_map(|k| l.fx.run(*k, item, attribute)))
+                .filter(|(r, _)| role(src, r, htp) == Role::Layer)
+        };
+        runs().next()?;
+        // Raw only because of this playback's own `Add` runs: a change without one clamps as before layers, so a
+        // coming `Add` makes no step in what is clipped.
+        let raw =
+            raw && (adds_elsewhere || runs().any(|(r, _)| r.entry.stack == effect::Stack::Add));
+        Some(runs().fold(x, |v, (r, i)| {
+            let replaces = r.entry.stack == effect::Stack::Replace;
+            run_value(r, i, if replaces { base } else { v }, raw)
+        }))
     };
-    let bottom_of =
-        |leaving: bool| last_replace(acting(leaving).map(|(n, r, _)| (n, r.entry.stack)));
-    let (leaving_bottom, coming_bottom) = (bottom_of(true), bottom_of(false));
-    let bottom = |n: Option<usize>, on: Value| {
-        let r = l.fx.runs.get(n?)?;
-        Some((run_value(r, r.index(item, attribute)?, on), r.weight(now)))
-    };
-    // A leaving bottom alone fades out from `x` to its value on the stack's `base`.
-    let mut y = match (bottom(leaving_bottom, base), bottom(coming_bottom, x)) {
-        (None, None) => x,
-        (Some((a, w)), None) | (None, Some((a, w))) => x.lerp(a, w),
-        (Some((a, _)), Some((b, w))) => a.lerp(b, w),
-    };
-    // The `Add` runs above each group's bottom, the cue before first.
-    for (leaving, from) in [(true, leaving_bottom), (false, coming_bottom)] {
-        for (n, r, i) in acting(leaving) {
-            if r.entry.stack == effect::Stack::Add && from.is_none_or(|f| n > f) {
-                y = y.lerp(run_value(r, i, y), r.weight(now));
-            }
-        }
-    }
-    Some(y)
+    let of = (item, attribute);
+    (l.fx).mix(&l.fx.layers, of, now, (|_| x, x), stack, Value::lerp)
 }
 
 /// Keep `layer` in `found` when its key lies strictly between `lo` and `hi` and beats the one held
@@ -16581,10 +16690,10 @@ struct StackOf<'a> {
     merged: Option<Candidate>,
 }
 
-/// The bottom of a stack and whether it is clamped once, at the end (it holds an `Add` entry).
+/// The bottom of a stack and the `Add` entries in it: with any it is clamped once, at the end.
 struct Bottom<'a> {
     layer: Option<(LayerKey, Layer<'a>)>,
-    raw: bool,
+    adds: usize,
 }
 
 /// The layer with the largest key (`top`, else the smallest) strictly between `lo` and `hi`.
@@ -16609,8 +16718,7 @@ fn next_layer<'a>(
     }
     for (id, fx) in src.cue_fx {
         // FX-63: a playback with shapes only drives nothing in the stack.
-        let drives = (fx.runs.iter())
-            .any(|r| r.index(item, attribute).is_some() && role(src, r, htp) == Role::Layer);
+        let drives = (fx.layers.get(&item)).is_some_and(|of| of.contains_key(attribute));
         let layer = layer_of(src, *id, fx, (item, group, htp), merged);
         if let Some(l) = layer.filter(|_| drives) {
             consider(Layer::Playback(l));
@@ -16620,10 +16728,10 @@ fn next_layer<'a>(
 }
 
 /// FX-62, down: from the top to the first layer a `Replace` entry ends; counts the `Add` entries taken.
-fn stack_bottom<'a>(src: &EffectSources<'a>, of: StackOf) -> Bottom<'a> {
+fn stack_bottom<'a>(src: &EffectSources<'a>, of: StackOf, now: Timestamp) -> Bottom<'a> {
     let (mut layer, mut hi, mut adds) = (None, None, 0);
     while let Some((key, found)) = next_layer(src, of, (None, hi, true)) {
-        let (ends, n) = found.shape(src, (of.item, of.attribute, of.htp));
+        let (ends, n) = found.shape(src, of.item, of.attribute, now);
         adds += n;
         if ends {
             layer = Some((key, found));
@@ -16631,10 +16739,7 @@ fn stack_bottom<'a>(src: &EffectSources<'a>, of: StackOf) -> Bottom<'a> {
         }
         hi = Some(key);
     }
-    Bottom {
-        layer,
-        raw: adds > 0,
-    }
+    Bottom { layer, adds }
 }
 
 /// FX-62, up: from the bottom to the top, one value on the other, starting at `base`; `None` when none acts.
@@ -16648,13 +16753,16 @@ fn stack_up(
     let (item, attribute, htp) = (of.item, of.attribute, of.htp);
     let (mut value, mut acted, mut lo) = (base, false, None);
     let mut apply = |layer: Layer| {
-        let at = (value, round, now, bottom.raw);
+        let at = (value, round, now, bottom.adds > 0);
         let v = match layer {
             Layer::Programmer if src.only.is_none() => {
                 programmer_layer(src, (item, attribute), at, resolve)
             }
             Layer::Playback(l) if src.only.is_none_or(|o| o.contains(&l.id)) => {
-                playback_layer(src, &l, (item, attribute, htp), at, (false, base), resolve)
+                let own = || layer.shape(src, item, attribute, now).1;
+                let elsewhere = bottom.adds > 0 && bottom.adds > own();
+                let how = (false, base, elsewhere);
+                playback_layer(src, &l, (item, attribute, htp), at, how, resolve)
             }
             _ => None,
         };
@@ -16672,7 +16780,7 @@ fn stack_up(
     }
     // FX-62: one clamp for the whole stack (without `Add` entries each entry clamped itself).
     acted.then(|| {
-        if bottom.raw {
+        if bottom.adds > 0 {
             effect::clamp01(value)
         } else {
             value
@@ -16695,9 +16803,9 @@ type VirtualCell<'a> = Option<&'a dyn Fn(UnderDips) -> f32>;
 ///
 /// The sources are ordered (ENG-15, ADR-012): the highest priority, then the latest activation;
 /// the programmer sits at `Priority::Programmer` and wins a tie. From the top down, the stack
-/// reaches the first source that holds a `Replace` entry on the attribute; that source's topmost
-/// `Replace` entry (not a leaving playback's: it fades out over the layers below) gives the value
-/// from `base`, and the `Add` entries above it, in each source up
+/// reaches the first source that holds a `Replace` entry on the attribute (a playback's: once no
+/// change of its Gos still fades over what is under it, see [`Layer::shape`]); that source's topmost
+/// `Replace` entry gives the value from `base`, and the `Add` entries above it, in each source up
 /// to the top, work on that value in turn. With no `Replace` entry at all the value starts at
 /// `base`. Each effect works on the value below it. It is clamped once, at the end, when the stack
 /// holds an `Add` entry; without one every effect is clamped as it was before layers (FX-67).
@@ -16732,8 +16840,8 @@ fn with_effect<'a>(
         htp,
         merged,
     };
-    let bottom = stack_bottom(src, of);
-    let raw = bottom.raw;
+    let bottom = stack_bottom(src, of, now);
+    let raw = bottom.adds > 0;
     // FX-63: the shape of a playback: its priority, level and cover, and whether a Swop holds it still (its
     // cover counts all the same, ENG-29).
     let open = EffectSources {
@@ -16750,7 +16858,7 @@ fn with_effect<'a>(
         };
         let at = (from, round, now, raw);
         let on = (item, attribute, htp);
-        let v = playback_layer(&open, &l, on, at, (true, from), resolve)?;
+        let v = playback_layer(&open, &l, on, at, (true, from, false), resolve)?;
         let cover = if full {
             1.0
         } else {
@@ -17515,17 +17623,23 @@ mod tests {
         )])
     }
 
-    /// FX-26, ENG-29: shapes that follow each other without end leave no pile of runs behind (review of #672).
+    /// FX-26, ENG-29: effects that follow each other without end leave no pile of runs behind (review of #672).
     #[test]
     #[allow(clippy::unwrap_used)]
     fn fx_26_shapes_that_follow_each_other_without_end_stay_few() {
         use crate::playback::{Link, LoopAction};
-        let shape = |wave: &str| {
+        let shape = |wave: &str, mode: &str| {
             serde_json::json!({ "shape": { "Wave": wave }, "attributes": ["Dimmer"], "members": ["201", "202"],
-                "blend": "Over", "params": { "size": 0.5, "bpm": 0.0, "mode": "Absolute" } })
+                "blend": "Over", "params": { "size": 0.5, "bpm": 0.0, "mode": mode } })
         };
-        let cue = |wave: &str| serde_json::json!({ "values": {}, "effects": [shape(wave)], "fade_in": 2.0 });
-        for kind in ["Chase", "Cues"] {
+        let cue = |wave: &str, mode: &str| serde_json::json!({ "values": {}, "effects": [shape(wave, mode)], "fade_in": 2.0 });
+        // Intensity shapes, and layers of the stack.
+        for (kind, mode) in [
+            ("Chase", "Absolute"),
+            ("Cues", "Absolute"),
+            ("Chase", "Relative"),
+            ("Cues", "Relative"),
+        ] {
             for (bpm, offset) in [(120.0, 1.0), (127.0, 0.3), (600.0, 0.1)] {
                 let scenario = serde_json::from_value(serde_json::json!({
                     "spec": "FX-26",
@@ -17534,7 +17648,7 @@ mod tests {
                         "attributes": [ { "name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1 } ] } ] } },
                     "patch": [ { "id": 201, "profile": "par", "universe": 1, "address": 1 },
                         { "id": 202, "profile": "par", "universe": 1, "address": 2 } ],
-                    "playbacks": [ { "id": 1, "kind": kind, "cues": [cue("Sine"), cue("Triangle")] } ],
+                    "playbacks": [ { "id": 1, "kind": kind, "cues": [cue("Sine", mode), cue("Triangle", mode)] } ],
                     "expect": [],
                 }))
                 .unwrap();
@@ -17551,14 +17665,17 @@ mod tests {
                     let fx = e.cue_fx.get(&1).unwrap();
                     (most, steps) = (most.max(fx.runs.len()), fx.next_key);
                 }
-                assert!(steps > 30, "{kind}, {bpm}: {steps} steps");
+                assert!(steps > 30, "{kind}, {mode}, {bpm}: {steps} steps");
                 // One per step within a fade of 2 s, and the ones at its ends.
                 let fade = if kind == "Chase" {
                     1
                 } else {
                     (2.0 / offset) as usize + 1
                 };
-                assert!(most <= fade + 2, "{kind}, {bpm}, {offset}: {most} runs");
+                assert!(
+                    most <= fade + 2,
+                    "{kind}, {mode}, {bpm}, {offset}: {most} runs"
+                );
             }
         }
     }

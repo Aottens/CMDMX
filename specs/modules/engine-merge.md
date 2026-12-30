@@ -113,7 +113,8 @@ ones already work so (PBK-15, 20, 21).
   list gives.
   *Amended by ADR-012 (P2-07, approved by owner 2026-12-08):* an entry on `Add` acts on top of the entries below it, down to the
   first `Replace` entry (`effects.md` FX-62), and a playback's absolute effect on an `Htp` attribute acts on that
-  playback's own level, so several of them merge as intensities (FX-63). With no `Add` entry the rule above holds.
+  playback's own level, so several of them merge as intensities (FX-63). With no `Add` entry the rule above holds, but while a cue list crossfades (FX-26): then what fades out, or is still
+  under what fades in, acts too, each as far as the fade has it.
 - **ENG-16** *(a playback's dip scales the merged level, before the stack: `effects.md` FX-105)* A relative effect adds its offset to the base value; an absolute effect replaces it
   (a playback's absolute effect on an `Htp` attribute replaces only that playback's level, FX-25).
   Either way the result is clamped to 0.0–1.0 (each component for a colour) before the group
