@@ -259,12 +259,12 @@ fn pat_26_an_undo_finds_the_fade_that_was_running() {
         ("dip", pair("Dimmer", dip)),
         ("colour", colour),
     ];
-    let takes: [(&str, fn(&mut Engine)); 2] = [
-        ("remove", |e| drop(e.patch_remove(&[1]).unwrap())),
-        ("mode", |e| drop(e.patch_change_mode(1, "bare").unwrap())),
-    ];
+    let take = |e: &mut Engine, what: &str| match what {
+        "remove" => e.patch_remove(&[1]).unwrap(),
+        _ => e.patch_change_mode(1, "bare").unwrap(),
+    };
     for (name, [one, two]) in &kinds {
-        for (what, take) in &takes {
+        for what in ["remove", "mode"] {
             for away in [0_u32, 1, 20] {
                 let run = |touch: bool| {
                     let cue = |n: u32, e: &Json| json!({"number": n, "values": {}, "effects": [e], "fade_in": 4.0});
@@ -282,7 +282,7 @@ fn pat_26_an_undo_finds_the_fade_that_was_running() {
                         }
                         if touch && k == 180 {
                             h.edit(&mut e, "Away", None, |e| {
-                                take(e);
+                                take(e, what);
                                 Ok(())
                             })
                             .unwrap();
