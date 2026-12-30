@@ -942,10 +942,13 @@ impl Engine {
         // The ticks that were not there let the releases that are over go; one that ends at
         // `now` still merges in this tick (PBK-20).
         self.timeline_between(run, t, now);
-        // TML-09: effects start at their beginning, not as if they had run since their event.
+        // TML-09: effects start at their beginning, not as if they had run since their event, nor where a release on
+        // the way asked for them (`run_clocks_to`).
         for t in run.tracks.iter().filter(|t| t.driven) {
             if let Some(fx) = self.cue_fx.get_mut(&t.playback) {
                 for r in fx.all_mut() {
+                    r.clock.restart();
+                    r.members.clear();
                     r.last = r.last.max(now);
                 }
             }

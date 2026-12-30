@@ -1470,6 +1470,70 @@ fn tml_09_the_effects_of_a_list_are_as_far_in_as_their_cues() {
     }
 }
 
+/// TML-09: effects start at their beginning after a jump, whatever the jump played on the way there. An *off*, of another
+/// playback or of its own before it is fired again, moves no wave: the light is that of the show without that *off*.
+#[test]
+fn tml_09_an_off_on_the_way_moves_no_wave() {
+    let wave = |attribute: &str, blend: &str, mode: &str, speed_to: f32| {
+        json!([{"shape": {"Wave": "Sine"}, "attributes": [attribute], "members": ["1", "2", "3"], "blend": blend,
+            "params": {"size": 1.0, "bpm": 20.0, "mode": mode, "spread": 90.0, "speed_to": speed_to}}])
+    };
+    let list = json!({"fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal", "tracking": true});
+    let full = json!({"1": {"Dimmer": 1.0}, "2": {"Dimmer": 1.0}, "3": {"Dimmer": 1.0}});
+    for (what, stored, effects) in [
+        ("shape", json!({}), wave("Dimmer", "Over", "Absolute", 1.0)),
+        (
+            "shape, faster to the last",
+            json!({}),
+            wave("Dimmer", "Over", "Absolute", 3.0),
+        ),
+        (
+            "relative",
+            full.clone(),
+            wave("Dimmer", "Over", "Relative", 1.0),
+        ),
+        ("dip", full, wave("Dimmer", "Multiply", "Absolute", 1.0)),
+        ("movement", json!({}), wave("Pan", "Over", "Relative", 1.0)),
+    ] {
+        // `own`: the *off* is of the list itself, which is fired again after it.
+        let jump = |off: Option<u32>, own: bool, release: f32| {
+            let cue = |id: u32, time: u32, cue: Json| json!({"id": id, "time": time, "cue": cue});
+            let mut first = vec![cue(1, 1_000, json!(1))];
+            let mut other = vec![cue(2, 1_000, json!(1))];
+            if let Some(at) = off {
+                (if own { &mut first } else { &mut other }).push(cue(3, at, json!(null)));
+            }
+            first.push(cue(4, 7_000, json!(1)));
+            let all = vec![
+                json!({"id": 1, "release_time": release, "list": list, "cues": [
+                    {"number": 1, "values": stored, "effects": effects}, {"number": 2, "values": {}}]}),
+                json!({"id": 2, "release_time": release, "list": list, "cues": [
+                    {"number": 1, "values": {"6": {"Dimmer": 1.0}}}, {"number": 2, "values": {}}]}),
+                json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9, "tracks": [
+                    {"playback": 1, "cues": first}, {"playback": 2, "cues": other}]}}),
+            ];
+            let mut frames = jumped(&mut bars(all), 0.0, 10.0, 3.0);
+            // The three lamps of the effect: the lamp of list 2 goes out.
+            frames
+                .iter_mut()
+                .for_each(|f| f.truncate(3 * WIDE as usize));
+            frames
+        };
+        let want = jump(None, false, 0.0);
+        assert!(want.iter().any(|f| f != &want[0]), "{what}: it moves");
+        for off in [1_500, 2_750, 4_010, 5_500, 6_900] {
+            for (own, release) in [(false, 0.0), (false, 2.0), (true, 0.0), (true, 2.0)] {
+                let got = jump(Some(off), own, release);
+                close(
+                    &want,
+                    &got,
+                    &format!("{what}, off at {off}, own {own}, release {release}"),
+                );
+            }
+        }
+    }
+}
+
 /// FIX-131: a cell item without any attribute puts its cell in play too.
 #[test]
 fn tml_09_a_cell_item_without_attributes_is_in_play_too() {
