@@ -11241,7 +11241,7 @@ impl Engine {
     }
 
     /// The attribute of this item in this patch.
-    fn logical(&self, item: Item, name: &str) -> Option<LogicalAttribute> {
+    fn logical(&self, item: Item, name: &str) -> Option<LogicalAttribute<'_>> {
         let mode = resolve_mode(&self.profiles, self.fixtures.get(&item.fixture)?)?;
         mode.item_logical(item.cell, name)
     }
