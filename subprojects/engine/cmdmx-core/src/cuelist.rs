@@ -5,7 +5,7 @@
 //! since the last tick, the pause, the link timer and one fade per fixture attribute. An action
 //! only records what to do; the next tick performs it at its own timestamp (PBK, Timing), so every
 //! timer counts from that tick. List time stands still while the list is paused (CUE-12). The
-//! merge reads the fades through [`ListRun::fade_value`]. A chase is a list whose steps are
+//! merge reads the fades through [`ListRun::fade_value_over`]. A chase is a list whose steps are
 //! started by a step clock instead of links. Nothing here reads a clock.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -313,18 +313,6 @@ impl ListRun {
         }
     }
 
-    /// The list's value for an attribute at `now` and its LTP order, for the merge.
-    pub(crate) fn fade_value(
-        &self,
-        item: Item,
-        name: &str,
-        now: Timestamp,
-        resolve: impl Fn(Stored) -> Value,
-    ) -> Option<(Value, u64)> {
-        let fade = self.fades.get(&item).and_then(|a| a.get(name))?;
-        Some((fade.value(self.clock(now), resolve), fade.order))
-    }
-
     /// ENG-29: the cover of an attribute at `now`, before the fader; a cell without a fade of its
     /// own has its fixture's.
     pub(crate) fn cover(&self, item: Item, name: &str, now: Timestamp) -> Option<f32> {
@@ -360,7 +348,8 @@ impl ListRun {
         (own, cells)
     }
 
-    /// `fade_value`, but the value only when the fade's order is above `beat`.
+    /// The list's value for an attribute at `now` and its LTP order, for the merge; the value only when the order
+    /// is above `beat`.
     pub(crate) fn fade_value_over(
         &self,
         item: Item,

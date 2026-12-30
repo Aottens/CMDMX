@@ -532,18 +532,7 @@ impl Engine {
         let going: Vec<PlaybackId> = (run.driven())
             .filter(|id| !keep.is_some_and(|k| k.contains(id)))
             .collect();
-        let mut falls = self.release_falls(&going, now);
-        self.timeline_release_with(run, now, keep, &mut falls);
-    }
-
-    /// `timeline_release_run` with falls that are worked out already (FX-108: Release all).
-    pub(super) fn timeline_release_with(
-        &mut self,
-        run: TimelineRun,
-        now: Timestamp,
-        keep: Option<&[PlaybackId]>,
-        falls: &mut BTreeMap<PlaybackId, Release>,
-    ) {
+        self.let_go(&self.release_times(&going), true, now);
         for t in run.tracks.iter().filter(|t| t.driven) {
             if keep.is_some_and(|k| k.contains(&t.playback)) {
                 // TML-11: the link goes over with its list (a killed list has none, PBK-25).
@@ -558,7 +547,6 @@ impl Engine {
                 }
                 continue;
             }
-            self.release_now(t.playback, falls.remove(&t.playback), true, now);
             if let Some(state) = self.states.get_mut(&t.playback) {
                 state.over = None;
             }
@@ -1978,8 +1966,10 @@ impl Engine {
             let Some(state) = self.states.get(&t.playback) else {
                 continue;
             };
-            let ends = (state.release.iter().chain(&state.falls))
-                .filter_map(|r| Some(r.start? + f64::from(r.duration)))
+            let falls = state.falls.iter().map(|f| (f.start, f.duration));
+            let ends = (state.release.iter().map(|r| (r.start, r.duration)))
+                .chain(falls)
+                .filter_map(|(start, duration)| Some(start? + f64::from(duration)))
                 .filter(|end| *end <= s);
             over.extend(ends.map(|end| (end, t.playback)));
         }
@@ -2105,7 +2095,7 @@ impl Engine {
                 palettes: &self.palettes,
                 swop_owner: self.swop_owner,
                 only: holding.map(|_| (on.as_slice(), going.as_slice())),
-                no_falls: false,
+                cell: None,
             };
             for same in group.chunk_by(|a, b| a.0 == b.0) {
                 let Some(&(item, ..)) = same.first() else {
@@ -2204,8 +2194,8 @@ impl Engine {
             }
             let from = state.from.iter();
             lacking(&base, from.flat_map(attributes), &mut extra);
-            for going in state.release.iter().chain(&state.falls) {
-                let entries = going.entries.iter();
+            if let Some(release) = &state.release {
+                let entries = release.entries.iter();
                 lacking(&base, entries.flat_map(attributes), &mut extra);
             }
         }

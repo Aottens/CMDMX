@@ -583,6 +583,8 @@ pub(crate) struct Fade {
     pub(crate) duration: f32,
     /// Set by the first tick after the apply.
     pub(crate) start: Option<Timestamp>,
+    /// ENG-30: of a value a timed Clear lets go, how far the falls above it covered it at most.
+    pub(crate) under: f32,
 }
 
 impl Fade {
@@ -852,6 +854,15 @@ impl Programmer {
     /// ENG-10: the fade of a value a timed Clear removed.
     pub(crate) fn clearing(&self, item: Item, attribute: &str) -> Option<&Fade> {
         self.clearing.get(&item)?.get(attribute)
+    }
+
+    /// ENG-30: the fades a timed Clear runs, to note on.
+    pub(crate) fn clearings(&self) -> &BTreeMap<Item, Attrs<Fade>> {
+        &self.clearing
+    }
+
+    pub(crate) fn clearing_mut(&mut self, item: Item) -> &mut Attrs<Fade> {
+        self.clearing.entry(item).or_default()
     }
 
     pub(crate) fn set_clearing(&mut self, item: Item, attribute: &str, fade: Fade) {

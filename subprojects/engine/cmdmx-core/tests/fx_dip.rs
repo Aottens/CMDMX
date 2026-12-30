@@ -1830,7 +1830,7 @@ fn fx_108_an_htp_master_holds_a_cell_under_a_fall_of_higher_priority() {
 }
 
 /// FIX-220 (review of #652): a value on the bar that a timed Clear fades out counts by its level, not by its rank: the
-/// limit of the cell neither goes nor comes at once, and the Clear leaves the light as it is without the hand.
+/// limit of the cell neither goes nor comes at once.
 #[test]
 fn fx_108_eng_10_a_timed_clear_on_the_bar_does_not_switch_the_limit_of_its_cell() {
     for (own, below) in [(0.0, None), (0.4, None), (0.0, Some(0.5))] {
@@ -1868,20 +1868,27 @@ fn fx_108_eng_10_a_timed_clear_on_the_bar_does_not_switch_the_limit_of_its_cell(
         for (i, (a, b)) in with_hand.iter().zip(&without).enumerate() {
             // The Clear's own light: the bar at 1 - t, the cell on its way to full in 4 s.
             let t = (i as f64 - 1.0).max(0.0) * TICK;
-            // A cell at 0 has no fall, so under a value that stays it is at full at once (FIX-223).
-            let own = if own == 0.0 { 1.0 } else { f64::from(own) };
-            let clear = 255.0 * (1.0 - t).max(0.0) * (own + (1.0 - own) * t / 4.0);
+            let own = f64::from(own);
+            let cell = (own + (1.0 - own) * t / 4.0).min(1.0);
+            let clear = 255.0 * (1.0 - t).max(0.0) * cell;
+            // ENG-30: the hand covered look 1 when it was let go, so that counts for nothing any more: the look below
+            // comes in as the Clear opens, on a cell on its way to full (ENG-32).
+            if let Some(low) = below {
+                let want = clear + 255.0 * f64::from(low) * t.min(1.0) * cell;
+                assert!(
+                    (a - want).abs() < 2.5,
+                    "{own} {below:?}, tick {i}: {a:.1}, {want:.1}"
+                );
+                continue;
+            }
             assert!(
                 *a < b.max(clear) + 2.5,
                 "{own} {below:?}, tick {i}: {a:.1}, {b:.1}, {clear:.1}"
             );
-            // ENG-30: the hand covered look 1 when it was let go, so it does not come back once the Clear is over;
-            // a look below shows as it would without the hand, also when the fall ends.
-            let over = t > 1.0;
-            let want = if below.is_none() { 0.0 } else { *b };
+            // Nor does it come back once the Clear is over.
             assert!(
-                !over || (a - want).abs() < 1.5,
-                "{own} {below:?}, tick {i}: {a:.1}, {b:.1}"
+                t <= 1.0 || *a < 1.5,
+                "{own}, tick {i}: {a:.1} after the Clear"
             );
         }
     }
@@ -2909,4 +2916,139 @@ fn shw_54_a_dip_is_saved_and_loaded() {
     let (show, migrations) = Show::from_json(&new.to_string()).unwrap();
     assert!(migrations.is_empty(), "{migrations:?}");
     assert_eq!(blends(&show), [Blend::Multiply; 4]);
+}
+
+/// PBK-52, CUE-80: a Release between two ticks leaves the clocks of the others alone: a chase that ends just then still
+/// goes by itself, and a Go that waits for its tick starts there.
+#[test]
+fn pbk_52_a_release_between_ticks_does_not_move_a_list_or_a_chase() {
+    let one = |release: bool| {
+        let once = json!({ "id": 1, "kind": "Chase", "release_time": 1.0, "chase": { "bpm": 60.0, "crossfade": 0.0,
+            "direction": "Forward", "loop": "Release", "speed_source": "Free" },
+            "cues": [ { "values": { "201": { "Dimmer": 1.0 } } } ] });
+        let list = json!({ "id": 2, "list": { "tracking": true, "fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal" },
+            "cues": [ { "number": 1, "values": { "202": { "Dimmer": 0.2 } } },
+                { "number": 2, "values": { "202": { "Dimmer": 1.0 } }, "fade_in": 1.0 } ] });
+        let mut e = rig(json!([
+            once,
+            list,
+            pb(3, json!({ "301": { "Dimmer": 1.0 } }), json!([]))
+        ]));
+        for id in 1..=3 {
+            up(&mut e, id, 1.0, 0.0);
+        }
+        (0..100)
+            .map(|i| {
+                let t = f64::from(i) * TICK;
+                if i == 40 {
+                    e.cuelist(Some(2), ListAction::Go, t - 0.01).unwrap();
+                    if release {
+                        // The step of the chase is over, the tick that sees it still has to come.
+                        e.release_playback(3, t).unwrap();
+                    }
+                }
+                e.tick(t);
+                (dmx(&e, P1), dmx(&e, P2))
+            })
+            .collect::<Vec<_>>()
+    };
+    let alone = one(false);
+    assert_eq!(
+        alone[99],
+        (0, 255),
+        "the chase is gone, the list in its second cue"
+    );
+    assert_eq!(one(true), alone);
+}
+
+/// FX-108: nothing gets lighter on the way out: a relative effect that goes later than the look it moves leaves that where
+/// it had it, on a lamp and on a cell of a bar.
+#[test]
+fn fx_108_a_relative_effect_let_go_after_its_look_makes_nothing_lighter() {
+    for (member, address, values) in [
+        ("201", P1, json!({ "201": { "Dimmer": 0.6 } })),
+        (
+            "901.1",
+            BAR + 1,
+            json!({ "901": { "Dimmer": 1.0 }, "901.1": { "Dimmer": 0.6 } }),
+        ),
+    ] {
+        let mut lower = 0;
+        for at in (20..80).step_by(4) {
+            let mut e = rig(json!([
+                with(
+                    pb(1, values.clone(), json!([])),
+                    json!({ "release_time": 4.0 })
+                ),
+                with(
+                    pb(
+                        2,
+                        json!({}),
+                        json!([{ "shape": { "Wave": "Sine" }, "attributes": ["Dimmer"], "members": [member],
+                        "params": { "size": 0.8, "bpm": 40.0, "mode": "Relative" } }])
+                    ),
+                    json!({ "release_time": 1.0 }),
+                )
+            ]));
+            let light = |e: &Engine| match address {
+                P1 => f64::from(dmx(e, P1)),
+                _ => f64::from(dmx(e, BAR)) * f64::from(dmx(e, address)) / 255.0,
+            };
+            up(&mut e, 1, 1.0, 0.0);
+            up(&mut e, 2, 1.0, 0.0);
+            e.tick(0.0);
+            e.release_playback(1, TICK).unwrap();
+            let mut last = 0.0;
+            for i in 1..180 {
+                let t = f64::from(i) * TICK;
+                if i == at {
+                    let k = (t - TICK) / 4.0;
+                    lower += u32::from(last < 153.0 * (1.0 - k) - 10.0);
+                    e.release_playback(2, t).unwrap();
+                }
+                e.tick(t);
+                let now = light(&e);
+                // In the tick of the Release the wave may still be on its way up, by 11 at most.
+                let most = if i == at { 12.0 } else { 1.5 };
+                assert!(
+                    i < at || now <= last + most,
+                    "{member}, let go at {at}, tick {i}: {last:.1} to {now:.1}"
+                );
+                last = now;
+            }
+        }
+        assert!(
+            lower > 3,
+            "{member}: the effect holds the light down in some of them"
+        );
+    }
+}
+
+/// FIX-223: a cell that a look keeps at 0 rises over the release time under a hand that stays on the bar, as one at 10 % does.
+#[test]
+fn prg_47_a_cell_kept_at_0_rises_over_the_release_time() {
+    for own in [0.0, 0.1] {
+        let got = cell_light(
+            json!([bar_look(1, Some(1.0), Some(own), 4.0)]),
+            170,
+            |e, i, t| match i {
+                0 => {
+                    up(e, 1, 1.0, t);
+                    select(e, &[901]);
+                    e.set_programmer_level("Dimmer", 1.0).unwrap();
+                }
+                1 => e.release_playback(1, t).unwrap(),
+                _ => (),
+            },
+        );
+        for (i, light) in got.iter().enumerate().skip(1) {
+            let k = ((i - 1) as f64 * TICK / 4.0).min(1.0);
+            let own = f64::from(own);
+            let want = 255.0 * (own + (1.0 - own) * k);
+            assert!(
+                (light - want).abs() < 2.5,
+                "{own}, tick {i}: {light:.1}, {want:.1}"
+            );
+        }
+    }
 }
