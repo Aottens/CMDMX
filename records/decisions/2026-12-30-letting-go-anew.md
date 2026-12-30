@@ -6,4 +6,7 @@
 but made that part larger; the owner chose the way with one rule. Its tests and random shows are the yardstick.
 **Reversal trigger:** the code does not get clearly smaller, or a second exception beside the virtual cell Dimmer is needed; then the built version goes in.
 
+Two choices with it (owner, 2026-12-30): two looks of different priority let go together follow the upper one, the one you saw, also when its time is
+0 and that of the hidden one is not (ENG-30); a dim cell of a bar fades evenly with the bar, where it stayed at its level first (ENG-32).
+
 Changes: 2026-12-27 — Cells without a Dimmer channel are held at their light, not at a factor (FIX-220)
