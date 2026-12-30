@@ -50,7 +50,7 @@ stays readable afterwards (sources in IDEA-57).
   the ten reviews still kept launched their reviewers in the background and returned before four of them had
   reported; #317's first round returned a placeholder finding, the others `[]`). The review's execution
   file is kept as the artifact `review-execution` for 7 days, so a review that stopped early can be read afterwards
-  (amended 2026-11-15).
+  (amended 2026-11-15). A review gets 60 minutes; one that is cut off then is *not reviewed* (amended 2026-12-30, owner: "Akkoord").
 - **ARV-04** A push that changes only `low` files keeps the earlier review: no new review runs, and the gate reads the
   last `findings.json` of the PR. So rewriting `STATE.md` or adding a record does not start another round. A push
   that changes a file a finding of the last review names, other than `STATE.md` and the `low` ones in `records/`, is reviewed again,
