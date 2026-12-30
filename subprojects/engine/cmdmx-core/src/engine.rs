@@ -825,20 +825,20 @@ impl CueFx {
     }
 
     /// FX-26, ENG-29: from `under` (given the cover the first shape came on) through the changes of a lamp's
-    /// attribute, with `left` where no shape that `counts` is; `None` when there is none at all.
+    /// attribute, with `left` where no shape is; `None` when there is none at all.
     fn shown_mix<'a, V: Copy>(
         &'a self,
         (item, attribute): (Item, &str),
         now: Timestamp,
         (under, left): (impl FnOnce(f32) -> V, V),
-        (counts, value): (impl Fn(&Run) -> bool, impl Fn(&'a Run, usize) -> V),
+        value: impl Fn(&'a Run, usize) -> V,
         lerp: impl Fn(V, V, f32) -> V,
     ) -> Option<V> {
         let shown = self.shown.get(&item)?.get(attribute)?;
         let (mut out, mut any) = (under(shown.from_cover), false);
         for c in &shown.changes {
             let shape = |key| {
-                let run = |r: &&Run| r.key == key && r.level && counts(r);
+                let run = |r: &&Run| r.key == key && r.level;
                 let on = |r| Some(value(r, r.index(item, attribute)?));
                 self.runs.iter().filter(run).find_map(on)
             };
@@ -16558,10 +16558,8 @@ fn shapes_cover(
     let under = |from: f32| fader * stored.max(from);
     let lerp = |a: f32, b: f32, k: f32| a + (b - a) * k;
     let of = (item, attribute);
-    // Only an entry that drives nothing but intensity covers.
-    let covers = |r: &Run| r.htp_only;
     let ends = (under, fader * stored);
-    fx.shown_mix(of, now, ends, (covers, |_, _| m), lerp)
+    fx.shown_mix(of, now, ends, |_, _| m, lerp)
 }
 
 /// ENG-29: [`shapes_cover`] of a list's own effects, those of the cell or else of its fixture.
@@ -16895,8 +16893,7 @@ fn playback_layer(
     if shapes {
         let value = |r, i| run_value(r, i, x);
         let of = (item, attribute);
-        let by = (|_: &Run| true, value);
-        return (l.fx).shown_mix(of, now, (|_| x, x), by, Value::lerp);
+        return (l.fx).shown_mix(of, now, (|_| x, x), value, Value::lerp);
     }
     let acting = |leaving: bool| {
         runs_acting(l.fx, item, attribute)

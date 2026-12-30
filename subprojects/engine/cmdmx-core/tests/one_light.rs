@@ -1150,9 +1150,21 @@ fn with_cues(below: &Json, above: &[&Json]) -> Run {
     r
 }
 
+thread_local! {
+    /// The shapes of [`still`] drive more than intensity.
+    static WIDER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// A sine on the Dimmer of the par that stands still (0 BPM).
 fn still(blend: &str, size: f32) -> Json {
-    json!([ { "shape": { "Wave": "Sine" }, "attributes": ["Dimmer"], "members": ["201"], "blend": blend,
+    // A dip drives nothing but intensity (FX-105).
+    let wider = WIDER.get() && blend != "Multiply";
+    let drives = if wider {
+        json!(["Dimmer", "Pan"])
+    } else {
+        json!(["Dimmer"])
+    };
+    json!([ { "shape": { "Wave": "Sine" }, "attributes": drives, "members": ["201"], "blend": blend,
         "params": { "size": size, "bpm": 0.0, "mode": "Absolute" } } ])
 }
 
@@ -1929,4 +1941,21 @@ fn fx_26_stacked_shapes_show_the_top_one_however_the_cue_was_reached() {
             );
         }
     }
+}
+
+/// ENG-29: an absolute effect that drives more than intensity gives light and covers as one on intensity alone does: every
+/// test with a shape once more with such shapes.
+#[test]
+fn eng_29_a_shape_that_also_drives_pan_covers_the_same() {
+    WIDER.set(true);
+    eng_29_a_shape_without_a_level_glides_in_with_its_playback();
+    eng_29_a_shape_and_a_dark_look_changing_over_keep_the_look_below_hidden();
+    eng_32_a_dip_acts_on_the_light_it_reaches();
+    eng_29_a_shape_in_a_later_cue_starts_from_what_is_covered_then();
+    eng_29_a_list_at_half_fader_goes_from_a_shape_to_a_level_and_back_without_a_step();
+    eng_29_a_fixed_shape_in_a_list_comes_and_goes_with_its_cue();
+    eng_28_a_timed_clear_beside_a_dip_lies_under_a_half_open_very_high();
+    fx_26_a_crossfade_of_two_shapes_makes_no_step();
+    eng_29_a_list_cue_with_a_level_and_a_shape_covers_as_far_as_the_shape_is_in();
+    eng_29_random_looks_at_half_give_half_whatever_fades();
 }
