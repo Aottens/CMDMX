@@ -230,7 +230,7 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   the Go (paired as FX-65 says), then there is no crossfade and their parameters fade as above; else the light fades from what is there to them, after the delay and over the fade in when this cue starts one of them, else in the delay out and fade out of what goes or was under it: one time for the lamp and attribute, also with several entries. So [X, Y] → [Y] and [Y] → [X, Y] with Y on top keep showing Y. A stored level that takes over keeps its own fade (CUE-13), so it may dip on the way (FIX-291). What an earlier Go
   made it show stays under the fade until that is all the way in, also with a Go on the way (FIX-290), and no longer: a chase or a looping
   list whose fades overlap without end keeps no more effects than fades that still run, and a lamp counts the newest 64 of them. A **dip**
-  (FX-105) works on the merged level, so it has a depth of its own instead: gone on the way in, it goes out from the depth it had reached.
+  (FX-105) works on the merged level, so it has a depth of its own instead: gone on the way in, it goes out from the depth it had reached at the Go, and holds that through a delay out.
 - **FX-27** Tracking (CUE-50) tracks entries per member and attribute as it tracks values; a
   blocking cue stops a tracked effect only where it holds a value or an entry of its own.
 

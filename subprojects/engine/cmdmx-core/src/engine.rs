@@ -683,8 +683,8 @@ struct Run {
     ramp: Option<(Timestamp, f32)>,
     /// The cue no longer has it: it stays while it shows somewhere, a dip while its depth goes out.
     leaving: bool,
-    /// FX-107: a dip going out over `(start, seconds)`.
-    out: Option<(Timestamp, f32)>,
+    /// FX-26: a dip going out over `(start, seconds)`, from the weight it had reached at the Go.
+    out: Option<(Timestamp, f32, f32)>,
     /// FX-87: the map and colours of the cue before, fading to the entry's over `blend`'s time.
     map_blend: Option<MapBlend>,
 }
@@ -740,7 +740,7 @@ impl Run {
         }
         let ends = |(start, fade): (Timestamp, f32)| start + f64::from(fade);
         if self.dip {
-            return Some(self.out.map_or(now, ends));
+            return Some(self.out.map_or(now, |(start, fade, _)| ends((start, fade))));
         }
         let mut last: Option<Timestamp> = None;
         for map in [&fx.shown, &fx.layers] {
@@ -765,8 +765,11 @@ impl Run {
         if let Some(b) = &mut self.blend {
             b.1 += by;
         }
-        for r in [&mut self.ramp, &mut self.out].into_iter().flatten() {
+        if let Some(r) = &mut self.ramp {
             r.0 += by;
+        }
+        if let Some(o) = &mut self.out {
+            o.0 += by;
         }
     }
 }
@@ -1137,8 +1140,8 @@ impl CueFx {
                 if dip && fade <= 0.0 && delay <= 0.0 {
                     continue;
                 }
+                a.out = dip.then(|| (now + f64::from(delay), fade, a.weight(now)));
                 a.leaving = true;
-                a.out = dip.then_some((now + f64::from(delay), fade));
             }
             runs.push(a);
         }
@@ -1179,14 +1182,13 @@ impl Run {
         p
     }
 
-    /// FX-105, 107: the weight of a dip's depth: how far it has come in, times what is left of it going out.
+    /// FX-105, 107: the weight of a dip's depth: how far it has come in; leaving, what is left of what it had reached.
     fn weight(&self, now: Timestamp) -> f32 {
-        let left = match self.out {
-            Some(out) => 1.0 - ramp_progress(Some(out), now),
+        match self.out {
+            Some((start, fade, from)) => from * (1.0 - ramp_progress(Some((start, fade)), now)),
             None if self.leaving => 0.0,
-            None => 1.0,
-        };
-        ramp_progress(self.ramp, now) * left
+            None => ramp_progress(self.ramp, now),
+        }
     }
 
     /// `level` and `dip` as the parameters are now.

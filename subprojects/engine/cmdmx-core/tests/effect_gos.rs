@@ -181,6 +181,56 @@ fn fx_26_a_go_on_the_way_goes_on_from_what_is_there() {
     }
 }
 
+/// The largest distance from the plain light before and after a Go 1 s into a fade in of 4 s, to a cue without the
+/// effect that fades it out over `out`, after `delay`.
+fn farthest(effect: &Json, channel: usize, (delay, out): (f64, f64)) -> (u8, u8) {
+    let mut l = list(
+        2,
+        "Normal",
+        vec![
+            json!({"number": 1, "values": {}, "effects": [effect], "fade_in": 4.0}),
+            json!({"number": 2, "values": {}, "delay_out": delay, "fade_out": out}),
+        ],
+    );
+    l["list"]["tracking"] = json!(false);
+    let mut e = engine(0.5, vec![l]);
+    let plain = frame(&engine_at_rest())[channel];
+    let (mut before, mut after) = (0, 0);
+    e.tick(0.0);
+    e.set_fader(2, 1.0, 1.0).unwrap();
+    for k in 40..900_u32 {
+        let t = f64::from(k) * 0.025;
+        if k == 80 {
+            e.cuelist(Some(2), ListAction::Go, t).unwrap();
+        }
+        e.tick(t);
+        let far = frame(&e)[channel].abs_diff(plain);
+        if k <= 80 {
+            before = far.max(before);
+        } else {
+            after = far.max(after);
+        }
+    }
+    (before, after)
+}
+
+/// FX-26: a dip that a Go takes away on its way in goes out from the depth it had reached; it gets no deeper first.
+#[test]
+fn fx_26_a_dip_taken_away_on_its_way_in_gets_no_deeper() {
+    let dip = still(
+        wave("Triangle"),
+        "Dimmer",
+        ("Multiply", "Replace", "Absolute"),
+    );
+    for times in [(0.0, 4.0), (0.0, 12.0), (2.0, 4.0)] {
+        let (before, after) = farthest(&dip, 0, times);
+        assert!(
+            before > 5 && after <= before + 1,
+            "{times:?}: {before} away at the Go, {after} after it"
+        );
+    }
+}
+
 // ---- random shows ----------------------------------------------------------------------------
 
 struct Show {
