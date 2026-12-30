@@ -12,6 +12,7 @@ added 2026-11-15 after #317, whose reviewers had not reported when the review re
 owner 2026-11-15**. ARV-04, ARV-06, ARV-11, ARV-13 and ARV-18 amended 2026-12-27 after #640 and #646, which stayed amber
 on a finding that was fixed (FIX-212): the rule that a fixed and recorded finding no longer weighs is the owner's choice of 2026-12-27, its limits
 are the session's, text checked by the spec reader. ARV-14 amended 2026-12-29 (owner: "Goed idee", on new functions before small fixes).
+ARV-20 added 2026-12-29 (owner: "klinkt goed, dan gaan we eerder naar de bron"), text checked by the spec reader.
 
 The owner reviews and merges every PR (gate 2) but cannot catch a defect by reading a diff (DECISIONS 2026-10-24).
 A reviewer on GitHub that did not write the code, and a fixed rule that decides from its findings and the paths,
@@ -49,7 +50,7 @@ stays readable afterwards (sources in IDEA-57).
   the ten reviews still kept launched their reviewers in the background and returned before four of them had
   reported; #317's first round returned a placeholder finding, the others `[]`). The review's execution
   file is kept as the artifact `review-execution` for 7 days, so a review that stopped early can be read afterwards
-  (amended 2026-11-15).
+  (amended 2026-11-15). A review gets 60 minutes; one that is cut off then is *not reviewed* (amended 2026-12-30, owner: "Akkoord").
 - **ARV-04** A push that changes only `low` files keeps the earlier review: no new review runs, and the gate reads the
   last `findings.json` of the PR. So rewriting `STATE.md` or adding a record does not start another round. A push
   that changes a file a finding of the last review names, other than `STATE.md` and the `low` ones in `records/`, is reviewed again,
@@ -145,6 +146,14 @@ stays readable afterwards (sources in IDEA-57).
   recording (ARV-13), not by a fix round; so is a finding whose fix is only in `low` files that start no review, by a
   `FIX-nn` task that is `done` (ARV-06, amended 2026-12-27). A finding that ARV-06 does not clear and that no push gets
   reviewed again, one that is no defect for instance, gets a new review by closing and reopening the PR; it counts as a round.
+- **ARV-20** The same kind of defect twice goes to the source. *The same kind*: it breaks the same criterion as an earlier finding, by
+  another combination of cases, in this PR or an earlier one. The session looks for it before it mends a finding: in the `FIX-nn` tasks
+  that name the criterion and in the review comments of the merged and closed PRs that name it. Then it does not mend that case alone. It
+  first writes a test that finds the whole kind and shows that it fails on the finding, and mends at the cause what the test finds. When no
+  such test can be written, or the mending needs a rule for one case more, it stops and puts the design to the owner, as ARV-11 does
+  with a fix that needs a criterion changed. The PR description names which of the two it was. This is for a finding that gets mended: one
+  that may wait is recorded as ARV-13 and ARV-14 say, and the task names the earlier one. It holds in every lane and
+  counts inside the two fix rounds of ARV-11. The session judges it; no script checks it.
 - **ARV-12** Red: the session first records the findings the PR leaves (ARV-13), then says so in chat with the gate's
   reasons, and the owner reviews and merges as today. With a confirmed blocker the owner either has it fixed in the PR
   (review and gate run again) or merges it as it is, recorded.

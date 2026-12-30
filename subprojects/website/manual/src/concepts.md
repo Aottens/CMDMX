@@ -59,7 +59,7 @@ For intensity, a look of higher priority lies over the look below **as far as it
   fader brings back the look below, not darkness. For a dark stage, use the Grand Master or blackout.
 - **You let it go** (Release, a playback group, or Clear with a time): the light glides from what is on stage to the look below, up or down,
   over the release time. Several looks let go together go in one line; a look you let go never lights up again on the way.
-- **Flash and Swop** put it fully open at once.
+- **Flash and Swop** put a single look fully open at once. A cue list or chase still comes in over its cue's fade.
 
 Two looks of the same priority do not cover each other: the highest level counts, as described under HTP.
 

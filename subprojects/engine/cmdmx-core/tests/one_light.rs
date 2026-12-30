@@ -1849,3 +1849,84 @@ fn show(playbacks: &[Json], fixed: &[usize]) -> String {
     }
     out
 }
+
+/// FX-26, FX-62: of the shapes a cue lays over each other on a lamp the last entry shows, however the cue was reached,
+/// and a Go fades from what was there to it. Random cues of stacked shapes on one lamp, Go on the way.
+#[test]
+fn fx_26_stacked_shapes_show_the_top_one_however_the_cue_was_reached() {
+    const LEVELS: [f32; 4] = [0.8, 0.2, 0.55, 0.35];
+    const WAVES: [&str; 4] = ["Sine", "Triangle", "Square", "RampUp"];
+    for seed in 0..flat_shows() {
+        let mut r = Rng(seed.wrapping_mul(15_485_863).wrapping_add(5));
+        // What the list stores for the lamp; its shapes take the place of it.
+        let stored = r.pick(&[0.0, 1.0]);
+        // The shapes that run in each cue, the top one last: an `Add` lies over the tracked ones, a `Replace` hides them.
+        let mut shapes: Vec<Vec<usize>> = vec![Vec::new()];
+        let mut cues = Vec::new();
+        for _ in 0..5 {
+            let mut runs = shapes.last().unwrap().clone();
+            let mut effects = Vec::new();
+            let replace = r.to(3) > 0;
+            for i in 0..r.to(4) {
+                let n = r.to(LEVELS.len() as u64) as usize;
+                let stack = if i == 0 && replace { "Replace" } else { "Add" };
+                if stack == "Replace" {
+                    runs.clear();
+                } else if runs.contains(&n) {
+                    continue;
+                }
+                runs.push(n);
+                effects.push(json!({ "shape": { "Wave": (WAVES[n]) },
+                    // One drives more than intensity.
+                    "attributes": if n == 2 { json!(["Dimmer", "Pan"]) } else { json!(["Dimmer"]) }, "members": ["201"],
+                    "blend": "Over", "stack": stack,
+                    "params": { "size": 0.0, "top": (LEVELS[n]), "bpm": 0.0, "mode": "Absolute" } }));
+            }
+            cues.push(
+                json!({ "values": { "201": { "Dimmer": stored } }, "effects": effects,
+                "fade_in": if cues.is_empty() { 0.0 } else { r.pick(&[0.0, 1.0, 4.0]) }, "fade_out": r.pick(&[0.0, 1.0, 4.0]) }),
+            );
+            shapes.push(runs);
+        }
+        shapes.remove(0);
+        let tops: Vec<Option<usize>> = shapes.iter().map(|s| s.last().copied()).collect();
+        let mut run = rig(&json!([ { "id": 1, "kind": "Cues", "cues": cues } ]));
+        run.fader(0.5, 1, 1.0);
+        let level = |top: Option<usize>| top.map_or(stored, |n| LEVELS[n]);
+        // The changes a lamp saw: to what, from when, how long.
+        let mut changes = vec![(level(tops[0]), 0.0, 0.0)];
+        let (mut at, mut told) = (0, Vec::new());
+        for k in 60..1000 {
+            let t = time(k);
+            // Past the loop back to the first cue nothing is asked.
+            let go = at + 1 < cues.len() && r.to(80) == 0;
+            run.at(t, |e| {
+                if go && e.cuelist(Some(1), ListAction::Go, t).is_ok() {
+                    told.push(format!("t {t}: Go"));
+                    at += 1;
+                    if tops[at] != tops[at - 1] {
+                        // What the cue brings comes in with its fade in; what was under it shows as that goes.
+                        let new = tops[at].is_some_and(|n| !shapes[at - 1].contains(&n));
+                        let fade = cues[at][if new { "fade_in" } else { "fade_out" }].as_f64();
+                        changes.push((level(tops[at]), t, fade.unwrap()));
+                    }
+                }
+            });
+            let want = changes.iter().fold(0.0, |light, (to, start, fade)| {
+                let k = if *fade > 0.0 {
+                    ((t - start) / fade).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                };
+                light + (to - light) * k as f32
+            });
+            let got = light(&run);
+            assert!(
+                (got - want).abs() <= 2.0 / 255.0,
+                "seed {seed}, t {t}: {got} for {want}\n{}\nshapes {shapes:?}\n{}",
+                told.join("\n"),
+                cues.iter().map(|c| format!("{c}\n")).collect::<String>()
+            );
+        }
+    }
+}
