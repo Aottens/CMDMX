@@ -520,6 +520,14 @@ fn memory(id: u32, priority: &str, effect: &Json, (fade_in, out): (f64, f64)) ->
         "cues": [{"values": {}, "effects": [effect], "fade_in": fade_in, "fade_out": out}]})
 }
 
+/// Fire `id`; a fader that is still up after a Release goes down first, else it fires nothing (PBK-22).
+fn fire(e: &mut Engine, id: u32, level: f32, t: f64) {
+    if e.playback_state(id).is_none_or(|s| !s.is_active()) {
+        e.set_fader(id, 0.0, t).unwrap();
+    }
+    e.set_fader(id, level, t).unwrap();
+}
+
 /// `id` goes in its time: a Release has one for the Dimmer only (PBK-47), the fader for every effect.
 fn out(e: &mut Engine, id: u32, kind: &str, t: f64) {
     match kind {
@@ -622,26 +630,23 @@ fn fx_62_a_fader_at_half_leaves_half_of_the_effect_below() {
 /// The second review of #680: a relative dimmer effect that is let go, and fired again on its way out.
 #[test]
 fn fx_62_a_look_fired_again_while_it_is_let_go_makes_no_step() {
-    for (name, low, _) in pairs() {
-        let mut e = engine(0.5, vec![memory(2, "Normal", &low, (2.0, 5.0))]);
-        if name != "dimmer" {
-            continue; // A Release has a time for the Dimmer only (PBK-47).
+    // The Dimmer: a Release has no time for the others (PBK-47).
+    let (_, low, _) = pairs().remove(1);
+    let mut e = engine(0.5, vec![memory(2, "Normal", &low, (2.0, 5.0))]);
+    let mut last: Option<Vec<u8>> = None;
+    for k in 0..400 {
+        let t = f64::from(k) * 0.025;
+        match k {
+            0 | 160 => fire(&mut e, 2, 1.0, t),
+            120 => e.release_playback(2, t).unwrap(),
+            _ => {}
         }
-        let mut last: Option<Vec<u8>> = None;
-        for k in 0..400 {
-            let t = f64::from(k) * 0.025;
-            match k {
-                0 | 160 => e.set_fader(2, 1.0, t).unwrap(),
-                120 => e.release_playback(2, t).unwrap(),
-                _ => {}
-            }
-            e.tick(t);
-            let now = frame(&e);
-            for (was, is) in last.iter().flatten().zip(&now) {
-                assert!(was.abs_diff(*is) <= 6, "{name}, {t} s: {was} to {is}");
-            }
-            last = Some(now);
+        e.tick(t);
+        let now = frame(&e);
+        for (was, is) in last.iter().flatten().zip(&now) {
+            assert!(was.abs_diff(*is) <= 6, "{t} s: {was} to {is}");
         }
+        last = Some(now);
     }
 }
 
@@ -713,7 +718,7 @@ fn takeover_fault(seed: u64) -> Option<String> {
         for (_, id, level) in acts.iter().filter(|a| a.0 == k) {
             what += &format!(" {id}: {level:?}");
             match level {
-                Some(level) => e.set_fader(*id, *level, t).unwrap(),
+                Some(level) => fire(&mut e, *id, *level, t),
                 None => out(&mut e, *id, kind, t),
             }
         }
