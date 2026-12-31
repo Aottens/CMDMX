@@ -172,7 +172,7 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   only on the attributes of the active attribute group when one is chosen; `Off` on an
   attribute (PRG Off) removes the effect on it too. `Clear` empties all entries; Clear with a time
   *t* (ENG-10) takes every entry's share in the output to 0 over *t* and then removes it, so an effect never
-  stops with a jump from Clear and an intensity goes to the look below (ENG-30).
+  stops with a jump from Clear, an intensity goes to the look below (ENG-30) and an effect below comes back as far as the entry is gone (FX-62).
 - **FX-20** Undo (`undo.md`): apply, stop, select, restart and every `effect.set` are edit steps;
   wheel turns and repeated `effect.set` of the same parameter on the same entry coalesce (UNDO-05).
   The clock is live state: undo does not rewind it.
@@ -210,9 +210,10 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   `Htp` attribute takes the place of the playback's own level of that attribute, scaled like any
   intensity (ENG-05), and that value merges with the other sources as any intensity does
   (ENG-01..04: the highest priority, then the highest value), so at *m* = 0 the playback adds
-  nothing; for every other effect the size is multiplied by *m*. So the fader shrinks a circle, a
+  nothing; of a relative effect the size is multiplied by *m*, and any other absolute effect (Pan, Zoom, a colour) comes in *m* of the way
+  from what is below it to what it gives (owner, 2026-12-31, FIX-296: not from its *Top*, which made it jump). So the fader shrinks a circle, a
   rising *m* fades an effect in over `fade_in`, and a release time fades it out; with *m* = 0 a
-  relative effect leaves the base. Amended 2026-12-08 (CYC-04, approved by owner 2026-12-08): an
+  effect leaves what is below it (FX-62). Amended 2026-12-08 (CYC-04, approved by owner 2026-12-08): an
   active playback at fader 0 with a dimmer chase no longer holds the other playbacks' fixtures at 0.
 - **FX-26** On a cue list going from cue A to cue B, per member and attribute: if B holds (or
   tracks, CUE-50) an entry with the same shape, the clock continues and size, top and BPM fade
@@ -512,12 +513,20 @@ whether it **replaces** what is below it (the default, as now) or **adds** on to
   equal priority the latest activated, the programmer at its priority (ENG-04), equal keys by playback id; within one
   owner a later entry in its list is higher, and a cue's tracked entries (FX-27) sit below its own. Going down from the
   top, every `Add` entry is taken until the first `Replace` entry, which is taken too and ends the stack; with no
-  `Replace` entry the stack ends at the base. A list whose `Replace` entry is still fading in or out (FX-26) does not
-  end it yet: until then what is below shows through, as far as the fade leaves it. (A playback that comes in or goes by its master does end it: FIX-296.) The value is then built from the bottom up: the `Replace` entry acts on
+  `Replace` entry the stack ends at the base. **A `Replace` entry hides what its owner stands over as far as it is
+  in itself** (owner, 2026-12-31, FIX-296), and ends the stack only once it is all the way in: what the owners below make of the base counts for the part it
+  is not in yet. How far it is in: the *m* of its playback (FX-25: fade in, fader, a timeline's fader), what is left of an effect that is let go (ENG-30),
+  the fade of a list's Go (FX-26), and for the programmer what a Clear with a time leaves of it (FX-19). So a movement that fades in over another takes over evenly, one with its
+  fader at 50 % leaves half of the one below (own choice: the Titan manual does not say), and as the fader closes the one below comes back in the same measure. An owner's own
+  lower `Replace` entries, tracked ones too, stay hidden. While two looks of one priority relieve each other, a lower one shows for a part. A size master (FX-55) does not
+  count: at 0 the effect stands still and hides as before. What still cuts: a movement or colour effect that does not follow the master (FX-46, `Fixed` and
+  `HtpFader`) or goes by a Release (PBK-47), Swop, Mask Shapes and shape behaviour `Ltp` (FX-47, 48, 66).
+  The value is then built from the bottom up: the `Replace` entry acts on
   the base value (ENG-14) as FX-05 says, and each `Add` entry above acts on the value below it in the same way: a
   relative one adds its offset (a `HueShift` turns the hue of the colour below), an absolute one gives its own value.
   The result is clamped once (ENG-16). Masked (FX-48) and swopped (FX-47) sources take no part, as now. A path counts
-  on Pan and Tilt alike. With every entry on `Replace` and no fade of a list only the top entry acts, which is ENG-15. Example: a cue list
+  on Pan and Tilt alike. With every entry on `Replace` and the top one all the way in only that one acts, which is ENG-15. Example of a
+  takeover: base Pan 50 %, a low look holds an effect that stands at −30 %, a high look one at +20 % with a fade in of 4 s → 20, 32.5, 45, 57.5, 70 % at 0, 1, 2, 3, 4 s. Example of a layer: a cue list
   runs a `Circle` of size 0.2 on spots 301–306 and the programmer adds a `Tilt wave` (`LineTilt`, size 0.1, `Add`):
   Tilt = base + the circle's *y* + the wave's *y*, Pan follows the circle only. A `HueShift` added on a `Rainbow` turns
   the rainbow's hue. Tests `fx_62_…`.

@@ -15336,8 +15336,9 @@ impl Layer<'_> {
     }
 
     /// Does a `Replace` entry end the stack here: does what is under it no longer matter, and how many `Add`
-    /// entries act above it. A playback's ends it when from its last change that is all the way in on, every change
-    /// starts with a `Replace` run (else one still fades in or out over the layers below).
+    /// entries act above it. Only what is all the way in does: the programmer's entry while no timed Clear runs on it, a
+    /// playback at a full master and not on its way out, and of a list from its last change that is all the way in on, every
+    /// change with a `Replace` run first.
     fn shape(
         &self,
         src: &EffectSources,
@@ -15350,7 +15351,11 @@ impl Layer<'_> {
                 let acting =
                     || programmer_acting(src, item, attribute).map(|(n, e, _)| (n, e.stack));
                 let from = last_replace(acting());
-                (from.is_some(), adds_above(acting(), from))
+                let whole = |n: usize| {
+                    let live = src.programmer.get(n).and_then(|e| src.live.get(&e.id));
+                    live.is_some_and(|l| l.fade.is_none())
+                };
+                (from.is_some_and(whole), adds_above(acting(), from))
             }
             Layer::Playback(l) => {
                 let now = l.fall.unwrap_or(now);
@@ -15368,11 +15373,8 @@ impl Layer<'_> {
                 let adds = (from().flat_map(|c| &c.to))
                     .filter(|k| stack(k) == Some(effect::Stack::Add))
                     .count();
-                // ENG-30: a fall never ends the stack: what is under it shows through more and more.
-                (
-                    l.fall.is_none() && whole.is_some() && from().all(replaces),
-                    adds,
-                )
+                let ends = l.m * l.left >= 1.0 && whole.is_some() && from().all(replaces);
+                (ends, adds)
             }
         }
     }
@@ -15399,12 +15401,13 @@ fn entry_value(
     }
 }
 
-/// FX-62: the programmer's entries on `x`, from its topmost `Replace` entry up; `None` when none
-/// has live state. The fade of a timed Clear (FX-19) is the weight of an entry's step.
+/// FX-62: the programmer's entries on `x`, from its topmost `Replace` entry (which acts on `base`) up; `None` when
+/// none has live state. The fade of a timed Clear (FX-19) is the weight of an entry's step.
 fn programmer_layer(
     src: &EffectSources,
     (item, attribute): (Item, &str),
     (x, round, now, raw): (Value, f32, Timestamp, bool),
+    base: Value,
     resolve: &dyn Fn(Stored) -> Value,
 ) -> Option<Value> {
     let from = last_replace(programmer_acting(src, item, attribute).map(|(n, e, _)| (n, e.stack)))
@@ -15420,7 +15423,15 @@ fn programmer_layer(
             (raw, entry.blend),
             entry,
             (&p, i, clock_of(entry, &live.members, &live.clock, i)),
-            (attribute, y, round),
+            (
+                attribute,
+                if entry.stack == effect::Stack::Replace {
+                    base
+                } else {
+                    y
+                },
+                round,
+            ),
             resolve,
         );
         y = y.lerp(v, live.fade.as_ref().map_or(1.0, |f| 1.0 - f.progress(now)));
@@ -15430,10 +15441,12 @@ fn programmer_layer(
 }
 
 /// FX-25, 26, 62: a playback's effects on one attribute on `x`: through what its Gos brought ([`CueFx::layers`]),
-/// each change to its topmost `Replace` run, on the stack's `base`, and the `Add` runs above it, all multiplied by
-/// *m*. On an `Htp` attribute an absolute run is a shape of intensity (FX-63): the layers leave it out, and with
-/// `shapes` only those runs count (the topmost, whatever its stack), scaled by *m* like an intensity, without the
-/// `Add` runs; `None` when there is none. `adds_elsewhere`: another layer of the stack has `Add` entries.
+/// each change to its topmost `Replace` run and the `Add` runs above it: a relative one with its size times *m*,
+/// an absolute one *m* of the way from what it acts on to what it gives. The `Replace` run
+/// acts on the stack's `base`; what the layers below make of that counts for the part it is not in yet. On an `Htp`
+/// attribute an absolute run is a shape of intensity (FX-63): the layers leave it out, and with `shapes` only those runs
+/// count (the topmost, whatever its stack), scaled by *m* like an intensity, without the `Add` runs; `None` when there is
+/// none. `adds_elsewhere`: another layer of the stack has `Add` entries.
 fn playback_layer(
     src: &EffectSources,
     l: &PlaybackLayer,
@@ -15450,8 +15463,8 @@ fn playback_layer(
             ShapeSizeSource::Size(n) => effect::SizeSource::Size(n),
             ShapeSizeSource::Entry => p.size_source,
         });
-        let intensity = shapes && p.mode == effect::Mode::Absolute;
-        if !intensity {
+        let absolute = p.mode == effect::Mode::Absolute;
+        if !absolute {
             p.size *= l.m;
         }
         // FX-63: a shape takes the place of the level, whatever its blend.
@@ -15467,10 +15480,10 @@ fn playback_layer(
             (attribute, x, round),
             resolve,
         );
-        if intensity {
-            v.scaled(l.m)
-        } else {
-            v
+        match (absolute, shapes) {
+            (true, true) => v.scaled(l.m),
+            (true, false) => x.lerp(v, l.m),
+            (false, _) => v,
         }
     };
     // A shape takes the place of the level whatever its stack.
@@ -15491,8 +15504,16 @@ fn playback_layer(
         let raw =
             raw && (adds_elsewhere || runs().any(|(r, _)| r.entry.stack == effect::Stack::Add));
         Some(runs().fold(x, |v, (r, i)| {
-            let replaces = r.entry.stack == effect::Stack::Replace;
-            run_value(r, i, if replaces { base } else { v }, raw)
+            if r.entry.stack == effect::Stack::Add {
+                return run_value(r, i, v, raw);
+            }
+            // What the layers below make of the base counts for the part that this one is not in yet.
+            let v = run_value(r, i, base, raw).with_rest(x, base, 1.0 - l.m);
+            if raw {
+                v
+            } else {
+                effect::clamp01(v)
+            }
         }))
     };
     let of = (item, attribute);
@@ -15589,7 +15610,7 @@ fn stack_up(
     let mut apply = |layer: Layer| {
         let at = (value, round, now, bottom.adds > 0);
         let v = match layer {
-            Layer::Programmer => programmer_layer(src, (item, attribute), at, resolve),
+            Layer::Programmer => programmer_layer(src, (item, attribute), at, base, resolve),
             Layer::Playback(l) => {
                 let own = || layer.shape(src, item, attribute, now).1;
                 let elsewhere = bottom.adds > 0 && bottom.adds > own();
@@ -15623,10 +15644,9 @@ fn stack_up(
 ///
 /// The sources are ordered (ENG-15, ADR-012): the highest priority, then the latest activation;
 /// the programmer sits at `Priority::Programmer` and wins a tie. From the top down, the stack
-/// reaches the first source that holds a `Replace` entry on the attribute (a playback's: once no
-/// change of its Gos still fades over what is under it, see [`Layer::shape`]); that source's topmost
-/// `Replace` entry gives the value from `base`, and the `Add` entries above it, in each source up
-/// to the top, work on that value in turn. With no `Replace` entry at all the value starts at
+/// reaches the first source that holds a `Replace` entry on the attribute that is all the way in
+/// (see [`Layer::shape`]); that source's topmost `Replace` entry gives the value from `base`, one above it that is in
+/// for a part leaves the rest of what is below, and the `Add` entries above it, in each source up to the top, work on that value in turn. With no `Replace` entry at all the value starts at
 /// `base`. Each effect works on the value below it. It is clamped once, at the end, when the stack
 /// holds an `Add` entry; without one every effect is clamped as it was before layers (FX-67).
 /// The programmer's fades out while a timed Clear runs (FX-19). A playback's follows its master

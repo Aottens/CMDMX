@@ -67,6 +67,19 @@ impl Value {
         }
     }
 
+    /// FX-62: `self` with `part` of what lies between `base` and `below` on top, per component. Mixed kinds give `self`.
+    pub(crate) fn with_rest(self, below: Value, base: Value, part: f32) -> Value {
+        match (self, below, base) {
+            (Value::Level(v), Value::Level(a), Value::Level(b)) => Value::Level(v + (a - b) * part),
+            (Value::Colour(v), Value::Colour(a), Value::Colour(b)) => Value::Colour(TargetColour {
+                r: v.r + (a.r - b.r) * part,
+                g: v.g + (a.g - b.g) * part,
+                b: v.b + (a.b - b.b) * part,
+            }),
+            _ => self,
+        }
+    }
+
     /// The first component outside 0.0..=1.0 (or NaN), if any.
     pub fn out_of_range(&self) -> Option<f32> {
         let bad = |v: &f32| !(0.0..=1.0).contains(v);

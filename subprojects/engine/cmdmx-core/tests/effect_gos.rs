@@ -1,5 +1,6 @@
 //! FX-26, FIX-295: a Go of a cue list never makes its effects step, whatever still fades. Movement, colour, relative
 //! dimmer effects and dips; intensity shapes have their own random shows in `one_light.rs`.
+//! FX-62, FIX-296: nor does an effect that comes in or goes by its master over another.
 
 #![allow(
     clippy::panic,
@@ -8,6 +9,7 @@
     clippy::indexing_slicing
 )]
 
+use cmdmx_core::effect::{EffectApply, EffectSet};
 use cmdmx_core::engine::{Engine, PlaybackSettingsChange};
 use cmdmx_core::playback::{CueNumber, ListAction};
 use cmdmx_core::scenario::{build_engine, Scenario};
@@ -508,4 +510,246 @@ fn fx_26_random_gos_make_no_step() {
 #[test]
 fn fx_26_random_gos_over_another_list_make_no_step() {
     sweep(0..shows(), true);
+}
+
+// ---- one effect over another, by its master (FX-62) ---------------------------------------------
+
+/// A memory with only `effect`, its fade in and its time out: by a Release, or by the fader to 0 (mode 1).
+fn memory(id: u32, priority: &str, effect: &Json, (fade_in, out): (f64, f64)) -> Json {
+    json!({"id": id, "priority": priority, "fader_mode": 1, "release_time": out,
+        "cues": [{"values": {}, "effects": [effect], "fade_in": fade_in, "fade_out": out}]})
+}
+
+/// Fire `id`; a fader that is still up after a Release goes down first, else it fires nothing (PBK-22).
+fn fire(e: &mut Engine, id: u32, level: f32, t: f64) {
+    if e.playback_state(id).is_none_or(|s| !s.is_active()) {
+        e.set_fader(id, 0.0, t).unwrap();
+    }
+    e.set_fader(id, level, t).unwrap();
+}
+
+/// `id` goes in its time: a Release has one for the Dimmer only (PBK-47), the fader for every effect.
+fn out(e: &mut Engine, id: u32, kind: &str, t: f64) {
+    match kind {
+        "dimmer" => e.release_playback(id, t).unwrap(),
+        _ => e.set_fader(id, 0.0, t).unwrap(),
+    }
+}
+
+/// A lower and a higher effect that stand still on each kind of attribute.
+fn pairs() -> Vec<(&'static str, Json, Json)> {
+    let over = ("Over", "Replace", "Relative");
+    let size = |mut e: Json, s: f64| {
+        e["params"]["size"] = json!(s);
+        e
+    };
+    let mix = |phase: f64| {
+        let mut e = still(
+            json!({"Colour": "ColourMix"}),
+            "Colour",
+            ("Over", "Replace", "Absolute"),
+        );
+        e["colours"] = json!([{"r": 1.0, "g": 0.0, "b": 0.2}, {"r": 0.0, "g": 1.0, "b": 0.5}]);
+        e["params"]["phase"] = json!(phase);
+        size(e, 1.0)
+    };
+    let two = |attribute: &str| {
+        (
+            still(wave("Triangle"), attribute, over),
+            size(still(wave("RampDown"), attribute, over), 0.7),
+        )
+    };
+    // Down from a top of its own, whatever lies below.
+    let mut absolute = still(wave("RampDown"), "Pan", ("Over", "Replace", "Absolute"));
+    absolute["params"]["top"] = json!(0.8);
+    let ((a, b), (c, d)) = (two("Pan"), two("Dimmer"));
+    let lower = a.clone();
+    vec![
+        ("movement", a, b),
+        ("dimmer", c, d),
+        ("colour", mix(0.0), mix(170.0)),
+        ("absolute", lower, absolute),
+    ]
+}
+
+/// The light at `t` with the memories fired as `on` says: when, which, how high.
+fn seen(playbacks: &[Json], on: &[(f64, u32, f32)], until: f64) -> Vec<Vec<u8>> {
+    let mut e = engine(0.5, playbacks.to_vec());
+    let mut out = Vec::new();
+    for k in 0..=(until / 0.025).round() as usize {
+        let t = k as f64 * 0.025;
+        for &(_, id, level) in on.iter().filter(|o| (o.0 / 0.025).round() as usize == k) {
+            e.set_fader(id, level, t).unwrap();
+        }
+        e.tick(t);
+        out.push(frame(&e));
+    }
+    out
+}
+
+/// `part` of the way from `a` to `b`, within `off`.
+fn between(got: &[u8], (a, b): (&[u8], &[u8]), part: f64, off: f64, what: &str) {
+    for ((g, a), b) in got.iter().zip(a).zip(b) {
+        let want = f64::from(*a) + (f64::from(*b) - f64::from(*a)) * part;
+        assert!(
+            (f64::from(*g) - want).abs() <= off,
+            "{what} at {part}: {g}, not {want}"
+        );
+    }
+}
+
+#[test]
+fn fx_62_an_effect_that_fades_in_takes_over_evenly_from_the_one_below() {
+    for (name, low, high) in pairs() {
+        for priority in ["Normal", "High"] {
+            let looks = [
+                memory(2, "Normal", &low, (0.0, 0.0)),
+                memory(3, priority, &high, (4.0, 0.0)),
+            ];
+            let below = seen(&looks, &[(0.0, 2, 1.0)], 1.0).pop().unwrap();
+            let over = seen(&looks, &[(0.0, 3, 1.0)], 5.0).pop().unwrap();
+            assert_ne!(below, over, "{name}");
+            let got = seen(&looks, &[(0.0, 2, 1.0), (1.0, 3, 1.0)], 6.0);
+            for (t, part) in [(1.0, 0.0), (2.0, 0.25), (3.0, 0.5), (4.0, 0.75), (5.0, 1.0)] {
+                let at = &got[(t / 0.025_f64).round() as usize];
+                between(at, (&below, &over), part, 3.0, name);
+            }
+        }
+    }
+}
+
+#[test]
+fn fx_62_a_fader_at_half_leaves_half_of_the_effect_below() {
+    for (name, low, high) in pairs() {
+        let looks = [
+            memory(2, "Normal", &low, (0.0, 0.0)),
+            memory(3, "Normal", &high, (0.0, 0.0)),
+        ];
+        let at = |on: &[(f64, u32, f32)]| seen(&looks, on, 1.0).pop().unwrap();
+        let (below, over) = (at(&[(0.0, 2, 1.0)]), at(&[(0.0, 3, 1.0)]));
+        let got = at(&[(0.0, 2, 1.0), (0.5, 3, 0.5)]);
+        between(&got, (&below, &over), 0.5, 3.0, name);
+    }
+}
+
+/// The second review of #680: a relative dimmer effect that is let go, and fired again on its way out.
+#[test]
+fn fx_62_a_look_fired_again_while_it_is_let_go_makes_no_step() {
+    // The Dimmer: a Release has no time for the others (PBK-47).
+    let (_, low, _) = pairs().remove(1);
+    let mut e = engine(0.5, vec![memory(2, "Normal", &low, (2.0, 5.0))]);
+    let mut last: Option<Vec<u8>> = None;
+    for k in 0..400 {
+        let t = f64::from(k) * 0.025;
+        match k {
+            0 | 160 => fire(&mut e, 2, 1.0, t),
+            120 => e.release_playback(2, t).unwrap(),
+            _ => {}
+        }
+        e.tick(t);
+        let now = frame(&e);
+        for (was, is) in last.iter().flatten().zip(&now) {
+            assert!(was.abs_diff(*is) <= 6, "{t} s: {was} to {is}");
+        }
+        last = Some(now);
+    }
+}
+
+/// FX-19: a timed Clear of the hand's effect gives the one of a look back in the same measure.
+#[test]
+fn fx_62_a_timed_clear_gives_the_effect_below_back_evenly() {
+    let (_, low, _) = pairs().remove(2);
+    let looks = [memory(2, "Normal", &low, (0.0, 0.0))];
+    let below = seen(&looks, &[(0.0, 2, 1.0)], 1.0).pop().unwrap();
+    let mut e = engine(0.5, looks.to_vec());
+    e.set_fader(2, 1.0, 0.0).unwrap();
+    e.tick(0.0);
+    e.select_fixture(1).unwrap();
+    e.select_fixture(2).unwrap();
+    e.effect_apply(&EffectApply::Look("Rainbow".into()))
+        .unwrap();
+    e.effect_set(EffectSet::Bpm(0.0)).unwrap();
+    e.tick(0.025);
+    let hand = frame(&e);
+    assert_ne!(hand, below);
+    e.clear_timed(4.0, None).unwrap();
+    for k in 1..=200 {
+        let t = 0.025 + f64::from(k) * 0.025;
+        e.tick(t);
+        // The clock of the Clear starts at its first tick.
+        let part = (f64::from(k - 1) * 0.025 / 4.0).min(1.0);
+        between(&frame(&e), (&hand, &below), part, 4.0, "clear");
+    }
+}
+
+/// Looks with an effect each, fired, let go and fired again over one another, with fades of 1 s and more.
+fn takeover_fault(seed: u64) -> Option<String> {
+    let r = &mut Rng(seed.wrapping_mul(6271).wrapping_add(11));
+    let kinds = pairs();
+    let (kind, a, b) = &kinds[r.to(kinds.len() as u64) as usize];
+    let count = 2 + r.to(2) as u32;
+    let looks: Vec<Json> = (0..count)
+        .map(|n| {
+            let mut e = r.pick(&[a, b]).clone();
+            // `Add` entries that leave the range of the channel are clamped once (FX-62).
+            if e["attributes"][0] != "Colour" {
+                e["params"]["size"] = json!(r.pick(&[0.1, 0.25]));
+                e["stack"] = json!(r.pick(&["Replace", "Replace", "Add"]));
+            }
+            e["params"]["phase"] = json!(r.pick(&[0.0, 90.0, 180.0, 260.0]));
+            let priority = r.pick(&["Normal", "Normal", "High"]);
+            let times = (r.pick(&[1.0, 2.0, 4.0]), r.pick(&[1.0, 2.0, 5.0]));
+            memory(2 + n, priority, &e, times)
+        })
+        .collect();
+    let mut acts = Vec::new();
+    for id in 2..2 + count {
+        let (mut k, mut on) = (r.to(80), false);
+        while k < 480 {
+            on = !on;
+            // A fader pushed up on its way out moves the light by hand: it waits until the look is gone.
+            if on && *kind != "dimmer" {
+                k += 200;
+            }
+            acts.push((k, id, on.then(|| r.pick(&[1.0, 1.0, 0.5]))));
+            k += 1 + r.to(160);
+        }
+    }
+    let mut e = engine(0.5, looks);
+    let mut last: Option<Vec<u8>> = None;
+    for k in 0..800_u64 {
+        let t = k as f64 * 0.025;
+        let mut what = String::new();
+        for (_, id, level) in acts.iter().filter(|a| a.0 == k) {
+            what += &format!(" {id}: {level:?}");
+            match level {
+                Some(level) => fire(&mut e, *id, *level, t),
+                None => out(&mut e, *id, kind, t),
+            }
+        }
+        e.tick(t);
+        let now = frame(&e);
+        for (a, (was, is)) in last.iter().flatten().zip(&now).enumerate() {
+            if was.abs_diff(*is) > 24 {
+                let name = NAMES[a % NAMES.len()];
+                return Some(format!("tick {k} ({what}) {name}: {was} to {is}"));
+            }
+        }
+        last = Some(now);
+    }
+    None
+}
+
+#[test]
+fn fx_62_random_looks_with_effects_over_each_other_make_no_step() {
+    let faults: Vec<String> = (0..shows())
+        .filter_map(|seed| Some(format!("show {seed}, {}", takeover_fault(seed)?)))
+        .collect();
+    let some: Vec<&String> = faults.iter().take(12).collect();
+    assert!(
+        faults.is_empty(),
+        "{} of {}: {some:#?}",
+        faults.len(),
+        shows()
+    );
 }
