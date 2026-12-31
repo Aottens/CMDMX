@@ -62,8 +62,8 @@ ones already work so (PBK-15, 20, 21).
     1 s and the other fired with `fade_in` 4 s, over a Normal look at full → dark throughout.
 - **ENG-30** **Letting go is the fader going down by itself.** (Amends PBK-47, PBK-25, FX-24, FX-108.) A look that is let go stays in the merge of
   ENG-28, at its own priority, as it was at that moment. Its level and its cover, from what the merge gave them, both go evenly to 0 over its
-  release time; then it is gone. Its faders and fades stand still at that moment, its dips and intensity effects run on and shrink with
-  it. Nothing else is kept: no light on stage, no note of what lay above or below it. A playback group does so in the time of PBK-25, a timed
+  release time; then it is gone. Its faders and fades stand still at that moment, its effects, of whatever attribute, run on and shrink with
+  it, whatever *Shape size* says (FX-46). Nothing else is kept: no light on stage, no note of what lay above or below it. A playback group does so in the time of PBK-25, a timed
   Clear with what the hand held (ENG-10).
   - Release time 0 is at once. A second Release or Clear does not hurry what is on its way out, as before; a new value, a look that covers, the
     Grand Master or blackout does change it. What has neither level, cover nor effect at that moment (a fader at 0) leaves nothing behind.
@@ -143,8 +143,8 @@ ones already work so (PBK-15, 20, 21).
   scenario produce the same effect output. Reworded by ADR-011 (approved by owner 2026-10-29, `effects.md`
   FX-09): "its own start time only" would make a tempo change jump the phase.
 - **ENG-18** The held `Ltp` value (ENG-07) is the base value, never base + offset: when the effect
-  stops (its source released or killed, the reference removed), the attribute returns to its base
-  value in the next tick, or fades to it as `effects.md` will define.
+  stops (its source killed, the reference removed), the attribute returns to its base
+  value in the next tick; of a source that is released it shrinks to it (ENG-30).
 - **ENG-19** The Take Over pass of GRM-10 compares the master level with the mastered output,
   effect included (what is on stage).
 

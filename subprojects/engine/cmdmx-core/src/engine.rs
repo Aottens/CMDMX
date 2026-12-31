@@ -1052,11 +1052,9 @@ impl CueFx {
                 a.entry.drop_members(|m| hold.contains(m));
             }
             if !rest.members.is_empty() {
-                // FX-108: fired again during a fall, an effect on the intensity keeps its clock.
-                let intensity = htp_only(&rest);
+                // FX-108: fired again during a fall, an effect keeps its clock.
                 let fall = falls.iter().rev().find(|f| {
-                    intensity
-                        && f.entry.shape == rest.shape
+                    f.entry.shape == rest.shape
                         && f.entry.attributes == rest.attributes
                         && f.entry.steps == rest.steps
                         && rest.members.iter().any(|m| f.entry.members.contains(m))
@@ -15284,11 +15282,7 @@ fn layer_of<'a>(
     merged: Option<Candidate>,
 ) -> Option<PlaybackLayer<'a>> {
     let (playback, state) = (src.playback(id)?, src.state(id)?);
-    let fall = src.fall(id);
-    // ENG-30: a fall counts for `Htp` attributes only.
-    if fall.is_some() && !htp {
-        return None;
-    }
+    let of = src.fall(id).map_or(id, |f| f.of);
     let activated = state.activated?;
     if stopped(src, id, activated, (item.fixture, group, htp)) {
         return None;
@@ -15299,7 +15293,7 @@ fn layer_of<'a>(
         && merged.is_some_and(|c| {
             c.priority >= playback.priority
                 && c.activated > fx.started
-                && c.via.playback.map(|(p, _)| p) != Some(id)
+                && c.via.playback.map(|(p, _)| p) != Some(of)
         })
     {
         return None;
@@ -15317,7 +15311,7 @@ fn layer_of<'a>(
         fx,
         m,
         size: playback.shape_size_source,
-        fall: fall.map(|f| f.at),
+        fall: src.fall(id).map(|f| f.at),
         left: state.left(),
     })
 }
@@ -15958,7 +15952,7 @@ fn merge_attribute(
         let Some(activated) = state.activated else {
             continue;
         };
-        // ENG-30: a fall counts for `Htp` attributes only.
+        // ENG-30: of a fall only the `Htp` levels are here; its `Ltp` values glide back by PBK-20.
         if attr.kind == AttributeKind::Ltp && src.of(id) != id {
             continue;
         }

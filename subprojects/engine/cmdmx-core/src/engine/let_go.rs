@@ -143,17 +143,13 @@ impl Engine {
         Some(was)
     }
 
-    /// ENG-30: has it a level or a cover above 0, or an effect, on some `Htp` attribute?
+    /// ENG-30: has it an effect, or a level or a cover above 0 on some `Htp` attribute?
     fn leaves_fall(&self, id: PlaybackId, state: &PlaybackState, now: Timestamp) -> bool {
         let Some(playback) = self.playbacks.get(&id) else {
             return false;
         };
-        let effect = self.cue_fx.get(&id).is_some_and(|fx| {
-            fx.runs.iter().any(|r| {
-                (r.entry.attributes.iter()).any(|a| r.entry.members.iter().any(|&m| self.htp(m, a)))
-            })
-        });
-        if effect {
+        let runs = self.cue_fx.get(&id).map(|fx| &fx.runs);
+        if runs.is_some_and(|runs| runs.iter().any(|r| !r.entry.members.is_empty())) {
             return true;
         }
         let shows = |item: Item, name: &str, stored: Option<Stored>| {

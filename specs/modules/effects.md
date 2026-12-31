@@ -203,8 +203,8 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   deleted palette leaves its last parameters in the entry (as a value reference's fallback).
 
 ### Playback
-- **FX-24** *(a released dip or intensity effect fades out: ENG-30, FX-108)* A cue's entries start when the cue fires (FX-09) and stop with their source (kill,
-  release, the next cue that does not track them). They act through ENG-15 at the playback's
+- **FX-24** *(the effects of a look that is let go run out: ENG-30, FX-108)* A cue's entries start when the cue fires (FX-09) and stop with their source (a kill,
+  the next cue that does not track them); on a release they run out with it (ENG-30). They act through ENG-15 at the playback's
   priority.
 - **FX-25** *(a dip takes the place of no level: FX-105)* The playback's *m* (PBK-15..17, CUE-31) scales an entry: an absolute effect on an
   `Htp` attribute takes the place of the playback's own level of that attribute, scaled like any
@@ -520,7 +520,8 @@ whether it **replaces** what is below it (the default, as now) or **adds** on to
   fader at 50 % leaves half of the one below (own choice: the Titan manual does not say), and as the fader closes the one below comes back in the same measure. An owner's own
   lower `Replace` entries, tracked ones too, stay hidden. While two looks of one priority relieve each other, a lower one shows for a part. A size master (FX-55) does not
   count: at 0 the effect stands still and hides as before. What still cuts: a movement or colour effect that does not follow the master (FX-46, `Fixed` and
-  `HtpFader`) or goes by a Release (PBK-47), Swop, Mask Shapes and shape behaviour `Ltp` (FX-47, 48, 66).
+  `HtpFader`) when it is fired or ended by the fader, a release time of 0, a playback group
+  that takes a look out at once (PBK-25), Swop, Mask Shapes and shape behaviour `Ltp` (FX-47, 48, 66).
   The value is then built from the bottom up: the `Replace` entry acts on
   the base value (ENG-14) as FX-05 says, and each `Add` entry above acts on the value below it in the same way: a
   relative one adds its offset (a `HueShift` turns the hue of the colour below), an absolute one gives its own value.
@@ -909,8 +910,10 @@ edited shape file subtracts.
   fade-in, Flash, Swop.
 - **FX-108** **Letting go** (amends FX-24, FX-26, FX-92, PBK-47). A dip that is released (PBK-22, 23, 52, CUE-17) runs
   on while *m* falls evenly from its value then to 0 over the release time, so the light comes back in that time and not
-  at once; fired again meanwhile, it keeps its clock and its depth is the greater of the fall and the new *m*. An intensity shape
-  and a relative effect on an intensity run on, shrink and keep their clock in the same way. A look and a dip let go together each go by themselves
+  at once; fired again meanwhile, it keeps its clock and its depth is the greater of the fall and the new *m*. Every other
+  effect, on an intensity, a movement or a colour, runs on, shrinks and keeps its clock in the same way (owner, 2026-12-31, FIX-307): a circle
+  let go over 4 s is half as wide after 2 s, and an effect below comes back in that measure (FX-62). Fired again meanwhile it runs beside
+  the one on its way out (ENG-30), so with a fade in of 0 an `Add` layer counts double at first (FIX-308). The Titan manual pages we read do not say what shapes do on a release: our own choice. A look and a dip let go together each go by themselves
   (ENG-30), so let go in the dark moment of the wave the light swells once before it goes: a look at full with a dip of 5 s a wave, let go over 10 s
   at the bottom, beside a look at 40 % of the same priority → 0, 37, 74, 65, 36, 25, 40 % at 0, 1, 2, 3, 4, 5, 10 s. A kill by the fader has no dip left. A playback
   group (PBK-25) ends it as it ends an intensity: over `fade_out` in fader mode 1, else at once. On a Go a dip fades in
