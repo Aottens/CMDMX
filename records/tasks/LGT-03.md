@@ -1,6 +1,6 @@
 # LGT-03
 
-Status: todo
+Status: doing
 Size: S
 Group: one-light
 Spec: ENG-33, TML-09
