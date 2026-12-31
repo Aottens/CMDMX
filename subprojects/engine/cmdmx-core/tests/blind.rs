@@ -364,7 +364,7 @@ fn prg_107_a_value_only_the_frozen_programmer_held_fades_out() {
     e.tick(1.0);
     e.tick(2.0);
     assert_near(&e, 5, 128);
-    assert_near(&e, 9, 128);
+    assert_near(&e, 9, 179); // over the playback's 0.4
     e.tick(3.0);
     assert_eq!(dmx(&e, 5), 0);
     assert_eq!(dmx(&e, 9), 102, "HTP: the playback's 0.4 stays");

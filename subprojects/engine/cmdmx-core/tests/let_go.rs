@@ -372,16 +372,16 @@ fn eng_30_hard_cases_on_a_lamp() {
             (6.0, 0.0),
         ],
     );
-    // 8c: a Low full look and its dip, let go together.
-    let one = [moved(
+    // 8c: a Low full look and its dip on a playback of its own, let go together.
+    let two = [
         look(1, "Low", &[(PAR, 1.0)], 4.0),
-        PAR,
-        0.8,
-        30.0,
-        false,
-    )];
-    let up_1 = |e: &mut Engine, t: f64| up(e, 1, t);
-    let got = play(&one, PAR, 6.0, &[(0.0, &up_1), (1.5, &low)]);
+        moved(look(2, "Low", &[], 2.0), PAR, 0.8, 30.0, false),
+    ];
+    let both = |e: &mut Engine, t: f64| {
+        e.release_playback(1, t).unwrap();
+        e.release_playback(2, t).unwrap();
+    };
+    let got = play(&two, PAR, 6.0, &[(0.0, &start), (1.5, &both)]);
     gives(
         &got,
         &[
@@ -884,5 +884,21 @@ fn prg_107_random_clears_with_blind_go_without_a_step() {
             ..Has::default()
         },
         0,
+    );
+}
+
+/// FIX-304: a dip on a whole fixture skips a cell with a value of its own, and a relative effect needs a level: both turn on or off
+/// at once as the last level on a lamp ends. Counted, so that it does not grow.
+#[test]
+fn eng_32_random_effects_that_switch_step_as_seldom_as_they_did() {
+    let (dips, hand, switches) = (true, true, true);
+    at_most(
+        Has {
+            dips,
+            hand,
+            switches,
+            ..Has::default()
+        },
+        shows() as usize * 7 / 200,
     );
 }

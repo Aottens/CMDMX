@@ -228,6 +228,8 @@ struct Live {
     goal: f32,
     flash: bool,
     by_flash: bool,
+    /// Its level and cover at the last tick.
+    shown: (f32, f32),
 }
 
 struct Fall {
@@ -379,12 +381,13 @@ impl<'a> Model<'a> {
         let l = &mut self.live[i];
         (l.on, l.start, l.next) = (Some(k), k, 0);
         l.fade = if at_once { 0.0 } else { look.fade_in };
-        (l.from, l.to) = ((0.0, cover), look.level);
+        (l.from, l.to, l.shown) = ((0.0, cover), look.level, (0.0, 0.0));
     }
 
     fn let_go(&mut self, i: usize, k: u32) {
         let look = &self.show.looks[i];
-        let mut from = self.item(i, k);
+        // What the last tick showed.
+        let mut from = self.live[i].shown;
         if look.what == What::Dip {
             let depth = look.level * from.1;
             self.dips.push((look.priority, depth, k, look.release));
@@ -498,6 +501,9 @@ impl<'a> Model<'a> {
         }
         for (p, part) in self.parts(k, false).iter().enumerate() {
             self.wide[p] = self.widest(part);
+        }
+        for i in 0..self.live.len() {
+            self.live[i].shown = self.item(i, k);
         }
         Tick { light, cut, full }
     }
@@ -1472,14 +1478,23 @@ fn eng_30_a_low_look_fired_meanwhile_comes_in_as_the_high_one_leaves() {
 fn eng_30_a_shape_without_a_level_glides_back_too() {
     let look = json!({ "values": { "201": { "Dimmer": 1.0 } } });
     let shape = json!({ "values": {}, "effects": still("Over", 0.5) });
-    let mut r = with_cues(&look, &[&shape]);
-    r.fader(1.0, 2, 1.0);
-    r.to(1.5);
-    let level = light(&r);
-    assert!(level < 0.8, "the shape is below the look: {level}");
-    r.release(2.0, &[2]);
-    r.is(3.0, (1.0 + level) / 2.0);
-    r.is(4.0, 1.0);
+    for list in [false, true] {
+        let mut r = with_cues(&look, &[&shape]);
+        if list {
+            let p = r.0.playback(2).unwrap().clone();
+            r.0.add_playback(Playback {
+                kind: Kind::Cues,
+                ..p
+            });
+        }
+        r.fader(1.0, 2, 1.0);
+        r.to(1.5);
+        let level = light(&r);
+        assert!(level < 0.8, "the shape is below the look: {level}");
+        r.release(2.0, &[2]);
+        r.is(3.0, (1.0 + level) / 2.0);
+        r.is(4.0, 1.0);
+    }
 }
 
 #[test]

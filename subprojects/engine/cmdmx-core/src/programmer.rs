@@ -583,6 +583,10 @@ pub(crate) struct Fade {
     pub(crate) duration: f32,
     /// Set by the first tick after the apply.
     pub(crate) start: Option<Timestamp>,
+    /// ENG-10: the cover at the start (`Htp`); 0 for a value that comes in (PRG-107).
+    pub(crate) cover: f32,
+    /// ENG-10: a virtual cell Dimmer's clear: a touch on the whole fixture leaves it.
+    pub(crate) alone: bool,
 }
 
 impl Fade {
@@ -596,6 +600,11 @@ impl Fade {
     pub(crate) fn progress(&self, now: Timestamp) -> f32 {
         self.elapsed(now)
             .map_or(0.0, |e| (e / self.duration).min(1.0))
+    }
+
+    /// ENG-28: the cover of a value that comes in, on its way to 1.
+    pub(crate) fn cover_at(&self, now: Timestamp) -> f32 {
+        self.cover + (1.0 - self.cover) * self.progress(now)
     }
 
     /// PAL-13: linear from `from` to `to`; Colour per component in linear target RGB.
@@ -854,6 +863,39 @@ impl Programmer {
         self.clearing.get(&item)?.get(attribute)
     }
 
+    /// ENG-10: a touch ends the clear of this item, and on a whole fixture those of its cells.
+    fn end_clears(&mut self, item: Item, attribute: &str) {
+        take(&mut self.clearing, item, attribute);
+        if item.cell.is_some() {
+            return;
+        }
+        let cells = Item::cell(item.fixture, 0)..=Item::cell(item.fixture, u16::MAX);
+        for (_, attrs) in self.clearing.range_mut(cells) {
+            if attrs.get(attribute).is_some_and(|f| !f.alone) {
+                attrs.remove(attribute);
+            }
+        }
+        self.clearing.retain(|_, a| !a.is_empty());
+    }
+
+    /// PRG-107: leaving Blind, the clears that run on the stage come along; those of Blind go.
+    pub(crate) fn take_clears(&mut self, stage: &Programmer) {
+        self.clearing.clone_from(&stage.clearing);
+    }
+
+    /// PRG-107: leaving Blind without a fade is a touch on all the programmer holds.
+    pub(crate) fn end_clears_of_held(&mut self) {
+        let of = |(item, a): (&Item, &String)| (*item, a.clone());
+        let held: Vec<(Item, String)> = (self.values.iter())
+            .flat_map(|(i, attrs)| attrs.keys().map(move |a| (i, a)))
+            .chain((self.located.iter()).flat_map(|(i, attrs)| attrs.keys().map(move |a| (i, a))))
+            .map(of)
+            .collect();
+        for (item, name) in held {
+            self.end_clears(item, &name);
+        }
+    }
+
     pub(crate) fn set_clearing(&mut self, item: Item, attribute: &str, fade: Fade) {
         self.clearing
             .entry(item)
@@ -882,7 +924,7 @@ impl Programmer {
 
     /// PRG-38: Locate again overwrites. The attribute is touched, so no clear fade runs on it.
     pub(crate) fn set_located(&mut self, item: Item, attribute: &str, value: Value) {
-        take(&mut self.clearing, item, attribute);
+        self.end_clears(item, attribute);
         self.located
             .entry(item)
             .or_default()
@@ -1105,7 +1147,7 @@ impl Programmer {
         self.activated = activated;
         // PAL-16: a new value takes over from the faded one; ENG-10 and PRG-24 likewise.
         take(&mut self.fades, item, attribute);
-        take(&mut self.clearing, item, attribute);
+        self.end_clears(item, attribute);
         self.remove_located(item, attribute);
         self.values
             .entry(item)

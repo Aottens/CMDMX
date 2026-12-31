@@ -127,13 +127,6 @@ pub(super) struct TimelineRun {
 }
 
 impl TimelineRun {
-    /// The playbacks the timeline drives: a Release of it takes them along (TML-06).
-    pub(super) fn driven(&self) -> impl Iterator<Item = PlaybackId> + '_ {
-        self.tracks.iter().filter(|t| t.driven).map(|t| t.playback)
-    }
-}
-
-impl TimelineRun {
     /// Back to 0; a wake is a position, so it moves along and keeps its time left.
     fn rewind(&mut self) {
         for (at, _) in self.tracks.iter_mut().filter_map(|t| t.wake.as_mut()) {
@@ -364,7 +357,7 @@ impl Engine {
             .map(|t| t.playback)
             .collect();
         if let Some(old) = self.timeline.take() {
-            self.timeline_release_run(old, now, Some(&tracks));
+            self.timeline_release_with(old, now, Some(&tracks));
         }
         let start = self.timeline_start.remove(&id).unwrap_or(0.0);
         self.timeline = Some(TimelineRun {
@@ -517,32 +510,17 @@ impl Engine {
     /// TML-06: Release ends it.
     pub(super) fn timeline_release(&mut self, now: Timestamp) {
         if let Some(run) = self.timeline.take() {
-            self.timeline_release_run(run, now, None);
+            self.timeline_release_with(run, now, None);
         }
     }
 
     /// Every driven playback goes as its own Release, except those in `keep`; the timeline's
     /// own state goes inactive and where Play starts is 0 again.
-    fn timeline_release_run(
-        &mut self,
-        run: TimelineRun,
-        now: Timestamp,
-        keep: Option<&[PlaybackId]>,
-    ) {
-        let going: Vec<PlaybackId> = (run.driven())
-            .filter(|id| !keep.is_some_and(|k| k.contains(id)))
-            .collect();
-        let mut falls = self.release_falls(&going, now);
-        self.timeline_release_with(run, now, keep, &mut falls);
-    }
-
-    /// `timeline_release_run` with falls that are worked out already (FX-108: Release all).
     pub(super) fn timeline_release_with(
         &mut self,
         run: TimelineRun,
         now: Timestamp,
         keep: Option<&[PlaybackId]>,
-        falls: &mut BTreeMap<PlaybackId, Release>,
     ) {
         for t in run.tracks.iter().filter(|t| t.driven) {
             if keep.is_some_and(|k| k.contains(&t.playback)) {
@@ -558,7 +536,7 @@ impl Engine {
                 }
                 continue;
             }
-            self.release_now(t.playback, falls.remove(&t.playback), true, now);
+            self.release_inner(t.playback, now);
             if let Some(state) = self.states.get_mut(&t.playback) {
                 state.over = None;
             }
@@ -613,7 +591,7 @@ impl Engine {
             .get(&run.id)
             .and_then(|p| p.timeline.as_ref())
         else {
-            self.timeline_release_run(run, now, None);
+            self.timeline_release_with(run, now, None);
             return;
         };
         let (length, at_end) = (secs(tl.length), tl.at_end);
@@ -678,7 +656,7 @@ impl Engine {
             if p1 >= length - EPS {
                 match at_end {
                     AtEnd::Release => {
-                        self.timeline_release_run(run, now, None);
+                        self.timeline_release_with(run, now, None);
                         return;
                     }
                     AtEnd::Loop if self.timeline_reading.is_none_or(|r| r.song) => {
@@ -742,7 +720,7 @@ impl Engine {
             .map(|(ti, t)| t.hand && !edited(ti))
             .collect();
         // What the tracks that carry on hold now.
-        let mut kept: Vec<(usize, PlaybackState, Option<CueFx>)> = Vec::new();
+        let mut kept: Vec<(usize, PlaybackState, Option<CueFx>, Vec<Fall>)> = Vec::new();
         let mut held: BTreeMap<(Item, String), Option<Value>> = BTreeMap::new();
         let mut moved: BTreeSet<(Item, String)> = BTreeSet::new();
         for (ti, t) in run.tracks.iter().enumerate() {
@@ -758,7 +736,10 @@ impl Engine {
                     held.insert((item, name), own);
                 }
                 if let Some(state) = self.states.get(&t.playback) {
-                    kept.push((ti, state.clone(), self.cue_fx.remove(&t.playback)));
+                    let state = state.clone();
+                    let of = |f: &Fall| f.of == t.playback;
+                    let falls = self.falls.iter().filter(|f| of(f)).cloned().collect();
+                    kept.push((ti, state, self.cue_fx.remove(&t.playback), falls));
                 }
             }
         }
@@ -769,7 +750,7 @@ impl Engine {
         self.timeline_jump(run, run.position, now);
         run.inclusive = false;
         run.skip.clear();
-        for ((ti, mut state, fx), track) in kept.into_iter().zip(carry) {
+        for ((ti, mut state, fx, falls), track) in kept.into_iter().zip(carry) {
             let Some(pb) = run
                 .tracks
                 .get_mut(ti)
@@ -791,6 +772,8 @@ impl Engine {
             let (activated, fx) = (state.activated, fx);
             self.states.insert(pb, state);
             self.cue_fx.remove(&pb);
+            self.falls.retain(|f| f.of != pb);
+            self.falls.extend(falls);
             if let Some(mut fx) = fx {
                 fx.activated = activated.unwrap_or(fx.activated);
                 self.cue_fx.insert(pb, fx);
@@ -812,6 +795,7 @@ impl Engine {
         over: Option<f32>,
     ) {
         self.cue_fx.remove(&pb);
+        self.falls.retain(|f| f.of != pb);
         let Some(state) = self.states.get_mut(&pb) else {
             return;
         };
@@ -943,10 +927,9 @@ impl Engine {
         // The ticks that were not there let the releases that are over go; one that ends at
         // `now` still merges in this tick (PBK-20).
         self.timeline_between(run, t, now);
-        // TML-09: effects start at their beginning, not as if they had run since their event, nor where a release on
-        // the way asked for them (`run_clocks_to`).
+        // TML-09: effects start at their beginning, not as if they had run since their event.
         for (_, fx) in self.cue_fx.iter_mut().filter(|f| replayed.contains(f.0)) {
-            for r in fx.all_mut() {
+            for r in &mut fx.runs {
                 r.clock.restart();
                 r.members.clear();
                 r.last = r.last.max(now);
@@ -1040,6 +1023,9 @@ impl Engine {
         }
         if let Some(fx) = self.cue_fx.get_mut(&pb) {
             fx.skip_time(by);
+        }
+        for f in self.falls.iter_mut().filter(|f| f.of == pb) {
+            f.skip_time(by);
         }
     }
 
@@ -1978,8 +1964,10 @@ impl Engine {
             let Some(state) = self.states.get(&t.playback) else {
                 continue;
             };
-            let ends = (state.release.iter().chain(&state.falls))
+            let falls = (self.falls.iter()).filter(|f| f.of == t.playback);
+            let ends = (state.release.iter())
                 .filter_map(|r| Some(r.start? + f64::from(r.duration)))
+                .chain(falls.filter_map(Fall::end))
                 .filter(|end| *end <= s);
             over.extend(ends.map(|end| (end, t.playback)));
         }
@@ -1993,8 +1981,9 @@ impl Engine {
                 if state.release.as_ref().is_some_and(|r| r.finished(end)) {
                     state.release = None;
                 }
-                state.falls.retain(|f| !f.finished(end));
             }
+            self.falls
+                .retain(|f| f.of != id || f.end().is_none_or(|e| e > end));
         }
     }
 
@@ -2061,9 +2050,7 @@ impl Engine {
         // The playbacks that can propose or release anything now.
         let active: Vec<Holder> = (self.playbacks.iter())
             .filter_map(|(id, p)| Some((*id, p, self.states.get(id)?)))
-            .filter(|(_, _, st)| {
-                st.activated.is_some() || st.release.is_some() || !st.falls.is_empty()
-            })
+            .filter(|(_, _, st)| st.activated.is_some() || st.release.is_some() || st.falling)
             .collect();
         // FX-82: empty, and nothing allocated, without map effects in cues.
         let maps: BTreeSet<Item> = self.map_cells().collect();
@@ -2101,11 +2088,11 @@ impl Engine {
             let src = MergeSources {
                 playbacks: &self.playbacks,
                 states: &self.states,
+                falls: &[],
                 programmer,
                 palettes: &self.palettes,
                 swop_owner: self.swop_owner,
                 only: holding.map(|_| (on.as_slice(), going.as_slice())),
-                no_falls: false,
             };
             for same in group.chunk_by(|a, b| a.0 == b.0) {
                 let Some(&(item, ..)) = same.first() else {
@@ -2136,15 +2123,8 @@ impl Engine {
                             _ => continue,
                         },
                     };
-                    let held = merge_attribute(
-                        &src,
-                        fixture,
-                        mode,
-                        &l,
-                        s,
-                        (item.cell, &|_| false, Parts::All),
-                        None,
-                    );
+                    let held =
+                        merge_attribute(&src, fixture, mode, &l, s, (item.cell, &|_| false), None);
                     let Some(h) = held else {
                         continue;
                     };
@@ -2171,7 +2151,9 @@ impl Engine {
             let low = self.settings.lowlight_level;
             self.cells_without_playbacks(&Highlight::new(self.highlight, programmer, low))
         });
-        others.contains(&item) || (active.iter()).any(|(_, p, st)| speaks_for(p, st, item))
+        others.contains(&item)
+            || (active.iter()).any(|(_, p, st)| speaks_for(p, st, item))
+            || (self.falls.iter()).any(|f| speaks_for(&f.playback, &f.state, item))
     }
 
     /// What `held` has to say at the moment `s` for what the playback can touch, so that a Go,
@@ -2204,7 +2186,7 @@ impl Engine {
             }
             let from = state.from.iter();
             lacking(&base, from.flat_map(attributes), &mut extra);
-            for going in state.release.iter().chain(&state.falls) {
+            for going in state.release.iter() {
                 let entries = going.entries.iter();
                 lacking(&base, entries.flat_map(attributes), &mut extra);
             }
@@ -2228,7 +2210,8 @@ impl Engine {
             if state.release.as_ref().is_some_and(|r| r.finished(s)) {
                 state.release = None;
             }
-            state.falls.retain(|f| !f.finished(s));
+            self.falls
+                .retain(|f| f.of != id || f.end().is_none_or(|e| e > s));
         }
     }
 }

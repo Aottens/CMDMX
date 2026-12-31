@@ -1467,30 +1467,13 @@ pub(crate) fn of_item<V: Copy>(
 
 /// PBK-20: the LTP attributes of a killed playback fading back, per fixture and attribute from
 /// the output at the kill to what is underneath (`to` is the playback's origin, used when no
-/// other source proposes the attribute). PBK-47 reuses it for an HTP fall: each entry is
-/// (level at the Release, 0). Live state, never saved.
+/// other source proposes the attribute). Live state, never saved.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Release {
     /// Set by the first tick after the kill (PBK, Timing).
     pub(crate) start: Option<Timestamp>,
     pub(crate) duration: f32,
     pub(crate) entries: BTreeMap<Item, BTreeMap<String, (Value, Value)>>,
-    /// FX-108: of a fall that holds a master Dimmer, the virtual cell Dimmers it may not light further.
-    pub(crate) cells: BTreeMap<Item, CellLimit>,
-}
-
-/// FX-108: what one fall of a master Dimmer may give one cell.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct CellLimit {
-    /// The light it gives now.
-    pub(crate) light: f32,
-    /// The most light the falls may still give the cell, this one and those that go with it.
-    pub(crate) most: f32,
-    /// The cell's factor at the Release, or the lowest since: under a Limit master it may not rise.
-    pub(crate) from: f32,
-    /// A dip or an effect made that factor, or the limit started anew over an older one (FIX-224): it stays. Else the
-    /// cell's released levels rise to full (PRG-47).
-    pub(crate) steady: bool,
 }
 
 impl Release {
@@ -1562,9 +1545,10 @@ pub struct PlaybackState {
     /// it fired (shared by those of one tick), for what is merged into the cue later.
     pub(crate) before: Option<Arc<BTreeMap<Item, BTreeMap<String, Value>>>>,
     pub(crate) release: Option<Release>,
-    /// PBK-47: the HTP falls of Releases; each runs on its own clock, firing again does not
-    /// stop them.
-    pub(crate) falls: Vec<Release>,
+    /// ENG-30: a look of this playback is still being let go (`Engine::falls`).
+    pub(crate) falling: bool,
+    /// ENG-30: how far the fall that carries this state is let go, 0..=1; 0 for a playback itself.
+    pub(crate) gone: f32,
     /// CUE-10..24: a cue list's current and next cue, pause, fades and link timer.
     pub(crate) run: ListRun,
     /// CUE-68: when the last Go this list accepted reached the daemon.
@@ -1589,12 +1573,22 @@ pub struct PlaybackState {
 impl PlaybackState {
     /// TML-08: the intensity master as the merge reads it, times the timeline's fader.
     pub(crate) fn out_master(&self) -> f32 {
+        self.full_master() * self.left()
+    }
+
+    /// ENG-30: [`Self::out_master`] as it was before the look was let go.
+    pub(crate) fn full_master(&self) -> f32 {
         self.master * self.over.unwrap_or(1.0)
+    }
+
+    /// ENG-30: what is left of a look that is being let go; 1 for one that is not.
+    pub(crate) fn left(&self) -> f32 {
+        1.0 - self.gone
     }
 
     /// TML-08: `effective_level` times the timeline's fader, for the Mode 2 crossfade.
     pub(crate) fn out_level(&self) -> f32 {
-        self.effective_level() * self.over.unwrap_or(1.0)
+        self.effective_level() * self.over.unwrap_or(1.0) * self.left()
     }
 
     /// In the merge.
@@ -1604,7 +1598,7 @@ impl PlaybackState {
 
     /// PBK-20, 47: killed, with LTP attributes still fading back or HTP levels still falling.
     pub fn is_releasing(&self) -> bool {
-        self.release.is_some() || !self.falls.is_empty()
+        self.release.is_some() || self.falling
     }
 
     /// PBK-15, 16, 35: active and its intensity master is still on its way to the fader level

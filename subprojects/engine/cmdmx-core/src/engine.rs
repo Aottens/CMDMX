@@ -21,10 +21,10 @@
 //!
 //! Not yet here, by design (each lands with its spec): chases, masters other than GM.
 
-use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+mod let_go;
 mod merge;
 mod mvr;
 mod new_dimmer;
@@ -52,13 +52,13 @@ use crate::patch::{
 };
 use crate::playback::{
     check_bpm, fade_progress, merge_order, of_item, stagger_ranks, AddCue, BlockTo, BpmFader,
-    BpmMaster, Button, ButtonKind, CellLimit, ChaseOptions, Covers, Cue, CueChange, CueEffect,
-    CueNumber, CueValue, CueView, Direction, FaderMode, GroupMaster, GroupMode, GroupTime,
-    HandleButton, HandleButtons, KillPoint, Kind as PlaybackKind, Layout, Link, ListAction,
-    ListFader, ListLive, LoopAction, Master, MasterKind, Origin, Origins, Paging, Playback,
-    PlaybackChange, PlaybackId, PlaybackRecord, PlaybackState, Priority, Release, ShapeSize,
-    ShapeSizeSource, ShapeSpeed, ShapeSpeedSource, SizeMaster, SpeedSource, SwopShapes, Track,
-    Unfold, UnfoldSlot, UpdateMode, UpdateTarget, UpdateTargets, Values, GROUP_SCALES, PAGES,
+    BpmMaster, Button, ButtonKind, ChaseOptions, Covers, Cue, CueChange, CueEffect, CueNumber,
+    CueValue, CueView, Direction, FaderMode, GroupMaster, GroupMode, GroupTime, HandleButton,
+    HandleButtons, KillPoint, Kind as PlaybackKind, Layout, Link, ListAction, ListFader, ListLive,
+    LoopAction, Master, MasterKind, Origin, Origins, Paging, Playback, PlaybackChange, PlaybackId,
+    PlaybackRecord, PlaybackState, Priority, Release, ShapeSize, ShapeSizeSource, ShapeSpeed,
+    ShapeSpeedSource, SizeMaster, SpeedSource, SwopShapes, Track, Unfold, UnfoldSlot, UpdateMode,
+    UpdateTarget, UpdateTargets, Values, GROUP_SCALES, PAGES,
 };
 use crate::profile::{
     ColourMixing, ColourSystem, LogicalAttribute, Macro, Mode, Profile, COLOUR, DIMMER,
@@ -78,6 +78,7 @@ use crate::value::{Reference, Stored, Value};
 use crate::zone::{
     zone_profile, Live as ZoneLive, Media, MediaId, MediaKind, Zone, ZoneId, ZoneVals, ZONE_PROFILE,
 };
+use let_go::Fall;
 use timeline_run::{set_held, TimelineRun};
 
 /// MED-02: the copies of a still's pixels, and the hash of the file they were made from.
@@ -351,8 +352,6 @@ pub struct Engine {
     /// Current page of playbacks, 1..=PAGES (PBK-02). Live state, not in the show.
     page: u16,
     activation_seq: u64,
-    /// FX-108: `activation_seq` at the end of the last tick: a playback activated later was not on stage.
-    tick_seq: u64,
     /// CUE-76: the fixtures an intensity attribute lights in this tick's output, in id order.
     mid_lit: Vec<FixtureId>,
     /// PRG-72: seeds the next Shuffle. Live state: not saved, not undone.
@@ -407,8 +406,6 @@ pub struct Engine {
     /// ZON-08: the values of the zones' fixtures this tick (the buffer is kept, so a tick
     /// allocates nothing).
     zone_vals: Vec<(ZoneId, ZoneVals)>,
-    /// FX-108: scratch of `limit_cells`.
-    cell_lights: Vec<CellLight>,
     /// PRG-67: the gel table `Lee n` reads.
     gels: GelTable,
     /// OUT-13: where each line is sent, by id.
@@ -447,9 +444,9 @@ pub struct Engine {
     effect_wheels: bool,
     /// FX-24: the effects of each active playback's cue. Live state.
     cue_fx: BTreeMap<PlaybackId, CueFx>,
-    /// FX-108: what was let go since the last tick, as it was just before: releases within one tick go as one.
-    /// `None` while a tick runs: what happens in it has its own moment.
-    gone: Option<BTreeMap<PlaybackId, WasOn>>,
+    /// ENG-30: the looks that are being let go, and the count of those ever made. Live state.
+    falls: Vec<Fall>,
+    falls_made: u32,
     /// CUE-70: the unfolded list and the cue page its faders show. Live state: not in the show or
     /// the edit state.
     unfold: Option<(PlaybackId, u16)>,
@@ -524,16 +521,6 @@ struct EntrySpec {
     map: Option<effect::Map>,
 }
 
-/// FX-108: a playback as it was just before it was let go, and the time its fall got (`None`: no fall).
-#[derive(Debug)]
-struct WasOn {
-    state: PlaybackState,
-    fx: Option<CueFx>,
-    duration: Option<f32>,
-    /// Its fall holds levels, so it is among those of the playback.
-    fell: bool,
-}
-
 /// FX-24: the index of the cue a playback runs now, if any.
 fn cue_index(playback: &Playback, state: Option<&PlaybackState>) -> Option<usize> {
     if is_list(playback) {
@@ -550,6 +537,7 @@ type StartsWith<'a> = (
     &'a dyn Fn(&effect::Entry) -> bool,
     &'a dyn Fn(Item, &str) -> bool,
     &'a dyn Fn(Item, &str) -> f32,
+    &'a [&'a Run],
 );
 
 /// FX-24: the effects a playback's current cue runs. Live state, never saved.
@@ -568,33 +556,6 @@ struct CueFx {
     shown: ShownOn,
     /// FX-26, 62: the same of its layers of the stack: the top `Replace` run and the `Add` runs above it.
     layers: ShownOn,
-    /// FX-108: released dips on their way out; they outlive the activation.
-    falling: Vec<DipFall>,
-}
-
-/// FX-108: a released dip: its run goes on while its depth falls from `m` to 0.
-#[derive(Debug, Clone)]
-struct DipFall {
-    run: Run,
-    m: f32,
-    /// Set by the first tick after the release, as a `Release`'s.
-    start: Option<Timestamp>,
-    duration: f32,
-    /// The fader level at the release, for FX-57, and the activation, for FX-48.
-    level: f32,
-    activated: u64,
-}
-
-impl DipFall {
-    fn depth(&self, now: Timestamp) -> f32 {
-        let elapsed = self.start.map_or(-1.0, |s| (now - s) as f32);
-        self.m * (1.0 - fade_progress(elapsed, self.duration))
-    }
-
-    fn finished(&self, now: Timestamp) -> bool {
-        self.start
-            .is_some_and(|s| (now - s) as f32 >= self.duration)
-    }
 }
 
 type ShownOn = BTreeMap<Item, BTreeMap<String, Shown>>;
@@ -775,16 +736,7 @@ impl Run {
 }
 
 impl CueFx {
-    /// The runs of the cue, then the falling dips.
-    fn all(&self) -> impl Iterator<Item = &Run> {
-        (self.runs.iter()).chain(self.falling.iter().map(|f| &f.run))
-    }
-
-    fn all_mut(&mut self) -> impl Iterator<Item = &mut Run> {
-        (self.runs.iter_mut()).chain(self.falling.iter_mut().map(|f| &mut f.run))
-    }
-
-    /// TML-34: falling dips and the fades of what shows move along with a jump.
+    /// TML-34: the runs and the fades of what shows move along with a jump.
     fn skip_time(&mut self, by: f64) {
         self.runs.iter_mut().for_each(|r| r.skip_time(by));
         let changes = (self.shown.values_mut())
@@ -793,10 +745,6 @@ impl CueFx {
             .flat_map(|s| &mut s.changes);
         for ramp in changes.filter_map(|c| c.ramp.as_mut()) {
             ramp.0 += by;
-        }
-        for f in &mut self.falling {
-            f.run.skip_time(by);
-            f.start = f.start.map(|s| s + by);
         }
     }
 
@@ -1027,7 +975,8 @@ impl CueFx {
         now: Timestamp,
         chase_fade: Option<f32>,
         // FX-105: a list or chase, and `Entry::htp_only`. FX-63: an `Htp` attribute. ENG-29: what its priority covers.
-        (list, htp_only, htp, covered): StartsWith,
+        // FX-108: the runs of the falls of this playback, the oldest first.
+        (list, htp_only, htp, covered, falls): StartsWith,
     ) {
         let fresh = self.cue.is_none();
         // CUE-56: delay, fade in, delay out, fade out. CUE-81: a chase step takes its crossfade.
@@ -1103,9 +1052,11 @@ impl CueFx {
                 a.entry.drop_members(|m| hold.contains(m));
             }
             if !rest.members.is_empty() {
-                // FX-108: fired again during a fall, a dip keeps its clock.
-                let fall = self.falling.iter().map(|f| &f.run).find(|f| {
-                    dip && f.entry.shape == rest.shape
+                // FX-108: fired again during a fall, an effect on the intensity keeps its clock.
+                let intensity = htp_only(&rest);
+                let fall = falls.iter().rev().find(|f| {
+                    intensity
+                        && f.entry.shape == rest.shape
                         && f.entry.attributes == rest.attributes
                         && f.entry.steps == rest.steps
                         && rest.members.iter().any(|m| f.entry.members.contains(m))
@@ -1314,8 +1265,8 @@ const PRIORITIES: [Priority; 5] = [
 struct Light {
     /// (level, cover) per [`Priority`].
     slots: [(f32, f32); 5],
-    /// ENG-10: the value a timed Clear fades out; the higher of it and the light up to Programmer.
-    clearing: f32,
+    /// What lies below the lowest priority: 0, or 1 for a virtual cell Dimmer (PRG-47).
+    ground: f32,
 }
 
 impl Light {
@@ -1325,19 +1276,8 @@ impl Light {
         }
     }
 
-    fn join(&mut self, other: &Light) {
-        for (slot, o) in self.slots.iter_mut().zip(other.slots) {
-            *slot = (slot.0.max(o.0), slot.1.max(o.1));
-        }
-        self.clearing = self.clearing.max(other.clearing);
-    }
-
     fn level(&self, priority: Priority) -> f32 {
         self.slots.get(priority as usize).map_or(0.0, |s| s.0)
-    }
-
-    fn cover(&self, priority: Priority) -> f32 {
-        self.slots.get(priority as usize).map_or(0.0, |s| s.1)
     }
 
     fn covers(&self) -> [f32; 5] {
@@ -1346,33 +1286,34 @@ impl Light {
 
     /// ENG-28: the one rule, from the lowest priority up.
     fn fold(&self) -> f32 {
-        let mut light = 0.0;
-        for (priority, (level, cover)) in PRIORITIES.into_iter().zip(self.slots) {
-            light = (level + (1.0 - cover) * light).min(1.0);
-            if priority == Priority::Programmer {
-                light = light.max(self.clearing);
-            }
-        }
-        light
+        (self.slots.iter()).fold(self.ground, |light, &(level, cover)| {
+            (level + (1.0 - cover) * light).min(1.0)
+        })
     }
 
-    /// FX-106: each priority's level times the dips that reach it; returns the lowest factor that took light
-    /// that shows.
+    /// FX-106: each priority's level times the dips that reach it, the ground by all of them; returns the lowest
+    /// factor that took light that shows.
     fn dip(
         &mut self,
         dip: impl Fn(Priority) -> Option<(PlaybackId, f32)>,
     ) -> Option<(PlaybackId, f32)> {
         let mut by: Option<(PlaybackId, f32)> = None;
         let mut over = 0.0_f32;
+        let mut take = |level: &mut f32, d: (PlaybackId, f32), over: f32| {
+            let takes = d.1 < 1.0 && *level > 0.0 && over < 1.0;
+            if takes && by.is_none_or(|b| d.1 < b.1) {
+                by = Some(d);
+            }
+            *level *= d.1;
+        };
         for (priority, slot) in PRIORITIES.into_iter().zip(&mut self.slots).rev() {
             if let Some(d) = dip(priority) {
-                let takes = d.1 < 1.0 && slot.0 > 0.0 && over < 1.0;
-                if takes && by.is_none_or(|b| d.1 < b.1) {
-                    by = Some(d);
-                }
-                slot.0 *= d.1;
+                take(&mut slot.0, d, over);
             }
             over = 1.0 - (1.0 - over) * (1.0 - slot.1);
+        }
+        if let Some(d) = dip(Priority::Low).filter(|_| self.ground > 0.0) {
+            take(&mut self.ground, d, over);
         }
         by
     }
@@ -1408,6 +1349,34 @@ fn memory_cover(state: &PlaybackState, start: f32) -> f32 {
     cover.clamp(0.0, 1.0)
 }
 
+/// ENG-28, 29: the cover of a playback's own level on an `Htp` attribute. `full`: 1 for whoever
+/// proposes; `items`: the most specific first.
+fn htp_cover(
+    playback: &Playback,
+    state: &PlaybackState,
+    full: bool,
+    items: &[Item],
+    name: &str,
+    now: Timestamp,
+) -> f32 {
+    let m = state.out_master();
+    // ENG-29. ponytail: a timeline drives at cover 1 until it follows ENG-33 (LGT-03).
+    if full || state.over.is_some() {
+        if m > 0.0 {
+            state.left()
+        } else {
+            0.0
+        }
+    } else if is_list(playback) {
+        m * (items.iter())
+            .find_map(|&item| state.run.cover(item, name, now))
+            .unwrap_or(0.0)
+    } else {
+        let start = (items.first()).and_then(|&i| of_item(&state.start_covers, i, name));
+        memory_cover(state, start.unwrap_or(0.0))
+    }
+}
+
 /// ENG-29: the cover of playback `l`'s intensity shape on an attribute: that of the playback.
 fn shape_cover(
     src: &EffectSources,
@@ -1415,7 +1384,7 @@ fn shape_cover(
     (item, attribute): (Item, &str),
     now: Timestamp,
 ) -> f32 {
-    let (Some(playback), Some(state)) = (src.playbacks.get(&l.id), src.states.get(&l.id)) else {
+    let (Some(playback), Some(state)) = (src.playback(l.id), src.state(l.id)) else {
         return 1.0;
     };
     // FX-46: a shape that does not follow the master covers like its level: all of it. ponytail:
@@ -1424,7 +1393,7 @@ fn shape_cover(
         || state.over.is_some();
     if !is_list(playback) {
         if loose {
-            return 1.0;
+            return state.left();
         }
         let start = of_item(&state.start_covers, item, attribute);
         return memory_cover(state, start.unwrap_or(0.0));
@@ -1432,7 +1401,7 @@ fn shape_cover(
     // In a list only the fader is left out, and only of the shape: the cue's own fades go on.
     let fader = state.out_master();
     let stored = state.run.cover(item, attribute, now).unwrap_or(0.0);
-    let by = (fader, if loose { 1.0 } else { fader });
+    let by = (fader, if loose { state.left() } else { fader });
     let of = (item, attribute);
     shapes_cover(l.fx, of, stored, by, now).unwrap_or(fader * stored)
 }
@@ -1573,6 +1542,10 @@ struct Gone {
     kind: AttributeKind,
     default: Value,
     value: Value,
+    /// ENG-10: the cover it has (`Htp`).
+    cover: f32,
+    /// A virtual cell Dimmer (PRG-47).
+    alone: bool,
 }
 
 /// SHW-19/20: what a new show takes over from the open one.
@@ -1600,7 +1573,6 @@ impl Engine {
             swop_owner: None,
             page: 1,
             activation_seq: 0,
-            tick_seq: 0,
             mid_lit: Vec::new(),
             shuffle_seq: 1,
             frames: BTreeMap::new(),
@@ -1629,7 +1601,6 @@ impl Engine {
             ndi_found: (false, Vec::new()),
             zone_live: ZoneLive::default(),
             zone_vals: Vec::new(),
-            cell_lights: Vec::new(),
             gels: GelTable::lee(),
             // OUT-25: line 1 goes out on Art-Net, sACN and the first serial interface.
             nodes: [
@@ -1667,7 +1638,8 @@ impl Engine {
             effect_live: BTreeMap::new(),
             effect_wheels: false,
             cue_fx: BTreeMap::new(),
-            gone: Some(BTreeMap::new()),
+            falls: Vec::new(),
+            falls_made: 0,
             unfold: None,
             unfold_cues: BTreeMap::new(),
             timeline: None,
@@ -4131,6 +4103,8 @@ impl Engine {
                     kind: l.kind,
                     default: l.default,
                     value: l.default, // unused: give_up(.., 0.0) never fades
+                    cover: 1.0,
+                    alone: false,
                 })
             })
             .collect();
@@ -4879,59 +4853,8 @@ impl Engine {
     }
 
     fn release_inner(&mut self, id: PlaybackId, now: Timestamp) {
-        self.let_go(&[id], now);
-    }
-
-    /// PBK-52: release several playbacks at one moment. FX-108: all their falls are worked out before the first
-    /// goes, so each is judged with the effects of the others.
-    fn let_go(&mut self, ids: &[PlaybackId], now: Timestamp) {
-        if ids.is_empty() {
-            return;
-        }
-        let mut falls = self.release_falls(ids, now);
-        for &id in ids {
-            self.release_now(id, falls.remove(&id), true, now);
-        }
-    }
-
-    /// The falls of a Release of `ids`, each with its own release time.
-    fn release_falls(
-        &mut self,
-        ids: &[PlaybackId],
-        now: Timestamp,
-    ) -> BTreeMap<PlaybackId, Release> {
-        let going: Vec<(PlaybackId, Option<f32>)> = (ids.iter())
-            .map(|&id| {
-                let own = self.playbacks.get(&id).and_then(|p| p.release_time);
-                (id, Some(own.unwrap_or(self.settings.release_time)))
-            })
-            .collect();
-        self.falls_of(&going, now)
-    }
-
-    /// One playback goes, with the fall `falls_of` worked out for it (`None`: it has none).
-    fn release_now(&mut self, id: PlaybackId, fall: Option<Release>, all: bool, now: Timestamp) {
-        if let Some(gone) = &mut self.gone {
-            if let Some(state) = self.states.get(&id).filter(|s| s.is_active()) {
-                let was = WasOn {
-                    state: state.clone(),
-                    fx: self.cue_fx.get(&id).cloned(),
-                    duration: fall.as_ref().map(|f| f.duration),
-                    fell: fall.as_ref().is_some_and(|f| !f.entries.is_empty()),
-                };
-                gone.insert(id, was);
-            }
-        }
-        let mut dips = Vec::new();
-        if let Some(fall) = fall {
-            // FX-108: the dips leave the runs.
-            dips = self.take_dips(id, fall.duration, now);
-            if let Some(state) = (self.states.get_mut(&id)).filter(|_| !fall.entries.is_empty()) {
-                state.falls.push(fall);
-            }
-        }
-        self.kill_playback(id, all, None);
-        self.keep_dips(id, dips, now);
+        let duration = self.release_time(id);
+        self.release_now(id, Some(duration), true, now);
     }
 
     /// PBK-52: release every active playback in the scope, each as its own Release. Masters are
@@ -4960,31 +4883,24 @@ impl Engine {
             })
             .map(|p| p.id)
             .collect();
-        // FX-108: what goes, the playbacks a released timeline drives included.
+        // TML-10: the hands on what goes before its timeline: they move the masters.
         let timeline = |e: &Self, id| e.timeline.as_ref().is_some_and(|t| t.id == id);
-        let mut going = ids.clone();
-        if let Some(run) = self.timeline.as_ref().filter(|r| ids.contains(&r.id)) {
-            going.extend(run.driven().filter(|d| !ids.contains(d)));
-        }
-        // TML-10: the hands on what goes before its timeline, ahead of the falls: they move the masters.
         for &id in &ids {
             if timeline(self, id) {
                 break;
             }
             self.timeline_hand(id);
         }
-        going.retain(|&id| !timeline(self, id));
-        let mut falls = self.release_falls(&going, now);
         // CUE-72: the sources of unfolded cues are released too, though no command names them.
         for &id in &ids {
             if timeline(self, id) {
                 // TML-06: the song and what it drives
                 if let Some(run) = self.timeline.take() {
-                    self.timeline_release_with(run, now, None, &mut falls);
+                    self.timeline_release_with(run, now, None);
                 }
                 continue;
             }
-            self.release_now(id, falls.remove(&id), true, now);
+            self.release_inner(id, now);
         }
         let text = match (ids.len(), scope) {
             (0, _) => "Nothing to release".to_string(),
@@ -4999,220 +4915,6 @@ impl Engine {
         };
         self.notices.push(text);
         Ok(())
-    }
-
-    /// PBK-47, PBK-25: before a Release or a group kill takes playbacks out, the HTP levels each outputs now
-    /// (master included), which `merge_attribute` lets fall to 0 in its `duration`, counted from the next tick.
-    /// `going` are all that go at this moment; one without a duration gets no fall (nor do its dips) but its
-    /// effects still count as going. FX-108: each from the level on stage. The falls already running start anew
-    /// from there too. What was let go since the last tick goes along: it is put back as it was for the
-    /// calculation, and its own fall is worked out anew.
-    fn falls_of(
-        &mut self,
-        going: &[(PlaybackId, Option<f32>)],
-        now: Timestamp,
-    ) -> BTreeMap<PlaybackId, Release> {
-        let active = |id: &PlaybackId| self.states.get(id).is_some_and(PlaybackState::is_active);
-        let going: Vec<_> = going.iter().copied().filter(|g| active(&g.0)).collect();
-        let mut ids: Vec<PlaybackId> = going.iter().map(|g| g.0).collect();
-        if ids.is_empty() {
-            return BTreeMap::new();
-        }
-        let mut gone = self.gone.take();
-        // FX-108: `None` during a tick, where no activation is ignored.
-        let on_stage = gone.is_some().then_some(self.tick_seq);
-        // (playback, fall time, place of its fall, its own state and effects, kept aside)
-        let mut back = Vec::new();
-        for (&id, was) in gone.iter().flatten() {
-            if ids.contains(&id) || !self.playbacks.contains_key(&id) {
-                continue;
-            }
-            let Some(state) = self.states.get_mut(&id).filter(|s| !s.is_active()) else {
-                continue;
-            };
-            let mut before = was.state.clone();
-            before.falls = state.falls.clone();
-            // The fall it got then, if any, is the last that has not started; an empty one shows its dips and stays.
-            let got = |f: &Release| f.start.is_none() && !f.entries.is_empty();
-            let at = before.falls.iter().rposition(got);
-            if let Some(at) = at.filter(|_| was.fell) {
-                before.falls.remove(at);
-            }
-            let at = at.unwrap_or(before.falls.len());
-            let own = std::mem::replace(state, before);
-            let own_fx = match &was.fx {
-                Some(fx) => self.cue_fx.insert(id, fx.clone()),
-                None => self.cue_fx.remove(&id),
-            };
-            back.push((id, was.duration, at, own, own_fx));
-        }
-        ids.extend(back.iter().map(|b| b.0));
-        self.run_clocks_to(&ids, now);
-        let (falls, anew, lowered) = {
-            let none = Programmer::default();
-            let cx = self.letting_go(&ids, &none, on_stage, now);
-            let falls: BTreeMap<PlaybackId, Release> = (going.iter())
-                .filter_map(|&(id, duration)| Some((id, cx.fall_of(id, duration?)?)))
-                .collect();
-            let anew: Vec<Option<Release>> = (back.iter()).map(|b| cx.fall_of(b.0, b.1?)).collect();
-            (falls, anew, cx.lowered())
-        };
-        for (id, n, fall) in lowered {
-            if let Some(slot) = self.states.get_mut(&id).and_then(|s| s.falls.get_mut(n)) {
-                *slot = fall;
-            }
-        }
-        for ((id, _, at, mut own, own_fx), fall) in back.into_iter().zip(anew) {
-            let Some(state) = self.states.get_mut(&id) else {
-                continue;
-            };
-            own.falls = std::mem::take(&mut state.falls);
-            let fall = fall.filter(|f| !f.entries.is_empty());
-            if let Some(was) = gone.as_mut().and_then(|g| g.get_mut(&id)) {
-                was.fell = fall.is_some();
-            }
-            if let Some(fall) = fall {
-                own.falls.insert(at.min(own.falls.len()), fall);
-            }
-            *state = own;
-            match own_fx {
-                Some(fx) => self.cue_fx.insert(id, fx),
-                None => self.cue_fx.remove(&id),
-            };
-        }
-        self.gone = gone;
-        falls
-    }
-
-    fn letting_go<'a>(
-        &'a self,
-        going: &'a [PlaybackId],
-        none: &'a Programmer,
-        on_stage: Option<u64>,
-        now: Timestamp,
-    ) -> LetGo<'a> {
-        // Without effects, a Swop or a difference in priority, what a lamp without cells shows of a playback is
-        // its own level: nothing to merge (a timeline jump releases many, TML-09).
-        let mut priorities = (self.states.iter())
-            .filter(|(_, s)| s.is_active() || !s.falls.is_empty())
-            .filter_map(|(id, _)| self.playbacks.get(id).map(|p| p.priority));
-        let first = priorities.next();
-        let plain = self.swop_owner.is_none()
-            && (self.cue_fx.values()).all(|f| f.runs.is_empty() && f.falling.is_empty())
-            && priorities.all(|p| Some(p) == first);
-        LetGo {
-            engine: self,
-            sources: MergeSources {
-                playbacks: &self.playbacks,
-                states: &self.states,
-                programmer: none,
-                palettes: &self.palettes,
-                swop_owner: self.swop_owner,
-                only: None,
-                no_falls: false,
-            },
-            effects: EffectSources {
-                programmer: &[],
-                live: &self.effect_live,
-                programmer_activated: 0,
-                palettes: &self.palettes,
-                playbacks: &self.playbacks,
-                states: &self.states,
-                cue_fx: &self.cue_fx,
-                swop_owner: self.swop_owner,
-                swop_shapes: self.settings.swop_shapes,
-                size_factors: self.size_factors(),
-                only: Some(going),
-                on_stage,
-            },
-            cells: std::cell::OnceCell::new(),
-            plain,
-            now,
-        }
-    }
-
-    /// FX-108: "on stage at that moment": before a release reads the effects, their clocks run on
-    /// to `now`: all intensity effects of what goes, the dips and shapes of the others.
-    fn run_clocks_to(&mut self, going: &[PlaybackId], now: Timestamp) {
-        let mut fx = std::mem::take(&mut self.cue_fx);
-        for (pid, f) in fx.iter_mut() {
-            let owner = self.playbacks.get(pid);
-            let state = self.states.get(pid);
-            let level = state.map_or(0.0, PlaybackState::effective_level);
-            let own = going.contains(pid);
-            for r in f.runs.iter_mut().filter(|r| now > r.last) {
-                let intensity = r.htp_only || r.entry.attributes.iter().any(|a| a == DIMMER);
-                let absolute = || pointed(&self.palettes, &r.entry).mode == effect::Mode::Absolute;
-                if intensity && (own || absolute()) {
-                    self.advance_run(r, owner, level, now);
-                }
-            }
-            let again = state.is_some_and(PlaybackState::is_active);
-            for fall in f.falling.iter_mut().filter(|f| now > f.run.last) {
-                let level = if again { level } else { fall.level };
-                self.advance_run(&mut fall.run, owner, level, now);
-            }
-        }
-        self.cue_fx = fx;
-    }
-
-    /// FX-108: move the dips of a playback that is about to go into falls of `duration`; the
-    /// falls it already had come along. After a timeline jump effects start at their beginning
-    /// (TML-09), so there is no run to take then.
-    fn take_dips(&mut self, id: PlaybackId, duration: f32, now: Timestamp) -> Vec<DipFall> {
-        let (Some(state), Some(fx)) = (self.states.get(&id), self.cue_fx.get_mut(&id)) else {
-            return Vec::new();
-        };
-        let mut falling = std::mem::take(&mut fx.falling);
-        let (dips, rest): (Vec<Run>, Vec<Run>) = std::mem::take(&mut fx.runs)
-            .into_iter()
-            .partition(|r| is_dip(&self.palettes, &r.entry, r.htp_only));
-        fx.runs = rest;
-        for mut run in dips {
-            let mut m = state.out_master() * run.weight(now);
-            // Released twice: the deeper one counts, the older ramp is dropped.
-            falling.retain(|old| {
-                let e = &old.run.entry;
-                let same = e.shape == run.entry.shape
-                    && e.attributes == run.entry.attributes
-                    && e.steps == run.entry.steps
-                    && e.members == run.entry.members;
-                if same {
-                    m = m.max(old.depth(now));
-                }
-                !same
-            });
-            (run.ramp, run.out, run.leaving) = (None, None, false);
-            if m > 0.0 {
-                falling.push(DipFall {
-                    run,
-                    m,
-                    start: None,
-                    duration,
-                    level: state.effective_level(),
-                    activated: fx.activated,
-                });
-            }
-        }
-        falling
-    }
-
-    /// FX-108: the falls of `take_dips` go on after the kill. An empty `Release` shows the
-    /// playback as releasing while they do.
-    fn keep_dips(&mut self, id: PlaybackId, falling: Vec<DipFall>, now: Timestamp) {
-        let left = |f: &DipFall| f.duration - f.start.map_or(0.0, |s| (now - s) as f32);
-        let Some(longest) = falling.iter().map(left).reduce(f32::max) else {
-            return;
-        };
-        self.cue_fx.entry(id).or_default().falling = falling;
-        if let Some(state) = self.states.get_mut(&id) {
-            state.falls.push(Release {
-                start: None,
-                duration: longest.max(0.0),
-                entries: BTreeMap::new(),
-                cells: BTreeMap::new(),
-            });
-        }
     }
 
     /// CUE-10..12, 18, 19, 27, 32: Go, Back, Stop, Go to cue, Set next or Release on a cue list or
@@ -5853,12 +5555,6 @@ impl Engine {
             })
             .collect();
         let now = self.last_tick.unwrap_or_default();
-        // FX-108: what it was before an earlier release in this tick is no longer put back.
-        if let Some(gone) = &mut self.gone {
-            gone.remove(&id);
-        }
-        // FX-108: before this one is in: its Mask Shapes does not count for what was on stage.
-        let mut falls = self.falls_of(&going, now);
         let Some(state) = self.states.get_mut(&id) else {
             return false;
         };
@@ -5879,8 +5575,8 @@ impl Engine {
                 }
             }
         }
-        for other in others {
-            self.release_now(other, falls.remove(&other), false, now);
+        for (other, duration) in going {
+            self.release_now(other, duration, false, now);
         }
         true
     }
@@ -5917,14 +5613,8 @@ impl Engine {
         if !state.is_active() {
             return;
         }
-        // FX-109: a kill ends its dips at once, older falls too.
-        if self
-            .cue_fx
-            .remove(&id)
-            .is_some_and(|f| !f.falling.is_empty())
-        {
-            state.falls.retain(|f| !f.entries.is_empty());
-        }
+        // FX-109: a kill ends its dips at once.
+        self.cue_fx.remove(&id);
         add_merged_origins(playback, state, &self.fixtures, &self.profiles, &self.held);
         // Cleared below anyway: its names move into the release.
         let from = std::mem::take(&mut state.from);
@@ -5983,7 +5673,6 @@ impl Engine {
             start,
             duration: (playback.release_time).unwrap_or(self.settings.release_time),
             entries,
-            cells: BTreeMap::new(),
         });
         if let Some(state) = self.states.get_mut(&id) {
             state.blocked = state.effective_level() > 0.0;
@@ -6009,9 +5698,6 @@ impl Engine {
     /// its kill point (PBK-19).
     fn update_playbacks(&mut self, now: Timestamp) {
         let mut done = Updated::default();
-        for f in self.cue_fx.values_mut().flat_map(|f| &mut f.falling) {
-            f.start.get_or_insert(now); // FX-108: as a release's clock
-        }
         // The tempo of every chase, before the states are borrowed (CUE-29).
         let tempos: BTreeMap<PlaybackId, f32> = (self.playbacks.values())
             .filter(|p| p.kind == PlaybackKind::Chase)
@@ -6044,19 +5730,16 @@ impl Engine {
             self.kill_playback(id, false, Some(now));
         }
         // CUE-80: a `Release` chase whose last step is over goes as a Release (CUE-17, 32).
-        self.let_go(&done.releases, now);
+        for id in done.releases {
+            self.release_inner(id, now);
+        }
     }
 
     /// `update_playbacks` for one playback at `now`, which may lie before the tick: what a
     /// timeline event does at its own moment (TML-05). The Swop owner is left to the tick.
     fn update_one(&mut self, id: PlaybackId, now: Timestamp) {
         let mut done = Updated::default();
-        for f in self
-            .cue_fx
-            .get_mut(&id)
-            .into_iter()
-            .flat_map(|f| &mut f.falling)
-        {
+        for f in self.falls.iter_mut().filter(|f| f.of == id) {
             f.start.get_or_insert(now);
         }
         let tempos: BTreeMap<PlaybackId, f32> = (self.playbacks.get(&id).into_iter())
@@ -6082,7 +5765,9 @@ impl Engine {
         for id in done.kills {
             self.kill_playback(id, false, Some(now));
         }
-        self.let_go(&done.releases, now);
+        for id in done.releases {
+            self.release_inner(id, now);
+        }
     }
 
     /// Grand Master, 0.0..=1.0. Scales all HTP output after the merge (ENG-06).
@@ -8647,6 +8332,8 @@ impl Engine {
                     delay: 0.0,
                     duration: time,
                     start: None,
+                    cover: 1.0,
+                    alone: false,
                 };
                 self.effect_live.entry(e.id).or_default().fade = Some(fade);
             }
@@ -8673,20 +8360,7 @@ impl Engine {
                 let Some(l) = mode.item_logical(item.cell, name).filter(|l| keep(l)) else {
                     continue;
                 };
-                let value = match self.programmer.stored_item(item, name) {
-                    Some(stored) => self.resolve_stored(item, name, stored),
-                    None => match self.programmer.located_value(item, name) {
-                        Some(v) => v,
-                        None => continue,
-                    },
-                };
-                gone.push(Gone {
-                    item,
-                    name: name.clone(),
-                    kind: l.kind,
-                    default: l.default,
-                    value,
-                });
+                gone.extend(self.gone_of(&self.programmer, item, &l));
             }
         }
         for g in &gone {
@@ -8696,11 +8370,45 @@ impl Engine {
         gone
     }
 
+    /// What `programmer` gives an item's attribute at this moment, for [`Engine::give_up`]; an
+    /// `Htp` value on its way in with the level and cover it has got to (ENG-10).
+    fn gone_of(&self, programmer: &Programmer, item: Item, l: &LogicalAttribute) -> Option<Gone> {
+        let mut value = match programmer.stored_item(item, l.name) {
+            Some(stored) => self.resolve_stored(item, l.name, stored),
+            None => programmer.located_value(item, l.name)?,
+        };
+        let mut cover = 1.0;
+        let fade = (programmer.stored_item(item, l.name))
+            .and_then(|_| programmer.fade(item, l.name))
+            .filter(|_| l.kind == AttributeKind::Htp);
+        if let Some(fade) = fade {
+            let now = self.last_tick.unwrap_or_default();
+            (value, cover) = (fade.at(value, now), fade.cover_at(now));
+            // What it comes in over is of the hand too.
+            if let Some(under) = programmer.clearing(item, l.name) {
+                let left = (1.0 - cover) * (1.0 - under.progress(now));
+                value = Value::Level(value.level() + left * under.from.level());
+                cover += left * under.cover;
+            }
+        }
+        let alone = l.name == DIMMER
+            && item.cell.is_some_and(|c| {
+                (self.mode_of(item.fixture)).is_some_and(|m| m.virtual_cell_dimmer(c))
+            });
+        Some(Gone {
+            item,
+            name: l.name.to_string(),
+            kind: l.kind,
+            default: l.default,
+            value,
+            cover,
+            alone,
+        })
+    }
+
     /// PRG-43, ENG-10: what the removed values output next. An HTP value fades to 0 over `time`
     /// (the playbacks still compete); an LTP one, with `Release`, goes to the default (the merge
     /// lets a playback take it) over `time`; with `Freeze` it keeps its held value.
-    /// ponytail: an HTP value fades from its value, not from its output (a palette fade running
-    /// at the moment of Clear is not continued).
     fn give_up(&mut self, gone: Vec<Gone>, time: f32) {
         for g in gone {
             let fade = |from| Fade {
@@ -8708,6 +8416,8 @@ impl Engine {
                 delay: 0.0,
                 duration: time,
                 start: None,
+                cover: g.cover,
+                alone: g.alone,
             };
             match g.kind {
                 AttributeKind::Htp if time > 0.0 => {
@@ -8825,6 +8535,8 @@ impl Engine {
             self.programmer.effects.clear();
             self.programmer.current = None;
         }
+        // The clears that run on the stage run on; those made in Blind were never on it.
+        self.programmer.take_clears(&frozen);
         // ponytail: located values and effect entries snap; only values fade.
         if fade > 0.0 {
             let mut fades = Vec::new();
@@ -8839,19 +8551,30 @@ impl Engine {
                     let Some(l) = mode.item_logical(item.cell, name) else {
                         continue;
                     };
-                    let from = self.output_with(&frozen, item, &l);
-                    fades.push((item, name.clone(), from));
+                    // ENG-10: an `Htp` value the stage did not have comes in over what is there.
+                    let (from, cover) = match l.kind {
+                        AttributeKind::Htp => match self.gone_of(&frozen, item, &l) {
+                            Some(was) => (was.value, was.cover),
+                            None => (Value::Level(0.0), 0.0),
+                        },
+                        AttributeKind::Ltp => (self.output_with(&frozen, item, &l), 1.0),
+                    };
+                    fades.push((item, name.clone(), from, cover));
                 }
             }
-            for (item, name, from) in fades {
+            for (item, name, from, cover) in fades {
                 let fade = Fade {
                     from,
                     delay: 0.0,
                     duration: fade,
                     start: None,
+                    cover,
+                    alone: false,
                 };
                 self.programmer.set_fade(item, &name, fade);
             }
+        } else {
+            self.programmer.end_clears_of_held();
         }
         let mut gone = Vec::new();
         for item in frozen.touched_items() {
@@ -8871,20 +8594,7 @@ impl Engine {
                 let Some(l) = mode.item_logical(item.cell, name) else {
                     continue;
                 };
-                let value = match frozen.stored_item(item, name) {
-                    Some(stored) => self.resolve_stored(item, name, stored),
-                    None => match frozen.located_value(item, name) {
-                        Some(v) => v,
-                        None => continue,
-                    },
-                };
-                gone.push(Gone {
-                    item,
-                    name: name.clone(),
-                    kind: l.kind,
-                    default: l.default,
-                    value,
-                });
+                gone.extend(self.gone_of(&frozen, item, &l));
             }
         }
         self.give_up(gone, fade);
@@ -10163,13 +9873,11 @@ impl Engine {
 
     /// FX-110: the playback is on and dips, or a dip it released is still on its way out.
     pub fn dips(&self, id: PlaybackId) -> bool {
-        let Some(fx) = self.cue_fx.get(&id) else {
-            return false;
-        };
+        let dip =
+            |fx: &CueFx| (fx.runs.iter()).any(|r| is_dip(&self.palettes, &r.entry, r.htp_only));
         let on = (self.states.get(&id)).is_some_and(|s| s.is_active() && s.out_master() > 0.0)
-            && (fx.runs.iter()).any(|r| is_dip(&self.palettes, &r.entry, r.htp_only));
-        let now = self.last_tick.unwrap_or_default();
-        on || fx.falling.iter().any(|f| !f.finished(now))
+            && self.cue_fx.get(&id).is_some_and(dip);
+        on || self.falls.iter().any(|f| f.of == id && dip(&f.fx))
     }
 
     /// FX-110: a stored cue of the playback holds a dip.
@@ -11018,7 +10726,10 @@ impl Engine {
     /// the merge. Does nothing (and allocates nothing) while no map is stale.
     fn refresh_maps(&mut self) {
         let blind = self.blind.iter().flat_map(|b| b.effects.iter());
-        let runs = self.cue_fx.values().flat_map(CueFx::all).map(|r| &r.entry);
+        let runs = (self.cue_fx.values())
+            .chain(self.falls.iter().map(|f| &f.fx))
+            .flat_map(|f| &f.runs)
+            .map(|r| &r.entry);
         let any_map =
             (self.programmer.effects.iter().chain(blind).chain(runs)).any(|e| e.map.is_some());
         if !any_map {
@@ -11029,7 +10740,10 @@ impl Engine {
             e.map.is_some() && (e.canvas.epoch != epoch || e.canvas.points.len() != e.members.len())
         };
         let blind = self.blind.iter().flat_map(|b| b.effects.iter());
-        let runs = self.cue_fx.values().flat_map(CueFx::all).map(|r| &r.entry);
+        let runs = (self.cue_fx.values())
+            .chain(self.falls.iter().map(|f| &f.fx))
+            .flat_map(|f| &f.runs)
+            .map(|r| &r.entry);
         let any = self
             .programmer
             .effects
@@ -11055,12 +10769,15 @@ impl Engine {
             }
         }
         let mut fx = std::mem::take(&mut self.cue_fx);
-        for r in fx.values_mut().flat_map(CueFx::all_mut) {
+        let mut falls = std::mem::take(&mut self.falls);
+        let all = (fx.values_mut()).chain(falls.iter_mut().map(|f| &mut f.fx));
+        for r in all.flat_map(|f| &mut f.runs) {
             if stale(&r.entry) {
                 self.remake_canvas(&mut r.entry, epoch, &mut notes);
             }
         }
         self.cue_fx = fx;
+        self.falls = falls;
         let at = self.last_tick.unwrap_or(0.0);
         self.warnings
             .extend(notes.into_iter().map(|message| Warning { at, message }));
@@ -11071,9 +10788,6 @@ impl Engine {
     fn follow_cue_effects(&mut self) {
         let mut fx = std::mem::take(&mut self.cue_fx);
         for (id, f) in &mut fx {
-            for r in f.all_mut() {
-                r.htp_only = self.htp_only(&r.entry); // FX-105
-            }
             let Some(playback) = self.playbacks.get(id) else {
                 continue;
             };
@@ -11089,6 +10803,11 @@ impl Engine {
             }
         }
         self.cue_fx = fx;
+        let mut falls = std::mem::take(&mut self.falls);
+        for r in falls.iter_mut().flat_map(|f| &mut f.fx.runs) {
+            r.htp_only = self.htp_only(&r.entry); // FX-105
+        }
+        self.falls = falls;
     }
 
     /// FX-26: what the runs of `f` show now, at once: the patch, the cue or a palette was edited.
@@ -11120,10 +10839,7 @@ impl Engine {
         }
         let current = fx.entry(id).or_default();
         if current.activated != activated {
-            *current = CueFx {
-                falling: std::mem::take(&mut current.falling),
-                ..CueFx::default()
-            };
+            *current = CueFx::default();
         }
         let incoming = playback.effect_state(at.unwrap_or(0));
         // The first cue of a non-list is the cue; its delay holds the start (FX-24).
@@ -11142,7 +10858,11 @@ impl Engine {
                 None => crate::playback::covered(&self.covers, playback.priority, item, name),
             };
         let htp = |item: Item, name: &str| self.htp(item, name);
-        let how: StartsWith = (is_list(playback), &htp_only, &htp, &covered);
+        let falls: Vec<&Run> = (self.falls.iter())
+            .filter(|f| f.of == id)
+            .flat_map(|f| &f.fx.runs)
+            .collect();
+        let how: StartsWith = (is_list(playback), &htp_only, &htp, &covered, &falls);
         current.start(incoming, cue, &self.palettes, now, chase_fade, how);
         current.activated = activated;
         current.started = self.activation_seq;
@@ -11154,15 +10874,7 @@ impl Engine {
     /// its next start; a patch change (PAT-26) and a Remove (CUE-59, 60) are followed; a Back starts with the cue's delay.
     fn tick_cue_effects(&mut self, now: Timestamp) {
         let mut fx = std::mem::take(&mut self.cue_fx);
-        fx.retain(|id, f| {
-            let active = self.states.get(id).is_some_and(PlaybackState::is_active);
-            if !active {
-                f.runs.clear();
-                f.shown.clear();
-                f.layers.clear();
-            }
-            active || !f.falling.is_empty()
-        });
+        fx.retain(|id, _| self.states.get(id).is_some_and(PlaybackState::is_active));
         for (id, playback) in &self.playbacks {
             self.start_cue_runs(&mut fx, *id, playback, now);
         }
@@ -11171,13 +10883,7 @@ impl Engine {
             let state = self.states.get(id);
             let level = state.map_or(0.0, PlaybackState::effective_level);
             for r in &mut f.runs {
-                self.advance_run(r, owner, level, now);
-            }
-            // FX-108: a falling dip runs on, at the fader it had until fired again.
-            let again = state.is_some_and(PlaybackState::is_active);
-            for fall in &mut f.falling {
-                let level = if again { level } else { fall.level };
-                self.advance_run(&mut fall.run, owner, level, now);
+                self.advance_run(r, owner, level, (now, now));
             }
             // A live palette edit made a shape or a dip of an effect, or an effect of one: at once.
             let mut turned = false;
@@ -11190,11 +10896,19 @@ impl Engine {
             f.drop_gone(now, |_| false);
         }
         self.cue_fx = fx;
+        self.advance_falls(now);
     }
 
-    /// FX-24, 26: one run's clock by Δt · rate, its cue fades along.
-    fn advance_run(&self, r: &mut Run, owner: Option<&Playback>, level: f32, now: Timestamp) {
-        let p = r.params(&self.palettes, now);
+    /// FX-24, 26: one run's clock by Δt · rate, its cue fades along. `read`: the moment its fades
+    /// are read at, `now` but for a fall (ENG-30).
+    fn advance_run(
+        &self,
+        r: &mut Run,
+        owner: Option<&Playback>,
+        level: f32,
+        (now, read): (Timestamp, Timestamp),
+    ) {
+        let p = r.params(&self.palettes, read);
         // FX-56: the playback's source takes the place of the entry's.
         let source = match owner.map(|o| o.shape_speed_source) {
             Some(ShapeSpeedSource::Free) => None,
@@ -11216,9 +10930,9 @@ impl Engine {
             advance_member_clocks(&mut r.members, now - from, rate, p.speed_to);
         }
         r.last = now;
-        let over = |(start, fade): (Timestamp, f32)| (now - start) as f32 >= fade;
+        let over = |(start, fade): (Timestamp, f32)| (read - start) as f32 >= fade;
         if let (Some((_, s, f)), Some(mb)) = (r.blend, &r.map_blend) {
-            mb.apply(&mut r.entry, fade_progress((now - s) as f32, f));
+            mb.apply(&mut r.entry, fade_progress((read - s) as f32, f));
         }
         if r.blend.is_some_and(|(_, s, f)| over((s, f))) {
             r.blend = None;
@@ -11753,17 +11467,17 @@ impl Engine {
                 &MergeSources {
                     playbacks: &self.playbacks,
                     states: &self.states,
+                    falls: &self.falls,
                     programmer,
                     palettes: &self.palettes,
                     swop_owner: self.swop_owner,
                     only: None,
-                    no_falls: false,
                 },
                 fixture,
                 mode,
                 l,
                 self.last_tick.unwrap_or_default(),
-                (item.cell, &|_| false, Parts::All),
+                (item.cell, &|_| false),
                 None,
             )
             .map(|c| c.value)
@@ -12745,6 +12459,8 @@ impl Engine {
                         delay: k * step,
                         duration: time,
                         start: None,
+                        cover: 1.0,
+                        alone: false,
                     },
                 ));
             }
@@ -13267,7 +12983,8 @@ impl Engine {
                 e.refresh();
             }
         }
-        for r in self.cue_fx.values_mut().flat_map(CueFx::all_mut) {
+        let all = (self.cue_fx.values_mut()).chain(self.falls.iter_mut().map(|f| &mut f.fx));
+        for r in all.flat_map(|f| &mut f.runs) {
             release(&mut r.entry);
         }
         for stored in self
@@ -13450,72 +13167,12 @@ impl Engine {
 
     // ---- tick ------------------------------------------------------------
 
-    /// FX-108: the light the falls of a master may still give a cell goes down with the light they give it, together, and
-    /// never up; a fall counts with those of its own priority and above, for a look in between hides the ones below.
-    /// Worked out from the falls alone, so a Swop, a look on top or a master in between does not wear it down.
-    fn limit_cells(&mut self, now: Timestamp) {
-        let mut lights = std::mem::take(&mut self.cell_lights);
-        lights.clear();
-        for (&id, state) in &self.states {
-            let priority = (self.playbacks.get(&id)).map_or(Priority::Normal, |p| p.priority);
-            for (n, fall) in state.falls.iter().enumerate() {
-                for (&cell, limit) in &fall.cells {
-                    let master = fall.entries.get(&Item::fixture(cell.fixture));
-                    let Some((from, _)) = master.and_then(|a| a.get(DIMMER)) else {
-                        continue;
-                    };
-                    let level = from.level() * (1.0 - fall.progress(now));
-                    let steady = limit.steady.then_some(limit.from);
-                    lights.push((
-                        (cell, Reverse(priority)),
-                        (id, n),
-                        (level, steady),
-                        limit.most,
-                    ));
-                }
-            }
-        }
-        lights.sort_unstable_by_key(|l| l.0);
-        let mut above = None;
-        let (mut risen, mut most, mut together) = (1.0_f32, 0.0_f32, 0.0_f32);
-        for same in lights.chunk_by(|a, b| a.0 == b.0) {
-            let Some(&((cell, _), ..)) = same.first() else {
-                continue;
-            };
-            if above.replace(cell) != Some(cell) {
-                (most, together) = (0.0, 0.0);
-                // Once per cell, not per fall.
-                risen = released_cell(&self.playbacks, &self.states, cell, (now, true))
-                    .map_or(1.0, |r| r.1);
-            }
-            most = same.iter().fold(most, |m, l| m.max(l.3));
-            for &(_, (id, n), (level, steady), _) in same {
-                let factor = steady.unwrap_or(risen);
-                let light = (level * factor).min(most);
-                together = together.max(light);
-                let fall = self.states.get_mut(&id).and_then(|s| s.falls.get_mut(n));
-                if let Some(limit) = fall.and_then(|f| f.cells.get_mut(&cell)) {
-                    limit.light = light;
-                    limit.from = limit.from.min(factor);
-                }
-            }
-            for &(_, (id, n), ..) in same {
-                let fall = self.states.get_mut(&id).and_then(|s| s.falls.get_mut(n));
-                if let Some(limit) = fall.and_then(|f| f.cells.get_mut(&cell)) {
-                    limit.most = together;
-                }
-            }
-        }
-        self.cell_lights = lights;
-    }
-
     /// Recompute every universe frame for the current state at `now`.
     ///
     /// Never fails: anything that cannot be resolved is skipped and reported
     /// through [`Engine::drain_warnings`], and the previous value of that
     /// slot survives (ENG-12).
     pub fn tick(&mut self, now: Timestamp) {
-        self.gone = None; // FX-108: until the end of this tick
         self.last_tick = Some(now);
         // PAT-50: a macro ends on the tick its hold runs out, or with its fixture.
         let fixtures = &self.fixtures;
@@ -13527,8 +13184,8 @@ impl Engine {
         }
         self.sync_unfold();
         self.timeline_tick(now); // TML-05
+        self.clock_falls(now);
         self.update_playbacks(now);
-        self.limit_cells(now);
         self.tick_effects(now);
         self.tick_cue_effects(now);
         self.refresh_maps();
@@ -13582,15 +13239,11 @@ impl Engine {
             let mut scale = 1.0;
             let mut dim_level = 0.0;
             let mut mix = Mix::default();
-            let mut master = 0.0;
             for l in mode.logical_attributes() {
                 let out = pass.fixture_value(fixture, mode, &l, round, held, None);
                 if let Some(covers) = out.covers {
                     let item = Item::fixture(*fixture_id);
                     keep_covers(&mut self.covers, item, l.name, covers);
-                }
-                if l.name == DIMMER {
-                    master = out.after_masters.unwrap_or(0.0);
                 }
                 if let Some(v) = out.held {
                     // ENG-18: `held` keeps the base, not base + offset.
@@ -13667,11 +13320,6 @@ impl Engine {
             // fine for tens of cells, batch per fixture if a 1000-cell wall ever shows it.
             let own_cells =
                 cells.range(Item::cell(*fixture_id, 0)..=Item::cell(*fixture_id, u16::MAX));
-            let virtual_cells =
-                (own_cells.clone()).any(|i| i.cell.is_some_and(|c| mode.virtual_cell_dimmer(c)));
-            let hold = virtual_cells
-                .then(|| pass.hold(fixture, mode, round, master))
-                .flatten();
             for &item in own_cells {
                 let Some((c, cell)) = item.cell.and_then(|c| Some((c, mode.cell(c)?))) else {
                     continue;
@@ -13681,8 +13329,7 @@ impl Engine {
                 let mut cell_mix = Mix::default();
                 for l in mode.cell_attributes(c) {
                     let virtual_dimmer = l.name == DIMMER && mode.virtual_cell_dimmer(c);
-                    let out =
-                        pass.cell_value(fixture, mode, &l, c, &self.held, hold.as_ref(), None);
+                    let out = pass.cell_value(fixture, mode, &l, c, &self.held, None);
                     if let Some(covers) = out.covers {
                         keep_covers(&mut self.covers, item, l.name, covers);
                     }
@@ -13752,14 +13399,8 @@ impl Engine {
             if state.release.as_ref().is_some_and(|r| r.finished(now)) {
                 state.release = None; // PBK-20: this tick was its last
             }
-            state.falls.retain(|f| !f.finished(now)); // PBK-47
-        }
-        for f in self.cue_fx.values_mut() {
-            f.falling.retain(|f| !f.finished(now)); // FX-108
         }
         self.drop_idle_sources();
-        self.gone = Some(BTreeMap::new());
-        self.tick_seq = self.activation_seq;
     }
 
     /// CUE-75..77: after the merge, the active cue lists move their dark fixtures.
@@ -13802,12 +13443,17 @@ impl Engine {
                 items.extend(spoken_for(playback, state).filter(|i| i.cell.is_some()));
             }
         }
+        for f in &self.falls {
+            items.extend(spoken_for(&f.playback, &f.state).filter(|i| i.cell.is_some()));
+        }
         items
     }
 
     /// FX-82: the cells the maps of the running cue effects drive; FX-106: and the dips.
     fn map_cells(&self) -> impl Iterator<Item = Item> + '_ {
-        let runs = self.cue_fx.values().flat_map(CueFx::all);
+        let runs = (self.cue_fx.values())
+            .chain(self.falls.iter().map(|f| &f.fx))
+            .flat_map(|f| &f.runs);
         runs.filter(|r| r.entry.map.is_some() || is_dip(&self.palettes, &r.entry, r.htp_only))
             .flat_map(|r| r.entry.members.iter().copied())
             .filter(|i| i.cell.is_some())
@@ -13897,11 +13543,11 @@ impl Engine {
         let sources = MergeSources {
             playbacks: &self.playbacks,
             states: &self.states,
+            falls: &self.falls,
             programmer: stage,
             palettes: &self.palettes,
             swop_owner: self.swop_owner,
             only: None,
-            no_falls: false,
         };
         let masters = GroupMasters {
             sources: &sources,
@@ -13917,11 +13563,10 @@ impl Engine {
             playbacks: &self.playbacks,
             states: &self.states,
             cue_fx: &self.cue_fx,
+            falls: &self.falls,
             swop_owner: self.swop_owner,
             swop_shapes: self.settings.swop_shapes,
             size_factors: self.size_factors(),
-            only: None,
-            on_stage: None,
         };
         let pass = Pass {
             sources: &sources,
@@ -13937,20 +13582,15 @@ impl Engine {
         let none = BTreeMap::new();
         let held = self.held.get(&Item::fixture(id)).unwrap_or(&none);
         let mut out = Vec::new();
-        let mut master = 0.0;
         for l in mode.logical_attributes() {
             let mut trace = Trace::default();
             let value = pass.fixture_value(fixture, mode, &l, round, held, Some(&mut trace));
-            if l.name == DIMMER {
-                master = value.after_masters.unwrap_or(0.0);
-            }
             let x = self.explanation(&l, Item::fixture(id), value.value, trace);
             let x = frozen_explanation(fixture, x);
             out.push(self.macro_explanation(id, x));
         }
         let cells = self.cells_in_play(&highlight);
         let own = cells.range(Item::cell(id, 0)..=Item::cell(id, u16::MAX));
-        let hold = pass.hold(fixture, mode, round, master);
         for &item in own {
             let Some(c) = item.cell.filter(|&c| mode.cell(c).is_some()) else {
                 continue;
@@ -13958,8 +13598,7 @@ impl Engine {
             for l in mode.cell_attributes(c) {
                 let mut trace = Trace::default();
                 let trace_into = Some(&mut trace);
-                let value =
-                    pass.cell_value(fixture, mode, &l, c, &self.held, hold.as_ref(), trace_into);
+                let value = pass.cell_value(fixture, mode, &l, c, &self.held, trace_into);
                 let x = self.explanation(&l, item, value.value, trace);
                 out.push(frozen_explanation(fixture, x));
             }
@@ -14132,7 +13771,7 @@ impl Engine {
     }
 }
 
-/// The items a playback speaks for: its cue or list fades while active, its release and falls.
+/// The items a playback or a fall speaks for: its cue or list fades while active, its release.
 fn spoken_for<'a>(
     playback: &'a Playback,
     state: &'a PlaybackState,
@@ -14142,10 +13781,10 @@ fn spoken_for<'a>(
     let look = (active && !is_list(playback))
         .then(|| playback.values())
         .flatten();
-    let going = state.release.iter().chain(&state.falls);
+    let going = state.release.iter();
     (fades.into_iter().flatten())
         .chain(look.into_iter().flat_map(|v| v.keys().copied()))
-        .chain(going.flat_map(|r| r.entries.keys().chain(r.cells.keys()).copied()))
+        .chain(going.flat_map(|r| r.entries.keys().copied()))
 }
 
 /// Whether `item` is among `spoken_for` of the playback, without walking them.
@@ -14156,9 +13795,7 @@ fn speaks_for(playback: &Playback, state: &PlaybackState, item: Item) -> bool {
         } else {
             playback.values().is_some_and(|v| v.contains_key(&item))
         };
-    active
-        || (state.release.iter().chain(&state.falls))
-            .any(|r| r.entries.contains_key(&item) || r.cells.contains_key(&item))
+    active || (state.release.iter()).any(|r| r.entries.contains_key(&item))
 }
 
 /// The whole-fixture items of a list, as fixture ids.
@@ -14212,9 +13849,6 @@ fn update_state(
 ) {
     if let Some(release) = &mut state.release {
         release.start.get_or_insert(now);
-    }
-    for fall in &mut state.falls {
-        fall.start.get_or_insert(now);
     }
     let playback = cx.playbacks.get(&id);
     // PBK-27, GRM-12: a held Swop counts for an active playback and a group master.
@@ -14854,6 +14488,8 @@ fn taken(
 struct MergeSources<'a> {
     playbacks: &'a BTreeMap<PlaybackId, Playback>,
     states: &'a BTreeMap<PlaybackId, PlaybackState>,
+    /// ENG-30: the looks that are being let go.
+    falls: &'a [Fall],
     programmer: &'a Programmer,
     palettes: &'a BTreeMap<PaletteId, Palette>,
     /// PBK-27: the Swop that is held, if any; every other playback's HTP is silent.
@@ -14862,8 +14498,6 @@ struct MergeSources<'a> {
     /// the fixture: those that can propose, the latest LTP change first, then those with a
     /// release, in id order.
     only: Option<(&'a [Holder<'a>], &'a [Holder<'a>])>,
-    /// FX-108: leave the release falls out, and what a timed Clear fades out: a master's level without them.
-    no_falls: bool,
 }
 
 /// GRM-06..10: the group masters, read while a tick merges.
@@ -14909,13 +14543,6 @@ impl GroupMasters<'_> {
             Some(Master::Group(m)) => f32::from(m.scale),
             _ => 100.0,
         }
-    }
-
-    /// All Scale masters of a fixture together, not limited.
-    fn scale(&self, fixture: FixtureId) -> f32 {
-        (self.holding(fixture, GroupMode::Scale))
-            .map(|(id, g)| g * self.percent(id) / 100.0)
-            .product()
     }
 
     /// GRM-06: Scale (× *g* × scale), then HTP (the highest), then Limit (the lowest). Only
@@ -15001,11 +14628,11 @@ macro_rules! merge_parts {
         let $sources = MergeSources {
             playbacks: &$self.playbacks,
             states: &$self.states,
+            falls: &$self.falls,
             programmer: $stage,
             palettes: &$self.palettes,
             swop_owner: $self.swop_owner,
             only: None,
-            no_falls: false,
         };
         let $masters = GroupMasters {
             sources: &$sources,
@@ -15024,671 +14651,14 @@ macro_rules! merge_parts {
             playbacks: &$self.playbacks,
             states: &$self.states,
             cue_fx: &$self.cue_fx,
+            falls: &$self.falls,
             swop_owner: $self.swop_owner,
             swop_shapes: $self.settings.swop_shapes,
             size_factors: $self.size_factors(),
-            only: None,
-            on_stage: None,
         };
     };
 }
 use merge_parts;
-
-/// FX-108: the stage as the playbacks alone give it at a release, without programmer, zones or masters, and
-/// what those that go make of a level.
-struct LetGo<'a> {
-    engine: &'a Engine,
-    sources: MergeSources<'a>,
-    /// `only`: the playbacks that go.
-    effects: EffectSources<'a>,
-    cells: std::cell::OnceCell<BTreeSet<Item>>,
-    /// Nothing can make a lamp without cells show other than a playback's own level.
-    plain: bool,
-    now: Timestamp,
-}
-
-/// The levels of one fall, by item and attribute, each from its level to 0.
-type FallEntries = BTreeMap<Item, BTreeMap<String, (Value, Value)>>;
-
-impl<'a> LetGo<'a> {
-    fn lamp(&self, id: FixtureId) -> Option<(&'a Fixture, &'a Mode)> {
-        let fixture = self.engine.fixtures.get(&id)?;
-        Some((fixture, resolve_mode(&self.engine.profiles, fixture)?))
-    }
-
-    fn cells(&self, id: FixtureId) -> impl Iterator<Item = (Item, u16)> + '_ {
-        let cells = self.cells.get_or_init(|| {
-            let e = self.engine;
-            e.cells_in_play(&Highlight::new(
-                e.highlight,
-                e.stage(),
-                e.settings.lowlight_level,
-            ))
-        });
-        (cells.range(Item::cell(id, 0)..=Item::cell(id, u16::MAX)))
-            .filter_map(|&item| Some((item, item.cell?)))
-    }
-
-    /// The level the playbacks show on the attribute, those that go with their effects only.
-    fn stage(
-        &self,
-        fixture: &Fixture,
-        mode: &Mode,
-        l: &LogicalAttribute,
-        cell: Option<u16>,
-    ) -> f32 {
-        let item = cell.map_or(Item::fixture(fixture.id), |c| Item::cell(fixture.id, c));
-        let merge = |parts, exclude: &Excluded| {
-            let at = (cell, exclude, parts);
-            merge_attribute(&self.sources, fixture, mode, l, self.now, at, None)
-        };
-        let merged = merge(Parts::All, &|_| false);
-        let base = merged.map_or(Value::Level(0.0), |c| c.value);
-        let v = with_effect(
-            &self.effects,
-            item,
-            (l.name, l.group, true, l.default != Value::Level(0.0)),
-            (base, merged),
-            1.0,
-            self.now,
-            (also_dipped(mode, item, l.name), None, &Default::default()),
-            (&merge, &|s| {
-                resolve_stored(self.effects.palettes, item, fixture, mode, l.name, s)
-            }),
-        );
-        v.unwrap_or(base).level()
-    }
-
-    /// `value` with the effects of the playbacks that go.
-    fn stack(&self, item: Item, l: &LogicalAttribute, value: f32, mode: &Mode) -> f32 {
-        let Some(fixture) = self.engine.fixtures.get(&item.fixture) else {
-            return value;
-        };
-        stacked(&self.effects, (fixture, mode, l), item, value, self.now)
-    }
-
-    /// What playback `id` shows on the attribute from its own `level`: its shape in the level's place (FX-63),
-    /// the dips of its priority or higher, the effects of what goes, and no more than is on stage.
-    fn shown(
-        &self,
-        id: PlaybackId,
-        (fixture, mode, l): (&Fixture, &Mode, &LogicalAttribute),
-        cell: Option<u16>,
-        level: f32,
-    ) -> f32 {
-        if self.plain && mode.cells.is_empty() {
-            return level;
-        }
-        let effects = &self.effects;
-        let item = cell.map_or(Item::fixture(fixture.id), |c| Item::cell(fixture.id, c));
-        let resolve = |s| resolve_stored(effects.palettes, item, fixture, mode, l.name, s);
-        let Some(priority) = effects.playbacks.get(&id).map(|p| p.priority) else {
-            return level;
-        };
-        let value = Value::Level(level);
-        let shape = effects.cue_fx.get(&id).and_then(|fx| {
-            let layer = layer_of(effects, id, fx, (item, l.group, true), None)?;
-            let at = (value, 1.0, self.now, false);
-            playback_layer(
-                effects,
-                &layer,
-                (item, l.name, true),
-                at,
-                (true, value, false),
-                &resolve,
-            )
-        });
-        // FX-106: a cell with its own Dimmer under no master takes its fixture's dips too.
-        let also = also_dipped(mode, item, l.name);
-        let at = (1.0, self.now, Some(priority));
-        let d = dip_factor(effects, (item, also), (l.name, l.group), at, &resolve);
-        let own = shape.unwrap_or(value).level() * d.map_or(1.0, |d| d.1);
-        let own = self.stack(item, l, own, mode);
-        let own = own.max(self.loose_shapes((fixture, mode, l), item));
-        own.min(self.stage(fixture, mode, l, cell)).clamp(0.0, 1.0)
-    }
-
-    /// The level of the shapes of what goes on an attribute their playback stores no value for: they have no
-    /// fall of their own, so the level that does fall takes them along.
-    fn loose_shapes(
-        &self,
-        (fixture, mode, l): (&Fixture, &Mode, &LogicalAttribute),
-        item: Item,
-    ) -> f32 {
-        let effects = &self.effects;
-        let resolve = |s| resolve_stored(effects.palettes, item, fixture, mode, l.name, s);
-        let stores = |id: PlaybackId| {
-            let (Some(p), Some(state)) = (effects.playbacks.get(&id), effects.states.get(&id))
-            else {
-                return false;
-            };
-            [item, Item::fixture(fixture.id)].iter().any(|&i| {
-                if is_list(p) {
-                    let v = state.run.fade_value(i, l.name, self.now, resolve);
-                    v.is_some()
-                } else {
-                    (p.values())
-                        .and_then(|v| v.get(&i))
-                        .is_some_and(|a| a.contains_key(l.name))
-                }
-            })
-        };
-        let mut level: f32 = 0.0;
-        for &id in effects.only.into_iter().flatten() {
-            let layer = (effects.cue_fx.get(&id))
-                .and_then(|fx| layer_of(effects, id, fx, (item, l.group, true), None));
-            let Some(layer) = layer.filter(|_| !stores(id)) else {
-                continue;
-            };
-            let base = Value::Level(0.0);
-            let at = (base, 1.0, self.now, false);
-            let on = (item, l.name, true);
-            let Some(v) = playback_layer(effects, &layer, on, at, (true, base, false), &resolve)
-            else {
-                continue;
-            };
-            let also = also_dipped(mode, item, l.name);
-            let at = (1.0, self.now, Some(layer.priority));
-            let d = dip_factor(effects, (item, also), (l.name, l.group), at, &resolve);
-            let v = v.level() * d.map_or(1.0, |d| d.1);
-            level = level.max(self.stack(item, l, v, mode));
-        }
-        level
-    }
-
-    /// The fall of playback `id`.
-    fn fall_of(&self, id: PlaybackId, duration: f32) -> Option<Release> {
-        let e = self.engine;
-        let (state, playback) = (e.states.get(&id)?, e.playbacks.get(&id)?);
-        let stored: Vec<(Item, &str, Stored)> = if is_list(playback) {
-            let at = |item: Item, name: &str| {
-                let (fixture, mode) = self.lamp(item.fixture)?;
-                let resolve = |s| resolve_stored(&e.palettes, item, fixture, mode, name, s);
-                let (v, _) = state.run.fade_value(item, name, self.now, resolve)?;
-                Some(Stored::Value(v))
-            };
-            (state.run.attributes())
-                .filter_map(|(item, name)| Some((item, name, at(item, name)?)))
-                .collect()
-        } else {
-            (playback.values().into_iter())
-                .flat_map(|v| v.iter())
-                .flat_map(|(item, a)| a.iter().map(|(n, s)| (*item, n.as_str(), *s)))
-                .collect()
-        };
-        let mut entries = FallEntries::new();
-        let mut put = |item: Item, name: &str, level: f32| {
-            let to = Value::Level(0.0);
-            (entries.entry(item).or_default()).insert(name.to_string(), (Value::Level(level), to));
-        };
-        // A cell that starts from 0 needs its entry too where its fixture has one, or it follows that.
-        let mut dark: Vec<(Item, &str)> = Vec::new();
-        for &(item, name, value) in &stored {
-            let Some((fixture, mode)) = self.lamp(item.fixture) else {
-                continue;
-            };
-            let Some(l) = mode
-                .item_logical(item.cell, name)
-                .filter(|l| l.kind == AttributeKind::Htp)
-            else {
-                continue;
-            };
-            let value = resolve_stored(&e.palettes, item, fixture, mode, l.name, value);
-            if !value.same_kind(&l.default) {
-                continue;
-            }
-            let level = value.level() * state.out_master();
-            // PRG-47: the virtual cell Dimmer is no light of its own: it rises to full.
-            if name == DIMMER && item.cell.is_some_and(|c| mode.virtual_cell_dimmer(c)) {
-                if level > 0.0 {
-                    put(item, name, level);
-                }
-                continue;
-            }
-            let shown = self.shown(id, (fixture, mode, &l), item.cell, level);
-            if shown > 0.0 {
-                put(item, name, shown);
-            } else if item.cell.is_some() {
-                dark.push((item, name));
-            }
-            if item.cell.is_some() || mode.cells.is_empty() {
-                continue;
-            }
-            // FX-108: a cell with this attribute for real, without a value of its own, may stand lower.
-            for (cell, c) in self.cells(item.fixture) {
-                let real = mode.cell(c).and_then(|x| x.attribute(name)).is_some();
-                let own = stored.iter().any(|s| s.0 == cell && s.1 == name);
-                let Some(l) = (mode.cell_attributes(c))
-                    .find(|l| l.name == name && l.kind == AttributeKind::Htp)
-                    .filter(|_| real && !own)
-                else {
-                    continue;
-                };
-                let of_cell = self.shown(id, (fixture, mode, &l), Some(c), level);
-                if of_cell != shown {
-                    put(cell, name, of_cell);
-                }
-            }
-        }
-        for (item, name) in dark {
-            if let Some(attributes) = entries.get_mut(&Item::fixture(item.fixture)) {
-                if attributes.contains_key(name) {
-                    let to = Value::Level(0.0);
-                    (entries.entry(item).or_default()).insert(name.to_string(), (to, to));
-                }
-            }
-        }
-        let mut cells = BTreeMap::new();
-        for (&item, attributes) in &entries {
-            let Some((from, _)) = attributes.get(DIMMER).filter(|_| item.cell.is_none()) else {
-                continue;
-            };
-            let Some((fixture, mode)) = self.lamp(item.fixture) else {
-                continue;
-            };
-            if mode.cells.is_empty() {
-                continue;
-            }
-            for (cell, c) in self.cells(item.fixture) {
-                if let Some(limit) = self.cell_limit(fixture, mode, c, from.level(), None) {
-                    cells.insert(cell, limit);
-                }
-            }
-        }
-        Some(Release {
-            start: None,
-            duration,
-            entries,
-            cells,
-        })
-    }
-
-    /// FX-108: whether something that stays gives a virtual cell Dimmer a value or a shape: the hand, a zone, or a
-    /// playback that does not go, with a level or an effect that is no dip.
-    fn stays_on(&self, fixture: &Fixture, mode: &Mode, l: &LogicalAttribute, c: u16) -> bool {
-        let item = Item::cell(fixture.id, c);
-        let stage = self.engine.stage();
-        if stage.stored_item(item, DIMMER).is_some()
-            || stage.located_value(item, DIMMER).is_some()
-            || stage.clearing(item, DIMMER).is_some()
-            || (stage.effects.iter())
-                .any(|e| e.members.contains(&item) && e.attributes.iter().any(|a| a == DIMMER))
-            || self.engine.zone_live.cells().any(|i| i == item)
-        {
-            return true;
-        }
-        let going = self.effects.only.unwrap_or_default();
-        let sources = MergeSources {
-            swop_owner: None,
-            ..self.sources
-        };
-        let goes = |p| going.contains(&p);
-        let at = (Some(c), &goes as &Excluded, Parts::Levels);
-        if merge_attribute(&sources, fixture, mode, l, self.now, at, None).is_some() {
-            return true;
-        }
-        self.engine.cue_fx.iter().any(|(id, fx)| {
-            !going.contains(id)
-                && (self.engine.states.get(id)).is_some_and(|s| s.activated.is_some())
-                && fx.runs.iter().any(|r| {
-                    r.index(item, DIMMER).is_some()
-                        && !is_dip(&self.engine.palettes, &r.entry, r.htp_only)
-                })
-        })
-    }
-
-    /// The level that what goes gives a virtual cell Dimmer.
-    fn level_that_goes(
-        &self,
-        fixture: &Fixture,
-        mode: &Mode,
-        l: &LogicalAttribute,
-        c: u16,
-    ) -> Option<f32> {
-        let going = self.effects.only.unwrap_or_default();
-        let stays = |p| !going.contains(&p);
-        let at = (Some(c), &stays as &Excluded, Parts::Levels);
-        merge_attribute(&self.sources, fixture, mode, l, self.now, at, None)
-            .map(|c| c.value.level())
-    }
-
-    /// Whether something that goes acts on a virtual cell Dimmer: a level, an effect or a dip.
-    fn goes_on(&self, fixture: &Fixture, mode: &Mode, l: &LogicalAttribute, c: u16) -> bool {
-        let item = Item::cell(fixture.id, c);
-        let going = self.effects.only.unwrap_or_default();
-        self.level_that_goes(fixture, mode, l, c).is_some()
-            || going.iter().any(|id| {
-                (self.engine.cue_fx.get(id))
-                    .is_some_and(|fx| fx.all().any(|r| r.index(item, DIMMER).is_some()))
-            })
-    }
-
-    /// FX-108: the limit of a cell under a master that falls from `level`, `None` when nothing but the
-    /// master goes there or something that stays speaks for it (see [`Release::cells`]). `old`: the limit a running fall
-    /// has there, which starts anew from the light on stage, unless who stands there would not be seen.
-    fn cell_limit(
-        &self,
-        fixture: &Fixture,
-        mode: &Mode,
-        c: u16,
-        level: f32,
-        old: Option<CellLimit>,
-    ) -> Option<CellLimit> {
-        if !mode.virtual_cell_dimmer(c) {
-            return None;
-        }
-        let l = mode.cell_attributes(c).find(|l| l.name == DIMMER)?;
-        let stays = self.stays_on(fixture, mode, &l, c);
-        // Beside something that stays a running limit takes over only the level that goes.
-        let share = match (stays, old) {
-            (false, _) => None,
-            (true, None) => return None,
-            (true, Some(_)) => match self.level_that_goes(fixture, mode, &l, c) {
-                Some(v) => Some(v),
-                None => return old,
-            },
-        };
-        let item = Item::cell(fixture.id, c);
-        let merge = |parts, exclude: &Excluded| {
-            let at = (Some(c), exclude, parts);
-            merge_attribute(&self.sources, fixture, mode, &l, self.now, at, None)
-        };
-        let merged = merge(Parts::All, &|_| false);
-        let base = merged.map_or(l.default, |c| c.value);
-        // The factor as it is on stage, with the limits that running falls already put on the cell.
-        let (sources, groups) = (&self.sources, &BTreeMap::new());
-        let masters = GroupMasters {
-            sources,
-            groups,
-            any: false,
-        };
-        let highlight = Highlight {
-            on: false,
-            targets: Vec::new(),
-            others: Vec::new(),
-            lowlight: 0.0,
-        };
-        let zones = ZoneLive::default();
-        let pass = Pass {
-            sources: &self.sources,
-            masters: &masters,
-            highlight: &highlight,
-            effects: &self.effects,
-            zones: &zones,
-            grand_master: 1.0,
-            dbo: false,
-            now: self.now,
-        };
-        let round = effect::round_factor(mode.pan_degrees, mode.tilt_degrees);
-        // `hold` only passes the master on, so it is worked out after, where a fall limits a cell.
-        let hold = pass.hold(fixture, mode, round, 0.0).and_then(|h| {
-            let dimmer = mode.logical(DIMMER)?;
-            let master = self.stage(fixture, mode, &dimmer, None);
-            Some(Hold { master, ..h })
-        });
-        let on_cell = std::cell::Cell::new(false);
-        let as_is = |u: UnderDips| {
-            if old.is_some() {
-                on_cell.set((u.standing)().is_some());
-            }
-            // What this fall gave the cell itself (held, or by its value), but no more than the light on stage.
-            hold.as_ref().map_or(u.value, |h| {
-                let light = pass.under_fall(h, item, &u) * h.master;
-                let own = old
-                    .map_or(0.0, |o| o.light)
-                    .max(level * share.unwrap_or(u.value));
-                (own.min(light) / level.max(f32::MIN_POSITIVE)).min(1.0)
-            })
-        };
-        let v = with_effect(
-            &self.effects,
-            item,
-            (l.name, l.group, true, true),
-            (base, merged),
-            1.0,
-            self.now,
-            (None, Some(&as_is), &Default::default()),
-            (&merge, &|s| {
-                resolve_stored(self.effects.palettes, item, fixture, mode, l.name, s)
-            }),
-        );
-        let s = v.unwrap_or(base).level();
-        if let Some(old) = old {
-            // Nothing stands: a dip or an effect that goes gives a held cell no light.
-            if !on_cell.get() {
-                return Some(old);
-            }
-        } else if s >= 1.0 - 1e-5 && merged.is_none() && !self.goes_on(fixture, mode, &l, c) {
-            // Nothing made it anything but full: it stays there while the master falls.
-            return None;
-        }
-        Some(CellLimit {
-            light: level * s,
-            most: level * s,
-            from: s,
-            // A limit that starts anew stays at `s`: with the released levels rising it would leave the light on stage.
-            steady: old.is_some() || (s - base.level()).abs() > 1e-5,
-        })
-    }
-
-    /// FX-108: the falls already running start anew where that is lower than where they are, and end when they
-    /// would have: (playback, place in its falls, the fall as it is now).
-    // ponytail: a merge per level of every running fall and cell at each release; keep the falls' inputs if a
-    // timeline jump over many cells ever shows it.
-    fn lowered(&self) -> Vec<(PlaybackId, usize, Release)> {
-        let mut out = Vec::new();
-        for (&id, state) in &self.engine.states {
-            for (n, fall) in state.falls.iter().enumerate() {
-                if let Some(new) = self.lower(id, fall) {
-                    out.push((id, n, new));
-                }
-            }
-        }
-        out
-    }
-
-    /// PBK-27, 47: something that stays covers the fall of playback `id` on this attribute: another's Swop, or a
-    /// look of higher priority. It comes back as it was.
-    fn covered(
-        &self,
-        id: PlaybackId,
-        (fixture, mode, l): (&Fixture, &Mode, &LogicalAttribute),
-        cell: Option<u16>,
-    ) -> bool {
-        let going = self.effects.only.unwrap_or_default();
-        let owner = self.sources.swop_owner;
-        if owner.is_some_and(|o| o != id && !going.contains(&o)) {
-            return true;
-        }
-        let Some(priority) = self.effects.playbacks.get(&id).map(|p| p.priority) else {
-            return false;
-        };
-        let sources = MergeSources {
-            swop_owner: None,
-            ..self.sources
-        };
-        let stays = |p| going.contains(&p);
-        let at = (cell, &stays as &Excluded, Parts::Levels);
-        if merge_attribute(&sources, fixture, mode, l, self.now, at, None)
-            .is_some_and(|w| w.priority > priority)
-        {
-            return true;
-        }
-        // FX-63: a shape of higher priority that stays covers too.
-        let effects = &self.effects;
-        let item = cell.map_or(Item::fixture(fixture.id), |c| Item::cell(fixture.id, c));
-        let resolve = |s| resolve_stored(effects.palettes, item, fixture, mode, l.name, s);
-        let base = Value::Level(0.0);
-        effects.cue_fx.iter().any(|(&other, fx)| {
-            let higher = (effects.playbacks.get(&other)).is_some_and(|p| p.priority > priority);
-            if !higher || going.contains(&other) {
-                return false;
-            }
-            let Some(layer) = layer_of(effects, other, fx, (item, l.group, true), None) else {
-                return false;
-            };
-            let at = (base, 1.0, self.now, false);
-            let on = (item, l.name, true);
-            playback_layer(effects, &layer, on, at, (true, base, false), &resolve).is_some()
-        })
-    }
-
-    fn lower(&self, id: PlaybackId, fall: &Release) -> Option<Release> {
-        let progress = fall.progress(self.now);
-        if progress >= 1.0 {
-            return None;
-        }
-        let left = 1.0 - progress;
-        // Below this the difference is rounding.
-        let lower = |new: f32, old: f32| new < old - 1e-5;
-        let mut out: Option<Release> = None;
-        let mut put = |item: Item, name: &str, level: f32| {
-            let entry = (Value::Level(level / left), Value::Level(0.0));
-            let new = out.get_or_insert_with(|| fall.clone());
-            (new.entries.entry(item).or_default()).insert(name.to_string(), entry);
-        };
-        let mut cells = Vec::new();
-        for (&item, attributes) in &fall.entries {
-            let Some((fixture, mode)) = self.lamp(item.fixture) else {
-                continue;
-            };
-            if self.plain && mode.cells.is_empty() {
-                continue;
-            }
-            let mut dimmer = None;
-            for (name, (from, _)) in attributes {
-                let Some(l) = mode
-                    .item_logical(item.cell, name)
-                    .filter(|l| l.kind == AttributeKind::Htp)
-                else {
-                    continue;
-                };
-                if name == DIMMER && item.cell.is_some_and(|c| mode.virtual_cell_dimmer(c)) {
-                    continue;
-                }
-                let v = from.level() * left;
-                let now_shown = |item: Item, l: &LogicalAttribute| {
-                    if self.covered(id, (fixture, mode, l), item.cell) {
-                        return v;
-                    }
-                    let stacked = self.stack(item, l, v, mode);
-                    stacked.min(self.stage(fixture, mode, l, item.cell)).min(v)
-                };
-                let mut new = now_shown(item, &l);
-                if lower(new, v) {
-                    put(item, name, new);
-                } else {
-                    new = v;
-                }
-                if name == DIMMER {
-                    dimmer = Some(new);
-                }
-                if item.cell.is_some() || mode.cells.is_empty() {
-                    continue;
-                }
-                for (cell, c) in self.cells(item.fixture) {
-                    let real = mode.cell(c).and_then(|x| x.attribute(name)).is_some();
-                    let own = (fall.entries.get(&cell)).is_some_and(|a| a.contains_key(name));
-                    let Some(l) = (mode.cell_attributes(c))
-                        .find(|l| l.name == name && l.kind == AttributeKind::Htp)
-                        .filter(|_| real && !own)
-                    else {
-                        continue;
-                    };
-                    let of_cell = now_shown(cell, &l);
-                    if (of_cell - new).abs() > 1e-5 {
-                        put(cell, name, of_cell);
-                    }
-                }
-            }
-            if item.cell.is_some() || !attributes.contains_key(DIMMER) || mode.cells.is_empty() {
-                continue;
-            }
-            // A release that acts on a cell judges the running falls too, also a limit there is.
-            let Some(level) = dimmer else {
-                continue;
-            };
-            for (cell, c) in self.cells(item.fixture) {
-                let acts = (mode.cell_attributes(c))
-                    .find(|l| l.name == DIMMER)
-                    .filter(|_| mode.virtual_cell_dimmer(c))
-                    .is_some_and(|l| self.goes_on(fixture, mode, &l, c));
-                if !acts {
-                    continue;
-                }
-                let old = fall.cells.get(&cell).copied();
-                if let Some(limit) = self.cell_limit(fixture, mode, c, level, old) {
-                    cells.push((cell, limit));
-                }
-            }
-        }
-        if !cells.is_empty() {
-            (out.get_or_insert_with(|| fall.clone()).cells).extend(cells);
-        }
-        out
-    }
-}
-
-/// `value` with the effect stack of `effects` on a Htp attribute.
-fn stacked(
-    effects: &EffectSources,
-    (fixture, mode, l): (&Fixture, &Mode, &LogicalAttribute),
-    item: Item,
-    value: f32,
-    now: Timestamp,
-) -> f32 {
-    let of = StackOf {
-        item,
-        attribute: l.name,
-        group: l.group,
-        htp: true,
-        merged: None,
-    };
-    let bottom = stack_bottom(effects, of, now);
-    let at = (Value::Level(value), 1.0, now);
-    let resolve = |s| resolve_stored(effects.palettes, item, fixture, mode, l.name, s);
-    stack_up(effects, of, &bottom, at, &resolve).map_or(value, |v| v.level())
-}
-
-/// FX-108: for `limit_cells`: the cell and the priority of a fall of its master, which fall, its level now with the
-/// factor of the cell where that stays, and the most light it may give.
-type CellLight = (
-    (Item, Reverse<Priority>),
-    (PlaybackId, usize),
-    (f32, Option<f32>),
-    f32,
-);
-
-/// FX-108: a master Dimmer that falls, as [`Pass::hold`] finds it.
-struct Hold {
-    master: f32,
-    /// The master without the falls; where they outrank it, only what an HTP group master or a timed Clear gives.
-    standing: f32,
-    without_rank: Option<Priority>,
-    /// What the running effects and the Scale masters make of the falls, and the most the masters let through.
-    scale: f32,
-    ceiling: f32,
-}
-
-/// FX-108: the released level of a cell's virtual Dimmer, on its way to full: of the falls the highest priority, then
-/// the highest level. `over`: also those that end this tick, which the merge counts where nothing stands on the cell.
-fn released_cell(
-    playbacks: &BTreeMap<PlaybackId, Playback>,
-    states: &BTreeMap<PlaybackId, PlaybackState>,
-    cell: Item,
-    (now, over): (Timestamp, bool),
-) -> Option<(Priority, f32)> {
-    (states.iter())
-        .flat_map(|(id, state)| {
-            let priority = (playbacks.get(id)).map_or(Priority::Normal, |p| p.priority);
-            state.falls.iter().filter_map(move |fall| {
-                let (from, _) = fall.entries.get(&cell)?.get(DIMMER)?;
-                let level = from.lerp(Value::Level(1.0), fall.progress(now)).level();
-                (over || !fall.finished(now)).then_some((priority, level))
-            })
-        })
-        .max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
-}
 
 /// ENG-25: what the value of one attribute needs, for the tick and for `explain` alike, so the
 /// two cannot drift apart.
@@ -15712,8 +14682,6 @@ struct Dipped {
     level: f32,
     /// FX-110: the playback of the lowest factor that took light away, with that factor.
     by: Option<(PlaybackId, f32)>,
-    /// FX-108: the priority of what gave the value under the stack; `None`: nobody proposes it.
-    rank: Option<Priority>,
     /// ENG-29: the covers of the shapes, per priority.
     covers: [f32; 5],
 }
@@ -15727,8 +14695,6 @@ struct Out {
     after_masters: Option<f32>,
     /// FX-109: a dip acted on a level that the masters leave above 0 (Move In Dark).
     dipped_lit: bool,
-    /// FX-108: `Dipped::rank`.
-    rank: Option<Priority>,
     /// ENG-29: the covers to keep, of an attribute whose cover is not always 1.
     covers: Option<[f32; 5]>,
 }
@@ -15751,7 +14717,7 @@ impl Pass<'_> {
                     swop_owner: None,
                     ..*self.sources
                 };
-                let at = (cell, &(|_| false) as &Excluded, Parts::All);
+                let at = (cell, &(|_| false) as &Excluded);
                 merge_attribute(&open, fixture, mode, l, self.now, at, None)
             }
         };
@@ -15777,7 +14743,7 @@ impl Pass<'_> {
             mode,
             l,
             self.now,
-            (None, &|_| false, Parts::All),
+            (None, &|_| false),
             others,
         );
         // PRG-26 (ENG-14): Highlight replaces the merged value, never the held one.
@@ -15794,16 +14760,16 @@ impl Pass<'_> {
                 (base, merged),
                 round,
                 self.now,
-                (None, None, &dipped),
+                (None, false, &dipped),
                 (
-                    &|parts, exclude| {
+                    &|exclude| {
                         merge_attribute(
                             self.sources,
                             fixture,
                             mode,
                             l,
                             self.now,
-                            (None, exclude, parts),
+                            (None, exclude),
                             None,
                         )
                     },
@@ -15825,7 +14791,6 @@ impl Pass<'_> {
                 held: Some(v),
                 after_masters: None,
                 dipped_lit: false,
-                rank: None,
                 covers: None,
             },
             (winner, AttributeKind::Htp) => {
@@ -15840,7 +14805,6 @@ impl Pass<'_> {
                         .apply(fixture.id, Value::Level(dipped.get().level))
                         .level()
                         > 0.0,
-                    rank: dipped.get().rank,
                     covers: None,
                 }
             }
@@ -15849,7 +14813,6 @@ impl Pass<'_> {
                 held: None,
                 after_masters: None,
                 dipped_lit: false,
-                rank: None,
                 covers: None,
             },
         };
@@ -15879,7 +14842,6 @@ impl Pass<'_> {
         l: &LogicalAttribute,
         c: u16,
         held: &BTreeMap<Item, BTreeMap<String, Value>>,
-        hold: Option<&Hold>,
         mut trace: Option<&mut Trace>,
     ) -> Out {
         let item = Item::cell(fixture.id, c);
@@ -15891,7 +14853,7 @@ impl Pass<'_> {
             mode,
             l,
             self.now,
-            (Some(c), &|_| false, Parts::All),
+            (Some(c), &|_| false),
             others,
         );
         // A fixture's highlight counts for every cell but its own virtual Dimmer.
@@ -15904,10 +14866,6 @@ impl Pass<'_> {
         let held_or_default = held_value(held, item, l.name).unwrap_or(l.default);
         let effected = std::cell::Cell::new(false);
         let dipped = std::cell::Cell::new(Dipped::default());
-        // FX-108: see `under_fall`.
-        let held_down = |u: UnderDips| hold.map_or(u.value, |h| self.under_fall(h, item, &u));
-        let virtual_cell: VirtualCell =
-            virtual_dimmer.then_some(&held_down as &dyn Fn(UnderDips) -> f32);
         let fx = |base: Value| {
             let htp = l.kind == AttributeKind::Htp;
             let v = with_effect(
@@ -15922,16 +14880,16 @@ impl Pass<'_> {
                 (base, merged),
                 1.0,
                 self.now,
-                (also_dipped(mode, item, l.name), virtual_cell, &dipped),
+                (also_dipped(mode, item, l.name), virtual_dimmer, &dipped),
                 (
-                    &|parts, exclude| {
+                    &|exclude| {
                         merge_attribute(
                             self.sources,
                             fixture,
                             mode,
                             l,
                             self.now,
-                            (Some(c), exclude, parts),
+                            (Some(c), exclude),
                             None,
                         )
                     },
@@ -15995,122 +14953,8 @@ impl Pass<'_> {
             held,
             after_masters: None,
             dipped_lit: false,
-            rank: None,
             covers,
         }
-    }
-
-    /// FX-108: the unfinished falls of the fixture's master Dimmer: the level now, the fall, its priority.
-    fn master_falls(
-        &self,
-        fixture: FixtureId,
-    ) -> impl Iterator<Item = (f32, &Release, Priority)> + '_ {
-        let (src, now) = (self.sources, self.now);
-        src.states
-            .iter()
-            .filter(move |(id, _)| src.swop_owner.is_none_or(|owner| owner == **id))
-            .flat_map(move |(id, state)| {
-                let priority = (src.playbacks.get(id)).map_or(Priority::Normal, |p| p.priority);
-                state.falls.iter().filter_map(move |fall| {
-                    let (from, _) = fall.entries.get(&Item::fixture(fixture))?.get(DIMMER)?;
-                    let level = from.level() * (1.0 - fall.progress(now));
-                    (!fall.finished(now)).then_some((level, fall, priority))
-                })
-            })
-    }
-
-    /// FX-108: what the virtual cell Dimmers of a fixture need while its master falls; `None` while it does
-    /// not, or no fall limits a cell. `master` is the master Dimmer's level as this tick has it, before the Grand
-    /// Master.
-    fn hold(&self, fixture: &Fixture, mode: &Mode, round: f32, master: f32) -> Option<Hold> {
-        if fixture.frozen_value(DIMMER, None).is_some()
-            || !(self.master_falls(fixture.id)).any(|f| !f.1.cells.is_empty())
-        {
-            return None;
-        }
-        let without = MergeSources {
-            no_falls: true,
-            ..*self.sources
-        };
-        let pass = Pass {
-            sources: &without,
-            ..*self
-        };
-        let l = mode.logical(DIMMER)?;
-        let out = pass.fixture_value(fixture, mode, &l, round, &BTreeMap::new(), None);
-        // ENG-03: a fall below what stands does not count.
-        let (top, rank) = (self.master_falls(fixture.id))
-            .filter(|f| out.rank.is_none_or(|p| f.2 >= p))
-            .map(|(level, _, priority)| (level, priority))
-            .reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))?;
-        let standing = match out.rank {
-            // GRM-06: an HTP master stands whatever the priorities below it.
-            Some(p) if p < rank => (self.masters).apply(fixture.id, Value::Level(0.0)).level(),
-            _ => out.after_masters.unwrap_or(0.0),
-        };
-        // GRM-06: the falls through the effects and the group masters, like what stands.
-        let item = Item::fixture(fixture.id);
-        let through = |v| stacked(self.effects, (fixture, mode, &l), item, v, self.now);
-        // ENG-10: a value that a timed Clear fades out has no rank here: it counts by its level alone.
-        let clearing = (self.sources.programmer.clearing(item, DIMMER))
-            .filter(|_| out.rank.max(Some(rank)) <= Some(Priority::Programmer))
-            .map_or(0.0, |fade| {
-                let v = through(fade.at(Value::Level(0.0), self.now).level());
-                (self.masters.apply(fixture.id, Value::Level(v)).level()).min(master)
-            });
-        let v = through(top);
-        let scale = if top > 0.0 { v / top } else { 0.0 };
-        Some(Hold {
-            master,
-            standing: standing.max(clearing),
-            without_rank: out.rank,
-            scale: scale * self.masters.scale(fixture.id),
-            ceiling: self.masters.apply(fixture.id, Value::Level(1.0)).level(),
-        })
-    }
-
-    /// FX-108: a virtual cell Dimmer that a fall of its master limits, from its value as it is now: the light of
-    /// the cell is the higher of what stands (the master without the falls, times that value) and what falls.
-    /// A value that a timed Clear fades out counts beside the limit (ENG-10).
-    fn under_fall(&self, hold: &Hold, item: Item, under: &UnderDips) -> f32 {
-        let limited = (self.master_falls(item.fixture)).any(|f| f.1.cells.contains_key(&item));
-        if !limited || hold.master <= 0.0 {
-            return under.value;
-        }
-        let src = self.sources;
-        let on_cell = (under.standing)();
-        // ENG-10: the clearing value, by its level alone; not under a higher priority.
-        let clear = (src.programmer.clearing(item, DIMMER))
-            .filter(|_| on_cell.is_none_or(|c| c.0 <= Priority::Programmer))
-            .map(|fade| (fade.at(Value::Level(0.0), self.now).level()).min(under.value));
-        let released =
-            released_cell(src.playbacks, src.states, item, (self.now, false)).map(|r| r.0);
-        let falling = (self.master_falls(item.fixture))
-            .filter(|f| hold.without_rank.is_none_or(|p| f.2 >= p))
-            .map(|(level, fall, _)| {
-                // A light as the masters pass it: under a Limit the cell's factor counts, not the fall above it.
-                let out = |light: f32, factor: f32| {
-                    let now = light / level.max(f32::MIN_POSITIVE);
-                    ((light * hold.scale).min(hold.ceiling * factor)).min(hold.master * now)
-                };
-                let live = |v: f32| out(level * v, v);
-                let Some(limit) = fall.cells.get(&item) else {
-                    return live(under.value);
-                };
-                let held = out(limit.light, limit.from);
-                let light = match on_cell {
-                    None => held,
-                    // ENG-01, 03: who stands on the cell against the level of the cell that falls.
-                    Some((p, v)) => match released.cmp(&Some(p)) {
-                        Ordering::Greater => held,
-                        Ordering::Equal => held.max(live(v)),
-                        Ordering::Less => live(v),
-                    },
-                };
-                clear.map_or(light, |c| light.max(live(c)))
-            })
-            .fold(0.0, f32::max);
-        ((hold.standing * under.value).max(falling) / hold.master).clamp(0.0, 1.0)
     }
 
     /// PBK-30: DBO is a Grand Master of 0 for the HTP output, whoever proposes it.
@@ -16170,16 +15014,13 @@ struct EffectSources<'a> {
     playbacks: &'a BTreeMap<PlaybackId, Playback>,
     states: &'a BTreeMap<PlaybackId, PlaybackState>,
     cue_fx: &'a BTreeMap<PlaybackId, CueFx>,
+    /// ENG-30: the looks that are being let go.
+    falls: &'a [Fall],
     /// FX-47: the playback whose Swop is held, and what that stops.
     swop_owner: Option<PlaybackId>,
     swop_shapes: SwopShapes,
     /// FX-54, 55: the factor of each size master, 1 where there is none.
     size_factors: [f32; 4],
-    /// FX-108: when set, the stack applies the layers of these playbacks only (never the programmer); which
-    /// layer ends it is still judged over all of them.
-    only: Option<&'a [PlaybackId]>,
-    /// FX-108: at a release between two ticks: a mask activated after this was not on stage yet.
-    on_stage: Option<u64>,
 }
 
 impl EffectSources<'_> {
@@ -16222,8 +15063,12 @@ struct PlaybackLayer<'a> {
     priority: Priority,
     activated: u64,
     fx: &'a CueFx,
+    /// The size its master gives it; of a fall, the size it had.
     m: f32,
     size: ShapeSizeSource,
+    /// ENG-30: a fall's moment to read at, and what is left of it.
+    fall: Option<Timestamp>,
+    left: f32,
 }
 
 /// A source of effects in the stack of one attribute (FX-62).
@@ -16361,18 +15206,23 @@ fn dip_factor(
     resolve: Resolver,
 ) -> Option<(PlaybackId, f32)> {
     let mut lowest: Option<(PlaybackId, f32)> = None;
-    for (id, fx) in src.cue_fx {
+    for (id, fx) in src.all_fx() {
         // Before the scan for a mask: most shows hold no dip.
-        if !fx.all().any(|r| is_dip(src.palettes, &r.entry, r.htp_only)) {
+        if !fx
+            .runs
+            .iter()
+            .any(|r| is_dip(src.palettes, &r.entry, r.htp_only))
+        {
             continue;
         }
-        let (Some(playback), Some(state)) = (src.playbacks.get(id), src.states.get(id)) else {
+        let (Some(playback), Some(state)) = (src.playback(id), src.state(id)) else {
             continue;
         };
         if from.is_some_and(|p| playback.priority < p) {
             continue;
         }
-        let stopped = |activated| stopped(src, *id, activated, (item.fixture, group, true));
+        let now = src.fall(id).map_or(now, |f| f.at);
+        let stopped = |activated| stopped(src, id, activated, (item.fixture, group, true));
         let mut take = |r: &Run, depth: f32| {
             if depth <= 0.0 || role(src, r, true) != Role::Dip {
                 return;
@@ -16398,7 +15248,7 @@ fn dip_factor(
                 );
                 let d = (1.0 - depth * (1.0 - f.level())).clamp(0.0, 1.0);
                 if lowest.is_none_or(|(_, l)| d < l) {
-                    lowest = Some((*id, d));
+                    lowest = Some((src.fall(id).map_or(id, |f| f.of), d));
                 }
             }
         };
@@ -16406,9 +15256,6 @@ fn dip_factor(
             for r in &fx.runs {
                 take(r, state.out_master() * r.weight(now));
             }
-        }
-        for fall in fx.falling.iter().filter(|f| !stopped(f.activated)) {
-            take(&fall.run, fall.depth(now));
         }
     }
     lowest
@@ -16422,24 +15269,23 @@ fn stopped(
     activated: u64,
     (fixture, group, htp): (FixtureId, AttributeGroup, bool),
 ) -> bool {
+    let of = src.fall(id).map_or(id, |f| f.of);
     // FX-47: a held Swop stops the others' shapes (all, or those on Htp attributes).
     if src.swop_owner.is_some_and(|o| o != id) && (src.swop_shapes == SwopShapes::All || htp) {
         return true;
     }
-    let Some(priority) = src.playbacks.get(&id).map(|p| p.priority) else {
+    let Some(priority) = src.playback(id).map(|p| p.priority) else {
         return true;
     };
     // FX-48: a later playback of the same or higher priority holds this group still.
     // ponytail: O(playbacks) per candidate; index the maskers per tick if needed.
     src.playbacks.iter().any(|(pid, p)| {
-        *pid != id
+        *pid != of
             && p.mask_shapes.contains(&group)
             && p.priority >= priority
             && (src.states.get(pid))
                 .and_then(|s| s.activated)
-                // ponytail: a masker released and fired again within the same tick was on stage
-                // but is not counted.
-                .is_some_and(|a| a > activated && src.on_stage.is_none_or(|last| a <= last))
+                .is_some_and(|a| a > activated)
             && src.holds(*pid, fixture)
     })
 }
@@ -16452,7 +15298,12 @@ fn layer_of<'a>(
     (item, group, htp): (Item, AttributeGroup, bool),
     merged: Option<Candidate>,
 ) -> Option<PlaybackLayer<'a>> {
-    let (playback, state) = (src.playbacks.get(&id)?, src.states.get(&id)?);
+    let (playback, state) = (src.playback(id)?, src.state(id)?);
+    let fall = src.fall(id);
+    // ENG-30: a fall counts for `Htp` attributes only.
+    if fall.is_some() && !htp {
+        return None;
+    }
     let activated = state.activated?;
     if stopped(src, id, activated, (item.fixture, group, htp)) {
         return None;
@@ -16470,8 +15321,8 @@ fn layer_of<'a>(
     }
     // FX-46: the size the master gives this playback's shapes.
     let m = match playback.shape_size {
-        ShapeSize::Fader => state.out_master(),
-        ShapeSize::HtpFader if htp => state.out_master(),
+        ShapeSize::Fader => state.full_master(),
+        ShapeSize::HtpFader if htp => state.full_master(),
         _ => 1.0,
     };
     Some(PlaybackLayer {
@@ -16481,6 +15332,8 @@ fn layer_of<'a>(
         fx,
         m,
         size: playback.shape_size_source,
+        fall: fall.map(|f| f.at),
+        left: state.left(),
     })
 }
 
@@ -16515,6 +15368,7 @@ impl Layer<'_> {
                 (from.is_some(), adds_above(acting(), from))
             }
             Layer::Playback(l) => {
+                let now = l.fall.unwrap_or(now);
                 let Some(s) = l.fx.layers.get(&item).and_then(|of| of.get(attribute)) else {
                     return (false, 0);
                 };
@@ -16529,27 +15383,19 @@ impl Layer<'_> {
                 let adds = (from().flat_map(|c| &c.to))
                     .filter(|k| stack(k) == Some(effect::Stack::Add))
                     .count();
-                (whole.is_some() && from().all(replaces), adds)
+                // ENG-30: a fall never ends the stack: what is under it shows through more and more.
+                (
+                    l.fall.is_none() && whole.is_some() && from().all(replaces),
+                    adds,
+                )
             }
         }
     }
 }
 
 /// FX-63: the merge without a set of playbacks.
-type Rest<'a> = &'a dyn Fn(Parts, &Excluded) -> Option<Candidate>;
+type Rest<'a> = &'a dyn Fn(&Excluded) -> Option<Candidate>;
 
-/// FX-106: which sources a merge takes. A dip splits it: it dims the levels, not a release fall,
-/// and a timed Clear's value only as a playback of Programmer priority or higher would.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Parts {
-    All,
-    /// The playbacks' levels and the programmer.
-    Levels,
-    /// PBK-47: the release falls.
-    Falls,
-    /// ENG-10: the value a timed Clear fades out.
-    Clearing,
-}
 /// FX-69: resolves a stored value for one member and attribute (PAL-11).
 type Resolver<'a> = &'a dyn Fn(Stored) -> Value;
 
@@ -16611,6 +15457,7 @@ fn playback_layer(
     (shapes, base, adds_elsewhere): (bool, Value, bool),
     resolve: &dyn Fn(Stored) -> Value,
 ) -> Option<Value> {
+    let now = l.fall.unwrap_or(now);
     let run_value = |r: &Run, i: usize, x: Value, raw: bool| {
         let mut p = r.params(src.palettes, now);
         // FX-55, 56: the playback's size source takes the place of the entry's; before FX-25's m.
@@ -16645,7 +15492,8 @@ fn playback_layer(
     if shapes {
         let value = |r, i| run_value(r, i, x, raw);
         let of = (item, attribute);
-        return (l.fx).shown_mix(of, now, (|_| x, x), value, Value::lerp);
+        let shape = (l.fx).shown_mix(of, now, (|_| x, x), value, Value::lerp);
+        return shape.map(|v| v.scaled(l.left));
     }
     let stack = |to: &[u32]| {
         let runs = || {
@@ -16663,7 +15511,8 @@ fn playback_layer(
         }))
     };
     let of = (item, attribute);
-    (l.fx).mix(&l.fx.layers, of, now, (|_| x, x), stack, Value::lerp)
+    let v = (l.fx).mix(&l.fx.layers, of, now, (|_| x, x), stack, Value::lerp);
+    v.map(|v| x.lerp(v, l.left))
 }
 
 /// Keep `layer` in `found` when its key lies strictly between `lo` and `hi` and beats the one held
@@ -16716,10 +15565,10 @@ fn next_layer<'a>(
     if programmer_acting(src, item, attribute).next().is_some() {
         consider(Layer::Programmer);
     }
-    for (id, fx) in src.cue_fx {
+    for (id, fx) in src.all_fx() {
         // FX-63: a playback with shapes only drives nothing in the stack.
         let drives = (fx.layers.get(&item)).is_some_and(|of| of.contains_key(attribute));
-        let layer = layer_of(src, *id, fx, (item, group, htp), merged);
+        let layer = layer_of(src, id, fx, (item, group, htp), merged);
         if let Some(l) = layer.filter(|_| drives) {
             consider(Layer::Playback(l));
         }
@@ -16755,16 +15604,13 @@ fn stack_up(
     let mut apply = |layer: Layer| {
         let at = (value, round, now, bottom.adds > 0);
         let v = match layer {
-            Layer::Programmer if src.only.is_none() => {
-                programmer_layer(src, (item, attribute), at, resolve)
-            }
-            Layer::Playback(l) if src.only.is_none_or(|o| o.contains(&l.id)) => {
+            Layer::Programmer => programmer_layer(src, (item, attribute), at, resolve),
+            Layer::Playback(l) => {
                 let own = || layer.shape(src, item, attribute, now).1;
                 let elsewhere = bottom.adds > 0 && bottom.adds > own();
                 let how = (false, base, elsewhere);
                 playback_layer(src, &l, (item, attribute, htp), at, how, resolve)
             }
-            _ => None,
         };
         if let Some(v) = v {
             (value, acted) = (v, true);
@@ -16787,17 +15633,6 @@ fn stack_up(
         }
     })
 }
-
-/// FX-108: what a virtual cell Dimmer makes its value under the stack from.
-struct UnderDips<'a> {
-    /// The value after the dips.
-    value: f32,
-    /// The priority and level, after the dips that reach that priority, of who stands on it (no release falls).
-    standing: &'a dyn Fn() -> Option<(Priority, f32)>,
-}
-
-/// A virtual cell Dimmer: makes its value under the stack (FX-108).
-type VirtualCell<'a> = Option<&'a dyn Fn(UnderDips) -> f32>;
 
 /// ENG-14..16, FX-62: `base` with the effects on `item`'s `attribute`, `None` when none acts.
 ///
@@ -16829,8 +15664,8 @@ fn with_effect<'a>(
     (base, merged): (Value, Option<Candidate>),
     round: f32,
     now: Timestamp,
-    // FX-106: see `also_dipped`; a virtual cell Dimmer; out, what the dips did.
-    (also, virtual_cell, out_dip): (Option<Item>, VirtualCell, &std::cell::Cell<Dipped>),
+    // FX-106: see `also_dipped`; a virtual cell Dimmer (PRG-47); out, what the dips did.
+    (also, virtual_dimmer, out_dip): (Option<Item>, bool, &std::cell::Cell<Dipped>),
     (rest, resolve): (Rest, Resolver),
 ) -> Option<Value> {
     let of = StackOf {
@@ -16849,7 +15684,7 @@ fn with_effect<'a>(
         ..*src
     };
     let shape_of = |id: PlaybackId| {
-        let fx = open.cue_fx.get(&id)?;
+        let fx = open.fx(id)?;
         let l = layer_of(&open, id, fx, (item, group, htp), merged).filter(|_| htp)?;
         // It fades in from what its own priority has there.
         let from = match merged {
@@ -16860,9 +15695,9 @@ fn with_effect<'a>(
         let on = (item, attribute, htp);
         let v = playback_layer(&open, &l, on, at, (true, from, false), resolve)?;
         let cover = if full {
-            1.0
+            l.left
         } else {
-            shape_cover(src, &l, (item, attribute), now)
+            shape_cover(src, &l, (item, attribute), l.fall.unwrap_or(now))
         };
         let silent = src.swop_owner.is_some_and(|o| o != id);
         Some((l.priority, v.level(), cover, silent))
@@ -16870,24 +15705,28 @@ fn with_effect<'a>(
     // Only when a shape acts: the merge without the shape playbacks is a second merge.
     let (mut shaped, mut covers) = (false, [0.0; 5]);
     if htp {
-        for (p, _, cover, silent) in src.cue_fx.keys().filter_map(|id| shape_of(*id)) {
+        for (p, _, cover, silent) in src.all_fx().filter_map(|(id, _)| shape_of(id)) {
             let mut one = Light::default();
             one.put(p, 0.0, cover);
             covers = widest(covers, one.covers());
             shaped |= !silent;
         }
     }
-    let others = |parts| rest(parts, &|id| shape_of(id).is_some_and(|s| !s.3));
-    // The levels of `parts` with the shapes, and the highest priority among them.
-    let with_shapes = |parts| {
-        let mut out = others(parts).map(|c| (c.priority, c.light));
-        for id in src.cue_fx.keys() {
+    let empty = Light {
+        ground: if virtual_dimmer { 1.0 } else { 0.0 },
+        ..Light::default()
+    };
+    // The levels with the shapes, and the highest priority among them.
+    let with_shapes = || {
+        let others = rest(&|id| shape_of(id).is_some_and(|s| !s.3));
+        let mut out = others.map(|c| (c.priority, c.light));
+        for (id, _) in src.all_fx() {
             let Some((p, level, cover, _)) =
-                shape_of(*id).filter(|s| !s.3 && (s.1 > 0.0 || s.2 > 0.0))
+                shape_of(id).filter(|s| !s.3 && (s.1 > 0.0 || s.2 > 0.0))
             else {
                 continue;
             };
-            let (top, light) = out.get_or_insert((p, Light::default()));
+            let (top, light) = out.get_or_insert((p, empty));
             *top = (*top).max(p);
             light.put(p, level, cover);
         }
@@ -16904,44 +15743,18 @@ fn with_effect<'a>(
     let dipping = dip(None).is_some();
     let mut intensity: Option<(Priority, Value)> = None;
     let mut dipped = false;
-    let simple = virtual_cell.is_some();
     let folded = |light: Option<(Priority, Light)>| light.map(|(p, l)| (p, Value::Level(l.fold())));
-    if dipping && !simple {
-        let level = with_shapes(Parts::Levels);
-        let fall = others(Parts::Falls);
-        let mut under =
-            (level.map_or(0.0, |l| l.1.fold())).max(fall.map_or(0.0, |f| f.light.fold()));
+    if dipping {
+        let mut out = with_shapes();
+        // PRG-47: a virtual cell Dimmer is full while nobody proposes, and dipped all the same.
+        if virtual_dimmer {
+            out.get_or_insert((Priority::Low, empty));
+        }
+        let under = out.map_or(0.0, |l| l.1.fold());
         // Each priority takes the dips that reach it. FX-110: `by` is named only when it took light away.
-        let mut out = level;
-        let mut by = out
+        let by = out
             .as_mut()
             .and_then(|(_, light)| light.dip(|p| dip(Some(p))));
-        // A release fall merges undipped (FX-108).
-        if let Some(f) = fall {
-            let (top, light) = out.get_or_insert((f.priority, Light::default()));
-            *top = (*top).max(f.priority);
-            light.join(&f.light);
-        }
-        // ENG-10: the higher of the clearing value and the dipped rest.
-        // Not where VeryHigh covers it whole.
-        let hidden = |o: (Priority, Light)| o.1.cover(Priority::VeryHigh) >= 1.0;
-        if !out.is_some_and(hidden) {
-            if let Some(clear) = others(Parts::Clearing) {
-                let v = clear.light.clearing;
-                under = v.max(under);
-                let c = dip(Some(Priority::Programmer));
-                if v > 0.0 {
-                    let deeper = |c: &(_, f32)| c.1 < by.map_or(1.0, |b| b.1);
-                    by = c.filter(deeper).or(by);
-                }
-                let v = v * c.map_or(1.0, |c| c.1);
-                let (top, light) = out.get_or_insert((clear.priority, Light::default()));
-                if v > light.fold() {
-                    *top = (*top).max(clear.priority);
-                }
-                light.clearing = v;
-            }
-        }
         out_dip.set(Dipped {
             level: under,
             by,
@@ -16950,44 +15763,9 @@ fn with_effect<'a>(
         (intensity, dipped) = (folded(out), true);
     }
     if !dipped && shaped {
-        intensity = folded(with_shapes(Parts::All));
-    }
-    // ponytail: a virtual cell Dimmer is dipped whole, falls and a timed Clear included.
-    if dipping && simple {
-        let from = intensity.map(|i| i.0).or(merged.map(|c| c.priority));
-        if let Some((id, d)) = dip(from) {
-            let v = intensity.map_or(base, |i| i.1);
-            let level = v.level();
-            let by = (d < 1.0 && level > 0.0).then_some((id, d));
-            out_dip.set(Dipped {
-                level: 0.0,
-                by,
-                ..Dipped::default()
-            });
-            intensity = Some((from.unwrap_or(Priority::Normal), v.scaled(d)));
-            dipped = true;
-        }
-    }
-    if let Some(make) = virtual_cell {
-        let cd = intensity.map_or(base, |i| i.1).level();
-        let v = make(UnderDips {
-            value: cd,
-            standing: &|| {
-                with_shapes(Parts::Levels)
-                    .map(|(p, l)| (p, l.fold() * dip(Some(p)).map_or(1.0, |d| d.1)))
-            },
-        });
-        if v != cd {
-            let priority = intensity
-                .map(|i| i.0)
-                .or(merged.map(|c| c.priority))
-                .unwrap_or(Priority::Normal);
-            intensity = Some((priority, Value::Level(v)));
-            dipped = true;
-        }
+        intensity = folded(with_shapes());
     }
     let mut found = out_dip.get();
-    found.rank = intensity.map(|i| i.0).or(merged.map(|c| c.priority));
     found.covers = covers;
     out_dip.set(found);
     let base = intensity.map_or(base, |(_, v)| v);
@@ -17127,15 +15905,18 @@ fn merge_attribute(
     mode: &Mode,
     attr: &LogicalAttribute,
     now: Timestamp,
-    // ENG-16, FX-63: `exclude` leaves the levels of playbacks out; their release falls run on (PBK-47).
-    (cell, exclude, parts): (Option<u16>, &Excluded, Parts),
+    // ENG-16, FX-63: `exclude` leaves the levels of playbacks and falls out.
+    (cell, exclude): (Option<u16>, &Excluded),
     // ENG-25: the losing HTP proposals go here when `explain` asks; the tick passes `None`.
     mut others: Option<&mut Vec<Candidate>>,
 ) -> Option<Candidate> {
     let mut best: Option<Candidate> = None;
     // ENG-28: an `Htp` attribute is what this folds to; `best` then only says who to name.
-    let mut light = Light::default();
     let own_only = cell.is_some_and(|c| attr.name == DIMMER && mode.virtual_cell_dimmer(c));
+    let mut light = Light {
+        ground: if own_only { 1.0 } else { 0.0 },
+        ..Light::default()
+    };
     // The items that speak for this attribute in every source, the most specific first.
     let first = cell.map_or(Item::fixture(fixture.id), |c| Item::cell(fixture.id, c));
     let both = [first, Item::fixture(fixture.id)];
@@ -17157,33 +15938,25 @@ fn merge_attribute(
         resolve_stored(src.palettes, item, fixture, mode, attr.name, stored)
     };
 
-    let levels = matches!(parts, Parts::All | Parts::Levels);
     // ENG-28: here the cover is 1 for whoever proposes.
     let full = own_only || attr.default != Value::Level(0.0);
-    // ENG-03: the highest priority of a playback that stands here with an HTP level; a fall below it stays below.
-    let track = attr.kind == AttributeKind::Htp
-        && matches!(parts, Parts::All | Parts::Falls)
-        && !src.no_falls;
-    let mut floor: Option<Priority> = None;
-    let all = (src.only.is_none())
-        .then(|| (src.playbacks.iter()).filter_map(|(id, p)| Some((*id, p, src.states.get(id)?))));
-    let some = src.only.map(|o| o.0).into_iter().flatten().copied();
-    for (id, playback, state) in all
-        .into_iter()
-        .flatten()
-        .chain(some)
-        .filter(|_| levels || track)
-    {
+    let all = (src.only.is_none()).then(|| {
+        let playbacks =
+            (src.playbacks.iter()).filter_map(|(id, p)| Some((*id, p, src.states.get(id)?, now)));
+        playbacks.chain(src.looks_let_go())
+    });
+    let some = (src.only.map(|o| o.0).into_iter().flatten()).map(|&(id, p, st)| (id, p, st, now));
+    for (id, playback, state, now) in all.into_iter().flatten().chain(some) {
         if exclude(id) {
-            // Its shape acts, so it stands.
-            if track {
-                floor = floor.max(Some(playback.priority));
-            }
             continue;
         }
         let Some(activated) = state.activated else {
             continue;
         };
+        // ENG-30: a fall counts for `Htp` attributes only.
+        if attr.kind == AttributeKind::Ltp && src.of(id) != id {
+            continue;
+        }
         // An LTP candidate that cannot beat the best needs no value (nobody asks who lost): the
         // order it must exceed, when the priority is the same.
         let mut beat = None;
@@ -17223,19 +15996,8 @@ fn merge_attribute(
             // proposes nothing; a Swop silences every other playback (PBK-27).
             AttributeKind::Htp => {
                 let m = state.out_master();
-                // ENG-29. ponytail: a timeline drives at cover 1 until it follows ENG-33 (LGT-03).
-                cover = if full || state.over.is_some() {
-                    f32::from(u8::from(m > 0.0))
-                } else if is_list(playback) {
-                    m * (items.iter())
-                        .find_map(|&item| state.run.cover(item, attr.name, now))
-                        .unwrap_or(0.0)
-                } else {
-                    let start = of_item(&state.start_covers, first, attr.name);
-                    memory_cover(state, start.unwrap_or(0.0))
-                };
-                let silenced = src.swop_owner.is_some_and(|owner| owner != id);
-                if (m <= 0.0 && cover <= 0.0) || silenced {
+                cover = htp_cover(playback, state, full, items, attr.name, now);
+                if (m <= 0.0 && cover <= 0.0) || src.silenced(id) {
                     continue;
                 }
                 (raw.scaled(m), activated)
@@ -17272,18 +16034,12 @@ fn merge_attribute(
             }
         };
 
-        if track && state.out_master() > 0.0 {
-            floor = floor.max(Some(playback.priority));
-        }
-        if !levels {
-            continue;
-        }
         let candidate = Candidate {
             priority: playback.priority,
             activated: order,
             value,
             via: Via {
-                playback: Some((id, is_list(playback))),
+                playback: Some((src.of(id), is_list(playback))),
                 palette: palette.get(),
                 located: false,
             },
@@ -17295,141 +16051,86 @@ fn merge_attribute(
         offer(&mut best, attr.kind, candidate, &mut others);
     }
 
-    // ENG-04: manual values are absolute and sit at Priority::Programmer.
+    // ENG-04: manual values are absolute and sit at Priority::Programmer. ENG-10: an `Htp` value
+    // that a timed Clear removed lies on there, under what the hand has: of the items the most
+    // specific first, each live value and then what is let go under it, then the next item's.
     palette.set(None);
-    let proposal = items
-        .iter()
-        .copied()
-        .filter(|_| levels || track)
-        .find_map(|item| {
-            (src.programmer.stored_item(item, attr.name))
-                .map(|s| resolve_for(item, s))
-                .filter(|v| v.same_kind(&attr.default))
-                .map(|to| match src.programmer.fade(item, attr.name) {
-                    Some(fade) => (fade.at(to, now), false), // PAL-13
-                    None => (to, false),
-                })
-                // PRG-25: a located value sits under the programmer value, at the same priority.
-                .or_else(|| {
-                    let located = src.programmer.located_value(item, attr.name)?;
-                    Some((located, true)).filter(|(v, _)| v.same_kind(&attr.default))
-                })
-        });
-    // ENG-04: a fall stays under the hand, also where only the falls are asked for.
-    if track && proposal.is_some() {
-        floor = floor.max(Some(Priority::Programmer));
-    }
-
-    // PBK-47: a Released playback's HTP levels fall to 0 (the virtual cell Dimmer towards full,
-    // PRG-47) over its release time, merging HTP; a Swop silences them (PBK-27).
-    if attr.kind == AttributeKind::Htp
-        && !src.no_falls
-        && matches!(parts, Parts::All | Parts::Falls)
-    {
-        let priority =
-            |id| (src.playbacks.get(id)).map_or(Priority::Normal, |p: &Playback| p.priority);
-        let falls = || {
-            (src.states.iter())
-                .filter(|(id, _)| src.swop_owner.is_none_or(|owner| owner == **id))
-                .flat_map(|(id, state)| state.falls.iter().map(move |f| (id, f)))
-                .filter_map(|(id, fall)| {
-                    let entry =
-                        (items.iter()).find_map(|item| fall.entries.get(item)?.get(attr.name));
-                    Some((id, fall, entry?.0))
-                })
-        };
-        // FX-108: falls among themselves merge by level, not by priority, so one that ends does not bare a
-        // higher one underneath. Not the virtual cell Dimmer, which rises.
-        let top = (!own_only)
-            .then(|| {
-                let running = falls().filter(|f| !f.1.finished(now));
-                running.map(|f| priority(f.0)).max()
+    let mut proposal: Option<(Value, bool, Option<PaletteId>)> = None;
+    // (level, cover) of the Programmer's `Htp` slot.
+    let mut hand: Option<(f32, f32)> = None;
+    let add = |hand: &mut Option<(f32, f32)>, level: f32, cover: f32| {
+        let (l, c) = hand.unwrap_or_default();
+        *hand = Some((l + (1.0 - c) * level, 1.0 - (1.0 - c) * (1.0 - cover)));
+    };
+    for &item in items {
+        let live = (src.programmer.stored_item(item, attr.name))
+            .map(|s| resolve_for(item, s))
+            .filter(|v| v.same_kind(&attr.default))
+            .map(|to| match src.programmer.fade(item, attr.name) {
+                Some(fade) => (fade.at(to, now), fade.cover_at(now), false), // PAL-13
+                None => (to, 1.0, false),
             })
-            .flatten();
-        // One that is over has no say beside one that runs or a look that stands: it must not win by priority with
-        // its 0.
-        let alone = top.is_none() && floor.is_none();
-        for (id, fall, from) in falls().filter(|f| alone || !f.1.finished(now)) {
-            let to = if own_only {
-                attr.default
-            } else {
-                Value::Level(0.0)
-            };
-            let own = priority(id);
-            let candidate = Candidate {
-                priority: top
-                    .filter(|_| floor.is_none_or(|f| own >= f))
-                    .unwrap_or(own),
-                activated: 0,
-                value: from.lerp(to, fall.progress(now)),
-                via: Via {
-                    playback: src.playbacks.get(id).map(|p| (*id, is_list(p))),
-                    ..Via::default()
-                },
-                light: Light::default(),
-            };
-            // A running fall covers all of what is below it, as it did before ENG-28 (LGT-02 changes that).
-            let cover = f32::from(u8::from(!fall.finished(now)));
-            light.put(candidate.priority, candidate.value.level(), cover);
-            offer(&mut best, attr.kind, candidate, &mut others);
+            // PRG-25: a located value sits under the programmer value, at the same priority.
+            .or_else(|| {
+                let located = src.programmer.located_value(item, attr.name)?;
+                Some((located, 1.0, true)).filter(|(v, ..)| v.same_kind(&attr.default))
+            });
+        if let Some((value, cover, located)) = live {
+            proposal.get_or_insert((value, located, palette.get()));
+            if attr.kind == AttributeKind::Htp {
+                add(&mut hand, value.level(), cover);
+            }
+        }
+        if attr.kind == AttributeKind::Htp {
+            if let Some(fade) = src.programmer.clearing(item, attr.name) {
+                let k = 1.0 - fade.progress(now);
+                add(&mut hand, fade.from.level() * k, fade.cover * k);
+            }
+        } else if proposal.is_some() {
+            break;
+        }
+        if hand.is_some_and(|h| h.1 >= 1.0) {
+            break;
         }
     }
-
-    if let Some((value, located)) = proposal.filter(|_| levels) {
-        let candidate = Candidate {
-            priority: Priority::Programmer,
-            activated: src.programmer.activated(),
-            value,
-            via: Via {
-                playback: None,
-                palette: palette.get().filter(|_| !located),
-                located,
-            },
-            light: Light::default(),
+    let by_hand = |value| Candidate {
+        priority: Priority::Programmer,
+        activated: src.programmer.activated(),
+        value,
+        via: Via::default(),
+        light: Light::default(),
+    };
+    if let Some((value, located, palette)) = proposal {
+        let via = Via {
+            playback: None,
+            palette: palette.filter(|_| !located),
+            located,
         };
-        if attr.kind == AttributeKind::Htp {
-            light.put(Priority::Programmer, value.level(), 1.0);
-        }
+        let candidate = Candidate {
+            via,
+            ..by_hand(value)
+        };
         offer(&mut best, attr.kind, candidate, &mut others);
     }
+    if let Some((level, cover)) = hand {
+        light.put(Priority::Programmer, level, cover);
+        best.get_or_insert(by_hand(Value::Level(level)));
+    }
 
-    // ENG-10: a value a timed Clear removed fades out. HTP: from its value to 0, the highest of it
-    // and the light up to the Programmer's priority (ENG-01). LTP: from the output then to what the
-    // other sources give, else the default; a source of higher priority owns it outright.
-    if let Some(fade) = items
-        .iter()
-        .copied()
-        .filter(|_| matches!(parts, Parts::All | Parts::Clearing) && !src.no_falls)
+    // ENG-10: an `Ltp` value a timed Clear removed fades from the output then to what the other
+    // sources give, else the default; a source of higher priority owns it outright.
+    if let Some(fade) = (items.iter().copied())
+        .filter(|_| attr.kind == AttributeKind::Ltp)
         .find_map(|item| src.programmer.clearing(item, attr.name))
     {
-        let alone = |value| Candidate {
-            priority: Priority::Programmer,
-            activated: src.programmer.activated(),
-            via: Via::default(),
-            value,
-            light: Light::default(),
+        best = match best {
+            Some(c) if c.priority > Priority::Programmer => Some(c),
+            Some(c) => Some(Candidate {
+                value: fade.at(c.value, now),
+                ..c
+            }),
+            None => Some(by_hand(fade.at(attr.default, now))),
         };
-        match attr.kind {
-            AttributeKind::Htp => {
-                // PRG-47: the virtual cell Dimmer alone lets go towards full, its unproposed level.
-                let to = match best {
-                    None if own_only => attr.default,
-                    _ => Value::Level(0.0),
-                };
-                light.clearing = fade.at(to, now).level();
-                best.get_or_insert(alone(to));
-            }
-            AttributeKind::Ltp => {
-                best = match best {
-                    Some(c) if c.priority > Priority::Programmer => Some(c),
-                    Some(c) => Some(Candidate {
-                        value: fade.at(c.value, now),
-                        ..c
-                    }),
-                    None => Some(alone(fade.at(attr.default, now))),
-                };
-            }
-        }
     }
 
     // PBK-20: a killed playback's LTP attribute fades from where it was to what is underneath:
