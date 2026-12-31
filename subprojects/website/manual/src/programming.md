@@ -327,7 +327,8 @@ while the console is locked. Which slot is a macro, and its hold, is set in the 
 - The second press empties the programmer, and the playbacks show through again.
 
 Type a time first to fade it out: `3` then **Clear** empties the programmer over 3 seconds and
-keeps the selection.
+keeps the selection. Each lamp's intensity then glides from what you held to what the playbacks give, up or down.
+Take a lamp in hand again meanwhile and it goes to your value at once.
 
 What happens to colour, position and other LTP values when they leave the programmer is a setting:
 **Release** (they go back to what the playbacks or their defaults give) or **Freeze** (they stay

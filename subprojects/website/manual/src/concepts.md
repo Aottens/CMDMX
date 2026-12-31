@@ -57,6 +57,8 @@ For intensity, a look of higher priority lies over the look below **as far as it
   level of 0 % does so too, so a High look can take lamps down. With a fade-in of 0 it cuts.
 - **You move its fader:** the light glides between the look below and the level of the upper look. Pulled down, its
   fader brings back the look below, not darkness. For a dark stage, use the Grand Master or blackout.
+- **You release it:** the light glides to the look below over its release time, as if the fader went down by itself.
+  Release both at once and each goes by itself, so a bright look under a dark one shows for a moment on the way.
 - **Flash and Swop** put a single look fully open at once. A cue list or chase still comes in over its cue's fade.
 
 Two looks of the same priority do not cover each other: the highest level counts, as described under HTP.
