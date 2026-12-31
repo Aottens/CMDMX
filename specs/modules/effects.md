@@ -171,8 +171,8 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
 - **FX-19** `effect.stop` removes the targets from every programmer entry (all attributes), or
   only on the attributes of the active attribute group when one is chosen; `Off` on an
   attribute (PRG Off) removes the effect on it too. `Clear` empties all entries; Clear with a time
-  *t* (ENG-10) fades every entry's size to 0 over *t* and then removes it, so an effect never
-  stops with a jump from Clear.
+  *t* (ENG-10) takes every entry's share in the output to 0 over *t* and then removes it, so an effect never
+  stops with a jump from Clear and an intensity goes to the look below (ENG-30).
 - **FX-20** Undo (`undo.md`): apply, stop, select, restart and every `effect.set` are edit steps;
   wheel turns and repeated `effect.set` of the same parameter on the same entry coalesce (UNDO-05).
   The clock is live state: undo does not rewind it.
@@ -901,9 +901,9 @@ edited shape file subtracts.
 - **FX-108** **Letting go** (amends FX-24, FX-26, FX-92, PBK-47). A dip that is released (PBK-22, 23, 52, CUE-17) runs
   on while *m* falls evenly from its value then to 0 over the release time, so the light comes back in that time and not
   at once; fired again meanwhile, it keeps its clock and its depth is the greater of the fall and the new *m*. An intensity shape
-  and a relative effect on an intensity run on and shrink in the same way. A look and a dip let go together each go by themselves
+  and a relative effect on an intensity run on, shrink and keep their clock in the same way. A look and a dip let go together each go by themselves
   (ENG-30), so let go in the dark moment of the wave the light swells once before it goes: a look at full with a dip of 5 s a wave, let go over 10 s
-  at the bottom, over a Low look at 40 % → 0, 37, 74, 65, 36, 25, 40 % at 0, 1, 2, 3, 4, 5, 10 s. A kill by the fader has no dip left. A playback
+  at the bottom, beside a look at 40 % of the same priority → 0, 37, 74, 65, 36, 25, 40 % at 0, 1, 2, 3, 4, 5, 10 s. A kill by the fader has no dip left. A playback
   group (PBK-25) ends it as it ends an intensity: over `fade_out` in fader mode 1, else at once. On a Go a dip fades in
   and out over the Dimmer's fade time; a dip and an entry that is none do not pair, but crossfade. Tests `fx_108_…`, and
   scenarios `FX-108-*.json`: a dip released over 2 s over a standing look; look and dip released together at the bottom

@@ -65,7 +65,8 @@ ones already work so (PBK-15, 20, 21).
   release time; then it is gone. Its faders and fades stand still at that moment, its dips and intensity effects run on and shrink with
   it. Nothing else is kept: no light on stage, no note of what lay above or below it. A playback group does so in the time of PBK-25, a timed
   Clear with what the hand held (ENG-10).
-  - Release time 0 is at once. What has neither level, cover nor effect at that moment (a fader at 0) leaves nothing behind.
+  - Release time 0 is at once. A second Release or Clear does not hurry what is on its way out, as before; a new value, a look that covers, the
+    Grand Master or blackout does change it. What has neither level, cover nor effect at that moment (a fader at 0) leaves nothing behind.
   - Several let go at one moment each do so by themselves, in whatever order (PBK-52). A look fired meanwhile, also the same playback again,
     is a look beside it. An edit of the playback does not change what is on its way out; deleting the playback takes it away.
   - A Swop silences it as any look, and the fall runs on unseen; a playback let go in its own Swop falls from what it shows.
@@ -76,24 +77,25 @@ ones already work so (PBK-15, 20, 21).
   - Light that was hidden shows as what lies over it goes: a High look at 0 % and a Normal look at full, let go together over 2 s → 0, 19, 25,
     19, 0 % at each half second; the High one at 0 s → 100 % and down to 0 in the time of the Normal one.
   - 70 % left of a Normal look on its way out when a High look at 20 % comes in over 2 s → from 70 to 20 % over those 2 s, no dip.
-- **ENG-31** **No jump.** With no cut asked for (a time of 0, Flash, Swop, a chase step, the programmer; a look that comes in on what ENG-32
-  names), the base value never changes by more in a tick than its running fades and faders together can move it. The core has a test that plays random shows with 2 to 5 sources
+- **ENG-31** **No jump.** With no cut asked for (a time of 0, Flash, Swop, a chase step, the programmer; a look that comes in, and an effect
+  that switches, on what ENG-32 names), the base value never changes by more in a tick than its running fades and faders together can move it. The core has a test that plays random shows with 2 to 5 sources
   (memories, lists, chases, shapes, dips, the programmer; all priorities; fires, Go, releases, timed Clears, faders, Flash, Swop; 40 Hz) and checks:
   no step over 24 of 255 with fades of 1 s or longer; a source at cover 1 with nothing above it gives its
-  level; never above full; dark at the end; one priority alone, without effects, gives the frames of the engine before ENG-28. It also runs
+  level; never above full; dark at the end; one priority alone, without effects and on a lamp without the cells of ENG-32, gives the frames of
+  the engine before ENG-28. A second test does so on fixtures with cells, with dips, the hand and Blind. It also runs
   with a fault built in (the cover at 1 at once; a fall from the full level; what was let go forgotten at once) and must fail then.
 - **ENG-32** **Around it.** (Amends FX-106, FX-109.) A dip acts on the *light* of the priorities it reaches and is let go as FX-108 says:
   its *m* falls and the wave runs on. A cell with a channel of its own is an attribute like any. Explain (ENG-25) names the highest priority
   with a cover as the source, the rest as others.
   - **The virtual cell Dimmer** (PRG-47) rests at full: there the *light* below the lowest priority is 1, not 0. A look on it that is let go goes to
     what lies below it like any other, so with nobody else on the cell to full, while the bar goes by itself. A bar at full with cell 1 at 20 %, let go over
-    10 s → cell 1 gives 20, 29, 31, 23, 0 % at 0, 2, 4, 8, 10 s, a cell without a level of its own 100, 80, 60, 20, 0 %.
+    10 s → cell 1 gives 20, 29, 31, 17, 0 % at 0, 2, 4, 8, 10 s, a cell without a level of its own 100, 80, 60, 20, 0 %.
   - There, and on an attribute whose default is not 0, a look that comes in or whose fader moves covers all at once, whatever its fade or fader
     says (FIX-289). Such a look has cover 1, so when it is let go it glides from there.
   - **Not in this design:** an effect on a whole fixture that skips a cell with a value of its own, and a relative effect that needs a level, switch
     on or off in one tick as the last level on that lamp ends (FIX-304).
 - **ENG-33** **The timeline.** A driven playback, and a preset track at the timeline's priority (TML-07), come in and let go by the same rules.
-  All of it follows from the source's own last event and, for *Changing over*, from the covers at the moments of
+  All of it follows from the source's own last event, of one fired again also its last letting go, and, for *Changing over*, from the covers at the moments of
   the events, so a jump (TML-09) works it out from the driven tracks in the order of their events, for what TML-09 covers (memories and
   tracking lists). Looks run by hand do not count in it (FIX-284).
 

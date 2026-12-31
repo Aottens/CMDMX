@@ -14,4 +14,7 @@ a cell swells a little, and that an effect let go in its dark moment comes up on
 FIX-302 falls away with them. FIX-303's design, each cell a lamp of its own, stays a task for the merge, not for letting go.
 **Reversal trigger:** a random show or a review only passes with a rule for one more case; then stop and ask him.
 
+It also ends *a limit that the cells share at a Release* (2026-12-27, FIX-220), and the trigger *a show with one priority gives another frame* of 2026-12-29 does not count for
+the cell of a bar with one dimmer.
+
 Changes: 2026-12-29 — One rule for priorities taking over and letting go; #670 is closed and 0.15.0 waits (ENG-28, owner)

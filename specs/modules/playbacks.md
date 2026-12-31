@@ -179,7 +179,7 @@ playback unless it says "per cue".
   group fires, every other active playback with the same group goes out as if its fader had gone to 0
   (*amended, FIX-176, approved by owner 2026-12-24*; Titan's default *Follow Playback* lets each fade by its own release
   time, ours follows the fader mode). It is killed (PBK-19, with its own release rules) at once, and in fader mode 1 its
-  intensity falls from its level at that moment to 0, its cover with it (ENG-30), no faster than full scale per `fade_out` (PBK-16), beside the look
+  intensity falls from its level at that moment to 0, its cover with it (ENG-30), in `fade_out` × *m*, its master at that moment (PBK-16: a look that stores 20 % with its fader at full takes all of `fade_out`), beside the look
   that fired, HTP as the fall of PBK-47. In fader modes 0 and 2, with `fade_out` 0 or kill point `FaderAtZero`, and on a
   cue list or chase (the fader is their intensity at once, CUE-15), the intensity goes at once. LTP values stay held, or
   release by the release mask from that moment. Its fader stays where it is and has to go to 0 and back up to fire again;

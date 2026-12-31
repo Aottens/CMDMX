@@ -2,8 +2,8 @@
   python3 tests/models/one_light.py                       the cases by hand
   python3 tests/models/one_light.py all 2000 - 4          random shows: plain|chase|list|fader|flash|all, how many, fault, looks
   python3 tests/models/one_light.py same 1500             one priority against the merge before ENG-28
-Built-in faults, to see that the checks catch them: hold (no fade of the cover), full (letting go from the full level), glow (light let go
-comes back), bare (a look that fires does not take the cover of its priority over)."""
+Built-in faults, to see that the checks catch them: hold (no fade of the cover), full (letting go from the full level), forgets (what was let go
+is gone at once), bare (a look that fires does not take the cover of its priority over)."""
 import random, sys
 T = .025  # a tick
 
@@ -23,8 +23,8 @@ class Look:
         return lv * f * (1. if s.ch is None or int(t / s.ch) % 2 == 0 else 0.), k * f
 
 class Closing:
-    """A look let go: its fader goes down by itself. `under`: how far it was covered when something was last let go."""
-    def __init__(s, l, t): s.p = l.p; s.a, s.k = l.item(t); s.t, s.d = t, l.rel; s.under = 0.
+    """A look let go: its fader goes down by itself; nothing else is kept."""
+    def __init__(s, l, t): s.p = l.p; s.a, s.k = l.item(t); s.t, s.d = t, l.rel
     def item(s, t): q = max(0, 1 - (t - s.t) / s.d) if s.d > 0 else 0.; return s.a * q, s.k * q
 
 class Lamp:
@@ -41,7 +41,7 @@ class Lamp:
         return out
     def value(s, t):
         """Each priority gives its highest level, for as far as nothing above covers it."""
-        return sum(max([a * (1 - over) for a, _ in st] + [a * (1 - max(over, c.under)) for c, (a, _) in cl], default=0.)
+        return sum(max([a for a, _ in st] + [a for _, (a, _) in cl], default=0.) * (1 - over)
                    for p, over, w, st, cl in s.parts(t))
     def fire(s, l, t):
         k0 = 0. if s.bug == 'bare' else next(w for p, _, w, _, _ in s.parts(t, False) if p == l.p)
@@ -52,10 +52,8 @@ class Lamp:
             c = Closing(l, t); l.on = None; l.flash = False
             if s.swop is l: s.swop = None
             if s.bug == 'full': c.a = l.lv
-            s.c.append(c)
+            if s.bug != 'forgets': s.c.append(c)
         s.c = [c for c in s.c if t < c.t + c.d]
-        for p, over, _, _, cl in s.parts(t, False):
-            for c, _ in cl: c.under = 0. if s.bug == 'glow' else max(c.under, over)
 
 def play(looks, ev, at, bug=None):
     lamp = Lamp(looks, bug); ev = sorted(ev, key=lambda e: e[0]); i = k = 0; out = []
@@ -75,7 +73,7 @@ def play(looks, ev, at, bug=None):
     return out
 
 def run(mode, n_runs, bug, count, prios=(0, 1, 2, 3, 4)):
-    steps = dark = lighter = late = wrong = 0; worst = 0.; ex = ''
+    steps = dark = late = wrong = 0; worst = 0.; ex = ''
     for n in range(n_runs):
         r = random.Random(n * 7 + count); q = lambda a, b: round(r.uniform(a, b) / T) * T; looks = []; has = lambda m: mode in (m, 'all')
         for i in range(count):
@@ -92,7 +90,7 @@ def run(mode, n_runs, bug, count, prios=(0, 1, 2, 3, 4)):
         if has('flash'):
             a = q(.5, 6); j = r.randrange(count); ev += [(a, 'fl', j, r.random() < .4), (a + q(.1, 1.5), 'un', j)]
         ev.sort(key=lambda e: (e[0], e[1])); lamp = Lamp(looks, bug); goal = [1.] * count
-        i = k = 0; last = 0.; end = ev[-1][0] + 9; off = max(e[0] for e in ev if e[1] == 'off')
+        i = k = 0; last = 0.; end = ev[-1][0] + 9
         while k * T <= end:
             t = k * T; k += 1; cut = False
             while i < len(ev) and ev[i][0] <= t + 1e-9:
@@ -117,7 +115,6 @@ def run(mode, n_runs, bug, count, prios=(0, 1, 2, 3, 4)):
             if not cut:
                 if d > worst: worst = d; ex = f'run {n} t {t:.3f} {last:.2f}>{v:.2f}'
                 steps += d > 24 / 255
-                lighter += t > off + T and v > last + 1e-6 and not any(l.flash for l in looks)
             wrong += v > 1 + 1e-6 or v < -1e-6
             for p, over, w, st, cl in lamp.parts(t):
                 if over > 1e-9: break
@@ -126,8 +123,8 @@ def run(mode, n_runs, bug, count, prios=(0, 1, 2, 3, 4)):
                     break
             last = v
         dark += last > 1e-6
-    bad = steps + lighter + late + wrong + dark
-    print(f"{'ok  ' if not bad else 'FAIL'} {mode:5} looks {count} fault {bug}: {n_runs} shows, steps {steps}, largest {worst*255:.1f} DMX ({ex}), lighter after the last release {lighter}, fully in but not its level {late}, outside 0-1 {wrong}, not dark at the end {dark}", flush=True)
+    bad = steps + late + wrong + dark
+    print(f"{'ok  ' if not bad else 'FAIL'} {mode:5} looks {count} fault {bug}: {n_runs} shows, steps {steps}, largest {worst*255:.1f} DMX ({ex}), fully in but not its level {late}, outside 0-1 {wrong}, not dark at the end {dark}", flush=True)
 
 def same(n_runs):
     worst = 0.
