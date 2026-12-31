@@ -681,8 +681,10 @@ PAL-36 and PAL-37 (`palettes.md`); IPC-67 (`ipc.md`), UI-90..92 (`ui.md`) and CT
   change the stage". The phone's highlight while walking (RMT) is refused the same way. Tests `prg_106_…`.
 - **PRG-107** **Leaving Blind** (question 4). `programmer.blind {"on":false, "fade":t, "clear":bool}`, `fade` 0 when left out:
   the stage takes the programmer as it is now. Each attribute whose programmer value differs from the frozen one fades from its
-  current output to the new value over t, linearly as PAL-13 fades (colour per component in linear target RGB); one the frozen
-  programmer held and the programmer no longer holds is let go of as a Clear with time t lets go (ENG-10). t = 0 is on stage at
+  current output to the new value over t, linearly as PAL-13 fades (colour per component in linear target RGB); an intensity the frozen
+  programmer did not hold comes in over the look below as ENG-28 says, its cover from 0 to 1 over t; one the frozen
+  programmer held and the programmer no longer holds is let go of as a Clear with time t lets go (ENG-10). A timed Clear that ran before
+  Blind runs on to its end; one made in Blind let go of nothing on stage. t = 0 is on stage at
   the next tick. `clear: true` empties the programmer first, so the stage goes back to what the playbacks give, over t. Not an
   undo step. Tests `prg_107_…`: a level fades over 2 s from the frozen value, a colour fades in linear RGB, a value only the frozen
   programmer held fades out, `clear` gives back the playbacks' state.

@@ -203,7 +203,7 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   deleted palette leaves its last parameters in the entry (as a value reference's fallback).
 
 ### Playback
-- **FX-24** *(a released dip fades out: FX-108)* A cue's entries start when the cue fires (FX-09) and stop with their source (kill,
+- **FX-24** *(a released dip or intensity effect fades out: ENG-30, FX-108)* A cue's entries start when the cue fires (FX-09) and stop with their source (kill,
   release, the next cue that does not track them). They act through ENG-15 at the playback's
   priority.
 - **FX-25** *(a dip takes the place of no level: FX-105)* The playback's *m* (PBK-15..17, CUE-31) scales an entry: an absolute effect on an
@@ -887,8 +887,8 @@ edited shape file subtracts.
 - **FX-106** **What it reaches, and several at once.** A dip acts on the levels of its own priority and of lower ones;
   a look of higher priority is not dipped (ENG-03) and hides the dipped light as far as it covers (ENG-28, ENG-32). A value in the programmer or a located one
   wins at Programmer priority, so it is not dipped by a playback below *VeryHigh*: what the operator holds by hand stays
-  lit, and a lamp taken in hand during a dip goes to the level of the hand at once. A value that a timed Clear fades out
-  (ENG-10) is not dipped either; it gives way to the dipped rest as ENG-30 says, so Clear makes no jump. Where
+  lit, and a lamp taken in hand during a dip goes to the level of the hand at once. What is on its way out is dipped as it was
+  before: a value that a timed Clear fades out (ENG-10) by a *VeryHigh* dip only, a look that was let go (ENG-30) by the dips that reach its priority. Where
   several dips act on one lamp the lowest factor counts, not their product: two of 50 % give 50 %. Highlight is not
   dipped (PRG-26). Mask Shapes and Swop stop a dip as any shape (FX-47, 48); Shape behaviour does not concern it
   (FX-66). Tests `fx_106_…`: each priority, a programmer value, a timed Clear, two dips, a mask.
@@ -900,10 +900,10 @@ edited shape file subtracts.
   fade-in, Flash, Swop.
 - **FX-108** **Letting go** (amends FX-24, FX-26, FX-92, PBK-47). A dip that is released (PBK-22, 23, 52, CUE-17) runs
   on while *m* falls evenly from its value then to 0 over the release time, so the light comes back in that time and not
-  at once; fired again meanwhile, it keeps its clock and its depth is the greater of the fall and the new *m*. **Nothing
-  gets lighter on the way out:** a level that falls by a Release or a playback group (PBK-47, PBK-25) starts from the
-  level it has on stage at that moment, dips included, and is not dipped from then on. So a Release of everything goes
-  down only, whatever the release times of the look and the dip are. A kill by the fader has no dip left. A playback
+  at once; fired again meanwhile, it keeps its clock and its depth is the greater of the fall and the new *m*. An intensity shape
+  and a relative effect on an intensity run on and shrink in the same way. A look and a dip let go together each go by themselves
+  (ENG-30), so let go in the dark moment of the wave the light swells once before it goes: a look at full with a dip of 5 s a wave, let go over 10 s
+  at the bottom, over a Low look at 40 % → 0, 37, 74, 65, 36, 25, 40 % at 0, 1, 2, 3, 4, 5, 10 s. A kill by the fader has no dip left. A playback
   group (PBK-25) ends it as it ends an intensity: over `fade_out` in fader mode 1, else at once. On a Go a dip fades in
   and out over the Dimmer's fade time; a dip and an entry that is none do not pair, but crossfade. Tests `fx_108_…`, and
   scenarios `FX-108-*.json`: a dip released over 2 s over a standing look; look and dip released together at the bottom
