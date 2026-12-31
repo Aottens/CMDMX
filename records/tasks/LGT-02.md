@@ -1,6 +1,6 @@
 # LGT-02
 
-Status: todo
+Status: doing
 Size: M
 Group: one-light
 Spec: ENG-10, ENG-30, ENG-31, ENG-32, PBK-47, FX-106, FX-108
