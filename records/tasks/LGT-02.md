@@ -24,3 +24,5 @@ is left are the two on/off rules of effects, FIX-304. The seven situations give 
 - A look that is let go is what the last tick showed.
 - The review found a running `Clear` counted twice as Blind ends with a time (`engine.rs:8539`, `engine.rs:8557`). One cause: a value set in Blind did not end the clear
   under it, as a touch does. Mended there; the random shows now leave Blind up to three times and have positions too. What is left of it is FIX-305, older than this.
+- The second review found a chase that ends by itself in its own held Swop dark for one tick (`engine/let_go.rs:74`): the Swop that counts was chosen before what went by
+  itself in that tick. It is chosen after it now. Its other finding is FIX-296.

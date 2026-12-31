@@ -737,6 +737,34 @@ fn eng_30_a_letting_go_under_a_swop_goes_as_without_it() {
     }
 }
 
+/// ENG-30: a chase whose last step is over goes by itself (CUE-80), in its own Swop or with another held below it.
+#[test]
+fn eng_30_a_chase_that_ends_in_its_own_swop_goes_without_a_dark_tick() {
+    for (other, stays) in [(false, false), (true, false), (true, true)] {
+        let mut r = Run::over(0.0);
+        let mut chase = high(2, vec![cue(1.0, at(1.0), 0.0), cue(2.0, at(1.0), 0.0)]);
+        chase.kind = Kind::Chase;
+        chase.release_time = Some(1.0);
+        chase.chase.bpm = 60.0;
+        chase.chase.looping = LoopAction::Release;
+        r.0.add_playback(chase);
+        r.high(3, vec![cue(1.0, at(0.5), 0.0)]);
+        r.fader(1.0, 3, 1.0);
+        if other {
+            r.at(1.5, |e| e.set_swop(3, true, 1.5).unwrap());
+        }
+        r.fader(2.0, 2, 1.0);
+        r.at(2.0 + time(1), |e| e.set_swop(2, true, 2.0).unwrap());
+        if other && !stays {
+            r.at(2.5, |e| e.set_swop(3, false, 2.5).unwrap());
+        }
+        // Full until its end at 4 s; then its fall, or what the other Swop lets through.
+        r.stays(4.0 - time(1), 0.98, 1.0);
+        r.stays(4.25, if stays { 0.49 } else { 0.7 }, 1.0);
+        r.is(5.5, 0.5);
+    }
+}
+
 // ---- by hand ---------------------------------------------------------------------------------
 
 /// An engine and the next tick.

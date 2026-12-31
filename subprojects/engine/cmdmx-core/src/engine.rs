@@ -5719,9 +5719,6 @@ impl Engine {
         for (id, state) in &mut self.states {
             update_state(&mut cx, *id, state, now, &mut done);
         }
-        self.swop_owner = done.swop.map(|(_, id)| id);
-        // FX-107, 108: settled before anything goes, so a fall starts at the level under the Swop that counts.
-        self.settle_swop();
         // PBK-17: of two Mode 2 looks reaching 0 together, the one that fired first writes last.
         done.kills.sort_unstable_by_key(|id| {
             std::cmp::Reverse(self.states.get(id).and_then(|s| s.activated))
@@ -5733,6 +5730,8 @@ impl Engine {
         for id in done.releases {
             self.release_inner(id, now);
         }
+        // ENG-30: after what went by itself in this tick, whose Swop went with it.
+        self.settle_swop();
     }
 
     /// `update_playbacks` for one playback at `now`, which may lie before the tick: what a
@@ -11042,12 +11041,9 @@ impl Engine {
             })
     }
 
-    /// FX-107: a Swop on a playback that only dips is a Flash; the latest other Swop wins.
+    /// PBK-27, GRM-12: of the held Swops on active playbacks and group masters the latest counts;
+    /// FX-107: one on a playback that only dips is a Flash.
     fn settle_swop(&mut self) {
-        // Otherwise the raw owner stands.
-        if !self.swop_owner.is_some_and(|o| self.only_dips(o)) {
-            return;
-        }
         self.swop_owner = (self.states.iter())
             .filter(|(id, s)| {
                 let master = || {
@@ -13844,7 +13840,6 @@ struct Update<'a> {
 struct Updated {
     kills: Vec<PlaybackId>,
     releases: Vec<PlaybackId>,
-    swop: Option<(u64, PlaybackId)>,
 }
 
 /// PBK-15..17, 19, 26, 27, CUE-15, 31: one playback's timers and intensity master at `now`.
@@ -13859,11 +13854,6 @@ fn update_state(
         release.start.get_or_insert(now);
     }
     let playback = cx.playbacks.get(&id);
-    // PBK-27, GRM-12: a held Swop counts for an active playback and a group master.
-    let swops = state.is_active() || playback.is_some_and(|p| p.kind == PlaybackKind::GroupMaster);
-    if state.swop && swops && done.swop.is_none_or(|(seq, _)| state.swop_seq > seq) {
-        done.swop = Some((state.swop_seq, id));
-    }
     let (true, Some(playback)) = (state.is_active(), playback) else {
         return;
     };
