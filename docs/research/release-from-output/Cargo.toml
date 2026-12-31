@@ -1,0 +1,15 @@
+# A trial of its own, outside the engine's workspace; it only reads the engine, to play the same shows on it.
+[package]
+name = "release-from-output"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+cmdmx-core = { path = "../../../subprojects/engine/cmdmx-core" }
+serde_json = "1"
+
+[profile.release]
+debug-assertions = false
