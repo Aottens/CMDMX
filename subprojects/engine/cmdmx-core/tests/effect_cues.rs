@@ -543,15 +543,18 @@ fn fx_24_the_cue_delay_holds_the_start() {
 }
 
 #[test]
-fn fx_24_a_released_playback_stops_its_effect() {
+fn fx_24_a_released_playbacks_effect_goes_with_it() {
     let mut e = rig();
     let pb = ramp_cue(&mut e);
     e.set_fader(pb, 1.0, 0.0).unwrap();
     e.tick(0.0);
     tick_to(&mut e, 0.0, 0.5);
     assert_dmx(&e, 21, 128);
+    // FX-108: it runs on while it shrinks over the release time of 2 s.
     e.release_playback(pb, 0.5).unwrap();
-    tick_to(&mut e, 0.5, 0.6);
+    tick_to(&mut e, 0.5, 0.75);
+    assert_dmx(&e, 21, 169); // 0.75 of the ramp, 0.225 s let go
+    tick_to(&mut e, 0.75, 2.6);
     assert_dmx(&e, 21, 0);
 }
 

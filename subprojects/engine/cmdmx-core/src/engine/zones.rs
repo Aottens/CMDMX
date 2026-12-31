@@ -1439,17 +1439,8 @@ impl Engine {
             let mut vals = ZoneVals::default();
             for l in mode.logical_attributes() {
                 let layer = split_attribute(l.name);
-                let merge = || {
-                    merge_attribute(
-                        &sources,
-                        fixture,
-                        mode,
-                        &l,
-                        now,
-                        (None, &|_| false, Parts::All),
-                        None,
-                    )
-                };
+                let merge =
+                    || merge_attribute(&sources, fixture, mode, &l, now, (None, &|_| false), None);
                 if let Some((i, "Opacity")) = layer {
                     let v = merge().map_or(Value::Level(1.0), |c| c.value);
                     if let Some(lv) = vals.layers.get_mut(i) {

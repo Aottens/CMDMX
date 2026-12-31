@@ -8,7 +8,7 @@ files in `records/`. `scripts/records.py` shows them together, `scripts/dashboar
 - Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
 
 ## Next
-1. The effects release waits (owner) for one rule for priorities taking over and letting go (LGT-01..03, ENG-28..33);
+1. The effects release waits (owner) for the last part of the one rule for looks: a jump in a timeline (LGT-03, ENG-33);
    then random shows for colour and movement and a run of hours (group `proven`), then a new candidate with its LD run
    (REL-35). Other fixes: one fix block per release (ARV-14).
    For the owner: Easy on his iPads (WRB-05).

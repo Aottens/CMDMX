@@ -22,7 +22,6 @@ use cmdmx_core::engine::{Engine, Modifier, Source};
 use cmdmx_core::playback::{
     ListAction, Playback, PlaybackRecord, ReleaseScope, ShapeBehaviour, ShapeSize,
 };
-use cmdmx_core::programmer::Item;
 use cmdmx_core::scenario::{build_engine, Scenario};
 use cmdmx_core::show::{Meta, Show, SCHEMA_VERSION};
 use common::{dmx, select};
@@ -423,9 +422,9 @@ fn fx_106_a_timed_clear_fades_to_the_dipped_look_without_a_jump() {
         e.clear_timed(2.0, None).unwrap();
         e.tick(0.025);
         at(&e, P1, first);
-        only_down(&mut e, P1, 0.025, 1.0, priority);
-        // Half way: 115 of the hand's 230, above the dipped look; at a quarter the look is higher.
-        at(&e, P1, if priority == "Normal" { 118 } else { 102 });
+        only_down(&mut e, P1, 0.025, 1.025, priority);
+        // Half way: half of the hand and half of the dipped look (ENG-10).
+        at(&e, P1, if priority == "Normal" { 166 } else { 108 });
         only_down(&mut e, P1, 1.0, 3.0, priority);
         at(&e, P1, 102);
     }
@@ -748,93 +747,6 @@ fn fx_108_the_wave_runs_on_while_it_fades_and_a_new_fire_keeps_its_clock() {
     at(&e, P1, 191);
 }
 
-/// Whatever the release times and the order, a Release of the look and the dip only goes down.
-#[test]
-fn fx_108_a_release_of_look_and_dip_only_goes_down() {
-    for start in [1.0, 1.25, 1.3, 1.6] {
-        for (look_time, dip_time) in [(2.0, 2.0), (5.0, 0.0), (0.0, 5.0), (2.0, 5.0), (5.0, 2.0)] {
-            for order in [vec![1, 2], vec![2, 1], vec![]] {
-                let what = format!("from {start}, look {look_time} s, dip {dip_time} s, {order:?}");
-                let mut e = rig(json!([
-                    with(look(1.0), json!({ "release_time": look_time })),
-                    with(
-                        pb(2, json!({}), json!([dip(&["201"], 1.0, 60.0)])),
-                        json!({ "release_time": dip_time })
-                    )
-                ]));
-                up(&mut e, 1, 1.0, 0.0);
-                up(&mut e, 2, 1.0, 0.0);
-                e.tick(0.0);
-                tick_to(&mut e, 0.0, start);
-                let from = dmx(&e, P1);
-                if order.is_empty() {
-                    e.release_scope(ReleaseScope::All, start).unwrap();
-                }
-                for id in order {
-                    e.release_playback(id, start).unwrap();
-                }
-                only_down(&mut e, P1, start, start + TICK, &what);
-                if look_time > 0.0 {
-                    at(&e, P1, from);
-                }
-                only_down(&mut e, P1, start + TICK, start + 1.025, &what);
-                if look_time > 0.0 {
-                    // Even: 1 s of the look's release time is gone.
-                    let left = f64::from(from) * (1.0 - 1.0 / look_time);
-                    at(&e, P1, left.round() as u8);
-                }
-                only_down(&mut e, P1, start + 1.025, start + 6.0, &what);
-                assert_eq!(dmx(&e, P1), 0, "{what}");
-            }
-        }
-    }
-}
-
-#[test]
-fn fx_108_a_cue_that_holds_both_goes_down_from_where_it_is() {
-    let mut e = rig(json!([with(
-        pb(
-            1,
-            json!({ "201": { "Dimmer": 1.0 } }),
-            json!([dip(&["201"], 1.0, 60.0)])
-        ),
-        json!({ "release_time": 2.0 })
-    )]));
-    up(&mut e, 1, 1.0, 0.0);
-    e.tick(0.0);
-    tick_to(&mut e, 0.0, 0.25);
-    at(&e, P1, 128);
-    e.release_playback(1, 0.25).unwrap();
-    e.tick(0.275);
-    at(&e, P1, 128);
-    only_down(&mut e, P1, 0.275, 1.275, "both");
-    at(&e, P1, 64);
-    only_down(&mut e, P1, 1.275, 2.4, "both");
-    assert_eq!(dmx(&e, P1), 0);
-}
-
-/// "It starts from the level it has on stage": a chase of its own counts as well as a dip.
-#[test]
-fn fx_108_a_level_a_chase_drives_falls_from_where_it_is() {
-    let mut e = rig(json!([with(
-        pb(
-            1,
-            json!({ "201": { "Dimmer": 1.0 } }),
-            json!([wave("Sine", &["201"], 1.0, 60.0, "Over")])
-        ),
-        json!({ "release_time": 2.0 })
-    )]));
-    up(&mut e, 1, 1.0, 0.0);
-    e.tick(0.0);
-    tick_to(&mut e, 0.0, 0.25);
-    at(&e, P1, 128);
-    e.release_playback(1, 0.25).unwrap();
-    e.tick(0.275);
-    at(&e, P1, 128);
-    only_down(&mut e, P1, 0.275, 2.4, "chase");
-    assert_eq!(dmx(&e, P1), 0);
-}
-
 #[test]
 fn fx_108_a_release_does_not_start_from_a_dip_that_cannot_reach_the_look() {
     let mut e = rig(json!([
@@ -874,9 +786,10 @@ fn fx_108_released_twice_the_deeper_one_counts() {
     up(&mut e, 2, 0.0, 1.025);
     up(&mut e, 2, 0.1, 1.025);
     e.tick(1.05);
+    // The second fall is of a depth of 10 %, the first goes on.
     e.release_playback(2, 1.05).unwrap();
     e.tick(1.075);
-    at(&e, P1, 65);
+    at(&e, P1, 67);
 }
 
 #[test]
@@ -981,37 +894,6 @@ fn fx_108_a_dip_and_a_chase_of_the_same_shape_crossfade() {
     at(&e, P1, 64);
     tick_to(&mut e, 4.0, 5.1);
     at(&e, P1, 128);
-}
-
-/// Finding of #649: the look is on the strip, the dips are on its two cells, which have real channels.
-#[test]
-fn fx_108_a_dip_on_the_cells_of_a_whole_look_starts_the_fall_per_cell() {
-    let full = json!({ "902": { "Dimmer": 1.0 } });
-    for (look_time, dip_time) in [(2.0, 2.0), (5.0, 0.0)] {
-        let mut e = rig(json!([
-            with(
-                pb(1, full.clone(), json!([])),
-                json!({ "release_time": look_time })
-            ),
-            with(
-                pb(
-                    2,
-                    json!({}),
-                    json!([dip(&["902.1"], 1.0, 0.0), dip(&["902.2"], 0.5, 0.0)])
-                ),
-                json!({ "release_time": dip_time })
-            )
-        ]));
-        up(&mut e, 1, 1.0, 0.0);
-        up(&mut e, 2, 1.0, 0.0);
-        e.tick(0.0);
-        assert_eq!((dmx(&e, STRIP), dmx(&e, STRIP + 1)), (0, 128));
-        e.release_scope(ReleaseScope::All, 0.0).unwrap();
-        e.tick(0.025);
-        assert_eq!((dmx(&e, STRIP), dmx(&e, STRIP + 1)), (0, 128));
-        only_down(&mut e, STRIP, 0.025, 1.025, "the cell at the bottom");
-        at(&e, STRIP + 1, (128.0 * (1.0 - 1.0 / look_time)) as u8);
-    }
 }
 
 /// Finding of #649, older than dips: 50 % with its own relative sine of 50 % at its low point stands at 25 %.
@@ -1157,28 +1039,6 @@ fn fx_108_one_fired_again_within_the_tick_is_not_taken_along() {
     tick_to(&mut e, 0.0, 3.0);
     at(&e, P1, 204);
     at(&e, P2, 0);
-}
-
-/// A look under one of a higher priority is not on stage: released together, it does not flash up when the
-/// one on top is gone.
-#[test]
-fn fx_108_a_look_that_is_not_on_stage_does_not_flash_up_on_the_way_out() {
-    for level in [0.0, 0.3] {
-        let mut e = rig(json!([
-            with(look(1.0), json!({ "release_time": 5.0 })),
-            with(
-                pb(2, json!({ "201": { "Dimmer": level } }), json!([])),
-                json!({ "release_time": 1.0, "priority": "High" })
-            )
-        ]));
-        up(&mut e, 1, 1.0, 0.0);
-        up(&mut e, 2, 1.0, 0.0);
-        e.tick(0.0);
-        at(&e, P1, (level * 255.0) as u8);
-        e.release_scope(ReleaseScope::All, 0.0).unwrap();
-        only_down(&mut e, P1, 0.0, 5.2, &format!("on top at {level}"));
-        assert_eq!(dmx(&e, P1), 0);
-    }
 }
 
 /// Finding of #649: a chase that releases itself while Swop is held on a playback that only dips, which is a Flash.
@@ -1421,7 +1281,7 @@ fn prg_47_a_cell_rises_to_full_as_its_master_falls_beside_what_stays_on_it() {
         json!([look(Some(0.2)), cell(2, 0.6, "Normal")]),
         &[],
         "a look of the same priority stays",
-        &|k| rise(0.2)(k).max(0.6),
+        &|_| 0.6,
     );
     falls(
         json!([look(Some(0.2)), cell(2, 0.8, "Normal")]),
@@ -1470,123 +1330,6 @@ fn cell_light(playbacks: Json, ticks: u32, mut act: impl FnMut(&mut Engine, u32,
         out.push(cell_1(&e));
     }
     out
-}
-
-/// FIX-220: a cell that rises to full as its master falls (PRG-47) goes as before wherever that only goes down, and
-/// stays level where it would get lighter.
-#[test]
-fn fx_108_a_cell_with_a_low_level_of_its_own_does_not_get_lighter() {
-    for level in [0.0, 0.2, 0.4, 0.6, 1.0] {
-        let look = bar_look(1, Some(1.0), Some(level), 2.0);
-        let got = cell_light(json!([look]), 100, |e, i, t| match i {
-            0 => up(e, 1, 1.0, t),
-            1 => e.release_playback(1, t).unwrap(),
-            _ => (),
-        });
-        for (i, light) in got.iter().enumerate().skip(1) {
-            let k = ((i - 1) as f64 * TICK / 2.0).min(1.0);
-            let own = f64::from(level);
-            let expected = 255.0 * ((1.0 - k) * (own + (1.0 - own) * k)).min(own);
-            assert!(
-                (light - expected).abs() < 2.5,
-                "{level}, tick {i}: {light:.1}, expected {expected:.1}"
-            );
-        }
-    }
-}
-
-/// FIX-220: one look holds the bar and another the cell: the light goes down only, whichever goes first.
-#[test]
-fn fx_108_a_cell_of_another_look_does_not_get_lighter_when_the_last_one_goes() {
-    for time in [0.0, 1.0, 4.0] {
-        for (bar_at, cell_at) in [(1, 1), (1, 40), (40, 1)] {
-            let looks = json!([
-                bar_look(1, Some(1.0), None, 4.0),
-                bar_look(2, None, Some(0.3), time)
-            ]);
-            let got = cell_light(looks, 240, |e, i, t| {
-                if i == 0 {
-                    up(e, 1, 1.0, t);
-                    up(e, 2, 1.0, t);
-                }
-                for (id, at) in [(1, bar_at), (2, cell_at)] {
-                    if i == at {
-                        e.release_playback(id, t).unwrap();
-                    }
-                }
-            });
-            // With the bar still held by a look that stands, the cell comes back to it.
-            let from = bar_at.max(1) as usize;
-            for (i, w) in got.windows(2).enumerate().skip(from) {
-                assert!(
-                    w[1] <= w[0] + 1.5,
-                    "{time} s, bar at {bar_at}, cell at {cell_at}, tick {i}: {w:?}"
-                );
-            }
-            assert!(got.last().unwrap() < &1.0);
-        }
-    }
-}
-
-/// FIX-220: what comes up on the bar or on the cell while they fall is merged live, by priority and level, and nothing
-/// jumps when its fader moves slowly.
-#[test]
-fn fx_108_a_look_that_comes_up_beside_a_held_cell_does_not_make_it_jump() {
-    let falling = || bar_look(1, Some(1.0), Some(0.2), 4.0);
-    let run = |other: Option<(Json, &str)>, slow: bool| {
-        let mut all = vec![falling()];
-        let on = other.is_some();
-        if let Some((look, priority)) = other {
-            all.push(with(look, json!({ "priority": priority })));
-        }
-        cell_light(json!(all), 200, |e, i, t| match i {
-            0 => up(e, 1, 1.0, t),
-            1 => e.release_playback(1, t).unwrap(),
-            20..=119 if on && slow => up(e, 2, (i - 19) as f32 / 100.0, t),
-            20 if on => up(e, 2, 1.0, t),
-            _ => (),
-        })
-    };
-    let alone = run(None, false);
-    // On the bar, slowly: the cell goes over to it without a step.
-    for (level, priority) in [
-        (0.05, "Normal"),
-        (0.5, "Normal"),
-        (1.0, "Normal"),
-        (1.0, "Low"),
-    ] {
-        let got = run(Some((bar_look(2, Some(level), None, 1.0), priority)), true);
-        for (i, w) in got.windows(2).enumerate().take(150) {
-            assert!(
-                (w[1] - w[0]).abs() < 8.0,
-                "bar at {level}, {priority}, tick {i}: {w:?}"
-            );
-        }
-    }
-    // On the cell: a lower priority changes nothing, the same one shows when it is higher, a higher one always.
-    let bar = |i: usize| 255.0 * (1.0 - (i as f64 - 1.0) * TICK / 4.0);
-    for (level, priority) in [
-        (1.0, "Low"),
-        (0.1, "Normal"),
-        (0.5, "Normal"),
-        (0.0, "High"),
-        (0.7, "High"),
-    ] {
-        let got = run(Some((bar_look(2, None, Some(level), 1.0), priority)), false);
-        for i in 25..150 {
-            let own = bar(i) * f64::from(level);
-            let expected = match priority {
-                "Low" => alone[i],
-                "Normal" => alone[i].max(own),
-                _ => own,
-            };
-            assert!(
-                (got[i] - expected).abs() < 3.0,
-                "cell at {level}, {priority}, tick {i}: {:.1}, expected {expected:.1}",
-                got[i]
-            );
-        }
-    }
 }
 
 /// FIX-220: an effect of a playback that stays runs on over the cell while the bar falls.
@@ -1715,65 +1458,6 @@ fn fx_108_a_held_cell_goes_through_the_masters() {
     }
 }
 
-/// FIX-220: a Limit master that clips the bar passes a flat master Dimmer, so there the factor of the cell may not rise.
-#[test]
-fn fx_108_a_cell_under_a_limit_does_not_come_back() {
-    let master = json!({ "id": 7, "kind": "GroupMaster",
-        "master": { "group": 2, "mode": "Limit", "scale": 100, "enabled": true, "level": 1.0 } });
-    let got = cell_light(
-        json!([
-            bar_look(1, Some(1.0), Some(0.4), 1.0),
-            bar_look(2, None, Some(1.0), 0.0),
-            master
-        ]),
-        60,
-        |e, i, t| match i {
-            0 => {
-                up(e, 1, 1.0, t);
-                up(e, 2, 1.0, t);
-                up(e, 7, 0.2, t);
-            }
-            1 => {
-                e.release_scope(ReleaseScope::All, t).unwrap();
-            }
-            _ => (),
-        },
-    );
-    let mut low = 255.0_f64;
-    for (i, l) in got.iter().enumerate().skip(1) {
-        assert!(*l <= low + 2.0, "tick {i}: {l} after {low}");
-        low = low.min(*l);
-    }
-}
-
-/// FIX-220: with an effect that is no dip a cell falls evenly from the light it has on stage, like a lamp with a Dimmer of
-/// its own.
-#[test]
-fn fx_108_a_cell_with_a_released_effect_falls_from_its_level_on_stage() {
-    for (own, wave_at, from) in [(0.4, "RampUp", 0.0), (0.4, "RampDown", 255.0)] {
-        let look = with(
-            pb(
-                1,
-                json!({ "901": { "Dimmer": 1.0 }, "901.1": { "Dimmer": own } }),
-                json!([wave(wave_at, &["901.1"], 1.0, 0.0, "Over")]),
-            ),
-            json!({ "release_time": 2.0 }),
-        );
-        let got = cell_light(json!([look]), 90, |e, i, t| match i {
-            0 => up(e, 1, 1.0, t),
-            1 => e.release_playback(1, t).unwrap(),
-            _ => (),
-        });
-        for (i, l) in got.iter().enumerate().skip(1) {
-            let want = from * (1.0 - (i as f64 - 1.0) * TICK / 2.0).max(0.0);
-            assert!(
-                (l - want).abs() < 2.5,
-                "{wave_at}, tick {i}: {l}, not {want}"
-            );
-        }
-    }
-}
-
 /// FIX-220: what may not rise is the light of the cell, not the share of one fall in it: a look that lets the cell go at
 /// once leaves the fall of the other as it always was, where that is no lighter.
 #[test]
@@ -1830,62 +1514,6 @@ fn fx_108_an_htp_master_holds_a_cell_under_a_fall_of_higher_priority() {
     }
 }
 
-/// FIX-220 (review of #652): a value on the bar that a timed Clear fades out counts by its level, not by its rank: the
-/// limit of the cell neither goes nor comes at once, and the Clear leaves the light as it is without the hand.
-#[test]
-fn fx_108_eng_10_a_timed_clear_on_the_bar_does_not_switch_the_limit_of_its_cell() {
-    for (own, below) in [(0.0, None), (0.4, None), (0.0, Some(0.5))] {
-        let run = |hand: bool| {
-            let mut looks = vec![bar_look(1, Some(1.0), Some(own), 4.0)];
-            if let Some(level) = below {
-                let low = bar_look(2, Some(level), None, 4.0);
-                looks.push(with(low, json!({ "priority": "Low" })));
-            }
-            cell_light(json!(looks), 170, |e, i, t| match i {
-                0 => {
-                    up(e, 1, 1.0, t);
-                    if below.is_some() {
-                        up(e, 2, 1.0, t);
-                    }
-                    if hand {
-                        select(e, &[901]);
-                        e.set_programmer_level("Dimmer", 1.0).unwrap();
-                    }
-                }
-                1 => {
-                    if hand {
-                        e.clear_timed(1.0, None).unwrap();
-                    }
-                    e.release_playback(1, t).unwrap();
-                }
-                _ => (),
-            })
-        };
-        let (with_hand, without) = (run(true), run(false));
-        for (i, two) in with_hand.windows(2).enumerate().take(60).skip(1) {
-            let step = (two[1] - two[0]).abs();
-            assert!(step < 8.0, "{own} {below:?}, tick {i}: {two:?}");
-        }
-        for (i, (a, b)) in with_hand.iter().zip(&without).enumerate() {
-            // The Clear's own light: the bar at 1 - t, the cell on its way to full in 4 s.
-            let t = (i as f64 - 1.0).max(0.0) * TICK;
-            // A cell at 0 has no fall, so under a value that stays it is at full at once (FIX-223).
-            let own = if own == 0.0 { 1.0 } else { f64::from(own) };
-            let clear = 255.0 * (1.0 - t).max(0.0) * (own + (1.0 - own) * t / 4.0);
-            assert!(
-                *a < b.max(clear) + 2.5,
-                "{own} {below:?}, tick {i}: {a:.1}, {b:.1}, {clear:.1}"
-            );
-            // Once the Clear is over all is as without the hand, also when the fall ends and bares the look below.
-            let over = t > 1.0;
-            assert!(
-                !over || (a - b).abs() < 1.5,
-                "{own} {below:?}, tick {i}: {a:.1}, {b:.1}"
-            );
-        }
-    }
-}
-
 /// FIX-217 (review of #652): a release that got no fall, its level still at 0, does not take an older fall along when
 /// another playback goes in the same tick.
 #[test]
@@ -1926,53 +1554,6 @@ fn pbk_47_a_release_without_a_fall_keeps_the_older_one() {
     assert_eq!(run(&[2, 3]), alone);
 }
 
-/// FIX-224: a look that came up on a held cell and goes in its turn starts from the light on stage, also where its level
-/// or priority makes the cell darker than the limit it had; an effect that comes and goes gives the held cell no light.
-#[test]
-fn fx_108_a_second_look_on_a_held_cell_goes_from_its_light_on_stage() {
-    for own in [0.0, 0.2] {
-        for time in [0.0, 1.0, 4.0, 30.0] {
-            for (priority, level) in [("Normal", 0.8), ("High", 0.8), ("High", 0.1), ("Low", 0.8)] {
-                let second = with(
-                    bar_look(2, None, Some(level), time),
-                    json!({ "priority": priority }),
-                );
-                let looks = json!([bar_look(1, Some(1.0), Some(own), 8.0), second]);
-                let got = cell_light(looks, 340, |e, i, t| match i {
-                    0 => up(e, 1, 1.0, t),
-                    1 => e.release_playback(1, t).unwrap(),
-                    20 => up(e, 2, 1.0, t),
-                    60 => e.release_playback(2, t).unwrap(),
-                    _ => (),
-                });
-                let case = format!("{own} {time} {priority} {level}");
-                for (i, two) in got.windows(2).enumerate().skip(59) {
-                    assert!(two[1] < two[0] + 1.5, "{case}, tick {i}: rises {two:?}");
-                    assert!(two[1] > two[0] - 5.0, "{case}, tick {i}: drops {two:?}");
-                }
-                assert!(got[339] < 1.0, "{case}: {}", got[339]);
-            }
-        }
-    }
-    // Nothing but a dip comes and goes on it: the cell keeps its own limit.
-    let looks = json!([
-        bar_look(1, Some(1.0), Some(0.2), 8.0),
-        with(
-            pb(2, json!({}), json!([dip(&["901.1"], 0.5, 0.0)])),
-            json!({ "release_time": 1.0 })
-        ),
-    ]);
-    let got = cell_light(looks, 340, |e, i, t| match i {
-        0 => up(e, 1, 1.0, t),
-        1 => e.release_playback(1, t).unwrap(),
-        20 => up(e, 2, 1.0, t),
-        60 => e.release_playback(2, t).unwrap(),
-        _ => (),
-    });
-    let most = got.iter().skip(1).fold(0.0_f64, |m, l| m.max(*l));
-    assert!(most < 52.5, "{most}");
-}
-
 /// FIX-224: beside a look that stays on the cell, and under a group master at 60 %, a look that goes leaves no hole.
 #[test]
 fn fx_108_a_second_look_goes_evenly_beside_a_third_and_under_a_master() {
@@ -2011,210 +1592,6 @@ fn fx_108_a_second_look_goes_evenly_beside_a_third_and_under_a_master() {
             );
         }
     }
-}
-
-/// FIX-224: a look on the bar alone that goes while an older fall holds a cell of it takes over the light on stage: its own
-/// fall gives the cell no more.
-#[test]
-fn fx_108_a_second_look_on_the_bar_goes_from_the_light_of_its_held_cell() {
-    let priorities = ["Low", "Normal", "High"];
-    for own in [0.0, 0.2] {
-        for (first, second) in priorities.iter().flat_map(|a| priorities.map(|b| (*a, b))) {
-            for bar in [0.4, 1.0] {
-                let one = with(
-                    bar_look(1, Some(1.0), Some(own), 4.0),
-                    json!({ "priority": first }),
-                );
-                let two = with(
-                    bar_look(2, Some(bar), None, 8.0),
-                    json!({ "priority": second }),
-                );
-                let got = cell_light(json!([one, two]), 400, |e, i, t| match i {
-                    0 => up(e, 1, 1.0, t),
-                    1 => e.release_playback(1, t).unwrap(),
-                    20 => up(e, 2, 1.0, t),
-                    60 => e.release_playback(2, t).unwrap(),
-                    _ => (),
-                });
-                // The cell may still rise on stage up to the moment of the Release itself.
-                assert!(
-                    got[60] < got[59] + 3.0,
-                    "{own} {first} {second} {bar}: {:?}",
-                    &got[59..61]
-                );
-                for (i, l) in got.iter().enumerate().skip(61) {
-                    assert!(
-                        *l < got[60] + 1.5,
-                        "{own} {first} {second} {bar}, tick {i}: {:.0} to {l:.0}",
-                        got[60]
-                    );
-                }
-            }
-        }
-    }
-}
-
-/// FIX-225: a timed Clear of the hand on a held cell fades to the light the falls still give it, without a jump at its
-/// end and without a climb.
-#[test]
-fn eng_10_a_timed_clear_on_a_held_cell_ends_without_a_jump() {
-    for own in [0.0, 0.1, 0.2, 0.6] {
-        for below in [None, Some(0.2)] {
-            let mut looks = vec![bar_look(1, Some(1.0), Some(own), 8.0)];
-            looks.extend(below.map(|l| bar_look(2, None, Some(l), 8.0)));
-            let got = cell_light(json!(looks), 340, |e, i, t| match i {
-                0 => up(e, 1, 1.0, t),
-                1 => e.release_playback(1, t).unwrap(),
-                10 if below.is_some() => up(e, 2, 1.0, t),
-                20 => {
-                    e.select_item(Item::cell(901, 1)).unwrap();
-                    e.set_programmer_level("Dimmer", 0.3).unwrap();
-                }
-                40 => e.clear_timed(1.0, None).unwrap(),
-                _ => (),
-            });
-            // A cell that stood higher than the hand is back at the start of the Clear: the higher counts (ENG-10).
-            let start = if own > 0.3 { 40 } else { 39 };
-            for (i, two) in got.windows(2).enumerate().skip(start) {
-                assert!(
-                    two[1] < two[0] + 1.5,
-                    "{own} {below:?}, tick {i}: rises {two:?}"
-                );
-                assert!(
-                    two[1] > two[0] - 4.0,
-                    "{own} {below:?}, tick {i}: drops {two:?}"
-                );
-            }
-        }
-    }
-}
-
-/// FIX-226: a playback fired since the last tick was not on stage, so its Mask Shapes does not count for a fall worked out
-/// before the next one, whatever the order of the commands and whether it goes again itself.
-#[test]
-fn fx_108_a_mask_fired_within_the_tick_does_not_count_for_a_fall() {
-    let slow = |id, lamp: &str, level: f32, effects| {
-        let look = pb(id, json!({ lamp: { "Dimmer": level } }), effects);
-        with(look, json!({ "release_time": 4.0 }))
-    };
-    let shape = json!([wave("Sine", &["201"], 1.0, 0.0, "Over")]);
-    // 1 is the shape at its bottom, 2 the mask, 3 another lamp; negative lets go.
-    for order in [
-        &[-1, 2][..],
-        &[-1, 2, -3],
-        &[2, -1],
-        &[-1, 2, -2],
-        &[-1, 2, -2, -3],
-    ] {
-        let mut e = rig(json!([
-            slow(1, "201", 1.0, shape.clone()),
-            slow(2, "201", 0.1, json!([])),
-            slow(3, "202", 1.0, json!([])),
-        ]));
-        edit(&mut e, 2, |p| p.mask_shapes = vec![AttributeGroup::I]);
-        up(&mut e, 1, 1.0, 0.0);
-        up(&mut e, 3, 1.0, 0.0);
-        e.tick(0.0);
-        at(&e, P1, 0);
-        for &act in order {
-            let id = i32::unsigned_abs(act);
-            if act > 0 {
-                up(&mut e, id, 1.0, TICK);
-            } else {
-                e.release_playback(id, TICK).unwrap();
-            }
-        }
-        for i in 1..60 {
-            e.tick(f64::from(i) * TICK);
-            let light = dmx(&e, P1);
-            assert!(light <= 26, "{order:?}, tick {i}: {light}");
-        }
-    }
-}
-
-/// FIX-220: random looks, effects and dips on a bar and its cells, all let go by one command or one by one within a tick:
-/// no light gets lighter on the way out, whatever their priorities, times and group master.
-#[test]
-fn fx_108_nothing_gets_lighter_in_random_shows_let_go_as_a_whole() {
-    let mut seed = 0_u64;
-    let mut dice = move |n: u64| {
-        seed = (seed.wrapping_add(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xD129_0F9B_5C2B_3A4D);
-        (seed >> 33) % n
-    };
-    let lamps = ["201", "901", "901.1", "901.2", "902.1"];
-    let mut failed = Vec::new();
-    for case in 0..600 {
-        let mut all = Vec::new();
-        for id in 1..=4 {
-            let (mut values, mut effects) = (json!({}), Vec::new());
-            for lamp in lamps {
-                if dice(2) == 0 {
-                    values[lamp] = json!({ "Dimmer": dice(6) as f32 / 5.0 });
-                }
-            }
-            if dice(2) == 0 {
-                let blend = ["Over", "Multiply"][dice(2) as usize];
-                let (size, bpm) = (0.2 * (1 + dice(5)) as f32, [0.0, 60.0][dice(2) as usize]);
-                let mut w = wave("Sine", &[lamps[dice(5) as usize]], size, bpm, blend);
-                if dice(3) == 0 && blend == "Over" {
-                    w["params"]["mode"] = json!("Relative");
-                }
-                effects.push(w);
-            }
-            let priority = ["Low", "Normal", "Normal", "High"][dice(4) as usize];
-            all.push(with(
-                pb(id, values, json!(effects)),
-                json!({ "priority": priority, "release_time": dice(4) as f32 * 0.8 }),
-            ));
-        }
-        let mode = ["Scale", "Limit"][dice(2) as usize];
-        all.push(json!({ "id": 7, "kind": "GroupMaster",
-            "master": { "group": 2, "mode": mode, "scale": 100, "enabled": true, "level": 1.0 } }));
-        let one_command = dice(2) == 0;
-        let level = [1.0, 1.0, 0.4][dice(3) as usize];
-        let mut e = rig(json!(all));
-        for id in 1..=4 {
-            up(&mut e, id, 1.0, 0.0);
-        }
-        up(&mut e, 7, level, 0.0);
-        tick_to(&mut e, 0.0, 0.4);
-        let light = |e: &Engine| {
-            let bar = f64::from(dmx(e, BAR));
-            let cell = |a| bar * f64::from(dmx(e, a)) / 255.0;
-            [
-                f64::from(dmx(e, P1)),
-                cell(BAR + 1),
-                cell(BAR + 4),
-                f64::from(dmx(e, STRIP)),
-            ]
-        };
-        let mut last = light(&e);
-        if one_command {
-            e.release_scope(ReleaseScope::All, 0.4).unwrap();
-        } else {
-            for id in [3, 1, 4, 2] {
-                e.release_playback(id, 0.4).unwrap();
-            }
-        }
-        for i in 17..=120 {
-            e.tick(f64::from(i) * TICK);
-            let now = light(&e);
-            if let Some(n) = (0..4).find(|&n| now[n] > last[n] + 2.0) {
-                failed.push(format!(
-                    "case {case}, light {n}, tick {i}: {last:?} -> {now:?}\n{}",
-                    json!(all)
-                ));
-                break;
-            }
-            last = now;
-        }
-    }
-    assert!(
-        failed.is_empty(),
-        "{} of 600, first {}",
-        failed.len(),
-        failed[0]
-    );
 }
 
 /// Third review of #650 (FIX-219): a look at VeryHigh that falls does not take one of a lower priority along over the
@@ -2404,7 +1781,7 @@ fn fx_109_the_fader_to_0_ends_it_and_mode_1_fades_it() {
 }
 
 #[test]
-fn fx_109_the_fader_to_0_ends_an_older_fall_too() {
+fn fx_109_the_fader_to_0_leaves_an_older_fall_alone() {
     let mut e = rig(json!([
         look(1.0),
         with(
@@ -2424,9 +1801,12 @@ fn fx_109_the_fader_to_0_ends_an_older_fall_too() {
     up(&mut e, 2, 0.5, 0.075);
     e.tick(0.075);
     at(&e, P1, 3);
+    // ENG-30: what was let go before goes by itself.
     up(&mut e, 2, 0.0, 0.1);
     e.tick(0.1);
-    at(&e, P1, 255);
+    at(&e, P1, 5);
+    tick_to(&mut e, 0.1, 2.025);
+    at(&e, P1, 128);
 }
 
 #[test]

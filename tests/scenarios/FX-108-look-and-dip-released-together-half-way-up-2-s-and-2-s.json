@@ -16,8 +16,8 @@
   ],
   "expect": [
     {"t": 1.25, "universe": 1, "channels": {"1": 128}},
-    {"t": 1.75, "universe": 1, "channels": {"1": 96}},
-    {"t": 2.25, "universe": 1, "channels": {"1": 64}},
+    {"t": 1.75, "universe": 1, "channels": {"1": 120}},
+    {"t": 2.25, "universe": 1, "channels": {"1": 96}},
     {"t": 3.25, "universe": 1, "channels": {"1": 0}}
   ]
 }

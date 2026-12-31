@@ -331,6 +331,34 @@ fn prg_107_a_changed_level_fades_from_the_frozen_value() {
     assert_eq!(level(&e, 101, "Dimmer"), Some(1.0));
 }
 
+/// A touch in Blind ends the clear that ran on that attribute: the fade starts from the output and is there at its end.
+#[test]
+fn prg_107_a_position_and_a_colour_set_in_blind_end_the_clear_under_them() {
+    let mut e = rig();
+    select(&mut e, &[101, 201]);
+    e.set_programmer_value(101, "Pan", 1.0).unwrap();
+    e.set_colour(0.0, 1.0).unwrap();
+    e.tick(0.0);
+    e.clear_timed(10.0, None).unwrap();
+    e.tick(0.0);
+    e.tick(5.0);
+    let (pan, green) = (dmx(&e, 2), dmx(&e, 19));
+    e.enter_blind();
+    select(&mut e, &[101, 201]);
+    e.set_programmer_value(101, "Pan", 0.0).unwrap();
+    e.set_colour(1.0 / 3.0, 1.0).unwrap();
+    e.tick(5.0);
+    e.leave_blind(2.0, false).unwrap();
+    e.tick(5.0);
+    assert_near(&e, 2, pan);
+    assert_near(&e, 19, green);
+    e.tick(7.0);
+    assert_near(&e, 2, 0);
+    for (address, v) in [(18, 0), (19, 255), (20, 0)] {
+        assert_near(&e, address, v);
+    }
+}
+
 #[test]
 fn prg_107_a_colour_fades_in_linear_rgb() {
     let mut e = rig();
@@ -364,7 +392,7 @@ fn prg_107_a_value_only_the_frozen_programmer_held_fades_out() {
     e.tick(1.0);
     e.tick(2.0);
     assert_near(&e, 5, 128);
-    assert_near(&e, 9, 128);
+    assert_near(&e, 9, 179); // over the playback's 0.4
     e.tick(3.0);
     assert_eq!(dmx(&e, 5), 0);
     assert_eq!(dmx(&e, 9), 102, "HTP: the playback's 0.4 stays");

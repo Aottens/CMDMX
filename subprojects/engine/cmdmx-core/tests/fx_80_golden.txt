@@ -62,7 +62,7 @@ ENG-02-ltp-latest-wins.json 55a4423cc842b8b3
 ENG-03-priority-blocks-lower.json 578b7c8f1977cd3d
 ENG-05-mode0-htp-scales-ltp-snaps.json f8e5e13509d0db8b
 ENG-06-grand-master-scales-htp-only.json 6394552201cfec0d
-ENG-10-a-timed-clear-fades-htp-and-releases-ltp.json 158a190b73b055d1
+ENG-10-a-timed-clear-fades-htp-and-releases-ltp.json a1a625c07b194576
 ENG-22-direct-white-adds-to-the-auto-mix.json 47fa79540f5997f3
 FX-14-dimmer-chase-runs-and-wings-mirror.json 38113ee77e827cf7
 FX-24-cue-effect-starts-with-its-cue-and-scales-with-m.json f36ff8d4497ad838

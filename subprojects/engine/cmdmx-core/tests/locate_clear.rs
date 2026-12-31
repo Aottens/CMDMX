@@ -676,13 +676,14 @@ fn eng_10_a_timed_clear_empties_at_once_and_fades_the_output() {
     e.tick(1.5);
     // p = 0.25: HTP 0.75; LTP Zoom from 1.0 towards its default 0.4 → 0.85.
     assert_eq!(dmx(&e, 26), 191);
-    assert_eq!(dmx(&e, 27), 191);
+    // 302 lies over the playback's 0.4: 0.75 + 0.25 × 0.4.
+    assert_eq!(dmx(&e, 27), 217);
     assert_eq!(dmx(&e, 1), 191);
     assert_eq!(dmx(&e, 9), 217);
     e.tick(2.6);
-    // p = 0.8: 301 at 0.2, 302 at max(0.2, playback 0.4).
+    // p = 0.8: 301 at 0.2, 302 at 0.2 + 0.8 × 0.4.
     assert_eq!(dmx(&e, 26), 51);
-    assert_eq!(dmx(&e, 27), 102);
+    assert_eq!(dmx(&e, 27), 133);
     e.tick(3.1);
     assert_eq!(dmx(&e, 26), 0);
     assert_eq!(dmx(&e, 27), 102);
