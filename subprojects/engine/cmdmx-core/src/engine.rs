@@ -8536,53 +8536,40 @@ impl Engine {
         }
         // The clears that run on the stage run on; those made in Blind were never on it.
         self.programmer.take_clears(&frozen);
-        // ponytail: located values and effect entries snap; only values fade.
-        if fade > 0.0 {
-            let mut fades = Vec::new();
-            for (&item, attrs) in self.programmer.values() {
-                let Some(mode) = self.mode_of(item.fixture) else {
-                    continue;
-                };
-                for (name, stored) in attrs {
-                    // Touched to the value it was still on its way to: a touch ends that fade.
-                    if frozen.stored_item(item, name) == Some(*stored)
-                        && (frozen.fade(item, name).is_none()
-                            || self.programmer.fade(item, name).is_some())
-                    {
-                        continue;
-                    }
-                    let Some(l) = mode.item_logical(item.cell, name) else {
-                        continue;
-                    };
-                    // ENG-10: an `Htp` value the stage did not have comes in over what is there, a
-                    // running clear included. All else starts from the output, which has that
-                    // clear in it (cover above 0).
-                    let (from, cover) = match l.kind {
-                        AttributeKind::Htp => match self.gone_of(&frozen, item, &l) {
-                            Some(was) => (was.value, was.cover),
-                            None => (Value::Level(0.0), 0.0),
-                        },
-                        AttributeKind::Ltp => (self.output_with(&frozen, item, &l), 1.0),
-                    };
-                    fades.push((item, name.clone(), from, cover));
-                }
+        // What Blind changed is touched as it ends; the rest goes on as it was. ponytail: located
+        // values and effect entries snap; only values fade.
+        for (item, name, stored) in self.programmer.changed_since(&frozen) {
+            if !stored || fade <= 0.0 {
+                self.programmer.end_clears(item, &name);
+                continue;
             }
-            for (item, name, from, cover) in fades {
-                let fade = Fade {
-                    from,
-                    delay: 0.0,
-                    duration: fade,
-                    start: None,
-                    cover,
-                    alone: false,
-                };
-                if cover > 0.0 {
-                    self.programmer.end_clear(item, &name);
-                }
-                self.programmer.set_fade(item, &name, fade);
+            let l = (self.mode_of(item.fixture)).and_then(|m| m.item_logical(item.cell, &name));
+            let Some(l) = l else {
+                continue;
+            };
+            // ENG-10: an `Htp` value the stage did not have comes in over what is there, a
+            // running clear included. All else starts from the output, which has that clear in
+            // it (cover above 0).
+            let (from, cover) = match l.kind {
+                AttributeKind::Htp => match self.gone_of(&frozen, item, &l) {
+                    Some(was) => (was.value, was.cover),
+                    None => (Value::Level(0.0), 0.0),
+                },
+                AttributeKind::Ltp => (self.output_with(&frozen, item, &l), 1.0),
+            };
+            if cover > 0.0 {
+                self.programmer.end_clear(item, &name);
             }
+            let fade = Fade {
+                from,
+                delay: 0.0,
+                duration: fade,
+                start: None,
+                cover,
+                alone: false,
+            };
+            self.programmer.set_fade(item, &name, fade);
         }
-        self.programmer.end_clears_of_held(fade <= 0.0);
         let mut gone = Vec::new();
         for item in frozen.touched_items() {
             let Some(mode) = self.mode_of(item.fixture) else {

@@ -26,3 +26,5 @@ is left are the two on/off rules of effects, FIX-304. The seven situations give 
   under it, as a touch does. Mended there; the random shows now leave Blind up to three times and have positions too. What is left of it is FIX-305, older than this.
 - The second review found a chase that ends by itself in its own held Swop dark for one tick (`engine/let_go.rs:74`): the Swop that counts was chosen before what went by
   itself in that tick. It is chosen after it now. Its other finding is FIX-296.
+- The third review found that Blind off without a time ended a running `Clear` under values that nobody had changed (`engine.rs:8585`). The same kind as the first, so mended at its source:
+  one list says what Blind changed (`Programmer::changed_since`), only that is touched, with or without a time. The random shows leave Blind without a time and without a change too.

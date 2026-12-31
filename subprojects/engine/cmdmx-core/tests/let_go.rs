@@ -259,6 +259,33 @@ fn prg_107_a_second_end_of_blind_counts_a_running_clear_once() {
     gives(&got, &[(6.5, 60.0), (7.0, 60.0)]);
 }
 
+/// Blind on and off without a change in it moves nothing: no Clear ends, no fade.
+#[test]
+fn prg_107_blind_without_a_change_leaves_a_running_clear_alone() {
+    let start = |e: &mut Engine, _| hand(e, PAR, 1.0);
+    let clear = |e: &mut Engine, _| {
+        e.clear_timed(10.0, None).unwrap();
+    };
+    let half = |e: &mut Engine, _: f64| {
+        e.enter_blind();
+        hand(e, PAR, 0.5);
+        e.leave_blind(5.0, false).unwrap();
+    };
+    let on = |e: &mut Engine, _| e.enter_blind();
+    let without: &[Act] = &[(0.0, &start), (0.5, &clear), (1.0, &half)];
+    let want = play(&[], PAR, 7.0, without);
+    for fade in [0.0, 3.0] {
+        let off = |e: &mut Engine, _: f64| e.leave_blind(fade, false).unwrap();
+        let got = play(
+            &[],
+            PAR,
+            7.0,
+            &[without, &[(2.5, &on), (3.0, &off)]].concat(),
+        );
+        assert_eq!(got, want, "{fade} s");
+    }
+}
+
 /// PRG-107: what the frozen programmer did not hold comes in over the look below, also a level under it.
 #[test]
 fn prg_107_a_new_value_comes_in_over_the_look_below() {
@@ -759,23 +786,27 @@ fn wrong(seed: u64, has: Has) -> Option<String> {
         })
         .collect();
     let mut held = Vec::new();
-    for _ in 0..1 + r.below(2) {
+    // With Blind the hand comes back to the same two, so that one thing lies on another.
+    let few = [r.of(&ALL), r.of(&ALL)];
+    for _ in 0..1 + r.below(if has.blind { 6 } else { 2 }) {
         let start = r.below(80);
-        let what = (r.of(&ALL), r.of(&[0.0, 0.5, 1.0]));
+        let of = if has.blind { r.of(&few) } else { r.of(&ALL) };
+        let what = (of, r.of(&[0.0, 0.5, 1.0]));
         held.push((start, what, start + 5 + r.below(50), r.of(&[1.5, 3.0])));
     }
     let blind = r.below(100);
     // Up to three times in Blind: one clear or fade may run through more than one end of it.
-    let mut blinds = vec![(blind, blind + 5 + r.below(60), r.of(&[1.5, 3.0]))];
+    let mut blinds = vec![(blind, blind + 5 + r.below(60), r.of(&[0.0, 1.5, 3.0]))];
     for _ in 0..r.below(3) {
-        let start = blinds[blinds.len() - 1].1 + 1 + r.below(30);
-        blinds.push((start, start + 1 + r.below(40), r.of(&[1.5, 3.0])));
+        let start = blinds[blinds.len() - 1].1 + 1 + r.below(20);
+        blinds.push((start, start + 1 + r.below(15), r.of(&[0.0, 1.5, 3.0])));
     }
     if !has.hand {
         held.clear();
     }
     let run = |backwards: bool| -> Vec<([f64; 7], [bool; 7])> {
         let mut e = rig(&looks);
+        let mut edited = false;
         (0..360)
             .map(|i| {
                 let t = i as f64 * TICK;
@@ -795,16 +826,19 @@ fn wrong(seed: u64, has: Has) -> Option<String> {
                     }
                 }
                 if has.blind && blinds.iter().any(|b| b.0 == i) {
+                    edited = false;
                     e.enter_blind();
                 }
                 for &(start, (of, level), off, time) in &held {
                     if start == i {
                         hand(&mut e, of, level);
+                        edited = true;
                         if !e.blind() {
                             comes = [true; 7];
                         }
                     }
                     if off == i {
+                        edited = true;
                         e.clear_timed(time, None).unwrap();
                     }
                 }
@@ -812,6 +846,10 @@ fn wrong(seed: u64, has: Has) -> Option<String> {
                     e.leave_blind(b.2, false).unwrap();
                     // On the cell of a bar what is new comes in at once (FIX-289).
                     (comes[1], comes[2]) = (true, true);
+                    // Without a time what was done in Blind is there at once; when nothing was, nothing moves.
+                    if b.2 == 0.0 && edited {
+                        comes = [true; 7];
+                    }
                 }
                 e.tick(t);
                 (LIGHTS.map(|l| light(&e, l) * 2.55), comes)
@@ -948,6 +986,7 @@ fn wrong_ltp(seed: u64, whole: bool) -> Option<String> {
     let mut was = [77.0; 3];
     // The tick at which every fade out of Blind is over, and whether nothing was done since the last.
     let (mut end, mut quiet) = (0, false);
+    let mut edited = false;
     for i in 0..400 {
         let mut touched = false;
         if i > 2 && i < 250 && r.below(12) == 0 {
@@ -956,21 +995,24 @@ fn wrong_ltp(seed: u64, whole: bool) -> Option<String> {
                     let (of, name) = if whole { r.of(&items) } else { r.of(&own) };
                     e.set_item_value(of, name, r.of(&[0.0, 0.5, 1.0])).unwrap();
                     touched = !e.blind();
+                    edited = true;
                     quiet = false;
                 }
                 2 => {
                     e.clear_timed(r.of(&[1.5, 3.0]), None).unwrap();
+                    edited = true;
                     quiet = false;
                 }
                 _ if e.blind() => {
-                    let time = r.of(&[1.5, 3.0]);
+                    let time = r.of(&[0.0, 1.5, 3.0]);
+                    touched = time == 0.0 && edited;
                     e.leave_blind(time, false).unwrap();
                     end = end.max(i + (f64::from(time) / TICK).round() as usize);
                     quiet = true;
                 }
                 _ => {
                     e.enter_blind();
-                    quiet = false;
+                    (quiet, edited) = (false, false);
                 }
             }
         }

@@ -864,7 +864,7 @@ impl Programmer {
     }
 
     /// ENG-10: a touch ends the clear of this item, and on a whole fixture those of its cells.
-    fn end_clears(&mut self, item: Item, attribute: &str) {
+    pub(crate) fn end_clears(&mut self, item: Item, attribute: &str) {
         take(&mut self.clearing, item, attribute);
         if item.cell.is_some() {
             return;
@@ -888,19 +888,24 @@ impl Programmer {
         take(&mut self.clearing, item, attribute);
     }
 
-    /// PRG-107: what is on stage at once as Blind ends is a touch: the located values, and without
-    /// a fade the `values` too.
-    pub(crate) fn end_clears_of_held(&mut self, values: bool) {
-        let of = |(item, a): (&Item, &String)| (*item, a.clone());
-        let held: Vec<(Item, String)> = (self.values.iter())
-            .filter(|_| values)
-            .flat_map(|(i, attrs)| attrs.keys().map(move |a| (i, a)))
-            .chain((self.located.iter()).flat_map(|(i, attrs)| attrs.keys().map(move |a| (i, a))))
-            .map(of)
-            .collect();
-        for (item, name) in held {
-            self.end_clears(item, &name);
-        }
+    /// PRG-107: the values (`true`) and located values this holds otherwise than `stage` does. Also one
+    /// touched to the value it was still on its way to: the touch ended that fade.
+    pub(crate) fn changed_since(&self, stage: &Programmer) -> Vec<(Item, String, bool)> {
+        let values = (self.values.iter()).flat_map(|(&i, a)| a.iter().map(move |(n, v)| (i, n, v)));
+        let located =
+            (self.located.iter()).flat_map(|(&i, a)| a.iter().map(move |(n, v)| (i, n, v)));
+        (values)
+            .filter(|&(i, n, v)| {
+                stage.stored_item(i, n) != Some(*v)
+                    || (stage.fade(i, n).is_some() && self.fade(i, n).is_none())
+            })
+            .map(|(i, n, _)| (i, n.clone(), true))
+            .chain(
+                located
+                    .filter(|&(i, n, v)| stage.located_value(i, n) != Some(*v))
+                    .map(|(i, n, _)| (i, n.clone(), false)),
+            )
+            .collect()
     }
 
     pub(crate) fn set_clearing(&mut self, item: Item, attribute: &str, fade: Fade) {
