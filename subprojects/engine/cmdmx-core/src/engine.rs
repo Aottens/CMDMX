@@ -15441,10 +15441,12 @@ fn programmer_layer(
 }
 
 /// FX-25, 26, 62: a playback's effects on one attribute on `x`: through what its Gos brought ([`CueFx::layers`]),
-/// each change to its topmost `Replace` run and the `Add` runs above it, all multiplied by *m*. The `Replace` run
+/// each change to its topmost `Replace` run and the `Add` runs above it: a relative one with its size times *m*,
+/// an absolute one *m* of the way from what it acts on to what it gives. The `Replace` run
 /// acts on the stack's `base`; what the layers below make of that counts for the part it is not in yet. On an `Htp`
-/// attribute an absolute run is a shape of intensity (FX-63): the layers leave it out, and with `shapes` only those runs count (the topmost, whatever its stack), scaled by *m* like an intensity, without the
-/// `Add` runs; `None` when there is none. `adds_elsewhere`: another layer of the stack has `Add` entries.
+/// attribute an absolute run is a shape of intensity (FX-63): the layers leave it out, and with `shapes` only those runs
+/// count (the topmost, whatever its stack), scaled by *m* like an intensity, without the `Add` runs; `None` when there is
+/// none. `adds_elsewhere`: another layer of the stack has `Add` entries.
 fn playback_layer(
     src: &EffectSources,
     l: &PlaybackLayer,
@@ -15461,8 +15463,8 @@ fn playback_layer(
             ShapeSizeSource::Size(n) => effect::SizeSource::Size(n),
             ShapeSizeSource::Entry => p.size_source,
         });
-        let intensity = shapes && p.mode == effect::Mode::Absolute;
-        if !intensity {
+        let absolute = p.mode == effect::Mode::Absolute;
+        if !absolute {
             p.size *= l.m;
         }
         // FX-63: a shape takes the place of the level, whatever its blend.
@@ -15478,10 +15480,10 @@ fn playback_layer(
             (attribute, x, round),
             resolve,
         );
-        if intensity {
-            v.scaled(l.m)
-        } else {
-            v
+        match (absolute, shapes) {
+            (true, true) => v.scaled(l.m),
+            (true, false) => x.lerp(v, l.m),
+            (false, _) => v,
         }
     };
     // A shape takes the place of the level whatever its stack.

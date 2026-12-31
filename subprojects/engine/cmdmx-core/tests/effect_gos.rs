@@ -559,11 +559,16 @@ fn pairs() -> Vec<(&'static str, Json, Json)> {
             size(still(wave("RampDown"), attribute, over), 0.7),
         )
     };
+    // Down from a top of its own, whatever lies below.
+    let mut absolute = still(wave("RampDown"), "Pan", ("Over", "Replace", "Absolute"));
+    absolute["params"]["top"] = json!(0.8);
     let ((a, b), (c, d)) = (two("Pan"), two("Dimmer"));
+    let lower = a.clone();
     vec![
         ("movement", a, b),
         ("dimmer", c, d),
         ("colour", mix(0.0), mix(170.0)),
+        ("absolute", lower, absolute),
     ]
 }
 
@@ -681,7 +686,7 @@ fn fx_62_a_timed_clear_gives_the_effect_below_back_evenly() {
 fn takeover_fault(seed: u64) -> Option<String> {
     let r = &mut Rng(seed.wrapping_mul(6271).wrapping_add(11));
     let kinds = pairs();
-    let (kind, a, b) = &kinds[r.to(3) as usize];
+    let (kind, a, b) = &kinds[r.to(kinds.len() as u64) as usize];
     let count = 2 + r.to(2) as u32;
     let looks: Vec<Json> = (0..count)
         .map(|n| {

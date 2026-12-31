@@ -210,9 +210,10 @@ with good defaults; what made Titan quick (relative shapes, Size/Speed/Spread on
   `Htp` attribute takes the place of the playback's own level of that attribute, scaled like any
   intensity (ENG-05), and that value merges with the other sources as any intensity does
   (ENG-01..04: the highest priority, then the highest value), so at *m* = 0 the playback adds
-  nothing; for every other effect the size is multiplied by *m*. So the fader shrinks a circle, a
+  nothing; of a relative effect the size is multiplied by *m*, and any other absolute effect (Pan, Zoom, a colour) comes in *m* of the way
+  from what is below it to what it gives (owner, 2026-12-31, FIX-296: not from its *Top*, which made it jump). So the fader shrinks a circle, a
   rising *m* fades an effect in over `fade_in`, and a release time fades it out; with *m* = 0 a
-  relative effect leaves what is below it (FX-62). Amended 2026-12-08 (CYC-04, approved by owner 2026-12-08): an
+  effect leaves what is below it (FX-62). Amended 2026-12-08 (CYC-04, approved by owner 2026-12-08): an
   active playback at fader 0 with a dimmer chase no longer holds the other playbacks' fixtures at 0.
 - **FX-26** On a cue list going from cue A to cue B, per member and attribute: if B holds (or
   tracks, CUE-50) an entry with the same shape, the clock continues and size, top and BPM fade
