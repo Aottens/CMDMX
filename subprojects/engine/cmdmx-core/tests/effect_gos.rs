@@ -11,7 +11,7 @@
 
 use cmdmx_core::effect::{EffectApply, EffectSet};
 use cmdmx_core::engine::{Engine, PlaybackSettingsChange};
-use cmdmx_core::playback::{CueNumber, ListAction};
+use cmdmx_core::playback::{CueNumber, ListAction, Playback, ShapeBehaviour, ShapeSize};
 use cmdmx_core::scenario::{build_engine, Scenario};
 use cmdmx_core::undo::History;
 use serde_json::{json, Value as Json};
@@ -514,6 +514,12 @@ fn fx_26_random_gos_over_another_list_make_no_step() {
 
 // ---- one effect over another, by its master (FX-62) ---------------------------------------------
 
+fn edit(e: &mut Engine, id: u32, f: impl FnOnce(&mut Playback)) {
+    let mut p = e.playback(id).unwrap().clone();
+    f(&mut p);
+    e.add_playback(p);
+}
+
 /// A memory with only `effect`, its fade in and its time out: by a Release, or by the fader to 0 (mode 1).
 fn memory(id: u32, priority: &str, effect: &Json, (fade_in, out): (f64, f64)) -> Json {
     json!({"id": id, "priority": priority, "fader_mode": 1, "release_time": out,
@@ -526,14 +532,6 @@ fn fire(e: &mut Engine, id: u32, level: f32, t: f64) {
         e.set_fader(id, 0.0, t).unwrap();
     }
     e.set_fader(id, level, t).unwrap();
-}
-
-/// `id` goes in its time: a Release has one for the Dimmer only (PBK-47), the fader for every effect.
-fn out(e: &mut Engine, id: u32, kind: &str, t: f64) {
-    match kind {
-        "dimmer" => e.release_playback(id, t).unwrap(),
-        _ => e.set_fader(id, 0.0, t).unwrap(),
-    }
 }
 
 /// A lower and a higher effect that stand still on each kind of attribute.
@@ -635,9 +633,120 @@ fn fx_62_a_fader_at_half_leaves_half_of_the_effect_below() {
 /// The second review of #680: a relative dimmer effect that is let go, and fired again on its way out.
 #[test]
 fn fx_62_a_look_fired_again_while_it_is_let_go_makes_no_step() {
-    // The Dimmer: a Release has no time for the others (PBK-47).
-    let (_, low, _) = pairs().remove(1);
-    let mut e = engine(0.5, vec![memory(2, "Normal", &low, (2.0, 5.0))]);
+    for (name, low, _) in pairs() {
+        let mut e = engine(0.5, vec![memory(2, "Normal", &low, (2.0, 5.0))]);
+        let mut last: Option<Vec<u8>> = None;
+        for k in 0..400 {
+            let t = f64::from(k) * 0.025;
+            match k {
+                0 | 160 => fire(&mut e, 2, 1.0, t),
+                120 => e.release_playback(2, t).unwrap(),
+                _ => {}
+            }
+            e.tick(t);
+            let now = frame(&e);
+            for (was, is) in last.iter().flatten().zip(&now) {
+                assert!(was.abs_diff(*is) <= 6, "{name}, {t} s: {was} to {is}");
+            }
+            last = Some(now);
+        }
+    }
+}
+
+/// ENG-30: every effect of a look that is let go shrinks over its release time, whatever *Shape size* says, and what
+/// lies below comes back in the same measure: an effect, or a look without one.
+#[test]
+fn eng_30_every_effect_of_a_look_let_go_goes_evenly() {
+    for (name, low, high) in pairs() {
+        for (size, chase) in [
+            (ShapeSize::Fader, false),
+            (ShapeSize::Fixed, false),
+            (ShapeSize::HtpFader, false),
+            (ShapeSize::Fader, true),
+        ] {
+            let mut over = memory(3, "Normal", &high, (0.0, 4.0));
+            if chase {
+                over = list(3, "Normal", vec![over["cues"][0].clone()]);
+                over["release_time"] = json!(4.0);
+            }
+            let looks = [memory(2, "Normal", &low, (0.0, 0.0)), over];
+            for on in [vec![(0.0, 2, 1.0)], vec![]] {
+                let below = seen(&looks, &on, 1.0).pop().unwrap();
+                let mut e = engine(0.5, looks.to_vec());
+                edit(&mut e, 3, |p| p.shape_size = size);
+                for &(t, id, level) in &on {
+                    e.set_fader(id, level, t).unwrap();
+                }
+                e.set_fader(3, 1.0, 0.0).unwrap();
+                e.tick(0.0);
+                e.tick(0.025);
+                let shown = frame(&e);
+                assert_ne!(shown, below, "{name}");
+                e.release_playback(3, 0.025).unwrap();
+                for k in 0..=170 {
+                    let t = 0.05 + f64::from(k) * 0.025;
+                    e.tick(t);
+                    let part = (f64::from(k) * 0.025 / 4.0).min(1.0);
+                    let what = format!("{name}, {size:?}, list {chase}, {} below", on.len());
+                    between(&frame(&e), (&shown, &below), part, 3.0, &what);
+                }
+            }
+        }
+    }
+}
+
+/// ENG-30, PBK-20: the look also holds values of its own, which glide back in the same time; and PBK-25: a playback group
+/// lets it go over its fade out.
+#[test]
+fn eng_30_an_effect_let_go_with_its_values_or_by_a_group_makes_no_step() {
+    for (name, _, high) in pairs() {
+        for group in [false, true] {
+            let mut look = memory(3, "Normal", &high, (0.0, 4.0));
+            if group {
+                look["group"] = json!(1);
+            } else {
+                let own =
+                    json!({"Dimmer": 0.7, "Pan": 0.3, "Colour": {"r": 0.1, "g": 0.9, "b": 0.3}});
+                look["cues"][0]["values"] = json!({"1": own, "2": own});
+            }
+            let other = json!({"id": 4, "group": 1, "cues": [{"values": {}}]});
+            let mut e = engine(0.5, vec![look, other]);
+            e.tick(0.0);
+            let rest = frame(&e);
+            e.set_fader(3, 1.0, 0.0).unwrap();
+            e.tick(0.025);
+            let mut last = frame(&e);
+            assert_ne!(last, rest, "{name}");
+            for k in 2..200 {
+                let t = f64::from(k) * 0.025;
+                match k {
+                    2 if group => e.set_fader(4, 1.0, t).unwrap(),
+                    2 => e.release_playback(3, t).unwrap(),
+                    _ => {}
+                }
+                e.tick(t);
+                let now = frame(&e);
+                for (was, is) in last.iter().zip(&now) {
+                    assert!(
+                        was.abs_diff(*is) <= 4,
+                        "{name}, group {group}, {t} s: {was} to {is}"
+                    );
+                }
+                last = now;
+            }
+            assert_eq!(last, rest, "{name}, group {group}");
+        }
+    }
+}
+
+/// FX-66: with *Shape behaviour* LTP a later look holds the effect still, but the same look fired again does not.
+#[test]
+fn fx_66_a_look_fired_again_does_not_hold_its_own_effect_still() {
+    let (_, low, _) = pairs().remove(0);
+    let mut look = memory(2, "Normal", &low, (2.0, 5.0));
+    look["cues"][0]["values"] = json!({"1": {"Pan": 0.5}, "2": {"Pan": 0.5}});
+    let mut e = engine(0.5, vec![look]);
+    edit(&mut e, 2, |p| p.shape_behaviour = ShapeBehaviour::Ltp);
     let mut last: Option<Vec<u8>> = None;
     for k in 0..400 {
         let t = f64::from(k) * 0.025;
@@ -652,6 +761,31 @@ fn fx_62_a_look_fired_again_while_it_is_let_go_makes_no_step() {
             assert!(was.abs_diff(*is) <= 6, "{t} s: {was} to {is}");
         }
         last = Some(now);
+    }
+}
+
+/// FX-108: a movement fired again on its way out goes on from where it is, as a wave on the Dimmer does.
+#[test]
+fn fx_108_a_movement_fired_again_on_its_way_out_keeps_its_clock() {
+    let (_, mut wave, _) = pairs().remove(0);
+    wave["params"]["bpm"] = json!(12.0);
+    let looks = vec![memory(2, "Normal", &wave, (0.0, 5.0))];
+    let run = |release: bool| {
+        let mut e = engine(0.5, looks.clone());
+        for k in 0..=200 {
+            let t = f64::from(k) * 0.025;
+            match k {
+                0 => fire(&mut e, 2, 1.0, t),
+                100 if release => e.release_playback(2, t).unwrap(),
+                140 if release => fire(&mut e, 2, 1.0, t),
+                _ => {}
+            }
+            e.tick(t);
+        }
+        frame(&e)
+    };
+    for (a, b) in run(false).iter().zip(&run(true)) {
+        assert!(a.abs_diff(*b) <= 3, "{a} on its own, {b} fired again");
     }
 }
 
@@ -686,7 +820,7 @@ fn fx_62_a_timed_clear_gives_the_effect_below_back_evenly() {
 fn takeover_fault(seed: u64) -> Option<String> {
     let r = &mut Rng(seed.wrapping_mul(6271).wrapping_add(11));
     let kinds = pairs();
-    let (kind, a, b) = &kinds[r.to(kinds.len() as u64) as usize];
+    let (_, a, b) = &kinds[r.to(kinds.len() as u64) as usize];
     let count = 2 + r.to(2) as u32;
     let looks: Vec<Json> = (0..count)
         .map(|n| {
@@ -704,14 +838,15 @@ fn takeover_fault(seed: u64) -> Option<String> {
         .collect();
     let mut acts = Vec::new();
     for id in 2..2 + count {
-        let (mut k, mut on) = (r.to(80), false);
+        let (mut k, mut on, mut by_fader) = (r.to(80), false, false);
         while k < 480 {
             on = !on;
             // A fader pushed up on its way out moves the light by hand: it waits until the look is gone.
-            if on && *kind != "dimmer" {
+            if on && by_fader {
                 k += 200;
             }
-            acts.push((k, id, on.then(|| r.pick(&[1.0, 1.0, 0.5]))));
+            by_fader = !on && r.to(3) == 0;
+            acts.push((k, id, on.then(|| r.pick(&[1.0, 1.0, 0.5])), by_fader));
             k += 1 + r.to(160);
         }
     }
@@ -720,11 +855,12 @@ fn takeover_fault(seed: u64) -> Option<String> {
     for k in 0..800_u64 {
         let t = k as f64 * 0.025;
         let mut what = String::new();
-        for (_, id, level) in acts.iter().filter(|a| a.0 == k) {
-            what += &format!(" {id}: {level:?}");
+        for (_, id, level, by_fader) in acts.iter().filter(|a| a.0 == k) {
+            what += &format!(" {id}: {level:?}, by its fader {by_fader}");
             match level {
                 Some(level) => fire(&mut e, *id, *level, t),
-                None => out(&mut e, *id, kind, t),
+                None if *by_fader => e.set_fader(*id, 0.0, t).unwrap(),
+                None => e.release_playback(*id, t).unwrap(),
             }
         }
         e.tick(t);

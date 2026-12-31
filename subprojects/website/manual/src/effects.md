@@ -294,7 +294,7 @@ from a playback. The switch stays on while the Shapes workspace is open and turn
 How layers combine, from the top down: every adding effect counts, down to the first one that replaces, which counts
 too and ends the stack; below that nothing acts. A replacing effect hides what other playbacks run below it as far as it
 is in itself: while it fades in, or with its fader at half, the lower effect gives way for that part, and it comes back as
-the fader closes or a Clear with a time runs. An effect in absolute mode comes in evenly from what is there, not from its
+the fader closes, a [Release](playbacks.md#release) runs or a Clear with a time does. An effect in absolute mode comes in evenly from what is there, not from its
 *Top*. The value is built from the bottom up: a position or colour layer adds
 its movement to the one below it, so a **Tilt wave** added on a cue's **Circle** makes the circle bob up and down, and
 a **Hue shift** added on a **Rainbow** turns the rainbow's colours. A layer in absolute mode gives its own value. 

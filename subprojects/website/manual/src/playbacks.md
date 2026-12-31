@@ -221,11 +221,12 @@ On the Release tab:
 **Release**, then a tap on a running playback, stops it at once and fades **everything** it holds
 over its release time, whatever the mask says: colour, position and the like go back, and its
 intensity goes as if its fader went down by itself: the light glides from where it is to what the
-other looks give, up or down, and to dark when there are none. So a look that was hidden under it
+other looks give, up or down, and to dark when there are none. Its effects run on and shrink over the same time: a circle
+gets smaller until it stands still, a colour effect blends into the colour below. So a look that was hidden under it
 [can show](concepts.md#priority) on the way. A release time of 0 is at once. Its fader may still be up:
 it has to go to 0 and back up before the playback runs again. Fired again meanwhile, the fall runs on
 beside it, so the light does not jump. Taking a playback out with its fader or a playback group is not a Release:
-its intensity goes as before. A tap on a row of the Active playbacks window (see
+its intensity and effects go as the fader mode says. A tap on a row of the Active playbacks window (see
 [Running a show](running.md#active-playbacks)) does the same.
 
 To release many at once, arm **Release** and:
@@ -245,7 +246,7 @@ On the Playback tab:
   [Concepts](concepts.md#priority).
 - **Playback group**: None, or a number from 1 to 99. When a playback of a group comes up, every
   other running playback of that group goes out, as if its fader had gone to 0: in fader mode 1 its
-  intensity fades out over its fade-out time, in modes 0 and 2 it goes at once. Its fader stays
+  intensity and its effects fade out over its fade-out time, in modes 0 and 2 they go at once. Its fader stays
   where it is, so it has to go to 0 and back before it runs again. Put the walk-in, worship and
   sermon looks in one group and raising one takes the others out.
 
