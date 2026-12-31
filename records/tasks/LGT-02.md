@@ -22,3 +22,5 @@ is left are the two on/off rules of effects, FIX-304. The seven situations give 
 - 16 tests in `fx_dip.rs` that held a lapsed promise are deleted, and the walks of `fx_release_walk.rs` ask for no step instead of nothing lighter.
 - A playback let go and fired again is a look beside the one that goes: its fader does not end the older one (FX-109).
 - A look that is let go is what the last tick showed.
+- The review found a running `Clear` counted twice as Blind ends with a time (`engine.rs:8539`, `engine.rs:8557`). One cause: a value set in Blind did not end the clear
+  under it, as a touch does. Mended there; the random shows now leave Blind up to three times and have positions too. What is left of it is FIX-305, older than this.

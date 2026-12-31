@@ -8545,13 +8545,19 @@ impl Engine {
                     continue;
                 };
                 for (name, stored) in attrs {
-                    if frozen.stored_item(item, name) == Some(*stored) {
+                    // Touched to the value it was still on its way to: a touch ends that fade.
+                    if frozen.stored_item(item, name) == Some(*stored)
+                        && (frozen.fade(item, name).is_none()
+                            || self.programmer.fade(item, name).is_some())
+                    {
                         continue;
                     }
                     let Some(l) = mode.item_logical(item.cell, name) else {
                         continue;
                     };
-                    // ENG-10: an `Htp` value the stage did not have comes in over what is there.
+                    // ENG-10: an `Htp` value the stage did not have comes in over what is there, a
+                    // running clear included. All else starts from the output, which has that
+                    // clear in it (cover above 0).
                     let (from, cover) = match l.kind {
                         AttributeKind::Htp => match self.gone_of(&frozen, item, &l) {
                             Some(was) => (was.value, was.cover),
@@ -8571,11 +8577,13 @@ impl Engine {
                     cover,
                     alone: false,
                 };
+                if cover > 0.0 {
+                    self.programmer.end_clear(item, &name);
+                }
                 self.programmer.set_fade(item, &name, fade);
             }
-        } else {
-            self.programmer.end_clears_of_held();
         }
+        self.programmer.end_clears_of_held(fade <= 0.0);
         let mut gone = Vec::new();
         for item in frozen.touched_items() {
             let Some(mode) = self.mode_of(item.fixture) else {
@@ -16118,9 +16126,14 @@ fn merge_attribute(
     }
 
     // ENG-10: an `Ltp` value a timed Clear removed fades from the output then to what the other
-    // sources give, else the default; a source of higher priority owns it outright.
+    // sources give, else the default; a source of higher priority owns it outright, and so does
+    // what the hand holds for the same item or a more specific one.
+    let held = |item: Item| {
+        src.programmer.stored_item(item, attr.name).is_some()
+            || src.programmer.located_value(item, attr.name).is_some()
+    };
     if let Some(fade) = (items.iter().copied())
-        .filter(|_| attr.kind == AttributeKind::Ltp)
+        .take_while(|&item| attr.kind == AttributeKind::Ltp && !held(item))
         .find_map(|item| src.programmer.clearing(item, attr.name))
     {
         best = match best {

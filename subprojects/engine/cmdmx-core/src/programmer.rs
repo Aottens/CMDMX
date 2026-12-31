@@ -883,10 +883,17 @@ impl Programmer {
         self.clearing.clone_from(&stage.clearing);
     }
 
-    /// PRG-107: leaving Blind without a fade is a touch on all the programmer holds.
-    pub(crate) fn end_clears_of_held(&mut self) {
+    /// The clear of this item alone.
+    pub(crate) fn end_clear(&mut self, item: Item, attribute: &str) {
+        take(&mut self.clearing, item, attribute);
+    }
+
+    /// PRG-107: what is on stage at once as Blind ends is a touch: the located values, and without
+    /// a fade the `values` too.
+    pub(crate) fn end_clears_of_held(&mut self, values: bool) {
         let of = |(item, a): (&Item, &String)| (*item, a.clone());
         let held: Vec<(Item, String)> = (self.values.iter())
+            .filter(|_| values)
             .flat_map(|(i, attrs)| attrs.keys().map(move |a| (i, a)))
             .chain((self.located.iter()).flat_map(|(i, attrs)| attrs.keys().map(move |a| (i, a))))
             .map(of)

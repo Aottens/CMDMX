@@ -17,6 +17,7 @@ use cmdmx_core::engine::Engine;
 use cmdmx_core::playback::ListAction;
 use cmdmx_core::programmer::Item;
 use cmdmx_core::scenario::{build_engine, Scenario};
+use cmdmx_core::value::Stored;
 use common::dmx;
 use serde_json::{json, Value as Json};
 
@@ -235,6 +236,27 @@ fn prg_107_a_timed_clear_in_blind_lets_go_of_nothing_on_stage() {
         );
         assert!(got.iter().all(|l| (l - 40.0).abs() < 1.0), "{end}: {got:?}");
     }
+}
+
+/// Two timed ends of Blind while one Clear runs: that clear counts once.
+#[test]
+fn prg_107_a_second_end_of_blind_counts_a_running_clear_once() {
+    let start = |e: &mut Engine, _| hand(e, PAR, 1.0);
+    let clear = |e: &mut Engine, _| {
+        e.clear_timed(4.0, None).unwrap();
+    };
+    let to = |level: f32| {
+        move |e: &mut Engine, _: f64| {
+            e.enter_blind();
+            hand(e, PAR, level);
+            e.leave_blind(4.0, false).unwrap();
+        }
+    };
+    let (half, more) = (to(0.5), to(0.6));
+    let acts: &[Act] = &[(0.0, &start), (0.5, &clear), (1.5, &half), (2.5, &more)];
+    let got = play(&[], PAR, 7.0, acts);
+    no_step(&got, 0.5);
+    gives(&got, &[(6.5, 60.0), (7.0, 60.0)]);
 }
 
 /// PRG-107: what the frozen programmer did not hold comes in over the look below, also a level under it.
@@ -743,16 +765,21 @@ fn wrong(seed: u64, has: Has) -> Option<String> {
         held.push((start, what, start + 5 + r.below(50), r.of(&[1.5, 3.0])));
     }
     let blind = r.below(100);
-    let blind = (blind, blind + 5 + r.below(60), r.of(&[1.5, 3.0]));
+    // Up to three times in Blind: one clear or fade may run through more than one end of it.
+    let mut blinds = vec![(blind, blind + 5 + r.below(60), r.of(&[1.5, 3.0]))];
+    for _ in 0..r.below(3) {
+        let start = blinds[blinds.len() - 1].1 + 1 + r.below(30);
+        blinds.push((start, start + 1 + r.below(40), r.of(&[1.5, 3.0])));
+    }
     if !has.hand {
         held.clear();
     }
-    let run = |backwards: bool| -> Vec<([f64; 7], bool)> {
+    let run = |backwards: bool| -> Vec<([f64; 7], [bool; 7])> {
         let mut e = rig(&looks);
         (0..360)
             .map(|i| {
                 let t = i as f64 * TICK;
-                let mut comes = false;
+                let mut comes = [false; 7];
                 let mut ids: Vec<u32> = (1..=count).collect();
                 if backwards {
                     ids.reverse();
@@ -761,28 +788,30 @@ fn wrong(seed: u64, has: Has) -> Option<String> {
                     let (start, off) = on[id as usize - 1];
                     if start == i {
                         up(&mut e, id, t);
-                        comes = true;
+                        comes = [true; 7];
                     }
                     if off == i {
                         e.release_playback(id, t).unwrap();
                     }
                 }
-                if has.blind && blind.0 == i {
+                if has.blind && blinds.iter().any(|b| b.0 == i) {
                     e.enter_blind();
                 }
                 for &(start, (of, level), off, time) in &held {
                     if start == i {
                         hand(&mut e, of, level);
-                        comes = true;
+                        if !e.blind() {
+                            comes = [true; 7];
+                        }
                     }
                     if off == i {
                         e.clear_timed(time, None).unwrap();
                     }
                 }
-                if has.blind && blind.1 == i {
-                    e.leave_blind(blind.2, false).unwrap();
+                for b in blinds.iter().filter(|b| has.blind && b.1 == i) {
+                    e.leave_blind(b.2, false).unwrap();
                     // On the cell of a bar what is new comes in at once (FIX-289).
-                    comes = true;
+                    (comes[1], comes[2]) = (true, true);
                 }
                 e.tick(t);
                 (LIGHTS.map(|l| light(&e, l) * 2.55), comes)
@@ -793,7 +822,7 @@ fn wrong(seed: u64, has: Has) -> Option<String> {
     let mut was = [0.0; 7];
     for (i, (now, comes)) in got.iter().enumerate() {
         for (l, (now, was)) in now.iter().zip(was).enumerate() {
-            if !comes && (now - was).abs() > 20.0 {
+            if !comes[l] && (now - was).abs() > 20.0 {
                 return Some(format!(
                     "{}, tick {i}: {was:.0} to {now:.0}",
                     name(LIGHTS[l])
@@ -885,6 +914,111 @@ fn prg_107_random_clears_with_blind_go_without_a_step() {
         },
         0,
     );
+}
+
+/// The same for what is no intensity: Pan of a lamp, and Zoom of a strip and its two cells. Nothing steps but by a touch on
+/// stage (`whole`: also of the strip as a whole), and what the hand holds for a lamp or cell itself is there when the fade out of Blind is over.
+fn wrong_ltp(seed: u64, whole: bool) -> Option<String> {
+    let mut r = Rng(seed * 7919 + 13);
+    let ltp = |n: &str, c: u16| json!({ "name": n, "group": "P", "kind": "Ltp", "channel": c });
+    let mode = |footprint: u16, attributes: Json, cells: Json| {
+        json!({ "manufacturer": "T", "model": "T", "source": "channel-list", "modes": [
+            { "name": "m", "footprint": footprint, "attributes": attributes, "cells": cells } ] })
+    };
+    let cell = |c: u16| json!({ "attributes": [ltp("Zoom", c)] });
+    let scenario: Scenario = serde_json::from_value(json!({
+        "spec": "PRG-107",
+        "profiles": { "head": mode(1, json!([ltp("Pan", 1)]), json!([])),
+            "strip": mode(2, json!([]), json!([cell(1), cell(2)])) },
+        "patch": [ { "id": 201, "profile": "head", "universe": 1, "address": 1 },
+            { "id": 902, "profile": "strip", "universe": 1, "address": 2 } ],
+        "playbacks": [ { "id": 1, "cues": [ { "values": { "201": { "Pan": 0.3 }, "902": { "Zoom": 0.3 } } } ] } ],
+        "expect": [],
+    }))
+    .unwrap();
+    let mut e = build_engine(&scenario).unwrap();
+    e.set_fader(1, 1.0, 0.0).unwrap();
+    let items = [
+        (PAR, "Pan"),
+        (STRIP, "Zoom"),
+        (STRIP_1, "Zoom"),
+        (item(902, 2), "Zoom"),
+    ];
+    let own = [items[0], items[2], items[3]];
+    let mut was = [77.0; 3];
+    // The tick at which every fade out of Blind is over, and whether nothing was done since the last.
+    let (mut end, mut quiet) = (0, false);
+    for i in 0..400 {
+        let mut touched = false;
+        if i > 2 && i < 250 && r.below(12) == 0 {
+            match r.below(5) {
+                0 | 1 => {
+                    let (of, name) = if whole { r.of(&items) } else { r.of(&own) };
+                    e.set_item_value(of, name, r.of(&[0.0, 0.5, 1.0])).unwrap();
+                    touched = !e.blind();
+                    quiet = false;
+                }
+                2 => {
+                    e.clear_timed(r.of(&[1.5, 3.0]), None).unwrap();
+                    quiet = false;
+                }
+                _ if e.blind() => {
+                    let time = r.of(&[1.5, 3.0]);
+                    e.leave_blind(time, false).unwrap();
+                    end = end.max(i + (f64::from(time) / TICK).round() as usize);
+                    quiet = true;
+                }
+                _ => {
+                    e.enter_blind();
+                    quiet = false;
+                }
+            }
+        }
+        e.tick(i as f64 * TICK);
+        let now = [1, 2, 3].map(|a| f64::from(dmx(&e, a)));
+        for l in 0..3 {
+            if !touched && (now[l] - was[l]).abs() > 20.0 {
+                return Some(format!(
+                    "{}, tick {i}: {} to {}",
+                    name(own[l].0),
+                    was[l],
+                    now[l]
+                ));
+            }
+            let held = e.programmer().stored_item(own[l].0, own[l].1);
+            if let (true, Some(v)) = (quiet && i == end, held) {
+                let Stored::Value(v) = v else {
+                    panic!("no value")
+                };
+                if (now[l] - f64::from(v.level()) * 255.0).abs() > 2.0 {
+                    return Some(format!(
+                        "{}, tick {i}: {} and not {v:?}",
+                        name(own[l].0),
+                        now[l]
+                    ));
+                }
+            }
+        }
+        was = now;
+    }
+    None
+}
+
+#[test]
+fn prg_107_random_clears_of_positions_with_blind_go_without_a_step() {
+    // FIX-305: a Clear on a cell over one on its whole fixture steps. Counted, so that it does not grow.
+    for (whole, most) in [(false, 0), (true, shows() as usize * 5 / 200)] {
+        let bad: Vec<_> = (1..=shows())
+            .filter_map(|seed| wrong_ltp(seed, whole).map(|why| (seed, why)))
+            .collect();
+        assert!(
+            bad.len() <= most,
+            "whole {whole}: {} of {} shows, {:?}",
+            bad.len(),
+            shows(),
+            &bad[..bad.len().min(8)]
+        );
+    }
 }
 
 /// FIX-304: a dip on a whole fixture skips a cell with a value of its own, and a relative effect needs a level: both turn on or off
