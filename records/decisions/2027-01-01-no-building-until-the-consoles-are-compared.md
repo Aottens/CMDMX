@@ -10,3 +10,5 @@ nog dingen gewijzigd moeten worden of niet." It does not hold for phase 10, the 
 what is built meanwhile may have to be made again. FIX-316 waits for the owner's answer to `records/owner/looks-by-hand-on-a-timeline.md`, which is still open; the comparison looks at the same
 sentence of ENG-33, so its answer on timelines comes before his.
 **Reversal trigger:** his word. He has not said what happens with a defect that shows in use while the stop holds: ask him then.
+
+Changes: 2026-12-29 — New functions before small fixes; one fix block per release (ARV-14, owner)
