@@ -1,0 +1,12 @@
+GetDMXValue 1..4	nil	nil	nil
+T	fs.5.1	UIGridConfigButton	Enter
+Column Editing	787,432
+T	fs.5.2	UIGridConfigButton	Reset
+Column Filter	787,483
+T	fs.5.3	UIGridConfigButton	Reset
+Column Order	787,534
+data class	FixtureSheetGridData	0
+GridGetBase	function
+GridGetSelectedCells	function
+GridGetParentRowId	function
+done

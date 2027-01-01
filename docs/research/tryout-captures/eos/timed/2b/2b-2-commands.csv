@@ -1,0 +1,7 @@
+t_rel_s,epoch_s,command
+0.00,1798717591.161,Sub 19 At Full Sneak 20#
+0.12,1798717591.283,Sub 20 At Full Sneak 50#
+0.50,1798717591.662,/eos/sub/1/fire 1.0
+1.01,1798717592.166,/eos/sub/4/fire 1.0
+5.00,1798717596.161,/eos/sub/4/fire 0.0
+10.00,1798717601.162,/eos/sub/1/fire 0.0

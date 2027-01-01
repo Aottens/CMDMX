@@ -1,0 +1,212 @@
+SEQ	1	Basis
+  	Priority	LTP
+  	AutoStop	Yes
+  	SoftLTP	Yes
+  	OffWhenOverridden	Yes
+  	AutoStart	Yes
+  	PlaybackMaster	None
+  	SwapProtect	No
+  	KillProtect	No
+  	ReleaseFirstStep	?
+  	AutoStomp	No
+  	AutoFix	No
+  CUE	OffCue	nil
+    part	CueInFade=2.00	CueOutFade=2.00	CueFade=2.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	CueZero	0
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	Cue 1	1000
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+SEQ	2	Vol
+  	Priority	LTP
+  	AutoStop	Yes
+  	SoftLTP	Yes
+  	OffWhenOverridden	Yes
+  	AutoStart	Yes
+  	PlaybackMaster	None
+  	SwapProtect	No
+  	KillProtect	No
+  	ReleaseFirstStep	?
+  	AutoStomp	No
+  	AutoFix	No
+  CUE	OffCue	nil
+    part	CueInFade=10.00	CueOutFade=10.00	CueFade=10.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	CueZero	0
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	Cue 1	1000
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+SEQ	3	Fel
+  	Priority	LTP
+  	AutoStop	Yes
+  	SoftLTP	Yes
+  	OffWhenOverridden	Yes
+  	AutoStart	Yes
+  	PlaybackMaster	None
+  	SwapProtect	No
+  	KillProtect	No
+  	ReleaseFirstStep	?
+  	AutoStomp	No
+  	AutoFix	No
+  CUE	OffCue	nil
+    part	CueInFade=10.00	CueOutFade=10.00	CueFade=10.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	CueZero	0
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	Cue 1	1000
+    part	CueInFade=4.00	CueOutFade=4.00	CueFade=4.00	CueInDelay=0.00	CueOutDelay=0.00
+SEQ	4	Zacht
+  	Priority	High
+  	AutoStop	Yes
+  	SoftLTP	Yes
+  	OffWhenOverridden	Yes
+  	AutoStart	Yes
+  	PlaybackMaster	None
+  	SwapProtect	No
+  	KillProtect	No
+  	ReleaseFirstStep	?
+  	AutoStomp	No
+  	AutoFix	No
+  CUE	OffCue	nil
+    part	CueInFade=10.00	CueOutFade=10.00	CueFade=10.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	CueZero	0
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	Cue 1	1000
+    part	CueInFade=2.00	CueOutFade=2.00	CueFade=2.00	CueInDelay=0.00	CueOutDelay=0.00
+SEQ	5	Donker
+  	Priority	High
+  	AutoStop	Yes
+  	SoftLTP	Yes
+  	OffWhenOverridden	Yes
+  	AutoStart	Yes
+  	PlaybackMaster	None
+  	SwapProtect	No
+  	KillProtect	No
+  	ReleaseFirstStep	?
+  	AutoStomp	No
+  	AutoFix	No
+  CUE	OffCue	nil
+    part	CueInFade=10.00	CueOutFade=10.00	CueFade=10.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	CueZero	0
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	Cue 1	1000
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+SEQ	6	Golf
+  	Priority	LTP
+  	AutoStop	Yes
+  	SoftLTP	Yes
+  	OffWhenOverridden	Yes
+  	AutoStart	Yes
+  	PlaybackMaster	None
+  	SwapProtect	No
+  	KillProtect	No
+  	ReleaseFirstStep	?
+  	AutoStomp	No
+  	AutoFix	No
+  CUE	OffCue	nil
+    part	CueInFade=10.00	CueOutFade=10.00	CueFade=10.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	CueZero	0
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	Cue 1	1000
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+SEQ	7	Vol+Golf
+  	Priority	LTP
+  	AutoStop	Yes
+  	SoftLTP	Yes
+  	OffWhenOverridden	Yes
+  	AutoStart	Yes
+  	PlaybackMaster	None
+  	SwapProtect	No
+  	KillProtect	No
+  	ReleaseFirstStep	?
+  	AutoStomp	No
+  	AutoFix	No
+  CUE	OffCue	nil
+    part	CueInFade=10.00	CueOutFade=10.00	CueFade=10.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	CueZero	0
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	Cue 1	1000
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+SEQ	8	Bar
+  	Priority	LTP
+  	AutoStop	Yes
+  	SoftLTP	Yes
+  	OffWhenOverridden	Yes
+  	AutoStart	Yes
+  	PlaybackMaster	None
+  	SwapProtect	No
+  	KillProtect	No
+  	ReleaseFirstStep	?
+  	AutoStomp	No
+  	AutoFix	No
+  CUE	OffCue	nil
+    part	CueInFade=10.00	CueOutFade=10.00	CueFade=10.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	CueZero	0
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+  CUE	Cue 1	1000
+    part	CueInFade=0.00	CueOutFade=0.00	CueFade=0.00	CueInDelay=0.00	CueOutDelay=0.00
+--props of sequence 1
+  	IGNORENETWORK	No
+  	STRUCTURELOCKED	No
+  	SYSTEMLOCKED	No
+  	LOCK	
+  	INDEX	1
+  	COUNT	3
+  	NO	1 (3)
+  	NAME	Sequence 1 'Basis'
+  	USEREXPANDED	No
+  	FADERENABLED	Yes
+  	OWNED	No
+  	HIDDEN	No
+  	DEPENDENCYEXPORT	
+  	MEMORYFOOTPRINT	29957
+  	GUID	00 C5 85 0F FB 98 61 1D 8E E8 58 65 D3 4A C9 A6
+  	SCRIBBLE	
+  	APPEARANCE	
+  	NOTE	
+  	TAGS	
+  	PREVIEWCOPY	
+  	CURRENTCUE	Sequence 1 'Basis'.OffCue
+  	LOADEDCUE	
+  	TYPE	Sequence
+  	CUENO	
+  	CUENAME	
+  	TRIGGER	
+  	USER	User 2 'Admin'
+  	AUTOSTART	Yes
+  	AUTOSTOP	Yes
+  	AUTOFIX	No
+  	AUTOSTOMP	No
+  	RELEASEFIRSTCUE	Yes
+  	SOFTLTP	Yes
+  	CUECOMMAND	Enabled
+  	XFADEMODE	AB
+  	XFADERELOAD	No
+  	SWAPPROTECT	No
+  	KILLPROTECT	No
+  	USEEXECUTORTIME	Yes
+  	OFFWHENOVERRIDDEN	Yes
+  	FREEZENSHOTATEND	No
+  	SEQUMIB	Enabled
+  	SEQUMIBMODE	None
+  	AUTOPREPOS	Yes
+  	WRAPAROUND	Yes
+  	RESTARTMODE	First Cue
+  	MASTERGOMODE	None
+  	SPEEDFROMRATE	No
+  	TRACKING	Yes
+  	INCLUDELINKLASTGO	Yes
+  	PRIORITY	LTP
+  	PLAYBACKMASTER	None
+  	RATEMASTER	None
+  	SPEEDMASTER	None
+  	RATESCALE	One
+  	SPEEDSCALE	One
+  	INPUTFILTER	
+  	OUTPUTFILTER	
+  	PREFERCUEAPPEARANCE	No
+  	EXECUTORDISPLAYMODE	Data and
+Appearance
+  	CUEZEROMODE	Off
+  	ACTION	Pool Default
+  	TIMINGGOTO	Default
+  	TIMINGGOBACK	Default
+  	TIMINGGOFAST	Default
+  	TIMINGGOBACKFAST	Default

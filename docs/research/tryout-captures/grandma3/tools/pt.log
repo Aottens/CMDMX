@@ -1,0 +1,6 @@
+before fader=0.0 text=0.00 s
+At OK
+after At 10 fader=0.0 text=0.00 s
+before fader=9.9999964237213135 text=1.00 s
+At OK
+after At 100 fader=100.0 text=10.00 s

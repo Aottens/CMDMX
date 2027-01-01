@@ -1,0 +1,7 @@
+t_rel_s,epoch_s,command
+0.00,1798713551.976,Sub 19 At Full Sneak 20#
+0.12,1798713552.096,Sub 20 At Full Sneak 50#
+0.34,1798713552.311,Sub 1 At Full#
+0.60,1798713552.578,Sub 4 At Full Sneak 2#
+4.01,1798713555.981,/eos/sub/4 1.0 -> 0.0 in 5 s (100 steps)
+9.01,1798713560.982,ramp end

@@ -16,7 +16,9 @@ Only *seen*: every value below comes from a timed capture. Sheet: `letting-go-tr
 
 ## Captures
 
-All under `/Users/aernout/dev/CMDMX/.claude/worktrees/letting-go-seen-grandma3-963cf5/tryout-captures/grandma3/` (not committed).
+Scripts, command times and logs: `docs/research/tryout-captures/grandma3/` (see the `README.md` there: the paths inside the scripts
+still name the folder they ran in). The screen frames (`.jpg`) are not in git: `/Users/aernout/dev/CMDMX/tryout-captures/grandma3/` on
+the owner's Mac mini, same folders. Until 2027-01-01 all of it lay in the worktree `letting-go-seen-grandma3-963cf5`.
 Per run `<try-out>/<run>/raw/` holds **every frame** as captured (the evidence; the clock is in the picture) and
 `<try-out>/<run>-commands.csv` the command times. Where made, `<try-out>/<run>/t<clock>.jpg` and `<run>-levels.csv` are an OCR
 reading of part of the frames (`?` = not read). Third run of 5c: `5c/5c/raw/`. `invalid/` holds runs spoiled by my own script

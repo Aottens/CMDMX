@@ -1,0 +1,31 @@
+Master 2.8 At 0 -> OK
+Off Sequence Thru -> OK
+ClearAll -> OK
+Fixture 3 Thru 4 -> OK
+Step 1 -> OK
+At 0 -> OK
+Step 2 -> OK
+At 100 -> OK
+Store Sequence 6 Cue 1 -> OK
+Step 1 -> OK
+ClearAll -> OK
+Label Sequence 6 "Golf" -> OK
+Set Sequence 6 Cue 1 Property "CueFade" 0 -> OK
+Set Sequence 6 Cue "OffCue" Property "CueInFade" 10 -> OK
+Set Sequence 6 Cue "OffCue" Property "CueFade" 10 -> OK
+Assign Sequence 6 At Page 1.206 -> OK
+Fixture 3 Thru 4 -> OK
+Step 1 -> OK
+At 100 -> OK
+At Relative 0 -> OK
+Step 2 -> OK
+At 100 -> OK
+At Relative -100 -> OK
+Store Sequence 7 Cue 1 -> OK
+Step 1 -> OK
+ClearAll -> OK
+Label Sequence 7 "Vol+Golf" -> OK
+Set Sequence 7 Cue 1 Property "CueFade" 0 -> OK
+Set Sequence 7 Cue "OffCue" Property "CueInFade" 10 -> OK
+Set Sequence 7 Cue "OffCue" Property "CueFade" 10 -> OK
+Assign Sequence 7 At Page 1.207 -> OK

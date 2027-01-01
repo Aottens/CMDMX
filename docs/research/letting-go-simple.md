@@ -8,8 +8,7 @@ sit in them. The first no program was seen to keep; the second Eos keeps and gra
 were the owner's choices of 2026-12-30, so they go back to him with their price. No feature goes.
 
 For `letting-go-brief.md`, 2026-12-31; nothing in CMDMX changed. **Documented:** manuals, links in `letting-go-tryout.md` §3. **Seen:** values on each program's
-screen, no lamps, read by a Claude session on the owner's Mac mini (grandMA3 onPC 2.5.1.1, Eos 3.3.11 Offline, MagicQ PC 1.9.8.3 Demo; `letting-go-seen-*.md`
-on the local branch `claude/letting-go-seen-grandma3-963cf5`). **?:** unknown.
+screen, no lamps, read by a Claude session on the owner's Mac mini (grandMA3 onPC 2.5.1.1, Eos 3.3.11 Offline, MagicQ PC 1.9.8.3 Demo; `letting-go-seen-*.md`). **?:** unknown.
 
 **The owner's answer (2026-12-31):** build on this research, not on the earlier choices. Letting go is built from the one rule, on `main`; PR 679 is not
 the basis; in all three choices put to him the one rule holds, so his two choices of 2026-12-30 (looks let go together stay dark; a dim cell fades evenly
@@ -115,8 +114,8 @@ Everything below is the material the pages above were drawn from. Nothing here c
 
 ## A. What was seen in each program
 All on 2026-12-31 on the owner's Mac mini, no console hardware, no lamps. Times in seconds after the release unless said otherwise; levels in %.
-The complete logs, settings and commands are in `letting-go-seen-grandma3.md`, `letting-go-seen-eos.md` and `letting-go-seen-magicq.md` on the local branch
-`claude/letting-go-seen-grandma3-963cf5`; the captures lie beside that worktree in `tryout-captures/`, not committed.
+The complete logs, settings and commands are in `letting-go-seen-grandma3.md`, `letting-go-seen-eos.md` and `letting-go-seen-magicq.md`; the scripts and
+measured values are in `docs/research/tryout-captures/`, the screen frames outside git in `/Users/aernout/dev/CMDMX/tryout-captures/`.
 
 ### grandMA3 onPC 2.5.1.1
 Commands from a Lua script at scripted times; levels read from screen crops of the Fixture Sheet, layer Output, with the script clock in each crop. Looks are
