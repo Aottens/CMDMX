@@ -35,8 +35,10 @@ Only *seen*: every value below comes from a timed screen capture. Sheet: `lettin
 
 ## Captures
 
-All under `/Users/aernout/dev/CMDMX/.claude/worktrees/letting-go-seen-grandma3-963cf5/tryout-captures/magicq/` (not
-committed). One folder per try-out and run (`2a/run1`, …) with frames `frame-NN-<ms>.jpg`; `<ms>` is when the batch of
+The scripts: `docs/research/tryout-captures/magicq/` (see the `README.md` there: the paths inside the scripts
+still name the folder they ran in). The screen frames (`.jpg`) are not in git: `/Users/aernout/dev/CMDMX/tryout-captures/magicq/` on
+the owner's Mac mini, same folders. Until 2027-01-01 all of it lay in the worktree `letting-go-seen-grandma3-963cf5`.
+One folder per try-out and run (`2a/run1`, …) with frames `frame-NN-<ms>.jpg`; `<ms>` is when the batch of
 frames was saved, not when each frame was taken, so use the clock in the picture. `setup/` holds the settings pictures,
 `tools/` the scripts. `2b/run3` is used only for the values around 10 s; `3a/run1-early` is not used.
 

@@ -1,0 +1,17 @@
+Off Sequence Thru -> OK
+ClearAll -> OK
+Fixture 10 At 100 -> OK
+Fixture 10.1.1 At 100 -> OK
+Fixture 10.1.3 At 100 -> OK
+Fixture 10.1.4 At 100 -> OK
+Fixture 10.1.5 At 100 -> OK
+Fixture 10.1.6 At 100 -> OK
+Fixture 10.1.2 At 20 -> OK
+Store Sequence 8 Cue 1 /Overwrite -> OK
+ClearAll -> OK
+Label Sequence 8 "Bar" -> OK
+Set Sequence 8 Cue 1 Property "CueFade" 0 -> OK
+Set Sequence 8 Cue "OffCue" Property "CueInFade" 10 -> OK
+Set Sequence 8 Cue "OffCue" Property "CueFade" 10 -> OK
+Assign Sequence 8 At Page 1.208 -> OK
+Go+ Sequence 8 -> OK

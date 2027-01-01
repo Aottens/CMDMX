@@ -1,0 +1,148 @@
+GetDMXValue 1..4	nil	nil	nil
+OBJ	d.1	UILayoutGrid	CmdLineSection
+ dims	true	nil
+OBJ	d.1.2	UILayoutGrid	UILayoutGrid 4
+ dims	true	nil
+OBJ	d.1.5.3.1	UILayoutGrid	StatusScrollContent
+ dims	true	nil
+OBJ	d.1.5.3.1.1.26	StatusIcon	No Fixtures Patched
+OBJ	d.2.1.1	UILayoutGrid	MainMenu
+ dims	true	nil
+OBJ	d.3	UILayoutGrid	ScreenContainer
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1	Window	FixtureSheet
+OBJ	d.3.1.1.3.1.1.2.1	FixtureSheet	FixtureSheet
+OBJ	d.3.1.1.3.1.1.2.1.1	UIGridInternals	Internals
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.1.1	UIGridFilterBlock	UIGridFilterBlock
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.1.2	UIGridFilterBlock	UIGridFilterBlock
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.1.3	UIGridButtonsCollect	UIGridButtonsCollect
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.1.3.1	UIGridButtons	UIGridButtons 1
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.1.3.2	UIGridButtons	UIGridButtons 2
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.1.4	UIGridBoundUIControls	UIGridBoundUIControls
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.1.5	FixtureSheetGridCell	FixtureSheetGridCell
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.4	UIGridEditModeButton	UIGridEditModeButton 6
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.5	UIGridConfigLayout	UIGridConfigLayout 7
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.5.1	UIGridConfigButton	UIGridConfigButton 4
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.5.2	UIGridConfigButton	UIGridConfigButton 5
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.1.5.3	UIGridConfigButton	UIGridConfigButton 6
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.2.1	UILayoutGrid	MaskToolbar
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.2.2.1.1.1	UILayoutGrid	UILayoutGrid 1
+ dims	true	nil
+OBJ	d.3.1.1.3.1.1.3.3.10	PropertyInput	FixtureSort
+OBJ	d.4.1.1	UILayoutGrid	Content
+ dims	true	nil
+OBJ	d.4.1.1.2	UILayoutGrid	Executors
+ dims	true	nil
+OBJ	d.4.1.1.2.1	UILayoutGrid	Encoders
+ dims	true	nil
+OBJ	d.4.1.1.2.2	UILayoutGrid	Encoders
+ dims	true	nil
+OBJ	d.4.1.1.2.3	UILayoutGrid	Faders
+ dims	true	nil
+OBJ	d.4.1.1.2.4	UILayoutGrid	UILayoutGrid 6
+ dims	true	nil
+OBJ	d.4.1.1.2.5	UILayoutGrid	Encoders
+ dims	true	nil
+OBJ	d.4.1.1.2.6	UILayoutGrid	Encoders
+ dims	true	nil
+OBJ	d.4.1.1.2.7	UILayoutGrid	Faders
+ dims	true	nil
+OBJ	d.4.1.1.2.8	UILayoutGrid	UILayoutGrid 10
+ dims	true	nil
+OBJ	d.4.1.1.2.9	UILayoutGrid	Encoders
+ dims	true	nil
+OBJ	d.4.1.1.2.10	UILayoutGrid	Encoders
+ dims	true	nil
+OBJ	d.4.1.1.2.11	UILayoutGrid	Faders
+ dims	true	nil
+OBJ	d.4.1.1.2.12	UILayoutGrid	UILayoutGrid 14
+ dims	true	nil
+OBJ	d.4.2	UILayoutGrid	MasterSection
+ dims	true	nil
+OBJ	d.4.2.1	UILayoutGrid	MasterXfadeArea
+ dims	true	nil
+OBJ	d.4.2.2	UILayoutGrid	LastSelectedArea
+ dims	true	nil
+OBJ	d.4.3	UILayoutGrid	EncoderBarGrid
+ dims	true	nil
+OBJ	d.4.3.1.1	UILayoutGrid	EncoderBarContainer
+ dims	true	nil
+OBJ	d.4.3.1.1.8	UILayoutGrid	MasterSection
+ dims	true	nil
+OBJ	d.4.3.2.1.1	UIGridInternals	Internals
+ dims	true	nil
+OBJ	d.4.3.2.1.1.1	UIGridFilterBlock	UIGridFilterBlock
+ dims	true	nil
+OBJ	d.4.3.2.1.1.2	UIGridFilterBlock	UIGridFilterBlock
+ dims	true	nil
+OBJ	d.4.3.2.1.1.3	UIGridButtonsCollect	UIGridButtonsCollect
+ dims	true	nil
+OBJ	d.4.3.2.1.1.4	UIGridBoundUIControls	UIGridBoundUIControls
+ dims	true	nil
+OBJ	d.4.3.2.1.1.5	FixtureSheetGridCell	FixtureSheetGridCell
+ dims	true	nil
+OBJ	d.4.3.2.1.2	UILayoutGrid	Options
+ dims	true	nil
+OBJ	d.4.3.2.1.2.2	UILayoutGrid	LinkBlock
+ dims	true	nil
+OBJ	d.4.3.2.1.2.2.1	UILayoutGrid	LinkArea
+ dims	true	nil
+OBJ	d.4.3.2.1.2.2.2	UILayoutGrid	LayerArea
+ dims	true	nil
+OBJ	d.4.3.2.1.2.2.2.1	UILayoutGrid	ValueArea
+ dims	true	nil
+OBJ	d.4.3.2.1.2.2.2.3.1	UILayoutGrid	Values
+ dims	true	nil
+OBJ	d.4.3.2.1.2.2.2.3.2	UILayoutGrid	Phaser
+ dims	true	nil
+OBJ	d.4.3.2.1.2.2.2.3.3	UILayoutGrid	Steps
+ dims	true	nil
+OBJ	d.4.3.2.1.2.2.3	UILayoutGrid	StepControl
+ dims	true	nil
+OBJ	d.4.3.2.1.3	UILayoutGrid	EncodersArea
+ dims	true	nil
+OBJ	d.4.3.2.1.3.1	UILayoutGrid	EncoderPlace1
+ dims	true	nil
+OBJ	d.4.3.2.1.3.1.1	UILayoutGrid	UILayoutGrid 3
+ dims	true	nil
+OBJ	d.4.3.2.1.3.1.2	UILayoutGrid	UILayoutGrid 4
+ dims	true	nil
+OBJ	d.4.3.2.1.3.2	UILayoutGrid	EncoderPlace2
+ dims	true	nil
+OBJ	d.4.3.2.1.3.2.1	UILayoutGrid	UILayoutGrid 3
+ dims	true	nil
+OBJ	d.4.3.2.1.3.2.2	UILayoutGrid	UILayoutGrid 4
+ dims	true	nil
+OBJ	d.4.3.2.1.3.3	UILayoutGrid	EncoderPlace3
+ dims	true	nil
+OBJ	d.4.3.2.1.3.3.1	UILayoutGrid	UILayoutGrid 3
+ dims	true	nil
+OBJ	d.4.3.2.1.3.3.2	UILayoutGrid	UILayoutGrid 4
+ dims	true	nil
+OBJ	d.4.3.2.1.3.4	UILayoutGrid	EncoderPlace4
+ dims	true	nil
+OBJ	d.4.3.2.1.3.4.1	UILayoutGrid	UILayoutGrid 3
+ dims	true	nil
+OBJ	d.4.3.2.1.3.4.2	UILayoutGrid	UILayoutGrid 4
+ dims	true	nil
+OBJ	d.4.3.2.1.3.5	UILayoutGrid	EncoderPlace5
+ dims	true	nil
+OBJ	d.4.3.2.1.3.5.1	UILayoutGrid	UILayoutGrid 3
+ dims	true	nil
+OBJ	d.4.3.2.1.3.5.2	UILayoutGrid	UILayoutGrid 4
+ dims	true	nil
+done

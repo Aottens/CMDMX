@@ -1,0 +1,136 @@
+GetDMXValue 1..4	nil	nil	nil
+GetDMXUniverse
+subfixtures	4	rt	4	ui	4
+rt0.dmx_channel	FixtureType 1.6.2.1.1
+rt0.ui_index_first	0
+rt0.patch.ultra	-1
+rt0.patch.break	0
+rt0.patch.coarse	0
+rt0.patch.fine	-1
+rt0.info.normed_phaser_time	0
+rt0.info.cue_part	Programmer 
+rt0.info.flags	table: 0x7706c897a0
+rt0.dmx_lowlight	2147483647
+rt0.subfixture	Fixture 1
+rt0.dmx_highlight	16777215
+rt0.dmx_default	0
+rt0.fixture	Fixture 1
+rt0.rt_index	0
+rt1.dmx_channel	FixtureType 1.6.2.1.1
+rt1.ui_index_first	1
+rt1.patch.ultra	-1
+rt1.patch.break	0
+rt1.patch.coarse	1
+rt1.patch.fine	-1
+rt1.info.normed_phaser_time	0
+rt1.info.flags	table: 0x7706c88ed0
+rt1.dmx_lowlight	2147483647
+rt1.subfixture	Fixture 2
+rt1.dmx_highlight	16777215
+rt1.dmx_default	0
+rt1.fixture	Fixture 2
+rt1.rt_index	1
+rt2.dmx_channel	FixtureType 1.6.2.1.1
+rt2.ui_index_first	2
+rt2.patch.ultra	-1
+rt2.patch.break	0
+rt2.patch.coarse	2
+rt2.patch.fine	-1
+rt2.info.normed_phaser_time	0
+rt2.info.flags	table: 0x7706c89740
+rt2.dmx_lowlight	2147483647
+rt2.subfixture	Fixture 3
+rt2.dmx_highlight	16777215
+rt2.dmx_default	0
+rt2.fixture	Fixture 3
+rt2.rt_index	2
+rt3.dmx_channel	FixtureType 1.6.2.1.1
+rt3.ui_index_first	3
+rt3.patch.ultra	-1
+rt3.patch.break	0
+rt3.patch.coarse	3
+rt3.patch.fine	-1
+rt3.info.normed_phaser_time	0
+rt3.info.flags	table: 0x7706c88ff0
+rt3.dmx_lowlight	2147483647
+rt3.subfixture	Fixture 4
+rt3.dmx_highlight	16777215
+rt3.dmx_default	0
+rt3.fixture	Fixture 4
+rt3.rt_index	3
+ui0.special	3
+ui0.sf_index	0
+ui0.logical_channel	FixtureType 1.6.2.1.1.1
+ui0.ui_index	0
+ui0.special_index	0
+ui0.attr_index	0
+ui0.flags.encoder_invert	0
+ui0.flags.master_reaction	2
+ui0.flags.snap	0
+ui0.flags.use_special_conversion	0
+ui0.flags.dmx_invert	0
+ui0.flags.is_dimmer	1
+ui0.rt_index	0
+ui1.special	3
+ui1.sf_index	1
+ui1.logical_channel	FixtureType 1.6.2.1.1.1
+ui1.ui_index	1
+ui1.special_index	0
+ui1.attr_index	0
+ui1.flags.encoder_invert	0
+ui1.flags.master_reaction	2
+ui1.flags.snap	0
+ui1.flags.use_special_conversion	0
+ui1.flags.dmx_invert	0
+ui1.flags.is_dimmer	1
+ui1.rt_index	1
+ui2.special	3
+ui2.sf_index	2
+ui2.logical_channel	FixtureType 1.6.2.1.1.1
+ui2.ui_index	2
+ui2.special_index	0
+ui2.attr_index	0
+ui2.flags.encoder_invert	0
+ui2.flags.master_reaction	2
+ui2.flags.snap	0
+ui2.flags.use_special_conversion	0
+ui2.flags.dmx_invert	0
+ui2.flags.is_dimmer	1
+ui2.rt_index	2
+ui3.special	3
+ui3.sf_index	3
+ui3.logical_channel	FixtureType 1.6.2.1.1.1
+ui3.ui_index	3
+ui3.special_index	0
+ui3.attr_index	0
+ui3.flags.encoder_invert	0
+ui3.flags.master_reaction	2
+ui3.flags.snap	0
+ui3.flags.use_special_conversion	0
+ui3.flags.dmx_invert	0
+ui3.flags.is_dimmer	1
+ui3.rt_index	3
+fn	GetAttributeColumnId
+fn	GetDMXValue
+fn	GetUIChannelCount
+fn	ChannelTable
+fn	GetUIChannel
+fn	GetChannelFunction
+fn	GetRTChannels
+fn	GeneratePhasersForChannels
+fn	GetAttributeIndex
+fn	GetDMXUniverse
+fn	GetRTChannel
+fn	FindBestDMXPatchAddr
+fn	GetProgPhaserValue
+fn	CheckDMXCollision
+fn	GetSelectedAttribute
+fn	GetUIChannelIndex
+fn	GetUIChannels
+fn	GetRTChannelCount
+fn	PatchSplitViewDMXUniverses
+fn	GetChannelFunctionIndex
+fn	GetAttributeByUIChannel
+fn	GetAttributeCount
+fn	SetProgPhaserValue
+done

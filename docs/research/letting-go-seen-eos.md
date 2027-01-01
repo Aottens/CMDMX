@@ -28,7 +28,9 @@ Only *seen*: every value below comes from a timed capture. Sheet: `letting-go-tr
 
 ## Captures
 
-All under `/Users/aernout/dev/CMDMX/.claude/worktrees/letting-go-seen-grandma3-963cf5/tryout-captures/eos/` (not committed).
+Scripts, command times and logs: `docs/research/tryout-captures/eos/` (see the `README.md` there: the paths inside the scripts
+still name the folder they ran in). The screen frames (`.jpg`) are not in git: `/Users/aernout/dev/CMDMX/tryout-captures/eos/` on
+the owner's Mac mini, same folders. Until 2027-01-01 all of it lay in the worktree `letting-go-seen-grandma3-963cf5`.
 Per run `<run>-commands.csv` (command times) and `<run>-osc.tsv` (everything Eos sent); `raw/` holds the screen frames where
 made (file names are not in time order; the clock is in the picture). `invalid/` holds runs spoiled by my own clicks; not used.
 `tools/` holds the scripts (`series.py <run> <channel>` prints the series below). The "Stop and Fade" runs are

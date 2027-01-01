@@ -1,0 +1,9 @@
+GetDMXValue 1..4	nil	nil	nil
+GetDMXValue raw
+Time()	1798704982.7363889
+socket	true	1798704982.7373619
+coroutine	true	thread: 0x77082f9108	false
+yield	true	nil	1798704983.2399859
+yield	true	nil	1798704983.7418561
+yield	true	nil	1798704984.2442651
+done
