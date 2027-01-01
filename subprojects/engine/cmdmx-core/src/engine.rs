@@ -1358,8 +1358,7 @@ fn htp_cover(
     now: Timestamp,
 ) -> f32 {
     let m = state.out_master();
-    // ENG-29. ponytail: a timeline drives at cover 1 until it follows ENG-33 (LGT-03).
-    if full || state.over.is_some() {
+    if full {
         if m > 0.0 {
             state.left()
         } else {
@@ -1385,10 +1384,8 @@ fn shape_cover(
     let (Some(playback), Some(state)) = (src.playback(l.id), src.state(l.id)) else {
         return 1.0;
     };
-    // FX-46: a shape that does not follow the master covers like its level: all of it. ponytail:
-    // a timeline drives at cover 1 until it follows ENG-33 (LGT-03).
-    let loose = !matches!(playback.shape_size, ShapeSize::Fader | ShapeSize::HtpFader)
-        || state.over.is_some();
+    // FX-46: a shape that does not follow the master covers like its level: all of it.
+    let loose = !matches!(playback.shape_size, ShapeSize::Fader | ShapeSize::HtpFader);
     if !is_list(playback) {
         if loose {
             return state.left();
@@ -15482,10 +15479,10 @@ fn playback_layer(
     };
     // A shape takes the place of the level whatever its stack.
     if shapes {
-        let value = |r, i| run_value(r, i, x, raw);
+        // ENG-30: only the shape is scaled by what is left of it: `x`, the level it goes to or came from, is already.
+        let value = |r, i| run_value(r, i, x, raw).scaled(l.left);
         let of = (item, attribute);
-        let shape = (l.fx).shown_mix(of, now, (|_| x, x), value, Value::lerp);
-        return shape.map(|v| v.scaled(l.left));
+        return (l.fx).shown_mix(of, now, (|_| x, x), value, Value::lerp);
     }
     let stack = |to: &[u32]| {
         let runs = || {

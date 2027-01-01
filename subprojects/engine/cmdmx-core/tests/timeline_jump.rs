@@ -233,9 +233,6 @@ fn playback(d: &mut Dice, id: u32) -> Json {
         "id": id, "release_time": d.pick(&TIMES),
         "priority": d.pick(&["Normal", "Normal", "Normal", "High"])
     });
-    if d.1 == Kind::Effects {
-        pb["priority"] = json!("Normal"); // over a look of lower priority a jump is LGT-03's (ENG-33)
-    }
     if d.1 == Kind::Groups && !d.one(4) {
         pb["group"] = json!(1 + d.below(2));
     }
@@ -492,6 +489,92 @@ fn tml_09_also_with_effects_in_the_cues() {
     }
 }
 
+/// ENG-30, ENG-33: once a jump and playing took another way to one letting go: a list released while a cue takes it from a
+/// shape to a stored level went out with the square of what was left.
+#[test]
+fn tml_09_let_go_on_the_way_from_a_shape_to_a_level() {
+    for k in [307, 435, 462, 1129, 1132, 1493, 2829, 2970] {
+        same_after_jump(EFFECTS + k, 1 + (k % 6) as u32, 20_000, 12);
+    }
+}
+
+/// ENG-33: a clip that goes to 0 while an older one is still open: its look fires again there, from the covers of then.
+#[test]
+fn tml_09_a_clip_that_ends_over_an_older_one() {
+    same_after_jump(3681, 4, 20_000, 12);
+    same_after_jump(GROUPS + 3146, 3, 20_000, 12);
+    same_after_jump(CLIP_LISTS + 3680, 3, 20_000, 12);
+}
+
+/// A look on fixture 1 with its clip, up from the first moment to the end: (id, priority, level, fade in, clip).
+type Lit = (u32, &'static str, f32, f64, (u32, u32));
+
+/// Fixture 1 (of 255) at each moment, played there and after a jump there, which must be the same.
+fn lit(looks: &[Lit], at: &[f64]) -> Vec<u8> {
+    let make = || {
+        let mut all: Vec<Json> = (looks.iter())
+            .map(|(id, priority, level, fade, _)| {
+                json!({"id": id, "priority": priority, "release_time": 2.0, "fader_mode": 1,
+                    "cues": [{"values": {"1": {"Dimmer": level}}, "fade_in": fade, "fade_out": 1.0}]})
+            })
+            .collect();
+        let tracks: Vec<Json> = (looks.iter())
+            .map(|(id, .., (from, to))| {
+                json!({"playback": id, "clips": [{"id": id, "start": from, "points": [[0, 1.0], [to - from, 1.0]]}]})
+            })
+            .collect();
+        all.push(
+            json!({"id": TL, "kind": "Timeline", "cues": [], "page": 20, "slot": 1,
+            "timeline": {"length": 20_000, "tracks": tracks, "at_end": "Hold", "next_id": 50}}),
+        );
+        engine_of(FIXTURES, all)
+    };
+    (at.iter())
+        .map(|&t| {
+            let play = played(&mut make(), t, 0.0)[0][0];
+            let jump = jumped(&mut make(), 0.0, t, 0.0)[0][0];
+            assert!(
+                play.abs_diff(jump) <= 1,
+                "at {t}: played {play}, jumped {jump}"
+            );
+            play
+        })
+        .collect()
+}
+
+fn near(got: &[u8], want: &[f64]) {
+    for (g, w) in got.iter().zip(want) {
+        assert!(
+            (f64::from(*g) - w * 2.55).abs() <= 3.0,
+            "{got:?}, not {want:?} %"
+        );
+    }
+}
+
+/// FIX-284: a clip of a higher priority fades over the look below as any playback does, up and down.
+#[test]
+fn eng_33_a_clip_of_a_higher_priority_fades_over_the_look_below() {
+    let looks = [
+        (1, "Normal", 1.0, 0.0, (0, 20_000)),
+        (2, "High", 0.2, 4.0, (2_000, 10_000)),
+    ];
+    let got = lit(&looks, &[1.0, 3.0, 4.0, 5.0, 6.0, 9.0, 10.5, 12.0]);
+    near(&got, &[100.0, 80.0, 60.0, 40.0, 20.0, 20.0, 60.0, 100.0]);
+}
+
+/// ENG-29, *Changing over*: while two clips of one priority relieve each other the look below stays hidden, also after a
+/// jump between the two.
+#[test]
+fn eng_33_two_clips_of_one_priority_relieve_each_other_over_a_look_below() {
+    let looks = [
+        (1, "Normal", 1.0, 0.0, (0, 20_000)),
+        (2, "High", 0.0, 0.0, (1_000, 6_000)),
+        (3, "High", 0.0, 4.0, (5_000, 15_000)),
+    ];
+    let got = lit(&looks, &[2.0, 5.5, 6.5, 7.5, 8.5, 9.5]);
+    near(&got, &[0.0; 6]);
+}
+
 /// The same over many more shows, a minute or two on all cores: by hand, with
 /// `--release -- --ignored`. `FROM` and `TO` choose other seeds.
 #[test]
@@ -518,6 +601,13 @@ fn tml_09_over_many_shows() {
             });
         }
     });
+}
+
+/// How many plain shows differ, and which: by hand as above.
+#[test]
+#[ignore]
+fn tml_09_over_many_plain_shows() {
+    over_many(0);
 }
 
 /// How many shows with cells differ, and which: by hand as above; `FROM` and `TO` count from `CELLS`.

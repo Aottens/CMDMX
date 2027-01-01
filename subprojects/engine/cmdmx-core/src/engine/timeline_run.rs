@@ -114,6 +114,8 @@ pub(super) struct TimelineRun {
     holders: Option<BTreeMap<FixtureId, Vec<PlaybackId>>>,
     /// While a jump replays: the LTP attributes a playback (going to a cue) settles, resolved once.
     pairs: Cache<BTreeMap<PairKey, std::sync::Arc<Vec<Ltp>>>>,
+    /// The same of the `Htp` attributes a playback can bring (`htp_reach`).
+    reach: Cache<BTreeMap<PlaybackId, std::sync::Arc<Vec<Htp>>>>,
     /// Where the pass that is running ends.
     until: f64,
     /// The cells that are in play whatever the playbacks do (`cells_without_playbacks`), found
@@ -158,6 +160,18 @@ struct Ltp {
     emitter: bool,
     sixteen_bit: bool,
     default: Value,
+}
+
+/// An `Htp` attribute a playback can bring, with what its cover needs of its definition.
+#[derive(Debug, Clone)]
+struct Htp {
+    item: Item,
+    name: std::sync::Arc<str>,
+    group: AttributeGroup,
+    /// Only what is said of the item itself counts, not what is said of its fixture.
+    alone: bool,
+    /// ENG-32: whoever proposes covers all of it.
+    full: bool,
 }
 
 /// What a jump replays of one track before `Plan::from`.
@@ -377,6 +391,7 @@ impl Engine {
             plan: None,
             holders: None,
             pairs: Default::default(),
+            reach: Default::default(),
             until: 0.0,
             other_cells: Default::default(),
             cells: false,
@@ -922,6 +937,9 @@ impl Engine {
         self.timeline_advance(run, span, t, now);
         (run.jumping, run.plan, run.holders) = (false, None, None);
         if let Ok(mut m) = run.pairs.0.lock() {
+            m.clear();
+        }
+        if let Ok(mut m) = run.reach.0.lock() {
             m.clear();
         }
         // The ticks that were not there let the releases that are over go; one that ends at
@@ -1487,6 +1505,12 @@ impl Engine {
         if !hand {
             self.update_one(pb, s);
         }
+        // ENG-33: what comes in here starts from the covers of this moment, not from those of the last tick.
+        // The end of a clip too: an older one that is still open may fire its look again.
+        let seen = reads.then(|| {
+            let covers = self.timeline_covers(run, pb, s);
+            std::mem::replace(&mut self.covers, covers)
+        });
         let track = (self.playbacks.get(&run.id))
             .and_then(|p| p.timeline.as_ref())
             .and_then(|tl| tl.tracks.get(ti));
@@ -1556,11 +1580,171 @@ impl Engine {
             }
             self.cue_fx = fx;
         }
+        if let Some(covers) = seen {
+            self.covers = covers;
+        }
         for mate in mates {
             if !self.states.get(&mate).is_some_and(PlaybackState::is_active) {
                 self.update_one(mate, at); // its release counts from `at`
             }
         }
+    }
+
+    /// The `Htp` attributes the cues of a playback can bring, with those of the cells they reach.
+    fn htp_reach(&self, id: PlaybackId) -> Vec<Htp> {
+        let Some(p) = self.playbacks.get(&id) else {
+            return Vec::new();
+        };
+        let mut keys = sorted_keys(p.cues.iter().map(|c| &c.values));
+        for e in p.cues.iter().flat_map(|c| &c.effects) {
+            let of = |i: &Item| {
+                e.attributes
+                    .iter()
+                    .map(|a| (*i, a.as_str()))
+                    .collect::<Vec<_>>()
+            };
+            keys.extend(e.members.iter().flat_map(of));
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        cell_pairs(&self.fixtures, &self.profiles, &mut keys, true);
+        let known = |(item, name): (Item, &str)| {
+            let mode = resolve_mode(&self.profiles, self.fixtures.get(&item.fixture)?)?;
+            let l =
+                (mode.item_logical(item.cell, name)).filter(|l| l.kind == AttributeKind::Htp)?;
+            let own = item
+                .cell
+                .is_some_and(|c| name == DIMMER && mode.virtual_cell_dimmer(c));
+            Some(Htp {
+                item,
+                name: name.into(),
+                group: l.group,
+                alone: own || item.cell.is_none(),
+                full: own || l.default != Value::Level(0.0),
+            })
+        };
+        keys.into_iter().filter_map(known).collect()
+    }
+
+    /// ENG-29, 33: how far the driven looks of the priority of `pb`, those on their way out included, cover at the moment
+    /// `s` what `pb` can bring and does not hold yet: worked out from the looks themselves, so that a jump finds what
+    /// playing finds. Looks run by hand do not count.
+    fn timeline_covers(&mut self, run: &TimelineRun, pb: PlaybackId, s: Timestamp) -> Covers {
+        let mut covers = Covers::new();
+        let (Some(p), Some(state)) = (self.playbacks.get(&pb), self.states.get(&pb)) else {
+            return covers;
+        };
+        // A look that is up goes on; only its effects may start anew.
+        if !is_list(p) && state.is_active() && !run.effects.contains(&pb) {
+            return covers;
+        }
+        let priority = p.priority;
+        let cached = (run.holders.is_some())
+            .then(|| run.reach.0.lock().ok())
+            .flatten()
+            .map(|mut m| {
+                let reach = m.entry(pb);
+                (reach.or_insert_with(|| std::sync::Arc::new(self.htp_reach(pb)))).clone()
+            });
+        let reach = cached.unwrap_or_else(|| std::sync::Arc::new(self.htp_reach(pb)));
+        // What a list has goes on from its own cover (`ListRun::start_cover`).
+        let new = |k: &&Htp| !k.full && state.run.cover(k.item, &k.name, s).is_none();
+        let keys: Vec<&Htp> = reach.iter().filter(new).collect();
+        if keys.is_empty() {
+            return covers;
+        }
+        // The driven looks that can say something of one of these fixtures.
+        let muted = self.timeline_muted.get(&run.id);
+        let holds = |id: PlaybackId| {
+            let Some(holders) = run.holders.as_ref() else {
+                return true;
+            };
+            let mut same = keys.chunk_by(|a, b| a.item.fixture == b.item.fixture);
+            run.effects.contains(&id)
+                || same.any(|k| {
+                    let of = k.first().and_then(|k| holders.get(&k.item.fixture));
+                    of.is_some_and(|ids| ids.binary_search(&id).is_ok())
+                })
+        };
+        let ids: Vec<PlaybackId> = (run.tracks.iter())
+            .filter(|t| t.driven && !muted.is_some_and(|m| m.contains(&t.playback)))
+            .map(|t| t.playback)
+            .filter(|id| {
+                self.playbacks
+                    .get(id)
+                    .is_some_and(|p| p.priority == priority)
+            })
+            .filter(|id| holds(*id))
+            .collect();
+        // Their masters, and what is left of what is let go, as a tick at `s` has them.
+        for &id in ids.iter().filter(|id| **id != pb) {
+            if self.states.get(&id).is_some_and(PlaybackState::is_active) {
+                self.update_one(id, s);
+            }
+        }
+        for f in self.falls.iter_mut().filter(|f| ids.contains(&f.of)) {
+            f.state.gone = f.progress(s);
+        }
+        let src = EffectSources {
+            programmer: &[],
+            live: &self.effect_live,
+            programmer_activated: 0,
+            palettes: &self.palettes,
+            playbacks: &self.playbacks,
+            states: &self.states,
+            cue_fx: &self.cue_fx,
+            falls: &self.falls,
+            swop_owner: None,
+            swop_shapes: self.settings.swop_shapes,
+            size_factors: self.size_factors(),
+        };
+        let up = (ids.iter()).filter_map(|id| {
+            let state = self.states.get(id).filter(|st| st.is_active())?;
+            Some((*id, self.playbacks.get(id)?, state, s))
+        });
+        let falls = (self.falls.iter().filter(|f| ids.contains(&f.of)))
+            .map(|f| (f.key, &f.playback, &f.state, f.at));
+        let looks: Vec<_> = up.chain(falls).collect();
+        for k in keys {
+            let both = [k.item, Item::fixture(k.item.fixture)];
+            let items = if k.alone {
+                std::slice::from_ref(&k.item)
+            } else {
+                both.as_slice()
+            };
+            let mut widest = 0.0_f32;
+            for &(id, playback, state, at) in &looks {
+                if widest >= 1.0 {
+                    break;
+                }
+                let says = if is_list(playback) {
+                    state.run.cover(k.item, &k.name, at).is_some()
+                } else {
+                    let has = |v: &Values| {
+                        let on = |i| v.get(i).is_some_and(|a| a.contains_key(&*k.name));
+                        items.iter().any(on)
+                    };
+                    playback.values().is_some_and(has)
+                };
+                if says {
+                    widest = widest.max(htp_cover(playback, state, false, items, &k.name, at));
+                }
+                let shape = (src.fx(id)).filter(|f| {
+                    let on = f.shown.get(&k.item);
+                    on.is_some_and(|a| a.contains_key(&*k.name))
+                });
+                let of = (k.item, k.group, true);
+                if let Some(layer) = shape.and_then(|f| layer_of(&src, id, f, of, None)) {
+                    widest = widest.max(shape_cover(&src, &layer, (k.item, &k.name), at));
+                }
+            }
+            let mut slot = [0.0; 5];
+            if let Some(c) = slot.get_mut(priority as usize) {
+                *c = widest;
+            }
+            (covers.entry(k.item).or_default()).insert(k.name.to_string(), slot);
+        }
+        covers
     }
 
     /// The other active playbacks of a playback's group (PBK-25); nothing without a group.

@@ -739,6 +739,55 @@ fn eng_30_an_effect_let_go_with_its_values_or_by_a_group_makes_no_step() {
     }
 }
 
+/// ENG-30: a list let go while a cue takes it from an intensity shape to a stored level, or back, goes evenly.
+#[test]
+fn eng_30_let_go_between_a_shape_and_a_level_goes_evenly() {
+    let shape = still(wave("Triangle"), "Dimmer", ("Over", "Replace", "Absolute"));
+    let level = json!({"number": 2, "values": {"1": {"Dimmer": 0.9}, "2": {"Dimmer": 0.9}}, "fade_in": 4.0});
+    let with = |mut cue: Json, effects: Json| {
+        cue["effects"] = effects;
+        cue
+    };
+    let first = json!({"number": 1, "values": {"1": {"Dimmer": 0.9}, "2": {"Dimmer": 0.9}}});
+    let (stop, none) = (json!([shape]), json!([]));
+    for cues in [
+        vec![
+            with(first.clone(), stop.clone()),
+            with(level.clone(), none.clone()),
+        ],
+        vec![with(first, none), with(level, stop)],
+    ] {
+        let mut looks = list(2, "Normal", cues);
+        looks["list"]["tracking"] = json!(false);
+        looks["release_time"] = json!(4.0);
+        let mut e = engine(0.0, vec![looks]);
+        e.set_fader(2, 1.0, 0.0).unwrap();
+        let mut from = Vec::new();
+        for k in 0..=250 {
+            let t = f64::from(k) * 0.025;
+            match k {
+                20 => e.cuelist(Some(2), ListAction::Go, t).unwrap(),
+                80 => {
+                    from = frame(&e);
+                    e.release_playback(2, t).unwrap();
+                }
+                _ => {}
+            }
+            e.tick(t);
+            if k >= 80 {
+                let part = (f64::from(k - 80) * 0.025 / 4.0).min(1.0);
+                for lamp in [0, usize::from(WIDE)] {
+                    let (got, was) = (f64::from(frame(&e)[lamp]), f64::from(from[lamp]));
+                    assert!(
+                        (got - was * (1.0 - part)).abs() <= 3.0,
+                        "{part}: {got} of {was}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// FX-66: with *Shape behaviour* LTP a later look holds the effect still, but the same look fired again does not.
 #[test]
 fn fx_66_a_look_fired_again_does_not_hold_its_own_effect_still() {
