@@ -571,6 +571,53 @@ fn eng_32_a_cell_kept_at_0_rises_over_the_release_time() {
     }
 }
 
+/// ENG-30: a list let go while its cue takes a cell without a Dimmer channel from an intensity shape to a level or to
+/// nothing goes evenly to what lies below.
+#[test]
+fn eng_30_a_cell_without_a_dimmer_goes_evenly_from_between_a_shape_and_a_level() {
+    for (from, to) in [
+        (None, None),
+        (None, Some(0.5)),
+        (Some(0.5), Some(0.5)),
+        (Some(1.0), None),
+    ] {
+        for (below, size) in [(1.0, 1.0), (0.5, 1.0), (1.0, 0.5)] {
+            let cue = |n: u32, level: Option<f64>| {
+                let values = level.map_or(json!({}), |l| json!({"901.1": {"Dimmer": l}}));
+                json!({"number": n, "values": values, "fade_in": if n == 1 { 0.0 } else { 4.0 }})
+            };
+            let mut first = cue(1, from);
+            first["effects"] = json!([{"shape": {"Wave": "Square"}, "attributes": ["Dimmer"], "members": ["901.1"],
+                "blend": "Over", "params": {"size": size, "bpm": 0.0, "mode": "Absolute"}}]);
+            let low = look(1, "Low", &[(BAR, 1.0), (BAR_1, below)], 0.0);
+            let list = json!({"id": 2, "release_time": 4.0, "cues": [first, cue(2, to)],
+                "list": {"tracking": false, "fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal"}});
+            let start = |e: &mut Engine, t: f64| {
+                up(e, 1, t);
+                up(e, 2, t);
+            };
+            let go = |e: &mut Engine, t: f64| e.cuelist(Some(2), ListAction::Go, t).unwrap();
+            let off = |e: &mut Engine, t: f64| e.release_playback(2, t).unwrap();
+            let got = play(
+                &[low, list],
+                BAR_1,
+                8.0,
+                &[(0.0, &start), (1.0, &go), (3.0, &off)],
+            );
+            let (at, end) = (got[120], below * 100.0);
+            let want: Vec<(f64, f64)> = (0..=4)
+                .map(|k| f64::from(k) / 4.0)
+                .map(|part| (3.0 + 4.0 * part, at + (end - at) * part))
+                .collect();
+            println!(
+                "{from:?} {to:?} {below} {size}: {:?}",
+                [0, 40, 80, 120, 160, 200, 240, 280].map(|i| got[i].round())
+            );
+            gives(&got, &want);
+        }
+    }
+}
+
 // ---- the hand has a lamp at once ---------------------------------------------------------------
 
 /// ENG-10, 10c and 10d of the report: a touch on the whole fixture ends the Clear that still runs on its cells.

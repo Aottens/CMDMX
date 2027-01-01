@@ -1501,6 +1501,17 @@ pub(crate) fn fade_progress(elapsed: f32, fade: f32) -> f32 {
     }
 }
 
+/// The part of [`PlaybackState`] that the intensity master moves.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Moving {
+    master: f32,
+    fall: Option<(Timestamp, f32)>,
+    faded_in: bool,
+    came_in: f32,
+    was_holding: bool,
+    moved: Option<Timestamp>,
+}
+
 /// Live state of a playback inside the engine.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlaybackState {
@@ -1574,6 +1585,27 @@ impl PlaybackState {
     /// TML-08: the intensity master as the merge reads it, times the timeline's fader.
     pub(crate) fn out_master(&self) -> f32 {
         self.full_master() * self.left()
+    }
+
+    /// What the intensity master is and moves by, to put back after a look at another moment.
+    pub(crate) fn moving(&self) -> Moving {
+        Moving {
+            master: self.master,
+            fall: self.fall,
+            faded_in: self.faded_in,
+            came_in: self.came_in,
+            was_holding: self.was_holding,
+            moved: self.moved,
+        }
+    }
+
+    pub(crate) fn put_back(&mut self, was: Moving) {
+        self.master = was.master;
+        self.fall = was.fall;
+        self.faded_in = was.faded_in;
+        self.came_in = was.came_in;
+        self.was_holding = was.was_holding;
+        self.moved = was.moved;
     }
 
     /// ENG-30: [`Self::out_master`] as it was before the look was let go.

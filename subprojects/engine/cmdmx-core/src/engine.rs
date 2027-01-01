@@ -1274,8 +1274,12 @@ impl Light {
         }
     }
 
-    fn level(&self, priority: Priority) -> f32 {
-        self.slots.get(priority as usize).map_or(0.0, |s| s.0)
+    /// The level and the cover of a priority.
+    fn at(&self, priority: Priority) -> (f32, f32) {
+        self.slots
+            .get(priority as usize)
+            .copied()
+            .unwrap_or_default()
     }
 
     fn covers(&self) -> [f32; 5] {
@@ -13437,10 +13441,15 @@ impl Engine {
 
     /// FX-82: the cells the maps of the running cue effects drive; FX-106: and the dips.
     fn map_cells(&self) -> impl Iterator<Item = Item> + '_ {
-        let runs = (self.cue_fx.values())
+        (self.cue_fx.values())
             .chain(self.falls.iter().map(|f| &f.fx))
-            .flat_map(|f| &f.runs);
-        runs.filter(|r| r.entry.map.is_some() || is_dip(&self.palettes, &r.entry, r.htp_only))
+            .flat_map(|fx| self.cells_driven(fx))
+    }
+
+    /// [`Self::map_cells`] of the effects of one playback.
+    fn cells_driven<'a>(&'a self, fx: &'a CueFx) -> impl Iterator<Item = Item> + 'a {
+        (fx.runs.iter())
+            .filter(|r| r.entry.map.is_some() || is_dip(&self.palettes, &r.entry, r.htp_only))
             .flat_map(|r| r.entry.members.iter().copied())
             .filter(|i| i.cell.is_some())
     }
@@ -13862,13 +13871,12 @@ fn update_state(
             bpm: cx.tempos.get(&id).copied().unwrap_or(0.0),
         };
         state.run.tick(&mut lx);
-        state.master = state.effective_level();
+        move_master(playback, state, now);
         if std::mem::take(&mut state.run.done) {
             done.releases.push(id);
         }
         return;
     }
-    let times = playback.times();
     let mode2 = playback.fader_mode == FaderMode::Mode2;
     if state.fired_at.is_none() {
         state.fired_at = Some(now);
@@ -13890,6 +13898,21 @@ fn update_state(
             state.from = origins(playback, cx.fixtures, cx.profiles, cx.held, true);
         }
     }
+    move_master(playback, state, now);
+    let level = state.effective_level();
+    if level <= 0.0 && (playback.kill_point == KillPoint::FaderAtZero || state.master <= 0.0) {
+        done.kills.push(id);
+    }
+}
+
+/// PBK-15..17, 26: the intensity master of a playback in play, at `now`; of the state only [`PlaybackState::moving`] changes.
+fn move_master(playback: &Playback, state: &mut PlaybackState, now: Timestamp) {
+    if is_list(playback) {
+        state.master = state.effective_level();
+        return;
+    }
+    let times = playback.times();
+    let mode2 = playback.fader_mode == FaderMode::Mode2;
     let level = state.effective_level();
     let holding = state.flash || state.swop || state.latched;
     state.faded_in |= holding;
@@ -13929,9 +13952,6 @@ fn update_state(
     }
     state.was_holding = holding;
     state.moved = Some(now);
-    if level <= 0.0 && (playback.kill_point == KillPoint::FaderAtZero || state.master <= 0.0) {
-        done.kills.push(id);
-    }
 }
 
 /// CUE-26: a cue list or a chase.
@@ -15683,9 +15703,11 @@ fn with_effect<'a>(
         let fx = open.fx(id)?;
         let l = layer_of(&open, id, fx, (item, group, htp), merged).filter(|_| htp)?;
         // It fades in from what its own priority has there.
-        let from = match merged {
-            _ if full => base,
-            merged => Value::Level(merged.map_or(0.0, |c| c.light.level(l.priority))),
+        let own = merged.map_or((0.0, 0.0), |c| c.light.at(l.priority));
+        let from = match own {
+            // Where its priority says nothing, from all that is there: a full cover hides that at once.
+            (_, cover) if full && cover <= 0.0 => base.scaled(l.left),
+            (level, _) => Value::Level(level),
         };
         let at = (from, round, now, raw);
         let on = (item, attribute, htp);
