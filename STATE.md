@@ -5,9 +5,10 @@ files in `records/`. `scripts/records.py` shows them together, `scripts/dashboar
 ## Now
 - Phase 1: a well-working general DMX console. Three services, Christmas included, ran on it (owner).
 - The church runs on CMDMX; Lightkey stays installed there. `AUTOMERGE` is on.
-- **Nothing is built now** (owner, 2027-01-01), fix blocks included, until the two studies below have reported:
-  what they find may change what has to be made.
-- Phase 10, the open-hardware desk (IDEA-23), runs beside phase 1 in its own PRs; HWB-01's parts are on the desk.
+- **Nothing is built on the console now** (owner, 2027-01-01), fix blocks included, until the two studies below have
+  reported: what they find may change what has to be made.
+- That stop does not hold for phase 10, the open-hardware desk (IDEA-23): it goes on in its own PRs (owner);
+  HWB-01's parts are on the desk.
 
 ## Next
 1. The owner's order (2027-01-01). The one rule for looks is on `main`, timeline included (ENG-28..33). Then the

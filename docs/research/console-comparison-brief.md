@@ -136,7 +136,8 @@ All of it can be read exactly. Not readable in grandMA3: the bytes sent, only th
 ### Area 2: after a jump the stage is right
 Open question: what **is** a timeline on each console? Does it press the same buttons as a hand, so that it makes no difference
 who started a look, or does it own the looks it plays, as in CMDMX? And what do they promise after a jump, in a list and on a
-timeline: exactly the light of playing, or only that the right looks are on? All of this is **unknown**, not looked up.
+timeline: exactly the light of playing, or only that the right looks are on? What a timeline is, and whether a jump gives exactly the light of playing, is **unknown**, not looked up; what was
+found about jumps is under *Documented* below.
 Check at the end: TML-09, and FIX-316 (`records/tasks/FIX-316.md`): a clip that relieves a look of
 another timeline, or one run by hand, lets a lower look through; mending it fully broke TML-09's one DMX step in a trial there.
 CMDMX promises: a jump fades everything to the target cue's tracked state in that cue's times (CUE-13, CUE-50); on a timeline a
@@ -205,7 +206,7 @@ It does not review style, naming or file size, proposes no rewrite, and changes 
 ### Decisions are looked at again
 The owner's word (2026-12-31): many rules are recorded as his decision, but he chose between proposals that were not set beside
 what other consoles do; his answer was often "look at how our competitors do it", and that was taken as an answer instead of as
-an order to look. Counted by words on `origin/main`, a rough measure: of the 208 entries in `DECISIONS.md` 152 name the owner, 21
+an order to look. Counted by words on `origin/main`, a rough measure: of the 209 entries in `DECISIONS.md` 156 name the owner, 21
 name grandMA3, Eos, MagicQ or QLC+, and 2 cite a file in `docs/research/`; of the 21 files in `records/decisions/` none names one.
 So a decision is **not** exempt. Per area, for every decision that shapes the behaviour compared: say what it rested on
 (*documented*, *seen* or *nothing*), and where the programs do otherwise put it to the owner again as a choice, now with what they

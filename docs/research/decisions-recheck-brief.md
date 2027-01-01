@@ -8,14 +8,14 @@ decisions against what those consoles do.
 
 ## CONTEXT & GOAL
 CMDMX is an open-source macOS lighting console for every venue and every kind of show. Its rules rest on decisions recorded as the
-owner's: 208 entries in `DECISIONS.md` (152 name the owner) and 21 files in `records/decisions/`, counted on `origin/main`. Many were
-a choice between proposals that were never set beside other consoles: by a rough count of words, 21 of the 208 name grandMA3, Eos,
+owner's: 209 entries in `DECISIONS.md` (156 name the owner) and 21 files in `records/decisions/`, counted on `origin/main`. Many were
+a choice between proposals that were never set beside other consoles: by a rough count of words, 21 of the 209 name grandMA3, Eos,
 MagicQ or QLC+ and 2 cite a research file. The owner wants every decision looked at again: **does it hold against what the makers
 do, proven from their manuals or knowledge bases where that can be done, and from the programs themselves where it cannot?**
 The aim is not to overturn decisions. It is to know for each one what it rests on.
 
 ## TASK
-Go through all 229 decisions. Those that shape the behaviour of the console comparison's three areas are not judged here: they
+Go through all 230 decisions (count them again first: decisions are added). Those that shape the behaviour of the console comparison's three areas are not judged here: they
 get a row that points to that study's file. Give each of the others one of five outcomes: *not about behaviour*, *holds* (with proof), *differs from the
 makers* (with proof), *the makers differ among themselves*, or *unknown*.
 
