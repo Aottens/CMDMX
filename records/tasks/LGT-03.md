@@ -21,3 +21,4 @@ Found on the way and mended at the cause, also without a timeline: a list let go
 On a cell without a Dimmer channel a shape covers all at once, so `with_effect` fades it in from the light without it: its priority's own level and, of the light below, what only the shape hides.
 The second review found that two cases were not enough there; now it is one sum. `eng_31_random_shapes_come_in_and_go_without_a_step` finds that kind: 0 of 3000, 28 before, 6 on the engine before LGT-03. Two older steps it found are FIX-312 and FIX-313.
 The third review found that a list read no covers for cells it seemed to have already; that filter is gone (FIX-314).
+The fourth review found the same at the point where a timeline loops: whether to keep the covers of a moment was a saving of its own, and is gone as well (FIX-315).

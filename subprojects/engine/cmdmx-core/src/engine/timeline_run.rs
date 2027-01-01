@@ -118,8 +118,6 @@ pub(super) struct TimelineRun {
     reach: Cache<BTreeMap<PlaybackId, std::sync::Arc<Vec<Htp>>>>,
     /// When the event that is being done was on the line.
     at: Timestamp,
-    /// More happens at that moment.
-    meets: bool,
     /// ENG-29, *Changing over*: the looks an event at `at` changed, with what they covered as that moment began.
     before: Vec<(PlaybackId, Covered)>,
     /// Where the pass that is running ends.
@@ -403,7 +401,6 @@ impl Engine {
             pairs: Default::default(),
             reach: Default::default(),
             at: now,
-            meets: false,
             before: Vec::new(),
             until: 0.0,
             other_cells: Default::default(),
@@ -855,6 +852,9 @@ impl Engine {
                 .get(ti)
                 .is_some_and(|t| t.clip.is_some() && !t.hand);
             if open && !self.timeline_muted_at(run, ti) {
+                if let Some(pb) = run.tracks.get(ti).map(|t| t.playback) {
+                    self.timeline_remember(run, pb, end);
+                }
                 self.clip_end(run, ti, length, end, false);
             }
         }
@@ -939,6 +939,7 @@ impl Engine {
             self.timeline_reset(&run.base, pb, Some(level));
             replayed.insert(pb);
         }
+        run.before.clear();
         let span = Span {
             from: 0.0,
             inclusive: true,
@@ -1266,13 +1267,6 @@ impl Engine {
             let at = if behind > EPS { now - behind } else { now };
             // TML-09: a chase starts at its beginning.
             let s = if chase { now } else { at };
-            // One moment, also when two ticks share its events and count it a hair apart.
-            if (run.at - at).abs() > EPS {
-                run.before.clear();
-            }
-            run.at = at;
-            let next = self.timeline_peek(run, span, Some(key));
-            run.meets = next.is_some_and(|(k, _)| k.pos - key.pos <= EPS);
             self.timeline_do(run, key, thing, s, at, now);
             after = Some(key);
         }
@@ -1522,17 +1516,8 @@ impl Engine {
         if reads && (!hand || matches!(thing, Thing::Cue(_) | Thing::Start(_))) {
             self.timeline_settle_to(pb, s, target, run);
         }
-        // What reads the covers of this moment after this: another event, or this one, where a line touches 0 and rises.
-        let touches = matches!(thing, Thing::Point(j) if self.point_level(run, ti, j).is_some_and(|l| l <= 0.0));
-        let changed = std::iter::once(&pb).chain(&mates);
-        for &id in changed.filter(|_| run.meets || touches) {
-            if run.before.iter().any(|(was, _)| *was == id) {
-                continue;
-            }
-            let reach = self.timeline_reach(run, id);
-            let all: Vec<&Htp> = reach.iter().filter(|k| !k.full).collect();
-            let covers = self.covers_of(run, &[id], &all);
-            run.before.push((id, covers));
+        for &id in std::iter::once(&pb).chain(&mates) {
+            self.timeline_remember(run, id, at);
         }
         if !hand {
             self.update_one(pb, s);
@@ -1668,6 +1653,23 @@ impl Engine {
             })
         };
         keys.into_iter().filter_map(known).collect()
+    }
+
+    /// ENG-29, *Changing over*: what `pb` covers as the moment `at` begins, kept before the first event of that moment
+    /// changes it, for whatever fires there.
+    fn timeline_remember(&mut self, run: &mut TimelineRun, pb: PlaybackId, at: Timestamp) {
+        // One moment, also when two ticks or two rounds share its events and count it a hair apart.
+        if (run.at - at).abs() > EPS {
+            run.before.clear();
+        }
+        run.at = at;
+        if run.before.iter().any(|(was, _)| *was == pb) {
+            return;
+        }
+        let reach = self.timeline_reach(run, pb);
+        let all: Vec<&Htp> = reach.iter().filter(|k| !k.full).collect();
+        let covers = self.covers_of(run, &[pb], &all);
+        run.before.push((pb, covers));
     }
 
     /// ENG-33: what fires `pb` now finds in `covers` those of the moment of the event.

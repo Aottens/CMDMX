@@ -667,10 +667,17 @@ fn tml_09_a_clip_that_starts_as_another_ends_leaves_it_its_own_values() {
 type Line = (u32, Vec<(u32, f32)>);
 
 /// A random show of looks on a lamp, a bar whose cells have a Dimmer of their own and one whose cells have none, a clip
-/// or two each: what the clips give, what faders moved by hand along the same lines give, and a jump. `None`: all the same.
+/// or two each: what the clips give, what faders moved by hand along the same lines give, and a jump. Some shows loop, have a chase, a muted track or a track that a hand takes. `None`: all the same.
 fn by_hand_differs(seed: u64) -> Option<String> {
     let d = &mut Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, Kind::Fixtures);
     let length = 10_000;
+    let turns = d.one(2);
+    let rounds = if turns { 3 } else { 1 };
+    // TML-10: a muted track does nothing; a hand that takes a track has it from then on. What a hand runs does not count for
+    // *Changing over* on the timeline (ENG-33), so that look has a priority of its own and no cells.
+    let muted = d.one(4).then(|| 2 + d.below(3));
+    let taken = (!turns && d.one(4)).then_some(2);
+    let mut chases = false;
     let white = |cell: &str| json!({cell: {"Colour": {"r": 1.0, "g": 1.0, "b": 1.0}}});
     let mut floor = json!({"id": 1, "priority": "Low", "values": white("3.1")});
     floor["values"]["3.2"] = white("3.2")["3.2"].clone();
@@ -682,7 +689,7 @@ fn by_hand_differs(seed: u64) -> Option<String> {
     for id in 2..=3 + d.below(3) {
         let mut values = serde_json::Map::new();
         for of in ["1", "2", "2.1", "2.2", "3", "3.1", "3.2"] {
-            if d.one(2) {
+            if d.one(2) && !(taken == Some(id) && of.contains('.')) {
                 values.insert(of.into(), json!({"Dimmer": d.pick(&[0.0, 0.0, 0.5, 1.0])}));
             }
         }
@@ -691,12 +698,24 @@ fn by_hand_differs(seed: u64) -> Option<String> {
             json!({"values": values, "fade_in": d.pick(&[0.0, 2.0, 4.0]), "fade_out": 0.0});
         if d.one(4) {
             cue["effects"] = json!([{"shape": {"Wave": "Square"}, "attributes": ["Dimmer"],
-                "members": [d.pick(&["1", "2", "2.1", "3.1"])],
+                "members": [if taken == Some(id) { "1" } else { d.pick(&["1", "2", "2.1", "3.1"]) }],
                 "blend": "Over", "params": {"size": 0.5, "bpm": 0.0, "mode": "Absolute"}}]);
         }
-        all.push(json!({"id": id, "priority": d.pick(&["Normal", "High", "High"]), "release_time": d.pick(&[0.0, 2.0]),
-            "fader_mode": d.pick(&[0, 1]), "cues": [cue]}));
-        let mut clips = Vec::new();
+        let prio = d.pick(&["Normal", "High", "High"]);
+        let prio = if taken == Some(id) { "VeryHigh" } else { prio };
+        all.push(
+            json!({"id": id, "priority": prio, "release_time": d.pick(&[0.0, 2.0]),
+            "fader_mode": d.pick(&[0, 1]), "cues": [cue]}),
+        );
+        if d.one(6) {
+            chases = true;
+            let step = |l: f32| json!({"values": {"1": {"Dimmer": l}, "2": {"Dimmer": 1.0 - l}}});
+            if let Some(look) = all.last_mut() {
+                look["kind"] = json!("Chase");
+                look["cues"] = json!([step(1.0), step(0.0)]);
+            }
+        }
+        let mut clips: Vec<Line> = Vec::new();
         let mut from = d.below(8) * 500;
         for _ in 0..1 + d.below(2) {
             let mut points = vec![(0, d.pick(&[1.0, 1.0, 0.5]))];
@@ -715,6 +734,14 @@ fn by_hand_differs(seed: u64) -> Option<String> {
             }
             from += at + 500 * (1 + d.below(4));
         }
+        // Where a round ends one look relieves another: one starts at 0, one ends at the end or runs on past it.
+        let alone = clips.len() == 1 || clips.first().is_some_and(|c| c.0 > 0);
+        if turns && d.one(2) {
+            let first = clips.first().map_or(0, |c| c.0);
+            clips.iter_mut().for_each(|c| c.0 -= first);
+        } else if let Some(c) = clips.last_mut().filter(|_| turns && alone) {
+            c.0 = length - c.1.last().unwrap().0 + d.pick(&[0, 0, 500]);
+        }
         lines.push(clips);
     }
     let mut next = 0;
@@ -730,7 +757,7 @@ fn by_hand_differs(seed: u64) -> Option<String> {
         })
         .collect();
     let tl = json!({"id": TL, "kind": "Timeline", "cues": [], "page": 20, "slot": 1,
-        "timeline": {"length": length, "tracks": tracks, "at_end": "Hold", "next_id": 50}});
+        "timeline": {"length": length, "tracks": tracks, "at_end": if turns { "Loop" } else { "Hold" }, "next_id": 50}});
     let make = |with: Option<&Json>| {
         let patch = vec![
             json!({"id": 1, "profile": "mover", "universe": 1, "address": 1}),
@@ -757,12 +784,32 @@ fn by_hand_differs(seed: u64) -> Option<String> {
     let (mut hand, mut clips) = (make(None), make(Some(&tl)));
     hand.tick(100.0);
     clips.tick(100.0);
+    let mute = |e: &mut Engine| {
+        if let Some(id) = muted.filter(|id| *id as usize <= lines.len()) {
+            e.timeline_mute(TL, id, true).unwrap();
+        }
+    };
+    mute(&mut clips);
     clips.timeline_play(TL, 100.0).unwrap();
+    // After its last clip began.
+    let taken_at = taken.map(|id| {
+        let from = lines[id as usize - 1].last().map_or(0, |c| c.0) / 25 + 4 + d.below(40);
+        (id, from, d.pick(&[0.0, 0.5, 1.0]))
+    });
     let (mut by_hand, mut seen) = (Vec::new(), Vec::new());
-    for k in 0..length / 25 {
+    for k in 0..rounds * length / 25 {
         let now = 100.0 + f64::from(k) * TICK;
-        for (line, id) in lines.iter().zip(1..) {
-            hand.set_fader(id, level(line, k * 25), now).unwrap();
+        for (line, id) in lines.iter().zip(1..).filter(|(_, id)| muted != Some(*id)) {
+            let at = match taken_at {
+                Some((of, from, to)) if of == id && k >= from => {
+                    if k == from {
+                        clips.set_fader(id, to, now).unwrap();
+                    }
+                    to
+                }
+                _ => level(line, k * 25 % length),
+            };
+            hand.set_fader(id, at, now).unwrap();
         }
         hand.tick(now);
         clips.tick(now);
@@ -770,11 +817,11 @@ fn by_hand_differs(seed: u64) -> Option<String> {
         seen.push(out(&clips));
     }
     for (k, got) in seen.iter().enumerate() {
-        // A hand comes a tick later (up to 18 of 255 on the steepest line), and at 0 it lets go for a tick where a line that rises again does not.
+        // A hand comes a tick later (up to 26 of 255 on the steepest line), and at 0 it lets go for a tick where a line that rises again does not.
         let near = &by_hand[k.saturating_sub(2)..(k + 3).min(by_hand.len())];
         for (at, got) in got.iter().enumerate() {
-            let low = near.iter().map(|o| o[at]).min().unwrap().saturating_sub(20);
-            let high = near.iter().map(|o| o[at]).max().unwrap().saturating_add(20);
+            let low = near.iter().map(|o| o[at]).min().unwrap().saturating_sub(27);
+            let high = near.iter().map(|o| o[at]).max().unwrap().saturating_add(27);
             if !(low..=high).contains(got) {
                 return Some(format!(
                     "at {}: by hand {:?}, clips {:?}",
@@ -785,8 +832,13 @@ fn by_hand_differs(seed: u64) -> Option<String> {
             }
         }
     }
+    // TML-09: a chase starts at its beginning, and a hand has lost what it took.
+    if chases || taken.is_some() {
+        return None;
+    }
     let k = d.below(length / 25);
     let mut jump = make(Some(&tl));
+    mute(&mut jump);
     jump.tick(100.0);
     jump.timeline_play(TL, 100.0).unwrap();
     jump.timeline_seek(TL, f64::from(k) * TICK, 100.0).unwrap();
@@ -2462,6 +2514,8 @@ type Went = (u32, Option<u32>);
 fn lists_by_hand_differs(seed: u64) -> Option<String> {
     let d = &mut Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, Kind::Fixtures);
     let length = 12_000;
+    let turns = d.one(2);
+    let rounds = if turns { 3 } else { 1 };
     let white = json!({"Colour": {"r": 1.0, "g": 1.0, "b": 1.0}});
     let mut floor = json!({"id": 1, "priority": "Low", "cues": [{"number": 1, "values": {"3.1": white, "3.2": white}}, {"number": 2, "values": {}}]});
     for of in ["1", "2", "3"] {
@@ -2471,6 +2525,7 @@ fn lists_by_hand_differs(seed: u64) -> Option<String> {
     floor["list"] = options(true);
     let mut all = vec![floor];
     let mut lines: Vec<Vec<Went>> = vec![vec![(0, Some(1))]];
+    // No fade ends in the tick of a Go: by hand that reads the tick before, on a timeline its own moment.
     for id in 2..=3 + d.below(3) {
         let mut cues = Vec::new();
         for number in 1..=3 {
@@ -2480,7 +2535,7 @@ fn lists_by_hand_differs(seed: u64) -> Option<String> {
                     values.insert(of.into(), json!({"Dimmer": d.pick(&[0.0, 0.0, 0.5, 1.0])}));
                 }
             }
-            let mut cue = json!({"number": number, "values": values, "fade_in": d.pick(&[0.0, 1.91, 3.91, 7.91])});
+            let mut cue = json!({"number": number, "values": values, "fade_in": d.pick(&[0.0, 1.84, 3.84, 7.84])});
             if d.one(4) {
                 cue["effects"] = json!([{"shape": {"Wave": "Square"}, "attributes": ["Dimmer"],
                     "members": [d.pick(&["1", "2", "2.1"])],
@@ -2488,7 +2543,7 @@ fn lists_by_hand_differs(seed: u64) -> Option<String> {
             }
             cues.push(cue);
         }
-        all.push(json!({"id": id, "priority": d.pick(&["Normal", "High", "High"]), "release_time": d.pick(&[0.0, 1.87]),
+        all.push(json!({"id": id, "priority": d.pick(&["Normal", "High", "High"]), "release_time": d.pick(&[0.0, 1.84]),
             "list": options(true), "cues": cues}));
         let (mut at, mut events, mut on) = (d.below(8) * 500 + 25 * id, Vec::new(), false);
         for _ in 0..2 + d.below(4) {
@@ -2516,7 +2571,7 @@ fn lists_by_hand_differs(seed: u64) -> Option<String> {
         })
         .collect();
     let tl = json!({"id": TL, "kind": "Timeline", "cues": [], "page": 20, "slot": 1,
-        "timeline": {"length": length, "tracks": tracks, "at_end": "Hold", "next_id": 50}});
+        "timeline": {"length": length, "tracks": tracks, "at_end": if turns { "Loop" } else { "Hold" }, "next_id": 50}});
     let make = |with: Option<&Json>| {
         let patch = vec![
             json!({"id": 1, "profile": "mover", "universe": 1, "address": 1}),
@@ -2531,10 +2586,10 @@ fn lists_by_hand_differs(seed: u64) -> Option<String> {
     clips.tick(100.0);
     clips.timeline_play(TL, 100.0).unwrap();
     let (mut by_hand, mut seen) = (Vec::new(), Vec::new());
-    for k in 0..length / 25 {
+    for k in 0..rounds * length / 25 {
         let now = 100.0 + f64::from(k) * TICK;
         for (events, id) in lines.iter().zip(1..) {
-            for (_, cue) in events.iter().filter(|e| e.0 == k * 25) {
+            for (_, cue) in events.iter().filter(|e| e.0 == k * 25 % length) {
                 match cue {
                     Some(n) => {
                         hand.set_fader(id, 1.0, now).unwrap();
