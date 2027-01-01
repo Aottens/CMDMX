@@ -15,13 +15,17 @@ do, proven from their manuals or knowledge bases where that can be done, and fro
 The aim is not to overturn decisions. It is to know for each one what it rests on.
 
 ## TASK
-Go through all 229 decisions and give each one of five outcomes: *not about behaviour*, *holds* (with proof), *differs from the
+Go through all 229 decisions. Those that shape the behaviour of the console comparison's three areas are not judged here: they
+get a row that points to that study's file. Give each of the others one of five outcomes: *not about behaviour*, *holds* (with proof), *differs from the
 makers* (with proof), *the makers differ among themselves*, or *unknown*.
 
 ## APPROACH
 1. **Sort.** Read each decision (`scripts/records.py --ref origin/main decisions`, and the entry itself). Set aside what an operator
-   never meets on another console: how we work, releases, the brand, the website, our own hardware, the visualiser's making. Say how
-   many are left; that number is not known yet. Order the rest by the areas and ranking of `console-comparison-brief.md`.
+   never meets on another console: how we work, releases, the brand, the website, our own hardware, the visualiser's making. Then set aside
+   the decisions that shape the three areas of `console-comparison-brief.md` (what darkens a lamp, the stage after a jump, effects
+   meeting each other and a Go): that study judges them and puts them to the owner, so that no choice reaches him twice. In the
+   table they keep their row, with the outcome *see `console-comparison-<area>.md`*, or *waits for the console comparison* while
+   that area has not reported. Say how many are left; that number is not known yet. Order the rest by the areas and ranking of `console-comparison-brief.md`.
 2. **Documents.** For each that is left: what do the makers' own manuals, help pages and knowledge bases say? A decision is
    *proven from documents* only when the page says it in so many words; give the link and the date read. Forums and videos do not
    count as proof; they may say where to look.
@@ -40,7 +44,7 @@ makers* (with proof), *the makers differ among themselves*, or *unknown*.
 
 ## OUTPUT FORMAT
 - `docs/research/decisions-recheck.md`, English: one table, a row per decision: date and title, what it decided in one line, the
-  outcome, the proof (link or capture), and the criteria that hang on it.
+  outcome, the proof (link or capture), and the criteria that hang on it. A decision of the three areas has the pointer as its outcome.
 - Per group a message to the owner in Dutch, one screen, plain words, no criterion numbers: how many hold, and at most three that
   differ, each as a choice with a stage example and what the other consoles do. The rest of that group's differences wait in the
   table until he asks for them.

@@ -39,15 +39,16 @@ the stage within one DMX step of playing. The rest of letting go stays closed.
 | Timeline (TML) | 38 | `engine/timeline.rs`, `engine/timeline_run.rs` | 177 | 19 | 3 | 9 |
 | Show save and load (SHW) | 54 | `show.rs`, `cmdmx-daemon/src/shows.rs` | 210 | 6 | 0 | 0 |
 | Output, errors, restart (OUT) | 44 | `cmdmx-protocols/`, `cmdmx-daemon/src/output.rs`, `serial_out.rs`, `main.rs` | 122 | 1 | 0 | 1 |
-| Undo (UNDO) | 21 | `undo.rs` | 36 | 6 | 0 | 2 |
+| Undo (UNDO) | 21 | `undo.rs` | 36 | 7 | 0 | 2 |
 
 Grand master and blackout sit under *Merge*; Blind under *Programmer*; tracking under *Cue lists*. Timecode from outside is not built.
 
 **How this was counted.** Criteria: distinct ids of the prefix that open a bullet in `specs/modules/*.md`. Tests: `fn <prefix>_<n>…` in
-the engine workspace (3758 `#[test]` in all). Fix records: all 290 `FIX-nn` that exist (`scripts/records.py --ref origin/main show`,
-1 to 310) whose `Spec:` line names the prefix, so a fix naming two areas counts in both; *letting go* = its `Spec:` names one of the ids
-above; *open* = `Status: todo`. Fix records only exist since reviews were recorded (the oldest is FIX-10, 2026-12-03), so older
-trouble is not in these numbers. No count of "special cases in the code" could be made by a command that means something (words like
+the engine workspace (3758 `#[test]` in all). Fix records: all 299 `FIX-nn` that exist (`scripts/records.py --ref origin/main show`,
+`FIX-01` to `FIX-310`; below ten the id has two digits) whose `Spec:` line names the prefix, so a fix naming two areas counts in both; *letting go* = its `Spec:` names one of the ids
+above; *open* = `Status: todo`. Fix records only exist since reviews were recorded (the oldest is FIX-01, done 2026-11-15), so older
+trouble is not in these numbers. FIX-01 to FIX-09 were missed in the first count (ids asked without the zero) and added on 2027-01-01:
+they change only the Undo row, by one (FIX-04, UNDO-21); the other eight name no area of this table. No count of "special cases in the code" could be made by a command that means something (words like
 *except* in comments gave 17 for `engine.rs` and 0 for most files): that count is made per area, after the comparison (*The question to the code*).
 
 **Where the trouble clusters.** By single criterion: PAT-54 (a lamp blackout cannot darken) 18 fix records, TML-09 (after a jump the
@@ -78,7 +79,7 @@ changed in each program's network settings and what still left the machine.
 | 5 | Programmer against playbacks, Blind | the hand does not win, or Blind leaks | 9 outside letting go, 116 criteria | steady levels: yes |
 | 6 | Patch edits and profile import (LIB-47 and others) | a lamp answers on the wrong channel | 39, mostly import | **documents only** (profile formats differ per maker) |
 | 7 | Show file, restart, errors | the show is gone, or the stage goes dark | 7 | **documents only**, and *Show-proof, apart*; killing a program to see what comes back needs the owner's word |
-| 8 | Undo, palettes | an undo changes the stage | 6 and 3 | **documents only** for undo; palettes: steady levels |
+| 8 | Undo, palettes | an undo changes the stage | 7 and 3 | **documents only** for undo; palettes: steady levels |
 
 The first three are first because they hold the largest clusters that are not letting go, each is seen by a whole room, and each
 can be read from a screen. 4 waits for the letting-go outcome, since 11 of its 25 fix records are that study's. 5 has many criteria
@@ -139,7 +140,8 @@ timeline: exactly the light of playing, or only that the right looks are on? All
 Check at the end: TML-09, and FIX-316 (`records/tasks/FIX-316.md`): a clip that relieves a look of
 another timeline, or one run by hand, lets a lower look through; mending it fully broke TML-09's one DMX step in a trial there.
 CMDMX promises: a jump fades everything to the target cue's tracked state in that cue's times (CUE-13, CUE-50); on a timeline a
-jump leaves the stage as playing would have, always (TML-09).
+jump leaves the stage as playing would have, within 1 DMX step, for memories and tracking lists; chases and effects start at their
+beginning (TML-09).
 Situations, one list of six cues with 10 s fades, tracking on (cue 1 lamp A, cue 2 lamp B, cue 3 lamp C only in that cue, cue 5 lamp D):
 1. From cue 1 straight to cue 5: are A and B lit?
 2. The same jump: in which time does the stage change (the cue's 10 s, a time of its own, a cut)?
