@@ -1688,7 +1688,7 @@ impl Engine {
     }
 
     /// ENG-29, 33: how far the driven looks, those on their way out included, cover as the moment of the event begins what
-    /// `pb` can bring and does not hold yet, so that a jump finds what playing finds. Looks run by hand do not count.
+    /// `pb` can bring, so that a jump finds what playing finds. Looks run by hand do not count.
     fn timeline_covers(&mut self, run: &TimelineRun, pb: PlaybackId) -> Covers {
         let (Some(p), Some(state)) = (self.playbacks.get(&pb), self.states.get(&pb)) else {
             return Covers::new();
@@ -1698,9 +1698,8 @@ impl Engine {
             return Covers::new();
         }
         let reach = self.timeline_reach(run, pb);
-        // What a list has goes on from its own cover (`ListRun::start_cover`).
-        let new = |k: &&Htp| !k.full && state.run.cover(k.item, &k.name, run.at).is_none();
-        let keys: Vec<&Htp> = reach.iter().filter(new).collect();
+        // Whether a list goes on from its own cover instead is for `ListRun::start_cover`.
+        let keys: Vec<&Htp> = reach.iter().filter(|k| !k.full).collect();
         if keys.is_empty() {
             return Covers::new();
         }

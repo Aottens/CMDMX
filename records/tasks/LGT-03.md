@@ -13,10 +13,11 @@ After a timeline jump level, cover and the level and cover a release started fro
 What a timeline drives covers as any look does: the two places that gave it cover 1 at once (`htp_cover`, `shape_cover`) are gone, which is FIX-284. For *Changing over* (ENG-29) a look that
 fires reads, where it fires (`timeline_reads` in `subprojects/engine/cmdmx-core/src/engine/timeline_run.rs`), how far the driven looks cover as the moment of its event begins: of a look that
 another event of that moment changed already, what it covered before (`TimelineRun::before`). It reads them from the looks and leaves those as they are. Playing and a jump take the same way.
-The review of #683 found five faults; four had one cause, that the first version read the covers at another place and by rules of its own. `eng_33_random_clips_give_the_light_of_faders_by_hand`
+The first review of #683 found five faults; four had one cause, that the first version read the covers at another place and by rules of its own. `eng_33_random_clips_give_the_light_of_faders_by_hand`
 finds that whole kind: random clips against the same faders moved by hand, on lamps and on cells (143 of 300 differed, now 0 of 12,000). It also found that two clips that meet let the look
 below flash through. Random jumps (`MEETS`) now have clips that meet and a chase.
 Found on the way and mended at the cause, also without a timeline: a list let go while a cue takes it between an intensity shape and a stored level went out with the square of what was left
 (`playback_layer`, since LGT-02).
 On a cell without a Dimmer channel a shape covers all at once, so `with_effect` fades it in from the light without it: its priority's own level and, of the light below, what only the shape hides.
 The second review found that two cases were not enough there; now it is one sum. `eng_31_random_shapes_come_in_and_go_without_a_step` finds that kind: 0 of 3000, 28 before, 6 on the engine before LGT-03. Two older steps it found are FIX-312 and FIX-313.
+The third review found that a list read no covers for cells it seemed to have already; that filter is gone (FIX-314).

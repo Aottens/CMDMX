@@ -2453,3 +2453,144 @@ fn tml_09_a_look_on_a_falling_line_that_a_chase_put_out_falls_from_where_it_was(
         }
     }
 }
+
+/// One event of a list by hand and on a timeline: the time in ms and the cue, `None` lets it go.
+type Went = (u32, Option<u32>);
+
+/// A random show of cue lists and memories whose cues hold a fixture, its cells or both: the light of a timeline, of the same Gos by
+/// hand, and of a jump. `None`: all the same.
+fn lists_by_hand_differs(seed: u64) -> Option<String> {
+    let d = &mut Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, Kind::Fixtures);
+    let length = 12_000;
+    let white = json!({"Colour": {"r": 1.0, "g": 1.0, "b": 1.0}});
+    let mut floor = json!({"id": 1, "priority": "Low", "cues": [{"number": 1, "values": {"3.1": white, "3.2": white}}, {"number": 2, "values": {}}]});
+    for of in ["1", "2", "3"] {
+        floor["cues"][0]["values"][of] = json!({"Dimmer": 1.0});
+    }
+    let options = |tracking: bool| json!({"tracking": tracking, "fader": "KillWithOff", "fire_first_cue": false, "loop": "StopOnFinal"});
+    floor["list"] = options(true);
+    let mut all = vec![floor];
+    let mut lines: Vec<Vec<Went>> = vec![vec![(0, Some(1))]];
+    for id in 2..=3 + d.below(3) {
+        let mut cues = Vec::new();
+        for number in 1..=3 {
+            let mut values = serde_json::Map::new();
+            for of in ["1", "2", "2.1", "2.2"] {
+                if d.one(3) {
+                    values.insert(of.into(), json!({"Dimmer": d.pick(&[0.0, 0.0, 0.5, 1.0])}));
+                }
+            }
+            let mut cue = json!({"number": number, "values": values, "fade_in": d.pick(&[0.0, 1.91, 3.91, 7.91])});
+            if d.one(4) {
+                cue["effects"] = json!([{"shape": {"Wave": "Square"}, "attributes": ["Dimmer"],
+                    "members": [d.pick(&["1", "2", "2.1"])],
+                    "blend": "Over", "params": {"size": 0.5, "bpm": 0.0, "mode": "Absolute"}}]);
+            }
+            cues.push(cue);
+        }
+        all.push(json!({"id": id, "priority": d.pick(&["Normal", "High", "High"]), "release_time": d.pick(&[0.0, 1.87]),
+            "list": options(true), "cues": cues}));
+        let (mut at, mut events, mut on) = (d.below(8) * 500 + 25 * id, Vec::new(), false);
+        for _ in 0..2 + d.below(4) {
+            let off = on && d.one(3);
+            events.push((at, (!off).then(|| 1 + d.below(3))));
+            on = !off;
+            at += 500 * (1 + d.below(5));
+        }
+        events.retain(|e| e.0 < length);
+        lines.push(events);
+    }
+    let mut next = 0;
+    let tracks: Vec<Json> = (lines.iter().zip(1..))
+        .map(|(events, id)| {
+            let cues: Vec<Json> = (events.iter())
+                .map(|(time, cue)| {
+                    next += 1;
+                    match cue {
+                        Some(n) => json!({"id": next, "time": time, "cue": f64::from(*n)}),
+                        None => json!({"id": next, "time": time}),
+                    }
+                })
+                .collect();
+            json!({"playback": id, "cues": cues})
+        })
+        .collect();
+    let tl = json!({"id": TL, "kind": "Timeline", "cues": [], "page": 20, "slot": 1,
+        "timeline": {"length": length, "tracks": tracks, "at_end": "Hold", "next_id": 50}});
+    let make = |with: Option<&Json>| {
+        let patch = vec![
+            json!({"id": 1, "profile": "mover", "universe": 1, "address": 1}),
+            json!({"id": 2, "profile": "duo", "universe": 1, "address": 5}),
+            json!({"id": 3, "profile": "bar", "universe": 1, "address": 8}),
+        ];
+        patched(patch, all.iter().chain(with).cloned().collect())
+    };
+    let out = |e: &Engine| [1, 5, 6, 7].map(|a| e.frame(1).unwrap().channel(a).unwrap());
+    let (mut hand, mut clips) = (make(None), make(Some(&tl)));
+    hand.tick(100.0);
+    clips.tick(100.0);
+    clips.timeline_play(TL, 100.0).unwrap();
+    let (mut by_hand, mut seen) = (Vec::new(), Vec::new());
+    for k in 0..length / 25 {
+        let now = 100.0 + f64::from(k) * TICK;
+        for (events, id) in lines.iter().zip(1..) {
+            for (_, cue) in events.iter().filter(|e| e.0 == k * 25) {
+                match cue {
+                    Some(n) => {
+                        hand.set_fader(id, 1.0, now).unwrap();
+                        hand.cuelist(
+                            Some(id),
+                            ListAction::Goto(CueNumber::from(f64::from(*n))),
+                            now,
+                        )
+                        .unwrap();
+                    }
+                    None => hand.release_playback(id, now).unwrap(),
+                }
+            }
+        }
+        hand.tick(now);
+        clips.tick(now);
+        by_hand.push(out(&hand));
+        seen.push(out(&clips));
+    }
+    for (k, got) in seen.iter().enumerate() {
+        let near = &by_hand[k.saturating_sub(2)..(k + 3).min(by_hand.len())];
+        for (at, got) in got.iter().enumerate() {
+            let low = near.iter().map(|o| o[at]).min().unwrap().saturating_sub(8);
+            let high = near.iter().map(|o| o[at]).max().unwrap().saturating_add(8);
+            if !(low..=high).contains(got) {
+                return Some(format!(
+                    "at {}: by hand {:?}, timeline {:?}",
+                    k * 25,
+                    by_hand[k],
+                    seen[k]
+                ));
+            }
+        }
+    }
+    let k = d.below(length / 25);
+    let mut jump = make(Some(&tl));
+    jump.tick(100.0);
+    jump.timeline_play(TL, 100.0).unwrap();
+    jump.timeline_seek(TL, f64::from(k) * TICK, 100.0).unwrap();
+    jump.tick(100.0);
+    let (a, b) = (seen[k as usize], out(&jump));
+    let same = a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1);
+    (!same).then(|| format!("to {}: played {a:?}, jumped {b:?}", k * 25))
+}
+
+/// The third review of #683: a list that holds a whole fixture takes one of its cells over as by hand. `GO_SHOWS` plays more.
+#[test]
+fn eng_33_random_lists_give_the_light_of_the_same_gos_by_hand() {
+    let shows = std::env::var("GO_SHOWS").map_or(100, |s| s.parse().unwrap());
+    let wrong: Vec<_> = (1..=shows)
+        .filter_map(|s| lists_by_hand_differs(s).map(|w| (s, w)))
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "{} of {shows} shows differ: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(5)]
+    );
+}
