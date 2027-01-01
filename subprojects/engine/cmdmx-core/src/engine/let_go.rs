@@ -25,7 +25,7 @@ pub(super) struct Fall {
 }
 
 impl Fall {
-    fn progress(&self, now: Timestamp) -> f32 {
+    pub(super) fn progress(&self, now: Timestamp) -> f32 {
         fade_progress(self.start.map_or(0.0, |s| (now - s) as f32), self.duration)
     }
 

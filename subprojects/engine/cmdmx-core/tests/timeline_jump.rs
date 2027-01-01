@@ -38,6 +38,8 @@ const GROUPS: u64 = 3 << 32;
 const CLIP_LISTS: u64 = 4 << 32;
 /// From this one on cues also have effects that stand still: levels, dips and movement (FIX-285).
 const EFFECTS: u64 = 5 << 32;
+/// From here on whatever a clip does falls on whole seconds, so that events of several tracks meet, and a chase plays along.
+const MEETS: u64 = 6 << 32;
 
 fn engine_of(fixtures: u32, playbacks: Vec<Json>) -> Engine {
     let patch: Vec<Json> = (1..=fixtures)
@@ -75,6 +77,11 @@ fn patched(patch: Vec<Json>, playbacks: Vec<Json>) -> Engine {
              "attributes": [{"name": "White", "group": "C", "kind": "Ltp", "channel": 8, "emitter": true}]},
             {"colour": {"system": "RGB", "components": [{"channel": 9}, {"channel": 10}, {"channel": 11}]},
              "attributes": [{"name": "White", "group": "C", "kind": "Ltp", "channel": 12, "emitter": true}]}
+        ]}]}, "duo": {"modes": [{"name": "3ch", "footprint": 3, "attributes": [
+            {"name": "Dimmer", "group": "I", "kind": "Htp", "channel": 1}
+        ], "cells": [
+            {"attributes": [{"name": "Dimmer", "group": "I", "kind": "Htp", "channel": 2}]},
+            {"attributes": [{"name": "Dimmer", "group": "I", "kind": "Htp", "channel": 3}]}
         ]}]}},
         "patch": patch, "playbacks": playbacks, "expect": []
     }))
@@ -92,12 +99,14 @@ enum Kind {
     Groups,
     ClipLists,
     Effects,
+    Meets,
     Cells,
     Maps,
 }
 
 fn kind(seed: u64) -> Kind {
     match seed {
+        MEETS.. => Kind::Meets,
         EFFECTS.. => Kind::Effects,
         CLIP_LISTS.. => Kind::ClipLists,
         GROUPS.. => Kind::Groups,
@@ -233,9 +242,6 @@ fn playback(d: &mut Dice, id: u32) -> Json {
         "id": id, "release_time": d.pick(&TIMES),
         "priority": d.pick(&["Normal", "Normal", "Normal", "High"])
     });
-    if d.1 == Kind::Effects {
-        pb["priority"] = json!("Normal"); // over a look of lower priority a jump is LGT-03's (ENG-33)
-    }
     if d.1 == Kind::Groups && !d.one(4) {
         pb["group"] = json!(1 + d.below(2));
     }
@@ -275,12 +281,28 @@ fn playback(d: &mut Dice, id: u32) -> Json {
 fn show(seed: u64, playbacks: u32, length: u32, items: u32) -> Engine {
     let d = &mut Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, kind(seed));
     let mut all: Vec<Json> = (1..=playbacks).map(|id| playback(d, id)).collect();
+    let meets = d.1 == Kind::Meets;
+    let grid = if meets { 1_000 } else { 1 };
+    if meets {
+        // On a fixture that `same_after_jump` leaves out: a chase starts at its beginning after a jump (TML-09).
+        let step = |level: f32| json!({"values": {FIXTURES.to_string(): {"Dimmer": level}}});
+        let id = d.below(playbacks + 1) + 1;
+        all.retain(|p| p["id"] != json!(id));
+        all.push(json!({"id": id, "kind": "Chase", "priority": d.pick(&["Normal", "High"]), "release_time": d.pick(&TIMES),
+            "cues": [step(d.level()), step(d.level())]}));
+    }
     let mut tracks = Vec::new();
     let mut next_id = 1;
     for pb in &all {
         let list = pb.get("list").is_some() && !(d.1 == Kind::ClipLists && d.one(2));
         let mut times: Vec<u32> = (0..1 + items / playbacks)
-            .map(|_| if d.one(6) { 0 } else { d.below(length) })
+            .map(|_| {
+                if d.one(6) {
+                    0
+                } else {
+                    d.below(length) / grid * grid
+                }
+            })
             .collect();
         times.sort_unstable();
         times.dedup();
@@ -302,7 +324,7 @@ fn show(seed: u64, playbacks: u32, length: u32, items: u32) -> Engine {
             let long = match d.below(4) {
                 0 => room,
                 1 => room + 700,
-                _ => 1 + d.below(room.max(1)),
+                _ => (1 + d.below(room.max(1))).next_multiple_of(grid),
             }
             .max(1);
             let mut points = vec![json!([0, d.level()])];
@@ -407,11 +429,19 @@ fn same_after_jump(seed: u64, playbacks: u32, length: u32, items: u32) {
             f64::from(d.below(length)) / 1000.0
         };
         let after = (end - t).min(3.0);
-        let expected = played(&mut show(seed, playbacks, length, items), t, after);
-        let from_start = jumped(&mut show(seed, playbacks, length, items), 0.0, t, after);
+        let seen = |mut frames: Vec<Vec<u8>>| {
+            if kind(seed) == Kind::Meets {
+                let but_the_chase = 4 * (FIXTURES as usize - 1);
+                frames.iter_mut().for_each(|f| f.truncate(but_the_chase));
+            }
+            frames
+        };
+        let make = || show(seed, playbacks, length, items);
+        let expected = seen(played(&mut make(), t, after));
+        let from_start = seen(jumped(&mut make(), 0.0, t, after));
         close(&expected, &from_start, &format!("show {seed}, to {t}"));
         let before = f64::from(d.below(length)) / 1000.0;
-        let elsewhere = jumped(&mut show(seed, playbacks, length, items), before, t, after);
+        let elsewhere = seen(jumped(&mut make(), before, t, after));
         close(
             &expected,
             &elsewhere,
@@ -492,6 +522,388 @@ fn tml_09_also_with_effects_in_the_cues() {
     }
 }
 
+/// ENG-30, ENG-33: once a jump and playing took another way to one letting go: a list released while a cue takes it from a
+/// shape to a stored level went out with the square of what was left.
+#[test]
+fn tml_09_let_go_on_the_way_from_a_shape_to_a_level() {
+    for k in [307, 435, 462, 1129, 1132, 1493, 2829, 2970] {
+        same_after_jump(EFFECTS + k, 1 + (k % 6) as u32, 20_000, 12);
+    }
+}
+
+/// ENG-33: a clip that goes to 0 while an older one is still open: its look fires again there, from the covers of then.
+#[test]
+fn tml_09_a_clip_that_ends_over_an_older_one() {
+    same_after_jump(3681, 4, 20_000, 12);
+    same_after_jump(GROUPS + 3146, 3, 20_000, 12);
+    same_after_jump(CLIP_LISTS + 3680, 3, 20_000, 12);
+    // The end of a clip and the start of the next are in two ticks here.
+    same_after_jump(GROUPS + 10305, 4, 20_000, 12);
+}
+
+/// A look on fixture 1 with its clip, up from the first moment to the end: (id, priority, level, fade in, clip).
+type Lit = (u32, &'static str, f32, f64, (u32, u32));
+
+/// Fixture 1 (of 255) at each moment, played there and after a jump there, which must be the same.
+fn lit(looks: &[Lit], at: &[f64]) -> Vec<u8> {
+    let make = || {
+        let mut all: Vec<Json> = (looks.iter())
+            .map(|(id, priority, level, fade, _)| {
+                json!({"id": id, "priority": priority, "release_time": 2.0, "fader_mode": 1,
+                    "cues": [{"values": {"1": {"Dimmer": level}}, "fade_in": fade, "fade_out": 1.0}]})
+            })
+            .collect();
+        let tracks: Vec<Json> = (looks.iter())
+            .map(|(id, .., (from, to))| {
+                json!({"playback": id, "clips": [{"id": id, "start": from, "points": [[0, 1.0], [to - from, 1.0]]}]})
+            })
+            .collect();
+        all.push(
+            json!({"id": TL, "kind": "Timeline", "cues": [], "page": 20, "slot": 1,
+            "timeline": {"length": 20_000, "tracks": tracks, "at_end": "Hold", "next_id": 50}}),
+        );
+        engine_of(FIXTURES, all)
+    };
+    (at.iter())
+        .map(|&t| {
+            let play = played(&mut make(), t, 0.0)[0][0];
+            let jump = jumped(&mut make(), 0.0, t, 0.0)[0][0];
+            assert!(
+                play.abs_diff(jump) <= 1,
+                "at {t}: played {play}, jumped {jump}"
+            );
+            play
+        })
+        .collect()
+}
+
+fn near(got: &[u8], want: &[f64]) {
+    for (g, w) in got.iter().zip(want) {
+        assert!(
+            (f64::from(*g) - w * 2.55).abs() <= 3.0,
+            "{got:?}, not {want:?} %"
+        );
+    }
+}
+
+/// FIX-284: a clip of a higher priority fades over the look below as any playback does, up and down.
+#[test]
+fn eng_33_a_clip_of_a_higher_priority_fades_over_the_look_below() {
+    let looks = [
+        (1, "Normal", 1.0, 0.0, (0, 20_000)),
+        (2, "High", 0.2, 4.0, (2_000, 10_000)),
+    ];
+    let got = lit(&looks, &[1.0, 3.0, 4.0, 5.0, 6.0, 9.0, 10.5, 12.0]);
+    near(&got, &[100.0, 80.0, 60.0, 40.0, 20.0, 20.0, 60.0, 100.0]);
+}
+
+/// ENG-29, *Changing over*: while two clips of one priority relieve each other the look below stays hidden, also after a
+/// jump between the two.
+#[test]
+fn eng_33_two_clips_of_one_priority_relieve_each_other_over_a_look_below() {
+    let looks = [
+        (1, "Normal", 1.0, 0.0, (0, 20_000)),
+        (2, "High", 0.0, 0.0, (1_000, 6_000)),
+        (3, "High", 0.0, 4.0, (5_000, 15_000)),
+    ];
+    let got = lit(&looks, &[2.0, 5.5, 6.5, 7.5, 8.5, 9.5]);
+    near(&got, &[0.0; 6]);
+}
+
+/// Shows where clips of several tracks meet and a chase plays along.
+#[test]
+fn tml_09_also_where_clips_meet_and_beside_a_chase() {
+    for seed in 1..=60 {
+        same_after_jump(MEETS + seed, 1 + (seed % 6) as u32, 20_000, 12);
+    }
+}
+
+/// A chase starts at the jump, but what the other looks do meanwhile counts from its clip.
+#[test]
+fn tml_09_a_chase_on_the_way_moves_no_other_look() {
+    let look = json!({"id": 1, "fader_mode": 1, "cues": [{"fade_in": 8.0, "fade_out": 8.0,
+        "values": {"1": {"Dimmer": 1.0}, "2": {"Dimmer": 1.0}}}]});
+    let step = |l: f32| json!({"values": {"2": {"Dimmer": l}}});
+    let chase = json!({"id": 2, "kind": "Chase", "cues": [step(1.0), step(0.5)]});
+    let clip = |id: u32, from: u32, to: u32| json!({"playback": id, "clips": [{"id": id, "start": from, "points": [[0, 1.0], [to - from, 1.0]]}]});
+    let tl = json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9,
+        "tracks": [clip(1, 0, 4_000), clip(2, 2_000, 15_000)]}});
+    for t in [4.5, 6.0, 8.0] {
+        let make = || engine_of(FIXTURES, vec![look.clone(), chase.clone(), tl.clone()]);
+        let (a, b) = (
+            played(&mut make(), t, 0.0),
+            jumped(&mut make(), 0.0, t, 0.0),
+        );
+        close(
+            &[a[0][..4].to_vec()],
+            &[b[0][..4].to_vec()],
+            &format!("to {t}"),
+        );
+    }
+}
+
+/// A clip that starts while the line of another look reaches 0: what that one leaves is of that moment.
+#[test]
+fn tml_09_a_clip_that_starts_as_another_ends_leaves_it_its_own_values() {
+    for mode in [0, 1, 2] {
+        let a = json!({"id": 2, "fader_mode": mode, "release_time": 4.0, "release_mask": ["P"],
+            "cues": [{"fade_in": 8.0, "values": {"1": {"Dimmer": 1.0, "Pan": 1.0}}}]});
+        let b = json!({"id": 1, "values": {"1": {"Dimmer": 0.5}}});
+        let tl = json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9, "tracks": [
+            {"playback": 1, "clips": [{"id": 1, "start": 5_000, "points": [[0, 1.0], [9_000, 1.0]]}]},
+            {"playback": 2, "clips": [{"id": 2, "start": 0, "points": [[0, 1.0], [4_000, 1.0], [5_000, 0.0]]}]}]}});
+        for t in [5.0, 5.5, 7.0] {
+            let make = || engine_of(FIXTURES, vec![b.clone(), a.clone(), tl.clone()]);
+            let (a, b) = (
+                played(&mut make(), t, 0.0),
+                jumped(&mut make(), 0.0, t, 0.0),
+            );
+            close(&a, &b, &format!("mode {mode}, to {t}"));
+        }
+    }
+}
+
+/// A clip: its start and its points, in ms.
+type Line = (u32, Vec<(u32, f32)>);
+
+/// A random show of looks on a lamp, a bar whose cells have a Dimmer of their own and one whose cells have none, a clip
+/// or two each: what the clips give, what faders moved by hand along the same lines give, and a jump. Some shows loop, have a chase, a muted track or a track that a hand takes. `None`: all the same.
+fn by_hand_differs(seed: u64) -> Option<String> {
+    let d = &mut Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, Kind::Fixtures);
+    let length = 10_000;
+    let turns = d.one(2);
+    let rounds = if turns { 3 } else { 1 };
+    // TML-10: a muted track does nothing; a hand that takes a track has it from then on. What a hand runs does not count for
+    // *Changing over* on the timeline (ENG-33), so that look has a priority of its own and no cells.
+    let muted = d.one(4).then(|| 2 + d.below(3));
+    let taken = (!turns && d.one(4)).then_some(2);
+    let mut chases = false;
+    let white = |cell: &str| json!({cell: {"Colour": {"r": 1.0, "g": 1.0, "b": 1.0}}});
+    let mut floor = json!({"id": 1, "priority": "Low", "values": white("3.1")});
+    floor["values"]["3.2"] = white("3.2")["3.2"].clone();
+    for of in ["1", "2", "3"] {
+        floor["values"][of] = json!({"Dimmer": 1.0});
+    }
+    let mut all = vec![floor];
+    let mut lines: Vec<Vec<Line>> = vec![vec![(0, vec![(0, 1.0), (length, 1.0)])]];
+    for id in 2..=3 + d.below(3) {
+        let mut values = serde_json::Map::new();
+        for of in ["1", "2", "2.1", "2.2", "3", "3.1", "3.2"] {
+            if d.one(2) && !(taken == Some(id) && of.contains('.')) {
+                values.insert(of.into(), json!({"Dimmer": d.pick(&[0.0, 0.0, 0.5, 1.0])}));
+            }
+        }
+        let on_cells = values.keys().any(|of| of.contains('.'));
+        let mut cue =
+            json!({"values": values, "fade_in": d.pick(&[0.0, 2.0, 4.0]), "fade_out": 0.0});
+        if d.one(4) {
+            cue["effects"] = json!([{"shape": {"Wave": "Square"}, "attributes": ["Dimmer"],
+                "members": [if taken == Some(id) { "1" } else { d.pick(&["1", "2", "2.1", "3.1"]) }],
+                "blend": "Over", "params": {"size": 0.5, "bpm": 0.0, "mode": "Absolute"}}]);
+        }
+        let prio = d.pick(&["Normal", "High", "High"]);
+        let prio = if taken == Some(id) { "VeryHigh" } else { prio };
+        all.push(
+            json!({"id": id, "priority": prio, "release_time": d.pick(&[0.0, 2.0]),
+            "fader_mode": d.pick(&[0, 1]), "cues": [cue]}),
+        );
+        if d.one(6) {
+            chases = true;
+            let step = |l: f32| json!({"values": {"1": {"Dimmer": l}, "2": {"Dimmer": 1.0 - l}}});
+            if let Some(look) = all.last_mut() {
+                look["kind"] = json!("Chase");
+                look["cues"] = json!([step(1.0), step(0.0)]);
+            }
+        }
+        let mut clips: Vec<Line> = Vec::new();
+        let mut from = d.below(8) * 500;
+        for _ in 0..1 + d.below(2) {
+            let mut points = vec![(0, d.pick(&[1.0, 1.0, 0.5]))];
+            let (mut at, more) = (0, d.below(3));
+            for k in 0..=more {
+                at += 500 * (1 + d.below(5));
+                // Nor does it on a cell, which is out of play for that tick.
+                let low = if k < more && on_cells { 0.5 } else { 0.0 };
+                let level = d.pick(&[low, 0.5, 1.0, 1.0]);
+                // A hand that touches 0 comes up a tick later than a line does: at a moment of its own.
+                let alone = if k < more && level == 0.0 { 50 * id } else { 0 };
+                points.push((at + alone, level));
+            }
+            if from + at < length {
+                clips.push((from, points));
+            }
+            from += at + 500 * (1 + d.below(4));
+        }
+        // Where a round ends one look relieves another: one starts at 0, one ends at the end or runs on past it.
+        let alone = clips.len() == 1 || clips.first().is_some_and(|c| c.0 > 0);
+        if turns && d.one(2) {
+            let first = clips.first().map_or(0, |c| c.0);
+            clips.iter_mut().for_each(|c| c.0 -= first);
+        } else if let Some(c) = clips.last_mut().filter(|_| turns && alone) {
+            c.0 = length - c.1.last().unwrap().0 + d.pick(&[0, 0, 500]);
+        }
+        lines.push(clips);
+    }
+    let mut next = 0;
+    let tracks: Vec<Json> = (lines.iter().zip(1..))
+        .map(|(clips, id)| {
+            let clips: Vec<Json> = (clips.iter())
+                .map(|(start, points)| {
+                    next += 1;
+                    json!({"id": next, "start": start, "points": points})
+                })
+                .collect();
+            json!({"playback": id, "clips": clips})
+        })
+        .collect();
+    let tl = json!({"id": TL, "kind": "Timeline", "cues": [], "page": 20, "slot": 1,
+        "timeline": {"length": length, "tracks": tracks, "at_end": if turns { "Loop" } else { "Hold" }, "next_id": 50}});
+    let make = |with: Option<&Json>| {
+        let patch = vec![
+            json!({"id": 1, "profile": "mover", "universe": 1, "address": 1}),
+            json!({"id": 2, "profile": "duo", "universe": 1, "address": 5}),
+            json!({"id": 3, "profile": "bar", "universe": 1, "address": 8}),
+        ];
+        patched(patch, all.iter().chain(with).cloned().collect())
+    };
+    let level = |clips: &[Line], ms: u32| {
+        let clip = clips
+            .iter()
+            .find(|c| c.0 <= ms && ms < c.0 + c.1.last().unwrap().0);
+        clip.map_or(0.0, |(start, points)| {
+            let at = ms - start;
+            let w = points
+                .windows(2)
+                .find(|w| w[0].0 <= at && at < w[1].0)
+                .unwrap();
+            w[0].1 + (w[1].1 - w[0].1) * (at - w[0].0) as f32 / (w[1].0 - w[0].0) as f32
+        })
+    };
+    // Every output but the colours that only follow the cell's own intensity.
+    let out = |e: &Engine| [1, 5, 6, 7, 8, 12, 16].map(|a| e.frame(1).unwrap().channel(a).unwrap());
+    let (mut hand, mut clips) = (make(None), make(Some(&tl)));
+    hand.tick(100.0);
+    clips.tick(100.0);
+    let mute = |e: &mut Engine| {
+        if let Some(id) = muted.filter(|id| *id as usize <= lines.len()) {
+            e.timeline_mute(TL, id, true).unwrap();
+        }
+    };
+    mute(&mut clips);
+    clips.timeline_play(TL, 100.0).unwrap();
+    // After its last clip began.
+    let taken_at = taken.map(|id| {
+        let from = lines[id as usize - 1].last().map_or(0, |c| c.0) / 25 + 4 + d.below(40);
+        (id, from, d.pick(&[0.0, 0.5, 1.0]))
+    });
+    let (mut by_hand, mut seen) = (Vec::new(), Vec::new());
+    for k in 0..rounds * length / 25 {
+        let now = 100.0 + f64::from(k) * TICK;
+        for (line, id) in lines.iter().zip(1..).filter(|(_, id)| muted != Some(*id)) {
+            let at = match taken_at {
+                Some((of, from, to)) if of == id && k >= from => {
+                    if k == from {
+                        clips.set_fader(id, to, now).unwrap();
+                    }
+                    to
+                }
+                _ => level(line, k * 25 % length),
+            };
+            hand.set_fader(id, at, now).unwrap();
+        }
+        hand.tick(now);
+        clips.tick(now);
+        by_hand.push(out(&hand));
+        seen.push(out(&clips));
+    }
+    for (k, got) in seen.iter().enumerate() {
+        // A hand comes a tick later (up to 26 of 255 on the steepest line), and at 0 it lets go for a tick where a line that rises again does not.
+        let near = &by_hand[k.saturating_sub(2)..(k + 3).min(by_hand.len())];
+        for (at, got) in got.iter().enumerate() {
+            let low = near.iter().map(|o| o[at]).min().unwrap().saturating_sub(27);
+            let high = near.iter().map(|o| o[at]).max().unwrap().saturating_add(27);
+            if !(low..=high).contains(got) {
+                return Some(format!(
+                    "at {}: by hand {:?}, clips {:?}",
+                    k * 25,
+                    by_hand[k],
+                    seen[k]
+                ));
+            }
+        }
+    }
+    // TML-09: a chase starts at its beginning, and a hand has lost what it took.
+    if chases || taken.is_some() {
+        return None;
+    }
+    let k = d.below(length / 25);
+    let mut jump = make(Some(&tl));
+    mute(&mut jump);
+    jump.tick(100.0);
+    jump.timeline_play(TL, 100.0).unwrap();
+    jump.timeline_seek(TL, f64::from(k) * TICK, 100.0).unwrap();
+    jump.tick(100.0);
+    let (a, b) = (seen[k as usize], out(&jump));
+    let same = a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1);
+    (!same).then(|| format!("to {}: played {a:?}, jumped {b:?}", k * 25))
+}
+
+/// ENG-33: what a timeline drives gives the light of the same faders by hand, on lamps and on cells; `HAND_SHOWS` sets how many.
+#[test]
+fn eng_33_random_clips_give_the_light_of_faders_by_hand() {
+    let shows = std::env::var("HAND_SHOWS").map_or(100, |n| n.parse().unwrap());
+    let bad: Vec<_> = (1..=shows)
+        .filter_map(|s| by_hand_differs(s).map(|why| (s, why)))
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "{} of {shows} shows differ: {:#?}",
+        bad.len(),
+        &bad[..bad.len().min(8)]
+    );
+}
+
+/// ENG-29, *Changing over*: two clips that meet, without a release time: the look below does not flash through.
+#[test]
+fn eng_33_two_clips_that_meet_keep_the_look_below_hidden() {
+    for mode in [0, 1, 2] {
+        let look = |id: u32, priority: &str, level: f32, fade: f64| {
+            json!({"id": id, "priority": priority, "release_time": 0.0, "fader_mode": mode,
+                "cues": [{"fade_in": fade, "values": {"1": {"Dimmer": level}}}]})
+        };
+        // Whichever track comes first.
+        for (a, b) in [(2, 3), (3, 2)] {
+            let tl = json!({"id": TL, "kind": "Timeline", "cues": [], "timeline": {"length": 20_000, "next_id": 9, "tracks": [
+                {"playback": 1, "clips": [{"id": 1, "start": 0, "points": [[0, 1.0], [20_000, 1.0]]}]},
+                {"playback": a, "clips": [{"id": 2, "start": 1_000, "points": [[0, 1.0], [4_000, 1.0]]}]},
+                {"playback": b, "clips": [{"id": 3, "start": 5_000, "points": [[0, 1.0], [9_000, 1.0]]}]}]}});
+            let all = vec![
+                look(1, "Normal", 1.0, 0.0),
+                look(2, "High", 0.0, 0.0),
+                look(3, "High", 0.0, 0.0),
+                tl,
+            ];
+            let make = || {
+                let mut all = all.clone();
+                all[b as usize - 1]["cues"][0]["fade_in"] =
+                    json!(if mode == 2 { 0.0 } else { 4.0 });
+                engine_of(FIXTURES, all)
+            };
+            for t in [4.5, 5.0, 5.5, 7.0, 9.5] {
+                let (played, jumped) = (
+                    played(&mut make(), t, 0.0),
+                    jumped(&mut make(), 0.0, t, 0.0),
+                );
+                assert_eq!(
+                    (played[0][0], jumped[0][0]),
+                    (0, 0),
+                    "mode {mode}, {a} then {b}, at {t}"
+                );
+            }
+        }
+    }
+}
+
 /// The same over many more shows, a minute or two on all cores: by hand, with
 /// `--release -- --ignored`. `FROM` and `TO` choose other seeds.
 #[test]
@@ -518,6 +930,13 @@ fn tml_09_over_many_shows() {
             });
         }
     });
+}
+
+/// How many plain shows differ, and which: by hand as above.
+#[test]
+#[ignore]
+fn tml_09_over_many_plain_shows() {
+    over_many(0);
 }
 
 /// How many shows with cells differ, and which: by hand as above; `FROM` and `TO` count from `CELLS`.
@@ -553,6 +972,13 @@ fn tml_09_over_many_shows_with_clips_on_lists() {
 #[ignore]
 fn tml_09_over_many_shows_with_effects() {
     over_many(EFFECTS);
+}
+
+/// The same where clips meet and a chase plays along, counted from `MEETS`.
+#[test]
+#[ignore]
+fn tml_09_over_many_shows_where_clips_meet() {
+    over_many(MEETS);
 }
 
 fn over_many(first: u64) {
@@ -2078,4 +2504,148 @@ fn tml_09_a_look_on_a_falling_line_that_a_chase_put_out_falls_from_where_it_was(
             close(&expected, &got, &format!("from {from} to {t}"));
         }
     }
+}
+
+/// One event of a list by hand and on a timeline: the time in ms and the cue, `None` lets it go.
+type Went = (u32, Option<u32>);
+
+/// A random show of cue lists and memories whose cues hold a fixture, its cells or both: the light of a timeline, of the same Gos by
+/// hand, and of a jump. `None`: all the same.
+fn lists_by_hand_differs(seed: u64) -> Option<String> {
+    let d = &mut Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, Kind::Fixtures);
+    let length = 12_000;
+    let turns = d.one(2);
+    let rounds = if turns { 3 } else { 1 };
+    let white = json!({"Colour": {"r": 1.0, "g": 1.0, "b": 1.0}});
+    let mut floor = json!({"id": 1, "priority": "Low", "cues": [{"number": 1, "values": {"3.1": white, "3.2": white}}, {"number": 2, "values": {}}]});
+    for of in ["1", "2", "3"] {
+        floor["cues"][0]["values"][of] = json!({"Dimmer": 1.0});
+    }
+    let options = |tracking: bool| json!({"tracking": tracking, "fader": "KillWithOff", "fire_first_cue": false, "loop": "StopOnFinal"});
+    floor["list"] = options(true);
+    let mut all = vec![floor];
+    let mut lines: Vec<Vec<Went>> = vec![vec![(0, Some(1))]];
+    // No fade ends in the tick of a Go: by hand that reads the tick before, on a timeline its own moment.
+    for id in 2..=3 + d.below(3) {
+        let mut cues = Vec::new();
+        for number in 1..=3 {
+            let mut values = serde_json::Map::new();
+            for of in ["1", "2", "2.1", "2.2"] {
+                if d.one(3) {
+                    values.insert(of.into(), json!({"Dimmer": d.pick(&[0.0, 0.0, 0.5, 1.0])}));
+                }
+            }
+            let mut cue = json!({"number": number, "values": values, "fade_in": d.pick(&[0.0, 1.84, 3.84, 7.84])});
+            if d.one(4) {
+                cue["effects"] = json!([{"shape": {"Wave": "Square"}, "attributes": ["Dimmer"],
+                    "members": [d.pick(&["1", "2", "2.1"])],
+                    "blend": "Over", "params": {"size": 0.5, "bpm": 0.0, "mode": "Absolute"}}]);
+            }
+            cues.push(cue);
+        }
+        all.push(json!({"id": id, "priority": d.pick(&["Normal", "High", "High"]), "release_time": d.pick(&[0.0, 1.84]),
+            "list": options(true), "cues": cues}));
+        let (mut at, mut events, mut on) = (d.below(8) * 500 + 25 * id, Vec::new(), false);
+        for _ in 0..2 + d.below(4) {
+            let off = on && d.one(3);
+            events.push((at, (!off).then(|| 1 + d.below(3))));
+            on = !off;
+            at += 500 * (1 + d.below(5));
+        }
+        events.retain(|e| e.0 < length);
+        lines.push(events);
+    }
+    let mut next = 0;
+    let tracks: Vec<Json> = (lines.iter().zip(1..))
+        .map(|(events, id)| {
+            let cues: Vec<Json> = (events.iter())
+                .map(|(time, cue)| {
+                    next += 1;
+                    match cue {
+                        Some(n) => json!({"id": next, "time": time, "cue": f64::from(*n)}),
+                        None => json!({"id": next, "time": time}),
+                    }
+                })
+                .collect();
+            json!({"playback": id, "cues": cues})
+        })
+        .collect();
+    let tl = json!({"id": TL, "kind": "Timeline", "cues": [], "page": 20, "slot": 1,
+        "timeline": {"length": length, "tracks": tracks, "at_end": if turns { "Loop" } else { "Hold" }, "next_id": 50}});
+    let make = |with: Option<&Json>| {
+        let patch = vec![
+            json!({"id": 1, "profile": "mover", "universe": 1, "address": 1}),
+            json!({"id": 2, "profile": "duo", "universe": 1, "address": 5}),
+            json!({"id": 3, "profile": "bar", "universe": 1, "address": 8}),
+        ];
+        patched(patch, all.iter().chain(with).cloned().collect())
+    };
+    let out = |e: &Engine| [1, 5, 6, 7].map(|a| e.frame(1).unwrap().channel(a).unwrap());
+    let (mut hand, mut clips) = (make(None), make(Some(&tl)));
+    hand.tick(100.0);
+    clips.tick(100.0);
+    clips.timeline_play(TL, 100.0).unwrap();
+    let (mut by_hand, mut seen) = (Vec::new(), Vec::new());
+    for k in 0..rounds * length / 25 {
+        let now = 100.0 + f64::from(k) * TICK;
+        for (events, id) in lines.iter().zip(1..) {
+            for (_, cue) in events.iter().filter(|e| e.0 == k * 25 % length) {
+                match cue {
+                    Some(n) => {
+                        hand.set_fader(id, 1.0, now).unwrap();
+                        hand.cuelist(
+                            Some(id),
+                            ListAction::Goto(CueNumber::from(f64::from(*n))),
+                            now,
+                        )
+                        .unwrap();
+                    }
+                    None => hand.release_playback(id, now).unwrap(),
+                }
+            }
+        }
+        hand.tick(now);
+        clips.tick(now);
+        by_hand.push(out(&hand));
+        seen.push(out(&clips));
+    }
+    for (k, got) in seen.iter().enumerate() {
+        let near = &by_hand[k.saturating_sub(2)..(k + 3).min(by_hand.len())];
+        for (at, got) in got.iter().enumerate() {
+            let low = near.iter().map(|o| o[at]).min().unwrap().saturating_sub(8);
+            let high = near.iter().map(|o| o[at]).max().unwrap().saturating_add(8);
+            if !(low..=high).contains(got) {
+                return Some(format!(
+                    "at {}: by hand {:?}, timeline {:?}",
+                    k * 25,
+                    by_hand[k],
+                    seen[k]
+                ));
+            }
+        }
+    }
+    let k = d.below(length / 25);
+    let mut jump = make(Some(&tl));
+    jump.tick(100.0);
+    jump.timeline_play(TL, 100.0).unwrap();
+    jump.timeline_seek(TL, f64::from(k) * TICK, 100.0).unwrap();
+    jump.tick(100.0);
+    let (a, b) = (seen[k as usize], out(&jump));
+    let same = a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1);
+    (!same).then(|| format!("to {}: played {a:?}, jumped {b:?}", k * 25))
+}
+
+/// The third review of #683: a list that holds a whole fixture takes one of its cells over as by hand. `GO_SHOWS` plays more.
+#[test]
+fn eng_33_random_lists_give_the_light_of_the_same_gos_by_hand() {
+    let shows = std::env::var("GO_SHOWS").map_or(100, |s| s.parse().unwrap());
+    let wrong: Vec<_> = (1..=shows)
+        .filter_map(|s| lists_by_hand_differs(s).map(|w| (s, w)))
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "{} of {shows} shows differ: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(5)]
+    );
 }

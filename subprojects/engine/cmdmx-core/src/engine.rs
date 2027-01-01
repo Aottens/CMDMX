@@ -1274,8 +1274,11 @@ impl Light {
         }
     }
 
-    fn level(&self, priority: Priority) -> f32 {
-        self.slots.get(priority as usize).map_or(0.0, |s| s.0)
+    /// The level and the cover of a priority, and the light below it.
+    fn at(&self, priority: Priority) -> (f32, f32, f32) {
+        let (own, below) = (priority as usize, self.ground);
+        let (level, cover) = self.slots.get(own).copied().unwrap_or_default();
+        (level, cover, over(below, self.slots.iter().take(own)))
     }
 
     fn covers(&self) -> [f32; 5] {
@@ -1284,9 +1287,7 @@ impl Light {
 
     /// ENG-28: the one rule, from the lowest priority up.
     fn fold(&self) -> f32 {
-        (self.slots.iter()).fold(self.ground, |light, &(level, cover)| {
-            (level + (1.0 - cover) * light).min(1.0)
-        })
+        over(self.ground, self.slots.iter())
     }
 
     /// FX-106: each priority's level times the dips that reach it, the ground by all of them; returns the lowest
@@ -1315,6 +1316,13 @@ impl Light {
         }
         by
     }
+}
+
+/// ENG-28: `light` with the levels and covers of `slots` over it, one after the other.
+fn over<'a>(light: f32, slots: impl Iterator<Item = &'a (f32, f32)>) -> f32 {
+    slots.fold(light, |light, (level, cover)| {
+        (level + (1.0 - cover) * light).min(1.0)
+    })
 }
 
 /// ENG-29: the widest covers of each priority of `covers` and `more`.
@@ -1358,8 +1366,7 @@ fn htp_cover(
     now: Timestamp,
 ) -> f32 {
     let m = state.out_master();
-    // ENG-29. ponytail: a timeline drives at cover 1 until it follows ENG-33 (LGT-03).
-    if full || state.over.is_some() {
+    if full {
         if m > 0.0 {
             state.left()
         } else {
@@ -1385,10 +1392,8 @@ fn shape_cover(
     let (Some(playback), Some(state)) = (src.playback(l.id), src.state(l.id)) else {
         return 1.0;
     };
-    // FX-46: a shape that does not follow the master covers like its level: all of it. ponytail:
-    // a timeline drives at cover 1 until it follows ENG-33 (LGT-03).
-    let loose = !matches!(playback.shape_size, ShapeSize::Fader | ShapeSize::HtpFader)
-        || state.over.is_some();
+    // FX-46: a shape that does not follow the master covers like its level: all of it.
+    let loose = !matches!(playback.shape_size, ShapeSize::Fader | ShapeSize::HtpFader);
     if !is_list(playback) {
         if loose {
             return state.left();
@@ -13440,10 +13445,15 @@ impl Engine {
 
     /// FX-82: the cells the maps of the running cue effects drive; FX-106: and the dips.
     fn map_cells(&self) -> impl Iterator<Item = Item> + '_ {
-        let runs = (self.cue_fx.values())
+        (self.cue_fx.values())
             .chain(self.falls.iter().map(|f| &f.fx))
-            .flat_map(|f| &f.runs);
-        runs.filter(|r| r.entry.map.is_some() || is_dip(&self.palettes, &r.entry, r.htp_only))
+            .flat_map(|fx| self.cells_driven(fx))
+    }
+
+    /// [`Self::map_cells`] of the effects of one playback.
+    fn cells_driven<'a>(&'a self, fx: &'a CueFx) -> impl Iterator<Item = Item> + 'a {
+        (fx.runs.iter())
+            .filter(|r| r.entry.map.is_some() || is_dip(&self.palettes, &r.entry, r.htp_only))
             .flat_map(|r| r.entry.members.iter().copied())
             .filter(|i| i.cell.is_some())
     }
@@ -13865,13 +13875,12 @@ fn update_state(
             bpm: cx.tempos.get(&id).copied().unwrap_or(0.0),
         };
         state.run.tick(&mut lx);
-        state.master = state.effective_level();
+        move_master(playback, state, now);
         if std::mem::take(&mut state.run.done) {
             done.releases.push(id);
         }
         return;
     }
-    let times = playback.times();
     let mode2 = playback.fader_mode == FaderMode::Mode2;
     if state.fired_at.is_none() {
         state.fired_at = Some(now);
@@ -13893,6 +13902,21 @@ fn update_state(
             state.from = origins(playback, cx.fixtures, cx.profiles, cx.held, true);
         }
     }
+    move_master(playback, state, now);
+    let level = state.effective_level();
+    if level <= 0.0 && (playback.kill_point == KillPoint::FaderAtZero || state.master <= 0.0) {
+        done.kills.push(id);
+    }
+}
+
+/// PBK-15..17, 26: the intensity master of a playback in play, at `now`; of the state only [`PlaybackState::moving`] changes.
+fn move_master(playback: &Playback, state: &mut PlaybackState, now: Timestamp) {
+    if is_list(playback) {
+        state.master = state.effective_level();
+        return;
+    }
+    let times = playback.times();
+    let mode2 = playback.fader_mode == FaderMode::Mode2;
     let level = state.effective_level();
     let holding = state.flash || state.swop || state.latched;
     state.faded_in |= holding;
@@ -13932,9 +13956,6 @@ fn update_state(
     }
     state.was_holding = holding;
     state.moved = Some(now);
-    if level <= 0.0 && (playback.kill_point == KillPoint::FaderAtZero || state.master <= 0.0) {
-        done.kills.push(id);
-    }
 }
 
 /// CUE-26: a cue list or a chase.
@@ -15482,10 +15503,10 @@ fn playback_layer(
     };
     // A shape takes the place of the level whatever its stack.
     if shapes {
-        let value = |r, i| run_value(r, i, x, raw);
+        // ENG-30: only the shape is scaled by what is left of it: `x`, the level it goes to or came from, is already.
+        let value = |r, i| run_value(r, i, x, raw).scaled(l.left);
         let of = (item, attribute);
-        let shape = (l.fx).shown_mix(of, now, (|_| x, x), value, Value::lerp);
-        return shape.map(|v| v.scaled(l.left));
+        return (l.fx).shown_mix(of, now, (|_| x, x), value, Value::lerp);
     }
     let stack = |to: &[u32]| {
         let runs = || {
@@ -15685,11 +15706,14 @@ fn with_effect<'a>(
     let shape_of = |id: PlaybackId| {
         let fx = open.fx(id)?;
         let l = layer_of(&open, id, fx, (item, group, htp), merged).filter(|_| htp)?;
-        // It fades in from what its own priority has there.
-        let from = match merged {
-            _ if full => base,
-            merged => Value::Level(merged.map_or(0.0, |c| c.light.level(l.priority))),
+        // It fades in from what its own priority has there; where its cover is there at once (`full`), with the light
+        // below that only this cover hides.
+        let (own, under, below) = match merged {
+            Some(c) => c.light.at(l.priority),
+            None => (0.0, 0.0, base.level()),
         };
+        let hides = if full { (l.left - under).max(0.0) } else { 0.0 };
+        let from = Value::Level(own + hides * below);
         let at = (from, round, now, raw);
         let on = (item, attribute, htp);
         let v = playback_layer(&open, &l, on, at, (true, from, false), resolve)?;
