@@ -609,13 +609,32 @@ fn eng_30_a_cell_without_a_dimmer_goes_evenly_from_between_a_shape_and_a_level()
                 .map(|k| f64::from(k) / 4.0)
                 .map(|part| (3.0 + 4.0 * part, at + (end - at) * part))
                 .collect();
-            println!(
-                "{from:?} {to:?} {below} {size}: {:?}",
-                [0, 40, 80, 120, 160, 200, 240, 280].map(|i| got[i].round())
-            );
             gives(&got, &want);
         }
     }
+}
+
+/// ENG-31: on such a cell a shape covers all at once, so it fades in from the light without it, also while another look of its
+/// priority is on its way out.
+#[test]
+fn eng_31_a_shape_on_a_cell_without_a_dimmer_comes_in_beside_a_look_that_goes() {
+    let low = look(1, "Low", &[(BAR, 1.0)], 0.0);
+    let dim = look(2, "Normal", &[(BAR_1, 0.2)], 2.0);
+    let list = json!({"id": 3, "cues": [{"number": 1, "values": {}, "fade_in": 8.0, "effects": [shape_of(BAR_1, 0.5)]}, {"number": 2, "values": {}}],
+        "list": {"tracking": false, "fader": "KillWithOff", "fire_first_cue": true, "loop": "StopOnFinal"}});
+    let start = |e: &mut Engine, t: f64| {
+        up(e, 1, t);
+        up(e, 2, t);
+    };
+    let off = |e: &mut Engine, t: f64| e.release_playback(2, t).unwrap();
+    let shape = |e: &mut Engine, t: f64| up(e, 3, t);
+    let acts: [Act; 3] = [(0.0, &start), (1.0, &off), (2.0, &shape)];
+    let got = play(&[low, dim, list], BAR_1, 11.0, &acts);
+    no_step(&got, 0.5);
+    gives(
+        &got,
+        &[(1.0, 20.0), (2.0, 60.0), (3.0, 100.0), (10.5, 100.0)],
+    );
 }
 
 // ---- the hand has a lamp at once ---------------------------------------------------------------
@@ -929,6 +948,107 @@ fn wrong(seed: u64, has: Has) -> Option<String> {
         }
     }
     None
+}
+
+/// An intensity shape that stands still, on one lamp or cell.
+fn shape_of(of: Item, size: f64) -> Json {
+    json!({"shape": {"Wave": "Square"}, "attributes": ["Dimmer"], "members": [name(of)], "blend": "Over",
+        "params": {"size": size, "bpm": 0.0, "mode": "Absolute"}})
+}
+
+/// A random show of memories and lists with levels and standing intensity shapes: the first step of more than 20 of 255 at a tick on
+/// which no look and no cue comes in.
+fn wrong_shapes(seed: u64) -> Option<String> {
+    let mut r = Rng(seed * 7919 + 13);
+    let lights = [PAR, BAR_1, DUO_1];
+    let count = 2 + r.below(3) as u32;
+    // A cell that only a shape speaks for is not worked out on its own (FIX-312): this look speaks for them all.
+    let all = [BAR, BAR_1, DUO, DUO_1, PAR].map(|of| (of, 1.0));
+    let (mut looks, mut acts) = (vec![look(9, "Low", &all, 0.0)], Vec::new());
+    for id in 1..=count {
+        let list = r.below(2) == 0;
+        let (mut cues, mut had) = (Vec::new(), [false; 3]);
+        for number in 1..=if list { 2 } else { 1 } {
+            let (mut values, mut effects) = (json!({}), Vec::new());
+            for (of, had) in lights.into_iter().zip(&mut had) {
+                // A cell that the next cue leaves out steps as the fade ends (FIX-313): there it keeps a level.
+                let keeps = std::mem::take(had);
+                if r.below(2) == 0 || keeps {
+                    *had = true;
+                    values[name(of)] = json!({ "Dimmer": r.of(&[0.0, 0.2, 0.5, 1.0]) });
+                }
+                if r.below(2) == 0 {
+                    effects.push(shape_of(of, r.of(&[0.2, 0.5, 1.0])));
+                    *had = true;
+                }
+            }
+            for bar in [BAR, DUO] {
+                values[name(bar)] = json!({ "Dimmer": 1.0 });
+            }
+            cues.push(
+                json!({"number": number, "values": values, "effects": effects,
+                "fade_in": r.of(&[1.5, 4.0, 8.0])}),
+            );
+        }
+        let priority = r.of(&["Low", "Normal", "Normal", "High"]);
+        let mut look = json!({"id": id, "priority": priority, "release_time": r.of(&[1.5, 3.0, 5.0]), "cues": cues});
+        if list {
+            look["list"] = json!({"tracking": false, "fader": "KillWithOff", "fire_first_cue": true,
+                "loop": "StopOnFinal"});
+        }
+        looks.push(look);
+        let start = r.below(120);
+        acts.push((
+            start,
+            start + 20 + r.below(60),
+            start + 20 + r.below(200),
+            list,
+        ));
+    }
+    let mut e = rig(&looks);
+    up(&mut e, 9, 0.0);
+    let mut was = [0.0; 3];
+    for i in 0..560 {
+        let t = i as f64 * TICK;
+        let mut comes = i == 0;
+        for (id, &(start, go, off, list)) in (1..).zip(&acts) {
+            if i == start {
+                up(&mut e, id, t);
+            }
+            // The fade in of a memory leaves 0 a tick after it is fired.
+            comes |= i == start || i == start + 1;
+            if i == go && list && go < off {
+                e.cuelist(Some(id), ListAction::Go, t).unwrap();
+                comes = true;
+            }
+            if i == off {
+                e.release_playback(id, t).unwrap();
+            }
+        }
+        e.tick(t);
+        let now = lights.map(|l| light(&e, l) * 2.55);
+        for (l, (now, was)) in lights.iter().zip(now.iter().zip(was)) {
+            if !comes && (now - was).abs() > 20.0 {
+                return Some(format!("{}, tick {i}: {was:.0} to {now:.0}", name(*l)));
+            }
+        }
+        was = now;
+    }
+    None
+}
+
+#[test]
+fn eng_31_random_shapes_come_in_and_go_without_a_step() {
+    let bad: Vec<_> = (1..=shows())
+        .filter_map(|seed| wrong_shapes(seed).map(|why| (seed, why)))
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "{} of {} shows step, {:?}",
+        bad.len(),
+        shows(),
+        &bad[..bad.len().min(8)]
+    );
 }
 
 /// `LET_GO_SHOWS` sets how many of each kind.

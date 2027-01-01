@@ -1274,12 +1274,11 @@ impl Light {
         }
     }
 
-    /// The level and the cover of a priority.
-    fn at(&self, priority: Priority) -> (f32, f32) {
-        self.slots
-            .get(priority as usize)
-            .copied()
-            .unwrap_or_default()
+    /// The level and the cover of a priority, and the light below it.
+    fn at(&self, priority: Priority) -> (f32, f32, f32) {
+        let (own, below) = (priority as usize, self.ground);
+        let (level, cover) = self.slots.get(own).copied().unwrap_or_default();
+        (level, cover, over(below, self.slots.iter().take(own)))
     }
 
     fn covers(&self) -> [f32; 5] {
@@ -1288,9 +1287,7 @@ impl Light {
 
     /// ENG-28: the one rule, from the lowest priority up.
     fn fold(&self) -> f32 {
-        (self.slots.iter()).fold(self.ground, |light, &(level, cover)| {
-            (level + (1.0 - cover) * light).min(1.0)
-        })
+        over(self.ground, self.slots.iter())
     }
 
     /// FX-106: each priority's level times the dips that reach it, the ground by all of them; returns the lowest
@@ -1319,6 +1316,13 @@ impl Light {
         }
         by
     }
+}
+
+/// ENG-28: `light` with the levels and covers of `slots` over it, one after the other.
+fn over<'a>(light: f32, slots: impl Iterator<Item = &'a (f32, f32)>) -> f32 {
+    slots.fold(light, |light, (level, cover)| {
+        (level + (1.0 - cover) * light).min(1.0)
+    })
 }
 
 /// ENG-29: the widest covers of each priority of `covers` and `more`.
@@ -15702,13 +15706,14 @@ fn with_effect<'a>(
     let shape_of = |id: PlaybackId| {
         let fx = open.fx(id)?;
         let l = layer_of(&open, id, fx, (item, group, htp), merged).filter(|_| htp)?;
-        // It fades in from what its own priority has there.
-        let own = merged.map_or((0.0, 0.0), |c| c.light.at(l.priority));
-        let from = match own {
-            // Where its priority says nothing, from all that is there: a full cover hides that at once.
-            (_, cover) if full && cover <= 0.0 => base.scaled(l.left),
-            (level, _) => Value::Level(level),
+        // It fades in from what its own priority has there; where its cover is there at once (`full`), with the light
+        // below that only this cover hides.
+        let (own, under, below) = match merged {
+            Some(c) => c.light.at(l.priority),
+            None => (0.0, 0.0, base.level()),
         };
+        let hides = if full { (l.left - under).max(0.0) } else { 0.0 };
+        let from = Value::Level(own + hides * below);
         let at = (from, round, now, raw);
         let on = (item, attribute, htp);
         let v = playback_layer(&open, &l, on, at, (true, from, false), resolve)?;
