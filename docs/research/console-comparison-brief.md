@@ -51,8 +51,9 @@ trouble is not in these numbers. FIX-01 to FIX-09 were missed in the first count
 they change only the Undo row, by one (FIX-04, UNDO-21); the other eight name no area of this table. No count of "special cases in the code" could be made by a command that means something (words like
 *except* in comments gave 17 for `engine.rs` and 0 for most files): that count is made per area, after the comparison (*The question to the code*).
 
-**Where the trouble clusters.** By single criterion: PAT-54 (a lamp blackout cannot darken) 18 fix records, TML-09 (after a jump the
-stage is right) 11, FX-108 11 and PBK-47 8 (letting go), FX-26 (an effect across a Go) 9, PBK-17 (fader mode 2) 5, FX-27 (effects track) 5,
+**Where the trouble clusters.** By single criterion: PAT-54 18 fix records, of which 1 is a lamp that blackout cannot darken (FIX-234) and 17 are what came after it: *Update from
+library* gives a lamp in an existing show its virtual Dimmer, and that, or its Undo, changed recorded looks; TML-09 (after a jump the
+stage is right) 11, FX-108 11 and PBK-47 8 (letting go), FX-26 (an effect across a Go) 9, PBK-17 (fader mode 2) 5, FX-27 (effects track) 5, all five of them from that same update, not from a Go,
 FX-63, CUE-13, LIB-47 and UNDO-10 4 each. By code: `cmdmx-core/src/engine.rs` is 17,790 lines with 592 functions; the `Engine` struct
 has 69 fields; the file cites 402 distinct criterion ids (PRG 76, FX 66, CUE 52, PAT 39, PBK 34, PAL 25, ENG 21) and 216 of the
 2693 commits on `origin/main` touch it (next: `cmdmx-daemon/src/ipc.rs` 200, `main.rs` 185, `playback.rs` 49).
@@ -72,7 +73,7 @@ changed in each program's network settings and what still left the machine.
 
 | # | Area | Seen when wrong | Our rules | Can be shown |
 |---|---|---|---|---|
-| 1 | What darkens a lamp | blackout is pressed and lamps stay lit | PAT-54 alone: 18 fix records | steady levels: yes |
+| 1 | What darkens a lamp | blackout is pressed and lamps stay lit; a lamp's profile is updated and recorded looks change | PAT-54: 1 on blackout itself, 17 on the update after it | steady levels: yes |
 | 2 | After a jump | rehearsal jumps to a cue, the stage differs from the run | TML-09 11, CUE-13 4 | steady levels and long fades: yes |
 | 3 | Effects meeting | a wave jumps, doubles or stops at a Go | FX: 33 fix records outside letting go | only with slow effects (period 8 s or more) |
 | 4 | Fader modes and kill (PBK-17, PBK-19) | a colour snaps as a fader closes | 14 outside letting go | yes, but the letting-go study changes this code first |
@@ -82,7 +83,10 @@ changed in each program's network settings and what still left the machine.
 | 8 | Undo, palettes | an undo changes the stage | 7 and 3 | **documents only** for undo; palettes: steady levels |
 
 The first three are first because they hold the largest clusters that are not letting go, each is seen by a whole room, and each
-can be read from a screen. 4 waits for the letting-go outcome, since 11 of its 25 fix records are that study's. 5 has many criteria
+can be read from a screen. **Area 1's place rests less on its cluster than it seems** (found in review, 2027-01-01): 17 of its 18
+records are about one repair, giving a lamp an intensity in a show that already had cues. It stays first because a blackout that
+leaves lamps lit is seen by everyone and is read exactly from a screen, and because that repair is itself a question for the
+comparison (situation 7); whether it stays first is the owner's to say. 4 waits for the letting-go outcome, since 11 of its 25 fix records are that study's. 5 has many criteria
 but few fixes. 6 to 8 cannot be measured this way; they get a reading of the manuals, no try-out.
 
 ## TASK
@@ -108,7 +112,8 @@ show a situation, it is "documents only" for that situation.
 
 ### Area 1: what darkens a lamp
 Open question: what is "dark" on each console? Is intensity something every lamp has, or a channel some lamps lack; and is
-blackout one rule on that intensity, or a list of what it reaches? Check at the end: PAT-54.
+blackout one rule on that intensity, or a list of what it reaches? And when a lamp's profile changes in a show that has cues
+(an intensity added, a mode changed): what do the recorded cues hold afterwards? Check at the end: PAT-54, both halves.
 CMDMX promises: the grand master scales intensity after the merge (ENG-06); a lamp with only colour emitters gets a virtual Dimmer
 from its profile, and one without says so (PAT-54, LIB-08, LIB-47..50); a cell follows its lamp (PRG-51).
 Situations, same small rig everywhere (a dimmer, an RGB par without dimmer channel, a mover with dimmer and shutter, a bar with
@@ -119,6 +124,9 @@ one dimmer and colour cells):
 4. The bar at 50 %, one cell at 50 %: what does that cell send?
 5. One lamp exempt from the masters (house light); blackout.
 6. A lamp held by the hand, not by a playback; blackout and grand master.
+7. The RGB par recorded at full red in two cues and a chase; then its profile is changed to one with an intensity (each console's
+   own way: update, replace or morph the fixture). What do the cues play now, and what does undoing the change give back?
+   For this situation nothing was looked up yet: **unknown** for every console.
 
 Documented: **Eos** adds Intensity to a colour-only fixture by itself ([ETC support](https://support.etcconnect.com/ETC/Consoles/Eos_Family/Software_and_Programming/Extra_Parameters_in_the_Fixture_Editor_on_Eos_Family_Consoles)),
 cells are a share of the master ([Multicell](https://www.etcconnect.com/WebDocs/Controls/EosFamilyOnlineHelp/en/Content/08_Manual_Control/Multicell_Fixtures.htm)),

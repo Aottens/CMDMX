@@ -15,9 +15,10 @@ files in `records/`. `scripts/records.py` shows them together, `scripts/dashboar
    sessions in the project are cleaned up. Then, on his word, two studies: CMDMX's functions set against grandMA3,
    Eos and MagicQ (`docs/research/console-comparison-brief.md`) and all decisions gone through again
    (`docs/research/decisions-recheck-brief.md`).
-2. The effects release waits (owner) for FIX-316, and so for the comparison's answer on timelines; after the studies
-   also for a shape that takes over from a level (FIX-291), random shows for colour and movement and a run of hours
-   (group `proven`); then a new candidate with its LD run (REL-35). Other fixes: one fix block per release (ARV-14).
+2. The effects release waits (owner) for FIX-316: his answer is still open (`records/owner/`), and the comparison
+   looks at the same sentence of ENG-33 first. After the studies it also waits for a shape that takes over from a
+   level (FIX-291), random shows for colour and movement and a run of hours (group `proven`); then a new candidate
+   with its LD run (REL-35). Other fixes: one fix block per release (ARV-14).
    For the owner: Easy on his iPads (WRB-05).
 3. Before 1.0 (owner): FIX-139; then the LD run (REL-35), his word; a defect in use: a new version (REL-26).
 4. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.
