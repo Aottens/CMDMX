@@ -101,8 +101,8 @@ exist? A situation below may be dropped or changed when the open question shows 
 
 Per area four steps: **documents** (re-open every link below; they were read on 2026-12-31 through a tool that summarises, so no
 wording here may be quoted without checking), **try-out sheet** in the form of `letting-go-tryout.md`, **try-outs** by a lighter
-model under the main session, with the scripts each `letting-go-seen-<program>.md` names under *Captures* (`tryout-captures/<program>/tools/` in the worktree
-of that study, not committed: if that worktree is gone, they must be written again from the method those files describe), and **the question to the code**, last and only where it is needed.
+model under the main session, with the scripts of the letting-go try-outs (`docs/research/tryout-captures/<program>/tools/`, brought into the project by PR 685;
+read its `README.md` first: the paths inside the scripts must be changed in a working copy), and **the question to the code**, last and only where it is needed.
 Before the first try-out in each program: check again that nothing goes to the network, as those files did. If a program cannot
 show a situation, it is "documents only" for that situation.
 
