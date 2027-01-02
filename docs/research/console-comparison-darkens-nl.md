@@ -22,7 +22,7 @@ Korte versie voor de eigenaar, 1-1-2027. Het volledige rapport met alle metingen
 
 ## Jouw keuzes
 **Jouw antwoord (1-1-2027):** je neemt het advies over bij alle vier. De reparatie gaat eruit en de ene zin komt ervoor in de plaats, vóór de volgende release; een lamp buiten de masters houden wordt een instelling per lamp en gaat
-mee in die bouw, vóór v1; de melding bij *Exchange* komt na v1; er wordt niets gebouwd tot je de bouwstop opheft, en dan is dit het eerste.
+mee in die bouw, vóór v1; de melding bij *Exchange* komt na v1; er wordt niets gebouwd tot je de bouwstop opheft, en dan is dit het eerste. De bouwstop is op 2-1-2027 opgeheven voor de stappen die hieruit komen.
 
 **1. Mag de reparatie eruit, met die ene zin ervoor in de plaats?** Dit draait je keuze van 28 december terug, dat een update elke look gelijk houdt.
 - Voorbeeld: je opent een oude show met UV-lampen en drukt op blackout. Nu blijven ze branden tot je *Update from library* doet. Straks gaan ze meteen uit, zonder update.

@@ -8,7 +8,7 @@ Where what stands: the sheet `console-comparison-effects-tryout.md`; the three r
 2. A Go goes from what is there to what the cue asks for, in one fade (changes FX-26; FIX-291, with 299 and 300 along), together with 1 and before v1. If it cannot be done without exceptions, the build stops and comes back to the owner.
 3. FIX-297, 298, 304, 306, 308 and 309 close as known and good enough.
 
-Nothing is built until the owner lifts the building stop; the specs and records change in that build. To look at before it: the show on the Mac in the church, for a cue that stores a level on a lamp on which an earlier cue's wave still runs.
+He lifted the building stop the same day: `records/decisions/2027-01-02-the-stop-is-lifted-for-five-steps.md`, CMP-02 and FIX-291; the specs change in those builds. To look at before CMP-02: the show on the Mac in the church, for a cue that stores a level on a lamp on which an earlier cue's wave still runs.
 
 ## Recommendation
 **Keep what an effect is in CMDMX, and mend the Go with two plain rules: a level in a later cue ends the wave, and a Go goes from the light that is there to the light the cue asks for. Promise one sentence: *a cue list plays back what you saw when you recorded it, and a Go goes there without the stage going dark or flashing on the way.***
@@ -130,6 +130,7 @@ FIX-299 and FIX-300 are decided (owner, 2026-12-30: from where it is) and not bu
 4. The fader at half. 5. The same questions for a movement (Pan).
 
 ## Sources
+Read on 2027-01-02.
 grandMA3 2.5, `https://help.malighting.com/grandMA3/2.5/HTML/`: [M1] `phaser.html`; [M2] `cue_tracking.html`; [M3] `cue_playback.html`; [M4] `cue_sequence_settings.html`; [M5] `key_rn_v1_1.html`; [M6] `executor_assign.html`, `keyword_fadermaster.html`; [M7] `qsg_phasers.html`.
 Eos, `https://www.etcconnect.com/WebDocs/Controls/EosFamilyOnlineHelp/en/Content/`: [E1] `14_Effects/About_Effects.htm`; [E2] `14_Effects/01_Effects_Editor/About_the_Effects_Editor.htm`; [E3] `14_Effects/Multiple_Intensity_HTP.htm`; [E4] `04_System_Basics/Important_Concepts.htm`;
 [E5] `https://support.etcconnect.com/ETC/Consoles/Eos_Family/Software_and_Programming/Effects_Track_in_Cue_Only_mode`; [E6] `14_Effects/Effect_Status_%5BTab_6%5D.htm`; [E7] `14_Effects/02_Effects_on_Faders/Running_Effect_From_Sub.htm`; [E8] `15_Submasters/Submaster_Fader_Button.htm`.

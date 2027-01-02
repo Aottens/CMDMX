@@ -9,7 +9,9 @@
 4. A Go goes from what is there to what the cue asks for, in one fade; FIX-297, 298, 304, 306, 308 and 309 close as known (the same file). Needs it exceptions, then the build stops and he decides again. No release between 3 and 4.
 5. The group `proven`: of what its random shows find, only what somebody in the room sees is mended; the rest is recorded.
 
-Then a candidate with its LD run, and the effects release. New functions and other fixes wait until it is out. The recheck of all decisions (`docs/research/decisions-recheck-brief.md`) no longer holds building up; it may run beside it, on his word.
+After v1, from the same answers: *Exchange* names the cues that leave a lamp dark (FIX-238), and a jump in a cue list can be given a time of its own (with the typed time on Go in the list for later of `specs/modules/cuelists.md`).
+
+After step 5 a candidate with its LD run, and the effects release. New functions and other fixes wait until it is out. The recheck of all decisions (`docs/research/decisions-recheck-brief.md`) no longer holds building up; it may run beside it, on his word.
 **Alternatives:** keep the stop until the recheck of some 230 decisions has reported as well; lift it for everything at once.
 **Reasoning:** what these steps build has been compared now; a short list keeps small what the recheck might still overturn.
 **Reversal trigger:** the recheck finds that one of these steps rests on a decision that does not hold.

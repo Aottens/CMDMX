@@ -5,7 +5,7 @@ Where what stands: the sheet `console-comparison-jumps-tryout.md`; the three rep
 
 ## The owner's answer (2027-01-02)
 He asked why the promise is not loosened altogether: he does not want to be better than grandMA3, and to whom do we promise it? The first advice kept a number (at most 5 % in the middle of a fade); it was changed to what stands here, and he said yes to it:
-every look on stage counts, TML-09's promise becomes one sentence, and the five open points about jumps are closed once the building stop is lifted. Nothing is built before that.
+every look on stage counts, TML-09's promise becomes one sentence, and the five open points about jumps are closed once the building stop is lifted. He lifted it the same day: `records/decisions/2027-01-02-the-stop-is-lifted-for-five-steps.md`, FIX-316.
 
 ## Recommendation
 **Keep what a jump does, take one exception out, and promise only what people see: after a jump the right looks are on, and once the fades are done the intensity is right.**

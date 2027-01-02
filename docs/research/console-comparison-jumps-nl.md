@@ -18,7 +18,7 @@ Korte versie voor de eigenaar, 2-1-2027. Het volledige rapport staat in `console
 | Donkere look lost donkere look af | lamp licht op, met hand en tijdlijn gelijk | blijft donker, gelijk | blijft donker, gelijk (als de nieuwste wint) | met de hand donker, **met een tijdlijn licht hij op** |
 
 ## Jouw keuzes
-**Jouw antwoord (2-1-2027):** ja op alle drie. Je vroeg waarom we de belofte niet helemaal verruimen; daarop is keuze 2 aangepast. Er wordt niets gebouwd tot je de bouwstop opheft.
+**Jouw antwoord (2-1-2027):** ja op alle drie. Je vroeg waarom we de belofte niet helemaal verruimen; daarop is keuze 2 aangepast. De bouwstop is op 2-1-2027 opgeheven voor de stappen die hieruit komen.
 
 **1. De uitzondering gaat weg: elke look op het podium telt mee.**
 - Voorbeeld: je houdt het achterdoek met de hand donker en start de tijdlijn, die het ook donker houdt. Nu licht het doek een paar seconden op. Straks blijft het donker.

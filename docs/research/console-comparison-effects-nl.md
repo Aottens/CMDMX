@@ -27,7 +27,7 @@ Met een *golf* bedoel ik hier een dimmer-effect dat over de lampen loopt.
 | Tweede beweging, bijvoorbeeld op Pan | nieuwste | nieuwste | nieuwste | nieuwste |
 
 ## Jouw keuzes
-**Jouw antwoord (2-1-2027):** je neemt het advies over bij alle drie. Een niveau in een latere cue stopt de golf, en een Go gaat in één keer van wat er staat naar wat de cue vraagt; die twee horen bij elkaar en komen vóór v1. Lukt de tweede niet zonder uitzonderingen, dan stopt de bouw en beslis jij opnieuw. De zes kleine punten gaan dicht. Er wordt niets gebouwd tot je de bouwstop opheft.
+**Jouw antwoord (2-1-2027):** je neemt het advies over bij alle drie. Een niveau in een latere cue stopt de golf, en een Go gaat in één keer van wat er staat naar wat de cue vraagt; die twee horen bij elkaar en komen vóór v1. Lukt de tweede niet zonder uitzonderingen, dan stopt de bouw en beslis jij opnieuw. De zes kleine punten gaan dicht. De bouwstop is op 2-1-2027 opgeheven voor de stappen die hieruit komen.
 
 **1. Stopt een gewoon niveau in een latere cue de golf?**
 - Voorbeeld: cue 1 is een golf voor het refrein, cue 2 is rustig licht op 50 % voor het couplet. Nu blijft de golf in het couplet lopen, tenzij je cue 2 op *Block* zet. Straks staat het licht stil, zoals je het opnam.

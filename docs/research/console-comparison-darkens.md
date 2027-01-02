@@ -8,8 +8,8 @@ not looked for; which of the two is said. Titan is documents only, QLC+ source o
 
 ## The owner's answer (2027-01-01)
 He takes the advice over, on all four choices he was given: the repair goes out and the one sentence comes in its place, before the next release (this replaces his decision of 2026-12-28 that an update keeps every look); keeping a lamp out of the masters is a setting on the lamp,
-taken out of the haze work and built with it, before v1; Exchange names the cues that leave a lamp dark, after v1; nothing is built until he lifts the building stop, and then this comes first. Not yet in `records/`: this study changes nothing there,
-so the session that builds it writes the decision, the criteria (PAT-54, PAT-55, LIB-04, ENG-06, PBK-30) and the tasks, and closes FIX-242 and FIX-251.
+taken out of the haze work and built with it, before v1; Exchange names the cues that leave a lamp dark, after v1; nothing is built until he lifts the building stop, and then this comes first. He lifted it on 2027-01-02: `records/decisions/2027-01-02-the-stop-is-lifted-for-five-steps.md` and CMP-01;
+the build writes the criteria (PAT-54, PAT-55, LIB-04, ENG-06, PBK-30) and closes FIX-242 and FIX-251. Exchange is FIX-238.
 
 ## Recommendation
 **CMDMX is right about darkness, and has one repair too many. Keep the idea, take the repair out, and replace it by one sentence: the masters and blackout darken a lamp's dimmer, and where a lamp has none, its
