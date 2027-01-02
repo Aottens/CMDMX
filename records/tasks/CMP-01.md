@@ -1,6 +1,6 @@
 # CMP-01
 
-Status: todo
+Status: doing
 Size: L
 Group: compared
 Spec: PAT-54, PAT-55, SHW-53, LIB-04, ENG-06, PBK-30
