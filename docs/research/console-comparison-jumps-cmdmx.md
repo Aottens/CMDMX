@@ -1,6 +1,6 @@
 # After a jump the stage is right: CMDMX's own engine through the same sheet
 Measured 2027-01-02 in a throwaway clone of `origin/main` (`0ddb0da7`), with the sheet's rig, list and timelines (`console-comparison-jumps-tryout.md`). The app was not started and nothing went to a network: the engine ran in a test and
-its bytes were read straight from the frame, every 25 ms. So these are exact numbers, not readings of a screen. Test, patch and output: `tryout-captures/cmdmx/jumps/` in the main checkout, not committed.
+its bytes were read straight from the frame, every 25 ms. So these are exact numbers, not readings of a screen. The test and the patch are in `docs/research/tryout-captures/cmdmx/jumps/` (`jumps_sheet.rs.txt`, `experiment.patch`); only what they printed is not committed (`tryout-captures/cmdmx/jumps/` in the main checkout).
 The advice is in `console-comparison-jumps.md`.
 
 ## What CMDMX does, in the sheet's order

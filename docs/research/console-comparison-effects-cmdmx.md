@@ -1,6 +1,6 @@
 # Effects meeting each other and a Go: CMDMX itself
 Measured 2027-01-02 in a throwaway clone of `origin/main` (`0ddb0da7`), with the sheet's rig, looks and lists (`console-comparison-effects-tryout.md`). The app was not started and nothing went to a network: the engine ran in a test and its
-bytes were read from the frame every 25 ms. So these are exact numbers, not readings of a screen. Test and output: `tryout-captures/cmdmx/effects/` in the main checkout (`effects_sheet.rs`, `sheet.txt`, `extra.txt`), not committed.
+bytes were read from the frame every 25 ms. So these are exact numbers, not readings of a screen. The test, the rules tried and the core tests that fail with them are in `docs/research/tryout-captures/cmdmx/effects/` (`effects_sheet.rs.txt`, `trial.patch`, `core-tests.txt`); only what the test printed is not committed (`tryout-captures/cmdmx/effects/` in the main checkout).
 First what it does now, then the question to the code and the simpler rules tried in the clone. All values are bytes; 128 is 50 %, 204 is 80 %. The advice is in `console-comparison-effects.md`.
 
 ## 0 to 2: who is seen
@@ -100,6 +100,7 @@ together it is 127 of 600. So the rules do not make overlaps between lists flat.
 | `eng_31_random_shapes_come_in_and_go_without_a_step` | B | 3 of 200 shows step, by 23 to 40, at the moment the Go's fade ends. Each time another look is on the same lamp. Before the step the light is **darker than it is now** (63 against 149): the level in the chain hides the other look more than it should |
 | `tml_09_also_with_effects_in_the_cues`, `tml_09_let_go_on_the_way_from_a_shape_to_a_level` | B | Jumping to a moment in a timeline gives other light than playing to it (97 against 0, 252 against 213). The cause was not found |
 
+A as tried looks at *absolute* and not at the attribute, so it would also end an absolute movement (FX-05) when a later cue stores Pan or Tilt; that was not tried, and a build has to leave movements alone.
 So **A stands by itself in 8 lines. B is shown for one list and not for looks that overlap**: there the trial is wrong, and a build has to solve it. What B costs is not known; the 75 lines are the least. Only the core was run, not the daemon, the protocols or the app.
 
 ## Highest or newest between playbacks (FX-63)
