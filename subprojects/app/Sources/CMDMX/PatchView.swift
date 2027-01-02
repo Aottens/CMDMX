@@ -126,8 +126,12 @@ struct PatchView: View {
                                 let tags = [f.behaviour.values.contains { $0.invert } ? "INV" : nil,
                                             f.behaviour.values.contains { $0.limits } ? "LIM" : nil,
                                             f.behaviour.values.contains { $0.curve != "linear" } ? "CRV" : nil,
-                                            f.behaviour.values.contains { $0.frozen } ? "FRZ" : nil].compactMap { $0 }
-                                if !tags.isEmpty { Text(tags.joined(separator: " ")).font(Typo.mono(Typo.small)).foregroundStyle(t.amber) }
+                                            f.behaviour.values.contains { $0.frozen } ? "FRZ" : nil,
+                                            f.ignoreMasters ? "NGM" : nil].compactMap { $0 }
+                                if !tags.isEmpty {
+                                    Text(tags.joined(separator: " ")).font(Typo.mono(Typo.small)).foregroundStyle(t.amber)
+                                        .help(f.ignoreMasters ? "NGM: ignores the Grand Master and blackout" : "")
+                                }
                             }.opacity(f.parked ? 0.45 : 1)
                         }
                             .width(min: 100, ideal: 140)
@@ -761,6 +765,15 @@ private struct SelectedPanel: View {
                     labelled("Behaviour") {
                         Button("Behaviour…") { showBehaviour = true }.buttonStyle(FlatButton())
                     }
+                    // PAT-55: two sources, "any" and "all", show a mixed selection as mixed; only "all" sends, once,
+                    // so a click on mixed switches it on for every selected fixture.
+                    Toggle("Ignore Grand Master and blackout", sources: [
+                        Binding(get: { fixtures.contains(where: \.ignoreMasters) }, set: { _ in }),
+                        Binding(get: { fixtures.allSatisfy(\.ignoreMasters) },
+                                set: { engine.patchIgnoreMasters(ids: ids, on: $0) }),
+                    ], isOn: \.self)
+                    .toggleStyle(.checkbox)
+                    .fixedSize(horizontal: false, vertical: true)
                     // PAT-42: only when the whole selection shares one profile; the engine refuses a misfit.
                     labelled("Library") {
                         Button("Update from library") {

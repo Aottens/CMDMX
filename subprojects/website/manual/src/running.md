@@ -81,6 +81,9 @@ amber and the status bar shows **DBO**. Colour, position and the rest do not cha
 is ready when you switch it off again. DBO is always off when the engine starts. The GM and DBO
 are the same on every page.
 
+A lamp without a dimmer follows them in its light itself. A lamp that has to stay on, such as a house light, can be
+[kept out of both](patching.md#keeping-a-lamp-out-of-blackout) in Patch.
+
 ## Group masters
 
 A group master is a fader that controls the intensity of one group of fixtures, whatever brings
