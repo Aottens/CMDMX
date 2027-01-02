@@ -4608,6 +4608,18 @@ mod tests {
     }
 
     #[test]
+    fn pat_55_ignore_masters_is_an_edit_the_engine_gets_and_the_snapshot_tells() {
+        let mut engine = demo_engine().unwrap();
+        let id = engine.fixtures().next().unwrap().id;
+        let cmd = |on| ipc::Command::PatchIgnoreMasters { ids: vec![id], on };
+        assert_eq!(class(&cmd(true)), Class::Edit);
+        apply(&mut engine, cmd(true), 0.0).unwrap();
+        assert!(engine.fixture(id).unwrap().ignore_masters);
+        apply(&mut engine, cmd(false), 0.0).unwrap();
+        assert!(!engine.fixture(id).unwrap().ignore_masters);
+    }
+
+    #[test]
     fn pat_09_change_mode_reaches_the_engine() {
         let mut engine = demo_engine().unwrap();
         let cmd = ipc::Command::PatchChangeMode {

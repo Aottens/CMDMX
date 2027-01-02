@@ -32,7 +32,8 @@ does; a group master can also take them down.)
   latched, PBK-26, 28), 0.0–1.0.
 - **Intensity output** of a fixture: the value of each of its `Htp` attributes after the merge
   (ENG-01..07) and before the Grand Master (ENG-06). For a fixture with a virtual dimmer
-  (LIB-04) that is the virtual `Dimmer`, so mastering it also scales its colour and emitters.
+  (LIB-04) that is the virtual `Dimmer`, so mastering it also scales its colour and emitters. A fixture
+  without any dimmer has none: the masters scale its light as ENG-34 says.
 - **Mastered output:** the intensity output after every group master that holds the fixture
   (GRM-06). The Grand Master and DBO (PBK-30) then apply to the mastered output, as now.
 - **Pass:** the master level moves from *a* to *b* in one tick; a value *v* is passed when it
@@ -196,7 +197,7 @@ contents.
 Flash Fixtures, Timed Flash and Timed Flash Master with Edit Times (Titan key-profile options);
 group masters on executor or touch buttons; a Playback master, Flash/Swop masters and the
 Preset master (Pearl extras); the Scene Master (phase 2, Titan analysis); Size masters (phase 2);
-Release All Masters; masters on LTP attributes; per-cell masters (phase 2; cells are selectable since PRG-46..55); fader pickup on a
+Release All Masters; masters on LTP attributes (but the light of a lamp without a dimmer, ENG-34); per-cell masters (phase 2; cells are selectable since PRG-46..55); fader pickup on a
 physical surface (CTL).
 
 ## Owner decisions (2026-10-21: each as recommended)

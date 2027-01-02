@@ -27,7 +27,22 @@ Turn the set of active sources (programmer, playbacks, masters) into one DMX fra
 - **ENG-03** A source of lower priority never changes an attribute currently owned by a higher-priority source. High-priority spotlight playback owning dimmer 5; firing a Normal playback with dimmer 5 at full → no change on dimmer 5.
 - **ENG-04** Programmer values override all playbacks except `VeryHigh`.
 - **ENG-05** A `Htp` attribute scales with the playback fader level in fader mode 0 (level 0.5 on a cue with dimmer 100 % → 50 %), while `Ltp` attributes snap to the cue value once the fader passes the trigger point (default 2 %) and do not scale.
-- **ENG-06** Grand Master scales all `Htp` output after merge: GM 50 % with merged dimmer 80 % → 40 %.
+- **ENG-06** Grand Master scales all `Htp` output after merge: GM 50 % with merged dimmer 80 % → 40 %. A lamp without a dimmer: ENG-34. A fixture kept out of the Grand Master and DBO: PAT-55.
+- **ENG-34** **The masters reach a lamp that has no dimmer** (amends ENG-14; owner, 2027-01-01: the masters and blackout darken a lamp's dimmer, and where it has none, its light itself).
+  A mode without a virtual dimmer and without an HTP attribute of group I, in itself and in its cells, has no dimmer (a haze level and its fan are none, LIB-52..54): a lamp with only
+  white, UV or amber LEDs in a show from before LIB-08 gave it one. It then behaves as if it had a virtual dimmer (LIB-04) that stands at full: every emitter and the
+  Colour, of the lamp and of its cells, goes out times what the masters make of a level of 1, the group masters that hold it in the order of GRM-06, then the Grand Master, then DBO (PBK-30).
+  So with the masters at full every byte is what it would be without this, GM 50 % makes White 80 % → 40 %, and DBO is dark, whoever sets the light: the
+  programmer, a playback, an effect, Locate, Highlight or a value that was left on. As on the colour of a lamp with a virtual dimmer at full, a Limit master at 50 % halves the light, and no
+  master, `Scale` at 200 % or `Htp`, brings it above what its looks give.
+  - The factor comes last, where a virtual dimmer's does: after the emitter's own behaviour (PAT-45) and after the mix (ENG-21). So an inverted White, or one with a Low, is dark in a blackout.
+  - Colour and emitters stay LTP in every other way: the newest look wins, a fader in mode 0 or 1 does not dim them (ENG-05), `@` and Rem Dim find no intensity on the lamp, the merged value itself is held, and the
+    light is back at once when the masters are. A strobe, a shutter or another channel of the lamp is not its light and stays. A frozen emitter or Colour is not reached (PAT-48).
+  - `explain` (ENG-25) gives an emitter and the Colour of such a lamp the masters as its modifiers, and the value with the factor in it.
+  - A lamp whose numbered dimmers stand beside LEDs of its own (LIB-08: UV with *Dimmer 1* and *Dimmer 2*) has a dimmer, and its LEDs are left, as before.
+
+  Nothing allocates in the tick (ENG-13). Tests `eng_34_…` (random shows that hold such lamps, lamps with a dimmer and group masters: at full the bytes of before this criterion, dark at GM 0
+  and DBO, with PAT-55 as if the Grand Master were at full and DBO off; behaviour and the mix; a show file written by 0.14.0; `explain`), a scenario.
 
 ### One light per lamp: priorities taking over and letting go (FIX-270, 283..286)
 Status: choices by the owner 2026-12-29, text checked by the spec reader (its ten findings are worked in). The choices: a look of higher
@@ -122,7 +137,7 @@ ones already work so (PBK-15, 20, 21).
 ### Effect layer (ADR-007; no effect sources exist in phase 1, tests land with the first effect task)
 - **ENG-14** Per fixture, attribute and tick the output is computed in this order: base value →
   effect → clamp → group masters (GRM-06, `Htp` only) → Grand Master and DBO (ENG-06, PBK-30,
-  `Htp` only) → frame writer (virtual dimmer, coarse/fine). With no effect source the output is
+  `Htp` only) → frame writer (virtual dimmer, or the masters on the light of a lamp without one, ENG-34; coarse/fine). With no effect source the output is
   exactly today's.
 - **ENG-15** At most one effect acts on an attribute per tick: among the active sources that hold
   an effect for it, the one with the highest priority and, at equal priority, the most recently
@@ -191,7 +206,7 @@ Titan has no single "why is this lit" view (checked 2026-11-05: *Viewing and edi
 - **ENG-25** **Explain** (J8). `Engine::explain(fixture)` returns, per attribute of the fixture (and per cell, LIB-07), the value it gives on the next frame and how it got there, in order:
   - the **base**: the source that won ENG-01..10 (`Programmer`, a playback with its id and, for a list or chase, the cue number; `Held` for an LTP value nobody proposes, `Default` for an HTP 0), with whether the value is tracked from an earlier cue (CUE-50) and the palette it refers to (PAL-07);
   - for an HTP attribute, the other sources that propose a value and lost, with their values;
-  - each **modifier** that changed it: an effect (FX), each group master (id, mode, level, GRM-06..10), the Grand Master, DBO, Locate, Highlight, Rem Dim, Off, and auto-mix for an emitter (ENG-21).
+  - each **modifier** that changed it (on a lamp without a dimmer the masters change its emitters and Colour, ENG-34): an effect (FX), each group master (id, mode, level, GRM-06..10), the Grand Master, DBO, Locate, Highlight, Rem Dim, Off, and auto-mix for an emitter (ENG-21).
   Every group master that holds the fixture is listed, also at full; the Grand Master below full only. Rem Dim and Off put
   programmer values, so they show as the `Programmer` base. The values are those of the time of the last tick (the
   core has no clock of its own).

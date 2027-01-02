@@ -8271,6 +8271,18 @@ mod tests {
     }
 
     #[test]
+    fn ipc_62_pat_55_ignore_masters_parses() {
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"patch.ignore_masters","ids":[3,4],"on":true}"#).unwrap(),
+            Command::PatchIgnoreMasters {
+                ids: vec![3, 4],
+                on: true,
+            }
+        );
+        assert!(parse_command(r#"{"v":1,"cmd":"patch.ignore_masters","ids":[3]}"#).is_err());
+    }
+
+    #[test]
     fn ipc_69_patch_freeze_and_a_curve_parse() {
         use cmdmx_core::patch::{BehaviourEdit, Curve};
         let ok = |s: &str| parse_command(s).unwrap();

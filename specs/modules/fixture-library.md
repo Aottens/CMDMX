@@ -50,7 +50,7 @@ model, and a show carries the profiles it uses.
   is a normal HTP attribute of that fixture without a channel of its own (Grand Master included).
   Emitters are scaled the same way, so Dimmer 0 or a Grand Master blackout darkens the whole
   fixture. Showtec LED Par 56 at Colour (1, 0.5, 0) and Dimmer 0.5 → R 128, G 64, B 0; U'King
-  RGBL at Lime 1.0, Dimmer 0.5 → Lime 128.
+  RGBL at Lime 1.0, Dimmer 0.5 → Lime 128. A mode with neither a virtual nor a real dimmer follows the masters in its light itself (ENG-34).
 
 - **LIB-17** Emitters are generic: the engine recognises an extra emitter only by its `emitter`
   flag, never by its name, so every rule for emitters (direct wheels PRG-34, ADR-005 palette
@@ -103,7 +103,7 @@ model, and a show carries the profiles it uses.
   *white* in their name have `default`, `locate` and `highlight` 1.0 and the others 0; without a white one, all have 1.0 (owner,
   2026-12-28). So the Dimmer alone, Locate and Highlight light the lamp white, with amber and UV off, as open white does for a lamp that
   mixes colour (LIB-03, PRG-38, PRG-39). This holds for QLC+ and GDTF files and wins over a 0 in the file; a value above 0 in the file stays. A typed channel list (LIB-11) follows the same rule. A profile already in a show changes only by
-  Update from library (PAT-42, PAT-54), and one the user saved in the library before (LIB-12) stays as it was saved. Tests `lib_08_…` (one and two emitters, per cell, a strobe beside them, numbered dimmers beside
+  Update from library (PAT-42), which is refused while something stored holds its light (PAT-54); blackout and the masters darken it without (ENG-34), and one the user saved in the library before (LIB-12) stays as it was saved. Tests `lib_08_…` (one and two emitters, per cell, a strobe beside them, numbered dimmers beside
   them, a part's dimmer, a channel list, output under the Grand Master, DBO and Locate, the whole set).
 - **LIB-09** Every mode of the file is imported with its QLC+ name and footprint. Scenario test:
   the QLC+ files for Shehds LED Beam+Wash 19x15W RGBW Zoom, Showtec LED Par 56 and Pro-Lights
