@@ -56,7 +56,8 @@ while a file is imported.
 
 ### Lamps that blackout does not darken
 
-Blackout, the Grand Master, the group masters and a playback's fader work on a lamp's dimmer. CMDMX finds that dimmer also when the
+Blackout, the Grand Master and the group masters darken a lamp's dimmer, and where a lamp has none, its light itself: its LEDs and its colour. A playback's
+fader works on the dimmer only. CMDMX finds that dimmer also when the
 definition gives it another name, such as *Master Dimmer*, *Intensity* or *Value*, and calls it **Dimmer**. A lamp that mixes colour and
 has no dimmer channel gets a virtual one. A pack with several numbered dimmers keeps their names, and the masters reach each of them.
 
@@ -72,21 +73,28 @@ Two kinds of lamp share one DMX channel between two attributes, the **Dimmer** a
   alone, Locate and Highlight light its white LEDs, with amber and UV off until you turn them up. A lamp without white lights all its LEDs.
 - **A lamp with a dimmer per side** (*A Master Dimmer*, *B Master Dimmer*). Each side keeps its own dimmer, and the masters and blackout reach both.
 
-Some lamps have none: a strobe without an open position, a laser, a fog machine, a lamp whose dimmers each reach only a part of it. CMDMX says so once per type and mode when you patch such
+Some lamps have something no master reaches: a strobe without an open position, a laser, a fog machine, a lamp whose dimmers each reach only a part of it. CMDMX says so once per type and mode when you patch such
 a lamp or open a show that has it:
 
 > SlimPAR 38, 7 channel (101–108): blackout and the masters do not darken it: its profile has no dimmer.
 
-Nothing is refused, but close such a lamp yourself at the end of a look: put its shutter or intensity at 0 in the cue.
+Of a lamp that has LEDs as well, the message says that blackout and the masters *darken its LEDs only*. Nothing is refused, but close such a lamp yourself at the end of a look: put its shutter or intensity at 0 in the cue.
 
 An older show can hold a copy of a type from before CMDMX found its dimmer. Then the message ends with *Update from library mends it*:
 select a fixture of that type and click [**Update from library**](#updating-a-type-from-the-library). When a cue, a palette or the programmer
 still uses the channel under its old name, or the strobe of a channel that gets a Dimmer, the update would be refused, and the message
 names where. Take the value out there, update, and record it again on the Dimmer.
 
-A lamp with only white, UV or amber LEDs needs none of that: the update puts its new Dimmer at full in every cue and palette that uses those LEDs,
-so your looks stay as they are, and CMDMX says how many it changed (*Added Dimmer to 3 cues and 1 palette*). From then on a fader or master below full
-dims the lamp, it goes out when its look is released, and a fade up from dark starts a little slower. Undo takes the update and the added Dimmers back.
+A lamp with only white, UV or amber LEDs that you patched in 0.14.0 or earlier has no Dimmer in that show. Blackout, the Grand Master and the group masters darken it all the same,
+without an update. What it does not do there is follow `@ 50`, Rem Dim or a playback's fader at half. To give it a Dimmer, take its LEDs out of the cues and
+palettes, click **Update from library**, and record them again with the Dimmer. While a cue, a palette or the programmer still holds them, the update is refused and names the place
+(*White is used by cue 1 of list 1*): with a new Dimmer that nothing brings up, those looks would be dark.
+
+### Keeping a lamp out of blackout
+
+House lights, a work light or a hazer may have to stay on when you press **DBO**. Select the fixtures and tick **Ignore Grand Master and blackout** in the Selected panel. Then the
+Grand Master, DBO and Rem Dim leave them as they are; cues, faders, Flash, Swop and group masters still work. The Mode column shows `NGM` for such a fixture.
+The setting belongs to the fixture: it is saved with the show, stays when you change its mode or type, and a copy takes it along. Each change is one step for Undo.
 
 ## The profile editor
 
@@ -295,7 +303,8 @@ Colour holds no level of its own, so it is not in the list.
 
 **Freeze** holds what the fixture puts out right now, for the attributes ticked in the Freeze column (all of them, and Colour too, when every
 row is ticked). From then on the programmer, cues, effects, group masters, the Grand Master, DBO, Locate and Highlight no longer reach it: a
-house light frozen at 60% stays at 60% through a blackout. Values you send to it are kept and show where they are now. Curve, invert and limits
+house light frozen at 60% stays at 60% through a blackout. Freeze only the colour or one LED of a lamp and its dimmer is still free, so a blackout darkens it; that
+holds for a lamp without a dimmer too. Values you send to it are kept and show where they are now. Curve, invert and limits
 still apply after it. **Unfreeze** gives the attributes back on the next tick, without a fade. Fixture info says "frozen at 60 %".
 
 **Swap Pan and Tilt** appears when every selected fixture has both: the Pan value goes to the Tilt channels and the other way round, after each
@@ -311,7 +320,7 @@ fixtures of that type and click **Update from library**. All fixtures of the typ
 it back in one step. The button is off when the selection holds more than one type.
 
 The update is refused as a whole when a mode in use lost its name or changed its channel count, or when an attribute that a cue, palette or
-the programmer holds has gone. The message names it (`Gobo is used by cue 1.3 of list 2`). When the show's copy already matches, the panel says
+the programmer holds has gone, or when a lamp would get its first Dimmer while something holds its light. The message names it (`Gobo is used by cue 1.3 of list 2`). When the show's copy already matches, the panel says
 *already up to date*.
 
 ### Copying and deleting a type

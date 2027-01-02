@@ -596,6 +596,11 @@ pub enum Command {
         ids: Vec<FixtureId>,
         swapped: bool,
     },
+    /// PAT-55, IPC-62: keep the Grand Master, DBO and Rem Dim off these fixtures.
+    PatchIgnoreMasters {
+        ids: Vec<FixtureId>,
+        on: bool,
+    },
     /// PAT-42, IPC-62: `library` is the library's copy of `profile`, attached by the client
     /// thread (`attach_profile`).
     PatchUpdateProfile {
@@ -2989,6 +2994,10 @@ fn parse_unconfirmed(text: &str) -> Result<Command, String> {
             ids: ids_or_id(&v)?,
             swapped: boolean(&v, "swapped")?,
         }),
+        Some("patch.ignore_masters") => Ok(Command::PatchIgnoreMasters {
+            ids: ids_or_id(&v)?,
+            on: boolean(&v, "on")?,
+        }),
         Some("patch.handle") => Ok(Command::PatchHandle {
             id: uint(&v, "id")?,
             handle: Handle {
@@ -4171,6 +4180,9 @@ struct FixtureInfo<'a> {
     /// PAT-46: absent when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     swap_pan_tilt: bool,
+    /// PAT-55: absent when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    ignore_masters: bool,
     /// PLN-06: absent while unplaced.
     #[serde(skip_serializing_if = "Option::is_none")]
     place: Option<Place>,
@@ -4846,6 +4858,7 @@ fn fixture_infos(engine: &Engine) -> Vec<FixtureInfo<'_>> {
                 kind: mode.map_or(FixtureKind::Other, Mode::kind),
                 behaviour: &f.behaviour,
                 swap_pan_tilt: f.swap_pan_tilt,
+                ignore_masters: f.ignore_masters,
                 place: f.place,
                 uuid: f.uuid.as_deref(),
                 attributes: (mode.iter())
@@ -7289,6 +7302,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,
@@ -7922,6 +7936,17 @@ mod tests {
     }
 
     #[test]
+    fn pat_55_snapshot_entries_carry_ignore_masters_only_when_on() {
+        let mut e = engine();
+        e.patch_ignore_masters(&[1], true).unwrap();
+        let mut entry = dimmer_entry();
+        entry["ignore_masters"] = json!(true);
+        assert_eq!(snapshot_of(&e)["fixtures"], json!([entry]));
+        e.patch_ignore_masters(&[1], false).unwrap();
+        assert_eq!(snapshot_of(&e)["fixtures"], json!([dimmer_entry()]));
+    }
+
+    #[test]
     fn pat_47_snapshot_entries_carry_behaviour_only_when_set() {
         use cmdmx_core::patch::BehaviourEdit;
         let mut e = engine();
@@ -8268,6 +8293,18 @@ mod tests {
         );
         assert!(parse_command(r#"{"v":1,"cmd":"patch.swap_pan_tilt","ids":[3]}"#).is_err());
         assert!(parse_command(r#"{"v":1,"cmd":"patch.behaviour_reset"}"#).is_err());
+    }
+
+    #[test]
+    fn ipc_62_pat_55_ignore_masters_parses() {
+        assert_eq!(
+            parse_command(r#"{"v":1,"cmd":"patch.ignore_masters","ids":[3,4],"on":true}"#).unwrap(),
+            Command::PatchIgnoreMasters {
+                ids: vec![3, 4],
+                on: true,
+            }
+        );
+        assert!(parse_command(r#"{"v":1,"cmd":"patch.ignore_masters","ids":[3]}"#).is_err());
     }
 
     #[test]
@@ -10169,6 +10206,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,
@@ -11619,6 +11657,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,
@@ -11975,6 +12014,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,
@@ -12813,6 +12853,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,

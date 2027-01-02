@@ -2047,6 +2047,7 @@ fn apply(engine: &mut Engine, cmd: ipc::Command, now: f64) -> Result<(), CoreErr
         PatchMacro { ids, r#macro } => engine.patch_macro(&ids, r#macro, now),
         PatchBehaviourReset { ids } => engine.patch_behaviour_reset(&ids),
         PatchSwapPanTilt { ids, swapped } => engine.patch_swap_pan_tilt(&ids, swapped),
+        PatchIgnoreMasters { ids, on } => engine.patch_ignore_masters(&ids, on),
         PatchPlace { ids, edit } => engine.patch_place(&ids, &edit),
         PatchPlaceEach { places } => engine.patch_place_each(&places),
         PatchUnplace { ids } => engine.patch_unplace(&ids),
@@ -2592,6 +2593,7 @@ fn class(cmd: &ipc::Command) -> Class {
         | PatchBehaviourReset { .. }
         | PatchFreeze { .. }
         | PatchSwapPanTilt { .. }
+        | PatchIgnoreMasters { .. }
         | PatchPlace { .. }
         | PatchPlaceEach { .. }
         | PatchUnplace { .. }
@@ -2847,6 +2849,7 @@ fn label(cmd: &ipc::Command) -> (String, Option<String>) {
             None,
         ),
         PatchSwapPanTilt { ids, .. } => (park_label("Swap pan/tilt", ids), None),
+        PatchIgnoreMasters { ids, .. } => (park_label("Ignore masters", ids), None),
         PatchPlace { ids, .. } => (park_label("Place", ids), None),
         PatchPlaceEach { places } => {
             let ids: Vec<u32> = places.iter().map(|(id, _)| *id).collect();
@@ -3296,6 +3299,7 @@ fn demo_engine() -> Result<Engine, cmdmx_core::CoreError> {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,
@@ -3342,6 +3346,7 @@ fn demo_engine() -> Result<Engine, cmdmx_core::CoreError> {
                 parked: false,
                 behaviour: Default::default(),
                 swap_pan_tilt: false,
+                ignore_masters: false,
                 frozen_cells: Default::default(),
                 place: None,
                 uuid: None,
@@ -4605,6 +4610,18 @@ mod tests {
         apply(&mut engine, cmd, 0.0).unwrap();
         assert!(engine.fixture(id).unwrap().behaviour.is_empty());
         assert!(engine.fixture(id).unwrap().swap_pan_tilt);
+    }
+
+    #[test]
+    fn pat_55_ignore_masters_is_an_edit_the_engine_gets() {
+        let mut engine = demo_engine().unwrap();
+        let id = engine.fixtures().next().unwrap().id;
+        let cmd = |on| ipc::Command::PatchIgnoreMasters { ids: vec![id], on };
+        assert_eq!(class(&cmd(true)), Class::Edit);
+        apply(&mut engine, cmd(true), 0.0).unwrap();
+        assert!(engine.fixture(id).unwrap().ignore_masters);
+        apply(&mut engine, cmd(false), 0.0).unwrap();
+        assert!(!engine.fixture(id).unwrap().ignore_masters);
     }
 
     #[test]
@@ -6856,6 +6873,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,
@@ -7119,6 +7137,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,

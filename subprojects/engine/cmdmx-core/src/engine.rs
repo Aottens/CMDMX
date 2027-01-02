@@ -27,8 +27,6 @@ use std::sync::Arc;
 mod let_go;
 mod merge;
 mod mvr;
-mod new_dimmer;
-pub(crate) use new_dimmer::Lamp;
 mod timeline;
 mod timeline_run;
 mod zones;
@@ -1767,8 +1765,19 @@ impl Engine {
                     && !(a.name == DIMMER && a.kind == AttributeKind::Htp)
             })
         };
+        // PAT-54: a lamp nothing dimmed would get a Dimmer: what holds its light knows of none.
+        let dims = |item: &Item, name: &String| {
+            let (Some(new), Some(old)) = (modes.get(&item.fixture), olds.get(&item.fixture)) else {
+                return false;
+            };
+            old.lacks_dimmer()
+                && !new.lacks_dimmer()
+                && (old.item_logical(item.cell, name)).is_some_and(|l| l.emitter || l.is_colour())
+        };
+        // What gives a held value another meaning; an effect is asked this only.
+        let changed = |item: &Item, name: &String| split(item, name) || dims(item, name);
         let gone = |item: &Item, name: &String| {
-            split(item, name)
+            changed(item, name)
                 || (modes.get(&item.fixture)).is_some_and(|m| {
                     item.cell.is_none_or(|c| m.cell(c).is_some())
                         && m.item_logical(item.cell, name).is_none()
@@ -1777,14 +1786,22 @@ impl Engine {
         let used = |name: &str, by: String| {
             Err(CoreError::ProfileInUse(format!("{name} is used by {by}")))
         };
-        let programmer = (self.programmer.values().iter())
-            .flat_map(|(id, v)| v.keys().map(move |n| (id, n)))
-            .chain(
-                (self.programmer.located().iter())
-                    .flat_map(|(id, v)| v.keys().map(move |n| (id, n))),
-            );
-        for (id, name) in programmer {
-            if gone(id, name) {
+        let in_effect = |effects: &'a [effect::Entry]| {
+            (effects.iter()).find_map(|e| {
+                (e.attributes.iter()).find(|n| e.members.iter().any(|m| changed(m, n)))
+            })
+        };
+        // The programmer, what is on stage in Blind, and what a palette edit set aside.
+        let parts = (std::iter::once(&self.programmer).chain(&self.blind))
+            .map(Programmer::contents)
+            .chain(self.editing.iter().map(|e| e.set_aside.contents()));
+        for (values, located, effects) in parts {
+            let held = (values.iter())
+                .flat_map(|(id, v)| v.keys().map(move |n| (id, n)))
+                .chain((located.iter()).flat_map(|(id, v)| v.keys().map(move |n| (id, n))))
+                .find(|&(id, n)| gone(id, n))
+                .map(|(_, n)| n);
+            if let Some(name) = held.or_else(|| in_effect(effects)) {
                 return used(name, "the programmer".into());
             }
         }
@@ -1794,6 +1811,9 @@ impl Engine {
                     if let Some(name) = values.keys().find(|n| gone(id, n)) {
                         return used(name, format!("cue {} of list {}", cue.number, playback.id));
                     }
+                }
+                if let Some(name) = in_effect(&cue.effects) {
+                    return used(name, format!("cue {} of list {}", cue.number, playback.id));
                 }
             }
         }
@@ -1809,6 +1829,7 @@ impl Engine {
                 .flat_map(|(&c, v)| v.keys().map(move |n| (c, n)))
                 .find(|&(c, n)| modes.keys().any(|&id| gone(&Item::cell(id, c), n)))
                 .map(|(_, n)| n);
+            // Its effects name no lamp (FX-22), as its global values do not.
             if let Some(name) = by_fixture.or(shared).or(shared_cells) {
                 return used(name, format!("palette {}", palette.number));
             }
@@ -1829,14 +1850,14 @@ impl Engine {
             let old_mode = self.fixtures.get(id).and_then(|f| resolve_mode(&old, f));
             self.refresh_held(*id, old_mode);
         }
-        self.keep_looks(&ids, &old); // PAT-54
         Ok(ids.len())
     }
 
     /// PAT-54: the profile keys and modes in use that blackout cannot darken, with their lamps.
     pub fn undimmed(&self) -> BTreeMap<(String, String), BTreeSet<FixtureId>> {
         let mut out: BTreeMap<(String, String), BTreeSet<FixtureId>> = BTreeMap::new();
-        for f in self.fixtures.values().filter(|f| !f.is_zone()) {
+        let lamps = self.fixtures.values().filter(|f| !f.is_zone());
+        for f in lamps.filter(|f| !f.ignore_masters) {
             if let Some(mode) = resolve_mode(&self.profiles, f).filter(|m| m.undimmed()) {
                 out.entry((f.profile.clone(), mode.name.clone()))
                     .or_default()
@@ -1855,11 +1876,9 @@ impl Engine {
         library: Option<&Profile>,
     ) -> Option<String> {
         let profile = self.profiles.get(key)?;
-        if !profile.mode(Some(mode)).is_some_and(Mode::undimmed) {
-            return None;
-        }
+        let named = profile.mode(Some(mode)).filter(|m| m.undimmed())?;
         let mut numbers: Vec<u32> = (self.fixtures.values())
-            .filter(|f| !f.is_zone() && f.profile == key)
+            .filter(|f| !f.is_zone() && !f.ignore_masters && f.profile == key)
             .filter(|f| resolve_mode(&self.profiles, f).is_some_and(|m| m.name == mode))
             .map(|f| f.number)
             .collect();
@@ -1885,8 +1904,15 @@ impl Engine {
         if ranges.is_empty() {
             return None;
         }
+        let mut own =
+            (named.attributes.iter()).chain(named.cells.iter().flat_map(|c| &c.attributes));
+        let what = if own.any(|a| a.emitter) {
+            "darken its LEDs only: the rest of it has no dimmer."
+        } else {
+            "do not darken it: its profile has no dimmer."
+        };
         let mut text = format!(
-            "{}, {mode} ({}): blackout and the masters do not darken it: its profile has no dimmer.",
+            "{}, {mode} ({}): blackout and the masters {what}",
             profile.model,
             ranges.join(", ")
         );
@@ -2044,6 +2070,7 @@ impl Engine {
                 parked: false,
                 behaviour: Default::default(),
                 swap_pan_tilt: false,
+                ignore_masters: false,
                 frozen_cells: Default::default(),
                 place: None,
                 uuid: None,
@@ -2493,7 +2520,10 @@ impl Engine {
         let parked = fixture.parked;
         // PAT-47: behaviour stays for the level attributes the new mode has; swap needs both.
         let mut behaviour = fixture.behaviour.clone();
-        behaviour.retain(|n, _| new.logical(n).is_some());
+        behaviour.retain(|n, _| new.logical(n).is_some() || n == DIMMER && new.lacks_dimmer());
+        if new.lacks_dimmer() && !light_frozen(new, &behaviour) {
+            behaviour.remove(DIMMER); // ENG-34: held with all the light only
+        }
         // PAT-48: a frozen cell value stays for the cells and attributes the new mode has.
         let mut frozen_cells = fixture.frozen_cells.clone();
         frozen_cells.retain(|c, m| {
@@ -2853,17 +2883,21 @@ impl Engine {
                     });
                 }
             }
-            let rows = if frozen {
-                (self.explain(id).unwrap_or_default().into_iter())
-                    .filter(|x| wanted(&x.name))
-                    .map(|x| (x.cell, x.name, x.value))
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            plan.push((id, rows));
+            let (now, factor) = self.explain_with_factor(id, false).unwrap_or_default();
+            // ENG-34: the dimmers that go with the light of a lamp without one: its own, its cells'.
+            let mut dimmers: Vec<(Option<u16>, Value)> = Vec::new();
+            if let Some(f) = factor {
+                let cells = now.iter().filter(|x| x.name == DIMMER);
+                dimmers.extend(cells.map(|x| (x.cell, x.value)));
+                dimmers.push((None, Value::Level(f)));
+            }
+            let rows: Vec<_> = (now.into_iter())
+                .filter(|x| frozen && wanted(&x.name))
+                .map(|x| (x.cell, x.name, x.value))
+                .collect();
+            plan.push((id, rows, dimmers));
         }
-        for (id, rows) in plan {
+        for (id, rows, dimmers) in plan {
             let Some(f) = self.fixtures.get_mut(&id) else {
                 continue;
             };
@@ -2887,6 +2921,28 @@ impl Engine {
                     m.retain(|n, _| !wanted(n));
                     !m.is_empty()
                 });
+            }
+            // ENG-34: with all its light goes the dimmer a lamp without one behaves as if it had.
+            if dimmers.is_empty() {
+                continue;
+            }
+            let held = (resolve_mode(&self.profiles, f))
+                .is_some_and(|mode| light_frozen(mode, &f.behaviour));
+            f.behaviour.remove(DIMMER);
+            f.frozen_cells.retain(|_, m| {
+                m.remove(DIMMER);
+                !m.is_empty()
+            });
+            for (cell, level) in dimmers.into_iter().filter(|_| held) {
+                match cell {
+                    Some(c) => {
+                        let cell = f.frozen_cells.entry(c).or_default();
+                        cell.insert(DIMMER.into(), level);
+                    }
+                    None => {
+                        f.behaviour.entry(DIMMER.into()).or_default().frozen = Some(level);
+                    }
+                }
             }
         }
         Ok(())
@@ -2914,6 +2970,16 @@ impl Engine {
         for id in sorted {
             if let Some(f) = self.fixtures.get_mut(&id) {
                 f.swap_pan_tilt = swapped;
+            }
+        }
+        Ok(())
+    }
+
+    /// PAT-55: keep the Grand Master, DBO and Rem Dim off these fixtures; all or nothing.
+    pub fn patch_ignore_masters(&mut self, ids: &[FixtureId], on: bool) -> Result<(), CoreError> {
+        for id in self.range_ids(ids)? {
+            if let Some(f) = self.fixtures.get_mut(&id) {
+                f.ignore_masters = on;
             }
         }
         Ok(())
@@ -4038,7 +4104,6 @@ impl Engine {
         let mut new = s.playbacks;
         self.states
             .retain(|id, _| new.contains_key(id) || hidden(*id));
-        self.restore_origins(&old_profiles, &old_fixtures, &new);
         for pb in new.values_mut() {
             let old = self.playbacks.get(&pb.id);
             match (&mut pb.master, old.and_then(|o| o.master.as_ref())) {
@@ -8800,7 +8865,9 @@ impl Engine {
         // PRG-54: a fixture with any selected item, a cell included, keeps its intensity.
         let selection: Vec<FixtureId> = self.programmer.items().iter().map(|i| i.fixture).collect();
         let mut put = Vec::new();
-        let hanging = self.fixtures.values().filter(|f| !f.parked).map(|f| &f.id);
+        let hanging = (self.fixtures.values())
+            .filter(|f| !f.parked && !f.ignore_masters) // PAT-55
+            .map(|f| &f.id);
         for &id in hanging.filter(|id| !selection.contains(id)) {
             let Some(mode) = self.mode_of(id) else {
                 continue;
@@ -13230,7 +13297,12 @@ impl Engine {
             let round = effect::round_factor(mode.pan_degrees, mode.tilt_degrees);
             // The virtual Dimmer comes first, so `scale` is known for what follows.
             let virtual_dimmer = mode.has_virtual_dimmer();
-            let mut scale = 1.0;
+            // ENG-34: the masters reach the light of a lamp nothing dims.
+            let mut scale = if mode.lacks_dimmer() {
+                pass.master_factor(fixture, mode)
+            } else {
+                1.0
+            };
             let mut dim_level = 0.0;
             let mut mix = Mix::default();
             for l in mode.logical_attributes() {
@@ -13536,6 +13608,16 @@ impl Engine {
     /// lost, and what changed the value after. `None` for an unknown fixture. It runs the same
     /// code as the tick ([`Pass`]) and changes nothing.
     pub fn explain(&self, id: FixtureId) -> Option<Vec<Explanation>> {
+        Some(self.explain_with_factor(id, true)?.0)
+    }
+
+    /// [`Self::explain`], with the masters' factor on a lamp without a dimmer (ENG-34) in the
+    /// values or, for a freeze, beside them.
+    fn explain_with_factor(
+        &self,
+        id: FixtureId,
+        scaled: bool,
+    ) -> Option<(Vec<Explanation>, Option<f32>)> {
         let fixture = self.fixtures.get(&id)?;
         let mode = resolve_mode(&self.profiles, fixture)?;
         let stage = self.stage();
@@ -13581,11 +13663,23 @@ impl Engine {
         let none = BTreeMap::new();
         let held = self.held.get(&Item::fixture(id)).unwrap_or(&none);
         let mut out = Vec::new();
+        // ENG-34: as the tick scales it.
+        let factor = (mode.lacks_dimmer()).then(|| pass.master_factor(fixture, mode));
+        let held_dimmer = light_frozen(mode, &fixture.behaviour);
+        let shown = |l: &LogicalAttribute, x: Explanation| {
+            let factor = factor.filter(|_| reached(l));
+            let masters = factor.is_some() && !held_dimmer;
+            let mut x = frozen_explanation(fixture, x, masters);
+            if let Some(f) = factor.filter(|_| scaled) {
+                x.value = x.value.scaled(f);
+            }
+            x
+        };
         for l in mode.logical_attributes() {
             let mut trace = Trace::default();
             let value = pass.fixture_value(fixture, mode, &l, round, held, Some(&mut trace));
             let x = self.explanation(&l, Item::fixture(id), value.value, trace);
-            let x = frozen_explanation(fixture, x);
+            let x = shown(&l, x);
             out.push(self.macro_explanation(id, x));
         }
         let cells = self.cells_in_play(&highlight);
@@ -13599,10 +13693,10 @@ impl Engine {
                 let trace_into = Some(&mut trace);
                 let value = pass.cell_value(fixture, mode, &l, c, &self.held, trace_into);
                 let x = self.explanation(&l, item, value.value, trace);
-                out.push(frozen_explanation(fixture, x));
+                out.push(shown(&l, x));
             }
         }
-        Some(out)
+        Some((out, factor))
     }
 
     fn explanation(
@@ -14268,11 +14362,31 @@ impl Highlight {
     }
 }
 
-/// PAT-48: a frozen attribute explains as the frozen value; no other modifier reaches it.
-fn frozen_explanation(fixture: &Fixture, mut x: Explanation) -> Explanation {
+/// ENG-34: the light of a lamp without a dimmer: its emitters and Colour.
+fn reached(l: &LogicalAttribute) -> bool {
+    l.emitter || l.is_colour()
+}
+
+/// ENG-34, PAT-48: a freeze that holds all the light of a lamp without a dimmer holds the dimmer it
+/// behaves as if it had: its level stands under "Dimmer" (none: full, a show from before schema 36).
+fn light_frozen(mode: &Mode, behaviour: &BTreeMap<String, Behaviour>) -> bool {
+    (mode.logical_attributes().filter(reached))
+        .all(|l| behaviour.get(l.name).is_some_and(|b| b.frozen.is_some()))
+}
+
+/// PAT-48: a frozen attribute explains as the frozen value; no other modifier reaches it, but for
+/// the `masters` on a lamp without a dimmer (ENG-34).
+fn frozen_explanation(fixture: &Fixture, mut x: Explanation, masters: bool) -> Explanation {
     if let Some(v) = fixture.frozen_value(&x.name, x.cell) {
         x.value = v;
-        x.modifiers = vec![Modifier::Frozen(v)];
+        x.modifiers.retain(|m| {
+            masters
+                && matches!(
+                    m,
+                    Modifier::Master { .. } | Modifier::GrandMaster(_) | Modifier::Dbo
+                )
+        });
+        x.modifiers.insert(0, Modifier::Frozen(v));
     }
     x
 }
@@ -14802,7 +14916,7 @@ impl Pass<'_> {
                 let base = lit.unwrap_or_else(|| fx(winner.unwrap_or(Value::Level(0.0))));
                 let v = self.masters.apply(fixture.id, base);
                 Out {
-                    value: v.scaled(self.grand_master()),
+                    value: v.scaled(self.grand_master(fixture)),
                     held: None,
                     after_masters: Some(v.level()),
                     dipped_lit: (self.masters)
@@ -14829,9 +14943,9 @@ impl Pass<'_> {
                 AttributeKind::Htp => Value::Level(0.0),
                 AttributeKind::Ltp => held_or_default,
             });
-            let htp = l.kind == AttributeKind::Htp;
             let effect = (dipped.get().by, effected.get());
-            self.modifiers(t, fixture.id, mode, l, lit.is_some(), effect, htp);
+            let masters = l.kind == AttributeKind::Htp || reached(l) && mode.lacks_dimmer();
+            self.modifiers(t, fixture, mode, l, lit.is_some(), effect, masters);
         }
         out
     }
@@ -14922,7 +15036,7 @@ impl Pass<'_> {
                 let base = lit.unwrap_or_else(|| fx(winner.unwrap_or(Value::Level(0.0))));
                 let value = self.masters.apply(fixture.id, base);
                 (
-                    value.scaled(self.grand_master()),
+                    value.scaled(self.grand_master(fixture)),
                     None,
                     Value::Level(0.0),
                     true,
@@ -14940,12 +15054,12 @@ impl Pass<'_> {
             t.unproposed = Some(unproposed);
             self.modifiers(
                 t,
-                fixture.id,
+                fixture,
                 mode,
                 l,
                 lit.is_some(),
                 (dipped.get().by, effected.get()),
-                masters,
+                masters || reached(l) && mode.lacks_dimmer(),
             );
         }
         let covered =
@@ -14961,13 +15075,28 @@ impl Pass<'_> {
         }
     }
 
-    /// PBK-30: DBO is a Grand Master of 0 for the HTP output, whoever proposes it.
-    fn grand_master(&self) -> f32 {
-        if self.dbo {
+    /// PBK-30: DBO is a Grand Master of 0 for the HTP output, whoever proposes it. PAT-55: a
+    /// fixture kept out of both has 1.
+    fn grand_master(&self, fixture: &Fixture) -> f32 {
+        if fixture.ignore_masters {
+            1.0
+        } else if self.dbo {
             0.0
         } else {
             self.grand_master
         }
+    }
+
+    /// ENG-34: what the masters make of a level of 1: the factor on the light of a lamp without
+    /// a dimmer.
+    fn master_factor(&self, fixture: &Fixture, mode: &Mode) -> f32 {
+        if light_frozen(mode, &fixture.behaviour) {
+            return (fixture.frozen_value(DIMMER, None)).map_or(1.0, |v| v.level());
+        }
+        (self.masters.apply(fixture.id, Value::Level(1.0)))
+            .scaled(self.grand_master(fixture))
+            .level()
+            .min(1.0)
     }
 
     /// ENG-25: what changed the merged value, in the order it is applied.
@@ -14975,7 +15104,7 @@ impl Pass<'_> {
     fn modifiers(
         &self,
         t: &mut Trace,
-        fixture: FixtureId,
+        fixture: &Fixture,
         mode: &Mode,
         l: &LogicalAttribute,
         highlighted: bool,
@@ -14995,8 +15124,10 @@ impl Pass<'_> {
             t.modifiers.push(Modifier::Effect);
         }
         if masters {
-            self.masters.describe(fixture, &mut t.modifiers);
-            if self.dbo {
+            self.masters.describe(fixture.id, &mut t.modifiers);
+            if fixture.ignore_masters {
+                // PAT-55: neither of the two.
+            } else if self.dbo {
                 t.modifiers.push(Modifier::Dbo);
             } else if self.grand_master < 1.0 {
                 t.modifiers.push(Modifier::GrandMaster(self.grand_master));
@@ -16428,6 +16559,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,
@@ -16451,6 +16583,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,
@@ -16474,6 +16607,7 @@ mod tests {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,

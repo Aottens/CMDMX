@@ -5,7 +5,7 @@
 - **IPC state** to clients (contract v0, to be specified in `specs/modules/ipc.md`):
   - `snapshot` on connect: `pid` (REL-26: the daemon's process id), settings (incl. `faders_per_page`), patch summary, pages, playback states (level, active), warnings.
   - `palettes` (PAL-25) in the snapshot and as a whole-list delta; palette use in the programmer state (PAL-26).
-  - `fixtures` entries (PAT-09, PAT-47) carry `behaviour` (attribute to the fields that are not default: `invert`, `low`, `high`, `offset`) and `swap_pan_tilt`, both absent at their defaults.
+  - `fixtures` entries (PAT-09, PAT-47) carry `behaviour` (attribute to the fields that are not default: `invert`, `low`, `high`, `offset`), `swap_pan_tilt` and `ignore_masters` (PAT-55, command `patch.ignore_masters {ids, on}`), each absent at its default.
   - `undo` (IPC-31) in the snapshot and as a delta when a label changes: `{"undo": label|null, "redo": label|null}`; commands `undo`/`redo` (IPC-30), refused with "Nothing to undo"/"Nothing to redo". One history in the daemon for all clients (UNDO-15), emptied by `show.open`/`show.new` and a restart (UNDO-13).
   - `outputs` (IPC-20, OUT-33) in the snapshot and as a delta: one entry per node of the show, sorted by line then id: its fields (`id, line, enabled, name` (0..32 characters, left out when empty, OUT-42), `kind` + `port_address, target` | `universe, priority, unicast` | `port`) plus `state` `Ok | Degraded | Stopped | Disabled` and an optional `detail`.
   - `output.add {line, kind, name?, …}` / `output.edit {id, …}` / `output.remove {ids}` (OUT-34, undoable edits) and `output.ports` → `{"type":"ports","ports":[{path, product, vid, pid, enttec}]}` to the asking client (OUT-35).

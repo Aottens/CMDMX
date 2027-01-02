@@ -59,6 +59,7 @@ fn fixture(id: u32, profile: &str, address: u16) -> Fixture {
         parked: false,
         behaviour: Default::default(),
         swap_pan_tilt: false,
+        ignore_masters: false,
         frozen_cells: Default::default(),
         place: None,
         uuid: None,
@@ -777,7 +778,7 @@ fn shw_35_a_schema_18_show_loads_with_every_list_off() {
         c.as_object_mut().unwrap().remove("mid");
     }
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 17, "{migrations:?}");
+    assert_eq!(migrations.len(), 18, "{migrations:?}");
     assert!(migrations[0].starts_with("18 -> 19"), "{migrations:?}");
     let (loaded, warnings) = Engine::from_show(&show);
     assert!(warnings.is_empty(), "{warnings:?}");

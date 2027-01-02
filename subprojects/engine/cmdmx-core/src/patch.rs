@@ -55,6 +55,9 @@ pub struct Fixture {
     /// PAT-46: Pan's value goes to Tilt's channels and the other way round.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub swap_pan_tilt: bool,
+    /// PAT-55: the Grand Master, DBO and Rem Dim leave it as it is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ignore_masters: bool,
     /// PLN-01: where the fixture hangs in the rig plan; `None` is unplaced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,

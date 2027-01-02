@@ -156,6 +156,7 @@ impl Engine {
                 behaviour: Default::default(),
                 frozen_cells: Default::default(),
                 swap_pan_tilt: false,
+                ignore_masters: false,
                 place: p.place,
                 uuid: uuids.insert(p.uuid.clone()).then(|| p.uuid.clone()),
             })?;

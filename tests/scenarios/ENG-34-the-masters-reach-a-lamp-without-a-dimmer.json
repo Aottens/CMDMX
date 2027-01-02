@@ -1,0 +1,39 @@
+{
+  "spec": "ENG-34",
+  "profiles": {
+    "white": {
+      "attributes": [
+        { "name": "White", "group": "C", "kind": "Ltp", "channel": 1, "emitter": true },
+        { "name": "Strobe", "group": "I", "kind": "Ltp", "channel": 2 }
+      ]
+    }
+  },
+  "patch": [
+    { "id": 1, "profile": "white", "universe": 1, "address": 1 },
+    { "id": 2, "profile": "white", "universe": 1, "address": 11, "ignore_masters": true }
+  ],
+  "playbacks": [
+    {
+      "id": 1,
+      "priority": "Normal",
+      "fader_mode": 0,
+      "values": {
+        "1": { "White": 0.8, "Strobe": 1.0 },
+        "2": { "White": 0.8, "Strobe": 1.0 }
+      }
+    }
+  ],
+  "actions": [
+    { "t": 0.0, "fader": { "playback": 1, "level": 1.0 } },
+    { "t": 1.0, "grand_master": 0.5 },
+    { "t": 2.0, "dbo": { "on": true } },
+    { "t": 3.0, "dbo": { "on": false } },
+    { "t": 3.0, "grand_master": 1.0 }
+  ],
+  "expect": [
+    { "t": 0.5, "universe": 1, "channels": { "1": 204, "2": 255, "11": 204, "12": 255 } },
+    { "t": 1.0, "universe": 1, "channels": { "1": 102, "2": 255, "11": 204, "12": 255 } },
+    { "t": 2.0, "universe": 1, "channels": { "1": 0, "2": 255, "11": 204, "12": 255 } },
+    { "t": 3.0, "universe": 1, "channels": { "1": 204, "2": 255, "11": 204, "12": 255 } }
+  ]
+}

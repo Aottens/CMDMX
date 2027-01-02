@@ -497,7 +497,7 @@ Behaviour in `patch.md` PAT-37..47 and `fixture-library.md` LIB-41, 42.
 - **IPC-62** Commands, refusals as warnings (IPC-06), each taking `ids` as IPC-40 does and every one refused while locked (IPC-50):
   `patch.exchange {ids, profile, mode, universe?, address?}` (the daemon fetches a library profile outside the tick, as for
   `patch.add`), `patch.copy {ids, number?}`, `patch.swap_addresses {ids, with}`, `patch.update_profile {profile}` (fetched the same way),
-  `patch.behaviour {ids, attribute, invert?, low?, high?, offset?}`, `patch.behaviour_reset {ids}`, `patch.swap_pan_tilt {ids, swapped}`,
+  `patch.behaviour {ids, attribute, invert?, low?, high?, offset?}`, `patch.behaviour_reset {ids}`, `patch.swap_pan_tilt {ids, swapped}`, `patch.ignore_masters {ids, on}` (PAT-55),
   and `auto_groups` on `patch.add`. `library.delete_profile` (reply `library.deleted {manufacturer, model}`) and `library.duplicate_profile` reply to the asking client only. Tests `ipc_62_…`.
 
 ### Input paths (IDEA-35 batch J, P1-43; approved by owner 2026-11-15)

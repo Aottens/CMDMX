@@ -18,10 +18,11 @@ palettes and cues once, then run them as a cue list, as busking pages on a MIDI 
 ## Status
 
 Phase 1, under active development. It ran a whole Sunday service on a real 56-fixture rig over USB, and
-killing the app mid-show dropped no DMX frame. Next: [a run by an independent lighting
-designer](records/groups/ld-review.md) on the effects release, then playing live, with [a control surface on its own
-page](records/groups/control-surface-page.md), and more releases, each with a theme, before 1.0. More in
-[`STATE.md`](STATE.md) and [`records/`](records).
+killing the app mid-show dropped no DMX frame. Next: [five steps from a comparison with three other
+consoles](records/groups/compared.md), then [a run by an independent lighting
+designer](records/groups/ld-review.md) on the effects release, then playing live, with [a control surface on
+its own page](records/groups/control-surface-page.md), and more releases, each with a theme, before 1.0.
+More in [`STATE.md`](STATE.md) and [`records/`](records).
 
 ## What works today
 

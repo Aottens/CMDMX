@@ -739,6 +739,7 @@ impl Engine {
             behaviour: Default::default(),
             frozen_cells: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             place: None,
             uuid: None,
         }

@@ -24,3 +24,5 @@ Checked-in `.cmdmx.json` shows for round-trip and migration tests (SHW-03/04).
   9 -> 10 migration test (`prg_92_*` in `cmdmx-core/tests/group_actions.rs`).
 - `church-demo-v10.cmdmx.json`: the same rig as written by schema 10, kept untouched for the
   10 -> 11 migration tests (`prg_92_*`, `prg_83_*` and `cue_58_*` in `cmdmx-core/tests/`).
+- `no-dimmer-v0.14.0.cmdmx.json`: a lamp with only white LEDs and no dimmer, in a cue, as written by release 0.14.0 (schema 34): the
+  masters darken it without an update (`eng_34_*` in `cmdmx-core/tests/no_dimmer.rs`). Never regenerate it.

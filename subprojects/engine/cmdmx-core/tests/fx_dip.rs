@@ -2246,7 +2246,7 @@ fn blends(show: &Show) -> Vec<Blend> {
 
 #[test]
 fn shw_54_an_older_show_keeps_its_light() {
-    assert_eq!(SCHEMA_VERSION, 35);
+    assert_eq!(SCHEMA_VERSION, 36);
     let run = |show: &Show| {
         let (mut e, warnings) = Engine::from_show(show);
         assert!(warnings.is_empty(), "{warnings:?}");
@@ -2262,7 +2262,7 @@ fn shw_54_an_older_show_keeps_its_light() {
     let mut old = older("Multiply");
     old["schema_version"] = json!(34);
     let (show, migrations) = Show::from_json(&old.to_string()).unwrap();
-    assert_eq!(migrations.len(), 1, "{migrations:?}");
+    assert_eq!(migrations.len(), 2, "{migrations:?}");
     assert!(migrations[0].starts_with("34 -> 35"), "{migrations:?}");
     // The map on both keeps its blend: it counts for the colour (FX-91).
     use Blend::{Multiply, Over};
@@ -2284,7 +2284,7 @@ fn shw_54_an_older_show_keeps_its_light() {
 #[test]
 fn shw_54_a_dip_is_saved_and_loaded() {
     let new = older("Multiply");
-    assert_eq!(new["schema_version"], json!(35));
+    assert_eq!(new["schema_version"], json!(36));
     let (show, migrations) = Show::from_json(&new.to_string()).unwrap();
     assert!(migrations.is_empty(), "{migrations:?}");
     assert_eq!(blends(&show), [Blend::Multiply; 4]);

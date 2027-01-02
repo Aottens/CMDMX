@@ -11,11 +11,11 @@ files in `records/`. `scripts/records.py` shows them together, `scripts/dashboar
   the effects release is out. Phase 10, the open-hardware desk (IDEA-23), goes on in its own PRs; its parts are there.
 
 ## Next
-1. The five steps, one after the other, each its own build (`records/groups/compared.md`): what darkens a lamp (CMP-01),
-   looks that relieve each other on a timeline (FIX-316), a level ends a wave (CMP-02), a Go in one fade (FIX-291), and
-   the group `proven`. Before CMP-02 a look at the show on the church Mac.
-2. Then a new candidate with its LD run (REL-35), and the effects release. No release between CMP-02 and FIX-291, and
-   none with the repair in it that CMP-01 takes out. For the owner: Easy on his iPads (WRB-05).
+1. The five steps, one after the other, each its own build (`records/groups/compared.md`). The first, what darkens a
+   lamp, is built (CMP-01); next are looks that relieve each other on a timeline (FIX-316), a level ends a wave (CMP-02)
+   then a Go in one fade (FIX-291) and the group `proven`. Before CMP-02 a look at the show on the church Mac.
+2. Then a new candidate with its LD run (REL-35), and the effects release. No release between CMP-02 and FIX-291.
+   For the owner: Easy on his iPads (WRB-05).
    The recheck of all decisions (`docs/research/decisions-recheck-brief.md`) may run beside it, on his word.
 3. Before 1.0 (owner): FIX-139; then the LD run (REL-35), his word; a defect in use: a new version (REL-26).
 4. Program *Kerk* at home on Art-Net by asking the assistant, with the owner (`assistant.md`), on the service candidate.

@@ -322,9 +322,13 @@ picks what to take. Where this differs from Titan, the criterion says so. None o
   `Timeline` with `timeline`, and a media entry of kind `Audio`, as `timeline.md` TML-02, TML-04 and TML-15 say; an older
   show loads with none. The build that merges first takes the lower number. Tests `shw_52_…`.
 
-- **SHW-53** **The next schema: haze** (SHW-04 migration; IDEA-94). A profile's attribute may have `haze` (LIB-52) and a fixture
-  `ignore_masters` (PAT-55); both are written only when set. An older show loads with neither: its haze stays as it was until Update profile
-  (PAT-56). Tests `shw_53_…`.
+- **SHW-53** **Two schema steps: the masters kept off a fixture, and haze** (SHW-04 migration; IDEA-94). Each is a step of its own, in the order they are built.
+  - A fixture may have `ignore_masters` (PAT-55), written only when set. An older show loads without it on any fixture, and the step changes nothing else. Its lamps without
+    a dimmer follow the masters from then on (ENG-34), without an update.
+  - A profile's attribute may have `haze` (LIB-52), written only when set. An older show loads without: its haze stays as it was until Update profile
+    (PAT-56).
+
+  Tests `shw_53_…`.
 
 - **SHW-54** **The next schema: dips** (SHW-04 migration; `effects.md` FX-105, IDEA-100). Nothing is added to the file;
   the step keeps an older show's light as it was. Until now blend `Multiply` had no effect on a playback's dimmer

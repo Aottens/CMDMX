@@ -70,9 +70,8 @@ pub(super) fn settle(mode: &mut Mode, skip: &BTreeMap<u16, Vec<Slot>>, rep: &mut
     white_dimmer(mode);
 }
 
-/// LIB-08: a lamp with only emitters that nothing dims gets a virtual Dimmer, and its white
-/// emitters (without one: all) are what the Dimmer, Locate and Highlight light.
-pub(super) fn white_dimmer(mode: &mut Mode) {
+/// LIB-08: a lamp with only emitters: nothing in it dims, and no colour sits on another channel.
+pub(crate) fn only_emitters(mode: &Mode) -> bool {
     let atts = || (mode.attributes.iter()).chain(mode.cells.iter().flat_map(|c| &c.attributes));
     // A channel with a dimmer's name; a curve or a mode of the dimmer is none.
     let dims = |a: &AttributeDef| {
@@ -83,16 +82,23 @@ pub(super) fn white_dimmer(mode: &mut Mode) {
                     && !words(&a.name.to_lowercase())
                         .any(|w| ["curve", "curves", "mode"].contains(&w)))
     };
-    if mode.has_colour() || mode.virtual_dimmer || !atts().any(|a| a.emitter) || atts().any(dims) {
-        return;
+    if !atts().any(|a| a.emitter) || atts().any(dims) {
+        return false;
     }
     // Blue without red and green: the rest of the colour sits on a channel no Dimmer scales.
     let holds =
         |c: &str| atts().any(|a| a.emitter && words(&a.name.to_lowercase()).any(|w| w == c));
     let of_colour = ["red", "green", "blue"].iter().filter(|c| holds(c)).count();
-    if of_colour != 0 && of_colour != 3 {
+    of_colour == 0 || of_colour == 3
+}
+
+/// LIB-08: such a lamp gets a virtual Dimmer, and its white emitters (without one: all) are what
+/// the Dimmer, Locate and Highlight light.
+pub(super) fn white_dimmer(mode: &mut Mode) {
+    if mode.has_colour() || mode.virtual_dimmer || !only_emitters(mode) {
         return;
     }
+    let atts = || (mode.attributes.iter()).chain(mode.cells.iter().flat_map(|c| &c.attributes));
     let white = |a: &AttributeDef| words(&a.name.to_lowercase()).any(|w| w == "white");
     let any = atts().any(|a| a.emitter && white(a));
     mode.virtual_dimmer = true;

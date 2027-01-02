@@ -476,16 +476,21 @@ impl Mode {
         self.virtual_dimmer && self.attribute(DIMMER).is_none()
     }
 
-    /// PAT-54: has intensity or emitters, none of them HTP, and no virtual dimmer: blackout
-    /// cannot darken it.
+    /// ENG-34: no virtual dimmer and no HTP intensity, here or in a cell.
+    pub fn lacks_dimmer(&self) -> bool {
+        let mut all = (self.attributes.iter()).chain(self.cells.iter().flat_map(|c| &c.attributes));
+        !self.has_virtual_dimmer()
+            && all.all(|a| a.group != AttributeGroup::I || a.kind != AttributeKind::Htp)
+    }
+
+    /// PAT-54: has intensity and no dimmer, and its light is not all colour and LEDs, which the
+    /// masters reach (ENG-34): blackout cannot darken it.
     pub fn undimmed(&self) -> bool {
-        let mut light = (self.attributes.iter())
-            .chain(self.cells.iter().flat_map(|c| &c.attributes))
-            .filter(|a| a.group == AttributeGroup::I || a.emitter)
-            .peekable();
-        light.peek().is_some()
-            && light.all(|a| a.kind != AttributeKind::Htp)
-            && !self.has_virtual_dimmer()
+        let mut all = (self.attributes.iter()).chain(self.cells.iter().flat_map(|c| &c.attributes));
+        all.any(|a| a.group == AttributeGroup::I)
+            && self.lacks_dimmer()
+            && !self.has_colour()
+            && !crate::library::only_emitters(self)
     }
 
     /// The mode or any cell mixes colour (ADR-005).

@@ -66,6 +66,7 @@ fn patch(e: &mut Engine, id: FixtureId, profile: &str, address: u16) {
         parked: false,
         behaviour: Default::default(),
         swap_pan_tilt: false,
+        ignore_masters: false,
         frozen_cells: Default::default(),
         place: None,
         uuid: None,

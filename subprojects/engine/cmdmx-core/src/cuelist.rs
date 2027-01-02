@@ -402,16 +402,6 @@ impl ListRun {
         Some((fade.taken(self.clock(now)), fade.order, fade.from))
     }
 
-    /// LIB-25: a default went from `was` to `to`: a fade that comes from it, and not from a value of
-    /// the list, comes from the new one.
-    pub(crate) fn rebase(&mut self, fixture: FixtureId, name: &str, was: Value, to: Value) {
-        for (_, attributes) in self.fades.iter_mut().filter(|(i, _)| i.fixture == fixture) {
-            if let Some(f) = (attributes.get_mut(name)).filter(|f| !f.taken && f.from == was) {
-                f.from = to;
-            }
-        }
-    }
-
     /// FX-48: does the list have a fade for any item of `fixture`?
     pub(crate) fn holds(&self, fixture: FixtureId) -> bool {
         self.fades.keys().any(|i| i.fixture == fixture)

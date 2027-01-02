@@ -205,8 +205,8 @@ playback unless it says "per cue".
 
 ### Grand Master and DBO
 - **PBK-30** **DBO** (Dead Black Out) is a toggle: while on, every HTP output is 0 after the merge,
-  after the Grand Master (ENG-06), including the programmer and virtual-dimmer emitters (LIB-04);
-  LTP output is untouched. Off restores the output at once. Live state: not in the show, off
+  after the Grand Master (ENG-06), including the programmer and virtual-dimmer emitters (LIB-04), and so is the light of a
+  lamp without a dimmer (ENG-34); other LTP output is untouched, and so is a fixture kept out of it (PAT-55). Off restores the output at once. Live state: not in the show, off
   when the daemon starts. The GM and DBO are never paged or locked.
 
 ### Legends, icons and halos (IDEA-14, phase-1 part)

@@ -152,7 +152,7 @@ editing the line (Back, Exit) stays in the client.
   programmer.
 - **PRG-28** Rem Dim puts Dimmer 0 as a touched value into the programmer for every patched
   fixture with an intensity attribute that is not selected (so it records into cues). Selection
-  301–306 → the other 24 fixtures get Dimmer 0 in the programmer.
+  301–306 → the other 24 fixtures get Dimmer 0 in the programmer. A fixture kept out of the Grand Master and DBO (PAT-55) is left alone.
 
 ### Clear
 - **PRG-29** Clear follows the setting `clear_precedence`:
@@ -367,7 +367,7 @@ Multi-Cell Fixtures and Sub-Fixtures (keypad table) and Unfold.
   attribute the new mode lacks. Removing the fixture removes its cell items as it removes the
   fixture (PAT-12 / undo).
 - **PRG-54** Rem Dim (PRG-28, 41): a fixture with any selected item keeps its intensity; every
-  other fixture gets master Dimmer 0 (its cells untouched). Highlight lowlight (PRG-26) applies
+  other fixture but one of PAT-55 gets master Dimmer 0 (its cells untouched). Highlight lowlight (PRG-26) applies
   per item: the other selected items get the lowlight level on their own intensity.
 - **PRG-55** Engine state (PRG-35) lists items: selection and sub-selection are item lists,
   per fixture "selected" means the whole fixture is selected and "cells selected" lists its

@@ -265,7 +265,7 @@ Here it takes a range, because M2 was seven washes. The Exchange Mapping screen 
   Tests `pat_41_…`.
 - **PAT-42** **Update from the library** (E2; Titan *Updating Patched Personalities*). `patch.update_profile {profile}` replaces the
   show's copy of one profile (PAT-09) with the library's current one, under LIB-25's checks: each used mode keeps its name and
-  footprint and no stored attribute disappears, otherwise it is refused naming the mode or attribute, and nothing changes. Output
+  footprint, no stored attribute disappears and no stored look loses its light to a new Dimmer (PAT-54), otherwise it is refused naming the mode or attribute, and nothing changes. Output
   follows on the next tick. One undo step ("Update profile Phantom 25 LED Spot"). No file is written. A key the library does not
   have refuses; an identical copy says "already up to date" and adds no step. Tests `pat_42_…`.
 - **PAT-43** **Auto Groups** (E2, K run). `patch.add` takes `auto_groups: true`. A count of two or more makes a group of the
@@ -302,7 +302,7 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   {ids, attributes?, frozen}`, a range command under PAT-19; without `attributes` it takes every attribute of the fixture and its
   cells. Freezing keeps, per attribute, the value the fixture gives at the last tick before behaviour (ENG-25's `value`), and from
   then that attribute outputs it whatever the programmer, playbacks, effects, group masters, the Grand Master, DBO, Locate and
-  Highlight do (P1-45 question 1); behaviour (PAT-45, PAT-49) still applies after it. Values sent to a frozen attribute are kept, not
+  Highlight do (P1-45 question 1; of a lamp without a dimmer, ENG-34: when all its light is frozen); behaviour (PAT-45, PAT-49) still applies after it. Values sent to a frozen attribute are kept, not
   refused, and show where they are now. Unfreezing gives the attribute back to the merge on the next tick, without a fade
   (P1-45 question 2). The frozen value is a behaviour field, so Reset Behaviour (PAT-44) ends it, Copy (PAT-40) takes it, the show keeps
   it (SHW-32) and `explain` (ENG-25) lists the modifier `Frozen`. Each command is one undo step. Tests `pat_48_…`: a dimmer frozen at
@@ -385,40 +385,45 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   the places and leaves the profiles and the stage file; `pat_53_refused_import_leaves_library_unchanged` (an MVR whose
   first GDTF is new and whose last fixture clashes: the user profiles folder, the show and the show folder hold the
   same files and bytes as before).
-- **PAT-54** **A lamp blackout cannot darken says so** (FIX-112; approved by owner 2026-12-16 (#561)). Patching a fixture, opening a show and
-  Update profile give one message per profile and mode that has an attribute of group I or an emitter, none of them HTP (a haze level or its fan does not count, LIB-52..54), and no virtual
-  dimmer: "SlimPAR 38, 7 channel (101–108): blackout and the masters do not darken it: its profile has no dimmer." When
-  the library's copy would mend it: "… Update from library mends it." (PAT-42); when PAT-42 would refuse that copy, its reason comes
+- **PAT-54** **A lamp blackout cannot darken says so** (FIX-112; approved by owner 2026-12-16 (#561); the update by his answer of 2027-01-01,
+  `docs/research/console-comparison-darkens.md`). The masters darken a lamp's dimmer, and where it has none its light itself (ENG-34). What they still
+  do not reach is named. Patching a fixture, opening a show and
+  Update profile give one message per profile and mode that has an attribute of group I, none of them HTP (a haze level or its fan does not count, LIB-52..54), and no virtual
+  dimmer, unless its light is all colour and LEDs: it mixes colour, or it is a lamp with only emitters as LIB-08 means it. So the white LED lamp of an older show
+  is not named, with or without a strobe beside its LEDs. The message:
+  - "SlimPAR 38, 7 channel (101–108): blackout and the masters do not darken it: its profile has no dimmer.";
+  - of a lamp that has emitters as well (ADJ Fusion FX Bar 5: white LEDs, and a moon flower on a dimmer of its own): "… (101): blackout and the masters darken its
+    LEDs only: the rest of it has no dimmer."
+
+  When the library's copy would mend it: "… Update from library mends it." (PAT-42); when PAT-42 would refuse that copy, its reason comes
   instead: "… Update from library would mend it, but Master Dimmer is used by cue 1 of list 1." It is a notice: nothing is refused or
   changed. The library is read outside the tick, and the message waits for it.
-  Update profile (PAT-42) is also refused when the new copy makes a Dimmer out of a channel (LIB-49, 50) whose old attribute
-  stored content still holds, even under the same name: a cue that opened the lamp with its Shutter would leave it dark.
-  **An update that gives a lamp with only emitters its virtual Dimmer keeps the looks** (LIB-08; owner, 2026-12-28). In the same undo step:
-  - a cue that holds a value or an effect on an emitter of the lamp, or of one of its cells, gets the lamp's Dimmer at 1.0, and so does the
-    programmer (with Locate's values) when it holds one;
-  - an emitter of the lamp that such a cue does not hold, and that no earlier cue of its list held, is added at the old default, so it does
-    not come up with the new one;
-  - every cue with light then looks as it did when the list is run in order, and when it is up during the update: where the old default alone cannot
-    do that (a cell that kept another level than its lamp), the cue gets the level the cell showed;
-  - a palette gets the same for the lamp at each level that holds an emitter above 0: per fixture, or shared for its type (also for a
-    global level). An emitter that is off in a cue (CUE-61) adds nothing.
 
-  A shared level that another mode of the type with a dimmer of its own would read too is given per fixture instead.
-  The output is the same on the next tick for a look that is up with its fader and the masters at full, and DBO then darkens it. The notice says "Added Dimmer to
-  3 cues and 1 palette". What differs after: on release the lamp goes out instead of holding its white, and a fade from dark starts
-  slower, as level and white rise together; a fader or master below full dims it; in a chase or a list without tracking it goes out in a cue
-  that does not hold it; white that a released look left on goes out; with two looks up that each hold one of the lamp's whites, the later one
-  sets the other to its old default. Editing a profile (LIB-25) follows the same rule.
-  Tests `pat_54_…` (patch, open, a lamp with only emitters, a look with White before and after an update, mended by an update, an update a cue would refuse, that refusal (DIM-03), a lamp with a virtual dimmer is silent, ten
-  fixtures give one message).
+  **An update that would change what a cue means is refused, with the place named** (PAT-42; editing a profile, LIB-25, too), and it never writes in a cue, a
+  palette or the programmer. Two cases beside an attribute that disappears:
+  - the new copy makes a Dimmer out of a channel (LIB-49, 50) whose old attribute stored content still holds, even under the same name: a cue that opened the
+    lamp with its Shutter would leave it dark;
+  - the new copy gives a Dimmer, real or virtual, to a lamp that had none (ENG-34), and stored content holds an emitter or the Colour of that lamp or of one of
+    its cells: nothing there says a level for the new Dimmer, so the look would be dark. "White is used by cue 1 of list 1".
+
+  Stored content is a value or an effect of the programmer (with Locate's values, in Blind also what is on stage, and what a palette edit set aside), of a cue, or
+  of a palette per fixture or shared for the type. A palette's global level and its effects (FX-22) name no lamp and hold nothing up. To give such a lamp its Dimmer: take its light out of
+  the cues and palettes, update, and record it again. A lamp nobody stored anything for gets it at once; LEDs that a released look left on go out with it.
+  Tests `pat_54_…` (patch, open, a lamp with only emitters is silent, one with a part that stays lit, mended by an update, an update a cue would refuse, that refusal
+  (DIM-03), the refusal of a new Dimmer for each kind of stored content with nothing changed, a lamp with a virtual dimmer is silent, ten fixtures give one message).
+
+### Keeping a lamp out of the masters
+- **PAT-55** **Keep the masters off a fixture** (Eos *GM Exempt*, Onyx *Exclude from Grandmaster*; owner, 2027-01-01). `patch.ignore_masters {ids, on}`, a range command under
+  PAT-19 and one undo step, for any fixture: the Grand Master and DBO (ENG-06, ENG-34, PBK-30) and Rem Dim (PRG-28) leave it as it is. Faders, Swop and group
+  masters still reach it. Off by default. It is a setting of the fixture, not of its type: it stays through a mode change, an exchange and an update, and a Copy takes it along. On
+  the next tick after it is switched on during a blackout the lamp is back at what its looks give; switched off, it is dark. Patch's Selected panel has the toggle
+  *Ignore Grand Master and blackout*, and the fixture list shows which have
+  it. `explain` names no Grand Master and no DBO for such a fixture, and PAT-54 does not name it. The snapshot's `fixtures` entries carry `ignore_masters`, absent when off. Class: a
+  patch edit; the lock refuses it (IPC-50). Tests `pat_55_…` (GM at 50 %
+  and DBO with one of two lamps exempt; a virtual dimmer; a lamp without a dimmer; cells; a group master at 0; Rem Dim; mode change and copy; undo).
 
 ### Haze and the masters (IDEA-94)
 Approved by merging its PR; `fixture-library.md` LIB-52..56 says what a haze level is.
-- **PAT-55** **Keep the masters off a fixture** (Eos *GM Exempt*, Onyx *Exclude from Grandmaster*). `patch.ignore_masters {ids, on}`, a range command under
-  PAT-19 and one undo step, for any fixture: the Grand Master and DBO (ENG-06, PBK-30) and Rem Dim (PRG-28) leave it as it is. Faders, Swop and group
-  masters still reach it. Off by default. Patch's Selected panel has the toggle *Ignore Grand Master and blackout*, and the fixture list shows which have
-  it. `explain` names no Grand Master for such a fixture, and PAT-54 does not name it. The snapshot's `fixtures` entries carry `ignore_masters`. Tests `pat_55_…` (GM at 50 %
-  and DBO with one of two hazers exempt; a virtual dimmer; a group master at 0; undo).
 - **PAT-56** **A show with the old profile says so.** When a channel is a haze level or its fan (LIB-54) in the library's copy and not HTP in the patched mode, patching, opening a show and Update
   profile give one message, as PAT-54 does and never both: "Hz-200 (701): its haze stays on when a fader goes to 0. Update from library mends it." When
   only the fan is not: "… its fan stays on …". A machine whose haze, and fan if it has one, were dimmers already goes to 0, so it gets no message. Nothing changes by itself. The

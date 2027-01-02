@@ -872,6 +872,8 @@ struct FixtureInfo: Decodable, Identifiable, Equatable {
     /// PTC-07: attribute → the behaviour that is not default; absent attributes are default.
     let behaviour: [String: FixtureBehaviour]
     let swapPanTilt: Bool
+    /// PAT-55: the Grand Master and blackout leave this fixture as it is.
+    let ignoreMasters: Bool
     /// IPC-69: the lamp macros its mode has ("lamp_on", "lamp_off", "reset"); empty without.
     let macros: [String]
     /// PLN-19: the engine's kind of fixture; an older engine sends none (bars have cells).
@@ -880,6 +882,7 @@ struct FixtureInfo: Decodable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, number, name, profile, mode, universe, address, footprint, parked, cells, handle, place, attributes, modes, behaviour, macros, kind
         case swapPanTilt = "swap_pan_tilt"
+        case ignoreMasters = "ignore_masters"
         case virtualDimmer = "virtual_dimmer"
         case cellAttributes = "cell_attributes"
     }
@@ -904,6 +907,7 @@ struct FixtureInfo: Decodable, Identifiable, Equatable {
         modes = (try? c.decode([String].self, forKey: .modes)) ?? []
         behaviour = (try? c.decode([String: FixtureBehaviour].self, forKey: .behaviour)) ?? [:]
         swapPanTilt = (try? c.decode(Bool.self, forKey: .swapPanTilt)) ?? false
+        ignoreMasters = (try? c.decode(Bool.self, forKey: .ignoreMasters)) ?? false
         macros = (try? c.decode([String].self, forKey: .macros)) ?? []
         kind = (try? c.decode(String.self, forKey: .kind)).flatMap(PlanKind.init(rawValue:)) ?? (cells >= 2 ? .bar : .other)
     }
@@ -2793,6 +2797,8 @@ final class EngineClient {
     func patchBehaviourReset(ids: [Int]) { patch("patch.behaviour_reset", ["ids": ids]) }
 
     func patchSwapPanTilt(ids: [Int], swapped: Bool) { patch("patch.swap_pan_tilt", ["ids": ids, "swapped": swapped]) }
+
+    func patchIgnoreMasters(ids: [Int], on: Bool) { patch("patch.ignore_masters", ["ids": ids, "on": on]) }
 
     /// PAT-42: the engine fetches the library's copy of `profile` itself.
     func patchUpdateProfile(profile: String) { patch("patch.update_profile", ["profile": profile]) }
