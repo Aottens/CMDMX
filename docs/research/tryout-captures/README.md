@@ -44,3 +44,12 @@ put the machine's own addresses there to run it.
   scripts only listen: `artlisten.py` and `sacn.py` on the loopback; `count.py` and `seq.py` on all interfaces (`0.0.0.0`, and
   `seq.py` on the machine's two own addresses), receiving only, so run again they can also pick up Art-Net from other machines.
   `save.py` files the frames.
+
+## CMDMX itself, for the console comparison (added 2027-01-01)
+`cmdmx/darkens/` belongs to `console-comparison-darkens.md`. `measure.rs.txt` puts the try-out sheet through CMDMX's engine, without the app and without
+a network: copy it to `cmdmx-core/tests/` of a throwaway copy of the repository and run it there; its `count` part needs `vendor/qlcplus`. `results.txt` is what it printed. `trial.patch`
+is the simpler variant that report speaks of, as tried in such a copy; `engine/new_dimmer.rs` is deleted with it. It is evidence, not a build.
+
+`cmdmx/jumps/` and `cmdmx/effects/` (added 2027-01-02) are the same for `console-comparison-jumps.md` and `console-comparison-effects.md`: the sheet as a test file (`*_sheet.rs.txt`) and the rules that were tried
+(`experiment.patch`, `trial.patch`), against `0ddb0da7`. `effects/core-tests.txt` holds the tests of the core that fail with them: there the second rule is wrong where looks overlap. The captures of the other programs for these areas are on the owner's Mac only, in
+`tryout-captures/<program>/darkens`, `jumps` and `effects`.

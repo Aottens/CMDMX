@@ -1,0 +1,86 @@
+#![allow(clippy::all)]
+use cmdmx_core::engine::Engine;
+use cmdmx_core::playback::{CueNumber, ListAction};
+use cmdmx_core::scenario::{build_engine, Scenario};
+use serde_json::{json, Value as J};
+const T: f64 = 0.025;
+fn eng(pbs: Vec<J>) -> Engine {
+    let mut patch: Vec<J> = (1..=4).map(|i| json!({"id": i, "profile":"dim","universe":1,"address":i})).collect();
+    patch.push(json!({"id":5,"profile":"rgb","universe":1,"address":5}));
+    let s: Scenario = serde_json::from_value(json!({"spec":"X","profiles":{
+      "dim":{"attributes":[{"name":"Dimmer","group":"I","kind":"Htp","channel":1}]},
+      "rgb":{"modes":[{"name":"4","footprint":4,"attributes":[{"name":"Dimmer","group":"I","kind":"Htp","channel":1}],
+        "colour":{"system":"RGB","components":[{"channel":2},{"channel":3},{"channel":4}]}}]}},
+      "patch":patch,"playbacks":pbs,"expect":[]})).unwrap();
+    build_engine(&s).unwrap()
+}
+struct R { e: Engine, now: f64 }
+impl R {
+    fn new(p: Vec<J>) -> R { let mut r = R{e:eng(p),now:100.0}; r.e.tick(r.now); r }
+    fn run(&mut self, s: f64) { for _ in 0..(s/T).round() as u32 { self.now+=T; let n=self.now; self.e.tick(n); } }
+    fn f(&self) -> Vec<u8> { (1..=8).map(|a| self.e.frame(1).unwrap().channel(a).unwrap()).collect() }
+    fn goto(&mut self, c: f32) { let n=self.now; self.e.cuelist(Some(10), ListAction::Goto(CueNumber::from(f64::from(c))), n).unwrap(); self.e.tick(n);}
+    fn act(&mut self, a: ListAction) { let n=self.now; self.e.cuelist(Some(10), a, n).unwrap(); self.e.tick(n);}
+    fn fader(&mut self, id: u32, l: f32) { let n=self.now; self.e.set_fader(id,l,n).unwrap(); self.e.tick(n);}
+    fn rel(&mut self, id: u32) { let n=self.now; self.e.release_playback(id,n).unwrap(); self.e.tick(n);}
+    fn seek(&mut self, t: f64) { let n=self.now; self.e.timeline_seek(99,t,n).unwrap(); self.e.tick(n);}
+    fn play(&mut self) { let n=self.now; self.e.timeline_play(99,n).unwrap(); self.e.tick(n);}
+    fn series(&mut self, name: &str, at: &[f64]) { let mut t=0.0; print!("{name}: "); for &a in at { self.run(a-t); t=a; print!(" t{a} {:?}", self.f()); } println!(); }
+}
+fn blue()->J{json!({"r":0.0,"g":0.0,"b":1.0})}
+fn red()->J{json!({"r":1.0,"g":0.0,"b":0.0})}
+fn list() -> J { json!({"id":10,"priority":"Normal","list":{"tracking":true,"fader":"KillWithOff","fire_first_cue":true,"loop":"StopOnFinal"},"cues":[
+  {"number":1,"fade_in":3.0,"fade_out":3.0,"values":{"1":{"Dimmer":1.0},"5":{"Dimmer":1.0,"Colour":blue()}}},
+  {"number":2,"fade_in":20.0,"fade_out":20.0,"values":{"2":{"Dimmer":0.8}}},
+  {"number":3,"fade_in":4.0,"fade_out":4.0,"values":{"3":{"Dimmer":0.6}}},
+  {"number":4,"fade_in":7.0,"fade_out":7.0,"values":{"1":{"Dimmer":0.5},"3":{"Dimmer":0.0},"5":{"Colour":red()}}},
+  {"number":5,"fade_in":10.0,"fade_out":10.0,"values":{"4":{"Dimmer":1.0}}},
+  {"number":6,"fade_in":5.0,"fade_out":5.0,"values":{"1":{"Dimmer":0.0},"2":{"Dimmer":0.0}}}]}) }
+fn look(id:u32,v:J,i:f64,o:f64)->J{json!({"id":id,"priority":"Normal","fader_mode":1,"release_time":o,"cues":[{"fade_in":i,"fade_out":o,"values":v}]})}
+fn tl(tracks:J)->J{json!({"id":99,"kind":"Timeline","cues":[],"page":20,"slot":1,"timeline":{"length":80000,"at_end":"Hold","next_id":50,"tracks":tracks}})}
+fn clip(pb:u32,a:u32,b:u32)->J{json!({"playback":pb,"clips":[{"id":pb,"start":a,"points":[[0,1.0],[b-a,1.0]]}]})}
+fn t_show()->Vec<J>{vec![
+  look(1,json!({"1":{"Dimmer":0.6},"5":{"Dimmer":1.0,"Colour":blue()}}),10.,10.),
+  look(2,json!({"2":{"Dimmer":1.0}}),10.,10.),
+  look(3,json!({"3":{"Dimmer":0.8},"5":{"Dimmer":1.0,"Colour":red()}}),10.,10.),
+  look(4,json!({"4":{"Dimmer":0.4}}),0.,10.),
+  tl(json!([clip(1,10000,30000),clip(2,20000,80000),clip(3,40000,80000)]))]}
+fn tl_show()->Vec<J>{vec![list(),tl(json!([{"playback":10,"cues":[{"id":1,"time":5000,"cue":1},{"id":2,"time":15000,"cue":2},{"id":3,"time":40000,"cue":4},{"id":4,"time":50000,"cue":5}]}]))]}
+#[test] fn sheet_lists(){
+  let at=[0.,2.,5.,7.,10.,20.];
+  let mut r=R::new(vec![list()]); r.fader(10,1.); r.run(5.); for c in 1..=6 { r.goto(c as f32); r.run(25.); println!("0 cue{c} {:?}",r.f()); }
+  let mut r=R::new(vec![list()]); r.fader(10,1.); r.run(5.); r.goto(5.); r.series("1 1->5",&at);
+  let mut r=R::new(vec![list()]); r.fader(10,1.); r.run(5.); for c in 1..=3 {r.goto(c as f32); r.run(25.);} r.goto(5.); r.series("2 3->5",&at);
+  let mut r=R::new(vec![list()]); r.fader(10,1.); r.run(5.); for c in 1..=5 {r.goto(c as f32); r.run(25.);} r.act(ListAction::Back); r.series("3a back",&at);
+  let mut r=R::new(vec![list()]); r.fader(10,1.); r.run(5.); for c in 1..=6 {r.goto(c as f32); r.run(25.);} r.goto(2.); r.series("3b 6->2",&at);
+  let mut r=R::new(vec![list()]); r.fader(10,1.); r.run(5.); r.goto(1.); r.run(5.); r.goto(2.); r.run(4.); println!("4 before {:?}",r.f()); r.goto(5.); r.series("4",&[0.,2.,5.,10.,16.,20.]);
+}
+#[test] fn sheet_timeline(){
+  for (n,show,jumps) in [("T",t_show as fn()->Vec<J>,vec![(5.,60.),(5.,25.),(5.,35.),(60.,5.),(60.,25.),(5.,45.)]),("TL",tl_show,vec![(10.,55.),(10.,45.),(55.,10.),(55.,2.)])] {
+    for (from,to) in jumps {
+      let mut a=R::new(show()); a.play(); a.run(to); let mut b=R::new(show()); b.play(); b.run(from); println!("{n} {from}->{to} before {:?}",b.f()); b.seek(to);
+      let mut worst=0u8; for k in 0..=400 { if [0,100,200,400].contains(&k){ println!("   +{} played {:?} jumped {:?}",k as f64*T,a.f(),b.f()); } worst=worst.max(a.f().iter().zip(b.f()).map(|(x,y)|x.abs_diff(y)).max().unwrap()); a.run(T); b.run(T);} println!("   worst difference in 10 s: {worst}");
+    } }
+  for (n,from) in [("f paused 5->25",5.),("k paused 60->25",60.)] { let mut r=R::new(t_show()); r.play(); r.run(from); let t=r.now; r.e.timeline_pause(99,t).unwrap(); r.run(1.); r.seek(25.); r.series(n,&[0.,2.5,5.,10.]); r.play(); r.series("  then play",&[0.,2.5,5.,10.]); }
+  let mut r=R::new(t_show()); r.seek(25.); println!("l before start {:?}",r.f()); r.play(); r.series("l start at 25",&[0.,2.5,5.,10.]);
+}
+#[test] fn sheet_who(){
+  let mut r=R::new(t_show()); r.fader(4,1.); r.fader(2,1.); r.run(11.); println!("6a hand {:?}",r.f()); r.play(); r.series("6a",&[0.,10.,19.9,20.1,25.,30.,45.]);
+  let mut r=R::new(t_show()); r.fader(4,1.); r.fader(2,1.); r.run(11.); r.play(); r.run(15.); println!("6b at 15 {:?}",r.f()); r.seek(5.); r.series("6b to 5",&[0.,2.]); r.seek(60.); r.series("6b to 60",&[0.,2.]); r.seek(5.); r.series("6b to 5 again",&[0.,2.,5.,15.,20.]);
+  let mut r=R::new(t_show()); r.play(); r.run(25.); r.rel(2); r.series("6c",&[0.,5.,10.,20.]); r.seek(47.); r.series("6c to 47",&[0.,2.,10.]);
+  let mut r=R::new(t_show()); r.fader(4,1.); r.run(1.); r.play(); r.run(60.); let t=r.now; r.e.timeline_stop(99,t).unwrap(); r.series("6d stop",&[0.,5.,15.]); r.rel(99); r.series("6d release",&[0.,5.,10.,15.]);
+}
+#[test] fn sheet_fix316(){
+  for rel in [5.0,0.0] { for kind in ["a hand-hand","b clip relieves hand","c timeline relieves timeline","d one timeline"] {
+    let hi=|id:u32,f:f64|json!({"id":id,"priority":"High","fader_mode":1,"release_time":rel,"cues":[{"fade_in":f,"fade_out":rel,"values":{"1":{"Dimmer":0.0}}}]});
+    let n=json!({"id":1,"priority":"Normal","fader_mode":1,"cues":[{"values":{"1":{"Dimmer":1.0}}}]});
+    let tr=match kind {"d one timeline"=>json!([clip(2,1000,5000),clip(3,5000,70000)]),"b clip relieves hand"=>json!([clip(3,5000,70000)]),_=>json!([clip(3,0,70000)])};
+    let mut all=vec![n,hi(2,0.),hi(3,10.),tl(tr)];
+    if kind.starts_with('c') { let mut x=tl(json!([clip(2,1000,70000)])); x["id"]=json!(98); all.push(x);}
+    let mut r=R::new(all); r.fader(1,1.);
+    match kind { "a hand-hand"=>{ r.fader(2,1.); r.run(4.); let t=r.now; r.e.release_playback(2,t).unwrap(); r.e.set_fader(3,1.,t).unwrap(); r.e.tick(t);} ,
+      "b clip relieves hand"=>{ r.fader(2,1.); r.play(); r.run(5.0-T); let t=r.now+T; r.e.release_playback(2,t).unwrap(); r.now=t; r.e.tick(t);} ,
+      "c timeline relieves timeline"=>{ let t=r.now; r.e.timeline_play(98,t).unwrap(); r.run(5.); println!("   c before {}",r.f()[0]); let t=r.now; r.e.timeline_play(99,t).unwrap(); r.e.tick(t);} ,
+      _=>{ r.play(); r.run(5.);} }
+    let mut m=(0u8,0.0); for k in 0..480 { let v=r.f()[0]; if v>m.0 {m=(v,k as f64*T);} r.run(T);} println!("7 release {rel} {kind}: highest {} at {:.2}, end {}",m.0,m.1,r.f()[0]);
+  } } }

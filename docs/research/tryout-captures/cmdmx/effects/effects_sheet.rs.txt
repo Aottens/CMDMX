@@ -1,0 +1,107 @@
+#![allow(clippy::all)]
+use cmdmx_core::engine::Engine;
+use cmdmx_core::playback::ListAction;
+use cmdmx_core::scenario::{build_engine, Scenario};
+use serde_json::{json, Value as J};
+const T: f64 = 0.025;
+fn eng(pbs: Vec<J>) -> Engine {
+    let mut patch: Vec<J> = (1..=5).map(|i| json!({"id": i, "profile":"dim","universe":1,"address":i})).collect();
+    patch.push(json!({"id":8,"profile":"mh","universe":1,"address":8}));
+    let s: Scenario = serde_json::from_value(json!({"spec":"X","profiles":{
+      "dim":{"attributes":[{"name":"Dimmer","group":"I","kind":"Htp","channel":1}]},
+      "mh":{"attributes":[{"name":"Dimmer","group":"I","kind":"Htp","channel":1},{"name":"Pan","group":"P","kind":"Ltp","channel":2}]}},
+      "patch":patch,"playbacks":pbs,"expect":[]})).unwrap();
+    build_engine(&s).unwrap()
+}
+struct R { e: Engine, now: f64, log: Vec<(f64,[u8;6])>, mark: f64 }
+impl R {
+    fn new(p: Vec<J>) -> R { let mut r = R{e:eng(p),now:100.0,log:vec![],mark:100.0}; r.tick(); r }
+    fn tick(&mut self) { let n=self.now; self.e.tick(n); let f=self.f(); self.log.push((n,f)); }
+    fn run(&mut self, s: f64) { for _ in 0..(s/T).round() as u32 { self.now+=T; self.tick(); } }
+    fn f(&self) -> [u8;6] { let c=|a:u16| self.e.frame(1).unwrap().channel(a).unwrap(); [c(1),c(2),c(3),c(4),c(5),c(9)] }
+    fn fader(&mut self, id: u32, l: f32) { let n=self.now; self.e.set_fader(id,l,n).unwrap(); self.mark=n; self.tick(); }
+    fn rel(&mut self, id: u32) { let n=self.now; self.e.release_playback(id,n).unwrap(); self.mark=n; self.tick(); }
+    fn go(&mut self) { let n=self.now; self.e.cuelist(Some(10), ListAction::Go, n).unwrap(); self.mark=n; self.tick(); }
+    // centre, half, shift over the four lamps
+    fn w(f:&[u8;6],t:f64,p:f64)->(f64,f64,f64){ let v:Vec<f64>=f[..4].iter().map(|x|*x as f64).collect(); let (x,y)=((v[0]-v[2])/2.,(v[1]-v[3])/2.);
+      let ph=(-y).atan2(-x)/std::f64::consts::TAU; (v.iter().sum::<f64>()/4.,x.hypot(y),(ph+1.-((t/p)%1.)+1.)%1.) }
+    fn series(&mut self, name:&str, at:&[f64]) { let t0=self.mark; println!("{name}"); for &a in at { let need=t0+a-self.now; if need>0.{self.run(need);} let f=self.f();
+      let (c,h,s)=R::w(&f,self.now-100.,8.); println!("   +{a:5.2}  A-D {:?} E {}  centre {c:.0} half {h:.0} low {:.0} top {:.0} shift {s:.2}",&f[..4],f[4],c-h,c+h); } }
+    fn span(&self, a:f64, b:f64)->String { let v:Vec<&[u8;6]>=self.log.iter().filter(|(t,_)|*t>=a-1e-6&&*t<=b+1e-6).map(|x|&x.1).collect();
+      let lo=v.iter().flat_map(|f|f[..4].iter()).min().unwrap(); let hi=v.iter().flat_map(|f|f[..4].iter()).max().unwrap();
+      let st=v.windows(2).flat_map(|w|(0..4).map(move |i|w[0][i].abs_diff(w[1][i]))).max().unwrap_or(0); format!("{lo}..{hi} largest step {st}") }
+}
+fn fx(lo:f64,hi:f64,cyc:f64,mem:&[u32],mode:&str)->J { let n=mem.len() as f64; let _=n; json!({"shape":{"Wave":"Sine"},"attributes":["Dimmer"],"members":mem.iter().map(|m|m.to_string()).collect::<Vec<_>>(),
+   "params":{"size":(hi-lo)/100.,"top":hi/100.,"bpm":60./cyc,"spread":360.0,"mode":mode}}) }
+fn wv(lo:f64,hi:f64,cyc:f64)->J{fx(lo,hi,cyc,&[1,2,3,4],"Absolute")}
+fn pfx(size:f64,cyc:f64)->J{json!({"shape":{"Wave":"Sine"},"attributes":["Pan"],"members":["8"],"params":{"size":size,"bpm":60./cyc,"mode":"Relative"}})}
+fn ad(v:f64)->J{json!({"1":{"Dimmer":v},"2":{"Dimmer":v},"3":{"Dimmer":v},"4":{"Dimmer":v}})}
+fn look(id:u32,pr:&str,v:J,f:Vec<J>,fade:f64)->J{json!({"id":id,"priority":pr,"fader_mode":1,"release_time":0.0,"cues":[{"fade_in":fade,"fade_out":0.0,"values":v,"effects":f}]})}
+fn list(c:Vec<(f64,J,Vec<J>)>)->J{json!({"id":10,"priority":"Normal","list":{"tracking":true,"fader":"KillWithOff","fire_first_cue":true,"loop":"StopOnFinal"},
+  "cues":c.into_iter().enumerate().map(|(i,(f,v,e))|json!({"number":i+1,"fade_in":f,"fade_out":f,"values":v,"effects":e})).collect::<Vec<_>>()})}
+fn looks()->Vec<J>{ vec![ look(1,"Normal",json!({}),vec![wv(0.,60.,8.)],0.), look(2,"Normal",json!({}),vec![wv(0.,30.,8.)],0.), look(3,"High",json!({}),vec![wv(0.,30.,8.)],0.),
+  look(4,"Normal",ad(0.2),vec![],0.), look(5,"Normal",ad(0.8),vec![],0.), look(6,"Normal",ad(0.5),vec![],0.),
+  look(7,"Normal",json!({}),vec![fx(0.,60.,8.,&[1,2,3,4],"Relative")],0.), look(8,"Normal",json!({}),vec![fx(0.,20.,8.,&[1,2,3,4],"Relative")],0.) ] }
+const AT:[f64;10]=[0.,0.3,2.,4.,5.,6.,8.,10.,14.,16.];
+fn pair(name:&str,base:Option<u32>,a:u32,b:u32,gap:f64){ let mut r=R::new(looks()); if let Some(x)=base {r.fader(x,1.);} r.fader(a,1.); r.run(gap); let t=r.now; r.fader(b,1.); r.run(16.); let m=r.now; 
+  println!("{name}: before {} | both {} ",r.span(t-gap+0.1,t-T),r.span(t+T,m)); r.series("  end of both",&[16.]); r.rel(b); let t2=r.now; r.run(8.); println!("   after release of second: {}",r.span(t2,t2+8.)); let n=r.now; r.mark=n; r.series("  ",&[0.]); }
+#[test] fn s0(){ let mut r=R::new(looks()); r.fader(1,1.); let t=r.now; r.series("0a W60",&[0.,1.,2.,4.,6.,8.]); r.run(8.); println!("   {}",r.span(t+1.,r.now)); r.rel(1); r.run(3.); println!("   off {:?}",r.f()); r.fader(1,1.); r.series("0c on again",&[0.,2.]);
+  let mut r=R::new(looks()); r.fader(6,1.); r.run(1.); r.fader(7,1.); let t=r.now; r.run(16.); println!("0a R30 over L50 {}",r.span(t+0.1,r.now)); }
+#[test] fn s1(){ pair("1a",None,1,2,8.); pair("1b",None,1,2,12.); pair("1c",None,2,1,8.); pair("1d",None,1,3,8.); pair("1d'",None,3,1,8.); pair("1e",Some(6),7,8,8.); pair("1f",Some(6),7,2,8.); }
+#[test] fn s2(){ pair("2a",None,1,4,8.); pair("2b",None,1,5,8.); pair("2c",None,4,1,8.); pair("2d",Some(6),7,4,8.); pair("2d2",Some(6),7,5,8.); }
+fn ls()->J{list(vec![(10.,json!({}),vec![wv(0.,80.,8.)]),(10.,json!({}),vec![wv(0.,40.,8.)]),(5.,json!({"5":{"Dimmer":0.5}}),vec![])])}
+#[test] fn s3(){ for g in [18.,22.] { let mut r=R::new(vec![ls()]); r.fader(10,1.); r.series("3a",&[0.3,2.,5.,8.,10.]); let n=100.+g-r.now; r.run(n); r.go(); let t=r.now; r.series(&format!("3b/c Go at {g}"),&AT); println!("   {}",r.span(t,r.now)); if g==18. { r.go(); r.series("3d",&[0.,2.,5.,16.]); } } }
+fn v(lo:f64,hi:f64,p:f64)->J{list(vec![(0.,json!({}),vec![wv(lo,hi,8.)]),(10.,ad(p),vec![])])}
+#[test] fn s4(){ for (n,l) in [("4a V",v(30.,70.,0.5)),("4b V0",v(0.,80.,0.))] { for g in [10.,12.,14.,16.] { let mut r=R::new(vec![l.clone()]); r.fader(10,1.); r.run(g); r.go(); let t=r.now; if g==10. {r.series(n,&AT);} else {r.run(16.);} 
+   let av:Vec<f64>=r.log.iter().filter(|x|x.0>=t).map(|x|R::w(&x.1,0.,8.).0).collect(); let lo=av.iter().cloned().fold(999.,f64::min); let hi=av.iter().cloned().fold(0.,f64::max); println!("   {n} Go at {g}: average {lo:.0}..{hi:.0}; {}",r.span(t,r.now)); } } }
+#[test] fn s5(){ for g in [10.,13.] { let mut r=R::new(vec![list(vec![(0.,json!({}),vec![wv(0.,80.,8.)]),(10.,json!({}),vec![wv(0.,80.,4.)])])]); r.fader(10,1.); r.run(g); r.go(); let t=r.now; r.series(&format!("5 T Go at {g}"),&[0.,0.5,1.,2.,3.,4.,5.,6.,7.,8.,9.,10.,12.,14.]); println!("   {}",r.span(t,r.now));
+   let mut up=vec![]; for w in r.log.windows(2){ if w[0].1[0]<102&&w[1].1[0]>=102&&w[0].0>=t {up.push(format!("{:.2}",w[1].0-t));} } println!("   A passes the middle going up at {up:?}"); } }
+#[test] fn s6(){ let mut r=R::new(vec![list(vec![(0.,ad(0.3),vec![]),(10.,json!({}),vec![wv(0.,80.,8.)]),(10.,ad(0.3),vec![])])]); r.fader(10,1.); r.run(5.); r.go(); r.series("6 G to cue 2",&[0.,1.,2.,3.]); r.go(); let t=r.now; r.series("6 to cue 3",&[0.,0.5,1.,2.,3.,4.,5.,6.,8.,10.,12.]);
+   let m=r.log.iter().filter(|x|x.0>=t).map(|x|(R::w(&x.1,0.,8.).1,x.0-t)).fold((0.,0.),|a,b|if b.0>a.0{b}else{a}); println!("   highest half {:.1} at +{:.2}; {}",m.0,m.1,r.span(t,r.now)); }
+#[test] fn s7(){ for (b,a) in [(None,1),(Some(6),7)] { let mut r=R::new(looks()); if let Some(x)=b {r.fader(x,1.);} r.fader(a,1.); r.run(8.); for l in [0.5,0.] { r.fader(a,l); let t=r.now; r.run(8.); println!("7 look {a} at {l}: {} {:?}",r.span(t,r.now),r.f()); } } }
+#[test] fn s8(){ let mut r=R::new(vec![look(1,"Normal",json!({}),vec![fx(0.,60.,8.,&[1,3],"Absolute")],0.),look(2,"Normal",json!({}),vec![fx(0.,60.,8.,&[2,4],"Absolute")],0.)]); r.fader(1,1.); r.run(3.); r.fader(2,1.); r.series("8",&[0.,1.,2.,3.,4.,5.,6.,8.,16.]); }
+fn pan(v:f64)->J{json!({"8":{"Dimmer":1.0,"Pan":v}})}
+#[test] fn s9(){ let all=||vec![look(1,"Normal",pan(0.5),vec![],0.),look(2,"Normal",json!({}),vec![pfx(0.15,8.)],0.),look(3,"Normal",json!({}),vec![pfx(0.05,3.)],0.),look(4,"Normal",json!({}),vec![pfx(0.05,3.)],10.),look(5,"Normal",json!({"8":{"Pan":0.75}}),vec![],0.)];
+   let show=|r:&R,n:&str,a:f64,b:f64|{ let v:Vec<u8>=r.log.iter().filter(|x|x.0>=a-1e-6&&x.0<=b+1e-6).map(|x|x.1[5]).collect(); println!("{n}: Pan {}..{} largest step {}",v.iter().min().unwrap(),v.iter().max().unwrap(),v.windows(2).map(|w|w[0].abs_diff(w[1])).max().unwrap()); };
+   for (n,b,l) in [("9a M2",3,1.0),("9b M2F",4,1.0),("9c M2F at 50",4,0.5),("9d P1",5,1.0)] { let mut r=R::new(all()); r.fader(1,1.); r.fader(2,1.); r.run(10.); show(&r,"  M1",r.now-8.,r.now); let t=r.now; r.fader(b,l); r.run(20.); show(&r,&format!("{n} first second"),t-T,t+1.); for k in 0..10 { show(&r,&format!("   +{k}"),t+k as f64,t+k as f64+1.); } show(&r,"  after 11 s",t+11.,t+20.); } }
+fn blist(c:Vec<(f64,f64,J,Vec<J>,bool)>)->J{json!({"id":10,"priority":"Normal","list":{"tracking":true,"fader":"KillWithOff","fire_first_cue":true,"loop":"StopOnFinal"},
+  "cues":c.into_iter().enumerate().map(|(i,(f,o,v,e,b))|json!({"number":i+1,"fade_in":f,"fade_out":o,"track":if b {"Block"} else {"Track"},"values":v,"effects":e})).collect::<Vec<_>>()})}
+#[test] fn t0(){ let mut r=R::new(looks()); r.fader(1,1.); r.run(13.); r.fader(1,0.); r.run(3.); println!("   off {:?}",r.f()); r.fader(1,1.); r.series("0c on again",&[0.,2.]); }
+#[test] fn t4(){ for (n,lo,hi,p,fi,fo) in [("V block",30.,70.,0.5,10.,10.),("V0 block",0.,80.,0.,10.,10.),("V block in 4 out 0",30.,70.,0.5,4.,0.),("V block in 0 out 4",30.,70.,0.5,0.,4.)] { for g in [10.,12.,14.,16.] { let mut r=R::new(vec![blist(vec![(0.,0.,json!({}),vec![wv(lo,hi,8.)],false),(fi,fo,ad(p),vec![],true)])]); r.fader(10,1.); r.run(g); r.go(); let t=r.now; if g==10. {r.series(n,&AT);} else {r.run(16.);}
+   let av:Vec<(f64,f64)>=r.log.iter().filter(|x|x.0>=t).map(|x|(R::w(&x.1,0.,8.).0,x.0-t)).collect(); let lo=av.iter().cloned().fold((999.,0.),|a,b|if b.0<a.0{b}else{a}); let hi=av.iter().cloned().fold((0.,0.),|a,b|if b.0>a.0{b}else{a}); println!("   {n} Go at {g}: average lowest {:.0} at +{:.1}, highest {:.0}; {}",lo.0,lo.1,hi.0,r.span(t,r.now)); } } }
+#[test] fn t4b(){ for (n,back) in [("level 50 to wave 30-70, in 10",10.),("the same in 4",4.)] { let mut r=R::new(vec![blist(vec![(0.,0.,ad(0.5),vec![],false),(back,back,json!({}),vec![wv(30.,70.,8.)],false)])]); r.fader(10,1.); r.run(5.); r.go(); r.series(n,&AT); } }
+#[test] fn t6(){ for d in [0.,3.]{ let _=d; } let mut r=R::new(vec![blist(vec![(0.,0.,ad(0.3),vec![],false),(10.,10.,json!({}),vec![wv(0.,80.,8.)],false),(10.,10.,ad(0.3),vec![],true)])]); r.fader(10,1.); r.run(5.); r.go(); r.run(3.); println!("6 block: half at Go {:.1}",R::w(&r.f(),0.,8.).1); r.go(); let t=r.now; r.series("6 block to cue 3",&[0.,0.5,1.,2.,3.,4.,5.,6.,8.,10.,12.]);
+   let m=r.log.iter().filter(|x|x.0>=t).map(|x|(R::w(&x.1,0.,8.).1,x.0-t)).fold((0.,0.),|a,b|if b.0>a.0{b}else{a}); println!("   highest half {:.1} at +{:.2}; {}",m.0,m.1,r.span(t,r.now)); }
+#[test] fn t5(){ let tri=|lo:f64,hi:f64|{let mut w=wv(lo,hi,8.); w["shape"]=json!({"Wave":"RampUp"}); w}; for g in [10.,12.,14.] { let mut r=R::new(vec![list(vec![(0.,json!({}),vec![wv(0.,80.,8.)]),(10.,json!({}),vec![tri(0.,80.)])])]); r.fader(10,1.); r.run(g); r.go(); let t=r.now; r.run(12.); println!("5b other shape Go at {g}: {}",r.span(t,r.now)); } }
+// --- what is recorded against what was seen
+use cmdmx_core::playback::PlaybackRecord;
+#[test] fn u1(){ for how in ["programmer level 50 over the running wave, then record cue 2"] {
+   let mut r=R::new(vec![]); for i in 1..=4 { r.e.select_fixture(i).unwrap(); }
+   let _=how; let mut r=R::new(vec![blist(vec![(0.,0.,json!({}),vec![wv(30.,70.,8.)],false)])]); let h=r.e.playback(10).map(|p|(p.page,p.slot)); println!("u1 handle {h:?}");
+   r.fader(10,1.); r.run(10.); let t=r.now; println!("   wave {}",r.span(t-8.,t));
+   for i in 1..=4u32 { r.e.set_programmer_value(i,"Dimmer",0.5).unwrap(); } r.run(0.1); let t=r.now; r.run(8.); println!("   50 typed: seen {}",r.span(t,r.now));
+   let (p,s)=h.unwrap(); let rec=PlaybackRecord{cue:Some(serde_json::from_value(json!(2)).unwrap()),..PlaybackRecord::at(p,s)}; println!("   record {:?}",r.e.record_playback(&rec).map_err(|e|e.to_string()));
+   println!("   cues {:?}",r.e.playback(10).unwrap().cues.iter().map(|c|(c.values.len(),c.effects.len(),format!("{:?}",c.track))).collect::<Vec<_>>());
+   r.e.clear(); r.run(3.); r.rel(10); r.run(4.); r.fader(10,0.); r.fader(10,1.); r.run(6.); r.go(); r.run(8.); let t=r.now; r.run(8.); println!("   played back, cue 2: seen {}",r.span(t,r.now)); } }
+fn avg(r:&R,t:f64)->String{ let av:Vec<(f64,f64)>=r.log.iter().filter(|x|x.0>=t).map(|x|(R::w(&x.1,0.,8.).0,x.0-t)).collect(); let lo=av.iter().cloned().fold((999.,0.),|a,b|if b.0<a.0{b}else{a}); let hi=av.iter().cloned().fold((0.,0.),|a,b|if b.0>a.0{b}else{a}); format!("average lowest {:.0} at +{:.1}, highest {:.0} at +{:.1}",lo.0,lo.1,hi.0,hi.1) }
+// one cue brings a level and a wave over it; a level below the wave in cue 1; a Go half way
+#[test] fn u2(){ for (n,v,e) in [("level 100 with a wave 30-70 over it, from dark",ad(1.0),wv(30.,70.,8.)),("level 50 with a wave 30-70 over it",ad(0.5),wv(30.,70.,8.))] {
+   let mut r=R::new(vec![blist(vec![(4.,4.,v,vec![e],false)])]); r.fader(10,1.); let t=r.now; r.run(12.); println!("u2 {n}: {} {}",avg(&r,t),r.span(t,r.now)); } }
+#[test] fn u3(){ for (n,a,b) in [("hidden 80 under the wave, to 50",0.8,0.5),("hidden 20 under the wave, to 50",0.2,0.5)] { let mut r=R::new(vec![blist(vec![(0.,0.,ad(a),vec![wv(30.,70.,8.)],false),(10.,10.,ad(b),vec![],true)])]); r.fader(10,1.); r.run(10.); r.go(); let t=r.now; r.run(14.); println!("u3 {n}: {} {}",avg(&r,t),r.span(t,r.now)); }
+   let mut r=R::new(vec![blist(vec![(0.,0.,json!({}),vec![wv(30.,70.,8.)],false),(10.,10.,ad(0.5),vec![],true),(10.,10.,ad(0.2),vec![],false)])]); r.fader(10,1.); r.run(10.); r.go(); r.run(5.); r.go(); let t=r.now; r.series("u3 wave to 50, Go to 20 half way",&[0.,0.1,1.,3.,5.,7.,10.,12.]); println!("   {}",r.span(t,r.now)); }
+// a movement and a new place in the same list
+#[test] fn u4(){ let l=json!({"id":10,"priority":"Normal","list":{"tracking":true,"fader":"KillWithOff","fire_first_cue":true,"loop":"StopOnFinal"},"cues":[{"number":1,"values":{"8":{"Dimmer":1.0,"Pan":0.5}},"effects":[pfx(0.15,8.)]},{"number":2,"fade_in":4.0,"values":{"8":{"Pan":0.75}}}]});
+   let mut r=R::new(vec![l]); r.fader(10,1.); r.run(10.); r.go(); r.run(6.); let t=r.now; r.run(8.); let v:Vec<u8>=r.log.iter().filter(|x|x.0>=t).map(|x|x.1[5]).collect(); println!("u4 movement, then a new place in the same list: Pan {}..{}",v.iter().min().unwrap(),v.iter().max().unwrap()); }
+// one list, every cue gives 50 % on lamp 1: by a level, a still shape, or both; Gos at random moments, also in fades
+fn rnd(s:&mut u64,n:u64)->u64{ *s=s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (*s>>33)%n }
+#[test] fn w1(){ for different in [false,true] { let (mut off,mut worst,mut dark)=(0,0u8,0); let n=2000; let mut ex=vec![];
+  for seed in 0..n { let s=&mut (seed*7919+13); let mut kinds=vec![];
+    let cues=(0..5).map(|i|{ let f=[0.,1.,2.,4.]; let (a,b)=(f[rnd(s,4) as usize],f[rnd(s,4) as usize]); let (a,b)=if different {(a,b)} else {(a,a)}; let k=rnd(s,3); kinds.push((k,a,b));
+      let v=if k!=1 {json!({"1":{"Dimmer":0.5}})} else {json!({})}; let e=if k!=0 {vec![fx(50.,50.,8.,&[1],"Absolute")]} else {vec![]}; (if i==0 {0.} else {a},if i==0 {0.} else {b},v,e,true)}).collect();
+    let mut r=R::new(vec![blist(cues)]); r.e.set_playback_settings(&cmdmx_core::engine::PlaybackSettingsChange{go_guard:Some(0.0),..Default::default()}).unwrap(); r.fader(10,1.); r.run(0.5); let t=r.now; for _ in 0..4 { r.go(); let d=(1+rnd(s,20)) as f64*0.25; r.run(d); } r.run(5.);
+    let (mut far,mut low)=(0,255); for x in r.log.iter().filter(|x|x.0>=t) { far=far.max(x.1[0].abs_diff(128)); low=low.min(x.1[0]); } if far>1 { off+=1; worst=worst.max(far); if low<13 {dark+=1;} if ex.len()<3 {ex.push((seed,far,kinds));} } }
+  println!("w1 fade in and out {}: {off} of {n} lists leave 50 %, worst {worst} of 128, {dark} go (nearly) dark; {ex:?}",if different {"may differ"} else {"the same"}); } }
+// one list, random Gos between moving waves, levels and nothing: does an effect that goes away ever get bigger after the Go?
+#[test] fn w2(){ let (mut grew,mut worst)=(0,0.0f64); let n=1000; for seed in 0..n { let s=&mut (seed*104729+7); let hi=40.+rnd(s,5) as f64*10.; let f=2.+rnd(s,9) as f64; let g=2.+rnd(s,9) as f64;
+    let mut r=R::new(vec![blist(vec![(0.,0.,ad(0.3),vec![],false),(f,f,json!({}),vec![wv(0.,hi,8.)],false),(g,g,ad(0.3),vec![],true)])]); r.e.set_playback_settings(&cmdmx_core::engine::PlaybackSettingsChange{go_guard:Some(0.0),..Default::default()}).unwrap(); r.fader(10,1.); r.run(1.); r.go(); let d=(1+rnd(s,30)) as f64*0.1; r.run(d.min(f)); let h0=R::w(&r.f(),0.,8.).1; r.go(); let t=r.now; r.run(g+1.);
+    let m=r.log.iter().filter(|x|x.0>=t).map(|x|R::w(&x.1,0.,8.).1).fold(0.,f64::max); if m>h0+2. {grew+=1; worst=worst.max(m-h0);} } println!("w2 {grew} of {n} grow on after the Go, worst {worst:.0} of 255 half swing"); }

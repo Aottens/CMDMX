@@ -1,0 +1,167 @@
+--- a/engine.rs
++++ b/engine.rs
+@@ -27,8 +27,6 @@
+ mod let_go;
+ mod merge;
+ mod mvr;
+-mod new_dimmer;
+-pub(crate) use new_dimmer::Lamp;
+ mod timeline;
+ mod timeline_run;
+ mod zones;
+@@ -1766,9 +1764,19 @@
+                     && !old.iter().filter(at).any(|o| o.range.is_some())
+                     && !(a.name == DIMMER && a.kind == AttributeKind::Htp)
+             })
++        };
++        // A lamp nothing dimmed would get a Dimmer: what holds its light knows of none.
++        let dims = |item: &Item, name: &String| {
++            let (Some(new), Some(old)) = (modes.get(&item.fixture), olds.get(&item.fixture)) else {
++                return false;
++            };
++            old.dimmerless()
++                && !new.dimmerless()
++                && (old.item_logical(item.cell, name)).is_some_and(|l| l.emitter || l.is_colour())
+         };
+         let gone = |item: &Item, name: &String| {
+             split(item, name)
++                || dims(item, name)
+                 || (modes.get(&item.fixture)).is_some_and(|m| {
+                     item.cell.is_none_or(|c| m.cell(c).is_some())
+                         && m.item_logical(item.cell, name).is_none()
+@@ -1794,6 +1802,11 @@
+                     if let Some(name) = values.keys().find(|n| gone(id, n)) {
+                         return used(name, format!("cue {} of list {}", cue.number, playback.id));
+                     }
++                }
++                let by_effect = (cue.effects.iter())
++                    .find_map(|e| (e.attributes.iter()).find(|n| e.members.iter().any(|m| dims(m, n))));
++                if let Some(name) = by_effect {
++                    return used(name, format!("cue {} of list {}", cue.number, playback.id));
+                 }
+             }
+         }
+@@ -1829,7 +1842,6 @@
+             let old_mode = self.fixtures.get(id).and_then(|f| resolve_mode(&old, f));
+             self.refresh_held(*id, old_mode);
+         }
+-        self.keep_looks(&ids, &old); // PAT-54
+         Ok(ids.len())
+     }
+ 
+@@ -4038,7 +4050,6 @@
+         let mut new = s.playbacks;
+         self.states
+             .retain(|id, _| new.contains_key(id) || hidden(*id));
+-        self.restore_origins(&old_profiles, &old_fixtures, &new);
+         for pb in new.values_mut() {
+             let old = self.playbacks.get(&pb.id);
+             match (&mut pb.master, old.and_then(|o| o.master.as_ref())) {
+@@ -13230,7 +13241,14 @@
+             let round = effect::round_factor(mode.pan_degrees, mode.tilt_degrees);
+             // The virtual Dimmer comes first, so `scale` is known for what follows.
+             let virtual_dimmer = mode.has_virtual_dimmer();
+-            let mut scale = 1.0;
++            // The masters reach the light of a lamp nothing dims: its emitters, its colour.
++            let mut scale = if mode.dimmerless() {
++                (masters.apply(*fixture_id, Value::Level(1.0)))
++                    .scaled(pass.grand_master())
++                    .level()
++            } else {
++                1.0
++            };
+             let mut dim_level = 0.0;
+             let mut mix = Mix::default();
+             for l in mode.logical_attributes() {
+--- a/profile.rs
++++ b/profile.rs
+@@ -488,6 +488,13 @@
+             && !self.has_virtual_dimmer()
+     }
+ 
++    /// Colour or emitters, and nothing that dims them.
++    pub fn dimmerless(&self) -> bool {
++        let mut all = (self.attributes.iter()).chain(self.cells.iter().flat_map(|c| &c.attributes));
++        !self.has_virtual_dimmer()
++            && all.all(|a| a.group != AttributeGroup::I || a.kind != AttributeKind::Htp)
++    }
++
+     /// The mode or any cell mixes colour (ADR-005).
+     pub fn has_colour(&self) -> bool {
+         self.colour.is_some() || self.cells.iter().any(|c| c.colour.is_some())
+--- a/programmer.rs
++++ b/programmer.rs
+@@ -15,11 +15,9 @@
+ use crate::attribute::AttributeGroup;
+ use crate::colour::ColourModel;
+ use crate::effect::{positions, Entry, EntryId, Params, Shape};
+-use crate::engine::Lamp;
+ use crate::gel::GelRef;
+ use crate::palette::PaletteId;
+ use crate::patch::FixtureId;
+-use crate::profile::DIMMER;
+ use crate::value::{Stored, Value};
+ use crate::{CoreError, Timestamp};
+ 
+@@ -196,44 +194,6 @@
+ 
+ type Attrs<V> = BTreeMap<String, V>;
+ 
+-/// PAT-54: what holds an emitter of the lamp (a value, an effect, a located value) gets its
+-/// Dimmer at full and the emitters it did not hold at their old default.
+-fn add_dimmer(
+-    values: &mut BTreeMap<Item, Attrs<Stored>>,
+-    located: &mut BTreeMap<Item, Attrs<Value>>,
+-    effects: &[Entry],
+-    lamp: &Lamp,
+-) {
+-    fn holds<V>(map: &BTreeMap<Item, Attrs<V>>, lamp: &Lamp) -> bool {
+-        (map.iter()).any(|(i, a)| i.fixture == lamp.id() && a.keys().any(|n| lamp.has(n)))
+-    }
+-    let effect = effects.iter().any(|e| {
+-        e.members.iter().any(|m| m.fixture == lamp.id()) && e.attributes.iter().any(|n| lamp.has(n))
+-    });
+-    let in_values = effect || holds(values, lamp);
+-    if !in_values && !holds(located, lamp) {
+-        return;
+-    }
+-    let item = Item::fixture(lamp.id());
+-    let wanted = (lamp.emitters.iter())
+-        .map(|(n, was, _)| (n.as_str(), *was))
+-        .chain([(DIMMER, Value::Level(1.0))]);
+-    for (name, value) in wanted {
+-        let has = values.get(&item).is_some_and(|a| a.contains_key(name))
+-            || located.get(&item).is_some_and(|a| a.contains_key(name));
+-        if has {
+-            continue;
+-        }
+-        if in_values {
+-            let held = values.entry(item).or_default();
+-            held.insert(name.to_string(), Stored::Value(value));
+-        } else {
+-            let held = located.entry(item).or_default();
+-            held.insert(name.to_string(), value);
+-        }
+-    }
+-}
+-
+ /// Remove one attribute of an item; an emptied map goes too.
+ fn take<V>(map: &mut BTreeMap<Item, Attrs<V>>, item: Item, attribute: &str) {
+     if let Some(attrs) = map.get_mut(&item) {
+@@ -671,16 +631,9 @@
+ }
+ 
+ impl EditPart {
+-    pub(crate) fn add_dimmer(&mut self, lamp: &Lamp) {
+-        add_dimmer(&mut self.values, &mut self.located, &self.effects, lamp);
+-    }
+ }
+ 
+ impl Programmer {
+-    pub(crate) fn add_dimmer(&mut self, lamp: &Lamp) {
+-        add_dimmer(&mut self.values, &mut self.located, &self.effects, lamp);
+-    }
+-
+     pub(crate) fn edit_part(&self) -> EditPart {
+         EditPart {
+             selection: self.selection.clone(),

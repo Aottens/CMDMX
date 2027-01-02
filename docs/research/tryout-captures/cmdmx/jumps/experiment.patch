@@ -1,0 +1,191 @@
+diff --git a/subprojects/engine/cmdmx-core/src/engine/timeline_run.rs b/subprojects/engine/cmdmx-core/src/engine/timeline_run.rs
+index 2df5d338..e9f4e0bd 100644
+--- a/subprojects/engine/cmdmx-core/src/engine/timeline_run.rs
++++ b/subprojects/engine/cmdmx-core/src/engine/timeline_run.rs
+@@ -69,6 +69,16 @@ struct TrackRun {
+     links: usize,
+ }
+ 
++/// EXPERIMENT (throwaway copy): JUMP=full|last, COVERS=all.
++fn exp(name: &str, is: &str) -> bool {
++    static J: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
++    let (j, c) = J.get_or_init(|| {
++        let v = |n: &str| std::env::var(n).unwrap_or_default();
++        (v("JUMP"), v("COVERS"))
++    });
++    (if name == "JUMP" { j } else { c }) == is
++}
++
+ impl TrackRun {
+     fn new(playback: PlaybackId) -> TrackRun {
+         TrackRun {
+@@ -120,6 +130,8 @@ pub(super) struct TimelineRun {
+     at: Timestamp,
+     /// ENG-29, *Changing over*: the looks an event at `at` changed, with what they covered as that moment began.
+     before: Vec<(PlaybackId, Covered)>,
++    /// EXPERIMENT: the covers of the last tick.
++    of_last: Covers,
+     /// Where the pass that is running ends.
+     until: f64,
+     /// The cells that are in play whatever the playbacks do (`cells_without_playbacks`), found
+@@ -383,6 +395,7 @@ impl Engine {
+         }
+         let start = self.timeline_start.remove(&id).unwrap_or(0.0);
+         self.timeline = Some(TimelineRun {
++            of_last: Covers::new(),
+             id,
+             position: start.clamp(0.0, length),
+             playing: true,
+@@ -1075,7 +1088,31 @@ impl Engine {
+     /// order, as a later cue's tracked state holds the earlier ones), at most 8. `None`
+     /// replays everything.
+     fn jump_plan(&self, run: &TimelineRun, t: f64) -> Option<Plan> {
++        if exp("JUMP", "full") {
++            return None;
++        }
+         let tl = self.playbacks.get(&run.id)?.timeline.as_ref()?;
++        if exp("JUMP", "last") {
++            let tracks = (tl.tracks.iter())
++                .map(|track| {
++                    let cut = t - EPS;
++                    let mut plan = TrackPlan { from: t, ..TrackPlan::default() };
++                    let clips = track.clips.partition_point(|c| secs(c.start) < cut);
++                    if let Some((i, clip)) =
++                        (clips.checked_sub(1)).and_then(|i| Some((i, track.clips.get(i)?)))
++                    {
++                        let base = secs(clip.start);
++                        let points = clip.points.partition_point(|p| base + secs(p.0) < cut);
++                        (plan.clip, plan.point) =
++                            (Some(i), points.checked_sub(1).filter(|&j| j >= 1));
++                    }
++                    let cues = track.cues.partition_point(|e| secs(e.time) < cut);
++                    plan.cues = cues.checked_sub(1).into_iter().collect();
++                    plan
++                })
++                .collect();
++            return Some(Plan { tracks });
++        }
+         let muted = self.timeline_muted.get(&run.id);
+         let live = |ti: usize, p: PlaybackId| {
+             !muted.is_some_and(|m| m.contains(&p)) && run.skip.get(ti) != Some(&true)
+@@ -1107,10 +1144,10 @@ impl Engine {
+             times.extend(cues.map(|e| (secs(e.time), work)));
+             times.extend(clips.map(|c| (secs(c.start), work)));
+         }
+-        if total <= BUDGET {
++        if total <= BUDGET && !exp("JUMP", "short") {
+             return None;
+         }
+-        let room = BUDGET.saturating_sub(short);
++        let room = if exp("JUMP", "short") { 0 } else { BUDGET.saturating_sub(short) };
+         times.sort_by(|a, b| b.0.total_cmp(&a.0));
+         let mut spent = 0;
+         let mut from = times.last()?.0;
+@@ -1524,6 +1561,9 @@ impl Engine {
+         }
+         // The covers of the last tick say nothing here: what fires reads those of its own moment (`timeline_reads`).
+         let of_tick = std::mem::take(&mut self.covers);
++        if exp("COVERS", "last") && !run.jumping {
++            run.of_last = of_tick.clone();
++        }
+         let track = (self.playbacks.get(&run.id))
+             .and_then(|p| p.timeline.as_ref())
+             .and_then(|tl| tl.tracks.get(ti));
+@@ -1719,11 +1759,22 @@ impl Engine {
+                 })
+         };
+         let changed = |id: PlaybackId| run.before.iter().any(|(was, _)| *was == id);
+-        let ids: Vec<PlaybackId> = (run.tracks.iter())
++        let mut ids: Vec<PlaybackId> = (run.tracks.iter())
+             .filter(|t| t.driven && !muted.is_some_and(|m| m.contains(&t.playback)))
+             .map(|t| t.playback)
+             .filter(|id| !changed(*id) && holds(*id))
+             .collect();
++        if exp("COVERS", "all") || exp("COVERS", "last") {
++            let all: BTreeSet<PlaybackId> = (self.states.iter())
++                .filter(|(_, s)| s.is_active())
++                .map(|(id, _)| *id)
++                .chain(self.falls.iter().map(|f| f.of))
++                .filter(|id| !changed(*id) && holds(*id))
++                .collect();
++            ids.extend(all);
++            ids.sort_unstable();
++            ids.dedup();
++        }
+         let (mut covers, mut cells) = self.covers_of(run, &ids, &keys);
+         for (_, (before, own)) in &run.before {
+             cells.extend(own);
+@@ -1735,6 +1786,15 @@ impl Engine {
+                 }
+             }
+         }
++        if exp("COVERS", "last") && !run.jumping {
++            for k in &keys {
++                let was = run.of_last.get(&k.item).and_then(|a| a.get(&*k.name));
++                let now = (covers.get_mut(&k.item)).and_then(|a| a.get_mut(&*k.name));
++                if let (Some(was), Some(now)) = (was, now) {
++                    *now = widest(*now, *was);
++                }
++            }
++        }
+         let others = self.other_cells(run);
+         covers.retain(|i, _| i.cell.is_none() || cells.contains(i) || others.contains(i));
+         covers
+diff --git a/subprojects/engine/cmdmx-core/tests/timeline_jump.rs b/subprojects/engine/cmdmx-core/tests/timeline_jump.rs
+index 95953cc9..3e612e60 100644
+--- a/subprojects/engine/cmdmx-core/tests/timeline_jump.rs
++++ b/subprojects/engine/cmdmx-core/tests/timeline_jump.rs
+@@ -2649,3 +2649,53 @@ fn eng_33_random_lists_give_the_light_of_the_same_gos_by_hand() {
+         &wrong[..wrong.len().min(5)]
+     );
+ }
++
++/// EXPERIMENT: how often a jump differs from playing, at once and once settled.
++#[test]
++#[ignore]
++fn exp_count() {
++    let to: u64 = std::env::var("TO").map_or(600, |v| v.parse().unwrap());
++    for (name, first) in [("plain", 0), ("groups", GROUPS), ("clips on lists", CLIP_LISTS), ("effects", EFFECTS), ("cells", CELLS), ("meets", MEETS)] {
++        let next = std::sync::atomic::AtomicU64::new(1);
++        let sum = std::sync::Mutex::new([0u32; 7]);
++        let worst_i = std::sync::Mutex::new(Vec::<u8>::new());
++        let bad = std::sync::Mutex::new(Vec::new());
++        std::thread::scope(|sc| {
++            for _ in 0..6 {
++                sc.spawn(|| loop {
++                    let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                    if k > to { break; }
++                    let seed = first + k;
++                    let d = &mut Dice((seed ^ 0xABCD).wrapping_mul(0xD1B5_4A32_D192_ED03) | 1, Kind::Fixtures);
++                    let t = f64::from(d.below(20_000)) / 1000.0;
++                    let mut a = show(seed, 1 + (k % 6) as u32, 20_000, 12);
++                    let mut b = show(seed, 1 + (k % 6) as u32, 20_000, 12);
++                    let x = played(&mut a, t, 0.0);
++                    let y = jumped(&mut b, 0.0, t, 0.0);
++                    let (na, nb) = (100.0 + TICK + t, 100.0 + TICK);
++                    a.timeline_pause(TL, na).unwrap();
++                    b.timeline_pause(TL, nb).unwrap();
++                    for i in 1..=1200 { a.tick(na + f64::from(i) * TICK); b.tick(nb + f64::from(i) * TICK); }
++                    let (p, q) = (vec![frame(&a)], vec![frame(&b)]);
++                    let wide = if first == CELLS { WIDE as usize } else { 4 };
++                    let cut = if first == MEETS { 20 } else { usize::MAX };
++                    let worst = |x: &[Vec<u8>], y: &[Vec<u8>], dim: bool| {
++                        x[0].iter().zip(&y[0]).take(cut).enumerate().filter(|(i, _)| (i % wide == 0) == dim && (dim || std::env::var("LIT").is_err() || x[0][i / wide * wide] > 1 || y[0][i / wide * wide] > 1)).map(|(_, (a, b))| a.abs_diff(*b)).max().unwrap_or(0)
++                    };
++                    let w = [worst(&x, &y, true), worst(&x, &y, false), worst(&p, &q, true), worst(&p, &q, false)];
++                    if w[0] > 1 { worst_i.lock().unwrap().push(w[0]); }
++                    let mut s = sum.lock().unwrap();
++                    for (i, w) in w.iter().enumerate() { s[i] += u32::from(*w > 1); }
++                    s[4] += u32::from(w[0] > 1 || w[1] > 1);
++                    s[5] += u32::from(w[2] > 1 || w[3] > 1);
++                    s[6] += u32::from(w[2] > 25);
++                    if w[2] > 1 { bad.lock().unwrap().push((k, t)); }
++                });
++            }
++        });
++        let s = sum.into_inner().unwrap();
++        let mut bad = bad.into_inner().unwrap();
++        bad.sort_by(|a, b| a.0.cmp(&b.0));
++        println!("   worst intensity at once {:?}", worst_i.into_inner().unwrap()); println!("{name}: of {to}: at once {} (intensity {}, other {}); settled {} (intensity {}, other {}, intensity > 25: {}) {:?}", s[4], s[0], s[1], s[5], s[2], s[3], s[6], &bad[..bad.len().min(5)]);
++    }
++}
