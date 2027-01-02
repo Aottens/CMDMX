@@ -5,6 +5,7 @@
 
 pub mod channel_list;
 mod dimmers;
+pub(crate) use dimmers::only_emitters;
 pub mod gdtf;
 pub mod qlcplus;
 

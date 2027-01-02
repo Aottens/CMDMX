@@ -62,6 +62,7 @@ fn fixture(id: u32, number: u32, profile: &str, address: u16) -> Fixture {
         parked: false,
         behaviour: Default::default(),
         swap_pan_tilt: false,
+        ignore_masters: false,
         frozen_cells: Default::default(),
         place: None,
         uuid: None,

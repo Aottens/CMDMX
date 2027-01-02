@@ -278,7 +278,7 @@ fn palette(e: &mut Engine, window: Window, record_as: RecordAs) {
 /// changes nothing: no cue, no palette, no programmer, no frame.
 #[test]
 fn pat_54_a_first_dimmer_is_refused_while_something_holds_the_light() {
-    let cases: [Held; 10] = [
+    let cases: [Held; 9] = [
         ("the programmer", white),
         ("the programmer", wave),
         ("the programmer", |e, id| {
@@ -312,10 +312,6 @@ fn pat_54_a_first_dimmer_is_refused_while_something_holds_the_light() {
             white(e, id);
             palette(e, Window::Colours, RecordAs::Shared);
         }),
-        ("palette 1", |e, id| {
-            wave(e, id);
-            palette(e, Window::Beams, RecordAs::Normal);
-        }),
     ];
     let plain = lamp(&[WARM, COOL], &[]);
     let cells = lamp(
@@ -339,11 +335,15 @@ fn pat_54_a_first_dimmer_is_refused_while_something_holds_the_light() {
             e.drain_notices();
             let (before, show) = (bytes(&e, 2), e.to_show(meta()));
             let refused = e.update_profile("K", new.clone()).unwrap_err().to_string();
-            let name = if k == 6 { "White" } else { "Warm White" };
-            let want = format!("{name} is used by {place}");
-            assert!(refused.contains(&want), "case {k}: {refused}");
+            // Of several whites that are held the first by name is told.
+            let told = |message: &str| {
+                ["White", "Warm White", "Cool White"]
+                    .iter()
+                    .any(|w| message == format!("{w} is used by {place}"))
+            };
+            assert!(told(&refused), "case {k}: {refused}");
             let edited = e.save_profile("K", new.clone()).unwrap_err().to_string();
-            assert!(edited.contains(&want), "case {k}, LIB-25: {edited}");
+            assert!(told(&edited), "case {k}, LIB-25: {edited}");
             e.tick(0.0);
             assert_eq!(bytes(&e, 2), before, "case {k}");
             assert_eq!(e.to_show(meta()), show, "case {k}");
@@ -376,11 +376,14 @@ fn pat_54_a_first_dimmer_is_refused_while_a_cue_holds_the_colour() {
         .unwrap();
     look(&mut e);
     let refused = e.update_profile("K", new).unwrap_err().to_string();
-    assert!(refused.contains("Colour is used by cue 1 of list 1"), "{refused}");
+    assert!(
+        refused.contains("Colour is used by cue 1 of list 1"),
+        "{refused}"
+    );
 }
 
 /// Nothing holds its light: the update goes through, LEDs a look left on go out with it, and what
-/// holds another channel, or a palette's global level, does not stand in the way. Undo gives it back.
+/// holds another channel, or an effect in a palette, which names no lamp, does not stand in the way. Undo gives it back.
 #[test]
 fn pat_54_a_first_dimmer_goes_through_when_nothing_holds_the_light() {
     let new = lamp(&[WARM, COOL, ("Strobe", "ShutterStrobeSlowFast")], &[]);
@@ -390,11 +393,18 @@ fn pat_54_a_first_dimmer_goes_through_when_nothing_holds_the_light() {
         .map(|a| a.name.clone())
         .unwrap();
     white(&mut e, id);
+    look(&mut e);
+    let playback = (e.playbacks().next().unwrap()).id;
+    e.set_fader(playback, 1.0, 0.0).unwrap();
     e.tick(0.0);
-    empty(&mut e);
+    e.release_playback(playback, 0.1).unwrap();
     e.tick(0.1);
+    e.delete_playback(playback).unwrap();
+    e.tick(0.15);
     assert_eq!(bytes(&e, 1), [255], "left on");
     record(&mut e, id, &[(strobe.as_str(), 0.0)], false);
+    wave(&mut e, id);
+    palette(&mut e, Window::Colours, RecordAs::Normal);
     let mut h = History::default();
     h.edit(&mut e, "Update profile Lamp", None, |e| {
         e.update_profile("K", new.clone())

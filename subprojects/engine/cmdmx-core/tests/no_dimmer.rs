@@ -55,7 +55,12 @@ const RGB: &str = r#""colour": { "system": "RGB", "components": [
 
 /// Name, type and footprint. The first three have no dimmer; the third mixes its white itself.
 fn types() -> [(&'static str, Profile, u16); 5] {
-    let whites = [channel("White", 1), channel("Amber", 2), channel("Strobe", 3)].join(", ");
+    let whites = [
+        channel("White", 1),
+        channel("Amber", 2),
+        channel("Strobe", 3),
+    ]
+    .join(", ");
     let cell = |n| {
         format!(
             r#"{{ "name": "{n}", "attributes": [ {} ] }}"#,
@@ -402,7 +407,8 @@ fn eng_34_pat_55_the_masters_darken_every_lamp_but_one_kept_out() {
                 let (want, got) = (light(a, l), light(b, l));
                 let what = format!("show {seed}, step {step}, {at:?}, {l:?}, kept out {kept}");
                 let half = || {
-                    (want.iter().zip(&got)).all(|(w, g)| (i32::from(*w) - 2 * i32::from(*g)).abs() <= 2)
+                    (want.iter().zip(&got))
+                        .all(|(w, g)| (i32::from(*w) - 2 * i32::from(*g)).abs() <= 2)
                 };
                 match at {
                     Dbo | Zero if !kept => assert!(got.iter().all(|g| *g == 0), "{what}: {got:?}"),
@@ -432,7 +438,8 @@ fn lit() -> (Engine, Vec<Lamp>) {
             "virtual" | "dimmer" => "Dimmer",
             _ => "White",
         };
-        e.set_programmer_value(l.id, name, Value::Level(1.0)).unwrap();
+        e.set_programmer_value(l.id, name, Value::Level(1.0))
+            .unwrap();
     }
     e.tick(0.0);
     (e, lamps)
@@ -516,11 +523,12 @@ fn eng_34_eng_25_explain_names_the_masters_on_a_lamp_without_a_dimmer() {
     assert_eq!(x.modifiers, [group.clone(), Modifier::Dbo]);
     assert_eq!(find(&e, &lamps[6], None, "Colour").modifiers, []);
     // PAT-55: kept out, the group master is left.
-    e.patch_ignore_masters(&[white.id, lamps[6].id], true).unwrap();
+    e.patch_ignore_masters(&[white.id, lamps[6].id], true)
+        .unwrap();
     e.tick(0.3);
     let x = find(&e, white, None, "White");
     assert_eq!(x.value, Value::Level(0.5));
-    assert_eq!(x.modifiers, [group.clone()]);
+    assert_eq!(x.modifiers, std::slice::from_ref(&group));
     assert_eq!(find(&e, &lamps[6], None, "Dimmer").modifiers, [group]);
 }
 
@@ -539,7 +547,7 @@ fn eng_34_pat_48_a_frozen_light_stays_through_a_blackout() {
 /// The factor comes last, as a virtual dimmer's: what behaviour makes of a White is dark too.
 #[test]
 fn eng_34_pat_45_an_inverted_or_limited_white_is_dark_in_a_blackout() {
-    use cmdmx_core::engine::BehaviourEdit;
+    use cmdmx_core::patch::BehaviourEdit;
     for edit in [
         BehaviourEdit {
             invert: Some(true),

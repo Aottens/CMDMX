@@ -64,6 +64,7 @@ fn rig_with(settings: Settings) -> Engine {
             parked: false,
             behaviour: Default::default(),
             swap_pan_tilt: false,
+            ignore_masters: false,
             frozen_cells: Default::default(),
             place: None,
             uuid: None,

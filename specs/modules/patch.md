@@ -407,7 +407,7 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
     its cells: nothing there says a level for the new Dimmer, so the look would be dark. "White is used by cue 1 of list 1".
 
   Stored content is a value or an effect of the programmer (with Locate's values, in Blind also what is on stage, and what a palette edit set aside), of a cue, or
-  of a palette per fixture or shared for the type. A palette's global level names no lamp and holds nothing up. To give such a lamp its Dimmer: take its light out of
+  of a palette per fixture or shared for the type. A palette's global level and its effects (FX-22) name no lamp and hold nothing up. To give such a lamp its Dimmer: take its light out of
   the cues and palettes, update, and record it again. A lamp nobody stored anything for gets it at once; LEDs that a released look left on go out with it.
   Tests `pat_54_…` (patch, open, a lamp with only emitters is silent, one with a part that stays lit, mended by an update, an update a cue would refuse, that refusal
   (DIM-03), the refusal of a new Dimmer for each kind of stored content with nothing changed, a lamp with a virtual dimmer is silent, ten fixtures give one message).

@@ -551,6 +551,7 @@ fn grm_10_a_fixture_without_a_dimmer_is_skipped() {
         parked: false,
         behaviour: Default::default(),
         swap_pan_tilt: false,
+        ignore_masters: false,
         frozen_cells: Default::default(),
         place: None,
         uuid: None,

@@ -29,7 +29,7 @@ use crate::zone::{Media, Zone};
 use crate::{CoreError, UniverseId};
 
 /// SHW-04: every change to the schema raises this and comes with a step in [`migrate`].
-pub const SCHEMA_VERSION: u32 = 35;
+pub const SCHEMA_VERSION: u32 = 36;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -562,6 +562,16 @@ fn migrate(value: &mut serde_json::Value, version: u64) -> Vec<String> {
             show.insert("schema_version".into(), 35.into());
         }
         migrations.push("34 -> 35: dimmer effects may dip, older Multiply ones become Over".into());
+    }
+    if version < 36 {
+        if let Some(show) = value.as_object_mut() {
+            show.insert("schema_version".into(), 36.into());
+        }
+        migrations.push(
+            "35 -> 36: blackout and the masters now also darken a lamp without a dimmer, \
+             and a fixture may be kept out of them"
+                .into(),
+        );
     }
     migrations
 }

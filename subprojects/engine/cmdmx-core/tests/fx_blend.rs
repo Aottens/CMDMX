@@ -59,6 +59,7 @@ fn patch(e: &mut Engine, id: FixtureId, profile: &str, address: u16) {
         parked: false,
         behaviour: Default::default(),
         swap_pan_tilt: false,
+        ignore_masters: false,
         frozen_cells: Default::default(),
         place: None,
         uuid: None,
@@ -539,9 +540,9 @@ fn blended_show() -> serde_json::Value {
 
 #[test]
 fn shw_42_blend_saves_as_schema_26_and_round_trips() {
-    assert_eq!(SCHEMA_VERSION, 35);
+    assert_eq!(SCHEMA_VERSION, 36);
     let v = blended_show();
-    assert_eq!(v["schema_version"], json!(35));
+    assert_eq!(v["schema_version"], json!(36));
     let effects = &v["playbacks"]["playbacks"][0]["cues"][0]["effects"];
     assert_eq!(effects[1]["blend"], json!("Add"));
     let json = v.to_string();
@@ -564,7 +565,7 @@ fn shw_42_a_schema_25_show_loads_with_every_entry_over() {
         x.as_object_mut().unwrap().remove("blend");
     }
     let (show, migrations) = Show::from_json(&v.to_string()).unwrap();
-    assert_eq!(migrations.len(), 10, "{migrations:?}");
+    assert_eq!(migrations.len(), 11, "{migrations:?}");
     assert!(migrations[0].starts_with("25 -> 26"), "{migrations:?}");
     let (loaded, _) = Engine::from_show(&show);
     let cue = &loaded.playback(1).unwrap().cues[0];
@@ -575,6 +576,6 @@ fn shw_42_a_schema_25_show_loads_with_every_entry_over() {
 #[test]
 fn shw_42_a_newer_schema_is_refused() {
     let mut v = blended_show();
-    v["schema_version"] = json!(36);
+    v["schema_version"] = json!(37);
     assert!(Show::from_json(&v.to_string()).is_err());
 }
