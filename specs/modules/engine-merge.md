@@ -37,13 +37,15 @@ Turn the set of active sources (programmer, playbacks, masters) into one DMX fra
   master, `Scale` at 200 % or `Htp`, brings it above what its looks give.
   - The factor comes last, where a virtual dimmer's does: after the emitter's own behaviour (PAT-45) and after the mix (ENG-21). So an inverted White, or one with a Low, is dark in a blackout.
   - Colour and emitters stay LTP in every other way: the newest look wins, a fader in mode 0 or 1 does not dim them (ENG-05), `@` and Rem Dim find no intensity on the lamp, the merged value itself is held, and the
-    light is back at once when the masters are. A strobe, a shutter or another channel of the lamp is not its light and stays. A frozen emitter or Colour is not reached (PAT-48). In a mixed white the
-    Colour's share goes with the Colour's freeze and the emitter's own value with its own.
+    light is back at once when the masters are. A strobe, a shutter or another channel of the lamp is not its light and stays.
+  - A freeze (PAT-48) has no case of its own. An emitter or the Colour that is frozen keeps its value, and the masters still darken the lamp, as they do on one with a virtual dimmer. A freeze that holds
+    all the light of the lamp holds the dimmer it behaves as if it had as well, at the level the masters gave it: it stays as it is through a blackout. That level stands under `Dimmer` in the
+    fixture's behaviour (SHW-32), none is full, and it goes when one of the lamp's LEDs or its Colour is let go (owner, 2027-01-02: his rule holds without an exception).
   - `explain` (ENG-25) gives an emitter and the Colour of such a lamp the masters as its modifiers, and the value with the factor in it.
   - A lamp whose numbered dimmers stand beside LEDs of its own (LIB-08: UV with *Dimmer 1* and *Dimmer 2*) has a dimmer, and its LEDs are left, as before.
 
   Nothing allocates in the tick (ENG-13). Tests `eng_34_…` (random shows that hold such lamps, lamps with a dimmer and group masters: at full the bytes of before this criterion, dark at GM 0
-  and DBO, with PAT-55 as if the Grand Master were at full and DBO off; behaviour and the mix; a show file written by 0.14.0; `explain`), a scenario.
+  and DBO, with PAT-55 as if the Grand Master were at full and DBO off; behaviour and the mix; the same lamp with and without a virtual dimmer, side by side through random freezes, masters, behaviour and values; a show file written by 0.14.0; `explain`), a scenario.
 
 ### One light per lamp: priorities taking over and letting go (FIX-270, 283..286)
 Status: choices by the owner 2026-12-29, text checked by the spec reader (its ten findings are worked in). The choices: a look of higher

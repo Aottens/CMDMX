@@ -2520,7 +2520,10 @@ impl Engine {
         let parked = fixture.parked;
         // PAT-47: behaviour stays for the level attributes the new mode has; swap needs both.
         let mut behaviour = fixture.behaviour.clone();
-        behaviour.retain(|n, _| new.logical(n).is_some());
+        behaviour.retain(|n, _| new.logical(n).is_some() || n == DIMMER && new.lacks_dimmer());
+        if new.lacks_dimmer() && !light_frozen(new, &behaviour) {
+            behaviour.remove(DIMMER); // ENG-34: held with all the light only
+        }
         // PAT-48: a frozen cell value stays for the cells and attributes the new mode has.
         let mut frozen_cells = fixture.frozen_cells.clone();
         frozen_cells.retain(|c, m| {
@@ -2880,17 +2883,21 @@ impl Engine {
                     });
                 }
             }
-            let rows = if frozen {
-                (self.explain(id).unwrap_or_default().into_iter())
-                    .filter(|x| wanted(&x.name))
-                    .map(|x| (x.cell, x.name, x.value))
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            plan.push((id, rows));
+            let (now, factor) = self.explain_with_factor(id, false).unwrap_or_default();
+            // ENG-34: the dimmers that go with the light of a lamp without one: its own, its cells'.
+            let mut dimmers: Vec<(Option<u16>, Value)> = Vec::new();
+            if let Some(f) = factor {
+                let cells = now.iter().filter(|x| x.name == DIMMER);
+                dimmers.extend(cells.map(|x| (x.cell, x.value)));
+                dimmers.push((None, Value::Level(f)));
+            }
+            let rows: Vec<_> = (now.into_iter())
+                .filter(|x| frozen && wanted(&x.name))
+                .map(|x| (x.cell, x.name, x.value))
+                .collect();
+            plan.push((id, rows, dimmers));
         }
-        for (id, rows) in plan {
+        for (id, rows, dimmers) in plan {
             let Some(f) = self.fixtures.get_mut(&id) else {
                 continue;
             };
@@ -2914,6 +2921,28 @@ impl Engine {
                     m.retain(|n, _| !wanted(n));
                     !m.is_empty()
                 });
+            }
+            // ENG-34: with all its light goes the dimmer a lamp without one behaves as if it had.
+            if dimmers.is_empty() {
+                continue;
+            }
+            let held = (resolve_mode(&self.profiles, f))
+                .is_some_and(|mode| light_frozen(mode, &f.behaviour));
+            f.behaviour.remove(DIMMER);
+            f.frozen_cells.retain(|_, m| {
+                m.remove(DIMMER);
+                !m.is_empty()
+            });
+            for (cell, level) in dimmers.into_iter().filter(|_| held) {
+                match cell {
+                    Some(c) => {
+                        let cell = f.frozen_cells.entry(c).or_default();
+                        cell.insert(DIMMER.into(), level);
+                    }
+                    None => {
+                        f.behaviour.entry(DIMMER.into()).or_default().frozen = Some(level);
+                    }
+                }
             }
         }
         Ok(())
@@ -13269,9 +13298,8 @@ impl Engine {
             // The virtual Dimmer comes first, so `scale` is known for what follows.
             let virtual_dimmer = mode.has_virtual_dimmer();
             // ENG-34: the masters reach the light of a lamp nothing dims.
-            let lacks = mode.lacks_dimmer();
-            let mut scale = if lacks {
-                pass.master_factor(fixture)
+            let mut scale = if mode.lacks_dimmer() {
+                pass.master_factor(fixture, mode)
             } else {
                 1.0
             };
@@ -13318,18 +13346,10 @@ impl Engine {
                     name: outlet(fixture, l.name),
                     ..l
                 };
-                let full = lacks && unreached(fixture, &l, None);
-                let scale = if full { 1.0 } else { scale };
                 write_value(frame, fixture.address, mode, &target, value, scale);
             }
             // ENG-21: the mix overwrites RGB and the mixable emitters, whatever the write order.
             if mode.automix {
-                let frozen = |name: &str| fixture.frozen_value(name, None).is_some();
-                let scale = if lacks {
-                    MixScale::masters(scale, 1.0, &frozen)
-                } else {
-                    MixScale::dimmer(scale, &frozen)
-                };
                 write_mixed(
                     frame,
                     fixture.address,
@@ -13337,7 +13357,7 @@ impl Engine {
                     &mode.attributes,
                     &mix,
                     &fixture.behaviour,
-                    &scale,
+                    scale,
                 );
                 for cell in &mode.cells {
                     write_mixed(
@@ -13347,7 +13367,7 @@ impl Engine {
                         &cell.attributes,
                         &mix,
                         &fixture.behaviour,
-                        &scale,
+                        scale,
                     );
                 }
             }
@@ -13397,24 +13417,17 @@ impl Engine {
                         name: outlet(fixture, l.name),
                         ..l
                     };
-                    let full = lacks && unreached(fixture, &l, Some(c));
-                    let masters = if full { 1.0 } else { scale };
                     write_cell(
                         frame,
                         fixture.address,
                         cell,
                         &target,
                         value,
-                        masters * cell_scale,
+                        scale * cell_scale,
                     );
                 }
                 if mode.automix {
-                    let frozen = |name: &str| fixture.frozen_value(name, Some(c)).is_some();
-                    let scale = if lacks {
-                        MixScale::masters(scale, cell_scale, &frozen)
-                    } else {
-                        MixScale::dimmer(scale * cell_scale, &frozen)
-                    };
+                    let scale = scale * cell_scale;
                     write_mixed(
                         frame,
                         fixture.address,
@@ -13422,7 +13435,7 @@ impl Engine {
                         &cell.attributes,
                         &cell_mix,
                         &fixture.behaviour,
-                        &scale,
+                        scale,
                     );
                 }
                 settle_split(frame, fixture.address, &cell.attributes, cell_level);
@@ -13595,6 +13608,16 @@ impl Engine {
     /// lost, and what changed the value after. `None` for an unknown fixture. It runs the same
     /// code as the tick ([`Pass`]) and changes nothing.
     pub fn explain(&self, id: FixtureId) -> Option<Vec<Explanation>> {
+        Some(self.explain_with_factor(id, true)?.0)
+    }
+
+    /// [`Self::explain`], with the masters' factor on a lamp without a dimmer (ENG-34) in the
+    /// values or, for a freeze, beside them.
+    fn explain_with_factor(
+        &self,
+        id: FixtureId,
+        scaled: bool,
+    ) -> Option<(Vec<Explanation>, Option<f32>)> {
         let fixture = self.fixtures.get(&id)?;
         let mode = resolve_mode(&self.profiles, fixture)?;
         let stage = self.stage();
@@ -13641,16 +13664,22 @@ impl Engine {
         let held = self.held.get(&Item::fixture(id)).unwrap_or(&none);
         let mut out = Vec::new();
         // ENG-34: as the tick scales it.
-        let factor = mode.lacks_dimmer().then(|| pass.master_factor(fixture));
-        let shown = |l: &LogicalAttribute, v: Value| match factor {
-            Some(f) if reached(l) => v.scaled(f),
-            _ => v,
+        let factor = (mode.lacks_dimmer()).then(|| pass.master_factor(fixture, mode));
+        let held_dimmer = light_frozen(mode, &fixture.behaviour);
+        let shown = |l: &LogicalAttribute, x: Explanation| {
+            let factor = factor.filter(|_| reached(l));
+            let masters = factor.is_some() && !held_dimmer;
+            let mut x = frozen_explanation(fixture, x, masters);
+            if let Some(f) = factor.filter(|_| scaled) {
+                x.value = x.value.scaled(f);
+            }
+            x
         };
         for l in mode.logical_attributes() {
             let mut trace = Trace::default();
             let value = pass.fixture_value(fixture, mode, &l, round, held, Some(&mut trace));
-            let x = self.explanation(&l, Item::fixture(id), shown(&l, value.value), trace);
-            let x = frozen_explanation(fixture, x);
+            let x = self.explanation(&l, Item::fixture(id), value.value, trace);
+            let x = shown(&l, x);
             out.push(self.macro_explanation(id, x));
         }
         let cells = self.cells_in_play(&highlight);
@@ -13663,11 +13692,11 @@ impl Engine {
                 let mut trace = Trace::default();
                 let trace_into = Some(&mut trace);
                 let value = pass.cell_value(fixture, mode, &l, c, &self.held, trace_into);
-                let x = self.explanation(&l, item, shown(&l, value.value), trace);
-                out.push(frozen_explanation(fixture, x));
+                let x = self.explanation(&l, item, value.value, trace);
+                out.push(shown(&l, x));
             }
         }
-        Some(out)
+        Some((out, factor))
     }
 
     fn explanation(
@@ -14333,22 +14362,31 @@ impl Highlight {
     }
 }
 
-/// ENG-34: the light of a lamp without a dimmer: its emitters and Colour. An HTP one has the
-/// masters already.
+/// ENG-34: the light of a lamp without a dimmer: its emitters and Colour.
 fn reached(l: &LogicalAttribute) -> bool {
-    (l.emitter || l.is_colour()) && l.kind == AttributeKind::Ltp
+    l.emitter || l.is_colour()
 }
 
-/// ENG-34, PAT-48: written without the masters' factor: frozen, or mastered already.
-fn unreached(fixture: &Fixture, l: &LogicalAttribute, cell: Option<u16>) -> bool {
-    !reached(l) || fixture.frozen_value(l.name, cell).is_some()
+/// ENG-34, PAT-48: a freeze that holds all the light of a lamp without a dimmer holds the dimmer it
+/// behaves as if it had: its level stands under "Dimmer" (none: full, a show from before schema 36).
+fn light_frozen(mode: &Mode, behaviour: &BTreeMap<String, Behaviour>) -> bool {
+    (mode.logical_attributes().filter(reached))
+        .all(|l| behaviour.get(l.name).is_some_and(|b| b.frozen.is_some()))
 }
 
-/// PAT-48: a frozen attribute explains as the frozen value; no other modifier reaches it.
-fn frozen_explanation(fixture: &Fixture, mut x: Explanation) -> Explanation {
+/// PAT-48: a frozen attribute explains as the frozen value; no other modifier reaches it, but for
+/// the `masters` on a lamp without a dimmer (ENG-34).
+fn frozen_explanation(fixture: &Fixture, mut x: Explanation, masters: bool) -> Explanation {
     if let Some(v) = fixture.frozen_value(&x.name, x.cell) {
         x.value = v;
-        x.modifiers = vec![Modifier::Frozen(v)];
+        x.modifiers.retain(|m| {
+            masters
+                && matches!(
+                    m,
+                    Modifier::Master { .. } | Modifier::GrandMaster(_) | Modifier::Dbo
+                )
+        });
+        x.modifiers.insert(0, Modifier::Frozen(v));
     }
     x
 }
@@ -14453,35 +14491,6 @@ impl<'a> Mix<'a> {
     }
 }
 
-/// What a mixed light is written with: `all` of it, and, where the masters are the factor (ENG-34),
-/// the `frozen` part of it, which they do not reach (PAT-48).
-struct MixScale<'a> {
-    all: f32,
-    frozen: f32,
-    /// Is the Colour, or this emitter, frozen?
-    is_frozen: &'a dyn Fn(&str) -> bool,
-}
-
-impl<'a> MixScale<'a> {
-    /// A dimmer scales frozen light too.
-    fn dimmer(scale: f32, is_frozen: &'a dyn Fn(&str) -> bool) -> Self {
-        Self {
-            all: scale,
-            frozen: 0.0,
-            is_frozen,
-        }
-    }
-
-    /// The masters at `factor`, on a cell whose own dimmer stands at `cell`.
-    fn masters(factor: f32, cell: f32, is_frozen: &'a dyn Fn(&str) -> bool) -> Self {
-        Self {
-            all: factor * cell,
-            frozen: (1.0 - factor) * cell,
-            is_frozen,
-        }
-    }
-}
-
 /// ENG-21..23: take the emitters out of the target colour in attribute order and write the
 /// remainder to RGB; each mixable emitter gets its auto level plus its own value (clamped), and
 /// the virtual dimmer `scale` applies after the mix. Unmixable emitters are left as written.
@@ -14492,7 +14501,7 @@ fn write_mixed(
     attributes: &[AttributeDef],
     mix: &Mix,
     behaviour: &BTreeMap<String, Behaviour>,
-    scale: &MixScale,
+    scale: f32,
 ) {
     let (Some(mixing), Some(target)) = (mixing, mix.colour) else {
         return;
@@ -14516,29 +14525,12 @@ fn write_mixed(
             *r = (*r - level * a.output * e).max(0.0);
         }
         // PAT-45: a limit holds on the mix's total.
-        let byte = |mixed: f32| {
-            let total = Value::Level(mixed.min(1.0));
-            shaped(behaviour, &a.name, total).level()
-        };
-        let own = mix.level(&a.name);
-        // The Colour's share goes with the Colour's freeze, its own value with its own.
-        let kept = match ((scale.is_frozen)(COLOUR), (scale.is_frozen)(&a.name)) {
-            (false, false) => 0.0,
-            (true, false) => byte(level),
-            (false, true) => byte(own),
-            (true, true) => byte(level + own),
-        };
-        let total = byte(level + own);
-        frame.set_attribute(address, a, total * scale.all + kept * scale.frozen);
+        let total = Value::Level((level + mix.level(&a.name)).min(1.0));
+        let total = shaped(behaviour, &a.name, total).level();
+        frame.set_attribute(address, a, total * scale);
     }
     let [r, g, b] = rem;
-    let kept = if (scale.is_frozen)(COLOUR) {
-        scale.frozen
-    } else {
-        0.0
-    };
-    let rest = TargetColour { r, g, b }.scaled(scale.all + kept);
-    frame.set_mixing(address, mixing, rest);
+    frame.set_mixing(address, mixing, TargetColour { r, g, b }.scaled(scale));
 }
 
 /// PRG-51: write one attribute of one cell into that cell's own slots. `scale` is the mode's
@@ -15097,7 +15089,10 @@ impl Pass<'_> {
 
     /// ENG-34: what the masters make of a level of 1: the factor on the light of a lamp without
     /// a dimmer.
-    fn master_factor(&self, fixture: &Fixture) -> f32 {
+    fn master_factor(&self, fixture: &Fixture, mode: &Mode) -> f32 {
+        if light_frozen(mode, &fixture.behaviour) {
+            return (fixture.frozen_value(DIMMER, None)).map_or(1.0, |v| v.level());
+        }
         (self.masters.apply(fixture.id, Value::Level(1.0)))
             .scaled(self.grand_master(fixture))
             .level()

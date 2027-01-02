@@ -303,7 +303,8 @@ Colour holds no level of its own, so it is not in the list.
 
 **Freeze** holds what the fixture puts out right now, for the attributes ticked in the Freeze column (all of them, and Colour too, when every
 row is ticked). From then on the programmer, cues, effects, group masters, the Grand Master, DBO, Locate and Highlight no longer reach it: a
-house light frozen at 60% stays at 60% through a blackout. Values you send to it are kept and show where they are now. Curve, invert and limits
+house light frozen at 60% stays at 60% through a blackout. Freeze only the colour or one LED of a lamp and its dimmer is still free, so a blackout darkens it; that
+holds for a lamp without a dimmer too. Values you send to it are kept and show where they are now. Curve, invert and limits
 still apply after it. **Unfreeze** gives the attributes back on the next tick, without a fade. Fixture info says "frozen at 60 %".
 
 **Swap Pan and Tilt** appears when every selected fixture has both: the Pan value goes to the Tilt channels and the other way round, after each

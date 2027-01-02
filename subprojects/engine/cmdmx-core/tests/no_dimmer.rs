@@ -532,107 +532,344 @@ fn eng_34_eng_25_explain_names_the_masters_on_a_lamp_without_a_dimmer() {
     assert_eq!(find(&e, &lamps[6], None, "Dimmer").modifiers, [group]);
 }
 
-/// PAT-48: a frozen light is not reached; PAT-45: a limit on it holds, as on a dimmer.
+/// A lamp, and the same lamp with a virtual dimmer: RGB and two whites, mixed or not, on the lamp or
+/// in a cell.
+fn pair(in_cell: bool, automix: bool) -> [Profile; 2] {
+    let white = |name: &str, n: u16, cie: &str| {
+        format!(
+            r#"{{ "name": "{name}", "group": "C", "kind": "Ltp", "channel": {n}, "emitter": true,
+                "cie": {cie} }}"#
+        )
+    };
+    let light = format!(
+        r#"{RGB}, "attributes": [ {}, {} ]"#,
+        white("White", 4, "[0.3127, 0.329]"),
+        white("Amber", 5, "[0.57, 0.42]")
+    );
+    let light = if in_cell {
+        format!(r#""attributes": [], "cells": [ {{ "name": "1", {light} }} ]"#)
+    } else {
+        light
+    };
+    [false, true].map(|dimmer| {
+        lamp(&format!(
+            r#""footprint": 5, "automix": {automix}, "virtual_dimmer": {dimmer}, {light}"#
+        ))
+    })
+}
+
+/// The rule itself, with no case of its own: whatever is done, a lamp without a dimmer gives what
+/// the same lamp with a virtual dimmer at full gives. A freeze that holds all its light holds that
+/// dimmer too (PAT-48).
 #[test]
-fn eng_34_pat_48_a_frozen_light_stays_through_a_blackout() {
+fn eng_34_pat_48_a_lamp_without_a_dimmer_is_one_with_a_virtual_dimmer_at_full() {
+    use cmdmx_core::patch::BehaviourEdit;
+    const LIGHT: [&str; 3] = ["Colour", "White", "Amber"];
+    let (mut frozen_in_a_blackout, mut dark) = (0, 0);
+    for seed in 0..600u64 {
+        let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut pick = |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 11) % n
+        };
+        let in_cell = pick(2) == 1;
+        let pair = pair(in_cell, pick(2) == 1);
+        let mut twins = pair.map(|p| {
+            let mut e = Engine::new(Settings::default());
+            e.add_profile("K", p).unwrap();
+            let id = e
+                .patch_add(&PatchAdd {
+                    profile: "K".into(),
+                    mode: Some("M".into()),
+                    count: 1,
+                    universe: 1,
+                    address: Some(1),
+                    number: None,
+                })
+                .unwrap()[0];
+            e.select_fixture(id).unwrap();
+            e.record_group(1).unwrap();
+            e.clear_selection();
+            let master = e.record_group_master(1, 1, 1).unwrap();
+            e.set_fader(master, 1.0, 0.0).unwrap();
+            (e, id)
+        });
+        let id = twins[0].1;
+        twins[1]
+            .0
+            .set_programmer_value(id, "Dimmer", Value::Level(1.0))
+            .unwrap();
+        let master = twins[0].0.playbacks().next().unwrap().id;
+        let mut frozen = [false; 3];
+        twins[0].0.tick(0.0);
+        twins[1].0.tick(0.0);
+        let mut last = frame(&twins[0].0)[..5].to_vec();
+        let mut log = Vec::new();
+        for step in 0..14 {
+            let (what, at) = (pick(8), pick(11) as f32 / 10.0);
+            let (which, on) = (pick(3) as usize, pick(2) == 1);
+            let colour = TargetColour {
+                r: at,
+                g: pick(11) as f32 / 10.0,
+                b: pick(11) as f32 / 10.0,
+            };
+            let mask = pick(8);
+            let (low, high) = (pick(4) as f32 / 10.0, 1.0 - pick(5) as f32 / 10.0);
+            let mode = [GroupMode::Scale, GroupMode::Limit, GroupMode::Htp][pick(3) as usize];
+            let item = if in_cell && pick(3) > 0 {
+                Item::cell(id, 1)
+            } else {
+                Item::fixture(id)
+            };
+            if what == 5 {
+                for (k, f) in frozen.iter_mut().enumerate() {
+                    if mask == 0 || mask & (1 << k) != 0 {
+                        *f = on;
+                    }
+                }
+            }
+            log.push(format!(
+                "{what} {at} {which} {on} {mask} {colour:?} {item:?}"
+            ));
+            for (k, (e, _)) in twins.iter_mut().enumerate() {
+                match what {
+                    0 => e.set_grand_master(at).unwrap(),
+                    1 => e.set_dbo(on),
+                    2 => e.set_fader(master, at, f64::from(step)).unwrap(),
+                    3 | 4 => {
+                        let value = if which == 0 {
+                            Value::Colour(colour)
+                        } else {
+                            Value::Level(at)
+                        };
+                        e.set_item_value(item, LIGHT[which], value).unwrap();
+                    }
+                    5 => {
+                        let mut names: Vec<String> = (LIGHT.iter().enumerate())
+                            .filter(|(i, _)| mask & (1 << i) != 0)
+                            .map(|(_, n)| n.to_string())
+                            .collect();
+                        let all = mask == 0;
+                        e.patch_freeze(&[id], (!all).then_some(&names), on).unwrap();
+                        // Its virtual dimmer is held as long as all its light is.
+                        if k == 1 && !all {
+                            names = vec!["Dimmer".into()];
+                            e.patch_freeze(&[id], Some(&names), frozen == [true; 3])
+                                .unwrap();
+                        }
+                    }
+                    6 => {
+                        let edit = BehaviourEdit {
+                            invert: Some(on),
+                            low: Some(low),
+                            high: Some(high),
+                            ..BehaviourEdit::default()
+                        };
+                        e.patch_behaviour(&[id], LIGHT[1 + which % 2], &edit)
+                            .unwrap();
+                    }
+                    _ if on => e.patch_ignore_masters(&[id], mask < 4).unwrap(),
+                    _ => {
+                        let change = PlaybackChange {
+                            master: Some(Master::Group(GroupMaster {
+                                mode,
+                                ..GroupMaster::new(1)
+                            })),
+                            ..PlaybackChange::default()
+                        };
+                        e.change_playback(master, &change).unwrap();
+                    }
+                }
+                e.tick(f64::from(step));
+            }
+            let [a, b] = [0, 1].map(|k| frame(&twins[k].0)[..5].to_vec());
+            assert_eq!(a, b, "show {seed}, step {step}: {log:#?}");
+            if what == 5 && on {
+                assert_eq!(
+                    a, last,
+                    "a freeze of the lamp is no jump, show {seed}: {log:#?}"
+                );
+            }
+            last.clone_from(&a);
+            dark += usize::from(a == [0; 5]);
+            frozen_in_a_blackout += usize::from(what == 1 && on && frozen != [false; 3]);
+        }
+    }
+    assert!(
+        dark > 500 && frozen_in_a_blackout > 50,
+        "{dark} {frozen_in_a_blackout}"
+    );
+}
+
+/// PAT-48: frozen whole it stays through a blackout, also in a show that knows no held dimmer;
+/// with one LED frozen the blackout darkens it, and that LED is there again after.
+#[test]
+fn eng_34_pat_48_a_lamp_frozen_whole_stays_through_a_blackout() {
+    use cmdmx_core::engine::Modifier;
+    use cmdmx_core::patch::Behaviour;
     let (mut e, lamps) = lit();
-    e.patch_freeze(&[lamps[0].id], Some(&["White".to_string()]), true)
+    let (whole, part) = (lamps[0].id, lamps[1].id);
+    let (at, on) = (|e: &Engine| (frame(e)[0], frame(e)[3]), Value::Level(1.0));
+    e.set_grand_master(0.5).unwrap();
+    e.patch_freeze(&[whole], None, true).unwrap();
+    e.patch_freeze(&[part], Some(&["White".to_string()]), true)
+        .unwrap();
+    e.tick(0.1);
+    assert_eq!(at(&e), (128, 128));
+    e.set_dbo(true);
+    e.set_programmer_value(part, "White", Value::Level(0.0))
+        .unwrap();
+    e.tick(0.2);
+    assert_eq!(at(&e), (128, 0));
+    let why = |e: &Engine, id| {
+        let mut x = e.explain(id).unwrap().into_iter();
+        let x = x.find(|x| x.name == "White").unwrap();
+        (x.value.level(), x.modifiers)
+    };
+    assert_eq!(why(&e, whole), (0.5, vec![Modifier::Frozen(on)]));
+    let (value, modifiers) = why(&e, part);
+    assert_eq!((value, modifiers[0].clone()), (0.0, Modifier::Frozen(on)));
+    assert_eq!(modifiers.last(), Some(&Modifier::Dbo));
+    e.set_dbo(false);
+    e.set_grand_master(1.0).unwrap();
+    e.tick(0.3);
+    assert_eq!(at(&e), (128, 255));
+    // One LED let go: its light is no longer held whole, so the masters reach the lamp.
+    e.patch_freeze(&[whole], Some(&["Amber".to_string()]), false)
+        .unwrap();
+    e.set_dbo(true);
+    e.tick(0.4);
+    assert_eq!(at(&e).0, 0);
+
+    // As an older show has it: every attribute frozen, no dimmer held.
+    let (mut e, lamps) = lit();
+    let mut f = e.fixture(lamps[0].id).unwrap().clone();
+    for name in ["White", "Amber", "Strobe"] {
+        let held = Behaviour {
+            frozen: Some(on),
+            ..Behaviour::default()
+        };
+        f.behaviour.insert(name.into(), held);
+    }
+    e.patch_remove(&[f.id]).unwrap();
+    e.patch(f).unwrap();
+    e.set_programmer_value(lamps[0].id, "White", Value::Level(0.0))
         .unwrap();
     e.set_dbo(true);
     e.tick(0.1);
-    assert_eq!(frame(&e)[0], 255, "frozen");
-    assert!(!on(&e, &lamps[1]));
+    assert_eq!(frame(&e)[0], 255);
 }
 
-/// PAT-48 with ENG-21: a mixed white is the Colour's share and its own value, and each goes with its
-/// own freeze. Model: in a blackout what is left is what the lamp gives with all that is not frozen
-/// at 0; at GM 50 % it is halfway.
+/// The same show with every lamp frozen whole in 0.14.0, which keeps a value per attribute and no
+/// dimmer: the file holds enough, they stay lit through a blackout as they did.
 #[test]
-fn eng_34_pat_48_a_mixed_white_goes_with_what_is_frozen_of_it() {
+fn eng_34_pat_48_lamps_frozen_whole_in_a_show_of_0_14_0_stay_lit() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../tests/fixtures/shows/no-dimmer-v0.14.0.cmdmx.json"
+    );
+    let text = std::fs::read_to_string(path).unwrap();
+    let open = |whole: bool| {
+        let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        for f in v["patch"]["fixtures"].as_array_mut().unwrap() {
+            let (one, rest) = match f["id"].as_u64().unwrap() {
+                1 => (serde_json::json!({"White": {"frozen": 1.0}}), None),
+                2 => (
+                    serde_json::json!({"UV": {"frozen": 1.0}}),
+                    Some(("Strobe", serde_json::json!({"frozen": 0.0}))),
+                ),
+                3 => (serde_json::json!({"Amber": {"frozen": 1.0}}), None),
+                _ => (
+                    serde_json::json!({"Colour": {"frozen": {"r": 1.0, "g": 1.0, "b": 1.0}}}),
+                    Some(("Dimmer", serde_json::json!({"frozen": 1.0}))),
+                ),
+            };
+            f["behaviour"] = one;
+            if let Some((name, value)) = rest.filter(|_| whole) {
+                f["behaviour"][name] = value;
+            }
+        }
+        let (show, _) = cmdmx_core::show::Show::from_json(&v.to_string()).unwrap();
+        let (mut e, _) = Engine::from_show(&show);
+        e.set_dbo(true);
+        e.tick(0.0);
+        frame(&e)[..8].to_vec()
+    };
+    assert_eq!(open(true), [255, 255, 0, 255, 255, 255, 255, 255]);
+    // All the light is what counts, not the strobe; the par has a dimmer, and that is free here.
+    assert_eq!(open(false), [255, 255, 0, 255, 255, 0, 0, 0]);
+}
+
+/// A freeze while a master is down is no jump, whatever behaviour or the mix makes of the light,
+/// frozen whole or in part; and it then goes as on a lamp with a virtual dimmer.
+#[test]
+fn eng_34_pat_48_a_freeze_under_a_master_is_no_jump() {
     use cmdmx_core::patch::BehaviourEdit;
-    let mixed = r#""colour": { "system": "RGB", "components": [
-        { "channel": 1 }, { "channel": 2 }, { "channel": 3 } ] },
-        "attributes": [ { "name": "White", "group": "C", "kind": "Ltp", "channel": 4,
-            "emitter": true, "cie": [0.3127, 0.329] } ]"#;
-    let whole = lamp(&format!(r#""footprint": 4, "automix": true, {mixed}"#));
-    let cell = lamp(&format!(
-        r#""footprint": 4, "automix": true, "attributes": [],
-           "cells": [ {{ "name": "1", {mixed} }} ]"#
-    ));
-    let level = |n: u32| (n * 37 % 11) as f32 / 10.0;
-    for seed in 0..400u32 {
-        let on_cell = seed % 2 == 1;
-        let freeze: Vec<String> = [("Colour", 2), ("White", 4)]
-            .iter()
-            .filter(|(_, bit)| seed & bit != 0)
-            .map(|(n, _)| n.to_string())
-            .collect();
-        let mut e = Engine::new(Settings::default());
-        let profile = if on_cell { &cell } else { &whole };
-        e.add_profile("K", profile.clone()).unwrap();
-        let id = e
-            .patch_add(&PatchAdd {
+    let none = BehaviourEdit::default;
+    let behaviours = [
+        none(),
+        BehaviourEdit {
+            invert: Some(true),
+            ..none()
+        },
+        BehaviourEdit {
+            low: Some(0.4),
+            ..none()
+        },
+        BehaviourEdit {
+            high: Some(0.5),
+            ..none()
+        },
+    ];
+    for k in 0..128usize {
+        let (behaviour, automix) = (&behaviours[k % 4], k & 4 != 0);
+        let (in_cell, dbo, colour) = (k & 8 != 0, k & 16 != 0, k & 32 != 0);
+        let names = [if colour { "Colour" } else { "White" }.to_string()];
+        let part = (k & 64 != 0).then_some(&names[..]);
+        let mut rows = Vec::new();
+        for (twin, profile) in pair(in_cell, automix).into_iter().enumerate() {
+            let mut e = Engine::new(Settings::default());
+            e.add_profile("K", profile).unwrap();
+            let add = PatchAdd {
                 profile: "K".into(),
                 mode: Some("M".into()),
                 count: 1,
                 universe: 1,
                 address: Some(1),
                 number: None,
-            })
-            .unwrap()[0];
-        let item = if on_cell {
-            Item::cell(id, 1)
-        } else {
-            Item::fixture(id)
-        };
-        if seed % 3 == 0 {
-            let high = BehaviourEdit {
-                high: Some(0.6),
-                ..BehaviourEdit::default()
             };
-            e.patch_behaviour(&[id], "White", &high).unwrap();
+            let id = e.patch_add(&add).unwrap()[0];
+            if twin == 1 {
+                e.set_programmer_value(id, "Dimmer", Value::Level(1.0))
+                    .unwrap();
+            }
+            let item = if in_cell {
+                Item::cell(id, 1)
+            } else {
+                Item::fixture(id)
+            };
+            e.set_item_value(item, "White", Value::Level(1.0)).unwrap();
+            e.patch_behaviour(&[id], "White", behaviour).unwrap();
+            e.set_dbo(dbo);
+            e.set_grand_master(0.5).unwrap();
+            let mut at = |e: &mut Engine, t: f64| {
+                e.tick(t);
+                rows.push(frame(e)[..5].to_vec());
+                rows.len() - 1
+            };
+            let before = at(&mut e, 0.0);
+            e.patch_freeze(&[id], part, true).unwrap();
+            let after = at(&mut e, 0.1);
+            e.set_dbo(!dbo);
+            at(&mut e, 0.2);
+            e.set_dbo(false);
+            e.set_grand_master(1.0).unwrap();
+            at(&mut e, 0.3);
+            assert_eq!(rows[before], rows[after], "case {k}, twin {twin}");
         }
-        let colour = TargetColour {
-            r: level(seed),
-            g: level(seed / 3 + 1),
-            b: level(seed / 7 + 2),
-        };
-        e.set_item_value(item, "Colour", Value::Colour(colour))
-            .unwrap();
-        e.set_item_value(item, "White", Value::Level(level(seed / 5 + 3)))
-            .unwrap();
-        e.tick(0.0);
-        if !freeze.is_empty() {
-            e.patch_freeze(&[id], Some(&freeze), true).unwrap();
-        }
-        e.tick(0.1);
-        let lit = frame(&e)[..4].to_vec();
-        e.set_grand_master(0.5).unwrap();
-        e.tick(0.2);
-        let half = frame(&e)[..4].to_vec();
-        e.set_dbo(true);
-        e.tick(0.3);
-        let dark = frame(&e)[..4].to_vec();
-        e.set_dbo(false);
-        e.set_grand_master(1.0).unwrap();
-        let black = Value::Colour(TargetColour {
-            r: 0.0,
-            g: 0.0,
-            b: 0.0,
-        });
-        for (name, off) in [("Colour", black), ("White", Value::Level(0.0))] {
-            e.set_item_value(item, name, off).unwrap();
-        }
-        e.tick(0.4);
-        let what = format!("{seed}: frozen {freeze:?}, {lit:?}");
-        assert_eq!(dark, frame(&e)[..4], "{what}");
-        for c in 0..4 {
-            let middle = (i32::from(lit[c]) + i32::from(dark[c])) / 2;
-            assert!(
-                (i32::from(half[c]) - middle).abs() <= 1,
-                "{what}, half {half:?}, dark {dark:?}"
-            );
-        }
+        assert_eq!(rows[..4], rows[4..], "case {k}");
     }
 }
 

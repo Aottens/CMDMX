@@ -302,7 +302,7 @@ Macros), *Patching New Fixtures or Dimmers* (Patching by RDM). Answers in *Owner
   {ids, attributes?, frozen}`, a range command under PAT-19; without `attributes` it takes every attribute of the fixture and its
   cells. Freezing keeps, per attribute, the value the fixture gives at the last tick before behaviour (ENG-25's `value`), and from
   then that attribute outputs it whatever the programmer, playbacks, effects, group masters, the Grand Master, DBO, Locate and
-  Highlight do (P1-45 question 1); behaviour (PAT-45, PAT-49) still applies after it. Values sent to a frozen attribute are kept, not
+  Highlight do (P1-45 question 1; of a lamp without a dimmer, ENG-34: when all its light is frozen); behaviour (PAT-45, PAT-49) still applies after it. Values sent to a frozen attribute are kept, not
   refused, and show where they are now. Unfreezing gives the attribute back to the merge on the next tick, without a fade
   (P1-45 question 2). The frozen value is a behaviour field, so Reset Behaviour (PAT-44) ends it, Copy (PAT-40) takes it, the show keeps
   it (SHW-32) and `explain` (ENG-25) lists the modifier `Frozen`. Each command is one undo step. Tests `pat_48_…`: a dimmer frozen at
