@@ -1,0 +1,66 @@
+#![allow(clippy::all, clippy::pedantic, clippy::panic, clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing)]
+use cmdmx_core::colour::TargetColour;
+use cmdmx_core::engine::{Engine, Settings};
+use cmdmx_core::library::qlcplus::import;
+use cmdmx_core::patch::PatchAdd;
+use cmdmx_core::playback::PlaybackRecord;
+use cmdmx_core::profile::Profile;
+use cmdmx_core::programmer::Item;
+use cmdmx_core::value::Value;
+fn lamp(channels: &[(&str, &str)], heads: &[&[u16]]) -> Profile {
+    let defs: String = channels.iter().map(|(n, p)| match *p {
+        "" => format!(r#"<Channel Name="{n}"><Group Byte="0">Intensity</Group></Channel>"#),
+        p => format!(r#"<Channel Name="{n}" Preset="{p}"/>"#) }).collect();
+    let used: String = channels.iter().enumerate().map(|(i, (n, _))| format!(r#"<Channel Number="{i}">{n}</Channel>"#)).collect();
+    let heads: String = heads.iter().map(|h| { let c: String = h.iter().map(|n| format!("<Channel>{n}</Channel>")).collect(); format!("<Head>{c}</Head>") }).collect();
+    import(&format!(r#"<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition"><Manufacturer>T</Manufacturer><Model>Lamp</Model><Type>Other</Type>{defs}<Mode Name="M">{used}{heads}</Mode></FixtureDefinition>"#), "t.qxf").unwrap().profile
+}
+fn old(p: &Profile) -> Profile { let mut p = p.clone(); let m = &mut p.modes[0]; m.virtual_dimmer = false;
+    for a in m.attributes.iter_mut().chain(m.cells.iter_mut().flat_map(|c| &mut c.attributes)) { (a.default, a.locate, a.highlight) = (0.0, None, None); } p }
+fn red() -> Value { Value::Colour(TargetColour { r: 1.0, g: 0.0, b: 0.0 }) }
+const R: (&str,&str)=("Red","IntensityRed"); const G: (&str,&str)=("Green","IntensityGreen"); const B: (&str,&str)=("Blue","IntensityBlue");
+const D: (&str,&str)=("Dimmer","IntensityDimmer"); const S: (&str,&str)=("Shutter","ShutterStrobeSlowFast"); const W: (&str,&str)=("White","IntensityWhite");
+fn all() -> Vec<(&'static str, Profile, u16, u16)> { // name, profile, address, footprint
+    let rgb4 = [("R1","IntensityRed"),("G1","IntensityGreen"),("B1","IntensityBlue"),("R2","IntensityRed"),("G2","IntensityGreen"),("B2","IntensityBlue")];
+    let mut bar = vec![D]; bar.extend(rgb4);
+    vec![("1 dimmer", lamp(&[D], &[]), 1, 1), ("2 rgb", lamp(&[R,G,B], &[]), 2, 3), ("4 mover", lamp(&[S,D,R,G,B], &[]), 8, 5),
+     ("5 bar+dim", lamp(&bar, &[&[1,2,3],&[4,5,6]]), 22, 7), ("6 bar", lamp(&rgb4, &[&[0,1,2],&[3,4,5]]), 41, 6),
+     ("8 white", lamp(&[W], &[]), 85, 1), ("8old white", old(&lamp(&[W], &[])), 90, 1)]
+}
+fn rig() -> (Engine, Vec<u32>) { let mut e = Engine::new(Settings::default()); let mut ids = vec![];
+    for (i,(n,p,a,_)) in all().into_iter().enumerate() { e.add_profile(n, p).unwrap();
+        ids.push(e.patch_add(&PatchAdd { profile: n.into(), mode: Some("M".into()), count: 1, universe: 1, address: Some(a), number: Some(i as u32+1) }).unwrap()[0]); } (e, ids) }
+fn show(e: &mut Engine, t: &mut f64, what: &str) { *t += 1.0; e.tick(*t); *t += 1.0; e.tick(*t); let f = e.frame(1).unwrap();
+    print!("{what:<26}"); for (n,_,a,c) in all() { print!("| {n}: {:?} ", (a..a+c).map(|x| f.channel(x).unwrap()).collect::<Vec<_>>()); } println!(); }
+fn masters(e: &mut Engine, t: &mut f64, w: &str) { show(e,t,&format!("{w} on")); e.set_grand_master(0.5).unwrap(); show(e,t,"  GM 50"); e.set_grand_master(1.0).unwrap(); e.set_dbo(true); show(e,t,"  DBO"); e.set_dbo(false); show(e,t,"  off"); }
+fn full(e: &mut Engine, ids: &[u32]) { let d = |e: &mut Engine,i:usize| e.set_programmer_value(ids[i],"Dimmer",Value::Level(1.0)).unwrap();
+    for i in 0..6 { d(e,i); } for i in 1..5 { e.set_programmer_value(ids[i],"Colour",red()).unwrap(); } e.set_programmer_value(ids[6],"White",Value::Level(1.0)).unwrap(); }
+#[test] fn t0_t5() { let (mut e, ids) = rig(); let mut t=0.0; show(&mut e,&mut t,"0 rest");
+    for i in 1..5 { e.set_programmer_value(ids[i],"Colour",red()).unwrap(); } show(&mut e,&mut t,"0 only red"); e.clear(); e.clear();
+    for i in 0..6 { e.set_programmer_value(ids[i],"Dimmer",Value::Level(1.0)).unwrap(); } show(&mut e,&mut t,"0 only intensity"); e.clear(); e.clear();
+    let (mut e, ids) = rig(); full(&mut e,&ids); masters(&mut e,&mut 0.0,"5 by hand"); }
+#[test] fn t1() { let (mut e, ids) = rig(); let mut t=0.0; full(&mut e,&ids); e.record_playback(&PlaybackRecord::at(1,1)).unwrap(); e.clear(); e.clear();
+    let p = e.playbacks().next().unwrap().id; e.set_fader(p,1.0,0.0).unwrap(); masters(&mut e,&mut t,"1 look"); e.set_fader(p,0.5,t).unwrap(); show(&mut e,&mut t,"  fader 50"); }
+#[test] fn t3() { let (mut e, ids) = rig(); let mut t=0.0; for (bar,cell,w) in [(1.0,None,"3a bar100"),(0.5,None,"3b bar50"),(0.5,Some(0.5),"3c bar50 cell50")] {
+      for i in [3,4] { e.set_programmer_value(ids[i],"Dimmer",Value::Level(bar)).unwrap(); if let Some(c)=cell { e.set_item_value(Item::cell(ids[i],1),"Dimmer",Value::Level(c)).unwrap(); } } show(&mut e,&mut t,w); }
+    e.set_grand_master(0.5).unwrap(); show(&mut e,&mut t,"3d c, GM50"); e.set_grand_master(1.0).unwrap(); e.set_dbo(true); show(&mut e,&mut t,"3e c, DBO"); e.set_dbo(false);
+    for i in [3,4] { e.set_programmer_value(ids[i],"Dimmer",Value::Level(0.0)).unwrap(); e.set_item_value(Item::cell(ids[i],1),"Dimmer",Value::Level(1.0)).unwrap(); } show(&mut e,&mut t,"3f bar0 cell100"); }
+#[test] fn t6() { for (what, from, to, set, n) in [
+      ("RGB -> IRGB", lamp(&[R,G,B],&[]), lamp(&[D,R,G,B],&[]), vec![("Dimmer",Value::Level(1.0)),("Colour",red())], 4),
+      ("RGB colour only -> IRGB", lamp(&[R,G,B],&[]), lamp(&[D,R,G,B],&[]), vec![("Colour",red())], 4),
+      ("old White -> Dimmer+White", old(&lamp(&[W],&[])), lamp(&[D,W],&[]), vec![("White",Value::Level(1.0))], 2),
+      ("old White -> new White (other key)", old(&lamp(&[W],&[])), lamp(&[W],&[]), vec![("White",Value::Level(1.0))], 1)] {
+    for live in [true,false] { let mut e = Engine::new(Settings::default()); e.add_profile("a",from.clone()).unwrap(); e.add_profile("b",to.clone()).unwrap();
+      let id = e.patch_add(&PatchAdd{profile:"a".into(),mode:Some("M".into()),count:1,universe:1,address:Some(1),number:Some(1)}).unwrap()[0];
+      for (k,v) in &set { e.set_programmer_value(id,k,*v).unwrap(); } e.record_playback(&PlaybackRecord::at(1,1)).unwrap(); e.clear(); e.clear();
+      let p=e.playbacks().next().unwrap().id; if live { e.set_fader(p,1.0,0.0).unwrap(); }
+      let b=|e:&mut Engine,t:f64| { e.tick(t); e.tick(t+1.0); (1..=n).map(|c| e.frame(1).unwrap().channel(c).unwrap()).collect::<Vec<_>>() };
+      let before=b(&mut e,0.0); e.drain_notices(); e.drain_warnings();
+      e.patch_exchange(&[id],"b","M",None).unwrap(); if !live { e.set_fader(p,1.0,2.0).unwrap(); }
+      let after=b(&mut e,3.0); println!("6 {what:<36} live {live}: {before:?} -> {after:?}; notices {:?} warnings {:?}", e.drain_notices(), e.drain_warnings().iter().map(|w| w.message.clone()).collect::<Vec<_>>()); } } }
+#[test] fn count() { let dir=std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../vendor/qlcplus/fixtures"); let (mut f,mut m,mut uf,mut um,mut ef,mut em,mut mixf)=(0,0,0,0,0,0,0);
+    let mut st=vec![dir]; while let Some(d)=st.pop() { for x in std::fs::read_dir(d).unwrap().flatten() { let p=x.path(); if p.is_dir() {st.push(p);continue;} if p.extension().map_or(true,|x|x!="qxf"){continue;}
+      let Ok(r)=import(&std::fs::read_to_string(&p).unwrap(),"t.qxf") else {continue}; f+=1; let (mut u,mut eo,mut mi)=(false,false,false);
+      for md in &r.profile.modes { m+=1; let em_any=md.attributes.iter().chain(md.cells.iter().flat_map(|c|&c.attributes)).any(|a|a.emitter);
+        if md.undimmed() {um+=1;u=true; if em_any {mi=true;}} if md.has_virtual_dimmer() && !md.has_colour() {em+=1;eo=true;} } uf+=u as u32; ef+=eo as u32; mixf+=mi as u32; } }
+    println!("COUNT fixtures {f} modes {m}; undimmed now {uf} fixtures {um} modes, of them with an emitter {mixf} fixtures; emitters-only with virtual dimmer {ef} fixtures {em} modes"); }

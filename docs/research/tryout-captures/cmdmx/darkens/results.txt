@@ -1,0 +1,65 @@
+CMDMX at origin/main 0ddb0da7, 2027-01-01, measure.rs.txt
+## t0_t5
+0 rest                    | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [0, 255, 255, 255, 255, 255, 255] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [0] 
+0 only red                | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 0, 0] | 5 bar+dim: [0, 255, 0, 0, 255, 0, 0] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [0] 
+0 only intensity          | 1 dimmer: [255] | 2 rgb: [255, 255, 255] | 4 mover: [0, 255, 255, 255, 255] | 5 bar+dim: [255, 255, 255, 255, 255, 255, 255] | 6 bar: [255, 255, 255, 255, 255, 255] | 8 white: [255] | 8old white: [0] 
+5 by hand on              | 1 dimmer: [255] | 2 rgb: [255, 0, 0] | 4 mover: [0, 255, 255, 0, 0] | 5 bar+dim: [255, 255, 0, 0, 255, 0, 0] | 6 bar: [255, 0, 0, 255, 0, 0] | 8 white: [255] | 8old white: [255] 
+  GM 50                   | 1 dimmer: [128] | 2 rgb: [128, 0, 0] | 4 mover: [0, 128, 255, 0, 0] | 5 bar+dim: [128, 255, 0, 0, 255, 0, 0] | 6 bar: [128, 0, 0, 128, 0, 0] | 8 white: [128] | 8old white: [255] 
+  DBO                     | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 0, 0] | 5 bar+dim: [0, 255, 0, 0, 255, 0, 0] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [255] 
+  off                     | 1 dimmer: [255] | 2 rgb: [255, 0, 0] | 4 mover: [0, 255, 255, 0, 0] | 5 bar+dim: [255, 255, 0, 0, 255, 0, 0] | 6 bar: [255, 0, 0, 255, 0, 0] | 8 white: [255] | 8old white: [255] 
+## t1
+1 look on                 | 1 dimmer: [255] | 2 rgb: [255, 0, 0] | 4 mover: [0, 255, 255, 0, 0] | 5 bar+dim: [255, 255, 0, 0, 255, 0, 0] | 6 bar: [255, 0, 0, 255, 0, 0] | 8 white: [255] | 8old white: [255] 
+  GM 50                   | 1 dimmer: [128] | 2 rgb: [128, 0, 0] | 4 mover: [0, 128, 255, 0, 0] | 5 bar+dim: [128, 255, 0, 0, 255, 0, 0] | 6 bar: [128, 0, 0, 128, 0, 0] | 8 white: [128] | 8old white: [255] 
+  DBO                     | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 0, 0] | 5 bar+dim: [0, 255, 0, 0, 255, 0, 0] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [255] 
+  off                     | 1 dimmer: [255] | 2 rgb: [255, 0, 0] | 4 mover: [0, 255, 255, 0, 0] | 5 bar+dim: [255, 255, 0, 0, 255, 0, 0] | 6 bar: [255, 0, 0, 255, 0, 0] | 8 white: [255] | 8old white: [255] 
+  fader 50                | 1 dimmer: [128] | 2 rgb: [128, 0, 0] | 4 mover: [0, 128, 255, 0, 0] | 5 bar+dim: [128, 255, 0, 0, 255, 0, 0] | 6 bar: [128, 0, 0, 128, 0, 0] | 8 white: [128] | 8old white: [255] 
+## t3
+3a bar100                 | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [255, 255, 255, 255, 255, 255, 255] | 6 bar: [255, 255, 255, 255, 255, 255] | 8 white: [0] | 8old white: [0] 
+3b bar50                  | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [128, 255, 255, 255, 255, 255, 255] | 6 bar: [128, 128, 128, 128, 128, 128] | 8 white: [0] | 8old white: [0] 
+3c bar50 cell50           | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [128, 128, 128, 128, 255, 255, 255] | 6 bar: [64, 64, 64, 128, 128, 128] | 8 white: [0] | 8old white: [0] 
+3d c, GM50                | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [64, 128, 128, 128, 255, 255, 255] | 6 bar: [32, 32, 32, 64, 64, 64] | 8 white: [0] | 8old white: [0] 
+3e c, DBO                 | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [0, 128, 128, 128, 255, 255, 255] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [0] 
+3f bar0 cell100           | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [0, 255, 255, 255, 255, 255, 255] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [0] 
+## t6
+6 RGB -> IRGB                          live true: [255, 0, 0, 0] -> [255, 255, 0, 0]; notices [] warnings []
+6 RGB -> IRGB                          live false: [0, 0, 0, 0] -> [255, 255, 0, 0]; notices [] warnings []
+6 RGB colour only -> IRGB              live true: [0, 0, 0, 0] -> [0, 255, 0, 0]; notices [] warnings []
+6 RGB colour only -> IRGB              live false: [0, 0, 0, 0] -> [0, 255, 0, 0]; notices [] warnings []
+6 old White -> Dimmer+White            live true: [255, 0] -> [0, 255]; notices [] warnings []
+6 old White -> Dimmer+White            live false: [0, 0] -> [0, 255]; notices [] warnings []
+6 old White -> new White (other key)   live true: [255] -> [0]; notices [] warnings []
+6 old White -> new White (other key)   live false: [0] -> [0]; notices [] warnings []
+## count
+COUNT fixtures 1779 modes 5220; undimmed now 140 fixtures 163 modes, of them with an emitter 7 fixtures; emitters-only with virtual dimmer 30 fixtures 38 modes
+
+WITH trial.patch and without engine/new_dimmer.rs
+## t0_t5
+0 rest                    | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [0, 255, 255, 255, 255, 255, 255] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [0] 
+0 only red                | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 0, 0] | 5 bar+dim: [0, 255, 0, 0, 255, 0, 0] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [0] 
+0 only intensity          | 1 dimmer: [255] | 2 rgb: [255, 255, 255] | 4 mover: [0, 255, 255, 255, 255] | 5 bar+dim: [255, 255, 255, 255, 255, 255, 255] | 6 bar: [255, 255, 255, 255, 255, 255] | 8 white: [255] | 8old white: [0] 
+5 by hand on              | 1 dimmer: [255] | 2 rgb: [255, 0, 0] | 4 mover: [0, 255, 255, 0, 0] | 5 bar+dim: [255, 255, 0, 0, 255, 0, 0] | 6 bar: [255, 0, 0, 255, 0, 0] | 8 white: [255] | 8old white: [255] 
+  GM 50                   | 1 dimmer: [128] | 2 rgb: [128, 0, 0] | 4 mover: [0, 128, 255, 0, 0] | 5 bar+dim: [128, 255, 0, 0, 255, 0, 0] | 6 bar: [128, 0, 0, 128, 0, 0] | 8 white: [128] | 8old white: [128] 
+  DBO                     | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 0, 0] | 5 bar+dim: [0, 255, 0, 0, 255, 0, 0] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [0] 
+  off                     | 1 dimmer: [255] | 2 rgb: [255, 0, 0] | 4 mover: [0, 255, 255, 0, 0] | 5 bar+dim: [255, 255, 0, 0, 255, 0, 0] | 6 bar: [255, 0, 0, 255, 0, 0] | 8 white: [255] | 8old white: [255] 
+## t1
+1 look on                 | 1 dimmer: [255] | 2 rgb: [255, 0, 0] | 4 mover: [0, 255, 255, 0, 0] | 5 bar+dim: [255, 255, 0, 0, 255, 0, 0] | 6 bar: [255, 0, 0, 255, 0, 0] | 8 white: [255] | 8old white: [255] 
+  GM 50                   | 1 dimmer: [128] | 2 rgb: [128, 0, 0] | 4 mover: [0, 128, 255, 0, 0] | 5 bar+dim: [128, 255, 0, 0, 255, 0, 0] | 6 bar: [128, 0, 0, 128, 0, 0] | 8 white: [128] | 8old white: [128] 
+  DBO                     | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 0, 0] | 5 bar+dim: [0, 255, 0, 0, 255, 0, 0] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [0] 
+  off                     | 1 dimmer: [255] | 2 rgb: [255, 0, 0] | 4 mover: [0, 255, 255, 0, 0] | 5 bar+dim: [255, 255, 0, 0, 255, 0, 0] | 6 bar: [255, 0, 0, 255, 0, 0] | 8 white: [255] | 8old white: [255] 
+  fader 50                | 1 dimmer: [128] | 2 rgb: [128, 0, 0] | 4 mover: [0, 128, 255, 0, 0] | 5 bar+dim: [128, 255, 0, 0, 255, 0, 0] | 6 bar: [128, 0, 0, 128, 0, 0] | 8 white: [128] | 8old white: [255] 
+## t3
+3a bar100                 | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [255, 255, 255, 255, 255, 255, 255] | 6 bar: [255, 255, 255, 255, 255, 255] | 8 white: [0] | 8old white: [0] 
+3b bar50                  | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [128, 255, 255, 255, 255, 255, 255] | 6 bar: [128, 128, 128, 128, 128, 128] | 8 white: [0] | 8old white: [0] 
+3c bar50 cell50           | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [128, 128, 128, 128, 255, 255, 255] | 6 bar: [64, 64, 64, 128, 128, 128] | 8 white: [0] | 8old white: [0] 
+3d c, GM50                | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [64, 128, 128, 128, 255, 255, 255] | 6 bar: [32, 32, 32, 64, 64, 64] | 8 white: [0] | 8old white: [0] 
+3e c, DBO                 | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [0, 128, 128, 128, 255, 255, 255] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [0] 
+3f bar0 cell100           | 1 dimmer: [0] | 2 rgb: [0, 0, 0] | 4 mover: [0, 0, 255, 255, 255] | 5 bar+dim: [0, 255, 255, 255, 255, 255, 255] | 6 bar: [0, 0, 0, 0, 0, 0] | 8 white: [0] | 8old white: [0] 
+## t6
+6 RGB -> IRGB                          live true: [255, 0, 0, 0] -> [255, 255, 0, 0]; notices [] warnings []
+6 RGB -> IRGB                          live false: [0, 0, 0, 0] -> [255, 255, 0, 0]; notices [] warnings []
+6 RGB colour only -> IRGB              live true: [0, 0, 0, 0] -> [0, 255, 0, 0]; notices [] warnings []
+6 RGB colour only -> IRGB              live false: [0, 0, 0, 0] -> [0, 255, 0, 0]; notices [] warnings []
+6 old White -> Dimmer+White            live true: [255, 0] -> [0, 255]; notices [] warnings []
+6 old White -> Dimmer+White            live false: [0, 0] -> [0, 255]; notices [] warnings []
+6 old White -> new White (other key)   live true: [255] -> [0]; notices [] warnings []
+6 old White -> new White (other key)   live false: [0] -> [0]; notices [] warnings []
