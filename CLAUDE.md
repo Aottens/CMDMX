@@ -17,6 +17,9 @@ Talk to the owner in **Dutch**; write code, comments, specs and commits in **Eng
    specs (gate 1, `specs/modules/choices.md`). Have the `spec-reader` agent read what you wrote, mend what it finds, then put at most
    three questions to him with the `keuzekaart` skill and stop until he has answered. Nothing an operator notices means
    no card. A PR that changes a criterion says so under `## Choices` (checked, CHO-11).
+   **His rule holds as he said it.** Where the spec or the build meets a case his answer does not name, his rule applies to it without an exception. When
+   that cannot be, stop and ask before building. Everything the session filled in itself stands in a short list in chat, in plain words, before
+   the PR is opened, also when it changes no light; the PR's `settled:` lines alone are not enough (owner, 2027-01-02).
    Before writing criteria, judge whether field research is needed (`specs/modules/research.md`); a `specs:` PR names
    its research file, or says why none was needed, under `## Research`.
 2. **Test second.** Each criterion gets a test carrying its id in the test name
