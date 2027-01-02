@@ -13324,13 +13324,11 @@ impl Engine {
             }
             // ENG-21: the mix overwrites RGB and the mixable emitters, whatever the write order.
             if mode.automix {
-                let scale = |name: &str| {
-                    let frozen = lacks && fixture.frozen_value(name, None).is_some();
-                    if frozen {
-                        1.0
-                    } else {
-                        scale
-                    }
+                let frozen = |name: &str| fixture.frozen_value(name, None).is_some();
+                let scale = if lacks {
+                    MixScale::masters(scale, 1.0, &frozen)
+                } else {
+                    MixScale::dimmer(scale, &frozen)
                 };
                 write_mixed(
                     frame,
@@ -13411,9 +13409,11 @@ impl Engine {
                     );
                 }
                 if mode.automix {
-                    let scale = |name: &str| {
-                        let frozen = lacks && fixture.frozen_value(name, Some(c)).is_some();
-                        cell_scale * if frozen { 1.0 } else { scale }
+                    let frozen = |name: &str| fixture.frozen_value(name, Some(c)).is_some();
+                    let scale = if lacks {
+                        MixScale::masters(scale, cell_scale, &frozen)
+                    } else {
+                        MixScale::dimmer(scale * cell_scale, &frozen)
                     };
                     write_mixed(
                         frame,
@@ -14453,6 +14453,35 @@ impl<'a> Mix<'a> {
     }
 }
 
+/// What a mixed light is written with: `all` of it, and, where the masters are the factor (ENG-34),
+/// the `frozen` part of it, which they do not reach (PAT-48).
+struct MixScale<'a> {
+    all: f32,
+    frozen: f32,
+    /// Is the Colour, or this emitter, frozen?
+    is_frozen: &'a dyn Fn(&str) -> bool,
+}
+
+impl<'a> MixScale<'a> {
+    /// A dimmer scales frozen light too.
+    fn dimmer(scale: f32, is_frozen: &'a dyn Fn(&str) -> bool) -> Self {
+        Self {
+            all: scale,
+            frozen: 0.0,
+            is_frozen,
+        }
+    }
+
+    /// The masters at `factor`, on a cell whose own dimmer stands at `cell`.
+    fn masters(factor: f32, cell: f32, is_frozen: &'a dyn Fn(&str) -> bool) -> Self {
+        Self {
+            all: factor * cell,
+            frozen: (1.0 - factor) * cell,
+            is_frozen,
+        }
+    }
+}
+
 /// ENG-21..23: take the emitters out of the target colour in attribute order and write the
 /// remainder to RGB; each mixable emitter gets its auto level plus its own value (clamped), and
 /// the virtual dimmer `scale` applies after the mix. Unmixable emitters are left as written.
@@ -14463,7 +14492,7 @@ fn write_mixed(
     attributes: &[AttributeDef],
     mix: &Mix,
     behaviour: &BTreeMap<String, Behaviour>,
-    scale: &dyn Fn(&str) -> f32,
+    scale: &MixScale,
 ) {
     let (Some(mixing), Some(target)) = (mixing, mix.colour) else {
         return;
@@ -14487,16 +14516,29 @@ fn write_mixed(
             *r = (*r - level * a.output * e).max(0.0);
         }
         // PAT-45: a limit holds on the mix's total.
-        let total = Value::Level((level + mix.level(&a.name)).min(1.0));
-        let total = shaped(behaviour, &a.name, total).level();
-        frame.set_attribute(address, a, total * scale(&a.name));
+        let byte = |mixed: f32| {
+            let total = Value::Level(mixed.min(1.0));
+            shaped(behaviour, &a.name, total).level()
+        };
+        let own = mix.level(&a.name);
+        // The Colour's share goes with the Colour's freeze, its own value with its own.
+        let kept = match ((scale.is_frozen)(COLOUR), (scale.is_frozen)(&a.name)) {
+            (false, false) => 0.0,
+            (true, false) => byte(level),
+            (false, true) => byte(own),
+            (true, true) => byte(level + own),
+        };
+        let total = byte(level + own);
+        frame.set_attribute(address, a, total * scale.all + kept * scale.frozen);
     }
     let [r, g, b] = rem;
-    frame.set_mixing(
-        address,
-        mixing,
-        TargetColour { r, g, b }.scaled(scale(COLOUR)),
-    );
+    let kept = if (scale.is_frozen)(COLOUR) {
+        scale.frozen
+    } else {
+        0.0
+    };
+    let rest = TargetColour { r, g, b }.scaled(scale.all + kept);
+    frame.set_mixing(address, mixing, rest);
 }
 
 /// PRG-51: write one attribute of one cell into that cell's own slots. `scale` is the mode's

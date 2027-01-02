@@ -544,6 +544,98 @@ fn eng_34_pat_48_a_frozen_light_stays_through_a_blackout() {
     assert!(!on(&e, &lamps[1]));
 }
 
+/// PAT-48 with ENG-21: a mixed white is the Colour's share and its own value, and each goes with its
+/// own freeze. Model: in a blackout what is left is what the lamp gives with all that is not frozen
+/// at 0; at GM 50 % it is halfway.
+#[test]
+fn eng_34_pat_48_a_mixed_white_goes_with_what_is_frozen_of_it() {
+    use cmdmx_core::patch::BehaviourEdit;
+    let mixed = r#""colour": { "system": "RGB", "components": [
+        { "channel": 1 }, { "channel": 2 }, { "channel": 3 } ] },
+        "attributes": [ { "name": "White", "group": "C", "kind": "Ltp", "channel": 4,
+            "emitter": true, "cie": [0.3127, 0.329] } ]"#;
+    let whole = lamp(&format!(r#""footprint": 4, "automix": true, {mixed}"#));
+    let cell = lamp(&format!(
+        r#""footprint": 4, "automix": true, "attributes": [],
+           "cells": [ {{ "name": "1", {mixed} }} ]"#
+    ));
+    let level = |n: u32| (n * 37 % 11) as f32 / 10.0;
+    for seed in 0..400u32 {
+        let on_cell = seed % 2 == 1;
+        let freeze: Vec<String> = [("Colour", 2), ("White", 4)]
+            .iter()
+            .filter(|(_, bit)| seed & bit != 0)
+            .map(|(n, _)| n.to_string())
+            .collect();
+        let mut e = Engine::new(Settings::default());
+        let profile = if on_cell { &cell } else { &whole };
+        e.add_profile("K", profile.clone()).unwrap();
+        let id = e
+            .patch_add(&PatchAdd {
+                profile: "K".into(),
+                mode: Some("M".into()),
+                count: 1,
+                universe: 1,
+                address: Some(1),
+                number: None,
+            })
+            .unwrap()[0];
+        let item = if on_cell {
+            Item::cell(id, 1)
+        } else {
+            Item::fixture(id)
+        };
+        if seed % 3 == 0 {
+            let high = BehaviourEdit {
+                high: Some(0.6),
+                ..BehaviourEdit::default()
+            };
+            e.patch_behaviour(&[id], "White", &high).unwrap();
+        }
+        let colour = TargetColour {
+            r: level(seed),
+            g: level(seed / 3 + 1),
+            b: level(seed / 7 + 2),
+        };
+        e.set_item_value(item, "Colour", Value::Colour(colour))
+            .unwrap();
+        e.set_item_value(item, "White", Value::Level(level(seed / 5 + 3)))
+            .unwrap();
+        e.tick(0.0);
+        if !freeze.is_empty() {
+            e.patch_freeze(&[id], Some(&freeze), true).unwrap();
+        }
+        e.tick(0.1);
+        let lit = frame(&e)[..4].to_vec();
+        e.set_grand_master(0.5).unwrap();
+        e.tick(0.2);
+        let half = frame(&e)[..4].to_vec();
+        e.set_dbo(true);
+        e.tick(0.3);
+        let dark = frame(&e)[..4].to_vec();
+        e.set_dbo(false);
+        e.set_grand_master(1.0).unwrap();
+        let black = Value::Colour(TargetColour {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+        });
+        for (name, off) in [("Colour", black), ("White", Value::Level(0.0))] {
+            e.set_item_value(item, name, off).unwrap();
+        }
+        e.tick(0.4);
+        let what = format!("{seed}: frozen {freeze:?}, {lit:?}");
+        assert_eq!(dark, frame(&e)[..4], "{what}");
+        for c in 0..4 {
+            let middle = (i32::from(lit[c]) + i32::from(dark[c])) / 2;
+            assert!(
+                (i32::from(half[c]) - middle).abs() <= 1,
+                "{what}, half {half:?}, dark {dark:?}"
+            );
+        }
+    }
+}
+
 /// The factor comes last, as a virtual dimmer's: what behaviour makes of a White is dark too.
 #[test]
 fn eng_34_pat_45_an_inverted_or_limited_white_is_dark_in_a_blackout() {

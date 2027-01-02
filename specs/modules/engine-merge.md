@@ -37,7 +37,8 @@ Turn the set of active sources (programmer, playbacks, masters) into one DMX fra
   master, `Scale` at 200 % or `Htp`, brings it above what its looks give.
   - The factor comes last, where a virtual dimmer's does: after the emitter's own behaviour (PAT-45) and after the mix (ENG-21). So an inverted White, or one with a Low, is dark in a blackout.
   - Colour and emitters stay LTP in every other way: the newest look wins, a fader in mode 0 or 1 does not dim them (ENG-05), `@` and Rem Dim find no intensity on the lamp, the merged value itself is held, and the
-    light is back at once when the masters are. A strobe, a shutter or another channel of the lamp is not its light and stays. A frozen emitter or Colour is not reached (PAT-48).
+    light is back at once when the masters are. A strobe, a shutter or another channel of the lamp is not its light and stays. A frozen emitter or Colour is not reached (PAT-48). In a mixed white the
+    Colour's share goes with the Colour's freeze and the emitter's own value with its own.
   - `explain` (ENG-25) gives an emitter and the Colour of such a lamp the masters as its modifiers, and the value with the factor in it.
   - A lamp whose numbered dimmers stand beside LEDs of its own (LIB-08: UV with *Dimmer 1* and *Dimmer 2*) has a dimmer, and its LEDs are left, as before.
 
